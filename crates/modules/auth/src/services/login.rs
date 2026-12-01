@@ -1,0 +1,276 @@
+//! Вход на зарегистрированном компьютере по PIN или бейджу, смена своего PIN,
+//! регистрация компьютера владельцем (ТЗ 4.3, 8.8, 9.7).
+
+use chrono::{DateTime, Duration, Utc};
+use contracts::api::{LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest, RegisterDeviceResponse};
+use contracts::menu::visible_sections;
+use module_core::audit::{self, Action, Confirmed};
+use module_core::{devices, tenants};
+use platform::session::SessionKeys;
+use platform::{AppError, AppResult, Ctx, Db, DeviceCtx, secret};
+use uuid::Uuid;
+
+use super::display_name;
+use crate::{pin, repo};
+
+pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<RegisterDeviceResponse> {
+    let mut tx = db.system_tx().await?;
+    let owner = repo::owner_by_email(&mut tx, req.email.trim()).await?;
+    tx.commit().await?;
+    let owner = match owner {
+        Some(o)
+            if o.access_closed_at.is_none()
+                && o.password_hash
+                    .as_deref()
+                    .is_some_and(|h| secret::verify(&req.password, h)) =>
+        {
+            o
+        }
+        _ => return Err(AppError::Validation("Неверный e-mail или пароль".into())),
+    };
+    let mut tx = db.tenant_tx(owner.tenant_id).await?;
+    let store_id = tenants::main_store(&mut tx).await?.ok_or(AppError::NotFound)?;
+    let device = devices::register(
+        &mut tx,
+        devices::NewDevice {
+            tenant_id: owner.tenant_id,
+            store_id,
+            name: &req.device_name,
+            platform: &req.platform,
+            app_version: &req.app_version,
+            registered_by: owner.user_id,
+        },
+    )
+    .await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: owner.tenant_id,
+            user_id: Some(owner.user_id),
+            device_id: Some(device.device_id),
+            entity: "devices",
+            entity_id: device.device_id,
+            action: Action::Create,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "name": req.device_name.trim(), "platform": req.platform })),
+            comment: None,
+        },
+    )
+    .await?;
+    let store_name = tenants::store_name(&mut tx, store_id).await?;
+    tx.commit().await?;
+    Ok(RegisterDeviceResponse {
+        device_id: device.device_id,
+        device_token: device.token,
+        store_name,
+    })
+}
+
+pub async fn lock_screen_users(db: &Db, device: DeviceCtx) -> AppResult<Vec<LockScreenUser>> {
+    let mut tx = db.tenant_tx(device.tenant_id).await?;
+    let users = repo::active_users(&mut tx).await?;
+    tx.commit().await?;
+    Ok(users
+        .into_iter()
+        .map(|u| LockScreenUser {
+            user_id: u.id,
+            display_name: display_name(&u.first_name, u.last_name.as_deref()),
+        })
+        .collect())
+}
+
+/// Вход по PIN. После 5 неверных PIN — пауза 5 минут (ТЗ 4.3).
+pub async fn login_pin(
+    db: &Db,
+    keys: &SessionKeys,
+    device: DeviceCtx,
+    user_id: Uuid,
+    entered: &str,
+    now: DateTime<Utc>,
+) -> AppResult<LoginResponse> {
+    let mut tx = db.tenant_tx(device.tenant_id).await?;
+    let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::WrongPin)?;
+    if user.access_closed_at.is_some() {
+        return Err(AppError::WrongPin);
+    }
+    if let Some(until) = user.pin_locked_until.filter(|u| *u > now) {
+        return Err(AppError::Locked(minutes_left(until, now)));
+    }
+    if !secret::verify(entered, &user.pin_hash) {
+        let failed = user.pin_failed_count + 1;
+        let locked = (failed >= pin::PIN_ATTEMPTS).then(|| now + Duration::minutes(pin::PIN_PAUSE_MINUTES));
+        repo::record_pin_failure(&mut tx, user.id, if locked.is_some() { 0 } else { failed }, locked).await?;
+        if locked.is_some() {
+            audit::record(
+                &mut tx,
+                audit::Entry {
+                    tenant_id: device.tenant_id,
+                    user_id: Some(user.id),
+                    device_id: Some(device.device_id),
+                    entity: "users",
+                    entity_id: user.id,
+                    action: Action::Login,
+                    confirmed_by: Confirmed::None,
+                    diff: None,
+                    comment: Some("Вход приостановлен на 5 минут после 5 неверных PIN-кодов"),
+                },
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        return Err(match locked {
+            Some(until) => AppError::Locked(minutes_left(until, now)),
+            None => AppError::WrongPin,
+        });
+    }
+    repo::reset_pin_failures(&mut tx, user.id).await?;
+    finish_login(tx, keys, device, user.id, user.pin_temporary, Confirmed::Pin, now).await
+}
+
+/// Сколько минут осталось до конца паузы, с округлением вверх.
+fn minutes_left(until: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
+    let secs = (until - now).num_seconds().max(0);
+    (secs + 59) / 60
+}
+
+/// Вход по бейджу: сканирование кода на экране блокировки (ТЗ 8.8).
+pub async fn login_badge(
+    db: &Db,
+    keys: &SessionKeys,
+    device: DeviceCtx,
+    code: &str,
+    now: DateTime<Utc>,
+) -> AppResult<LoginResponse> {
+    let mut tx = db.tenant_tx(device.tenant_id).await?;
+    let user_id = repo::user_by_active_badge(&mut tx, code.trim())
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+    let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::Unauthorized)?;
+    if user.access_closed_at.is_some() {
+        return Err(AppError::Unauthorized);
+    }
+    finish_login(tx, keys, device, user.id, user.pin_temporary, Confirmed::Badge, now).await
+}
+
+async fn finish_login(
+    mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
+    keys: &SessionKeys,
+    device: DeviceCtx,
+    user_id: Uuid,
+    pin_temporary: bool,
+    confirmed_by: Confirmed,
+    now: DateTime<Utc>,
+) -> AppResult<LoginResponse> {
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: device.tenant_id,
+            user_id: Some(user_id),
+            device_id: Some(device.device_id),
+            entity: "users",
+            entity_id: user_id,
+            action: Action::Login,
+            confirmed_by,
+            diff: None,
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    let (session_token, expires) = keys.issue(device.tenant_id, user_id, device.device_id, now)?;
+    Ok(LoginResponse {
+        session_token,
+        expires_at: expires.to_rfc3339(),
+        must_change_pin: pin_temporary,
+    })
+}
+
+pub async fn change_pin(db: &Db, ctx: &Ctx, current: &str, new_pin: &str) -> AppResult<()> {
+    let user_id = ctx.user()?;
+    if let Some(reason) = pin::reject_reason(new_pin) {
+        return Err(AppError::Validation(reason.into()));
+    }
+    if current == new_pin {
+        return Err(AppError::Validation("Новый PIN-код совпадает с текущим".into()));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::Unauthorized)?;
+    if !secret::verify(current, &user.pin_hash) {
+        return Err(AppError::WrongPin);
+    }
+    repo::set_pin(&mut tx, user_id, &secret::hash(new_pin)?, false).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(user_id),
+            device_id: ctx.device_id,
+            entity: "users",
+            entity_id: user_id,
+            action: Action::Update,
+            confirmed_by: Confirmed::Pin,
+            diff: None,
+            comment: Some("Смена своего PIN-кода"),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
+    let user_id = ctx.user()?;
+    let device = ctx.device()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let profile = repo::user_profile(&mut tx, user_id)
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+    let store_name = tenants::store_name(&mut tx, device.store_id).await?;
+    tx.commit().await?;
+    let granted = &ctx.granted.permissions;
+    Ok(Me {
+        user_id,
+        display_name: display_name(&profile.first_name, profile.last_name.as_deref()),
+        role_name: profile.role_name,
+        store_name,
+        permissions: granted.iter().map(|p| p.code().to_owned()).collect(),
+        menu: visible_sections(granted)
+            .into_iter()
+            .map(|s| MenuItem {
+                section: s,
+                title: s.title().to_owned(),
+            })
+            .collect(),
+        must_change_pin: profile.pin_temporary,
+    })
+}
+
+pub async fn roles(db: &Db, ctx: &Ctx) -> AppResult<Vec<contracts::api::RoleSummary>> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows = repo::roles_with_counts(&mut tx).await?;
+    tx.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| contracts::api::RoleSummary {
+            role_id: r.id,
+            code: r.code,
+            name: r.name,
+            permissions: usize::try_from(r.permissions).unwrap_or(0),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::minutes_left;
+    use chrono::{Duration, Utc};
+
+    #[test]
+    fn minutes_left_rounds_up() {
+        let now = Utc::now();
+        assert_eq!(minutes_left(now + Duration::minutes(5), now), 5);
+        assert_eq!(minutes_left(now + Duration::seconds(61), now), 2);
+        assert_eq!(minutes_left(now + Duration::seconds(1), now), 1);
+        assert_eq!(minutes_left(now - Duration::seconds(10), now), 0);
+    }
+}

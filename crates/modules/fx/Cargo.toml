@@ -1,0 +1,15 @@
+[package]
+name = "module-fx"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Модуль fx (этап 2, в этапе 1 — заглушка): валюты и курсы, пересчёт в базовую валюту."
+
+[dependencies]
+platform = { workspace = true }
+sqlx = { workspace = true }
+
+[lints]
+workspace = true

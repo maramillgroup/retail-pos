@@ -1,0 +1,21 @@
+//! Модуль `core` (ТЗ 3.7). Публичный интерфейс для других модулей: устройства, аудит, тенанты.
+
+pub mod audit;
+pub mod devices;
+mod module;
+mod repo;
+mod routes;
+pub mod tenants;
+
+use platform::Routes;
+use platform::migrate::ModuleMigrations;
+
+pub use module::MANIFEST;
+
+pub fn migrations() -> ModuleMigrations {
+    ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))
+}
+
+pub fn routes() -> Routes {
+    routes::routes()
+}

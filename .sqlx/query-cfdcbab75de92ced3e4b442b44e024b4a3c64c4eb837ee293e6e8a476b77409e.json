@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, tenant_id, first_name, last_name, phone, role_id, pin_hash, pin_temporary, email, password_hash)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cfdcbab75de92ced3e4b442b44e024b4a3c64c4eb837ee293e6e8a476b77409e"
+}

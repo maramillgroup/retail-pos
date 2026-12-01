@@ -1,0 +1,73 @@
+//! Типизированные ошибки и их вид в ответе API.
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use contracts::api::ApiError;
+
+pub type AppResult<T> = Result<T, AppError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("требуется вход")]
+    Unauthorized,
+    #[error("компьютер не зарегистрирован")]
+    DeviceUnknown,
+    #[error("Недостаточно прав. Обратитесь к владельцу")]
+    Forbidden,
+    #[error("не найдено")]
+    NotFound,
+    #[error("{0}")]
+    Validation(String),
+    #[error("Неверный PIN-код")]
+    WrongPin,
+    #[error("Вход приостановлен после 5 неверных PIN-кодов. Повторите через {0} мин")]
+    Locked(i64),
+    #[error("ошибка настройки: {0}")]
+    Config(String),
+    #[error("ошибка базы данных")]
+    Db(#[from] sqlx::Error),
+    #[error("ошибка миграции")]
+    Migrate(#[from] sqlx::migrate::MigrateError),
+    #[error("внутренняя ошибка: {0}")]
+    Internal(String),
+}
+
+impl AppError {
+    fn status_and_code(&self) -> (StatusCode, &'static str) {
+        match self {
+            AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            AppError::DeviceUnknown => (StatusCode::UNAUTHORIZED, "device_unknown"),
+            AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            AppError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+            AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation"),
+            AppError::WrongPin => (StatusCode::UNAUTHORIZED, "wrong_pin"),
+            AppError::Locked(_) => (StatusCode::LOCKED, "locked"),
+            AppError::Config(_) | AppError::Db(_) | AppError::Migrate(_) | AppError::Internal(_) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, "internal")
+            }
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, code) = self.status_and_code();
+        if status.is_server_error() {
+            tracing::error!(error = ?self, "request failed");
+        }
+        let message = if status.is_server_error() {
+            "Внутренняя ошибка сервера. Повторите позже".to_owned()
+        } else {
+            self.to_string()
+        };
+        (
+            status,
+            Json(ApiError {
+                code: code.into(),
+                message,
+            }),
+        )
+            .into_response()
+    }
+}

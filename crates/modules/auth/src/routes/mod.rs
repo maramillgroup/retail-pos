@@ -1,0 +1,69 @@
+//! HTTP-маршруты `/api/v1/auth`. У каждого маршрута — уровень доступа (ТЗ 12.2 «Права»).
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use chrono::Utc;
+use contracts::Permission;
+use contracts::api::{
+    BadgeLoginRequest, ChangePinRequest, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest,
+    RegisterDeviceResponse, RoleSummary,
+};
+use platform::{Access, AppResult, AppState, Ctx, Routes};
+
+use crate::services::login;
+
+pub fn routes() -> Routes {
+    Routes::new()
+        .post("/devices/register", Access::Public, register_device)
+        .get("/lock-screen/users", Access::Device, lock_screen_users)
+        .post("/login/pin", Access::Device, login_pin)
+        .post("/login/badge", Access::Device, login_badge)
+        .get("/me", Access::Session, me)
+        .post("/pin/change", Access::Session, change_pin)
+        .get("/roles", Access::Permission(Permission::SettingsRoles), roles)
+}
+
+async fn register_device(
+    State(s): State<AppState>,
+    Json(req): Json<RegisterDeviceRequest>,
+) -> AppResult<Json<RegisterDeviceResponse>> {
+    Ok(Json(login::register_device(&s.db, &req).await?))
+}
+
+async fn lock_screen_users(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<LockScreenUser>>> {
+    Ok(Json(login::lock_screen_users(&s.db, ctx.device()?).await?))
+}
+
+async fn login_pin(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<PinLoginRequest>,
+) -> AppResult<Json<LoginResponse>> {
+    Ok(Json(
+        login::login_pin(&s.db, &s.sessions, ctx.device()?, req.user_id, &req.pin, Utc::now()).await?,
+    ))
+}
+
+async fn login_badge(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<BadgeLoginRequest>,
+) -> AppResult<Json<LoginResponse>> {
+    Ok(Json(
+        login::login_badge(&s.db, &s.sessions, ctx.device()?, &req.code, Utc::now()).await?,
+    ))
+}
+
+async fn me(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Me>> {
+    Ok(Json(login::me(&s.db, &ctx).await?))
+}
+
+async fn change_pin(State(s): State<AppState>, ctx: Ctx, Json(req): Json<ChangePinRequest>) -> AppResult<StatusCode> {
+    login::change_pin(&s.db, &ctx, &req.current_pin, &req.new_pin).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn roles(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<RoleSummary>>> {
+    Ok(Json(login::roles(&s.db, &ctx).await?))
+}

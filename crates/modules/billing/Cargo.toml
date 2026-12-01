@@ -1,0 +1,15 @@
+[package]
+name = "module-billing"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Модуль billing (этап 2, в этапе 1 — заглушка): тарифы, подписка, лимиты."
+
+[dependencies]
+platform = { workspace = true }
+sqlx = { workspace = true }
+
+[lints]
+workspace = true

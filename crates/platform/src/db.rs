@@ -1,0 +1,44 @@
+//! Доступ к PostgreSQL. Изоляция магазинов — row-level security по `app.tenant_id` (ТЗ 4.3, 6.1).
+//! Сервер работает под ролью `retail_app`; на неё действуют политики RLS.
+
+use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+use crate::error::AppResult;
+
+#[derive(Clone)]
+pub struct Db {
+    pool: PgPool,
+}
+
+impl Db {
+    pub async fn connect(url: &str) -> AppResult<Self> {
+        let pool = PgPoolOptions::new().max_connections(10).connect(url).await?;
+        Ok(Db { pool })
+    }
+
+    pub fn from_pool(pool: PgPool) -> Self {
+        Db { pool }
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// Транзакция в рамках одного магазина: все запросы видят и пишут только его строки.
+    pub async fn tenant_tx(&self, tenant_id: Uuid) -> AppResult<Transaction<'static, Postgres>> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+            .bind(tenant_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        Ok(tx)
+    }
+
+    /// Транзакция без магазина: строки магазинов в ней не видны.
+    /// Только для служебных функций входа (SECURITY DEFINER) и глобальных справочников.
+    pub async fn system_tx(&self) -> AppResult<Transaction<'static, Postgres>> {
+        Ok(self.pool.begin().await?)
+    }
+}

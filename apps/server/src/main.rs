@@ -1,0 +1,76 @@
+//! Сервер учёта. Команды:
+//!   retail-server serve                      — запустить API
+//!   retail-server migrate                    — применить миграции (MIGRATE_DATABASE_URL)
+//!   retail-server migrate-undo               — откатить все миграции (только сервер разработки)
+//!   retail-server seed-demo <e-mail владельца> — создать демонстрационный магазин (только тестовые данные)
+
+use platform::config::Config;
+use platform::session::SessionKeys;
+use platform::{AppError, AppResult, Db, migrate, secret, telemetry};
+use retail_server::{app, migrations, seed, state};
+
+#[tokio::main]
+async fn main() {
+    telemetry::init();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        Some("serve") => serve().await,
+        Some("migrate") => run_migrations(false).await,
+        Some("migrate-undo") => run_migrations(true).await,
+        Some("seed-demo") => seed_demo(args.get(1).map(String::as_str)).await,
+        _ => Err(AppError::Config(
+            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца>".into(),
+        )),
+    };
+    if let Err(e) = result {
+        eprintln!("ошибка: {e}");
+        std::process::exit(1);
+    }
+}
+
+async fn serve() -> AppResult<()> {
+    let cfg = Config::from_env()?;
+    let db = Db::connect(&cfg.database_url).await?;
+    let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
+    let listener = tokio::net::TcpListener::bind(&cfg.bind)
+        .await
+        .map_err(|e| AppError::Config(format!("не удалось занять адрес {}: {e}", cfg.bind)))?;
+    tracing::info!(bind = %cfg.bind, version = env!("CARGO_PKG_VERSION"), "server started");
+    axum::serve(listener, app(state(db, sessions)))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+async fn run_migrations(undo: bool) -> AppResult<()> {
+    let url = std::env::var("MIGRATE_DATABASE_URL")
+        .map_err(|_| AppError::Config("не задана переменная MIGRATE_DATABASE_URL".into()))?;
+    let pool = sqlx::PgPool::connect(&url).await?;
+    if undo {
+        migrate::undo_all(&pool, &migrations()).await
+    } else {
+        migrate::run_all(&pool, &migrations()).await
+    }
+}
+
+async fn seed_demo(owner_email: Option<&str>) -> AppResult<()> {
+    let cfg = Config::from_env()?;
+    let email = owner_email.ok_or_else(|| AppError::Config("укажите e-mail владельца демо-магазина".into()))?;
+    let password = secret::random_token();
+    let db = Db::connect(&cfg.database_url).await?;
+    let s = seed::demo(&db, "Демо-магазин обуви", email, &password).await?;
+    println!("Демо-магазин создан (только тестовые данные).");
+    println!("Регистрация компьютера: e-mail {}, пароль {password}", s.owner_email);
+    for u in &s.users {
+        println!(
+            "{:<10} {:<8} временный PIN {}  бейдж {}",
+            u.name,
+            u.role.as_str(),
+            u.temporary_pin,
+            u.badge
+        );
+    }
+    Ok(())
+}

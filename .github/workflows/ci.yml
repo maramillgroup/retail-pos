@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+
+jobs:
+  server:
+    name: Сервер — сборка, clippy, тесты, покрытие
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_OWNER_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/postgres
+      TEST_APP_DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Роли PostgreSQL (infra/db/roles.sql)
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 \
+            -v owner_password="'owner'" -v app_password="'app'" -f infra/db/roles.sql
+          psql -h 127.0.0.1 -U postgres -c "ALTER ROLE retail_owner CREATEDB"
+
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Форматирование
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Тесты (unit и интеграционные на PostgreSQL)
+        run: cargo test --workspace -- --test-threads=2
+
+      - name: Покрытие crates/domain ≥ 90 % строк (ТЗ 12.3)
+        run: |
+          rustup component add llvm-tools-preview
+          cargo llvm-cov -p domain --fail-under-lines 90 --summary-only

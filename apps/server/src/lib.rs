@@ -1,0 +1,124 @@
+//! Сборка сервера из модулей (ТЗ 3.6, 3.8 `apps/server`).
+
+pub mod seed;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::middleware;
+use platform::http::{BoxFuture, inject_state};
+use platform::migrate::ModuleMigrations;
+use platform::module::Manifest;
+use platform::{AppError, AppState, Authenticator, Db, DeviceCtx, Granted};
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::trace::TraceLayer;
+use uuid::Uuid;
+
+/// Все модули в порядке зависимостей (таблица 3.7).
+pub fn manifests() -> Vec<Manifest> {
+    vec![
+        module_core::MANIFEST,
+        module_auth::MANIFEST,
+        module_nkt::MANIFEST,
+        module_marking::MANIFEST,
+        module_multistore::MANIFEST,
+        module_storefront::MANIFEST,
+        module_mailing::MANIFEST,
+        module_billing::MANIFEST,
+        module_fx::MANIFEST,
+    ]
+}
+
+/// Миграции модулей в порядке зависимостей.
+pub fn migrations() -> Vec<ModuleMigrations> {
+    vec![
+        module_core::migrations(),
+        module_auth::migrations(),
+        module_billing::migrations(),
+        module_fx::migrations(),
+        module_storefront::migrations(),
+    ]
+}
+
+/// Проверка устройств и прав через публичные интерфейсы модулей core и auth.
+pub struct ModuleAuthenticator;
+
+impl Authenticator for ModuleAuthenticator {
+    fn device<'a>(&'a self, db: &'a Db, token: &'a str) -> BoxFuture<'a, Result<DeviceCtx, AppError>> {
+        Box::pin(module_core::devices::verify(db, token))
+    }
+    fn granted<'a>(&'a self, db: &'a Db, tenant_id: Uuid, user_id: Uuid) -> BoxFuture<'a, Result<Granted, AppError>> {
+        Box::pin(module_auth::granted(db, tenant_id, user_id))
+    }
+    fn device_store<'a>(
+        &'a self,
+        db: &'a Db,
+        tenant_id: Uuid,
+        device_id: Uuid,
+    ) -> BoxFuture<'a, Result<Uuid, AppError>> {
+        Box::pin(module_core::devices::store_of(db, tenant_id, device_id))
+    }
+}
+
+pub fn state(db: Db, sessions: platform::session::SessionKeys) -> AppState {
+    AppState {
+        db,
+        sessions,
+        auth: Arc::new(ModuleAuthenticator),
+    }
+}
+
+/// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`.
+pub fn app(state: AppState) -> Router {
+    let mut router = Router::new();
+    router = module_core::routes().nest_into(router, "core");
+    router = module_auth::routes().nest_into(router, "auth");
+    router
+        .layer(middleware::from_fn_with_state(state.clone(), inject_state))
+        .layer(PropagateRequestIdLayer::x_request_id())
+        .layer(TraceLayer::new_for_http())
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+        .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn module_codes_are_unique_and_dependencies_are_declared_earlier_or_external() {
+        let all = manifests();
+        let codes: HashSet<_> = all.iter().map(|m| m.code).collect();
+        assert_eq!(codes.len(), all.len());
+        // Модули этапа 1, которых ещё нет (catalog, stock, pos, sales), появятся в следующих вехах.
+        let future = ["catalog", "stock", "pos", "sales"];
+        for (i, m) in all.iter().enumerate() {
+            for dep in m.depends_on {
+                let earlier = all[..i].iter().any(|p| p.code == *dep);
+                assert!(
+                    earlier || future.contains(dep),
+                    "{}: зависимость {dep} не объявлена выше",
+                    m.code
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_declared_permission_belongs_to_one_module() {
+        let mut seen = HashSet::new();
+        for m in manifests() {
+            for p in m.permissions {
+                assert!(seen.insert(*p), "право {} объявлено дважды", p.code());
+            }
+        }
+    }
+
+    #[test]
+    fn stage_two_stubs_have_no_permissions() {
+        for m in manifests().iter().filter(|m| m.stage == 2) {
+            assert!(m.permissions.is_empty(), "{}", m.code);
+        }
+    }
+}

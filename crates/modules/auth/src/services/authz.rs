@@ -1,0 +1,28 @@
+//! Права сотрудника для проверки каждого запроса (ТЗ 4.3 «Авторизация»).
+
+use contracts::Permission;
+use platform::{AppError, AppResult, Db, Granted};
+use uuid::Uuid;
+
+use crate::repo;
+
+/// Права роли сотрудника. Закрытый доступ — отказ во входе; временный PIN — прав нет,
+/// пока сотрудник не задаст свой PIN (доступны только свои данные и смена PIN).
+pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid) -> AppResult<Granted> {
+    let mut tx = db.tenant_tx(tenant_id).await?;
+    let profile = repo::user_profile(&mut tx, user_id)
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+    if profile.access_closed_at.is_some() {
+        return Err(AppError::Unauthorized);
+    }
+    if profile.pin_temporary {
+        tx.commit().await?;
+        return Ok(Granted::default());
+    }
+    let codes = repo::role_permission_codes(&mut tx, user_id).await?;
+    tx.commit().await?;
+    let mut permissions: Vec<Permission> = codes.iter().filter_map(|c| Permission::from_code(c)).collect();
+    permissions.sort();
+    Ok(Granted { permissions })
+}
