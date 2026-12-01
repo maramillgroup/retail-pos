@@ -1,7 +1,7 @@
 # Модуль `auth` — вход по бейджу и PIN, сессии, роли и права, подтверждение действий
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 **Этап 1.**
@@ -14,7 +14,7 @@
 
 | Код модуля | Назначение | Таблицы (раздел 6) | API | Зависит от | Этап |
 | --- | --- | --- | --- | --- | --- |
-| `auth` | вход по бейджу и PIN, сессии, роли и права, подтверждение действий | users (учётные поля), badges, roles, role\_permissions | `/auth` | core | 1 |
+| `auth` | вход по бейджу и PIN, сессии, роли и права, подтверждение действий | users, badges, roles, role\_permissions | `/auth` | core | 1 |
 
 ### Вехи
 
@@ -39,7 +39,7 @@
 
 Источник: [§6.2 «Платформа, пользователи, доступ»](TZ_etap1.md#62-платформа-пользователи-доступ)
 
-**users** — сотрудники (они же пользователи программы)
+**users** — сотрудники (они же пользователи программы); владелец — auth; кадровые поля — в staff\_profiles (6.8)
 
 | Колонка | Тип | Ед. / формат | Ограничения | Описание |
 | --- | --- | --- | --- | --- |
@@ -47,15 +47,12 @@
 | tenant\_id | uuid | — | FK, NN |  |
 | last\_name, first\_name | text | до 60 симв. | first\_name NN | ФИО |
 | phone | text | E.164 | UQ (tenant), ? |  |
-| personal\_tax\_id | text | до 20 симв. | ? | личный налоговый идентификатор (KZ: ИИН) |
-| position | text | до 60 симв. | ? | должность |
 | role\_id | uuid | — | FK → roles, NN | роль |
 | pin\_hash | text | Argon2id от 4 цифр | NN | PIN |
 | pin\_temporary | boolean | — | NN, default true | временный PIN: при входе требуется сменить |
 | pin\_failed\_count | smallint | попыток | NN, default 0 | счётчик неверных вводов |
 | pin\_locked\_until | timestamptz | — | ? | пауза после 5 ошибок |
 | email, password\_hash | text | — | только владелец | вход на новом устройстве |
-| hired\_at | date | — | ? | дата приёма |
 | access\_closed\_at | timestamptz | — | ? | доступ закрыт |
 | access\_closed\_reason | text | — | ? | причина закрытия |
 
@@ -98,7 +95,7 @@
 | Встроенные роли | Владелец (`owner`), Управляющий (`manager`), Продавец (`seller`); владелец не удаляется и не теряет права |
 | Свои роли | создаются копированием встроенной, права меняются галочками |
 | Код права | `раздел.объект.действие`, например `stock.receipt.post` |
-| Префикс кода и модуль | префикс кода — раздел меню, а не код модуля; права объявляет модуль-владелец в module.rs: home.\* → analytics; pos.\* и sales.receipts.\* → pos; stock.products.\*, stock.suppliers.\* → catalog; stock.labels.\* → print; ai.\* → assistant; settings.\* → core и модули-владельцы ключей; self.\* → auth |
+| Префикс кода и модуль | префикс кода — раздел меню, а не код модуля; права объявляет модуль-владелец в module.rs: home.\* → analytics; pos.\* и sales.receipts.\* → pos; stock.products.\*, stock.suppliers.\* → catalog; stock.labels.\* → print; ai.\* → assistant; settings.company и settings.modules → core; settings.roles и settings.security → auth; settings.assistant → assistant; settings.backup.restore → backup; self.\* → auth |
 | Проверка | на сервере для каждого запроса; клиент скрывает недоступные пункты меню, вкладки, кнопки, блоки, столбцы с деньгами |
 | Подтверждение | право с отметкой «PIN» требует бейджа или PIN в момент действия (настраивается в PIN и защита) |
 | Область данных | `own` — только свои записи (продажи, обращения, диалоги), `all` — все записи тенанта |
@@ -155,4 +152,4 @@
 
 ## Связанные разделы
 
-Полная матрица прав и блоки Главной — [03-access.md](03-access.md). Таблица `users` разделена с модулем `staff` (кадровые поля).
+Полная матрица прав и блоки Главной — [03-access.md](03-access.md). Кадровые поля сотрудника — в `staff_profiles` модуля `staff`.

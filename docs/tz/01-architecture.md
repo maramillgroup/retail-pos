@@ -1,7 +1,7 @@
 # Архитектура и технологии
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 ## 3.1. Компоненты системы
@@ -35,7 +35,7 @@
 | Контракт API | serde; OpenAPI — utoipa; типы для интерфейса генерируются из Rust (ts-rs) | интерфейс и сервер не расходятся |
 | Деньги | тип `Money { amount: i64, currency }` в минимальных единицах; rust\_decimal — для курсов и процентов | нельзя сложить тенге с евро, нет ошибок округления float |
 | Логи и метрики | tracing + OpenTelemetry | структурированные логи (4.6) |
-| Приложение для ПК | Tauri 2: оболочка и вся нативная часть на Rust (локальная БД, синхронизация, принтеры, сканер, учёт офлайн) | установщик десятки МБ, быстрый запуск; Windows, macOS, Linux |
+| Приложение для ПК | Tauri 2: оболочка и вся нативная часть на Rust (локальная БД, синхронизация, принтеры, сканер, учёт офлайн) | установщик десятки МБ, быстрый запуск; Windows, macOS (Linux-клиент в этапе 1 не собирается) |
 | Локальная БД ПК | SQLite (sqlx) | офлайн-режим РМК |
 | Слой интерфейса | TypeScript + React внутри Tauri: только отрисовка экранов, без бизнес-логики | готовые решения для сложных таблиц, форм и графиков; на скорость учёта не влияет. решение заказчика 01.12.2026 (В10); код экранов переиспользуется на телефоне (Tauri 2 mobile) и на сайте (Next.js) в этапе 2 |
 | Печать | ESC/POS (чеки), TSPL/ZPL (этикетки) — генерация на Rust; PDF — typst; XLSX — rust\_xlsxwriter | печать без драйверов производителя, одинаковый PDF на всех ОС |
@@ -69,7 +69,7 @@
 
 | Система | Протокол | Операции | Этап |
 | --- | --- | --- | --- |
-| Онлайн-ККМ (Webkassa; далее ReKassa, Kassa24) | REST API провайдера | открытие и закрытие смены, чек продажи и возврата, внесение и изъятие, X- и Z-отчёт, статус связи с ОФД | 1 |
+| Онлайн-ККМ (Webkassa; далее ReKassa, Kassa24) | локальный API программы ККМ на ПК кассы; вызов из приложения ПК | открытие и закрытие смены, чек продажи и возврата, внесение и изъятие, X- и Z-отчёт, статус связи с ОФД | 1 |
 | LLM-провайдер (ИИ-помощник) | HTTPS API | чат, инструменты, распознавание фото накладной | 1 |
 | SMTP / уведомления | SMTP, push (FCM, APNs) | восстановление доступа владельца, уведомления | 1 / 2 |
 | НКТ | API НКТ | поиск карточки по GTIN, получение NTIN | 2 |
@@ -107,14 +107,14 @@
 | Код модуля | Назначение | Таблицы (раздел 6) | API | Зависит от | Этап |
 | --- | --- | --- | --- | --- | --- |
 | `core` | тенанты, магазины, устройства, настройки, файлы, аудит, шина событий, реестр модулей | tenants, stores, devices, settings, user\_prefs, files, audit\_log, tenant\_modules, outbox | `/core` (все пути — с префиксом /api/v1) | — | 1 |
-| `auth` | вход по бейджу и PIN, сессии, роли и права, подтверждение действий | users (учётные поля), badges, roles, role\_permissions | `/auth` | core | 1 |
-| `catalog` | товары, размеры, штрихкоды, категории, поставщики, справочники причин | units, categories, product\_types, size\_scales, size\_values, products, product\_photos, skus, barcodes, suppliers, reasons | `/catalog` | core, auth | 1 |
-| `stock` | места, складские документы, проведение, регистры, FIFO, инвентаризация | location\_zones, locations, documents, document\_lines, inventory\_\*, stock\_moves, stock\_balances, batches, price\_history | `/stock` | catalog | 1 |
-| `fiscal` | очередь фискализации; адаптер ККМ берётся из пакета страны магазина (CountryPack::fiscal) | fiscal\_jobs | внутренний | core | 1 |
-| `pos` | смены, чеки, оплата, возврат, внесение и изъятие, сотрудники на смене | shifts, shift\_staff, pos\_checks, pos\_check\_lines, pos\_check\_payments, cash\_operations, cash\_moves | `/pos` | stock, fiscal, sales (интерфейс скидок) | 1 |
+| `auth` | вход по бейджу и PIN, сессии, роли и права, подтверждение действий | users, badges, roles, role\_permissions | `/auth` | core | 1 |
+| `catalog` | товары, размеры, штрихкоды, категории, поставщики, справочники причин, места хранения, статьи расходов | units, categories, product\_types, size\_scales, size\_values, products, product\_photos, skus, barcodes, suppliers, reasons, location\_zones, locations, expense\_categories | `/catalog` | core, auth | 1 |
+| `stock` | складские документы, проведение, регистры, FIFO, инвентаризация | documents, document\_lines, inventory\_\*, stock\_moves, stock\_balances, batches, price\_history | `/stock` | catalog | 1 |
+| `fiscal` | журнал фискальных операций (копия обмена приложения ПК с ККМ); адаптер ККМ берётся из пакета страны магазина (CountryPack::fiscal) | fiscal\_jobs | внутренний | core | 1 |
+| `pos` | смены, чеки, оплата, возврат, внесение и изъятие, сотрудники на смене | shifts, shift\_staff, pos\_checks, pos\_check\_lines, pos\_check\_payments, cash\_operations, cash\_moves (пишет только pos; money и staff — через публичный API pos) | `/pos` | stock, fiscal; скидки — через интерфейс в crates/contracts (реализует sales) | 1 |
 | `sales` | акции, покупатели, согласия, заказы онлайн, страница регистрации | promotions, promotion\_items, customers, customer\_consents, orders, order\_lines | `/sales`, `/public/signup` | catalog, stock | 1 |
-| `money` | расходы, закрытие месяца, P&L | expense\_categories, expenses, month\_closings | `/money` | stock, pos (чтение) | 1 |
-| `staff` | карточки сотрудников, схемы оплаты, табель, начисления и выплаты | users (кадровые поля), pay\_schemes, payroll\_entries | `/staff` | auth, pos (чтение), money | 1 |
+| `money` | расходы, закрытие месяца, P&L | expenses, month\_closings | `/money` | stock, pos (чтение) | 1 |
+| `staff` | карточки сотрудников, схемы оплаты, табель, начисления и выплаты | staff\_profiles, pay\_schemes, payroll\_entries | `/staff` | auth, pos (чтение), money | 1 |
 | `analytics` | отчёты и Главная; только чтение (read-model) | материализованные представления `mv_*` | `/analytics`, `/home` | все (чтение) | 1 |
 | `search` | общий поиск Ctrl K | индексы других модулей | `/search` | catalog, pos, sales, stock | 1 |
 | `print` | принтеры, шаблоны чеков, этикеток и форм А4, PDF, Excel | printers, label\_templates, print\_defaults | `/print`, `/export` | core | 1 |
@@ -128,16 +128,18 @@
 | `storefront` | сайт и интернет-магазин | storefront\_settings, carts | `/public/shop` | catalog, stock, sales | 2 |
 | `mailing` | рассылки WhatsApp | campaigns, campaign\_recipients | `/mailing` | sales | 2 |
 | `billing` | тарифы, подписка, лимиты | tenant\_plans, subscriptions, invoices | `/billing` | core | 2 |
-| country-kz | пакет страны «Казахстан» (3.9) | справочники пакета; в этапе 2 — таблицы его подмодулей nkt и marking | внутренний (CountryPack) | core, country/api | 1 |
+| country-kz | пакет страны «Казахстан» (3.9) | справочники пакета; в этапе 2 — адаптеры обмена с НКТ и ИС МПТ для модулей nkt и marking | внутренний (CountryPack) | core, country/api | 1 |
 | country-\<xx> | пакеты других стран (например, country-es) | свои по необходимости | внутренний (CountryPack) | core, country/api | 2 |
 | fx | валюты и курсы, пересчёт в базовую валюту | currencies, fx\_rates (дата, валюта, курс numeric(18,8), источник) | /fx | core, country-\* | 2 |
+
+Решения заказчика 01.12.2026: места хранения и статьи расходов принадлежат catalog; скидки pos получает через интерфейс в crates/contracts, который реализует sales; users принадлежит auth, кадровые поля — staff\_profiles (staff); в cash\_moves пишет только pos. Модули nkt и marking — отдельные модули, обмен с госсистемами — адаптер в country-kz. Модули этапа 2 (nkt, marking, multistore, storefront, mailing, billing, fx) в этапе 1 существуют как заглушки: только миграции своих таблиц (6.11), без маршрутов, меню и прав.
 
 ## 3.8. Структура репозитория
 
 Один репозиторий (monorepo): Cargo workspace для Rust + pnpm workspace для слоя интерфейса. Имена папок и файлов — латиницей (Rust — snake\_case, интерфейс — kebab-case); документация — на русском.
 
 ```
-retail/
+retail-pos/
 ├─ Cargo.toml                     # Rust workspace: все crates и приложения
 ├─ crates/
 │  ├─ domain/                     # чистая логика учёта: проведение, FIFO, скидки, формулы 7.4, Money
@@ -167,7 +169,7 @@ retail/
 │  │  ├─ kz/                      # Казахстан: фискализация, НКТ, ИС МПТ, ИИН/БИН, формы З-1, ИНВ-18
 │  │  │  ├─ src/  forms/  locales/  tests/
 │  │  └─ es/                      # этап 2: Испания (та же структура)
-│  ├─ print/                      # ESC/POS, TSPL/ZPL, PDF (typst), XLSX
+│  ├─ print_render/               # ESC/POS, TSPL/ZPL, PDF (typst), XLSX
 │  └─ i18n/
 │     └─ locales/  ru/  kk/  en/  es/   # файлы Fluent (*.ftl) по модулям
 ├─ apps/

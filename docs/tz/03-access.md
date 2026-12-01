@@ -1,7 +1,7 @@
 # Роли и права доступа
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 ## 5.1. Модель доступа
@@ -12,7 +12,7 @@
 | Встроенные роли | Владелец (`owner`), Управляющий (`manager`), Продавец (`seller`); владелец не удаляется и не теряет права |
 | Свои роли | создаются копированием встроенной, права меняются галочками |
 | Код права | `раздел.объект.действие`, например `stock.receipt.post` |
-| Префикс кода и модуль | префикс кода — раздел меню, а не код модуля; права объявляет модуль-владелец в module.rs: home.\* → analytics; pos.\* и sales.receipts.\* → pos; stock.products.\*, stock.suppliers.\* → catalog; stock.labels.\* → print; ai.\* → assistant; settings.\* → core и модули-владельцы ключей; self.\* → auth |
+| Префикс кода и модуль | префикс кода — раздел меню, а не код модуля; права объявляет модуль-владелец в module.rs: home.\* → analytics; pos.\* и sales.receipts.\* → pos; stock.products.\*, stock.suppliers.\* → catalog; stock.labels.\* → print; ai.\* → assistant; settings.company и settings.modules → core; settings.roles и settings.security → auth; settings.assistant → assistant; settings.backup.restore → backup; self.\* → auth |
 | Проверка | на сервере для каждого запроса; клиент скрывает недоступные пункты меню, вкладки, кнопки, блоки, столбцы с деньгами |
 | Подтверждение | право с отметкой «PIN» требует бейджа или PIN в момент действия (настраивается в PIN и защита) |
 | Область данных | `own` — только свои записи (продажи, обращения, диалоги), `all` — все записи тенанта |

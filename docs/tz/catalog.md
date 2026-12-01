@@ -1,7 +1,7 @@
 # Модуль `catalog` — товары, размеры, штрихкоды, категории, поставщики, справочники причин
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 **Этап 1.**
@@ -14,7 +14,7 @@
 
 | Код модуля | Назначение | Таблицы (раздел 6) | API | Зависит от | Этап |
 | --- | --- | --- | --- | --- | --- |
-| `catalog` | товары, размеры, штрихкоды, категории, поставщики, справочники причин | units, categories, product\_types, size\_scales, size\_values, products, product\_photos, skus, barcodes, suppliers, reasons | `/catalog` | core, auth | 1 |
+| `catalog` | товары, размеры, штрихкоды, категории, поставщики, справочники причин, места хранения, статьи расходов | units, categories, product\_types, size\_scales, size\_values, products, product\_photos, skus, barcodes, suppliers, reasons, location\_zones, locations, expense\_categories | `/catalog` | core, auth | 1 |
 
 ### Вехи
 
@@ -192,6 +192,35 @@
 | expense\_category\_id | uuid | — | FK, ? | для изъятия: в какую статью расходов ложится |
 | use\_count | integer | раз | NN | для сортировки подсказок |
 
+Источник: [§6.3 «Каталог: товары, размеры, штрихкоды, места»](TZ_etap1.md#63-каталог-товары-размеры-штрихкоды-места)
+
+**location\_zones**, **locations** — места хранения
+
+| Колонка | Тип | Ед. / формат | Ограничения | Описание |
+| --- | --- | --- | --- | --- |
+| location\_zones.id | uuid | — | PK |  |
+| location\_zones.letter | char(1) | A–Z | NN, UQ (store) | буква зоны |
+| location\_zones.name | text | до 40 симв. | NN | «Зал», «Склад» |
+| locations.id | uuid | — | PK |  |
+| locations.store\_id | uuid | — | FK, NN |  |
+| locations.zone\_id | uuid | — | FK, NN |  |
+| locations.rack | smallint | 1–999 | NN | стеллаж |
+| locations.shelf | smallint | 1–99 | ? | полка (необязательна) |
+| locations.code | text | `A5`, `D1-4` | NN, UQ (store), генерируется | зона + стеллаж \[+ «-» + полка\] |
+| locations.label\_code | text | Code128, `L` + code | NN, UQ | содержимое метки места |
+| locations.last\_counted\_at | timestamptz | — | ? | последняя инвентаризация места |
+| locations.disabled\_at | timestamptz | — | ? | «Не использовать» |
+
+Источник: [§6.3 «Каталог: товары, размеры, штрихкоды, места»](TZ_etap1.md#63-каталог-товары-размеры-штрихкоды-места)
+
+**expense\_categories** — статьи расходов
+
+| Колонка | Тип | Ед. / формат | Ограничения | Описание |
+| --- | --- | --- | --- | --- |
+| id | uuid | — | PK |  |
+| name | text | до 60 симв. | NN, UQ (tenant) | Аренда, Зарплата, Коммунальные и интернет, Реклама, Налоги, Доставка, Хозяйственные нужды, Прочее, Списания (системная, не удаляется) |
+| pnl\_group | text | `opex` / `payroll` / `tax` / `delivery` / writeoff | NN | строка отчёта P&L |
+
 ## Функции и требования
 
 ### Экраны
@@ -260,4 +289,4 @@
 
 ## Связанные разделы
 
-Учётная модель — [05-accounting.md](05-accounting.md). Таблица `expense_categories` описана в §6.3, но принадлежит модулю `money`.
+Учётная модель — [05-accounting.md](05-accounting.md). Места хранения и статьи расходов принадлежат `catalog` (решение 01.12.2026, [ADR-0007](../adr/0007-granicy-modulej.md)).

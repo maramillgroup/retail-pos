@@ -1,7 +1,7 @@
 # Модель данных: общие правила и владельцы таблиц
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 ## 6.1. СУБД и общие правила хранения
@@ -25,7 +25,7 @@
 | Номера документов | `integer`, сквозная нумерация по типу документа в пределах магазина; номер присваивается при создании черновика |
 | Связи | внешние ключи с `ON DELETE RESTRICT`; каскад только для строк документа при удалении черновика |
 | Валюта | tenants.currency (ISO 4217) — базовая валюта учёта; в documents, pos\_checks, expenses — currency char(3) и fx\_rate numeric(18,8) (курс к базовой на дату); этап 1 — всегда KZT и 1; отчёты — в базовой валюте |
-| Страновые поля | идентификаторы — tax\_id + tax\_id\_type; реквизиты, специфичные для страны, — в country\_data jsonb по схеме пакета страны; таблицы государственных систем (НКТ, ИС МПТ) принадлежат пакету страны |
+| Страновые поля | идентификаторы — tax\_id + tax\_id\_type; реквизиты, специфичные для страны, — в country\_data jsonb (колонка в tenants и suppliers) по схеме пакета страны; таблицы государственных систем (НКТ, ИС МПТ) принадлежат модулям nkt и marking; обмен с госсистемами — адаптер в пакете страны |
 
 Обозначения в таблицах ниже: PK — первичный ключ, FK — внешний ключ, UQ — уникальность, NN — NOT NULL, «?» — допускается NULL.
 
@@ -58,7 +58,7 @@ tenant\_id есть во всех таблицах данных магазина
 | `devices` | core | §6.2 |
 | `document_lines` | stock | §6.4 |
 | `documents` | stock | §6.4 |
-| `expense_categories` | money | §6.3 |
+| `expense_categories` | catalog | §6.3 |
 | `expenses` | money | §6.7 |
 | `files` | core | §6.2 |
 | `fiscal_jobs` | fiscal | §6.6 |
@@ -69,8 +69,8 @@ tenant\_id есть во всех таблицах данных магазина
 | `invoices` | billing | §6.11 |
 | `kb_articles` | assistant | §6.9 |
 | `label_templates` | print | §6.10 |
-| `location_zones` | stock | §6.3 |
-| `locations` | stock | §6.3 |
+| `location_zones` | catalog | §6.3 |
+| `locations` | catalog | §6.3 |
 | `marking_codes` | marking | §6.11 |
 | `month_closings` | money | §6.7 |
 | `notifications` | notify | §6.13 |
@@ -101,6 +101,7 @@ tenant\_id есть во всех таблицах данных магазина
 | `size_scales` | catalog | §6.3 |
 | `size_values` | catalog | §6.3 |
 | `skus` | catalog | §6.3 |
+| `staff_profiles` | staff | §6.8 |
 | `stock_balances` | stock | §6.5 |
 | `stock_moves` | stock | §6.5 |
 | `storefront_settings` | storefront | §6.11 |
@@ -117,7 +118,7 @@ tenant\_id есть во всех таблицах данных магазина
 | `transfers` | multistore | §6.11 |
 | `units` | catalog | §6.3 |
 | `user_prefs` | core | §6.2 |
-| `users` | auth, staff | §6.2 |
+| `users` | auth | §6.2 |
 
 ## 6.12. Индексы и целостность
 

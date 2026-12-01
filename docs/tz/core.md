@@ -1,7 +1,7 @@
 # Модуль `core` — платформа: тенанты, магазины, устройства, настройки, файлы, аудит, шина событий, реестр модулей
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 **Этап 1.**
@@ -51,9 +51,9 @@
 | bank\_name, iban, bic | text, varchar(34), varchar(11) | IBAN до 34 симв. (KZ — 20), BIC/SWIFT 8–11 симв.; проверка пакетом страны | ? | банковские реквизиты |
 | timezone | text | IANA, `Asia/Almaty` | NN | часовой пояс |
 | currency | char(3) | ISO 4217, `KZT` | NN | валюта учёта |
-| ui\_lang, receipt\_lang | text | `ru` / `kk` | NN | языки интерфейса и чека |
+| ui\_lang, receipt\_lang | text | `ru` / `kk` | NN | языки интерфейса и чека; в этапе 1 — только ru, kk — этап 2 |
 | plan\_id | uuid | — | FK → tenant\_plans | тариф (этап 2) |
-| status | text | `active` / `suspended` / `closed` | NN | статус подписки |
+| status | text | `active` / `suspended` / `closed` | NN | статус магазина; подписка и её статусы — в subscriptions (этап 2) |
 | country\_code | char(2) | ISO 3166-1: KZ, ES… | NN, не меняется после первого документа | страна → пакет страны (3.9) |
 | tax\_id\_type | text | код из пакета: kz\_iin, kz\_bin, es\_nif… | NN | вид идентификатора (так же у suppliers) |
 

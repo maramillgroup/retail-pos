@@ -1,6 +1,6 @@
 # ТЗ по разделам и модулям
 
-**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026. Остальные файлы папки собраны из него дословно
+**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026. Остальные файлы папки собраны из него дословно
 (целые разделы, таблицы и строки таблиц) и нужны для работы над одним модулем без чтения всего документа.
 
 Правила:
@@ -83,7 +83,7 @@
 | 5.3. Блоки Главной по ролям | [03-access.md](03-access.md), [analytics.md](analytics.md) |
 | 6.1. СУБД и общие правила хранения | [04-data-model.md](04-data-model.md) |
 | 6.2. Платформа, пользователи, доступ | [auth.md](auth.md), [core.md](core.md) |
-| 6.3. Каталог: товары, размеры, штрихкоды, места | [catalog.md](catalog.md), [money.md](money.md), [stock.md](stock.md) |
+| 6.3. Каталог: товары, размеры, штрихкоды, места | [catalog.md](catalog.md) |
 | 6.4. Складские документы | [stock.md](stock.md) |
 | 6.5. Регистры (движения, партии, себестоимость) | [pos.md](pos.md), [stock.md](stock.md) |
 | 6.6. Продажи: смены, чеки, акции, покупатели, заказы | [fiscal.md](fiscal.md), [pos.md](pos.md), [sales.md](sales.md) |

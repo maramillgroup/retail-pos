@@ -1,7 +1,7 @@
 # Модуль `stock` — места хранения, складские документы, проведение, регистры, FIFO, инвентаризация
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 121, выгружено 01.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 205, выгружено 01.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 **Этап 1.**
@@ -14,7 +14,7 @@
 
 | Код модуля | Назначение | Таблицы (раздел 6) | API | Зависит от | Этап |
 | --- | --- | --- | --- | --- | --- |
-| `stock` | места, складские документы, проведение, регистры, FIFO, инвентаризация | location\_zones, locations, documents, document\_lines, inventory\_\*, stock\_moves, stock\_balances, batches, price\_history | `/stock` | catalog | 1 |
+| `stock` | складские документы, проведение, регистры, FIFO, инвентаризация | documents, document\_lines, inventory\_\*, stock\_moves, stock\_balances, batches, price\_history | `/stock` | catalog | 1 |
 
 ### Вехи
 
@@ -43,25 +43,6 @@
 | Склад | `stock.places.manage` | места хранения | ✓ | ✓ | — |
 
 ## Таблицы
-
-Источник: [§6.3 «Каталог: товары, размеры, штрихкоды, места»](TZ_etap1.md#63-каталог-товары-размеры-штрихкоды-места)
-
-**location\_zones**, **locations** — места хранения
-
-| Колонка | Тип | Ед. / формат | Ограничения | Описание |
-| --- | --- | --- | --- | --- |
-| location\_zones.id | uuid | — | PK |  |
-| location\_zones.letter | char(1) | A–Z | NN, UQ (store) | буква зоны |
-| location\_zones.name | text | до 40 симв. | NN | «Зал», «Склад» |
-| locations.id | uuid | — | PK |  |
-| locations.store\_id | uuid | — | FK, NN |  |
-| locations.zone\_id | uuid | — | FK, NN |  |
-| locations.rack | smallint | 1–999 | NN | стеллаж |
-| locations.shelf | smallint | 1–99 | ? | полка (необязательна) |
-| locations.code | text | `A5`, `D1-4` | NN, UQ (store), генерируется | зона + стеллаж \[+ «-» + полка\] |
-| locations.label\_code | text | Code128, `L` + code | NN, UQ | содержимое метки места |
-| locations.last\_counted\_at | timestamptz | — | ? | последняя инвентаризация места |
-| locations.disabled\_at | timestamptz | — | ? | «Не использовать» |
 
 Источник: [§6.4 «Складские документы»](TZ_etap1.md#64-складские-документы)
 
@@ -177,7 +158,7 @@
 | Колонка | Тип | Ед. / формат | Ограничения | Описание |
 | --- | --- | --- | --- | --- |
 | store\_id, sku\_id | uuid | — | PK |  |
-| qty | integer | ед. | NN | текущий остаток; < 0 допускается только после офлайн-синхронизации и попадает в «Требует внимания» |
+| qty | integer | ед. | NN | текущий остаток; < 0 допускается после офлайн-синхронизации и после продажи с подтверждением (9.1) и попадает в «Требует внимания» |
 | cost\_amount | bigint | тиын | NN | себестоимость остатка |
 | updated\_at | timestamptz | — | NN |  |
 
