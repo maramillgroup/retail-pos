@@ -19,7 +19,7 @@ ADR-0002: сервер заказчика за рубежом (AWS, США), **�
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin retail
-sudo -u postgres psql -v owner_password="'…'" -v app_password="'…'" -f infra/db/roles.sql
+sudo -u postgres psql -v ON_ERROR_STOP=1 -v owner_password=… -v app_password=… -f infra/db/roles.sql
 sudo -u postgres createdb -O retail_owner retail
 sudo install -d -m 755 /opt/retail-pos/releases
 sudo install -d -m 750 -o root -g retail /etc/retail-pos
