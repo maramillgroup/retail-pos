@@ -7,7 +7,7 @@
 use platform::config::Config;
 use platform::session::SessionKeys;
 use platform::{AppError, AppResult, Db, migrate, secret, telemetry};
-use retail_server::{app, migrations, seed, state};
+use retail_server::{app_with_cors, migrations, seed, state};
 
 #[tokio::main]
 async fn main() {
@@ -30,13 +30,13 @@ async fn main() {
 
 async fn serve() -> AppResult<()> {
     let cfg = Config::from_env()?;
-    let db = Db::connect(&cfg.database_url).await?;
+    let db = Db::connect_with(&cfg.database_url, cfg.db_max_connections).await?;
     let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
     let listener = tokio::net::TcpListener::bind(&cfg.bind)
         .await
         .map_err(|e| AppError::Config(format!("не удалось занять адрес {}: {e}", cfg.bind)))?;
     tracing::info!(bind = %cfg.bind, version = env!("CARGO_PKG_VERSION"), "server started");
-    axum::serve(listener, app(state(db, sessions)))
+    axum::serve(listener, app_with_cors(state(db, sessions), &cfg.cors_origins))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })

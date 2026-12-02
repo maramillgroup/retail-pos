@@ -27,6 +27,7 @@
 | [0007](docs/adr/0007-granicy-modulej.md) | Границы модулей: места и статьи расходов — `catalog`, `users` — `auth`, `staff_profiles` — `staff`, скидки через `contracts`, заглушки этапа 2 |
 | [0008](docs/adr/0008-resheniya-po-protivorechiyam.md) | Решения по противоречиям Задания 1 |
 | [0009](docs/adr/0009-tehnicheskie-resheniya-v0.md) | Роли БД и RLS, номера миграций модулей, сессии, `Routes` с обязательным `Access` |
+| [0010](docs/adr/0010-prilozhenie-pk-v0.md) | Приложение ПК: токен устройства локально (до В2), CORS, экраны В0, установщики только в Actions |
 
 ## Общение с заказчиком
 
