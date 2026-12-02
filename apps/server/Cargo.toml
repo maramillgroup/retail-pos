@@ -1,0 +1,40 @@
+[package]
+name = "retail-server"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Сервер учёта для Linux: подключение модулей, миграции, команды обслуживания."
+
+[[bin]]
+name = "retail-server"
+path = "src/main.rs"
+
+[dependencies]
+contracts = { workspace = true }
+platform = { workspace = true }
+module-core = { workspace = true }
+module-auth = { workspace = true }
+module-billing = { workspace = true }
+module-fx = { workspace = true }
+module-storefront = { workspace = true }
+module-nkt = { workspace = true }
+module-marking = { workspace = true }
+module-multistore = { workspace = true }
+module-mailing = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tower = { workspace = true, features = ["util"] }
+http-body-util = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+
+[lints]
+workspace = true

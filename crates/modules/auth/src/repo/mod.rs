@@ -1,0 +1,270 @@
+//! Запросы к таблицам модуля auth: roles, role_permissions, users, badges.
+
+use chrono::{DateTime, Utc};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use platform::AppResult;
+
+pub struct OwnerLogin {
+    pub tenant_id: Uuid,
+    pub user_id: Uuid,
+    pub password_hash: Option<String>,
+    pub access_closed_at: Option<DateTime<Utc>>,
+}
+
+pub async fn owner_by_email(conn: &mut PgConnection, email: &str) -> AppResult<Option<OwnerLogin>> {
+    let row = sqlx::query!(
+        r#"SELECT tenant_id AS "tenant_id!", user_id AS "user_id!", password_hash, access_closed_at
+           FROM auth_owner_lookup($1)"#,
+        email
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|r| OwnerLogin {
+        tenant_id: r.tenant_id,
+        user_id: r.user_id,
+        password_hash: r.password_hash,
+        access_closed_at: r.access_closed_at,
+    }))
+}
+
+pub struct UserAuth {
+    pub id: Uuid,
+    pub pin_hash: String,
+    pub pin_temporary: bool,
+    pub pin_failed_count: i16,
+    pub pin_locked_until: Option<DateTime<Utc>>,
+    pub access_closed_at: Option<DateTime<Utc>>,
+}
+
+pub async fn user_auth(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<UserAuth>> {
+    let row = sqlx::query_as!(
+        UserAuth,
+        r#"SELECT id, pin_hash, pin_temporary, pin_failed_count, pin_locked_until, access_closed_at
+           FROM users WHERE id = $1 FOR UPDATE"#,
+        user_id
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row)
+}
+
+pub async fn user_by_active_badge(conn: &mut PgConnection, code: &str) -> AppResult<Option<Uuid>> {
+    let row = sqlx::query!(
+        "SELECT user_id FROM badges WHERE code = $1 AND revoked_at IS NULL",
+        code
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|r| r.user_id))
+}
+
+pub async fn record_pin_failure(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    count: i16,
+    locked_until: Option<DateTime<Utc>>,
+) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE users SET pin_failed_count = $2, pin_locked_until = $3, updated_at = now(), version = version + 1 WHERE id = $1",
+        user_id,
+        count,
+        locked_until
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn reset_pin_failures(conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE users SET pin_failed_count = 0, pin_locked_until = NULL WHERE id = $1 AND (pin_failed_count <> 0 OR pin_locked_until IS NOT NULL)",
+        user_id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_pin(conn: &mut PgConnection, user_id: Uuid, pin_hash: &str, temporary: bool) -> AppResult<()> {
+    sqlx::query!(
+        r#"UPDATE users SET pin_hash = $2, pin_temporary = $3, pin_failed_count = 0, pin_locked_until = NULL,
+                            updated_at = now(), updated_by = $1, version = version + 1
+           WHERE id = $1"#,
+        user_id,
+        pin_hash,
+        temporary
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub struct LockUser {
+    pub id: Uuid,
+    pub first_name: String,
+    pub last_name: Option<String>,
+}
+
+pub async fn active_users(conn: &mut PgConnection) -> AppResult<Vec<LockUser>> {
+    let rows = sqlx::query_as!(
+        LockUser,
+        "SELECT id, first_name, last_name FROM users WHERE access_closed_at IS NULL ORDER BY first_name, last_name, id"
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
+}
+
+pub struct UserProfile {
+    pub first_name: String,
+    pub last_name: Option<String>,
+    pub role_name: String,
+    pub pin_temporary: bool,
+    pub access_closed_at: Option<DateTime<Utc>>,
+}
+
+pub async fn user_profile(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<UserProfile>> {
+    let row = sqlx::query_as!(
+        UserProfile,
+        r#"SELECT u.first_name, u.last_name, r.name AS role_name, u.pin_temporary, u.access_closed_at
+           FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1"#,
+        user_id
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row)
+}
+
+pub async fn role_permission_codes(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+    let rows = sqlx::query!(
+        "SELECT rp.permission FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id WHERE u.id = $1",
+        user_id
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| r.permission).collect())
+}
+
+pub async fn insert_role(
+    conn: &mut PgConnection,
+    id: Uuid,
+    tenant_id: Uuid,
+    code: &str,
+    name: &str,
+    home_blocks: &[String],
+) -> AppResult<()> {
+    sqlx::query!(
+        "INSERT INTO roles (id, tenant_id, code, name, home_blocks) VALUES ($1, $2, $3, $4, $5)",
+        id,
+        tenant_id,
+        code,
+        name,
+        home_blocks
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn insert_role_permission(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    role_id: Uuid,
+    permission: &str,
+    scope: &str,
+    require_pin: bool,
+) -> AppResult<()> {
+    sqlx::query!(
+        "INSERT INTO role_permissions (tenant_id, role_id, permission, scope, require_pin) VALUES ($1, $2, $3, $4, $5)",
+        tenant_id,
+        role_id,
+        permission,
+        scope,
+        require_pin
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn role_id_by_code(conn: &mut PgConnection, code: &str) -> AppResult<Option<Uuid>> {
+    let row = sqlx::query!("SELECT id FROM roles WHERE code = $1 ORDER BY created_at LIMIT 1", code)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.map(|r| r.id))
+}
+
+pub struct RoleRow {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub permissions: i64,
+}
+
+pub async fn roles_with_counts(conn: &mut PgConnection) -> AppResult<Vec<RoleRow>> {
+    let rows = sqlx::query_as!(
+        RoleRow,
+        r#"SELECT r.id, r.code, r.name, count(rp.permission) AS "permissions!"
+           FROM roles r LEFT JOIN role_permissions rp ON rp.role_id = r.id
+           GROUP BY r.id ORDER BY r.created_at, r.name"#
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_user(
+    conn: &mut PgConnection,
+    id: Uuid,
+    tenant_id: Uuid,
+    first_name: &str,
+    last_name: Option<&str>,
+    phone: Option<&str>,
+    role_id: Uuid,
+    pin_hash: &str,
+    email: Option<&str>,
+    password_hash: Option<&str>,
+) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO users (id, tenant_id, first_name, last_name, phone, role_id, pin_hash, pin_temporary, email, password_hash)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9)"#,
+        id,
+        tenant_id,
+        first_name,
+        last_name,
+        phone,
+        role_id,
+        pin_hash,
+        email,
+        password_hash
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn revoke_badges(conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE badges SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+        user_id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn insert_badge(conn: &mut PgConnection, tenant_id: Uuid, user_id: Uuid, code: &str) -> AppResult<()> {
+    sqlx::query!(
+        "INSERT INTO badges (id, tenant_id, user_id, code) VALUES ($1, $2, $3, $4)",
+        Uuid::now_v7(),
+        tenant_id,
+        user_id,
+        code
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}

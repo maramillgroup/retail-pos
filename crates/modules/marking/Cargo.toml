@@ -1,0 +1,15 @@
+[package]
+name = "module-marking"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Модуль marking (этап 2, в этапе 1 — заглушка): маркировка, ИС МПТ."
+
+[dependencies]
+platform = { workspace = true }
+
+
+[lints]
+workspace = true

@@ -12,8 +12,7 @@
 
 ## Текущее состояние
 
-- Задание 1 (раскладка ТЗ, ADR, правила, шаблон проверки) выполнено. **Код не пишется до подтверждения заказчика.**
-- Следующая веха — В0 «Каркас» (ТЗ §12.1).
+- Идёт веха В0 «Каркас» (ТЗ §12.1): сервер (`platform`, `core`, `auth`) → приложение ПК и `ui-kit` → развёртывание на сервере разработки.
 
 ## Решения заказчика (ADR)
 
@@ -27,6 +26,7 @@
 | [0006](docs/adr/0006-zhurnal-reshenij-24-11-01-12.md) | Журнал решений 24.11–01.12 — исходные решения; список записей, которые заменены ТЗ |
 | [0007](docs/adr/0007-granicy-modulej.md) | Границы модулей: места и статьи расходов — `catalog`, `users` — `auth`, `staff_profiles` — `staff`, скидки через `contracts`, заглушки этапа 2 |
 | [0008](docs/adr/0008-resheniya-po-protivorechiyam.md) | Решения по противоречиям Задания 1 |
+| [0009](docs/adr/0009-tehnicheskie-resheniya-v0.md) | Роли БД и RLS, номера миграций модулей, сессии, `Routes` с обязательным `Access` |
 
 ## Общение с заказчиком
 
@@ -91,4 +91,11 @@
 ## Где что лежит
 
 Структура репозитория — ТЗ §3.8. Коротко: `crates/domain` — чистая логика учёта; `crates/modules/<модуль>` — модули сервера; `crates/country/kz` — пакет страны; `apps/server`, `apps/desktop` (Tauri: `src-tauri` + `ui`), `apps/signup`; `ui-kit`; `infra`; `docs/tz`, `docs/adr`, `docs/templates`.
-Команды сборки и тестов будут добавлены сюда в вехе В0.
+
+## Команды
+
+- Сборка и проверки: `cargo fmt --all -- --check`, `SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings`, `SQLX_OFFLINE=true cargo test --workspace` (нужны `TEST_OWNER_DATABASE_URL`, `TEST_APP_DATABASE_URL`).
+- Изменил SQL — `cargo sqlx prepare --workspace` и закоммитить `.sqlx`.
+- Новая таблица с `tenant_id` — сразу политика RLS (`tenant_id = app_tenant()`), иначе упадёт тест изоляции.
+- Новый маршрут — только через `platform::Routes` с `Access`; новое право — строкой в `contracts::permissions` и в манифесте модуля-владельца.
+- На сервере разработки (2 ядра, 1,9 ГБ, рядом работают другие проекты) собирать с `CARGO_BUILD_JOBS=1` и `nice`.

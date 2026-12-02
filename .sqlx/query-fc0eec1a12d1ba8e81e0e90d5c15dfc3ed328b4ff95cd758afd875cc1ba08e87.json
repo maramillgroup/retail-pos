@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO devices (id, tenant_id, store_id, name, platform, app_version, token_hash, receipt_series, created_by, updated_by)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc0eec1a12d1ba8e81e0e90d5c15dfc3ed328b4ff95cd758afd875cc1ba08e87"
+}

@@ -1,0 +1,112 @@
+//! Зарегистрированные компьютеры (ТЗ 4.3, 6.2 `devices`).
+//! Токен устройства: `<id устройства>.<секрет>`; на сервере хранится только хеш секрета.
+
+use platform::{AppError, AppResult, Db, DeviceCtx, secret};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::repo;
+
+pub struct NewDevice<'a> {
+    pub tenant_id: Uuid,
+    pub store_id: Uuid,
+    pub name: &'a str,
+    pub platform: &'a str,
+    pub app_version: &'a str,
+    pub registered_by: Uuid,
+}
+
+pub struct RegisteredDevice {
+    pub device_id: Uuid,
+    pub token: String,
+}
+
+const PLATFORMS: [&str; 4] = ["windows", "macos", "android", "ios"];
+
+/// Регистрирует устройство в транзакции магазина. Вызывать после проверки владельца.
+pub async fn register(conn: &mut PgConnection, d: NewDevice<'_>) -> AppResult<RegisteredDevice> {
+    let name = d.name.trim();
+    if name.is_empty() || name.chars().count() > 60 {
+        return Err(AppError::Validation("Название компьютера — от 1 до 60 символов".into()));
+    }
+    if !PLATFORMS.contains(&d.platform) {
+        return Err(AppError::Validation("Неизвестная платформа устройства".into()));
+    }
+    let used = repo::used_series(conn, d.store_id).await?;
+    let series =
+        next_series(&used).ok_or_else(|| AppError::Validation("Закончились серии чеков для касс магазина".into()))?;
+    let device_id = Uuid::now_v7();
+    let token_secret = secret::random_token();
+    let token_hash = secret::hash(&token_secret)?;
+    repo::insert_device(
+        conn,
+        device_id,
+        d.tenant_id,
+        d.store_id,
+        name,
+        d.platform,
+        d.app_version,
+        &token_hash,
+        &series,
+        d.registered_by,
+    )
+    .await?;
+    Ok(RegisteredDevice {
+        device_id,
+        token: format!("{device_id}.{token_secret}"),
+    })
+}
+
+/// Проверяет токен устройства. Отключённое владельцем устройство не проходит.
+pub async fn verify(db: &Db, token: &str) -> AppResult<DeviceCtx> {
+    let (id, token_secret) = token.split_once('.').ok_or(AppError::DeviceUnknown)?;
+    let device_id = Uuid::parse_str(id).map_err(|_| AppError::DeviceUnknown)?;
+    let mut tx = db.system_tx().await?;
+    let row = repo::device_lookup(&mut tx, device_id)
+        .await?
+        .ok_or(AppError::DeviceUnknown)?;
+    tx.commit().await?;
+    if row.revoked_at.is_some() || !secret::verify(token_secret, &row.token_hash) {
+        return Err(AppError::DeviceUnknown);
+    }
+    let mut tx = db.tenant_tx(row.tenant_id).await?;
+    repo::touch_device(&mut tx, device_id).await?;
+    tx.commit().await?;
+    Ok(DeviceCtx {
+        tenant_id: row.tenant_id,
+        store_id: row.store_id,
+        device_id,
+    })
+}
+
+/// Магазин действующего устройства; для отключённого — ошибка.
+pub async fn store_of(db: &Db, tenant_id: Uuid, device_id: Uuid) -> AppResult<Uuid> {
+    let mut tx = db.tenant_tx(tenant_id).await?;
+    let store = repo::active_device_store(&mut tx, device_id).await?;
+    tx.commit().await?;
+    store.ok_or(AppError::DeviceUnknown)
+}
+
+/// Первая свободная серия номеров офлайн-чеков: AA, AB, … ZZ (ТЗ 6.2, 7.7).
+fn next_series(used: &[String]) -> Option<String> {
+    (b'A'..=b'Z')
+        .flat_map(|a| (b'A'..=b'Z').map(move |b| [a, b]))
+        .map(|pair| String::from_utf8_lossy(&pair).into_owned())
+        .find(|s| !used.contains(s))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_series;
+
+    #[test]
+    fn series_are_assigned_in_order_and_reuse_gaps() {
+        assert_eq!(next_series(&[]).as_deref(), Some("AA"));
+        assert_eq!(next_series(&["AA".into(), "AB".into()]).as_deref(), Some("AC"));
+        assert_eq!(next_series(&["AB".into()]).as_deref(), Some("AA"));
+        assert_eq!(
+            next_series(&["AZ".into(), "AA".into(), "AB".into(), "AC".into()]).as_deref(),
+            Some("AD")
+        );
+    }
+}

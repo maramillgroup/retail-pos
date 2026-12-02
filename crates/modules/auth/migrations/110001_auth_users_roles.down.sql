@@ -1,0 +1,5 @@
+DROP FUNCTION IF EXISTS auth_owner_lookup(text);
+DROP TABLE IF EXISTS badges;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS role_permissions;
+DROP TABLE IF EXISTS roles;
