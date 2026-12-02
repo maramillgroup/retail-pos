@@ -1,0 +1,22 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Сквозные тесты интерфейса против настоящего сервера (CI: PostgreSQL + retail-server + seed-demo).
+export default defineConfig({
+  testDir: "e2e",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [["list"], ["html", { open: "never" }]],
+  use: {
+    baseURL: "http://127.0.0.1:4173",
+    trace: "retain-on-failure",
+    locale: "ru-RU",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
+  webServer: {
+    command: "pnpm preview",
+    url: "http://127.0.0.1:4173",
+    reuseExistingServer: false,
+    timeout: 60_000,
+  },
+});

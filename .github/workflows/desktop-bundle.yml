@@ -1,0 +1,69 @@
+name: Desktop installers
+
+# Пробные установщики приложения ПК (ADR-0001): Windows x64 (.exe, NSIS) и macOS 12+ universal (.dmg).
+# Собираются только здесь. Без подписи сертификатом разработчика — подпись подключается отдельно (ТЗ 2.1 п. 1.2).
+
+on:
+  push:
+    tags: ["desktop-v*"]
+    branches: [main]
+    paths: ["apps/desktop/**", "ui-kit/**", "pnpm-lock.yaml", ".github/workflows/desktop-bundle.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: Установщик ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: ""
+          - os: macos-latest
+            args: "--target universal-apple-darwin"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+
+      - name: Rust
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          if [ "${{ runner.os }}" = "macOS" ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Иконки из app-icon.svg
+        run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
+
+      - name: Сборка установщика
+        run: pnpm --filter @retail/desktop tauri build ${{ matrix.args }}
+
+      - name: Clippy оболочки Tauri
+        shell: bash
+        run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+      - name: Пробный релиз по метке
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          files: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg

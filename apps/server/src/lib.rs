@@ -10,6 +10,11 @@ use platform::http::{BoxFuture, inject_state};
 use platform::migrate::ModuleMigrations;
 use platform::module::Manifest;
 use platform::{AppError, AppState, Authenticator, Db, DeviceCtx, Granted};
+use std::time::Duration;
+
+use axum::http::{HeaderName, HeaderValue, Method, header};
+use platform::http::DEVICE_HEADER;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
@@ -66,6 +71,22 @@ pub fn state(db: Db, sessions: platform::session::SessionKeys) -> AppState {
         sessions,
         auth: Arc::new(ModuleAuthenticator),
     }
+}
+
+/// HTTP-приложение с разрешёнными адресами окна приложения ПК (CORS).
+/// Tauri открывает интерфейс с адреса `tauri://localhost` (macOS) или `http://tauri.localhost` (Windows).
+pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
+    let allowed: Vec<HeaderValue> = origins.iter().filter_map(|o| HeaderValue::from_str(o).ok()).collect();
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list(allowed))
+        .allow_methods([Method::GET, Method::POST])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::AUTHORIZATION,
+            HeaderName::from_static(DEVICE_HEADER),
+        ])
+        .max_age(Duration::from_secs(3600));
+    app(state).layer(cors)
 }
 
 /// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`.

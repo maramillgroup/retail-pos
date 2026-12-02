@@ -1,25 +1,29 @@
 //! Запросы и ответы API `/api/v1` модулей `core` и `auth` (веха В0).
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::menu::Section;
 
 /// Ошибка API: машинный код и текст для человека.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
 pub struct ApiError {
     pub code: String,
     pub message: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct Health {
     pub status: String,
     pub version: String,
 }
 
 /// Регистрация компьютера владельцем (ТЗ 4.3): e-mail и пароль владельца.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct RegisterDeviceRequest {
     pub email: String,
     pub password: String,
@@ -28,7 +32,8 @@ pub struct RegisterDeviceRequest {
     pub app_version: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct RegisterDeviceResponse {
     pub device_id: Uuid,
     /// Секрет устройства; показывается один раз, на сервере хранится только хеш.
@@ -37,24 +42,28 @@ pub struct RegisterDeviceResponse {
 }
 
 /// Сотрудник в списке экрана блокировки.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
 pub struct LockScreenUser {
     pub user_id: Uuid,
     pub display_name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct PinLoginRequest {
     pub user_id: Uuid,
     pub pin: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct BadgeLoginRequest {
     pub code: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct LoginResponse {
     pub session_token: String,
     pub expires_at: String,
@@ -62,19 +71,22 @@ pub struct LoginResponse {
     pub must_change_pin: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct ChangePinRequest {
     pub current_pin: String,
     pub new_pin: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct MenuItem {
     pub section: Section,
     pub title: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct Me {
     pub user_id: Uuid,
     pub display_name: String,
@@ -85,7 +97,8 @@ pub struct Me {
     pub must_change_pin: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct RoleSummary {
     pub role_id: Uuid,
     pub code: String,

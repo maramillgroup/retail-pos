@@ -1,0 +1,20 @@
+[package]
+name = "retail-desktop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "UNLICENSED"
+publish = false
+description = "Приложение для ПК (Tauri 2): оболочка интерфейса. Офлайн-касса, SQLite и устройства — с вехи В2."
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

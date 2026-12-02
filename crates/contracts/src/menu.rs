@@ -1,10 +1,12 @@
 //! Разделы бокового меню (ТЗ 8.1) и их видимость по правам (П7: недоступное не показывается).
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::Permission;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "snake_case")]
 pub enum Section {
     Pos,

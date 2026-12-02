@@ -292,3 +292,37 @@ async fn requests_without_valid_device_or_session_are_rejected() {
     assert_eq!(a.users.len(), 3);
     t.drop().await;
 }
+
+#[tokio::test]
+async fn cors_allows_only_configured_app_origins() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let t = TestDb::new().await;
+    let keys = platform::session::SessionKeys::new(b"test-secret-test-secret-test-secret!".to_vec(), 12);
+    let app = retail_server::app_with_cors(
+        retail_server::state(t.db.clone(), keys),
+        &["tauri://localhost".to_owned()],
+    );
+    let preflight = |origin: &'static str| {
+        Request::builder()
+            .method("OPTIONS")
+            .uri("/api/v1/auth/login/pin")
+            .header("origin", origin)
+            .header("access-control-request-method", "POST")
+            .header("access-control-request-headers", "x-device-token,content-type")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let ok = app.clone().oneshot(preflight("tauri://localhost")).await.unwrap();
+    assert_eq!(
+        ok.headers()
+            .get("access-control-allow-origin")
+            .map(|v| v.to_str().unwrap()),
+        Some("tauri://localhost")
+    );
+    let other = app.oneshot(preflight("https://evil.example")).await.unwrap();
+    assert!(other.headers().get("access-control-allow-origin").is_none());
+    t.drop().await;
+}

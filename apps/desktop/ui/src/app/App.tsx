@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useState } from "react";
+import { Banner, Button } from "@retail/ui-kit";
+import { api, RequestError, type LoginResponse, type Me } from "../api/client";
+import { ForcedPinChange } from "./ChangePin";
+import { LockScreen } from "./LockScreen";
+import { prefs } from "./prefs";
+import { RegisterDevice } from "./RegisterDevice";
+import { Shell } from "./Shell";
+import { useIdleLock } from "./useIdleLock";
+
+/** Автоблокировка по умолчанию — 30 минут без действий (ТЗ 4.3, 9.9 `security.autolock_min`). */
+const AUTOLOCK_MINUTES = 30;
+
+type Phase =
+  | { kind: "register" }
+  | { kind: "lock"; reason: string | null }
+  | { kind: "loading"; session: string; pin: string | null }
+  | { kind: "change_pin"; session: string; pin: string | null }
+  | { kind: "shell"; session: string; me: Me }
+  | { kind: "error"; session: string; pin: string | null; message: string };
+
+/** Сессия хранится только в памяти: закрыли приложение — снова экран блокировки. */
+export function App() {
+  const [device, setDevice] = useState<string | null>(() => prefs.deviceToken());
+  const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null } : { kind: "register" }));
+
+  const lock = useCallback((reason: string | null) => setPhase({ kind: "lock", reason }), []);
+
+  const deviceRevoked = useCallback(() => {
+    prefs.forgetDevice();
+    setDevice(null);
+    setPhase({ kind: "register" });
+  }, []);
+
+  const loadMe = useCallback(
+    async (session: string, pin: string | null) => {
+      setPhase({ kind: "loading", session, pin });
+      try {
+        const me = await api.me(session);
+        setPhase(me.must_change_pin ? { kind: "change_pin", session, pin } : { kind: "shell", session, me });
+      } catch (e) {
+        if (e instanceof RequestError && e.status === 401) lock("Сессия завершена. Войдите снова");
+        else setPhase({ kind: "error", session, pin, message: e instanceof RequestError ? e.message : "Не удалось загрузить данные" });
+      }
+    },
+    [lock],
+  );
+
+  const onLogin = useCallback((r: LoginResponse, pin: string | null) => void loadMe(r.session_token, pin), [loadMe]);
+
+  const signedIn = phase.kind === "shell" || phase.kind === "change_pin";
+  useIdleLock(AUTOLOCK_MINUTES, signedIn, () => lock(`Программа заблокирована: ${AUTOLOCK_MINUTES} минут без действий`));
+
+  useEffect(() => {
+    if (phase.kind !== "lock") return;
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [phase.kind]);
+
+  switch (phase.kind) {
+    case "register":
+      return (
+        <RegisterDevice
+          onRegistered={(token, storeName) => {
+            prefs.saveDevice(token, storeName);
+            setDevice(token);
+            setPhase({ kind: "lock", reason: null });
+          }}
+        />
+      );
+    case "lock":
+      return device ? (
+        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
+      ) : null;
+    case "loading":
+      return <div className="center-screen" aria-busy="true" />;
+    case "error":
+      return (
+        <div className="center-screen">
+          <main className="narrow">
+            <Banner kind="error" action={<Button onClick={() => void loadMe(phase.session, phase.pin)}>Повторить</Button>}>
+              {phase.message}
+            </Banner>
+          </main>
+        </div>
+      );
+    case "change_pin":
+      return (
+        <ForcedPinChange
+          session={phase.session}
+          knownCurrent={phase.pin}
+          onDone={() => void loadMe(phase.session, null)}
+          onSwitchUser={() => lock(null)}
+        />
+      );
+    case "shell":
+      return <Shell me={phase.me} session={phase.session} onLock={lock} />;
+  }
+}
