@@ -61,6 +61,10 @@ jobs:
           for f in apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg; do [ -e "$f" ] && cp "$f" "dist/uchet-magazina-$v-macos-universal.dmg"; done
           ls -l dist
 
+      - name: Проверка dmg на Apple Silicon (подпись, архитектуры, запуск)
+        if: runner.os == 'macOS'
+        run: infra/macos/verify-dmg.sh dist/*.dmg
+
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ runner.os }}
