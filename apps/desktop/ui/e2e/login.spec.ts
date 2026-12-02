@@ -72,6 +72,10 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     const menu = page.getByRole("navigation", { name: "Главное меню" });
     await expect(menu.getByRole("link")).toHaveText(["РМК", "Главная", "Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки"]);
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
+    await page.setViewportSize({ width: 960, height: 900 });
+    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
     await shots(page, "04-shell-owner");
     await menu.getByRole("link", { name: "Настройки" }).click();
     const table = page.getByRole("table", { name: "Роли магазина" });

@@ -12,6 +12,15 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
   const [menuMode, setMenuMode] = useState<MenuMode>(() => prefs.menuMode() ?? defaultMenuMode(window.innerWidth));
+
+  // Пока пользователь сам не выбрал режим меню, он следует ширине окна (8.5).
+  useEffect(() => {
+    const onResize = () => {
+      if (prefs.menuMode() === null) setMenuMode(defaultMenuMode(window.innerWidth));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [peek, setPeek] = useState(false);
   const [storeMenu, setStoreMenu] = useState(false);
   const [pinDialog, setPinDialog] = useState(false);

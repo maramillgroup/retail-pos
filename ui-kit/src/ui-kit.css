@@ -11,7 +11,6 @@ body {
   font-family: var(--font);
   font-size: calc(var(--text-body) * var(--font-scale));
   line-height: 1.45;
-  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -112,6 +111,9 @@ h1, h2, h3 { margin: 0; }
 
 /* Таблицы (8.4): шапка 37 px в одну строку, закреплены шапка и первый столбец. */
 .uk-table-wrap { overflow: auto; max-width: 100%; border-radius: var(--radius-lg); }
+/* Табличные цифры (8.2) — только там, где столбцы цифр: у Inter они растягивают и дефис. */
+.uk-table, .uk-pager, .uk-pinpad, .uk-num { font-variant-numeric: tabular-nums; }
+
 .uk-table {
   width: 100%; border-collapse: separate; border-spacing: 0;
   font-size: var(--text-table); background: var(--surface);
