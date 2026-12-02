@@ -13,6 +13,7 @@ ADR-0002: сервер заказчика за рубежом (AWS, США), **�
 | Бинарники | `/opt/retail-pos/releases/<метка>/retail-server`, рабочий — `/opt/retail-pos/current` |
 | Переменные | `/etc/retail-pos/retail.env` (права 600, владелец `retail`), образец — [`.env.example`](../.env.example) |
 | База | системный PostgreSQL 16, база `retail`, роли `retail_owner` и `retail_app` ([ADR-0009](adr/0009-tehnicheskie-resheniya-v0.md)) |
+| CORS | `RETAIL_CORS_ORIGINS=tauri://localhost,http://tauri.localhost` в `retail.env` — окну приложения ПК разрешены запросы к API |
 | Ограничения | `Nice=10`, `CPUQuota=50%`, `MemoryMax=256M`, пул БД — 4 соединения: рядом работают агент сбыта и торговый бот |
 
 ### Первая установка (один раз)

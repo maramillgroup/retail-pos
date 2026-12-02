@@ -60,6 +60,6 @@ export const api = {
   loginBadge: (device: string, code: string) => request<LoginResponse>("POST", "/auth/login/badge", { device }, { code }),
   me: (session: string) => request<Me>("GET", "/auth/me", { session }),
   changePin: (session: string, currentPin: string, newPin: string) =>
-    request<void>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
+    request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
 };

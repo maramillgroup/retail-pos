@@ -79,8 +79,10 @@ jobs:
       - name: Линтер (eslint)
         run: pnpm lint
       - name: Типы (tsc)
+        if: success() || failure()
         run: pnpm typecheck
       - name: Unit-тесты (vitest)
+        if: success() || failure()
         run: pnpm test
 
   e2e:
