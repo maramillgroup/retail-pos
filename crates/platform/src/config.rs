@@ -13,6 +13,8 @@ pub struct Config {
     pub session_hours: i64,
     /// Соединений с БД в пуле; на слабом сервере разработки — меньше.
     pub db_max_connections: u32,
+    /// Адреса окна приложения ПК, которым разрешены запросы к API (CORS).
+    pub cors_origins: Vec<String>,
 }
 
 impl Config {
@@ -35,6 +37,12 @@ impl Config {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(10),
+            cors_origins: std::env::var("RETAIL_CORS_ORIGINS")
+                .unwrap_or_default()
+                .split(',')
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .collect(),
         })
     }
 }
