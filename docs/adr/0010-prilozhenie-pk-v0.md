@@ -28,7 +28,7 @@
 
    Приложение для macOS подписывается **ad-hoc** (`signingIdentity: "-"`) уже после сборки universal-бинарника. Без этого Apple Silicon блокирует запуск даже после «Всё равно открыть» (проверка заказчика 02.12.2026).
 
-   Порядок первого запуска — в `apps/desktop/README.md`. Подпись сертификатами Apple Developer ID и Windows — перед опытной эксплуатацией (ТЗ 2.1 п. 1.2).
+   Порядок первого запуска — в `apps/desktop/README.md`. Подпись Apple Developer ID и нотаризация — [ADR-0011](0011-podpis-i-notarizaciya-macos.md); подпись Windows — перед опытной эксплуатацией (ТЗ 2.1 п. 1.2).
 
 ## Что остаётся открытым
 - Сертификаты подписи Windows (Authenticode) и Apple Developer ID — у заказчика; без них установщики остаются пробными.
