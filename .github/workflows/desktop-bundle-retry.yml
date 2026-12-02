@@ -1,0 +1,34 @@
+name: Desktop installers — retry
+
+# Если GitHub не выдал машину (задание отменено, не начав ни одного шага), перезапускает такие задания.
+# Настоящие ошибки сборки не перезапускаются. Не больше 3 попыток на прогон.
+
+on:
+  workflow_run:
+    workflows: ["Desktop installers"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Перезапуск заданий, не получивших машину
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          if [ "$ATTEMPT" -ge 3 ]; then echo "уже $ATTEMPT попытки — не перезапускаю"; exit 0; fi
+          gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .name' > not-started.txt
+          failed_real=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
+            --jq '[.jobs[] | select(.conclusion == "failure")] | length')
+          if [ ! -s not-started.txt ]; then echo "заданий без машины нет"; exit 0; fi
+          if [ "$failed_real" -gt 0 ]; then echo "есть настоящие ошибки сборки — не перезапускаю"; exit 0; fi
+          echo "без машины: $(paste -sd, not-started.txt) — перезапуск (попытка $((ATTEMPT + 1)))"
+          gh run rerun "$RUN_ID" --failed -R "$REPO"

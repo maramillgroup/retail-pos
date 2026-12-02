@@ -4,11 +4,10 @@ name: Desktop installers
 # Собираются только здесь. macOS: без секретов — ad-hoc подпись; с секретами Apple — Developer ID и нотаризация (ADR-0011).
 # Windows: подпись сертификатом подключается отдельно (ТЗ 2.1 п. 1.2).
 
+# Только по метке релиза: на PR и main установщики не собираются (там — CI).
 on:
   push:
     tags: ["desktop-v*"]
-    branches: [main]
-    paths: ["apps/desktop/**", "ui-kit/**", "pnpm-lock.yaml", ".github/workflows/desktop-bundle.yml"]
 
 permissions:
   contents: write
@@ -73,13 +72,26 @@ jobs:
       - name: Сборка установщика
         shell: bash
         env:
-          # Используются, только если секреты заданы (MAC_SIGNING=developer-id); иначе пустые.
-          APPLE_CERTIFICATE: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_API_ISSUER: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_API_ISSUER || '' }}
-          APPLE_API_KEY: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_API_KEY || '' }}
-        run: pnpm --filter @retail/desktop tauri build ${{ matrix.args }} $TAURI_EXTRA_ARGS
+          # Секреты под служебными именами: Tauri читает APPLE_* по наличию переменной, даже пустой,
+          # поэтому APPLE_* создаются только в режиме Developer ID (ошибка ad-hoc сборки 02.12.2026).
+          SECRET_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          SECRET_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SECRET_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          SECRET_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          SECRET_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [ "${MAC_SIGNING:-}" = "developer-id" ]; then
+            export APPLE_CERTIFICATE="$SECRET_APPLE_CERTIFICATE"
+            export APPLE_CERTIFICATE_PASSWORD="$SECRET_APPLE_CERTIFICATE_PASSWORD"
+            export APPLE_SIGNING_IDENTITY="$SECRET_APPLE_SIGNING_IDENTITY"
+            export APPLE_API_ISSUER="$SECRET_APPLE_API_ISSUER"
+            export APPLE_API_KEY="$SECRET_APPLE_API_KEY"
+          else
+            unset APPLE_API_KEY_PATH
+            if env | grep -q '^APPLE_'; then echo "в режиме ${MAC_SIGNING:-windows} заданы переменные APPLE_*"; exit 1; fi
+          fi
+          unset SECRET_APPLE_CERTIFICATE SECRET_APPLE_CERTIFICATE_PASSWORD SECRET_APPLE_SIGNING_IDENTITY SECRET_APPLE_API_ISSUER SECRET_APPLE_API_KEY
+          pnpm --filter @retail/desktop tauri build ${{ matrix.args }} ${TAURI_EXTRA_ARGS:-}
 
       - name: Clippy оболочки Tauri
         shell: bash
