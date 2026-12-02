@@ -28,6 +28,7 @@
 | [0008](docs/adr/0008-resheniya-po-protivorechiyam.md) | Решения по противоречиям Задания 1 |
 | [0009](docs/adr/0009-tehnicheskie-resheniya-v0.md) | Роли БД и RLS, номера миграций модулей, сессии, `Routes` с обязательным `Access` |
 | [0010](docs/adr/0010-prilozhenie-pk-v0.md) | Приложение ПК: токен устройства локально (до В2), CORS, экраны В0, установщики только в Actions |
+| [0011](docs/adr/0011-podpis-i-notarizaciya-macos.md) | macOS: Developer ID + нотаризация включаются секретами GitHub; до этого ad-hoc и `xattr -cr` |
 
 ## Общение с заказчиком
 

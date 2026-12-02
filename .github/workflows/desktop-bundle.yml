@@ -1,7 +1,8 @@
 name: Desktop installers
 
 # Пробные установщики приложения ПК (ADR-0001): Windows x64 (.exe, NSIS) и macOS 12+ universal (.dmg).
-# Собираются только здесь. Без подписи сертификатом разработчика — подпись подключается отдельно (ТЗ 2.1 п. 1.2).
+# Собираются только здесь. macOS: без секретов — ad-hoc подпись; с секретами Apple — Developer ID и нотаризация (ADR-0011).
+# Windows: подпись сертификатом подключается отдельно (ТЗ 2.1 п. 1.2).
 
 on:
   push:
@@ -44,8 +45,41 @@ jobs:
       - name: Иконки из app-icon.svg
         run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
 
+      - name: Режим подписи macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          HAS_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_API_KEY_P8 != '' }}
+        # Без секретов — ad-hoc подпись (как сейчас). С секретами — Developer ID + нотаризация Apple (ADR-0011).
+        run: |
+          if [ "$HAS_CERT" = "true" ]; then
+            echo "MAC_SIGNING=developer-id" >> "$GITHUB_ENV"
+            echo "TAURI_EXTRA_ARGS=--config ../../infra/macos/tauri.developer-id.json" >> "$GITHUB_ENV"
+          else
+            echo "MAC_SIGNING=adhoc" >> "$GITHUB_ENV"
+          fi
+
+      - name: Ключ App Store Connect для нотаризации
+        if: runner.os == 'macOS' && env.MAC_SIGNING == 'developer-id'
+        shell: bash
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$APPLE_API_KEY_P8" > "$key"
+          chmod 600 "$key"
+          echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+
       - name: Сборка установщика
-        run: pnpm --filter @retail/desktop tauri build ${{ matrix.args }}
+        shell: bash
+        env:
+          # Используются, только если секреты заданы (MAC_SIGNING=developer-id); иначе пустые.
+          APPLE_CERTIFICATE: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_ISSUER: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ env.MAC_SIGNING == 'developer-id' && secrets.APPLE_API_KEY || '' }}
+        run: pnpm --filter @retail/desktop tauri build ${{ matrix.args }} $TAURI_EXTRA_ARGS
 
       - name: Clippy оболочки Tauri
         shell: bash
@@ -63,7 +97,7 @@ jobs:
 
       - name: Проверка dmg на Apple Silicon (подпись, архитектуры, запуск)
         if: runner.os == 'macOS'
-        run: infra/macos/verify-dmg.sh dist/*.dmg
+        run: infra/macos/verify-dmg.sh dist/*.dmg "$MAC_SIGNING"
 
       - uses: actions/upload-artifact@v4
         with:
