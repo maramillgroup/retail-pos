@@ -25,6 +25,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_core::MANIFEST,
         module_auth::MANIFEST,
         module_catalog::MANIFEST,
+        module_stock::MANIFEST,
         module_nkt::MANIFEST,
         module_marking::MANIFEST,
         module_multistore::MANIFEST,
@@ -41,6 +42,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_core::migrations(),
         module_auth::migrations(),
         module_catalog::migrations(),
+        module_stock::migrations(),
         module_billing::migrations(),
         module_fx::migrations(),
         module_storefront::migrations(),
@@ -97,6 +99,7 @@ pub fn app(state: AppState) -> Router {
     router = module_core::routes().nest_into(router, "core");
     router = module_auth::routes().nest_into(router, "auth");
     router = module_catalog::routes().nest_into(router, "catalog");
+    router = module_stock::routes().nest_into(router, "stock");
     router
         .layer(middleware::from_fn_with_state(state.clone(), inject_state))
         .layer(PropagateRequestIdLayer::x_request_id())
@@ -115,8 +118,8 @@ mod tests {
         let all = manifests();
         let codes: HashSet<_> = all.iter().map(|m| m.code).collect();
         assert_eq!(codes.len(), all.len());
-        // Модули этапа 1, которых ещё нет (stock, pos, sales), появятся в следующих PR вехи В1 и далее.
-        let future = ["stock", "pos", "sales"];
+        // Модули этапа 1, которых ещё нет (pos, sales), появятся в следующих вехах.
+        let future = ["pos", "sales"];
         for (i, m) in all.iter().enumerate() {
             for dep in m.depends_on {
                 let earlier = all[..i].iter().any(|p| p.code == *dep);

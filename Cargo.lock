@@ -1026,6 +1026,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-stock"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "contracts",
+ "domain",
+ "module-auth",
+ "module-catalog",
+ "module-core",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "module-storefront"
 version = "0.1.0"
 dependencies = [
@@ -1377,6 +1395,7 @@ dependencies = [
  "module-marking",
  "module-multistore",
  "module-nkt",
+ "module-stock",
  "module-storefront",
  "platform",
  "serde_json",

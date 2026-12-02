@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE products SET sale_price = $2, location_id = COALESCE($3, location_id),\n                      updated_at = now(), updated_by = $4, version = version + 1\n               WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac7a8ab47ae6cf4843269ad3d65aa9268dd4fac3b3b9a1a7cabb6782183bf402"
+}

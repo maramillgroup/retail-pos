@@ -23,6 +23,14 @@ pub enum AppError {
     WrongPin,
     #[error("Вход приостановлен после 5 неверных PIN-кодов. Повторите через {0} мин")]
     Locked(i64),
+    /// Запись изменили на другом компьютере (§8.6 «конфликт версий»).
+    #[error("{0}")]
+    Conflict(String),
+    #[error("Подтвердите действие бейджем или PIN-кодом")]
+    ConfirmRequired,
+    /// Неверный PIN в окне подтверждения: не 401, чтобы приложение не завершало сессию.
+    #[error("Неверный PIN-код")]
+    ConfirmWrongPin,
     #[error("ошибка настройки: {0}")]
     Config(String),
     #[error("ошибка базы данных")]
@@ -43,6 +51,9 @@ impl AppError {
             AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation"),
             AppError::WrongPin => (StatusCode::UNAUTHORIZED, "wrong_pin"),
             AppError::Locked(_) => (StatusCode::LOCKED, "locked"),
+            AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            AppError::ConfirmRequired => (StatusCode::PRECONDITION_REQUIRED, "confirm_required"),
+            AppError::ConfirmWrongPin => (StatusCode::UNPROCESSABLE_ENTITY, "wrong_pin"),
             AppError::Config(_) | AppError::Db(_) | AppError::Migrate(_) | AppError::Internal(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal")
             }

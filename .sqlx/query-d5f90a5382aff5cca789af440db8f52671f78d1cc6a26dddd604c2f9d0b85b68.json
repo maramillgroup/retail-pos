@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stock_balances (tenant_id, store_id, sku_id, qty, cost_amount, updated_at)\n           VALUES ($1, $2, $3, $4, $5, $6)\n           ON CONFLICT (store_id, sku_id) DO UPDATE SET qty = stock_balances.qty + EXCLUDED.qty,\n                  cost_amount = stock_balances.cost_amount + EXCLUDED.cost_amount, updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d5f90a5382aff5cca789af440db8f52671f78d1cc6a26dddd604c2f9d0b85b68"
+}

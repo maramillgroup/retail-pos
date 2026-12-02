@@ -147,6 +147,19 @@ pub async fn role_permission_codes(conn: &mut PgConnection, user_id: Uuid) -> Ap
     Ok(rows.into_iter().map(|r| r.permission).collect())
 }
 
+/// Требует ли роль сотрудника бейдж или PIN для действия (`role_permissions.require_pin`).
+pub async fn permission_requires_pin(conn: &mut PgConnection, user_id: Uuid, code: &str) -> AppResult<Option<bool>> {
+    let row = sqlx::query!(
+        "SELECT rp.require_pin FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id
+         WHERE u.id = $1 AND rp.permission = $2",
+        user_id,
+        code
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|r| r.require_pin))
+}
+
 pub async fn insert_role(
     conn: &mut PgConnection,
     id: Uuid,

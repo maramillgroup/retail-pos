@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT batch_id, -qty AS \"qty!\", -cost_amount AS \"cost_amount!\"\n           FROM stock_moves\n           WHERE source_id = $1 AND source_line_id = $2 AND at = $3 AND NOT is_reversal AND qty < 0\n           ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "batch_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "qty!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "cost_amount!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "1b93f0ee31d48f879c209f96062e610b465210dd9fd6a1c947c2b91d314da767"
+}

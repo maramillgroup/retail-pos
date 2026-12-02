@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rp.require_pin FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id\n         WHERE u.id = $1 AND rp.permission = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "require_pin",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2cb69b09f0ca3465c503d5cda0290ba5d7ec070a98c7bb1e5bac381dd6e38c34"
+}

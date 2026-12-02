@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, sku_id, receipt_doc_id, receipt_line_id, qty_in, qty_left, unit_cost, unit_extra\n           FROM batches WHERE receipt_doc_id = $1\n           ORDER BY received_at, seq\n           FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "sku_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "receipt_doc_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "receipt_line_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "qty_in",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "qty_left",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "unit_cost",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "unit_extra",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b6c154093c80d50b8127546fb8b836a0f103709d383a80e9aecc74c793753207"
+}

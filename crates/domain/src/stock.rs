@@ -160,6 +160,30 @@ impl Ledger {
         }
     }
 
+    /// Партии из базы. Порядок FIFO — порядок в `batches` (сервер читает их по `received_at`);
+    /// новые партии получают номера после наибольшего загруженного.
+    pub fn with_batches(currency: Currency, batches: Vec<Batch>) -> Self {
+        let next_batch = batches.iter().map(|b| b.id.0).max().map_or(1, |m| m.saturating_add(1));
+        let batches: Vec<Batch> = batches
+            .into_iter()
+            .zip(1u64..)
+            .map(|(b, seq)| Batch { seq, ..b })
+            .collect();
+        Ledger {
+            currency,
+            next_seq: batches.len() as u64 + 1,
+            batches,
+            moves: Vec::new(),
+            issues: Vec::new(),
+            next_batch,
+        }
+    }
+
+    /// Выдача из базы (движения строки документа) — для возврата и отмены проведения.
+    pub fn load_issue(&mut self, issue: Issue) {
+        self.issues.push(issue);
+    }
+
     pub fn currency(&self) -> Currency {
         self.currency
     }
@@ -379,6 +403,25 @@ impl Ledger {
                 requested: qty,
             });
         }
+        self.give_back(pos, return_source, qty, false)
+    }
+
+    /// Отмена проведения выдачи (списание): все невозвращённые единицы — в свои партии,
+    /// сторно-движения (ТЗ 7.1). Возвращает себестоимость восстановленных единиц.
+    pub fn unpost_issue(&mut self, issued: Source) -> StockResult<Money> {
+        let pos = self
+            .issues
+            .iter()
+            .position(|i| i.source == issued)
+            .ok_or(StockError::UnknownIssue)?;
+        let rest = self.issues[pos].qty() - self.issues[pos].returned();
+        if rest == 0 {
+            return Ok(Money::zero(self.currency));
+        }
+        self.give_back(pos, issued, rest, true)
+    }
+
+    fn give_back(&mut self, pos: usize, return_source: Source, qty: i64, is_reversal: bool) -> StockResult<Money> {
         let sku = self.issues[pos].sku;
         let mut need = qty;
         let mut cost = Money::zero(self.currency);
@@ -409,7 +452,7 @@ impl Ledger {
                 batch: part.batch,
                 cost: part_cost,
                 source: return_source,
-                is_reversal: false,
+                is_reversal,
             });
         }
         self.moves.extend(new_moves);
@@ -508,6 +551,67 @@ mod tests {
         assert_eq!(l.moves().len(), 2);
         assert_eq!(l.currency(), K);
         assert_eq!(l.batch(ids[0]).map(|b| b.qty_in), Some(2));
+    }
+
+    #[test]
+    fn ledger_from_stored_batches_keeps_fifo_order_and_new_ids() {
+        let stored = |id: u128, qty_left: i64, cost: i64| Batch {
+            id: BatchId(id),
+            sku: A,
+            seq: 0,
+            qty_in: 2,
+            qty_left,
+            unit_cost: t(cost),
+            unit_extra: t(0),
+            receipt: src(id, id),
+        };
+        // Порядок из базы: сначала партия 900 (старше), затем 500.
+        let mut l = Ledger::with_batches(K, vec![stored(900, 1, 100), stored(500, 2, 150)]);
+        assert_eq!(l.balance(A).unwrap().1, t(400));
+        let issue = l.issue(src(7, 1), A, 2, false).unwrap();
+        assert_eq!(issue.parts[0].batch, Some(BatchId(900)));
+        assert_eq!(issue.parts[1].batch, Some(BatchId(500)));
+        assert_eq!(issue.cost(K).unwrap(), t(250));
+        let ids = l
+            .receive(
+                8,
+                &[ReceiptLine {
+                    line: 1,
+                    sku: A,
+                    qty: 1,
+                    unit_cost: t(1),
+                }],
+            )
+            .unwrap();
+        assert_eq!(ids, vec![BatchId(901)]);
+    }
+
+    #[test]
+    fn unposting_a_writeoff_returns_units_to_their_batches() {
+        let mut l = Ledger::new(K);
+        for (doc, cost) in [(1, 100), (2, 150)] {
+            l.receive(
+                doc,
+                &[ReceiptLine {
+                    line: 1,
+                    sku: A,
+                    qty: 2,
+                    unit_cost: t(cost),
+                }],
+            )
+            .unwrap();
+        }
+        let issued = l.issue(src(9, 1), A, 3, false).unwrap();
+        // Сервер загружает выдачу из движений в новый Ledger.
+        let mut fresh = Ledger::with_batches(K, l.batches().to_vec());
+        fresh.load_issue(issued);
+        assert_eq!(fresh.unpost_issue(src(9, 1)).unwrap(), t(350));
+        assert!(fresh.batches().iter().all(|b| b.qty_left == 2));
+        assert!(fresh.moves().iter().all(|m| m.is_reversal && m.qty > 0));
+        assert_eq!(fresh.moves().iter().map(|m| m.qty).sum::<i64>(), 3);
+        // Повторная отмена ничего не меняет; неизвестная выдача — ошибка.
+        assert_eq!(fresh.unpost_issue(src(9, 1)).unwrap(), t(0));
+        assert_eq!(fresh.unpost_issue(src(9, 2)), Err(StockError::UnknownIssue));
     }
 
     #[test]

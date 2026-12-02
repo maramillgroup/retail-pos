@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stock_moves (id, tenant_id, store_id, at, sku_id, location_id, qty, batch_id, cost_amount,\n                                    source_type, source_id, source_line_id, is_reversal)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'document', $10, $11, $12)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d79376afb74522695e518fefb7e86edec717b7af54014f7b5ae24021e3cb5d2"
+}

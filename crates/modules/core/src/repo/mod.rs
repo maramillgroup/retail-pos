@@ -89,3 +89,10 @@ pub async fn first_store(conn: &mut PgConnection) -> AppResult<Option<Uuid>> {
         .await?;
     Ok(row.map(|r| r.id))
 }
+
+pub async fn tenant_currency(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<Option<String>> {
+    let row = sqlx::query!("SELECT currency FROM tenants WHERE id = $1", tenant_id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.map(|r| r.currency))
+}

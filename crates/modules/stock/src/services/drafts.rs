@@ -1,0 +1,553 @@
+//! Черновики складских документов (ТЗ 7.1, 9.4): создание с номером, сохранение целиком
+//! (автосохранение), новый товар из формы прихода, удаление, просмотр и список.
+
+use std::collections::{HashMap, HashSet};
+
+use chrono::Utc;
+use contracts::Permission;
+use contracts::stock::{DocumentInput, DocumentSummary, DocumentView, LineInput, LineView, NewProductInput};
+use domain::Money;
+use module_catalog::{NewProduct, NewSku, SkuInfo};
+use module_core::audit::{Action, Confirmed};
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::{DocType, max_len, opt, parse_date, record};
+use crate::repo::{documents as r, ledger};
+
+const MAX_LINES: usize = 2000;
+
+pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> AppResult<DocumentView> {
+    let store = ctx.device()?.store_id;
+    let by = ctx.user()?;
+    let id = Uuid::now_v7();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let currency = module_core::tenants::currency(&mut tx, ctx.tenant_id).await?;
+    let number = r::next_number(&mut tx, ctx.tenant_id, store, t.code()).await?;
+    r::insert(
+        &mut tx,
+        r::DocInsert {
+            id,
+            tenant_id: ctx.tenant_id,
+            store_id: store,
+            doc_type: t.code(),
+            number,
+            doc_date: parse_date(&input.doc_date, "Дата документа")?,
+            currency: &currency,
+            by,
+        },
+    )
+    .await?;
+    write_draft(&mut tx, ctx, t, id, store, input).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Create,
+        Confirmed::None,
+        serde_json::json!({ "doc_type": t.code(), "number": number, "lines": input.lines.len() }),
+        None,
+    )
+    .await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// Сохранение черновика целиком. Проведённый документ не меняется (ТЗ 7.1).
+pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInput) -> AppResult<DocumentView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let h = lock_draft(&mut tx, ctx, t, id, input.version).await?;
+    write_draft(&mut tx, ctx, t, id, h.store_id, input).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "lines": input.lines.len() }),
+        None,
+    )
+    .await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// «Форма товара» в приходе: новый товар с размерами и строки прихода по ним — в одной транзакции.
+pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) -> AppResult<DocumentView> {
+    let by = ctx.user()?;
+    if p.sizes.iter().any(|s| s.qty <= 0) {
+        return Err(AppError::Validation("Количество — больше нуля".into()));
+    }
+    if p.unit_cost <= 0 {
+        return Err(AppError::Validation("Закупочная цена — больше нуля".into()));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    if let Some(loc) = p.location_id {
+        module_catalog::check_location(&mut tx, h.store_id, loc).await?;
+    }
+    let currency = domain::Currency::new(&h.currency).map_err(|e| AppError::Internal(e.to_string()))?;
+    let created = module_catalog::create_product(
+        &mut tx,
+        ctx,
+        NewProduct {
+            name: p.name.clone(),
+            article: p.article.clone(),
+            category_id: p.category_id,
+            type_name: p.type_name.clone(),
+            gender: p.gender.clone(),
+            season: p.season.clone(),
+            color: p.color.clone(),
+            material: p.material.clone(),
+            brand: p.brand.clone(),
+            country: p.country.clone(),
+            attributes: Vec::new(),
+            description: p.description.clone(),
+            sale_price: Money::new(p.sale_price, currency),
+            location_id: p.location_id,
+            supplier_id: h.supplier_id,
+            sizes: p
+                .sizes
+                .iter()
+                .map(|s| NewSku {
+                    size_value_id: s.size_value_id,
+                    factory_barcode: s.factory_barcode.clone(),
+                    ntin: s.ntin.clone(),
+                    gtin: s.gtin.clone(),
+                })
+                .collect(),
+        },
+    )
+    .await?;
+    let mut line_no = r::max_line_no(&mut tx, id).await?;
+    for (sku, size) in created.skus.iter().zip(&p.sizes) {
+        line_no += 1;
+        r::insert_line(
+            &mut tx,
+            r::LineInsert {
+                id: Uuid::now_v7(),
+                tenant_id: ctx.tenant_id,
+                document_id: id,
+                line_no,
+                sku_id: sku.sku_id,
+                qty: size.qty,
+                unit_cost: Some(p.unit_cost),
+                sale_price: p.sale_price,
+                new_price: None,
+                location_id: p.location_id,
+                reason_id: None,
+                reason_text: None,
+                comment: None,
+            },
+        )
+        .await?;
+    }
+    r::recalc_totals(&mut tx, id).await?;
+    r::touch(&mut tx, id, by).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "new_product": created.product_id, "sizes": created.skus.len() }),
+        None,
+    )
+    .await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// Удаление черновика — физическое, с записью в аудит (ТЗ 7.1).
+pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let h = lock_draft(&mut tx, ctx, t, id, None).await?;
+    if r::posted_at(&mut tx, id).await?.is_some() {
+        return Err(AppError::Validation(
+            "Документ уже проводился — его нельзя удалить, только изменить и провести снова".into(),
+        ));
+    }
+    r::delete(&mut tx, id).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Delete,
+        Confirmed::None,
+        serde_json::json!({ "doc_type": t.code(), "number": h.number }),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<DocumentView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+pub async fn list(db: &Db, ctx: &Ctx, t: DocType) -> AppResult<Vec<DocumentSummary>> {
+    let store = ctx.device()?.store_id;
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows = r::list(&mut tx, store, t.code()).await?;
+    tx.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|d| DocumentSummary {
+            id: d.id,
+            doc_type: d.doc_type,
+            number: d.number,
+            doc_date: d.doc_date.to_string(),
+            status: d.status,
+            supplier_name: d.supplier_name,
+            total_qty: d.total_qty,
+            total_cost: see_cost.then_some(d.total_cost),
+            total_sale: d.total_sale,
+            total_sale_new: d.total_sale_new,
+            author: author(d.author_first, d.author_last),
+        })
+        .collect())
+}
+
+/// Черновик нужного вида из магазина компьютера, заблокированный до конца транзакции.
+pub(crate) async fn lock_draft(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    t: DocType,
+    id: Uuid,
+    version: Option<i32>,
+) -> AppResult<r::Header> {
+    let h = lock_doc(conn, ctx, t, id).await?;
+    if h.status != "draft" {
+        return Err(AppError::Validation(
+            "Проведённый документ не изменяется — сначала отмените проведение".into(),
+        ));
+    }
+    if version.is_some_and(|v| v != h.version) {
+        return Err(AppError::Conflict(
+            "Документ изменили на другом компьютере. Откройте его заново".into(),
+        ));
+    }
+    Ok(h)
+}
+
+pub(crate) async fn lock_doc(conn: &mut PgConnection, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<r::Header> {
+    let store = ctx.device()?.store_id;
+    match r::lock(conn, id).await? {
+        Some(h) if h.store_id == store && h.doc_type == t.code() => Ok(h),
+        _ => Err(AppError::NotFound),
+    }
+}
+
+/// Шапка и строки черновика с проверкой по виду документа.
+async fn write_draft(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    t: DocType,
+    id: Uuid,
+    store: Uuid,
+    input: &DocumentInput,
+) -> AppResult<()> {
+    let by = ctx.user()?;
+    let comment = opt(input.comment.as_deref());
+    max_len(&comment, 1000, "Комментарий")?;
+    let supplier_doc_no = opt(input.supplier_doc_no.as_deref());
+    max_len(&supplier_doc_no, 40, "№ накладной поставщика")?;
+    let supplier_doc_date = match opt(input.supplier_doc_date.as_deref()) {
+        Some(d) => Some(parse_date(&d, "Дата накладной")?),
+        None => None,
+    };
+    if input.lines.len() > MAX_LINES {
+        return Err(AppError::Validation(format!(
+            "В документе — не больше {MAX_LINES} строк"
+        )));
+    }
+    let (supplier_id, supplier_doc_no, supplier_doc_date) = match t {
+        DocType::Receipt => (input.supplier_id, supplier_doc_no, supplier_doc_date),
+        _ => (None, None, None),
+    };
+    let reason_id = match t {
+        DocType::Revalue => input.reason_id,
+        _ => None,
+    };
+    if let Some(rid) = reason_id {
+        check_reason(conn, rid, "revalue").await?;
+    }
+    r::update_header(
+        conn,
+        r::HeaderUpdate {
+            id,
+            doc_date: parse_date(&input.doc_date, "Дата документа")?,
+            supplier_id,
+            supplier_doc_no: supplier_doc_no.as_deref(),
+            supplier_doc_date,
+            reason_id,
+            comment: comment.as_deref(),
+            by,
+        },
+    )
+    .await?;
+
+    let sku_ids: Vec<Uuid> = input.lines.iter().map(|l| l.sku_id).collect();
+    let infos: HashMap<Uuid, SkuInfo> = module_catalog::sku_infos(conn, &sku_ids)
+        .await?
+        .into_iter()
+        .map(|i| (i.sku_id, i))
+        .collect();
+    let balances: HashMap<Uuid, i32> = ledger::balances(conn, store, &sku_ids)
+        .await?
+        .into_iter()
+        .map(|b| (b.sku_id, b.qty))
+        .collect();
+    let mut seen = HashSet::new();
+    let mut product_price: HashMap<Uuid, i64> = HashMap::new();
+    let mut rows = Vec::with_capacity(input.lines.len());
+    for l in &input.lines {
+        let info = infos
+            .get(&l.sku_id)
+            .ok_or_else(|| AppError::Validation("Товар не найден".into()))?;
+        if !seen.insert(l.sku_id) {
+            return Err(AppError::Validation(format!(
+                "«{}»{} уже есть в документе — измените количество в строке",
+                info.name,
+                size_suffix(info)
+            )));
+        }
+        if let Some(loc) = l.location_id {
+            module_catalog::check_location(conn, store, loc).await?;
+        }
+        let row = line_for(conn, t, l, info, balances.get(&l.sku_id).copied().unwrap_or(0)).await?;
+        // Цена продажи — у товара, поэтому одна на все его размеры.
+        let price = match t {
+            DocType::Receipt => Some(row.sale_price),
+            DocType::Revalue => row.new_price,
+            DocType::Writeoff => None,
+        };
+        if let Some(p) = price
+            && *product_price.entry(info.product_id).or_insert(p) != p
+        {
+            return Err(AppError::Validation(format!(
+                "У «{}» разные цены продажи по размерам — цена одна на товар",
+                info.name
+            )));
+        }
+        rows.push(row);
+    }
+
+    r::delete_lines(conn, id).await?;
+    for (i, row) in rows.iter().enumerate() {
+        r::insert_line(
+            conn,
+            r::LineInsert {
+                id: Uuid::now_v7(),
+                tenant_id: ctx.tenant_id,
+                document_id: id,
+                line_no: i16::try_from(i + 1).map_err(|_| AppError::Internal("номер строки".into()))?,
+                sku_id: row.sku_id,
+                qty: row.qty,
+                unit_cost: row.unit_cost,
+                sale_price: row.sale_price,
+                new_price: row.new_price,
+                location_id: row.location_id,
+                reason_id: row.reason_id,
+                reason_text: row.reason_text.as_deref(),
+                comment: row.comment.as_deref(),
+            },
+        )
+        .await?;
+    }
+    r::recalc_totals(conn, id).await
+}
+
+struct LineData {
+    sku_id: Uuid,
+    qty: i32,
+    unit_cost: Option<i64>,
+    sale_price: i64,
+    new_price: Option<i64>,
+    location_id: Option<Uuid>,
+    reason_id: Option<Uuid>,
+    reason_text: Option<String>,
+    comment: Option<String>,
+}
+
+/// Строка по правилам вида документа (ТЗ 6.4 `document_lines`).
+async fn line_for(
+    conn: &mut PgConnection,
+    t: DocType,
+    l: &LineInput,
+    info: &SkuInfo,
+    balance: i32,
+) -> AppResult<LineData> {
+    let comment = opt(l.comment.as_deref());
+    max_len(&comment, 500, "Комментарий строки")?;
+    let positive_qty = || match l.qty {
+        Some(q) if q > 0 => Ok(q),
+        _ => Err(AppError::Validation(format!(
+            "«{}»{}: количество — больше нуля",
+            info.name,
+            size_suffix(info)
+        ))),
+    };
+    match t {
+        DocType::Receipt => {
+            let unit_cost = l
+                .unit_cost
+                .filter(|c| *c > 0)
+                .ok_or_else(|| AppError::Validation(format!("«{}»: закупочная цена — больше нуля", info.name)))?;
+            let sale_price = l.sale_price.unwrap_or(info.sale_price);
+            if sale_price < 0 {
+                return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+            }
+            Ok(LineData {
+                sku_id: l.sku_id,
+                qty: positive_qty()?,
+                unit_cost: Some(unit_cost),
+                sale_price,
+                new_price: None,
+                location_id: l.location_id,
+                reason_id: None,
+                reason_text: None,
+                comment,
+            })
+        }
+        DocType::Writeoff => {
+            let reason_id = l
+                .reason_id
+                .ok_or_else(|| AppError::Validation(format!("«{}»: укажите причину списания", info.name)))?;
+            check_reason(conn, reason_id, "writeoff").await?;
+            let reason_text = opt(l.reason_text.as_deref());
+            max_len(&reason_text, 200, "Причина")?;
+            Ok(LineData {
+                sku_id: l.sku_id,
+                qty: positive_qty()?,
+                unit_cost: None,
+                sale_price: info.sale_price,
+                new_price: None,
+                location_id: l.location_id,
+                reason_id: Some(reason_id),
+                reason_text,
+                comment,
+            })
+        }
+        DocType::Revalue => {
+            let new_price = l
+                .new_price
+                .filter(|p| *p >= 0)
+                .ok_or_else(|| AppError::Validation(format!("«{}»: укажите новую цену", info.name)))?;
+            Ok(LineData {
+                sku_id: l.sku_id,
+                // Переоценка показывает изменение в ценах продажи по текущему остатку.
+                qty: balance.max(0),
+                unit_cost: None,
+                sale_price: info.sale_price,
+                new_price: Some(new_price),
+                location_id: l.location_id.or(info.location_id),
+                reason_id: None,
+                reason_text: None,
+                comment,
+            })
+        }
+    }
+}
+
+async fn check_reason(conn: &mut PgConnection, id: Uuid, operation: &str) -> AppResult<()> {
+    if module_catalog::reason_operation(conn, id).await?.as_deref() != Some(operation) {
+        return Err(AppError::Validation("Причина не подходит для этого документа".into()));
+    }
+    Ok(())
+}
+
+fn size_suffix(info: &SkuInfo) -> String {
+    info.size_label
+        .as_deref()
+        .map(|s| format!(", размер {s}"))
+        .unwrap_or_default()
+}
+
+fn author(first: Option<String>, last: Option<String>) -> String {
+    match (first, last.as_deref().and_then(|l| l.chars().next())) {
+        (Some(f), Some(i)) => format!("{f} {i}."),
+        (Some(f), None) => f,
+        (None, _) => String::new(),
+    }
+}
+
+pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<DocumentView> {
+    let store = ctx.device()?.store_id;
+    let d = r::view(conn, id)
+        .await?
+        .filter(|d| d.store_id == store)
+        .ok_or(AppError::NotFound)?;
+    let lines = r::lines(conn, id).await?;
+    let sku_ids: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+    let infos: HashMap<Uuid, SkuInfo> = module_catalog::sku_infos(conn, &sku_ids)
+        .await?
+        .into_iter()
+        .map(|i| (i.sku_id, i))
+        .collect();
+    // Закупочную цену видит право «видеть себестоимость»; в черновике прихода её вводят — там видна всем.
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost)
+        || (d.doc_type == DocType::Receipt.code() && d.status == "draft");
+    Ok(DocumentView {
+        lines: lines
+            .into_iter()
+            .map(|l| {
+                let info = infos.get(&l.sku_id);
+                LineView {
+                    id: l.id,
+                    line_no: l.line_no,
+                    sku_id: l.sku_id,
+                    product_id: info.map(|i| i.product_id).unwrap_or_default(),
+                    name: info.map(|i| i.name.clone()).unwrap_or_default(),
+                    article: info.map(|i| i.article.clone()).unwrap_or_default(),
+                    size_label: info.and_then(|i| i.size_label.clone()),
+                    unit_code: info.map(|i| i.unit_code.clone()).unwrap_or_default(),
+                    qty: l.qty,
+                    unit_cost: l.unit_cost.filter(|_| see_cost),
+                    sale_price: l.sale_price,
+                    new_price: l.new_price,
+                    location_id: l.location_id,
+                    reason_id: l.reason_id,
+                    reason_text: l.reason_text,
+                    cost_amount: l.cost_amount.filter(|_| see_cost),
+                    comment: l.comment,
+                }
+            })
+            .collect(),
+        id: d.id,
+        doc_type: d.doc_type,
+        number: d.number,
+        doc_date: d.doc_date.to_string(),
+        status: d.status,
+        supplier_id: d.supplier_id,
+        supplier_name: d.supplier_name,
+        supplier_doc_no: d.supplier_doc_no,
+        supplier_doc_date: d.supplier_doc_date.map(|x| x.to_string()),
+        reason_id: d.reason_id,
+        comment: d.comment,
+        total_qty: d.total_qty,
+        total_cost: see_cost.then_some(d.total_cost),
+        total_sale: d.total_sale,
+        total_sale_new: d.total_sale_new,
+        posted_at: d.posted_at.map(|x| x.to_rfc3339()),
+        unposted_at: d.unposted_at.map(|x| x.to_rfc3339()),
+        unpost_reason: d.unpost_reason,
+        author: author(d.author_first, d.author_last),
+        version: d.version,
+    })
+}
+
+/// Время проведения без долей микросекунды — как его хранит PostgreSQL.
+pub(crate) fn now_micros() -> chrono::DateTime<Utc> {
+    let now = Utc::now();
+    chrono::DateTime::from_timestamp_micros(now.timestamp_micros()).unwrap_or(now)
+}

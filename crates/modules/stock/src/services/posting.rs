@@ -1,0 +1,443 @@
+//! Проведение и отмена проведения (ТЗ 7.1–7.3). Партии и движения считает `domain::stock::Ledger`:
+//! сервер загружает партии нужных вариантов с блокировкой, применяет операцию и сохраняет новые
+//! движения, остатки партий и `stock_balances` в той же транзакции.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Utc};
+use contracts::Permission;
+use contracts::stock::{DocumentView, PostRequest, UnpostRequest};
+use domain::stock::{Batch, BatchId, Issue, IssuePart, Ledger, ReceiptLine, SkuId, Source, StockError};
+use domain::{Currency, Money};
+use module_core::audit::Action;
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::drafts::{lock_doc, now_micros, view_in};
+use super::{DocType, record};
+use crate::repo::documents::{self as docs, LineRow};
+use crate::repo::ledger as reg;
+
+pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -> AppResult<DocumentView> {
+    let at = now_micros();
+    let confirmed = module_auth::confirm(db, ctx, t.post_permission(), req.confirmation.as_ref(), at).await?;
+    let by = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let h = lock_doc(&mut tx, ctx, t, id).await?;
+    if h.status != "draft" {
+        return Err(AppError::Validation("Документ уже проведён".into()));
+    }
+    let lines = docs::lines(&mut tx, id).await?;
+    if lines.is_empty() {
+        return Err(AppError::Validation("В документе нет строк".into()));
+    }
+    let currency = currency(&h.currency)?;
+    let p = Posting {
+        ctx,
+        doc: id,
+        store: h.store_id,
+        currency,
+        at,
+        by,
+    };
+    match t {
+        DocType::Receipt => p.receipt(&mut tx, &lines).await?,
+        DocType::Writeoff => p.writeoff(&mut tx, &lines).await?,
+        DocType::Revalue => {
+            if h.reason_id.is_none() {
+                return Err(AppError::Validation("Укажите причину переоценки".into()));
+            }
+            p.prices(&mut tx, &lines, "revalue", |l| l.new_price).await?
+        }
+    }
+    docs::set_posted(&mut tx, id, by, at).await?;
+    docs::recalc_totals(&mut tx, id).await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Post,
+        confirmed,
+        serde_json::json!({ "title": t.title(h.number), "total_qty": v.total_qty, "total_sale": v.total_sale }),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// Отмена проведения: документ снова черновик, движения сторнируются (ТЗ 7.1).
+pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppResult<DocumentView> {
+    let reason = req.reason.trim();
+    if reason.is_empty() || reason.chars().count() > 500 {
+        return Err(AppError::Validation(
+            "Укажите причину отмены проведения (до 500 символов)".into(),
+        ));
+    }
+    let at = now_micros();
+    let confirmed = module_auth::confirm(db, ctx, Permission::StockUnpost, req.confirmation.as_ref(), at).await?;
+    let by = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let t = doc_type(&mut tx, id).await?;
+    let h = lock_doc(&mut tx, ctx, t, id).await?;
+    if h.status != "posted" {
+        return Err(AppError::Validation("Документ не проведён".into()));
+    }
+    let posted_at = docs::posted_at(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    let lines = docs::lines(&mut tx, id).await?;
+    let p = Posting {
+        ctx,
+        doc: id,
+        store: h.store_id,
+        currency: currency(&h.currency)?,
+        at,
+        by,
+    };
+    match t {
+        DocType::Receipt => p.unpost_receipt(&mut tx, &lines).await?,
+        DocType::Writeoff => p.unpost_writeoff(&mut tx, &lines, posted_at).await?,
+        // Цена возвращается к «Было».
+        DocType::Revalue => p.prices(&mut tx, &lines, "revalue", |l| Some(l.sale_price)).await?,
+    }
+    docs::set_unposted(&mut tx, id, by, reason, at).await?;
+    docs::recalc_totals(&mut tx, id).await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Unpost,
+        confirmed,
+        serde_json::json!({ "title": t.title(h.number) }),
+        Some(reason),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+async fn doc_type(conn: &mut PgConnection, id: Uuid) -> AppResult<DocType> {
+    docs::lock(conn, id)
+        .await?
+        .and_then(|h| DocType::from_code(&h.doc_type))
+        .ok_or(AppError::NotFound)
+}
+
+fn currency(code: &str) -> AppResult<Currency> {
+    Currency::new(code).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+fn sku(id: Uuid) -> SkuId {
+    SkuId(id.as_u128())
+}
+
+fn batch_uuid(id: BatchId) -> Uuid {
+    Uuid::from_u128(id.0)
+}
+
+fn domain_err(e: StockError) -> AppError {
+    AppError::Internal(e.to_string())
+}
+
+fn qty32(q: i64) -> AppResult<i32> {
+    i32::try_from(q).map_err(|_| AppError::Validation("Слишком большое количество".into()))
+}
+
+struct Posting<'a> {
+    ctx: &'a Ctx,
+    doc: Uuid,
+    store: Uuid,
+    currency: Currency,
+    at: DateTime<Utc>,
+    by: Uuid,
+}
+
+impl Posting<'_> {
+    /// Партии вариантов из базы в `Ledger` (порядок FIFO).
+    async fn ledger(&self, conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<(Ledger, HashMap<Uuid, i32>)> {
+        let rows = reg::batches_for_skus(conn, self.store, skus).await?;
+        Ok(self.ledger_from(rows))
+    }
+
+    fn ledger_from(&self, rows: Vec<reg::BatchRow>) -> (Ledger, HashMap<Uuid, i32>) {
+        let before = rows.iter().map(|b| (b.id, b.qty_left)).collect();
+        let batches = rows
+            .into_iter()
+            .map(|b| Batch {
+                id: BatchId(b.id.as_u128()),
+                sku: sku(b.sku_id),
+                seq: 0,
+                qty_in: i64::from(b.qty_in),
+                qty_left: i64::from(b.qty_left),
+                unit_cost: Money::new(b.unit_cost, self.currency),
+                unit_extra: Money::new(b.unit_extra, self.currency),
+                receipt: Source {
+                    doc: b.receipt_doc_id.as_u128(),
+                    line: b.receipt_line_id.as_u128(),
+                },
+            })
+            .collect();
+        (Ledger::with_batches(self.currency, batches), before)
+    }
+
+    /// Новые движения `Ledger` начиная с `from` — в `stock_moves` и `stock_balances`.
+    async fn save_moves(
+        &self,
+        conn: &mut PgConnection,
+        ledger: &Ledger,
+        from: usize,
+        locations: &HashMap<Uuid, Option<Uuid>>,
+        batch_ids: &HashMap<BatchId, Uuid>,
+    ) -> AppResult<()> {
+        for m in &ledger.moves()[from..] {
+            let line = Uuid::from_u128(m.source.line);
+            reg::insert_move(
+                conn,
+                reg::MoveInsert {
+                    tenant_id: self.ctx.tenant_id,
+                    store_id: self.store,
+                    at: self.at,
+                    sku_id: Uuid::from_u128(m.sku.0),
+                    location_id: locations.get(&line).copied().flatten(),
+                    qty: qty32(m.qty)?,
+                    batch_id: m
+                        .batch
+                        .map(|b| batch_ids.get(&b).copied().unwrap_or_else(|| batch_uuid(b))),
+                    cost_amount: m.cost.amount(),
+                    source_id: self.doc,
+                    source_line_id: line,
+                    is_reversal: m.is_reversal,
+                },
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Остатки партий, изменённые операцией.
+    async fn save_batches(
+        &self,
+        conn: &mut PgConnection,
+        ledger: &Ledger,
+        before: &HashMap<Uuid, i32>,
+    ) -> AppResult<()> {
+        for b in ledger.batches() {
+            let id = batch_uuid(b.id);
+            if let Some(&old) = before.get(&id) {
+                let left = qty32(b.qty_left)?;
+                if left != old {
+                    reg::set_qty_left(conn, id, left).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Приход: партия на строку, движение + qty по закупочной цене; цена и место — товару (ТЗ 7.2).
+    async fn receipt(&self, conn: &mut PgConnection, lines: &[LineRow]) -> AppResult<()> {
+        let mut ledger = Ledger::new(self.currency);
+        let input: Vec<ReceiptLine> = lines
+            .iter()
+            .map(|l| ReceiptLine {
+                line: l.id.as_u128(),
+                sku: sku(l.sku_id),
+                qty: i64::from(l.qty),
+                unit_cost: Money::new(l.unit_cost.unwrap_or(0), self.currency),
+            })
+            .collect();
+        let new_ids = ledger.receive(self.doc.as_u128(), &input).map_err(domain_err)?;
+        let mut batch_ids = HashMap::new();
+        for (l, bid) in lines.iter().zip(new_ids) {
+            let id = Uuid::now_v7();
+            batch_ids.insert(bid, id);
+            reg::insert_batch(
+                conn,
+                reg::BatchInsert {
+                    id,
+                    tenant_id: self.ctx.tenant_id,
+                    store_id: self.store,
+                    sku_id: l.sku_id,
+                    receipt_doc_id: self.doc,
+                    receipt_line_id: l.id,
+                    received_at: self.at,
+                    qty: l.qty,
+                    unit_cost: l.unit_cost.unwrap_or(0),
+                },
+            )
+            .await?;
+            let cost = Money::new(l.unit_cost.unwrap_or(0), self.currency)
+                .checked_mul_qty(i64::from(l.qty))
+                .map_err(|e| AppError::Validation(e.to_string()))?;
+            docs::set_line_cost(conn, l.id, Some(id), Some(cost.amount())).await?;
+        }
+        let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
+        self.save_moves(conn, &ledger, 0, &locations, &batch_ids).await?;
+        self.prices(conn, lines, "receipt_doc", |l| Some(l.sale_price)).await
+    }
+
+    /// Отмена прихода — только если ни одна партия не расходовалась (ТЗ 7.1).
+    async fn unpost_receipt(&self, conn: &mut PgConnection, lines: &[LineRow]) -> AppResult<()> {
+        let rows = reg::batches_of_receipt(conn, self.doc).await?;
+        let (mut ledger, _) = self.ledger_from(rows);
+        ledger.unpost_receipt(self.doc.as_u128()).map_err(|e| match e {
+            StockError::BatchConsumed => {
+                AppError::Validation("Товар из этого прихода уже продан или списан — отменить проведение нельзя".into())
+            }
+            other => domain_err(other),
+        })?;
+        let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
+        self.save_moves(conn, &ledger, 0, &locations, &HashMap::new()).await?;
+        reg::delete_batches_of_receipt(conn, self.doc).await?;
+        for l in lines {
+            docs::set_line_cost(conn, l.id, None, None).await?;
+        }
+        Ok(())
+    }
+
+    /// Списание: расход по FIFO, остаток не уходит в минус (ТЗ 7.1–7.3).
+    async fn writeoff(&self, conn: &mut PgConnection, lines: &[LineRow]) -> AppResult<()> {
+        let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+        let (mut ledger, before) = self.ledger(conn, &skus).await?;
+        let infos: HashMap<Uuid, module_catalog::SkuInfo> = module_catalog::sku_infos(conn, &skus)
+            .await?
+            .into_iter()
+            .map(|i| (i.sku_id, i))
+            .collect();
+        for l in lines {
+            let source = Source {
+                doc: self.doc.as_u128(),
+                line: l.id.as_u128(),
+            };
+            let issue = ledger
+                .issue(source, sku(l.sku_id), i64::from(l.qty), false)
+                .map_err(|e| match e {
+                    StockError::Insufficient { available, requested } => {
+                        let name = infos.get(&l.sku_id).map(|i| {
+                            let size = i
+                                .size_label
+                                .as_deref()
+                                .map(|s| format!(", размер {s}"))
+                                .unwrap_or_default();
+                            format!("«{}»{size}", i.name)
+                        });
+                        AppError::Validation(format!(
+                            "Не хватает остатка: {} — есть {available}, списывается {requested}",
+                            name.unwrap_or_default()
+                        ))
+                    }
+                    other => domain_err(other),
+                })?;
+            let cost = issue.cost(self.currency).map_err(domain_err)?;
+            let first = issue.parts.first().and_then(|p| p.batch).map(batch_uuid);
+            docs::set_line_cost(conn, l.id, first, Some(cost.amount())).await?;
+        }
+        let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
+        self.save_moves(conn, &ledger, 0, &locations, &HashMap::new()).await?;
+        self.save_batches(conn, &ledger, &before).await
+    }
+
+    /// Отмена списания: единицы возвращаются в свои партии по движениям проведения.
+    async fn unpost_writeoff(
+        &self,
+        conn: &mut PgConnection,
+        lines: &[LineRow],
+        posted_at: DateTime<Utc>,
+    ) -> AppResult<()> {
+        let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+        let (mut ledger, before) = self.ledger(conn, &skus).await?;
+        for l in lines {
+            let source = Source {
+                doc: self.doc.as_u128(),
+                line: l.id.as_u128(),
+            };
+            let mut parts = Vec::new();
+            for p in reg::issued_parts(conn, self.doc, l.id, posted_at).await? {
+                let qty = i64::from(p.qty);
+                parts.push(IssuePart {
+                    batch: p.batch_id.map(|b| BatchId(b.as_u128())),
+                    qty,
+                    unit_cost: Money::new(p.cost_amount / qty.max(1), self.currency),
+                    returned: 0,
+                });
+            }
+            ledger.load_issue(Issue {
+                source,
+                sku: sku(l.sku_id),
+                parts,
+            });
+            ledger.unpost_issue(source).map_err(domain_err)?;
+            docs::set_line_cost(conn, l.id, None, None).await?;
+        }
+        let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
+        self.save_moves(conn, &ledger, 0, &locations, &HashMap::new()).await?;
+        self.save_batches(conn, &ledger, &before).await
+    }
+
+    /// Цена продажи товара (и место — при приходе) из строк; изменение — в `price_history`.
+    async fn prices(
+        &self,
+        conn: &mut PgConnection,
+        lines: &[LineRow],
+        source_type: &'static str,
+        price_of: impl Fn(&LineRow) -> Option<i64>,
+    ) -> AppResult<()> {
+        let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+        let products: HashMap<Uuid, Uuid> = module_catalog::sku_infos(conn, &skus)
+            .await?
+            .into_iter()
+            .map(|i| (i.sku_id, i.product_id))
+            .collect();
+        let mut done = Vec::new();
+        for l in lines {
+            let (Some(&product), Some(price)) = (products.get(&l.sku_id), price_of(l)) else {
+                continue;
+            };
+            if done.contains(&product) {
+                continue;
+            }
+            done.push(product);
+            let location = if source_type == "receipt_doc" {
+                l.location_id
+            } else {
+                None
+            };
+            let old =
+                module_catalog::set_sale_price(conn, self.ctx, product, Money::new(price, self.currency), location)
+                    .await?;
+            if old != price {
+                reg::insert_price_history(
+                    conn,
+                    reg::PriceChange {
+                        tenant_id: self.ctx.tenant_id,
+                        product_id: product,
+                        at: self.at,
+                        old_price: old,
+                        new_price: price,
+                        source_type,
+                        source_id: self.doc,
+                        user_id: self.by,
+                    },
+                )
+                .await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_round_trip_through_domain() {
+        let id = Uuid::now_v7();
+        assert_eq!(batch_uuid(BatchId(id.as_u128())), id);
+        assert_eq!(sku(id), SkuId(id.as_u128()));
+        assert!(qty32(i64::from(i32::MAX) + 1).is_err());
+        assert!(currency("KZT").is_ok());
+        assert!(matches!(domain_err(StockError::NoCostBasis), AppError::Internal(_)));
+    }
+}
