@@ -1,0 +1,35 @@
+# Сервер учёта (retail-server) под systemd. Установка — docs/runbook.md.
+# На сервере разработки рядом работают другие сервисы, поэтому ресурсы ограничены.
+
+[Unit]
+Description=retail-pos: сервер учёта
+After=network-online.target postgresql.service docker.service
+Wants=network-online.target
+
+[Service]
+User=retail
+Group=retail
+EnvironmentFile=/etc/retail-pos/retail.env
+ExecStart=/opt/retail-pos/current/retail-server serve
+Restart=on-failure
+RestartSec=5
+
+# Ограничения ресурсов: не мешать соседним сервисам.
+Nice=10
+CPUQuota=50%
+MemoryHigh=160M
+MemoryMax=256M
+TasksMax=64
+
+# Защита.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

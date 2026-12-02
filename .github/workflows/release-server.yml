@@ -1,0 +1,43 @@
+name: Server release
+
+# Сборка сервера для Linux только здесь: на сервере разработки тяжёлых сборок нет.
+# Метка server-v* → бинарник retail-server (x86_64, Ubuntu 24.04) и его sha256 в пробном релизе.
+
+on:
+  push:
+    tags: ["server-v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+
+jobs:
+  build:
+    name: retail-server для Linux x86_64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Сборка
+        run: cargo build --release --locked -p retail-server
+
+      - name: Файлы релиза
+        run: |
+          mkdir dist
+          cp target/release/retail-server dist/
+          cd dist && sha256sum retail-server > retail-server.sha256
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          files: |
+            dist/retail-server
+            dist/retail-server.sha256

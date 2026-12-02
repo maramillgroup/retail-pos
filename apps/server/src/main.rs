@@ -30,7 +30,7 @@ async fn main() {
 
 async fn serve() -> AppResult<()> {
     let cfg = Config::from_env()?;
-    let db = Db::connect(&cfg.database_url).await?;
+    let db = Db::connect_with(&cfg.database_url, cfg.db_max_connections).await?;
     let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
     let listener = tokio::net::TcpListener::bind(&cfg.bind)
         .await

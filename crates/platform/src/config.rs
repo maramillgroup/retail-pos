@@ -11,6 +11,8 @@ pub struct Config {
     pub session_secret: Vec<u8>,
     pub bind: String,
     pub session_hours: i64,
+    /// Соединений с БД в пуле; на слабом сервере разработки — меньше.
+    pub db_max_connections: u32,
 }
 
 impl Config {
@@ -29,6 +31,10 @@ impl Config {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(12),
+            db_max_connections: std::env::var("RETAIL_DB_MAX_CONNECTIONS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10),
         })
     }
 }
