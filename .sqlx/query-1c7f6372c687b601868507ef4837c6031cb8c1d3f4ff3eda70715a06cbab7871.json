@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.gender, p.season, p.color,\n                  p.material, p.brand, p.country, p.description, p.unit_code, p.sale_price,\n                  l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "article",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "category",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "product_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "gender",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "season",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "color",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "material",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "brand",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "country",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "unit_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "sale_price",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "location_code?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "supplier?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "show_online",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1c7f6372c687b601868507ef4837c6031cb8c1d3f4ff3eda70715a06cbab7871"
+}

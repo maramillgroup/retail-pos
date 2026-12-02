@@ -1,0 +1,200 @@
+//! Запросы и ответы API `/api/v1/catalog` (веха В1). Суммы — целые минимальные единицы валюты (тиын).
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UnitView {
+    pub code: String,
+    pub name_short: String,
+    /// Формы после числа: «пара / пары / пар».
+    pub plural_forms: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SizeValueView {
+    pub id: Uuid,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SizeScaleView {
+    pub id: Uuid,
+    pub name: String,
+    pub kind: String,
+    pub values: Vec<SizeValueView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductTypeView {
+    pub id: Uuid,
+    pub name: String,
+    pub unit_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CategoryView {
+    pub id: Uuid,
+    pub name: String,
+    pub unit_code: String,
+    pub size_scale_id: Option<Uuid>,
+    pub marking_required: bool,
+    pub types: Vec<ProductTypeView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReasonView {
+    pub id: Uuid,
+    pub operation: String,
+    pub name: String,
+    pub is_system: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ExpenseCategoryView {
+    pub id: Uuid,
+    pub name: String,
+    pub pnl_group: String,
+    pub is_system: bool,
+}
+
+/// Справочники каталога для форм и фильтров.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct References {
+    pub units: Vec<UnitView>,
+    pub categories: Vec<CategoryView>,
+    pub size_scales: Vec<SizeScaleView>,
+    pub reasons: Vec<ReasonView>,
+    pub expense_categories: Vec<ExpenseCategoryView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BarcodeView {
+    pub code: String,
+    pub kind: String,
+    pub is_primary: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SkuView {
+    pub id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub size_label: Option<String>,
+    pub ntin: Option<String>,
+    pub gtin: Option<String>,
+    pub barcodes: Vec<BarcodeView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductCard {
+    pub id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub category: String,
+    pub product_type: String,
+    pub gender: String,
+    pub season: String,
+    pub color: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub country: Option<String>,
+    pub description: Option<String>,
+    pub unit_code: String,
+    /// Цена продажи, тиын.
+    pub sale_price: i64,
+    pub location_code: Option<String>,
+    pub supplier: Option<String>,
+    pub show_online: bool,
+    pub skus: Vec<SkuView>,
+}
+
+/// Результат поиска по штрихкоду (сканер в документе, общий поиск).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BarcodeLookup {
+    pub sku_id: Uuid,
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub size_label: Option<String>,
+    pub sale_price: i64,
+    pub unit_code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupplierInput {
+    pub name: String,
+    pub tax_id: Option<String>,
+    pub contact_name: Option<String>,
+    pub phone: Option<String>,
+    pub whatsapp: Option<String>,
+    pub city: Option<String>,
+    pub address: Option<String>,
+    pub payment_delay_days: Option<i16>,
+    pub delivery_terms: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupplierView {
+    pub id: Uuid,
+    pub name: String,
+    pub tax_id: Option<String>,
+    pub contact_name: Option<String>,
+    pub phone: Option<String>,
+    pub whatsapp: Option<String>,
+    pub city: Option<String>,
+    pub address: Option<String>,
+    pub payment_delay_days: Option<i16>,
+    pub delivery_terms: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LocationView {
+    pub id: Uuid,
+    pub code: String,
+    pub label_code: String,
+    pub rack: i16,
+    pub shelf: Option<i16>,
+    pub disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ZoneView {
+    pub id: Uuid,
+    pub letter: String,
+    pub name: String,
+    pub locations: Vec<LocationView>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NewZone {
+    /// Буква зоны A–Z; без буквы — первая свободная.
+    pub letter: Option<String>,
+    pub name: String,
+}
+
+/// «+ Стеллаж»: пачка мест по числу полок (ТЗ 9.4); 0 полок — одно место без полки.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NewRack {
+    pub zone_id: Uuid,
+    pub rack: i16,
+    pub shelves: i16,
+}

@@ -102,3 +102,45 @@ pub async fn call(app: &Router, method: &str, path: &str, headers: &[(&str, &str
 pub fn bearer(token: &str) -> String {
     format!("Bearer {token}")
 }
+
+/// Регистрирует компьютер владельцем и входит сотрудником: временный PIN → свой PIN.
+/// Возвращает (токен устройства, заголовок Authorization).
+pub async fn sign_in(
+    app: &Router,
+    owner_email: &str,
+    owner_password: &str,
+    user: uuid::Uuid,
+    temp_pin: &str,
+    new_pin: &str,
+) -> (String, String) {
+    let r = call(
+        app,
+        "POST",
+        "/api/v1/auth/devices/register",
+        &[],
+        Some(serde_json::json!({"email": owner_email, "password": owner_password, "device_name": "Касса", "platform": "windows", "app_version": "0.1.0"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let device = r.body["device_token"].as_str().unwrap().to_owned();
+    let login = call(
+        app,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &device)],
+        Some(serde_json::json!({"user_id": user, "pin": temp_pin})),
+    )
+    .await;
+    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+    let auth = bearer(login.body["session_token"].as_str().unwrap());
+    let ch = call(
+        app,
+        "POST",
+        "/api/v1/auth/pin/change",
+        &[("authorization", &auth)],
+        Some(serde_json::json!({"current_pin": temp_pin, "new_pin": new_pin})),
+    )
+    .await;
+    assert_eq!(ch.status, StatusCode::NO_CONTENT, "{:?}", ch.body);
+    (device, auth)
+}

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT unit_code, size_scale_id, marking_required FROM categories WHERE id = $1 AND archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "size_scale_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "marking_required",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "afd812232e956e193eef10f574f0ea2259c336b17d34830b13ade29421940ea3"
+}

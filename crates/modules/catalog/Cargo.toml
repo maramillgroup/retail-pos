@@ -1,0 +1,23 @@
+[package]
+name = "module-catalog"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Модуль catalog: товары, размеры, штрихкоды, категории, места хранения, поставщики, причины, статьи расходов."
+
+[dependencies]
+contracts = { workspace = true }
+domain = { workspace = true }
+platform = { workspace = true }
+module-core = { workspace = true }
+axum = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+
+[lints]
+workspace = true

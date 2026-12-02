@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS \"size_label?\", p.sale_price, p.unit_code\n           FROM barcodes b\n           JOIN skus s ON s.id = b.sku_id\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE b.code = $1 AND s.archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "article",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "size_label?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "sale_price",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "unit_code",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "483481ac8b863f22af7a736d6d1867a0547e04645899c67801358eee09f52c74"
+}

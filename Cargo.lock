@@ -959,6 +959,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-catalog"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "contracts",
+ "domain",
+ "module-core",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "module-core"
 version = "0.1.0"
 dependencies = [
@@ -1350,9 +1366,11 @@ dependencies = [
  "axum",
  "chrono",
  "contracts",
+ "domain",
  "http-body-util",
  "module-auth",
  "module-billing",
+ "module-catalog",
  "module-core",
  "module-fx",
  "module-mailing",

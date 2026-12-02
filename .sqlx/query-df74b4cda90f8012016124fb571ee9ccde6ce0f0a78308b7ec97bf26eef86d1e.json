@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT catalog_setup_defaults($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "catalog_setup_defaults",
+        "type_info": "Void"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "df74b4cda90f8012016124fb571ee9ccde6ce0f0a78308b7ec97bf26eef86d1e"
+}
