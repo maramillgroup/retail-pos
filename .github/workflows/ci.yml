@@ -37,7 +37,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 \
-            -v owner_password="'owner'" -v app_password="'app'" -f infra/db/roles.sql
+            -v owner_password=owner -v app_password=app -f infra/db/roles.sql
           psql -h 127.0.0.1 -U postgres -c "ALTER ROLE retail_owner CREATEDB"
 
       - name: Rust из rust-toolchain.toml

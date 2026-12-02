@@ -21,7 +21,7 @@
 
 ```bash
 # один раз: роли и база (ADR-0009)
-sudo -u postgres psql -v owner_password="'…'" -v app_password="'…'" -f infra/db/roles.sql
+sudo -u postgres psql -v ON_ERROR_STOP=1 -v owner_password=… -v app_password=… -f infra/db/roles.sql
 sudo -u postgres psql -c "ALTER ROLE retail_owner CREATEDB"
 sudo -u postgres createdb -O retail_owner retail
 
