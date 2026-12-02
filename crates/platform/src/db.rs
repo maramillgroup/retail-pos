@@ -14,7 +14,14 @@ pub struct Db {
 
 impl Db {
     pub async fn connect(url: &str) -> AppResult<Self> {
-        let pool = PgPoolOptions::new().max_connections(10).connect(url).await?;
+        Self::connect_with(url, 10).await
+    }
+
+    pub async fn connect_with(url: &str, max_connections: u32) -> AppResult<Self> {
+        let pool = PgPoolOptions::new()
+            .max_connections(max_connections)
+            .connect(url)
+            .await?;
         Ok(Db { pool })
     }
 
