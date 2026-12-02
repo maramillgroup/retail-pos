@@ -5,6 +5,8 @@
 - ТЗ: [`docs/tz`](docs/tz/README.md), решения: [`docs/adr`](docs/adr/README.md), правила для исполнителя: [`CLAUDE.md`](CLAUDE.md).
 - Стек: Rust (сервер, логика, офлайн-касса), PostgreSQL 16, приложение для ПК — Tauri 2 + TypeScript/React.
 
+Установка приложения ПК и первый запуск на Mac и Windows — [`apps/desktop/README.md`](apps/desktop/README.md).
+
 ## Состав (веха В0)
 
 | Папка | Что внутри |
