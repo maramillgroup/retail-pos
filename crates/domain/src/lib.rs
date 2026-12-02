@@ -2,5 +2,8 @@
 //! Один и тот же код работает на сервере и в офлайн-кассе.
 
 pub mod money;
+pub mod pnl;
+pub mod pricing;
+pub mod stock;
 
 pub use money::{Currency, Money, MoneyError};

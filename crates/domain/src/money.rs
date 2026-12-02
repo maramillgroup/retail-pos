@@ -54,6 +54,17 @@ pub enum MoneyError {
     CurrencyMismatch(Currency, Currency),
     #[error("переполнение суммы")]
     Overflow,
+    #[error("деление на ноль")]
+    DivisionByZero,
+}
+
+/// Деление с округлением половины от нуля: 5/2 → 3, −5/2 → −3.
+fn div_round_i128(num: i128, den: i128) -> Result<i64, MoneyError> {
+    let (n, d) = if den < 0 { (-num, -den) } else { (num, den) };
+    let q = n / d;
+    let r = n % d;
+    let q = if 2 * r.abs() >= d { q + n.signum() } else { q };
+    i64::try_from(q).map_err(|_| MoneyError::Overflow)
 }
 
 /// Сумма в минимальных единицах валюты (тиын, цент).
@@ -105,6 +116,25 @@ impl Money {
     pub fn checked_neg(self) -> Result<Money, MoneyError> {
         let amount = self.amount.checked_neg().ok_or(MoneyError::Overflow)?;
         Ok(Money::new(amount, self.currency))
+    }
+
+    /// `self × num / den` с математическим округлением (половина — от нуля), ТЗ 7.3.
+    /// Для пропорций: доля доставки, скидка в процентах, возврат части строки.
+    pub fn mul_div_round(self, num: i64, den: i64) -> Result<Money, MoneyError> {
+        if den == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        let amount = div_round_i128(i128::from(self.amount) * i128::from(num), i128::from(den))?;
+        Ok(Money::new(amount, self.currency))
+    }
+
+    /// Округление до шага (например, до целого тенге — шаг 100 тиын), математическое.
+    pub fn round_to_step(self, step: i64) -> Result<Money, MoneyError> {
+        if step <= 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        let units = div_round_i128(i128::from(self.amount), i128::from(step))?;
+        Money::new(units, self.currency).checked_mul_qty(step)
     }
 
     /// Сумма списка; пустой список — ноль в указанной валюте.
@@ -167,6 +197,21 @@ mod tests {
         assert_eq!(kzt(500).checked_neg(), Ok(kzt(-500)));
         assert!(kzt(0).is_zero());
         assert_eq!(kzt(7).amount(), 7);
+    }
+
+    #[test]
+    fn proportional_and_step_rounding_is_half_away_from_zero() {
+        assert_eq!(kzt(400_000).mul_div_round(1, 4), Ok(kzt(100_000)));
+        assert_eq!(kzt(5).mul_div_round(1, 2), Ok(kzt(3)));
+        assert_eq!(kzt(-5).mul_div_round(1, 2), Ok(kzt(-3)));
+        assert_eq!(kzt(10).mul_div_round(1, 3), Ok(kzt(3)));
+        assert_eq!(kzt(7).mul_div_round(1, -2), Ok(kzt(-4)));
+        assert_eq!(kzt(1).mul_div_round(1, 0), Err(MoneyError::DivisionByZero));
+        assert_eq!(kzt(i64::MAX).mul_div_round(2, 1), Err(MoneyError::Overflow));
+        assert_eq!(kzt(2_399_950).round_to_step(100), Ok(kzt(2_400_000)));
+        assert_eq!(kzt(2_399_949).round_to_step(100), Ok(kzt(2_399_900)));
+        assert_eq!(kzt(-150).round_to_step(100), Ok(kzt(-200)));
+        assert_eq!(kzt(1).round_to_step(0), Err(MoneyError::DivisionByZero));
     }
 
     #[test]
