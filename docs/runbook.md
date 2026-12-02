@@ -1,0 +1,70 @@
+# Runbook: развёртывание сервера учёта
+
+Сервер — один бинарный файл `retail-server` под systemd и PostgreSQL 16 (ТЗ 3.2, 4.5). Бинарник собирает только GitHub Actions ([`release-server.yml`](../.github/workflows/release-server.yml)): на серверах ничего не компилируется.
+
+## 1. Сервер разработки (сейчас)
+
+ADR-0002: сервер заказчика за рубежом (AWS, США), **только тестовые данные**.
+
+| Что | Где |
+| --- | --- |
+| Адрес API | `https://44-211-75-202.sslip.io/api/v1/…` (Caddy агента сбыта, блок [`infra/caddy/retail-dev.caddy`](../infra/caddy/retail-dev.caddy)) |
+| Сервер учёта | `retail-pos.service`, слушает `172.18.0.1:8080` — шлюз сети Docker, снаружи недоступен |
+| Бинарники | `/opt/retail-pos/releases/<метка>/retail-server`, рабочий — `/opt/retail-pos/current` |
+| Переменные | `/etc/retail-pos/retail.env` (права 600, владелец `retail`), образец — [`.env.example`](../.env.example) |
+| База | системный PostgreSQL 16, база `retail`, роли `retail_owner` и `retail_app` ([ADR-0009](adr/0009-tehnicheskie-resheniya-v0.md)) |
+| Ограничения | `Nice=10`, `CPUQuota=50%`, `MemoryMax=256M`, пул БД — 4 соединения: рядом работают агент сбыта и торговый бот |
+
+### Первая установка (один раз)
+
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin retail
+sudo -u postgres psql -v owner_password="'…'" -v app_password="'…'" -f infra/db/roles.sql
+sudo -u postgres createdb -O retail_owner retail
+sudo install -d -m 755 /opt/retail-pos/releases
+sudo install -d -m 750 -o root -g retail /etc/retail-pos
+sudo install -m 600 -o retail -g retail /dev/null /etc/retail-pos/retail.env   # заполнить по .env.example
+sudo install -m 644 infra/systemd/retail-pos.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable retail-pos
+```
+
+### Выпуск и установка новой версии
+
+1. Поставить метку и отправить её: `git tag server-v0.1.0-dev.N && git push origin server-v0.1.0-dev.N`. GitHub Actions соберёт пробный релиз с `retail-server` и `retail-server.sha256`.
+2. На сервере выполнить `GITHUB_TOKEN=… infra/deploy/install-release.sh server-v0.1.0-dev.N`. Скрипт:
+   - скачивает бинарник и сверяет sha256;
+   - применяет миграции;
+   - переключает `current` и перезапускает службу;
+   - ждёт ответа `/health`, а если ответа нет — возвращает прежний релиз.
+3. Проверить: `curl https://44-211-75-202.sslip.io/api/v1/core/health`.
+
+### Откат
+
+`sudo ln -sfn /opt/retail-pos/releases/<прежняя метка> /opt/retail-pos/current && sudo systemctl restart retail-pos`.
+
+Миграции обратимы (ТЗ 4.2), но откатываются только вручную: `retail-server migrate-undo` откатывает **все** миграции. Поэтому на рабочем сервере откат версии со схемой БД делается из резервной копии.
+
+### Изменение Caddy (общий с агентом сбыта)
+
+1. Сохранить копию: `sudo cp /opt/sales-agent/caddy/Caddyfile /opt/sales-agent/caddy/Caddyfile.bak-<дата>`.
+2. Проверить новый файл внутри контейнера: `docker cp new.Caddyfile sales-agent-caddy-1:/tmp/Caddyfile && docker exec sales-agent-caddy-1 caddy validate --config /tmp/Caddyfile --adapter caddyfile`.
+3. Записать **на место**, сохранив inode: `sudo sh -c 'cat new.Caddyfile > /opt/sales-agent/caddy/Caddyfile'`. Файл подключён в контейнер по одному файлу, поэтому замена файла новым контейнер не увидит.
+4. Применить без остановки: `docker exec sales-agent-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
+5. Проверить агента сбыта (`/health` → 200) и сервер учёта.
+
+### Демо-данные
+
+`retail-server seed-demo <e-mail>` с переменными из `retail.env` создаёт демо-магазин и печатает пароль владельца, временные PIN и коды бейджей. Только тестовые данные.
+
+## 2. Перенос на сервер в РК (до реальных персональных данных, ADR-0002)
+
+Срок — до регистрации реальных покупателей и до опытной эксплуатации (В3, В9). На сервере разработки только тестовые данные, поэтому данные **не переносятся**: в РК ставится чистая система.
+
+1. **Сервер.** Арендовать у провайдера с ЦОД в РК (вопрос В3): Ubuntu Server 24.04 LTS x86_64, от 2 vCPU и 4 ГБ. Открыть наружу только 22 (по ключу), 80 и 443.
+2. **База.** Установить PostgreSQL 16, выполнить `infra/db/roles.sql` с новыми паролями, создать базу `retail`.
+3. **Служба.** Пользователь `retail`, каталоги, `retail.env` с новыми секретами (`openssl rand -hex 32` для `RETAIL_SESSION_SECRET`), установить `retail-pos.service`. Сервер слушает `127.0.0.1:8080`.
+4. **Веб-сервер.** Caddy с доменом магазина (`api.<домен>`), сертификат Let's Encrypt, наружу только `/api/*`.
+5. **Релиз.** `install-release.sh` с той же меткой, что проверена на сервере разработки.
+6. **Резервные копии** (ТЗ 4.2): ночная копия и WAL-архивирование в отдельное хранилище в РК (настраиваются в вехе В8). До их проверки реальные данные не заводятся.
+7. **Магазин.** Владелец заводится командой сервера, компьютеры регистрируются заново на новом адресе. Адрес сервера в приложении ПК меняется настройкой.
+8. **Сервер разработки** остаётся для тестов следующих вех; реальные данные туда не попадают.
