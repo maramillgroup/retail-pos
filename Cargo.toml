@@ -57,6 +57,7 @@ base64 = "0.22"
 subtle = "2"
 http-body-util = "0.1"
 ts-rs = { version = "10", features = ["uuid-impl"] }
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
