@@ -24,6 +24,11 @@ pub fn routes() -> Routes {
         .get("/me", Access::Session, me)
         .post("/pin/change", Access::Session, change_pin)
         .get("/roles", Access::Permission(Permission::SettingsRoles), roles)
+        .get(
+            "/roles/{id}",
+            Access::Permission(Permission::SettingsRoles),
+            role_detail,
+        )
         .post(
             "/roles/{id}/name",
             Access::Permission(Permission::SettingsRoles),
@@ -83,4 +88,12 @@ async fn rename_role(
 ) -> AppResult<StatusCode> {
     role_service::rename(&s.db, &ctx, id, &req.name).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn role_detail(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<contracts::api::RoleDetail>> {
+    Ok(Json(role_service::detail(&s.db, &ctx, id).await?))
 }

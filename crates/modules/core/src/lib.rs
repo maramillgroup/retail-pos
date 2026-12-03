@@ -2,6 +2,7 @@
 
 pub mod audit;
 pub mod devices;
+pub mod files;
 mod module;
 mod repo;
 mod routes;

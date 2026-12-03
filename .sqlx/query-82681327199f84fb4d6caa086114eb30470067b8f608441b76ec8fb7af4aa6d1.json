@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.code, r.name, count(rp.permission) AS \"permissions!\"\n           FROM roles r LEFT JOIN role_permissions rp ON rp.role_id = r.id\n           GROUP BY r.id\n           ORDER BY CASE r.code WHEN 'owner' THEN 1 WHEN 'manager' THEN 2 WHEN 'seller' THEN 3 ELSE 4 END, r.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "permissions!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "82681327199f84fb4d6caa086114eb30470067b8f608441b76ec8fb7af4aa6d1"
+}

@@ -144,3 +144,27 @@ pub async fn sign_in(
     assert_eq!(ch.status, StatusCode::NO_CONTENT, "{:?}", ch.body);
     (device, auth)
 }
+
+/// Запрос с телом в виде байтов (загрузка файла); ответ JSON или пусто.
+pub async fn call_raw(app: &Router, method: &str, path: &str, auth: &str, content_type: &str, body: Vec<u8>) -> Resp {
+    use tower::ServiceExt;
+    let mut req = axum::http::Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", auth);
+    if !content_type.is_empty() {
+        req = req.header("content-type", content_type);
+    }
+    let resp = app
+        .clone()
+        .oneshot(req.body(axum::body::Body::from(body)).expect("request"))
+        .await
+        .expect("response");
+    let status = resp.status();
+    let bytes = http_body_util::BodyExt::collect(resp.into_body())
+        .await
+        .expect("body")
+        .to_bytes();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Resp { status, body }
+}

@@ -8,4 +8,8 @@ export type LineInput = { sku_id: string,
 /**
  * Переоценка: не задаётся — берётся текущий остаток.
  */
-qty: number | null, unit_cost: number | null, sale_price: number | null, new_price: number | null, location_id: string | null, reason_id: string | null, reason_text: string | null, comment: string | null, };
+qty: number | null, unit_cost: number | null, sale_price: number | null, new_price: number | null, location_id: string | null, reason_id: string | null, reason_text: string | null, comment: string | null, 
+/**
+ * Списание: фото дефекта (`POST /core/files`).
+ */
+photo_file_id: string | null, };

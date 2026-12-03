@@ -193,6 +193,7 @@ pub struct LineInsert<'a> {
     pub reason_id: Option<Uuid>,
     pub reason_text: Option<&'a str>,
     pub comment: Option<&'a str>,
+    pub photo_file_id: Option<Uuid>,
 }
 
 pub async fn delete_lines(conn: &mut PgConnection, document_id: Uuid) -> AppResult<()> {
@@ -214,8 +215,8 @@ pub async fn max_line_no(conn: &mut PgConnection, document_id: Uuid) -> AppResul
 pub async fn insert_line(conn: &mut PgConnection, l: LineInsert<'_>) -> AppResult<()> {
     sqlx::query!(
         r#"INSERT INTO document_lines (id, tenant_id, document_id, line_no, sku_id, qty, unit_cost, sale_price, new_price,
-                                       location_id, reason_id, reason_text, comment)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)"#,
+                                       location_id, reason_id, reason_text, comment, photo_file_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"#,
         l.id,
         l.tenant_id,
         l.document_id,
@@ -228,7 +229,8 @@ pub async fn insert_line(conn: &mut PgConnection, l: LineInsert<'_>) -> AppResul
         l.location_id,
         l.reason_id,
         l.reason_text,
-        l.comment
+        l.comment,
+        l.photo_file_id
     )
     .execute(conn)
     .await?;
@@ -248,13 +250,14 @@ pub struct LineRow {
     pub reason_text: Option<String>,
     pub cost_amount: Option<i64>,
     pub comment: Option<String>,
+    pub photo_file_id: Option<Uuid>,
 }
 
 pub async fn lines(conn: &mut PgConnection, document_id: Uuid) -> AppResult<Vec<LineRow>> {
     Ok(sqlx::query_as!(
         LineRow,
         r#"SELECT id, line_no, sku_id, qty, unit_cost, sale_price, new_price, location_id, reason_id, reason_text,
-                  cost_amount, comment
+                  cost_amount, comment, photo_file_id
            FROM document_lines WHERE document_id = $1 ORDER BY line_no"#,
         document_id
     )
@@ -301,6 +304,7 @@ pub struct ViewRow {
     pub unposted_at: Option<DateTime<Utc>>,
     pub unpost_reason: Option<String>,
     pub labels_printed_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
     pub author_first: Option<String>,
     pub author_last: Option<String>,
     pub version: i32,
@@ -311,7 +315,7 @@ pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow
         ViewRow,
         r#"SELECT d.id, d.store_id, d.doc_type, d.number, d.doc_date, d.status, d.supplier_id, s.name AS "supplier_name?",
                   d.supplier_doc_no, d.supplier_doc_date, d.reason_id, d.comment, d.total_qty, d.total_cost,
-                  d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason, d.labels_printed_at,
+                  d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason, d.labels_printed_at, d.updated_at,
                   u.first_name AS "author_first?", u.last_name AS "author_last?", d.version
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
@@ -341,9 +345,35 @@ pub struct SummaryRow {
     pub source: String,
     pub author_first: Option<String>,
     pub author_last: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub product_count: i64,
+    /// `[{"name","unit_code","qty"}]`.
+    pub type_qty: serde_json::Value,
+    /// `[{"unit_code","qty"}]`.
+    pub qty_units: serde_json::Value,
+    pub items: Vec<String>,
+    pub photo_count: i64,
 }
 
-pub async fn list(conn: &mut PgConnection, store_id: Uuid, doc_type: &str) -> AppResult<Vec<SummaryRow>> {
+/// Фильтры списка; `None` — без фильтра.
+pub struct ListFilter<'a> {
+    pub store_id: Uuid,
+    pub doc_type: &'a str,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    pub status: Option<&'a str>,
+    pub supplier_id: Option<Uuid>,
+    pub labels: Option<bool>,
+    pub source: Option<&'a str>,
+    pub author_id: Option<Uuid>,
+    pub reason_id: Option<Uuid>,
+    /// Шаблон ILIKE (`%текст%`) и номер, если ввели число.
+    pub pattern: Option<String>,
+    pub number: Option<i32>,
+}
+
+/// Документы по фильтру — новые сверху, до 500 строк.
+pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<SummaryRow>> {
     Ok(sqlx::query_as!(
         SummaryRow,
         r#"SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS "supplier_name?",
@@ -356,18 +386,169 @@ pub async fn list(conn: &mut PgConnection, store_id: Uuid, doc_type: &str) -> Ap
                             WHERE l.document_id = d.id), '') AS "reasons!",
                   d.total_qty, d.total_cost, d.total_sale, d.total_sale_new,
                   d.labels_printed_at IS NOT NULL AS "labels_printed!", d.source,
-                  u.first_name AS "author_first?", u.last_name AS "author_last?"
+                  u.first_name AS "author_first?", u.last_name AS "author_last?", d.created_at,
+                  (SELECT count(DISTINCT k.product_id) FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                   WHERE l.document_id = d.id) AS "product_count!",
+                  COALESCE((SELECT jsonb_agg(jsonb_build_object('name', x.name, 'unit_code', x.unit_code, 'qty', x.qty)
+                                             ORDER BY x.qty DESC, x.name)
+                            FROM (SELECT t.name, p.unit_code, sum(l.qty)::int AS qty
+                                  FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                                  JOIN products p ON p.id = k.product_id JOIN product_types t ON t.id = p.type_id
+                                  WHERE l.document_id = d.id GROUP BY t.name, p.unit_code) x), '[]'::jsonb) AS "type_qty!",
+                  COALESCE((SELECT jsonb_agg(jsonb_build_object('unit_code', x.unit_code, 'qty', x.qty) ORDER BY x.unit_code)
+                            FROM (SELECT p.unit_code, sum(l.qty)::int AS qty
+                                  FROM document_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
+                                  WHERE l.document_id = d.id GROUP BY p.unit_code) x), '[]'::jsonb) AS "qty_units!",
+                  COALESCE((SELECT array_agg(x.txt ORDER BY x.first_line)
+                            FROM (SELECT min(l.line_no) AS first_line,
+                                         p.name || COALESCE(' · ' || string_agg(v.label || CASE WHEN l.qty > 1 THEN ' × ' || l.qty ELSE '' END,
+                                                                                 ', ' ORDER BY v.sort_order), '') AS txt
+                                  FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                                  JOIN products p ON p.id = k.product_id
+                                  LEFT JOIN size_values v ON v.id = k.size_value_id
+                                  WHERE l.document_id = d.id GROUP BY p.id, p.name) x), '{}') AS "items!",
+                  (SELECT count(l.photo_file_id) FROM document_lines l WHERE l.document_id = d.id) AS "photo_count!"
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by
-           WHERE d.store_id = $1 AND d.doc_type = $2
+           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))
            ORDER BY d.doc_date DESC, d.number DESC
            LIMIT 500"#,
+        f.store_id,
+        f.doc_type,
+        f.from,
+        f.to,
+        f.status,
+        f.supplier_id,
+        f.labels,
+        f.source,
+        f.author_id,
+        f.reason_id,
+        f.pattern.as_deref(),
+        f.number
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct ListTotals {
+    pub count: i64,
+    pub total_cost: i64,
+    pub total_sale: i64,
+    pub total_sale_new: i64,
+}
+
+/// Итоги по всем найденным (не только по первым 500 строкам).
+pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<ListTotals> {
+    Ok(sqlx::query_as!(
+        ListTotals,
+        r#"SELECT count(*) AS "count!", COALESCE(sum(d.total_cost), 0)::bigint AS "total_cost!",
+                  COALESCE(sum(d.total_sale), 0)::bigint AS "total_sale!",
+                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS "total_sale_new!"
+           FROM documents d
+           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))"#,
+        f.store_id,
+        f.doc_type,
+        f.from,
+        f.to,
+        f.status,
+        f.supplier_id,
+        f.labels,
+        f.source,
+        f.author_id,
+        f.reason_id,
+        f.pattern.as_deref(),
+        f.number
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+pub struct UnitQty {
+    pub unit_code: String,
+    pub qty: i64,
+}
+
+/// Количество найденного по единицам: пары отдельно от штук (ТЗ 7.7).
+pub async fn list_qty(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<UnitQty>> {
+    Ok(sqlx::query_as!(
+        UnitQty,
+        r#"SELECT p.unit_code, COALESCE(sum(l.qty), 0)::bigint AS "qty!"
+           FROM document_lines l
+           JOIN skus k ON k.id = l.sku_id
+           JOIN products p ON p.id = k.product_id
+           WHERE l.document_id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))
+           GROUP BY p.unit_code
+           ORDER BY p.unit_code"#,
+        f.store_id,
+        f.doc_type,
+        f.from,
+        f.to,
+        f.status,
+        f.supplier_id,
+        f.labels,
+        f.source,
+        f.author_id,
+        f.reason_id,
+        f.pattern.as_deref(),
+        f.number
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct AuthorRow {
+    pub id: Uuid,
+    pub first_name: String,
+    pub last_name: Option<String>,
+}
+
+pub async fn authors(conn: &mut PgConnection, store_id: Uuid, doc_type: &str) -> AppResult<Vec<AuthorRow>> {
+    Ok(sqlx::query_as!(
+        AuthorRow,
+        r#"SELECT u.id, u.first_name, u.last_name FROM users u
+           WHERE u.id IN (SELECT created_by FROM documents WHERE store_id = $1 AND doc_type = $2)
+           ORDER BY u.first_name, u.last_name"#,
         store_id,
         doc_type
     )
     .fetch_all(conn)
     .await?)
+}
+
+/// Диапазон размеров товаров этого типа в последнем приходе, где они были (ТЗ 9.4).
+pub async fn last_size_range(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    category_id: Uuid,
+    type_name: &str,
+) -> AppResult<Option<(Uuid, Uuid)>> {
+    let row = sqlx::query!(
+        r#"WITH last_doc AS (
+               SELECT d.id FROM documents d
+               JOIN document_lines l ON l.document_id = d.id
+               JOIN skus k ON k.id = l.sku_id
+               JOIN products p ON p.id = k.product_id
+               JOIN product_types t ON t.id = p.type_id
+               WHERE d.store_id = $1 AND d.doc_type = 'receipt' AND p.category_id = $2 AND lower(t.name) = lower($3)
+                 AND k.size_value_id IS NOT NULL
+               ORDER BY d.doc_date DESC, d.number DESC
+               LIMIT 1)
+           SELECT (array_agg(v.id ORDER BY v.sort_order))[1] AS "from_id?",
+                  (array_agg(v.id ORDER BY v.sort_order DESC))[1] AS "to_id?"
+           FROM document_lines l
+           JOIN skus k ON k.id = l.sku_id
+           JOIN products p ON p.id = k.product_id
+           JOIN product_types t ON t.id = p.type_id
+           JOIN size_values v ON v.id = k.size_value_id
+           WHERE l.document_id = (SELECT id FROM last_doc) AND lower(t.name) = lower($3)"#,
+        store_id,
+        category_id,
+        type_name
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(row.from_id.zip(row.to_id))
 }
 
 pub async fn set_labels_printed(conn: &mut PgConnection, id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
@@ -398,4 +579,25 @@ pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<History
     )
     .fetch_all(conn)
     .await?)
+}
+
+/// Поставщик партии строки списания: проведённой — из её партии, черновика — из старейшей партии с остатком.
+pub async fn writeoff_suppliers(conn: &mut PgConnection, document_id: Uuid) -> AppResult<Vec<(Uuid, String)>> {
+    let rows = sqlx::query!(
+        r#"SELECT l.id AS "line_id!", s.name AS "name!"
+           FROM document_lines l
+           JOIN documents dd ON dd.id = l.document_id
+           CROSS JOIN LATERAL (
+               SELECT b.receipt_doc_id FROM batches b
+               WHERE (l.batch_id IS NOT NULL AND b.id = l.batch_id)
+                  OR (l.batch_id IS NULL AND b.sku_id = l.sku_id AND b.store_id = dd.store_id AND b.qty_left > 0)
+               ORDER BY b.received_at, b.seq LIMIT 1) bb
+           JOIN documents r ON r.id = bb.receipt_doc_id
+           JOIN suppliers s ON s.id = r.supplier_id
+           WHERE l.document_id = $1"#,
+        document_id
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.line_id, r.name)).collect())
 }

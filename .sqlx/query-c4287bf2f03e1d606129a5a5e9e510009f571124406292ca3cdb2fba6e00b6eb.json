@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.id, d.store_id, d.doc_type, d.number, d.doc_date, d.status, d.supplier_id, s.name AS \"supplier_name?\",\n                  d.supplier_doc_no, d.supplier_doc_date, d.reason_id, d.comment, d.total_qty, d.total_cost,\n                  d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason, d.labels_printed_at,\n                  u.first_name AS \"author_first?\", u.last_name AS \"author_last?\", d.version\n           FROM documents d\n           LEFT JOIN suppliers s ON s.id = d.supplier_id\n           LEFT JOIN users u ON u.id = d.created_by\n           WHERE d.id = $1",
+  "query": "SELECT d.id, d.store_id, d.doc_type, d.number, d.doc_date, d.status, d.supplier_id, s.name AS \"supplier_name?\",\n                  d.supplier_doc_no, d.supplier_doc_date, d.reason_id, d.comment, d.total_qty, d.total_cost,\n                  d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason, d.labels_printed_at, d.updated_at,\n                  u.first_name AS \"author_first?\", u.last_name AS \"author_last?\", d.version\n           FROM documents d\n           LEFT JOIN suppliers s ON s.id = d.supplier_id\n           LEFT JOIN users u ON u.id = d.created_by\n           WHERE d.id = $1",
   "describe": {
     "columns": [
       {
@@ -105,16 +105,21 @@
       },
       {
         "ordinal": 20,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 21,
         "name": "author_first?",
         "type_info": "Text"
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "author_last?",
         "type_info": "Text"
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "version",
         "type_info": "Int4"
       }
@@ -146,9 +151,10 @@
       true,
       true,
       false,
+      false,
       true,
       false
     ]
   },
-  "hash": "45604ed24b825cf24c0d4fef5889547ae97ed8150b08d36498478aa297773f5d"
+  "hash": "c4287bf2f03e1d606129a5a5e9e510009f571124406292ca3cdb2fba6e00b6eb"
 }

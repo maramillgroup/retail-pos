@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::Utc;
 use contracts::Permission;
-use contracts::stock::{DocumentInput, DocumentSummary, DocumentView, LineInput, LineView, NewProductInput};
+use contracts::stock::{
+    DocumentFilter, DocumentInput, DocumentList, DocumentSummary, DocumentView, LineInput, LineView, NewProductInput,
+    PersonRef, QtyByUnit, SizeRange,
+};
 use domain::Money;
 use module_catalog::{NewProduct, NewSku, SkuInfo};
 use module_core::audit::{Action, Confirmed};
@@ -104,12 +107,13 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
             material: p.material.clone(),
             brand: p.brand.clone(),
             country: p.country.clone(),
-            attributes: Vec::new(),
+            attributes: p.attributes.iter().map(|a| (a.name.clone(), a.value.clone())).collect(),
             description: p.description.clone(),
             sale_price: Money::new(p.sale_price, currency),
             location_id: p.location_id,
             supplier_id: h.supplier_id,
             draft_doc_id: Some(id),
+            photo_file_ids: p.photo_file_ids.clone(),
             sizes: p
                 .sizes
                 .iter()
@@ -142,6 +146,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
                 reason_id: None,
                 reason_text: None,
                 comment: None,
+                photo_file_id: None,
             },
         )
         .await?;
@@ -195,35 +200,117 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<DocumentView> {
     Ok(v)
 }
 
-pub async fn list(db: &Db, ctx: &Ctx, t: DocType) -> AppResult<Vec<DocumentSummary>> {
+/// Список документов вида по фильтрам «воронки» с итогами по всему найденному (ТЗ 9.4).
+pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResult<DocumentList> {
     let store = ctx.device()?.store_id;
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
+    let date = |v: &Option<String>, what: &str| -> AppResult<Option<chrono::NaiveDate>> {
+        match opt(v.as_deref()) {
+            Some(d) => Ok(Some(parse_date(&d, what)?)),
+            None => Ok(None),
+        }
+    };
+    let status = opt(f.status.as_deref());
+    let source = opt(f.source.as_deref());
+    let q = opt(f.q.as_deref());
+    let filter = r::ListFilter {
+        store_id: store,
+        doc_type: t.code(),
+        from: date(&f.from, "Период с")?,
+        to: date(&f.to, "Период по")?,
+        status: status.as_deref(),
+        supplier_id: f.supplier_id,
+        labels: match f.labels.as_deref() {
+            Some("printed") => Some(true),
+            Some("not_printed") => Some(false),
+            _ => None,
+        },
+        source: source.as_deref(),
+        author_id: f.author_id,
+        reason_id: f.reason_id,
+        number: q.as_deref().and_then(|v| v.trim_start_matches('№').trim().parse().ok()),
+        pattern: q.as_deref().map(like_pattern),
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let rows = r::list(&mut tx, store, t.code()).await?;
+    let rows = r::list(&mut tx, &filter).await?;
+    let totals = r::list_totals(&mut tx, &filter).await?;
+    let qty = r::list_qty(&mut tx, &filter).await?;
+    let authors = r::authors(&mut tx, store, t.code()).await?;
     tx.commit().await?;
-    Ok(rows
-        .into_iter()
-        .map(|d| {
-            let is_receipt = d.doc_type == DocType::Receipt.code();
-            DocumentSummary {
-                id: d.id,
-                doc_type: d.doc_type,
-                number: d.number,
-                doc_date: d.doc_date.to_string(),
-                status: d.status,
-                supplier_name: d.supplier_name,
-                products: if is_receipt { d.types } else { d.products },
-                reasons: d.reasons,
-                labels_printed: d.labels_printed,
-                source: d.source,
-                total_qty: d.total_qty,
-                total_cost: see_cost.then_some(d.total_cost),
-                total_sale: d.total_sale,
-                total_sale_new: d.total_sale_new,
-                author: author(d.author_first, d.author_last),
-            }
+    Ok(DocumentList {
+        rows: rows
+            .into_iter()
+            .map(|d| {
+                let is_receipt = d.doc_type == DocType::Receipt.code();
+                DocumentSummary {
+                    id: d.id,
+                    doc_type: d.doc_type,
+                    number: d.number,
+                    doc_date: d.doc_date.to_string(),
+                    status: d.status,
+                    supplier_name: d.supplier_name,
+                    products: if is_receipt { d.types } else { d.products },
+                    reasons: d.reasons,
+                    labels_printed: d.labels_printed,
+                    source: d.source,
+                    total_qty: d.total_qty,
+                    total_cost: see_cost.then_some(d.total_cost),
+                    total_sale: d.total_sale,
+                    total_sale_new: d.total_sale_new,
+                    author: author(d.author_first, d.author_last),
+                    created_at: d.created_at.to_rfc3339(),
+                    product_count: i32::try_from(d.product_count).unwrap_or(i32::MAX),
+                    qty_units: serde_json::from_value(d.qty_units).unwrap_or_default(),
+                    type_qty: serde_json::from_value(d.type_qty).unwrap_or_default(),
+                    items: d.items,
+                    photo_count: i32::try_from(d.photo_count).unwrap_or(i32::MAX),
+                }
+            })
+            .collect(),
+        count: i32::try_from(totals.count).unwrap_or(i32::MAX),
+        qty: qty
+            .into_iter()
+            .map(|u| QtyByUnit {
+                unit_code: u.unit_code,
+                qty: i32::try_from(u.qty).unwrap_or(i32::MAX),
+            })
+            .collect(),
+        total_cost: see_cost.then_some(totals.total_cost),
+        total_sale: totals.total_sale,
+        total_change: (t == DocType::Revalue).then_some(totals.total_sale_new - totals.total_sale),
+        authors: authors
+            .into_iter()
+            .map(|a| PersonRef {
+                id: a.id,
+                name: author(Some(a.first_name), a.last_name),
+            })
+            .collect(),
+    })
+}
+
+/// Шаблон ILIKE: «%текст%» с экранированием `%`, `_` и `\`.
+fn like_pattern(q: &str) -> String {
+    let escaped: String = q
+        .chars()
+        .flat_map(|c| match c {
+            '%' | '_' | '\\' => vec!['\\', c],
+            c => vec![c],
         })
-        .collect())
+        .collect();
+    format!("%{escaped}%")
+}
+
+/// Диапазон размеров нового товара по умолчанию — из прошлого прихода этого типа, иначе пусто (ТЗ 9.4).
+pub async fn size_range(db: &Db, ctx: &Ctx, category_id: Uuid, type_name: &str) -> AppResult<Option<SizeRange>> {
+    let store = ctx.device()?.store_id;
+    let name = type_name.trim();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let r = r::last_size_range(&mut tx, store, category_id, name).await?;
+    tx.commit().await?;
+    Ok(r.map(|(from_id, to_id)| SizeRange { from_id, to_id }))
 }
 
 /// Черновик нужного вида из магазина компьютера, заблокированный до конца транзакции.
@@ -375,6 +462,7 @@ async fn write_draft(
                 reason_id: row.reason_id,
                 reason_text: row.reason_text.as_deref(),
                 comment: row.comment.as_deref(),
+                photo_file_id: row.photo_file_id,
             },
         )
         .await?;
@@ -392,6 +480,7 @@ struct LineData {
     reason_id: Option<Uuid>,
     reason_text: Option<String>,
     comment: Option<String>,
+    photo_file_id: Option<Uuid>,
 }
 
 /// Строка по правилам вида документа (ТЗ 6.4 `document_lines`).
@@ -432,6 +521,7 @@ async fn line_for(
                 reason_id: None,
                 reason_text: None,
                 comment,
+                photo_file_id: None,
             })
         }
         DocType::Writeoff => {
@@ -439,6 +529,11 @@ async fn line_for(
                 .reason_id
                 .ok_or_else(|| AppError::Validation(format!("«{}»: укажите причину списания", info.name)))?;
             check_reason(conn, reason_id, "writeoff").await?;
+            if let Some(f) = l.photo_file_id
+                && !module_core::files::exists(conn, f).await?
+            {
+                return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+            }
             let reason_text = opt(l.reason_text.as_deref());
             max_len(&reason_text, 200, "Причина")?;
             Ok(LineData {
@@ -451,6 +546,7 @@ async fn line_for(
                 reason_id: Some(reason_id),
                 reason_text,
                 comment,
+                photo_file_id: l.photo_file_id,
             })
         }
         DocType::Revalue => {
@@ -469,6 +565,7 @@ async fn line_for(
                 reason_id: None,
                 reason_text: None,
                 comment,
+                photo_file_id: None,
             })
         }
     }
@@ -512,7 +609,37 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
     // Закупочную цену видит право «видеть себестоимость»; в черновике прихода её вводят — там видна всем.
     let is_receipt = d.doc_type == DocType::Receipt.code();
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost) || (is_receipt && d.status == "draft");
+    let place_ids: Vec<Uuid> = lines
+        .iter()
+        .filter_map(|l| l.location_id.or(infos.get(&l.sku_id).and_then(|i| i.location_id)))
+        .collect();
+    let places: HashMap<Uuid, String> = module_catalog::location_codes(conn, &place_ids)
+        .await?
+        .into_iter()
+        .collect();
+    let suppliers: HashMap<Uuid, String> = if d.doc_type == DocType::Writeoff.code() {
+        r::writeoff_suppliers(conn, id).await?.into_iter().collect()
+    } else {
+        HashMap::new()
+    };
+    let product_ids: Vec<Uuid> = infos.values().map(|i| i.product_id).collect();
+    let photos: HashMap<Uuid, Uuid> = module_catalog::main_photos(conn, &product_ids)
+        .await?
+        .into_iter()
+        .collect();
+    let mut units: Vec<QtyByUnit> = Vec::new();
+    for l in &lines {
+        let unit = infos.get(&l.sku_id).map(|i| i.unit_code.clone()).unwrap_or_default();
+        match units.iter_mut().find(|u| u.unit_code == unit) {
+            Some(u) => u.qty += l.qty,
+            None => units.push(QtyByUnit {
+                unit_code: unit,
+                qty: l.qty,
+            }),
+        }
+    }
     Ok(DocumentView {
+        qty_units: units,
         lines: lines
             .into_iter()
             .map(|l| {
@@ -544,6 +671,14 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     .filter(|_| see_cost || d.doc_type == DocType::Revalue.code()),
                     cost_amount: l.cost_amount.filter(|_| see_cost),
                     comment: l.comment,
+                    location_code: l
+                        .location_id
+                        .or(info.and_then(|i| i.location_id))
+                        .and_then(|p| places.get(&p).cloned()),
+                    supplier_name: suppliers.get(&l.id).cloned(),
+                    photo_file_id: l.photo_file_id,
+                    product_photo_id: info.and_then(|i| photos.get(&i.product_id).copied()),
+                    change_bp: l.new_price.and_then(|n| change_bp(l.sale_price, n)),
                 }
             })
             .collect(),
@@ -570,6 +705,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         unposted_at: d.unposted_at.map(|x| x.to_rfc3339()),
         unpost_reason: d.unpost_reason,
         labels_printed_at: d.labels_printed_at.map(|x| x.to_rfc3339()),
+        updated_at: d.updated_at.to_rfc3339(),
         author: author(d.author_first, d.author_last),
         version: d.version,
     })
@@ -590,6 +726,11 @@ fn line_amount(
         DocType::Writeoff => cost_amount,
         DocType::Revalue => new_price.map(|n| n.saturating_sub(sale_price).saturating_mul(q)),
     }
+}
+
+/// Изменение цены в сотых долях процента: 35 000 → 28 000 = −2000 (−20 %).
+fn change_bp(old: i64, new: i64) -> Option<i64> {
+    markup_bp(new, old)
 }
 
 /// Наценка в сотых долях процента с округлением половины от нуля; без закупа — нет.

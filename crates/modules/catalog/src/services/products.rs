@@ -47,6 +47,8 @@ pub struct NewProduct {
     pub supplier_id: Option<Uuid>,
     /// Черновик прихода, в котором заведён товар: до его проведения товар черновой (ТЗ 9.4).
     pub draft_doc_id: Option<Uuid>,
+    /// Фото, загруженные заранее (`core::files`), до 4; первое — главное.
+    pub photo_file_ids: Vec<Uuid>,
     pub sizes: Vec<NewSku>,
 }
 
@@ -90,6 +92,14 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
     }
     if p.sizes.is_empty() {
         return Err(AppError::Validation("Добавьте хотя бы один размер".into()));
+    }
+    if p.photo_file_ids.len() > 4 {
+        return Err(AppError::Validation("Фото — не больше 4".into()));
+    }
+    for f in &p.photo_file_ids {
+        if !module_core::files::exists(conn, *f).await? {
+            return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+        }
     }
 
     let category = r::category(conn, p.category_id)
@@ -145,6 +155,10 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
         Some(_) => AppError::Validation(format!("Товар с артикулом «{article}» уже есть")),
         None => AppError::Db(e),
     })?;
+
+    for (i, f) in p.photo_file_ids.iter().enumerate() {
+        r::insert_photo(conn, tenant_id, product_id, i16::try_from(i + 1).unwrap_or(4), *f, by).await?;
+    }
 
     let mut skus = Vec::with_capacity(p.sizes.len());
     for (s, label) in p.sizes.iter().zip(size_labels) {
@@ -464,4 +478,14 @@ pub use crate::repo::products::LabelRow;
 
 pub async fn label_rows(conn: &mut PgConnection, sku_ids: &[Uuid]) -> AppResult<Vec<LabelRow>> {
     r::label_rows(conn, sku_ids).await
+}
+
+/// Коды мест хранения: «B3», «D1-4».
+pub async fn location_codes(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<(Uuid, String)>> {
+    r::location_codes(conn, ids).await
+}
+
+/// Главные фото товаров: `(товар, файл)`.
+pub async fn main_photos(conn: &mut PgConnection, product_ids: &[Uuid]) -> AppResult<Vec<(Uuid, Uuid)>> {
+    r::main_photos(conn, product_ids).await
 }
