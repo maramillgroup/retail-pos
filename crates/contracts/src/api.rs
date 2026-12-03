@@ -47,6 +47,14 @@ pub struct RegisterDeviceResponse {
 pub struct LockScreenUser {
     pub user_id: Uuid,
     pub display_name: String,
+    pub role_name: String,
+}
+
+/// Новое название роли (Настройки › Роли и права); права роли не меняются.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RenameRoleRequest {
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -71,13 +79,20 @@ pub struct LoginResponse {
     pub must_change_pin: bool,
 }
 
-/// Подтверждение важного действия (ТЗ 4.3, 8.6) сотрудником, вошедшим в сессию: его PIN или бейдж.
+/// Подтверждение важного действия (ТЗ 4.3, 8.6): PIN или бейдж. `user_id` у PIN — кто подтверждает,
+/// если не сотрудник сессии (касса: продажа при нулевом остатке — PIN управляющего); пусто — сам сотрудник.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(tag = "by", rename_all = "snake_case")]
 #[ts(export)]
 pub enum Confirmation {
-    Pin { pin: String },
-    Badge { code: String },
+    Pin {
+        pin: String,
+        #[serde(default)]
+        user_id: Option<Uuid>,
+    },
+    Badge {
+        code: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

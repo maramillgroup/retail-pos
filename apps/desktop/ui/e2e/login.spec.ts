@@ -44,14 +44,16 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
   });
 
-  test("экран блокировки: сотрудники и вход по временному PIN", async () => {
-    await expect(page.getByRole("radio")).toHaveCount(3);
+  test("экран блокировки: сотрудник из списка (имя и роль) и вход по временному PIN", async () => {
+    const who = page.getByLabel("Сотрудник");
+    await expect(who.getByRole("option")).toHaveText(["Выберите себя", "Дарья С. — Владелец", "Марина — Старший продавец", "Татьяна — Продавец"]);
+    await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
     await shots(page, "02-lock");
-    await page.getByRole("radio", { name: "Владелец Д." }).click();
-    await typePin(page, seed.users["Владелец"].pin === "0000" ? "1111" : "0000");
+    await who.selectOption({ label: "Дарья С. — Владелец" });
+    await typePin(page, seed.users["Дарья"].pin === "0000" ? "1111" : "0000");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
-    await typePin(page, seed.users["Владелец"].pin);
+    await typePin(page, seed.users["Дарья"].pin);
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
   });
@@ -83,6 +85,21 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await table.getByRole("button", { name: /Прав включено/ }).click();
     await expect(table.getByRole("row").nth(1)).toContainText("Продавец");
     await shots(page, "05-roles");
+    // Встроенную роль можно переименовать; права не меняются.
+    await table.getByRole("button", { name: "Переименовать роль «Старший продавец»" }).click();
+    const dialog = page.getByRole("dialog", { name: "Переименовать роль" });
+    await dialog.getByLabel("Название роли").fill("Продавец");
+    await dialog.getByRole("button", { name: "Сохранить" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Роль «Продавец» уже есть");
+    await shots(page, "05b-role-rename");
+    await dialog.getByLabel("Название роли").fill("Управляющая");
+    await dialog.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.getByRole("status")).toContainText("Роль переименована: «Управляющая»");
+    await expect(table).toContainText("Управляющая");
+    await table.getByRole("button", { name: "Переименовать роль «Управляющая»" }).click();
+    await page.getByRole("dialog").getByLabel("Название роли").fill("Старший продавец");
+    await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
+    await expect(table).toContainText("Старший продавец");
   });
 
   test("меню значков и смена своего PIN из меню магазина", async () => {
@@ -102,10 +119,10 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
-    await page.keyboard.type(seed.users["Дана"].badge, { delay: 5 });
+    await page.keyboard.type(seed.users["Татьяна"].badge, { delay: 5 });
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
-    await page.getByLabel("Временный PIN-код").fill(seed.users["Дана"].pin);
+    await page.getByLabel("Временный PIN-код").fill(seed.users["Татьяна"].pin);
     await page.getByLabel("Новый PIN-код", { exact: true }).fill("5937");
     await page.getByLabel("Новый PIN-код ещё раз").fill("5937");
     await page.getByRole("button", { name: "Сохранить" }).click();

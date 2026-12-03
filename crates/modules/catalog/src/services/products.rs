@@ -45,6 +45,8 @@ pub struct NewProduct {
     pub sale_price: Money,
     pub location_id: Option<Uuid>,
     pub supplier_id: Option<Uuid>,
+    /// Черновик прихода, в котором заведён товар: до его проведения товар черновой (ТЗ 9.4).
+    pub draft_doc_id: Option<Uuid>,
     pub sizes: Vec<NewSku>,
 }
 
@@ -134,6 +136,7 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
             location_id: p.location_id,
             supplier_id: p.supplier_id,
             marking_required: category.marking_required,
+            draft_doc_id: p.draft_doc_id,
             by,
         },
     )
@@ -293,6 +296,7 @@ pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
         location_code: c.location_code,
         supplier: c.supplier,
         show_online: c.show_online,
+        is_draft: c.draft_doc_id.is_some(),
         skus: skus
             .into_iter()
             .map(|s| SkuView {
@@ -349,6 +353,35 @@ pub async fn set_sale_price(
 /// Вид операции причины (`writeoff`, `revalue`, `unpost` …) — проверка причины в документе.
 pub async fn reason_operation(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
     r::reason_operation(conn, id).await
+}
+
+/// Проведён приход: его черновые товары становятся действующими (ТЗ 9.4).
+pub async fn activate_draft_products(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<u64> {
+    r::activate_drafts(conn, doc_id).await
+}
+
+/// Удалён черновик прихода: его черновые товары удаляются вместе со штрихкодами (ТЗ 9.4).
+/// Движений у чернового товара нет: они появляются только при проведении, а оно делает товар действующим.
+pub async fn delete_draft_products(conn: &mut PgConnection, ctx: &Ctx, doc_id: Uuid) -> AppResult<u64> {
+    let ids = r::delete_drafts(conn, doc_id).await?;
+    for id in &ids {
+        audit::record(
+            conn,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: ctx.user_id,
+                device_id: ctx.device_id,
+                entity: "products",
+                entity_id: *id,
+                action: Action::Delete,
+                confirmed_by: Confirmed::None,
+                diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
+                comment: Some("Черновой товар удалён вместе с черновиком прихода"),
+            },
+        )
+        .await?;
+    }
+    Ok(ids.len() as u64)
 }
 
 /// Место из магазина документа и в работе.

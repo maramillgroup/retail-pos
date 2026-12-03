@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Dialog, EmptyState, ErrorBanner, Icon, IconButton, Skeleton, Toast, DataTable, type Column } from "@retail/ui-kit";
-import { api, RequestError, type Me, type RoleSummary } from "../api/client";
+import { Dialog, EmptyState, Icon, IconButton, Toast } from "@retail/ui-kit";
+import type { Me } from "../api/client";
+import { RolesPage } from "../modules/settings/Roles";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
 import { defaultMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
@@ -167,58 +168,5 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
       )}
       {toast && <Toast message={toast} onDone={clearToast} />}
     </div>
-  );
-}
-
-/** Настройки › Роли и права: пока — список ролей магазина (ТЗ 9.9; полная вкладка — веха В8). */
-function RolesPage({ session, onLock }: { session: string; onLock: (reason: string | null) => void }) {
-  const [roles, setRoles] = useState<RoleSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setRoles(await api.roles(session));
-    } catch (e) {
-      if (e instanceof RequestError && e.status === 401) onLock(null);
-      else setError(e instanceof RequestError ? e.message : "Не удалось загрузить роли");
-    }
-  }, [session, onLock]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const columns: Column<RoleSummary>[] = [
-    { key: "name", title: "Роль", sortValue: (r) => r.name, render: (r) => r.name },
-    { key: "permissions", title: "Прав включено", align: "right", sortValue: (r) => r.permissions, render: (r) => r.permissions },
-  ];
-
-  return (
-    <section className="page">
-      <div className="tabs" role="tablist" aria-label="Настройки">
-        <span className="tabs__tab" role="tab" aria-selected="true">
-          Роли и права
-        </span>
-      </div>
-      <p className="page__lead">Роли сотрудников и их права. Права определяют, какие разделы и кнопки видит сотрудник.</p>
-      {error ? (
-        <ErrorBanner message={error} onRetry={() => void load()} />
-      ) : roles === null ? (
-        <div className="uk-card skeleton-rows" aria-busy="true">
-          <Skeleton />
-          <Skeleton />
-          <Skeleton />
-        </div>
-      ) : roles.length === 0 ? (
-        <div className="uk-card">
-          <EmptyState text="Ролей пока нет" />
-        </div>
-      ) : (
-        <div className="uk-card">
-          <DataTable caption="Роли магазина" columns={columns} rows={roles} rowKey={(r) => r.role_id} />
-        </div>
-      )}
-    </section>
   );
 }

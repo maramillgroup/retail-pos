@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Banner, Button, ErrorBanner, Icon, PinDots, PinPad, Skeleton, useScanner } from "@retail/ui-kit";
+import { Banner, ErrorBanner, PinDots, PinPad, Select, Skeleton, useScanner } from "@retail/ui-kit";
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "../api/client";
 
 /**
- * Экран блокировки (макет LockScreen): бейдж сканируется сразу; либо сотрудник выбирает себя и вводит PIN.
+ * Экран блокировки (макет LockScreen, ТЗ 8.8): бейдж сканируется и входит сразу, без выбора сотрудника;
+ * либо сотрудник выбирает себя в выпадающем списке (имя и роль) и вводит PIN.
  * `reason` — почему экран показан (автоблокировка, смена пользователя).
  */
 export function LockScreen({
@@ -85,34 +86,32 @@ export function LockScreen({
         <h1 className="screen-title">Вход в систему</h1>
         <p className="screen-lead">{reason ?? storeName}</p>
         <section className="uk-card lock-card" aria-label="Вход">
-          <Icon name="badge" size={40} className="lock-card__badge" />
           <span className="lock-card__title">Отсканируйте свой бейдж</span>
           <span className="lock-card__sub">или выберите себя и введите PIN-код</span>
           {loadError ? (
             <ErrorBanner message={loadError} onRetry={() => void load()} />
           ) : users === null ? (
-            <div className="user-chips" aria-busy="true">
-              <Skeleton width="30%" />
-              <Skeleton width="30%" />
-              <Skeleton width="30%" />
+            <div className="lock-card__user" aria-busy="true">
+              <Skeleton />
             </div>
           ) : (
-            <div className="user-chips" role="radiogroup" aria-label="Кто входит">
-              {users.map((u) => (
-                <Button
-                  key={u.user_id}
-                  variant={selected?.user_id === u.user_id ? "primary" : "secondary"}
-                  role="radio"
-                  aria-checked={selected?.user_id === u.user_id}
-                  onClick={() => {
-                    setSelected(u);
-                    setPin("");
-                    setError(null);
-                  }}
-                >
-                  {u.display_name}
-                </Button>
-              ))}
+            <div className="lock-card__user">
+              <Select
+                label="Сотрудник"
+                value={selected?.user_id ?? ""}
+                onChange={(e) => {
+                  setSelected(users.find((u) => u.user_id === e.target.value) ?? null);
+                  setPin("");
+                  setError(null);
+                }}
+              >
+                {users.length > 1 && <option value="">Выберите себя</option>}
+                {users.map((u) => (
+                  <option key={u.user_id} value={u.user_id}>
+                    {u.display_name} — {u.role_name}
+                  </option>
+                ))}
+              </Select>
             </div>
           )}
           <PinDots length={pin.length} />

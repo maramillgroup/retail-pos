@@ -62,4 +62,6 @@ export const api = {
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
+  renameRole: (session: string, roleId: string, name: string) =>
+    request<undefined>("POST", `/auth/roles/${roleId}/name`, { session }, { name }),
 };

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.gender, p.season, p.color,\n                  p.material, p.brand, p.country, p.description, p.unit_code, p.sale_price,\n                  l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
+  "query": "SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.gender, p.season, p.color,\n                  p.material, p.brand, p.country, p.description, p.unit_code, p.sale_price,\n                  l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online, p.draft_doc_id\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -87,6 +87,11 @@
         "ordinal": 16,
         "name": "show_online",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 17,
+        "name": "draft_doc_id",
+        "type_info": "Uuid"
       }
     ],
     "parameters": {
@@ -111,8 +116,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "1c7f6372c687b601868507ef4837c6031cb8c1d3f4ff3eda70715a06cbab7871"
+  "hash": "208ddd86d251f61c763bf1b4aaa02341b7a63b0fe227031811fe055f13043e78"
 }

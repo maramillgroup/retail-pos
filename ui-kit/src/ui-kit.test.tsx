@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { DataTable, Pager, nextSort, sortRows, type Column } from "./table";
 import { PinPad, pinPush } from "./pin";
 import { ScanBuffer } from "./scanner";
+import { Select } from "./components";
 
 type Row = { id: string; name: string; qty: number };
 const rows: Row[] = [
@@ -82,5 +83,20 @@ describe("сканер (3.5)", () => {
     expect(b.push("Enter", (t += 10))).toBe("B7K2M9Q4X1A3");
     for (const ch of "4821") b.push(ch, (t += 300));
     expect(b.push("Enter", (t += 10))).toBeNull();
+  });
+});
+
+describe("выпадающий список (8.4)", () => {
+  it("подпись связана со списком, выбор передаётся наружу", () => {
+    const picked: string[] = [];
+    render(
+      <Select label="Сотрудник" value="" onChange={(e) => picked.push(e.target.value)}>
+        <option value="">Выберите себя</option>
+        <option value="u1">Дарья С. — Владелец</option>
+      </Select>,
+    );
+    fireEvent.change(screen.getByLabelText("Сотрудник"), { target: { value: "u1" } });
+    expect(picked).toEqual(["u1"]);
+    expect(screen.getByRole("option", { name: "Дарья С. — Владелец" })).toBeTruthy();
   });
 });

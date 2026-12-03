@@ -2,7 +2,7 @@
 import "./tokens.css";
 import "./ui-kit.css";
 
-export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Skeleton, TextField, Toast } from "./components";
+export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, Skeleton, TextField, Toast } from "./components";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinDots, PinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";

@@ -105,12 +105,15 @@ pub struct LockUser {
     pub id: Uuid,
     pub first_name: String,
     pub last_name: Option<String>,
+    pub role_name: String,
 }
 
 pub async fn active_users(conn: &mut PgConnection) -> AppResult<Vec<LockUser>> {
     let rows = sqlx::query_as!(
         LockUser,
-        "SELECT id, first_name, last_name FROM users WHERE access_closed_at IS NULL ORDER BY first_name, last_name, id"
+        r#"SELECT u.id, u.first_name, u.last_name, r.name AS role_name
+           FROM users u JOIN roles r ON r.id = u.role_id
+           WHERE u.access_closed_at IS NULL ORDER BY u.first_name, u.last_name, u.id"#
     )
     .fetch_all(conn)
     .await?;
@@ -158,6 +161,25 @@ pub async fn permission_requires_pin(conn: &mut PgConnection, user_id: Uuid, cod
     .fetch_optional(conn)
     .await?;
     Ok(row.map(|r| r.require_pin))
+}
+
+/// Новое название роли; `false` — роли нет.
+pub async fn rename_role(conn: &mut PgConnection, id: Uuid, name: &str, by: Option<Uuid>) -> Result<bool, sqlx::Error> {
+    let r = sqlx::query!(
+        "UPDATE roles SET name = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
+        id,
+        name,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+pub async fn role_name(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar!("SELECT name FROM roles WHERE id = $1", id)
+        .fetch_optional(conn)
+        .await?)
 }
 
 pub async fn insert_role(

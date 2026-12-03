@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE products SET draft_doc_id = NULL, updated_at = now(), version = version + 1 WHERE draft_doc_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ee5105775a3c6308e134cf168ef3e8328001504e2af24ccfdc6f337f0c61133d"
+}

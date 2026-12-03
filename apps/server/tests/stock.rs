@@ -573,3 +573,106 @@ impl LinesCost for Value {
             .collect()
     }
 }
+
+#[tokio::test]
+async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let new_product = |version: &Value, article: &str| {
+        json!({
+            "version": version, "name": "Лоферы", "article": article, "category_id": r.shoes, "type_name": "Лоферы",
+            "gender": "female", "season": "all", "unit_cost": 900_000, "sale_price": 1_900_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1, "factory_barcode": format!("46{article}") }]
+        })
+    };
+
+    // Черновик прихода с новым товаром: товар черновой — по штрихкоду не находится.
+    let d1 = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc1 = id(&d1.body["id"]);
+    let p1 = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc1}/products"),
+        new_product(&d1.body["version"], "00000000001"),
+    )
+    .await;
+    assert_eq!(p1.status, StatusCode::OK, "{:?}", p1.body);
+    let product1 = p1.body["lines"][0]["product_id"].as_str().unwrap().to_owned();
+    let sku1 = id(&p1.body["lines"][0]["sku_id"]);
+    let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product1}")).await;
+    assert_eq!(card.body["is_draft"], true);
+    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000001").await;
+    assert_eq!(scan.status, StatusCode::NOT_FOUND);
+    // В другом документе черновой товар использовать нельзя.
+    let w = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku1, "qty": 1, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        w.body["message"],
+        "«Лоферы» заведён в другом приходе, который ещё не проведён"
+    );
+
+    // Проведение делает товар действующим.
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc1}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product1}")).await;
+    assert_eq!(card.body["is_draft"], false);
+    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000001").await;
+    assert_eq!(scan.status, StatusCode::OK, "{:?}", scan.body);
+
+    // Удалили черновик — его черновой товар удаляется; действующий товар из другого прихода остаётся.
+    let d2 = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku1, "qty": 1, "unit_cost": 900_000 }] }),
+    )
+    .await;
+    let doc2 = id(&d2.body["id"]);
+    let p2 = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc2}/products"),
+        new_product(&d2.body["version"], "00000000002"),
+    )
+    .await;
+    assert_eq!(p2.status, StatusCode::OK, "{:?}", p2.body);
+    let product2 = id(&p2.body["lines"][1]["product_id"]);
+    let del = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc2}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT);
+    let gone = get(&app, &owner, &format!("/api/v1/catalog/products/{product2}")).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    let kept = get(&app, &owner, &format!("/api/v1/catalog/products/{product1}")).await;
+    assert_eq!(kept.status, StatusCode::OK);
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'delete'",
+            product2
+        )
+        .await,
+        1
+    );
+    t.drop().await;
+}
