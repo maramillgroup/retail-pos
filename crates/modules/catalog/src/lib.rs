@@ -11,7 +11,10 @@ use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
 pub use services::defaults::setup_defaults;
-pub use services::products::{CreatedProduct, CreatedSku, NewProduct, NewSku, create_product, lookup_barcode};
+pub use services::products::{
+    CreatedProduct, CreatedSku, NewProduct, NewSku, SkuInfo, check_location, create_product, lookup_barcode,
+    reason_operation, set_sale_price, sku_infos,
+};
 
 pub fn migrations() -> ModuleMigrations {
     ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))

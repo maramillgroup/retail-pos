@@ -64,3 +64,10 @@ pub async fn store_name(conn: &mut PgConnection, store_id: Uuid) -> AppResult<St
 pub async fn main_store(conn: &mut PgConnection) -> AppResult<Option<Uuid>> {
     repo::first_store(conn).await
 }
+
+/// Базовая валюта учёта тенанта (ISO 4217, ТЗ 6.1).
+pub async fn currency(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<String> {
+    repo::tenant_currency(conn, tenant_id)
+        .await?
+        .ok_or(platform::AppError::NotFound)
+}

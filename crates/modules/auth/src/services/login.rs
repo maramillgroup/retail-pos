@@ -93,38 +93,55 @@ pub async fn login_pin(
     if user.access_closed_at.is_some() {
         return Err(AppError::WrongPin);
     }
-    if let Some(until) = user.pin_locked_until.filter(|u| *u > now) {
-        return Err(AppError::Locked(minutes_left(until, now)));
-    }
-    if !secret::verify(entered, &user.pin_hash) {
-        let failed = user.pin_failed_count + 1;
-        let locked = (failed >= pin::PIN_ATTEMPTS).then(|| now + Duration::minutes(pin::PIN_PAUSE_MINUTES));
-        repo::record_pin_failure(&mut tx, user.id, if locked.is_some() { 0 } else { failed }, locked).await?;
-        if locked.is_some() {
-            audit::record(
-                &mut tx,
-                audit::Entry {
-                    tenant_id: device.tenant_id,
-                    user_id: Some(user.id),
-                    device_id: Some(device.device_id),
-                    entity: "users",
-                    entity_id: user.id,
-                    action: Action::Login,
-                    confirmed_by: Confirmed::None,
-                    diff: None,
-                    comment: Some("Вход приостановлен на 5 минут после 5 неверных PIN-кодов"),
-                },
-            )
-            .await?;
-        }
+    if let Err(e) = pin_attempt(&mut tx, device.tenant_id, Some(device.device_id), &user, entered, now).await? {
         tx.commit().await?;
-        return Err(match locked {
-            Some(until) => AppError::Locked(minutes_left(until, now)),
-            None => AppError::WrongPin,
-        });
+        return Err(e);
     }
-    repo::reset_pin_failures(&mut tx, user.id).await?;
     finish_login(tx, keys, device, user.id, user.pin_temporary, Confirmed::Pin, now).await
+}
+
+/// Проверка введённого PIN со счётчиком ошибок: после 5 неверных — пауза 5 минут (ТЗ 4.3).
+/// Внешняя ошибка — сбой БД; внутренняя — отказ (`WrongPin` или `Locked`). При отказе вызывающий
+/// фиксирует транзакцию, чтобы счётчик ошибок сохранился.
+pub(crate) async fn pin_attempt(
+    tx: &mut sqlx::PgConnection,
+    tenant_id: Uuid,
+    device_id: Option<Uuid>,
+    user: &repo::UserAuth,
+    entered: &str,
+    now: DateTime<Utc>,
+) -> AppResult<Result<(), AppError>> {
+    if let Some(until) = user.pin_locked_until.filter(|u| *u > now) {
+        return Ok(Err(AppError::Locked(minutes_left(until, now))));
+    }
+    if secret::verify(entered, &user.pin_hash) {
+        repo::reset_pin_failures(tx, user.id).await?;
+        return Ok(Ok(()));
+    }
+    let failed = user.pin_failed_count + 1;
+    let locked = (failed >= pin::PIN_ATTEMPTS).then(|| now + Duration::minutes(pin::PIN_PAUSE_MINUTES));
+    repo::record_pin_failure(tx, user.id, if locked.is_some() { 0 } else { failed }, locked).await?;
+    if locked.is_some() {
+        audit::record(
+            tx,
+            audit::Entry {
+                tenant_id,
+                user_id: Some(user.id),
+                device_id,
+                entity: "users",
+                entity_id: user.id,
+                action: Action::Login,
+                confirmed_by: Confirmed::None,
+                diff: None,
+                comment: Some("Вход приостановлен на 5 минут после 5 неверных PIN-кодов"),
+            },
+        )
+        .await?;
+    }
+    Ok(Err(match locked {
+        Some(until) => AppError::Locked(minutes_left(until, now)),
+        None => AppError::WrongPin,
+    }))
 }
 
 /// Сколько минут осталось до конца паузы, с округлением вверх.

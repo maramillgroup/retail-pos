@@ -321,3 +321,41 @@ pub async fn lookup(db: &Db, ctx: &Ctx, code: &str) -> AppResult<BarcodeLookup> 
     tx.commit().await?;
     r.ok_or(AppError::NotFound)
 }
+
+/// Вариант с товаром — для строк складских документов.
+pub use crate::repo::products::SkuInfo;
+
+pub async fn sku_infos(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<SkuInfo>> {
+    r::sku_infos(conn, ids).await
+}
+
+/// Новая цена продажи и место товара из проведённого документа (ТЗ 7.2: приход, переоценка).
+/// Возвращает прежнюю цену для `price_history`.
+pub async fn set_sale_price(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    product_id: Uuid,
+    sale_price: Money,
+    location_id: Option<Uuid>,
+) -> AppResult<i64> {
+    if sale_price.amount() < 0 {
+        return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+    }
+    r::set_price_and_location(conn, product_id, sale_price.amount(), location_id, ctx.user()?)
+        .await?
+        .ok_or(AppError::NotFound)
+}
+
+/// Вид операции причины (`writeoff`, `revalue`, `unpost` …) — проверка причины в документе.
+pub async fn reason_operation(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+    r::reason_operation(conn, id).await
+}
+
+/// Место из магазина документа и в работе.
+pub async fn check_location(conn: &mut PgConnection, store_id: Uuid, id: Uuid) -> AppResult<()> {
+    match r::location_store(conn, id).await? {
+        Some((s, false)) if s == store_id => Ok(()),
+        Some((s, true)) if s == store_id => Err(AppError::Validation("Место не используется — выберите другое".into())),
+        _ => Err(AppError::Validation("Место не найдено".into())),
+    }
+}

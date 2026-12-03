@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE documents d SET\n               total_qty = t.qty, total_cost = t.cost, total_sale = t.sale,\n               total_sale_new = CASE WHEN d.doc_type = 'revalue' THEN t.sale_new END\n           FROM (SELECT COALESCE(sum(qty), 0)::int AS qty,\n                        COALESCE(sum(COALESCE(cost_amount, qty::bigint * unit_cost, 0)), 0)::bigint AS cost,\n                        COALESCE(sum(qty::bigint * sale_price), 0)::bigint AS sale,\n                        COALESCE(sum(qty::bigint * COALESCE(new_price, sale_price)), 0)::bigint AS sale_new\n                 FROM document_lines WHERE document_id = $1) t\n           WHERE d.id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44516c12ea0e0972c573a0a072046826ff878aa62898db1a447a8423c5b5b508"
+}

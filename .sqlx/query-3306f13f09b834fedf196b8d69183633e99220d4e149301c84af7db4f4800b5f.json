@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id, d.store_id, d.doc_type, d.number, d.doc_date, d.status, d.supplier_id, s.name AS \"supplier_name?\",\n                  d.supplier_doc_no, d.supplier_doc_date, d.reason_id, d.comment, d.total_qty, d.total_cost,\n                  d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason,\n                  u.first_name AS \"author_first?\", u.last_name AS \"author_last?\", d.version\n           FROM documents d\n           LEFT JOIN suppliers s ON s.id = d.supplier_id\n           LEFT JOIN users u ON u.id = d.created_by\n           WHERE d.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "store_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "doc_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "doc_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "supplier_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "supplier_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "supplier_doc_no",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "supplier_doc_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 10,
+        "name": "reason_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 11,
+        "name": "comment",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "total_qty",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 13,
+        "name": "total_cost",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "total_sale",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 15,
+        "name": "total_sale_new",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 16,
+        "name": "posted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 17,
+        "name": "unposted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 18,
+        "name": "unpost_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 19,
+        "name": "author_first?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 20,
+        "name": "author_last?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 21,
+        "name": "version",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "3306f13f09b834fedf196b8d69183633e99220d4e149301c84af7db4f4800b5f"
+}

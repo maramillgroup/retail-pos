@@ -12,6 +12,7 @@ use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
 pub use services::authz::granted;
+pub use services::confirm::confirm;
 pub use services::roles::create_builtin_roles;
 pub use services::staff::{NewUser, create_user, issue_badge};
 

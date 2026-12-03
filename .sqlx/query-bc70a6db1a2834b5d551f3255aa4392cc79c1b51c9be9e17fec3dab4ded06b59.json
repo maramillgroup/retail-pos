@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE documents SET doc_date = $2, supplier_id = $3, supplier_doc_no = $4, supplier_doc_date = $5,\n                  reason_id = $6, comment = $7, updated_at = now(), updated_by = $8, version = version + 1\n           WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Uuid",
+        "Text",
+        "Date",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc70a6db1a2834b5d551f3255aa4392cc79c1b51c9be9e17fec3dab4ded06b59"
+}

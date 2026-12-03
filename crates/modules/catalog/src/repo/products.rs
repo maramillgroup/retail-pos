@@ -291,3 +291,72 @@ pub async fn barcodes(conn: &mut PgConnection, sku_ids: &[Uuid]) -> AppResult<Ve
     .fetch_all(conn)
     .await?)
 }
+
+pub struct SkuInfo {
+    pub sku_id: Uuid,
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub size_label: Option<String>,
+    pub unit_code: String,
+    pub sale_price: i64,
+    pub location_id: Option<Uuid>,
+}
+
+pub async fn sku_infos(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<SkuInfo>> {
+    Ok(sqlx::query_as!(
+        SkuInfo,
+        r#"SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS "size_label?", p.unit_code,
+                  p.sale_price, p.location_id
+           FROM skus s
+           JOIN products p ON p.id = s.product_id
+           LEFT JOIN size_values v ON v.id = s.size_value_id
+           WHERE s.id = ANY($1)"#,
+        ids
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Цена продажи и место товара; возвращает прежнюю цену. Строка блокируется до конца транзакции.
+pub async fn set_price_and_location(
+    conn: &mut PgConnection,
+    product_id: Uuid,
+    sale_price: i64,
+    location_id: Option<Uuid>,
+    by: Uuid,
+) -> AppResult<Option<i64>> {
+    let old = sqlx::query_scalar!("SELECT sale_price FROM products WHERE id = $1 FOR UPDATE", product_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if old.is_some() {
+        sqlx::query!(
+            r#"UPDATE products SET sale_price = $2, location_id = COALESCE($3, location_id),
+                      updated_at = now(), updated_by = $4, version = version + 1
+               WHERE id = $1"#,
+            product_id,
+            sale_price,
+            location_id,
+            by
+        )
+        .execute(conn)
+        .await?;
+    }
+    Ok(old)
+}
+
+pub async fn reason_operation(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar!("SELECT operation FROM reasons WHERE id = $1", id)
+        .fetch_optional(conn)
+        .await?)
+}
+
+pub async fn location_store(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<(Uuid, bool)>> {
+    let row = sqlx::query!(
+        "SELECT store_id, disabled_at IS NOT NULL AS \"disabled!\" FROM locations WHERE id = $1",
+        id
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|r| (r.store_id, r.disabled)))
+}

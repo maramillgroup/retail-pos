@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS \"size_label?\", p.unit_code,\n                  p.sale_price, p.location_id\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE s.id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "article",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "size_label?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "unit_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "sale_price",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "location_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f6c3cf9a3c78d22ff9e8bea13d26854a4cbcbcbcfc3dbdb9bb04c4a1a93fbcec"
+}

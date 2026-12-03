@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE documents SET status = 'posted', posted_at = $3, posted_by = $2,\n                  updated_at = $3, updated_by = $2, version = version + 1\n           WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "881d86fca42a281a17e89e3666af5e9a493866152b39f56cf976a0acb32c4547"
+}

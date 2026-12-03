@@ -71,6 +71,15 @@ pub struct LoginResponse {
     pub must_change_pin: bool,
 }
 
+/// Подтверждение важного действия (ТЗ 4.3, 8.6) сотрудником, вошедшим в сессию: его PIN или бейдж.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "by", rename_all = "snake_case")]
+#[ts(export)]
+pub enum Confirmation {
+    Pin { pin: String },
+    Badge { code: String },
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ChangePinRequest {

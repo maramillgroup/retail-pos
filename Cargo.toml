@@ -8,6 +8,7 @@ members = [
     "crates/modules/core",
     "crates/modules/auth",
     "crates/modules/catalog",
+    "crates/modules/stock",
     "crates/modules/billing",
     "crates/modules/fx",
     "crates/modules/storefront",
@@ -31,6 +32,7 @@ platform = { path = "crates/platform" }
 module-core = { path = "crates/modules/core" }
 module-auth = { path = "crates/modules/auth" }
 module-catalog = { path = "crates/modules/catalog" }
+module-stock = { path = "crates/modules/stock" }
 module-billing = { path = "crates/modules/billing" }
 module-fx = { path = "crates/modules/fx" }
 module-storefront = { path = "crates/modules/storefront" }

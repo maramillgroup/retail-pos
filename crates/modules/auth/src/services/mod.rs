@@ -1,4 +1,5 @@
 pub mod authz;
+pub mod confirm;
 pub mod login;
 pub mod roles;
 pub mod staff;

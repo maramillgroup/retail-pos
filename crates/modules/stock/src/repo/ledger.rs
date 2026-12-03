@@ -1,0 +1,215 @@
+//! Регистры: партии, движения, остатки, история цен (ТЗ 6.5).
+
+use chrono::{DateTime, Utc};
+use platform::AppResult;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+pub struct BatchRow {
+    pub id: Uuid,
+    pub sku_id: Uuid,
+    pub receipt_doc_id: Uuid,
+    pub receipt_line_id: Uuid,
+    pub qty_in: i32,
+    pub qty_left: i32,
+    pub unit_cost: i64,
+    pub unit_extra: i64,
+}
+
+/// Партии вариантов в порядке FIFO, с блокировкой до конца транзакции.
+pub async fn batches_for_skus(conn: &mut PgConnection, store_id: Uuid, skus: &[Uuid]) -> AppResult<Vec<BatchRow>> {
+    Ok(sqlx::query_as!(
+        BatchRow,
+        r#"SELECT id, sku_id, receipt_doc_id, receipt_line_id, qty_in, qty_left, unit_cost, unit_extra
+           FROM batches WHERE store_id = $1 AND sku_id = ANY($2)
+           ORDER BY received_at, seq
+           FOR UPDATE"#,
+        store_id,
+        skus
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn batches_of_receipt(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<BatchRow>> {
+    Ok(sqlx::query_as!(
+        BatchRow,
+        r#"SELECT id, sku_id, receipt_doc_id, receipt_line_id, qty_in, qty_left, unit_cost, unit_extra
+           FROM batches WHERE receipt_doc_id = $1
+           ORDER BY received_at, seq
+           FOR UPDATE"#,
+        doc_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct BatchInsert {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub store_id: Uuid,
+    pub sku_id: Uuid,
+    pub receipt_doc_id: Uuid,
+    pub receipt_line_id: Uuid,
+    pub received_at: DateTime<Utc>,
+    pub qty: i32,
+    pub unit_cost: i64,
+}
+
+pub async fn insert_batch(conn: &mut PgConnection, b: BatchInsert) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO batches (id, tenant_id, store_id, sku_id, receipt_doc_id, receipt_line_id, received_at,
+                                qty_in, qty_left, unit_cost)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)"#,
+        b.id,
+        b.tenant_id,
+        b.store_id,
+        b.sku_id,
+        b.receipt_doc_id,
+        b.receipt_line_id,
+        b.received_at,
+        b.qty,
+        b.unit_cost
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_qty_left(conn: &mut PgConnection, id: Uuid, qty_left: i32) -> AppResult<()> {
+    sqlx::query!("UPDATE batches SET qty_left = $2 WHERE id = $1", id, qty_left)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn delete_batches_of_receipt(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<()> {
+    sqlx::query!("DELETE FROM batches WHERE receipt_doc_id = $1", doc_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub struct MoveInsert {
+    pub tenant_id: Uuid,
+    pub store_id: Uuid,
+    pub at: DateTime<Utc>,
+    pub sku_id: Uuid,
+    pub location_id: Option<Uuid>,
+    pub qty: i32,
+    pub batch_id: Option<Uuid>,
+    pub cost_amount: i64,
+    pub source_id: Uuid,
+    pub source_line_id: Uuid,
+    pub is_reversal: bool,
+}
+
+pub async fn insert_move(conn: &mut PgConnection, m: MoveInsert) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO stock_moves (id, tenant_id, store_id, at, sku_id, location_id, qty, batch_id, cost_amount,
+                                    source_type, source_id, source_line_id, is_reversal)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'document', $10, $11, $12)"#,
+        Uuid::now_v7(),
+        m.tenant_id,
+        m.store_id,
+        m.at,
+        m.sku_id,
+        m.location_id,
+        m.qty,
+        m.batch_id,
+        m.cost_amount,
+        m.source_id,
+        m.source_line_id,
+        m.is_reversal
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO stock_balances (tenant_id, store_id, sku_id, qty, cost_amount, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (store_id, sku_id) DO UPDATE SET qty = stock_balances.qty + EXCLUDED.qty,
+                  cost_amount = stock_balances.cost_amount + EXCLUDED.cost_amount, updated_at = EXCLUDED.updated_at"#,
+        m.tenant_id,
+        m.store_id,
+        m.sku_id,
+        m.qty,
+        m.cost_amount,
+        m.at
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub struct IssuedPart {
+    pub batch_id: Option<Uuid>,
+    pub qty: i32,
+    pub cost_amount: i64,
+}
+
+/// Расход по строке документа в последнем проведении (движения с моментом проведения, без сторно).
+pub async fn issued_parts(
+    conn: &mut PgConnection,
+    doc_id: Uuid,
+    line_id: Uuid,
+    posted_at: DateTime<Utc>,
+) -> AppResult<Vec<IssuedPart>> {
+    Ok(sqlx::query_as!(
+        IssuedPart,
+        r#"SELECT batch_id, -qty AS "qty!", -cost_amount AS "cost_amount!"
+           FROM stock_moves
+           WHERE source_id = $1 AND source_line_id = $2 AND at = $3 AND NOT is_reversal AND qty < 0
+           ORDER BY id"#,
+        doc_id,
+        line_id,
+        posted_at
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct BalanceRow {
+    pub sku_id: Uuid,
+    pub qty: i32,
+}
+
+pub async fn balances(conn: &mut PgConnection, store_id: Uuid, skus: &[Uuid]) -> AppResult<Vec<BalanceRow>> {
+    Ok(sqlx::query_as!(
+        BalanceRow,
+        "SELECT sku_id, qty FROM stock_balances WHERE store_id = $1 AND sku_id = ANY($2)",
+        store_id,
+        skus
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct PriceChange {
+    pub tenant_id: Uuid,
+    pub product_id: Uuid,
+    pub at: DateTime<Utc>,
+    pub old_price: i64,
+    pub new_price: i64,
+    pub source_type: &'static str,
+    pub source_id: Uuid,
+    pub user_id: Uuid,
+}
+
+pub async fn insert_price_history(conn: &mut PgConnection, p: PriceChange) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO price_history (id, tenant_id, product_id, at, old_price, new_price, source_type, source_id, user_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)"#,
+        Uuid::now_v7(),
+        p.tenant_id,
+        p.product_id,
+        p.at,
+        p.old_price,
+        p.new_price,
+        p.source_type,
+        p.source_id,
+        p.user_id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}

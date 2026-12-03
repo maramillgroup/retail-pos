@@ -1,0 +1,575 @@
+//! Складские документы (веха В1): приход с новым товаром, приход найденного товара, списание по FIFO,
+//! переоценка, отмена проведения, подтверждение PIN, права, конфликт версий.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use axum::Router;
+use axum::http::StatusCode;
+use common::{TestDb, call, sign_in};
+use contracts::RoleCode;
+use retail_server::seed::{self, Seeded};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+const EMAIL: &str = "owner@stock.test";
+const PASSWORD: &str = "owner-password-123";
+const PIN: &str = "4821";
+const DATE: &str = "2026-12-02";
+
+fn user(s: &Seeded, role: RoleCode) -> &seed::SeededUser {
+    s.users.iter().find(|u| u.role == role).unwrap()
+}
+
+async fn login(app: &Router, s: &Seeded, role: RoleCode, pin: &str) -> String {
+    let u = user(s, role);
+    sign_in(app, EMAIL, PASSWORD, u.user_id, &u.temporary_pin, pin).await.1
+}
+
+async fn get(app: &Router, auth: &str, path: &str) -> common::Resp {
+    call(app, "GET", path, &[("authorization", auth)], None).await
+}
+
+async fn post(app: &Router, auth: &str, path: &str, body: Value) -> common::Resp {
+    call(app, "POST", path, &[("authorization", auth)], Some(body)).await
+}
+
+fn id(v: &Value) -> Uuid {
+    Uuid::parse_str(v.as_str().unwrap()).unwrap()
+}
+
+struct Refs {
+    shoes: Uuid,
+    s37: Uuid,
+    s38: Uuid,
+    writeoff_reason: Uuid,
+    revalue_reason: Uuid,
+}
+
+async fn refs(app: &Router, auth: &str) -> Refs {
+    let r = get(app, auth, "/api/v1/catalog/references").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = r.body;
+    let find = |list: &str, key: &str, val: &str| {
+        id(&b[list].as_array().unwrap().iter().find(|x| x[key] == val).unwrap()["id"])
+    };
+    let scale = b["size_scales"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Обувь RU")
+        .unwrap()
+        .clone();
+    let size = |l: &str| {
+        id(&scale["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["label"] == l)
+            .unwrap()["id"])
+    };
+    Refs {
+        shoes: find("categories", "name", "Обувь"),
+        s37: size("37"),
+        s38: size("38"),
+        writeoff_reason: find("reasons", "operation", "writeoff"),
+        revalue_reason: find("reasons", "operation", "revalue"),
+    }
+}
+
+/// Остаток и себестоимость остатка варианта (`stock_balances`).
+async fn balance(t: &TestDb, s: &Seeded, sku: Uuid) -> (i32, i64) {
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let r: Option<(i32, i64)> = sqlx::query_as("SELECT qty, cost_amount FROM stock_balances WHERE sku_id = $1")
+        .bind(sku)
+        .fetch_optional(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    r.unwrap_or((0, 0))
+}
+
+async fn scalar(t: &TestDb, s: &Seeded, sql: &str, arg: Uuid) -> i64 {
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let (v,): (i64,) = sqlx::query_as(sql).bind(arg).fetch_one(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    v
+}
+
+fn pin(p: &str) -> Value {
+    json!({ "confirmation": { "by": "pin", "pin": p } })
+}
+
+/// Приход № 1: новый товар «Ботильоны» 37 × 2 и 38 × 3 по 12 000 ₸, продажа 24 000 ₸; проведён.
+async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid, Value) {
+    let doc = post(
+        app,
+        auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert_eq!(doc.status, StatusCode::OK, "{:?}", doc.body);
+    assert_eq!(
+        (doc.body["number"].as_i64(), doc.body["status"].as_str()),
+        (Some(1), Some("draft"))
+    );
+    let doc_id = id(&doc.body["id"]);
+    let with_product = post(
+        app,
+        auth,
+        &format!("/api/v1/stock/receipts/{doc_id}/products"),
+        json!({
+            "version": doc.body["version"], "name": "Ботильоны замша", "article": "BT-001", "category_id": r.shoes,
+            "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_200_000, "sale_price": 2_400_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 2 }, { "size_value_id": r.s38, "qty": 3 }]
+        }),
+    )
+    .await;
+    assert_eq!(with_product.status, StatusCode::OK, "{:?}", with_product.body);
+    let b = &with_product.body;
+    assert_eq!(
+        (b["total_qty"].as_i64(), b["total_cost"].as_i64()),
+        (Some(5), Some(6_000_000))
+    );
+    assert_eq!(b["total_sale"].as_i64(), Some(12_000_000));
+    let (sku37, sku38) = (id(&b["lines"][0]["sku_id"]), id(&b["lines"][1]["sku_id"]));
+    assert_eq!(b["lines"][0]["size_label"], "37");
+
+    let path = format!("/api/v1/stock/receipts/{doc_id}/post");
+    let no_confirm = post(app, auth, &path, json!({ "confirmation": null })).await;
+    assert_eq!(
+        (no_confirm.status, no_confirm.body["code"].as_str()),
+        (StatusCode::PRECONDITION_REQUIRED, Some("confirm_required"))
+    );
+    let wrong = post(app, auth, &path, pin("9081")).await;
+    assert_eq!(
+        (wrong.status, wrong.body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("wrong_pin"))
+    );
+    let posted = post(app, auth, &path, pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    assert_eq!(posted.body["status"], "posted");
+    (doc_id, sku37, sku38, posted.body)
+}
+
+#[tokio::test]
+async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let auth = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &auth).await;
+
+    let (receipt1, sku37, sku38, posted) = first_receipt(&app, &auth, &r).await;
+    assert_eq!(posted.body_lines_cost(), vec![2_400_000, 3_600_000]);
+    assert_eq!(balance(&t, &s, sku37).await, (2, 2_400_000));
+    assert_eq!(balance(&t, &s, sku38).await, (3, 3_600_000));
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'post' AND confirmed_by = 'pin'",
+            receipt1
+        )
+        .await,
+        1
+    );
+
+    // Приход № 2: найденный товар 37 × 2 по 15 000 ₸, новая цена продажи 26 000 ₸ → история цены.
+    let doc2 = post(
+        &app,
+        &auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_500_000, "sale_price": 2_600_000 }] }),
+    )
+    .await;
+    assert_eq!(doc2.body["number"].as_i64(), Some(2), "{:?}", doc2.body);
+    let receipt2 = id(&doc2.body["id"]);
+    let p2 = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/receipts/{receipt2}/post"),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(p2.status, StatusCode::OK, "{:?}", p2.body);
+    assert_eq!(balance(&t, &s, sku37).await, (4, 5_400_000));
+    let product = id(&p2.body["lines"][0]["product_id"]);
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM price_history WHERE product_id = $1 AND old_price = 2400000 AND new_price = 2600000",
+            product
+        )
+        .await,
+        1
+    );
+
+    // Списание 37 × 3: FIFO — 2 по 12 000 из прихода № 1 и 1 по 15 000 из прихода № 2.
+    let w = post(
+        &app,
+        &auth,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 3, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::OK, "{:?}", w.body);
+    let writeoff = id(&w.body["id"]);
+    let wp = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/writeoffs/{writeoff}/post"),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(wp.status, StatusCode::OK, "{:?}", wp.body);
+    assert_eq!(wp.body["lines"][0]["cost_amount"].as_i64(), Some(3_900_000));
+    assert_eq!(wp.body["total_cost"].as_i64(), Some(3_900_000));
+    assert_eq!(balance(&t, &s, sku37).await, (1, 1_500_000));
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM stock_moves WHERE source_id = $1 AND qty < 0",
+            writeoff
+        )
+        .await,
+        2
+    );
+
+    // Больше остатка не списать.
+    let w2 = post(
+        &app,
+        &auth,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 5, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    let too_much = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/writeoffs/{}/post", id(&w2.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(too_much.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        too_much.body["message"],
+        "Не хватает остатка: «Ботильоны замша», размер 37 — есть 1, списывается 5"
+    );
+    assert_eq!(balance(&t, &s, sku37).await, (1, 1_500_000));
+
+    // Приход № 1 расходовался — отменить нельзя.
+    let unpost = |doc: Uuid| format!("/api/v1/stock/documents/{doc}/unpost");
+    let blocked = post(
+        &app,
+        &auth,
+        &unpost(receipt1),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка" }),
+    )
+    .await;
+    assert_eq!(blocked.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        blocked.body["message"],
+        "Товар из этого прихода уже продан или списан — отменить проведение нельзя"
+    );
+    let no_reason = post(
+        &app,
+        &auth,
+        &unpost(writeoff),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": " " }),
+    )
+    .await;
+    assert_eq!(no_reason.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Отмена списания возвращает единицы в свои партии; после неё можно отменить приход № 1.
+    let wu = post(
+        &app,
+        &auth,
+        &unpost(writeoff),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "списали не тот размер" }),
+    )
+    .await;
+    assert_eq!(wu.status, StatusCode::OK, "{:?}", wu.body);
+    assert_eq!(
+        (wu.body["status"].as_str(), wu.body["unpost_reason"].as_str()),
+        (Some("draft"), Some("списали не тот размер"))
+    );
+    assert_eq!(balance(&t, &s, sku37).await, (4, 5_400_000));
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM batches WHERE sku_id = $1 AND qty_left = qty_in",
+            sku37
+        )
+        .await,
+        2
+    );
+    let ru = post(
+        &app,
+        &auth,
+        &unpost(receipt1),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка в накладной" }),
+    )
+    .await;
+    assert_eq!(ru.status, StatusCode::OK, "{:?}", ru.body);
+    assert_eq!(balance(&t, &s, sku37).await, (2, 3_000_000));
+    assert_eq!(balance(&t, &s, sku38).await, (0, 0));
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM stock_moves WHERE source_id = $1 AND is_reversal",
+            receipt1
+        )
+        .await,
+        2
+    );
+    // Документ, который уже проводился, не удаляется.
+    let del = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/receipts/{receipt1}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Повторное проведение списания после отмены — FIFO заново (37: 2 шт. по 15 000 после отмены прихода № 1).
+    let again = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/writeoffs/{writeoff}/post"),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", again.body);
+    t.drop().await;
+}
+
+#[tokio::test]
+async fn permissions_revaluation_conflicts_and_drafts() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let manager = login(&app, &s, RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let (_, sku37, sku38, _) = first_receipt(&app, &owner, &r).await;
+
+    // Продавец заводит черновик прихода, но не проводит; закупочную цену в черновике видит.
+    let d = post(
+        &app,
+        &seller,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku38, "qty": 1, "unit_cost": 1_100_000 }] }),
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    assert_eq!(d.body["lines"][0]["unit_cost"].as_i64(), Some(1_100_000));
+    assert_eq!(d.body["lines"][0]["sale_price"].as_i64(), Some(2_400_000));
+    let draft = id(&d.body["id"]);
+    let seller_post = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{draft}/post"),
+        pin("6048"),
+    )
+    .await;
+    assert_eq!(seller_post.status, StatusCode::FORBIDDEN);
+    // После проведения управляющим (с PIN) продавец закупочную цену не видит.
+    let mp = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/receipts/{draft}/post"),
+        pin("5937"),
+    )
+    .await;
+    assert_eq!(mp.status, StatusCode::OK, "{:?}", mp.body);
+    let seen = get(&app, &seller, &format!("/api/v1/stock/documents/{draft}")).await;
+    assert_eq!(
+        (
+            seen.body["lines"][0]["unit_cost"].is_null(),
+            seen.body["total_cost"].is_null()
+        ),
+        (true, true)
+    );
+    let list = get(&app, &seller, "/api/v1/stock/receipts").await;
+    assert_eq!(list.body.as_array().unwrap().len(), 2);
+    // Отменить проведение может только владелец.
+    let mu = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/documents/{draft}/unpost"),
+        json!({ "confirmation": null, "reason": "x" }),
+    )
+    .await;
+    assert_eq!(mu.status, StatusCode::FORBIDDEN);
+    // Продавцу переоценка недоступна.
+    let sr = post(
+        &app,
+        &seller,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert_eq!(sr.status, StatusCode::FORBIDDEN);
+
+    // Переоценка: цена одна на товар, количество — текущий остаток; проведение меняет цену, отмена возвращает.
+    let rv = post(
+        &app,
+        &manager,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert_eq!(rv.status, StatusCode::OK, "{:?}", rv.body);
+    let rv_id = id(&rv.body["id"]);
+    let save = |version: &Value, prices: (i64, i64)| {
+        json!({ "version": version, "doc_date": DATE, "reason_id": r.revalue_reason, "lines": [
+            { "sku_id": sku37, "new_price": prices.0 }, { "sku_id": sku38, "new_price": prices.1 }
+        ] })
+    };
+    let mixed = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/revaluations/{rv_id}"),
+        save(&rv.body["version"], (1_900_000, 2_000_000)),
+    )
+    .await;
+    assert_eq!(mixed.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        mixed.body["message"],
+        "У «Ботильоны замша» разные цены продажи по размерам — цена одна на товар"
+    );
+    let saved = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/revaluations/{rv_id}"),
+        save(&rv.body["version"], (1_900_000, 1_900_000)),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let b = &saved.body;
+    assert_eq!(
+        (b["lines"][0]["qty"].as_i64(), b["lines"][1]["qty"].as_i64()),
+        (Some(2), Some(4))
+    );
+    assert_eq!(
+        (b["total_sale"].as_i64(), b["total_sale_new"].as_i64()),
+        (Some(14_400_000), Some(11_400_000))
+    );
+    // Старая версия — конфликт (документ изменили на другом компьютере).
+    let stale = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/revaluations/{rv_id}"),
+        save(&rv.body["version"], (1_900_000, 1_900_000)),
+    )
+    .await;
+    assert_eq!(
+        (stale.status, stale.body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("conflict"))
+    );
+    let rp = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/revaluations/{rv_id}/post"),
+        pin("5937"),
+    )
+    .await;
+    assert_eq!(rp.status, StatusCode::OK, "{:?}", rp.body);
+    let card = get(
+        &app,
+        &owner,
+        &format!(
+            "/api/v1/catalog/products/{}",
+            b["lines"][0]["product_id"].as_str().unwrap()
+        ),
+    )
+    .await;
+    assert_eq!(card.body["sale_price"].as_i64(), Some(1_900_000));
+    let ru = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/documents/{rv_id}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "акция отменена" }),
+    )
+    .await;
+    assert_eq!(ru.status, StatusCode::OK, "{:?}", ru.body);
+    let card = get(
+        &app,
+        &owner,
+        &format!(
+            "/api/v1/catalog/products/{}",
+            b["lines"][0]["product_id"].as_str().unwrap()
+        ),
+    )
+    .await;
+    assert_eq!(card.body["sale_price"].as_i64(), Some(2_400_000));
+
+    // Черновик удаляется; списание без причины не сохраняется; чужой вид документа по пути — не найден.
+    let wd = post(
+        &app,
+        &seller,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1 }] }),
+    )
+    .await;
+    assert_eq!(wd.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(wd.body["message"], "«Ботильоны замша»: укажите причину списания");
+    let wd = post(
+        &app,
+        &seller,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let wd_id = id(&wd.body["id"]);
+    let wrong_kind = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{wd_id}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(wrong_kind.status, StatusCode::NOT_FOUND);
+    let del = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/writeoffs/{wd_id}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'delete'",
+            wd_id
+        )
+        .await,
+        1
+    );
+    t.drop().await;
+}
+
+trait LinesCost {
+    fn body_lines_cost(&self) -> Vec<i64>;
+}
+
+impl LinesCost for Value {
+    fn body_lines_cost(&self) -> Vec<i64> {
+        self["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["cost_amount"].as_i64().unwrap())
+            .collect()
+    }
+}

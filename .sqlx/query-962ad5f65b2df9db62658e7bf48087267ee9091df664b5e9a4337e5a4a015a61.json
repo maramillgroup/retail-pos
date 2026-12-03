@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS \"supplier_name?\", d.total_qty,\n                  d.total_cost, d.total_sale, d.total_sale_new,\n                  u.first_name AS \"author_first?\", u.last_name AS \"author_last?\"\n           FROM documents d\n           LEFT JOIN suppliers s ON s.id = d.supplier_id\n           LEFT JOIN users u ON u.id = d.created_by\n           WHERE d.store_id = $1 AND d.doc_type = $2\n           ORDER BY d.doc_date DESC, d.number DESC\n           LIMIT 500",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "doc_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "doc_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "supplier_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "total_qty",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "total_cost",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "total_sale",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "total_sale_new",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "author_first?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "author_last?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "962ad5f65b2df9db62658e7bf48087267ee9091df664b5e9a4337e5a4a015a61"
+}
