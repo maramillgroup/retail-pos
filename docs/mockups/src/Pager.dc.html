@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Постраничный вывод</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<sc-if value="{{many}}" hint-placeholder-val="{{ true }}">
+<nav aria-label="Страницы" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; font-family: Inter, system-ui, sans-serif; color: #5E5E58; font-size: 13px">
+<span>{{from}}–{{to}} из {{totalText}}</span>
+<div style="display: flex; align-items: center; gap: 6px">
+<button type="button" aria-label="Предыдущие" disabled="{{atFirst}}" onClick="{{prev}}" style="{{prevStyle}}">‹</button>
+<button type="button" aria-label="Следующие" disabled="{{atLast}}" onClick="{{next}}" style="{{nextStyle}}">›</button>
+</div>
+</nav>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"total":{"editor":"int","default":248},"unit":{"editor":"text","default":"записей"},"per":{"editor":"int","default":50},"$preview":{"width":1100,"height":52}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props);
+    var self = this, id = function () { return String(Number(self.props.total ?? 248) || 0) + ' ' + (self.props.unit ?? 'записей'); };
+    var saved = null; try { saved = window.__tblPer && window.__tblPer[id()]; } catch (e) {}
+    this.state = { page: 1, per: saved || null };
+    try { window.addEventListener('uchet-per', function (e) { if (e.detail && e.detail.id === id()) self.setState({ per: e.detail.per, page: 1 }); }); } catch (e) {}
+  }
+  renderVals() {
+    var self = this;
+    var total = Number(this.props.total ?? 248) || 0;
+    var unit = this.props.unit ?? 'записей';
+    var per = Number(this.state.per || this.props.per || 50) || 50;
+    var count = Math.max(1, Math.ceil(total / per));
+    var page = Math.min(this.state.page, count);
+    var nav = function (off) { return 'width:36px;height:32px;border-radius:8px;border:0;font:inherit;font-size:18px;line-height:1;' + (off ? 'background:#F4F4F0;color:#C9C9C2;cursor:default;' : 'background:#EDEDE8;color:#1B1B19;cursor:pointer;'); };
+    return {
+      many: total > per,
+      from: total === 0 ? 0 : (page - 1) * per + 1, to: Math.min(total, page * per), totalText: total.toLocaleString('ru-RU') + ' ' + unit,
+      atFirst: page <= 1, atLast: page >= count, prevStyle: nav(page <= 1), nextStyle: nav(page >= count),
+      prev: function () { self.setState({ page: Math.max(1, page - 1) }); },
+      next: function () { self.setState({ page: Math.min(count, page + 1) }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

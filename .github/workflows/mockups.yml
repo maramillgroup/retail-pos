@@ -1,0 +1,37 @@
+name: Снимки макетов
+
+# Рендер артбордов холста (docs/mockups/src) в браузере и снимки их состояний на 1440 px (ТЗ 12.7, шаг 1).
+# Результат — артефакт mockup-snapshots; снимки кладутся в docs/mockups/<Экран>/ отдельным коммитом.
+on:
+  pull_request:
+    paths:
+      - "docs/mockups/src/**"
+      - "apps/desktop/ui/mockups/**"
+      - "apps/desktop/ui/playwright.mockups.config.ts"
+      - ".github/workflows/mockups.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Снимки макетов холста
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Браузер
+        run: pnpm --filter @retail/desktop-ui exec playwright install --with-deps chromium
+      - name: Снимки
+        run: pnpm --filter @retail/desktop-ui exec playwright test -c playwright.mockups.config.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mockup-snapshots
+          path: apps/desktop/ui/mockups-out/
+          retention-days: 30

@@ -9,3 +9,4 @@ apps/desktop/ui/test-results/
 apps/desktop/ui/playwright-report/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+apps/desktop/ui/mockups-out/

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Блокировка — кто работает</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;background:#F6F6F3}a{color:#0F6E66}
+main{container-type:inline-size;overflow-wrap:break-word}a.rowlink{white-space:nowrap}main button[style*="padding: 0 "],main a[style*="padding: 0 "]{justify-content:center;text-align:center}main th{position:sticky;top:0;z-index:2;background:#FAFAF7}main div:has(> table){max-height:max(320px,calc(100vh - 170px));overflow:auto!important}main div:has(> table)>:not(table),main [style*="overflow-x: auto"]:has(table)>:not(table):not(:has(table)){position:sticky;left:0}main tbody tr{background:#FFFFFF}main tbody td:first-child{position:sticky;left:0;z-index:1;background:inherit;box-shadow:1px 0 0 #EFEFEA}main thead th:first-child{left:0;z-index:3;box-shadow:1px 0 0 #E4E4DF}main tbody td:first-child a.rowlink::after{right:-3000px}main table{overflow:clip}main td{white-space:nowrap}main th{white-space:nowrap;vertical-align:middle;line-height:1.25}main td[data-wrap]{white-space:normal;min-width:120px}main button[style*="padding: 0 "],main a[style*="padding: 0 "]{white-space:nowrap}
+main [style*="repeat(auto-fit, minmax("],main [style*="repeat(auto-fill, minmax("]{display:flex!important;flex-wrap:wrap}
+main [style*="repeat(auto-fit, minmax("]>*,main [style*="repeat(auto-fill, minmax("]>*{flex:1 1 160px;min-width:0}
+main [style*="repeat(auto-fill, minmax(300px"]>*{flex-basis:300px}main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))}main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}@container (max-width: 760px){main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child),main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}@container (max-width: 380px){main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child),main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){grid-template-columns:minmax(0,1fr)}}
+main span[style*="font-size: 24px; font-weight: 700"]{font-size:clamp(19px,2.6cqi,24px)!important}
+[data-tb]{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:10px}[data-tb]>input{flex:1 1 auto!important;min-width:0!important}[data-tb]>button,[data-tb]>details,[data-tb]>a{flex:0 0 auto}
+@container (max-width: 1040px){[data-cols2]{grid-template-columns:minmax(0,1fr)!important}[data-kb]{grid-template-columns:220px minmax(0,1fr)!important}[data-kb]>article{grid-column:1/-1}}
+@container (max-width: 900px){[style*="grid-template-columns: repeat(4, minmax(0, 1fr))"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}[data-chatlist]{flex-basis:220px!important}}
+@container (max-width: 700px){[data-tb] button>span:not([style]),[data-tb] summary>span:not([style]){display:none}}
+@container (max-width: 640px){[style*="grid-template-columns: repeat(3, minmax(0, 1fr))"],[style*="grid-template-columns: repeat(4, minmax(0, 1fr))"],[style*="grid-template-columns: repeat(2, minmax(0, 1fr))"],[data-kb]{grid-template-columns:minmax(0,1fr)!important}[data-chatlist]{display:none!important}}
+</style>
+</helmet>
+<div style="height: 100vh; overflow: auto; box-sizing: border-box; padding: 32px; background: #F6F6F3; font-family: Inter, system-ui, sans-serif; color: #1B1B19; display: flex; align-items: center; justify-content: center">
+<main style="width: 420px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+<div aria-hidden="true" style="width: 48px; height: 48px; border-radius: 12px; background: #0F6E66; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px">У</div>
+<h1 style="margin: 0; font-size: 28px; font-weight: 800">Вход в систему</h1>
+<span style="font-size: 15px; color: #3F3F3A">{{why}}</span>
+<div style="width: 100%; background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 16px; padding: 22px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<span style="font-size: 17px; font-weight: 600">Отсканируйте свой бейдж</span>
+<span style="font-size: 14px; color: #5E5E58">или выберите себя и введите PIN-код</span>
+<div style="width: 100%; display: flex; flex-direction: column; gap: 6px; text-align: left">
+<label for="who" style="font-size: 13px; font-weight: 600; color: #5E5E58">Сотрудник</label>
+<select id="who" style="width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #C9C9C2; border-radius: 10px; background: #FFFFFF; color: #1B1B19; font: inherit; font-size: 15px">
+<option value="">Выберите себя</option>
+<option value="1" selected>Дарья С. — Владелец</option>
+<option value="2">Марина — Старший продавец</option>
+<option value="3">Татьяна — Продавец</option>
+</select>
+</div>
+<div aria-label="Введено цифр: {{n}} из 4" role="status" style="display: flex; gap: 14px; padding: 4px 0">
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="4"><span style="{{d.s}}"></span></sc-for>
+</div>
+<div style="width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px"><button type="button" onClick="{{k1}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">1</button><button type="button" onClick="{{k2}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">2</button><button type="button" onClick="{{k3}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">3</button><button type="button" onClick="{{k4}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">4</button><button type="button" onClick="{{k5}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">5</button><button type="button" onClick="{{k6}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">6</button><button type="button" onClick="{{k7}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">7</button><button type="button" onClick="{{k8}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">8</button><button type="button" onClick="{{k9}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">9</button><button type="button" onClick="{{clr}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #F1F1EC; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Стереть</button><button type="button" onClick="{{k0}}" style="min-height: 64px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 24px; font-weight: 600; cursor: pointer">0</button><a href="Main.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 64px; border-radius: 12px; background: #0F6E66; color: #FFFFFF; font-size: 15px; font-weight: 700; text-decoration: none">Войти</a></div>
+</div>
+<span style="font-size: 13px; color: #5E5E58">Последней работала Татьяна · смена открыта с 09:52</span>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { pin: '' }; }
+  renderVals() {
+    var self = this, p = this.state.pin;
+    var add = function (d) { return function () { if (self.state.pin.length < 4) self.setState({ pin: self.state.pin + d }); }; };
+    var out = { why: 'Программа заблокирована: 30 минут без действий', n: p.length,
+      dots: [0,1,2,3].map(function (i) { return { s: 'width:16px;height:16px;border-radius:50%;' + (i < p.length ? 'background:#0F6E66;' : 'background:#FFFFFF;border:2px solid #C9C9C2;box-sizing:border-box;') }; }),
+      clr: function () { self.setState({ pin: '' }); } };
+    for (var d = 0; d < 10; d++) out['k' + d] = add(String(d));
+    return out;
+  }
+}
+</script>
+</body>
+</html>
