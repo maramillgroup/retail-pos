@@ -1,7 +1,7 @@
 // Вывод сумм, количеств и дат по пакету страны KZ (ТЗ 7.7): целые тенге, неразрывный пробел, знак после.
 // Только форматирование: суммы считает сервер.
 
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 function groups(n: number): string {
   return String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
@@ -16,7 +16,7 @@ export function formatMoney(tiyn: number, sign = false): string {
 
 /** Ввод суммы в тенге («24 000», «24000 ₸») → тиын; пусто или не число — null. */
 export function parseMoney(text: string): number | null {
-  const clean = text.replace(/[\s ₸]/g, "").replace(",", ".");
+  const clean = text.replace(/[\s\u00a0₸]/g, "").replace(",", ".");
   if (!/^\d+(\.\d{0,2})?$/.test(clean)) return null;
   return Math.round(Number(clean) * 100);
 }

@@ -38,7 +38,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await panel.getByLabel("Тип *").fill("Ботильоны");
     await panel.getByLabel("Размеры от").selectOption({ label: "37" });
     await panel.getByLabel("до", { exact: true }).selectOption({ label: "38" });
-    const more = (size: string) => panel.getByRole("group", { name: `Количество, размер ${size}` }).getByRole("button", { name: "Больше" });
+    const more = (size: string) => panel.getByRole("group", { name: `Количество, размер ${size}`, exact: true }).getByRole("button", { name: "Больше" });
     await more("37").click();
     await more("37").click();
     for (let i = 0; i < 3; i++) await more("38").click();
@@ -104,7 +104,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const panel = page.getByRole("dialog");
     await panel.getByLabel("Уже есть в базе?").fill("Ботил");
     await panel.getByRole("button", { name: /Ботильоны замша/ }).click();
-    await panel.getByRole("group", { name: "Количество, размер 37" }).getByRole("button", { name: "Больше" }).click();
+    await panel.getByRole("group", { name: "Количество, размер 37", exact: true }).getByRole("button", { name: "Больше" }).click();
     await panel.getByRole("button", { name: "Добавить в документ" }).click();
     await expect(panel.getByRole("alert")).toContainText("Выберите причину списания");
     await panel.getByLabel("Причина").selectOption({ label: "брак" });

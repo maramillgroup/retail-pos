@@ -105,10 +105,10 @@ describe("выпадающий список (8.4)", () => {
 
 describe("форматы KZ (7.7)", () => {
   it("суммы: целые тенге, неразрывный пробел, знак после", () => {
-    expect(formatMoney(2_400_000)).toBe("24 000 ₸");
-    expect(formatMoney(-3_000_000)).toBe("−30 000 ₸");
-    expect(formatMoney(150, true)).toBe("+2 ₸");
-    expect(formatMoney(0)).toBe("0 ₸");
+    expect(formatMoney(2_400_000)).toBe("24\u00a0000\u00a0₸");
+    expect(formatMoney(-3_000_000)).toBe("−30\u00a0000\u00a0₸");
+    expect(formatMoney(150, true)).toBe("+2\u00a0₸");
+    expect(formatMoney(0)).toBe("0\u00a0₸");
     expect(parseMoney("24 000")).toBe(2_400_000);
     expect(parseMoney("12000,50 ₸")).toBe(1_200_050);
     expect(parseMoney("abc")).toBeNull();
@@ -116,13 +116,13 @@ describe("форматы KZ (7.7)", () => {
 
   it("количество со склонением и даты", () => {
     const pair: [string, string, string] = ["пара", "пары", "пар"];
-    expect(formatQty(1, pair)).toBe("1 пара");
-    expect(formatQty(3, pair)).toBe("3 пары");
-    expect(formatQty(12, pair)).toBe("12 пар");
-    expect(formatQty(40, pair)).toBe("40 пар");
+    expect(formatQty(1, pair)).toBe("1\u00a0пара");
+    expect(formatQty(3, pair)).toBe("3\u00a0пары");
+    expect(formatQty(12, pair)).toBe("12\u00a0пар");
+    expect(formatQty(40, pair)).toBe("40\u00a0пар");
     expect(formatDate("2026-12-02")).toBe("02.12.2026");
-    expect(formatPercentBp(10_000)).toBe("100 %");
-    expect(formatPercentBp(3_333)).toBe("33,3 %");
+    expect(formatPercentBp(10_000)).toBe("100\u00a0%");
+    expect(formatPercentBp(3_333)).toBe("33,3\u00a0%");
   });
 });
 
