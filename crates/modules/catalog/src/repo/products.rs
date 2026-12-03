@@ -401,3 +401,92 @@ pub async fn delete_drafts(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<V
             .await?,
     )
 }
+
+pub struct FoundRow {
+    pub id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub category: String,
+    pub product_type: String,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub sale_price: i64,
+    pub unit_code: String,
+    pub location_code: Option<String>,
+}
+
+/// Действующие товары по части названия или артикула (индекс trgm) либо по точному штрихкоду.
+pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i64) -> AppResult<Vec<FoundRow>> {
+    Ok(sqlx::query_as!(
+        FoundRow,
+        r#"SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.material, p.brand,
+                  p.sale_price, p.unit_code, l.code AS "location_code?"
+           FROM products p
+           JOIN categories c ON c.id = p.category_id
+           JOIN product_types t ON t.id = p.type_id
+           LEFT JOIN locations l ON l.id = p.location_id
+           WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
+             AND ((p.name || ' ' || p.article) ILIKE $1 ESCAPE '\'
+                  OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
+                             WHERE s.product_id = p.id AND b.code = $2))
+           ORDER BY p.name, p.article
+           LIMIT $3"#,
+        pattern,
+        code,
+        limit
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct FoundSku {
+    pub product_id: Uuid,
+    pub sku_id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+}
+
+/// Размеры товаров с основным штрихкодом, в порядке шкалы.
+pub async fn skus_of(conn: &mut PgConnection, product_ids: &[Uuid]) -> AppResult<Vec<FoundSku>> {
+    Ok(sqlx::query_as!(
+        FoundSku,
+        r#"SELECT s.product_id, s.id AS sku_id, s.size_value_id, v.label AS "size_label?",
+                  (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode
+           FROM skus s LEFT JOIN size_values v ON v.id = s.size_value_id
+           WHERE s.product_id = ANY($1) AND s.archived_at IS NULL
+           ORDER BY s.product_id, v.sort_order NULLS FIRST"#,
+        product_ids
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct LabelRow {
+    pub sku_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+    pub location_code: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub sale_price: i64,
+}
+
+pub async fn label_rows(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<LabelRow>> {
+    Ok(sqlx::query_as!(
+        LabelRow,
+        r#"SELECT s.id AS sku_id, p.name, p.article, v.label AS "size_label?",
+                  (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,
+                  l.code AS "location_code?", p.material, p.brand, p.sale_price
+           FROM skus s
+           JOIN products p ON p.id = s.product_id
+           LEFT JOIN size_values v ON v.id = s.size_value_id
+           LEFT JOIN locations l ON l.id = p.location_id
+           WHERE s.id = ANY($1)"#,
+        ids
+    )
+    .fetch_all(conn)
+    .await?)
+}

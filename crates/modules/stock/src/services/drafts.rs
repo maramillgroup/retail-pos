@@ -203,18 +203,25 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType) -> AppResult<Vec<DocumentSumma
     tx.commit().await?;
     Ok(rows
         .into_iter()
-        .map(|d| DocumentSummary {
-            id: d.id,
-            doc_type: d.doc_type,
-            number: d.number,
-            doc_date: d.doc_date.to_string(),
-            status: d.status,
-            supplier_name: d.supplier_name,
-            total_qty: d.total_qty,
-            total_cost: see_cost.then_some(d.total_cost),
-            total_sale: d.total_sale,
-            total_sale_new: d.total_sale_new,
-            author: author(d.author_first, d.author_last),
+        .map(|d| {
+            let is_receipt = d.doc_type == DocType::Receipt.code();
+            DocumentSummary {
+                id: d.id,
+                doc_type: d.doc_type,
+                number: d.number,
+                doc_date: d.doc_date.to_string(),
+                status: d.status,
+                supplier_name: d.supplier_name,
+                products: if is_receipt { d.types } else { d.products },
+                reasons: d.reasons,
+                labels_printed: d.labels_printed,
+                source: d.source,
+                total_qty: d.total_qty,
+                total_cost: see_cost.then_some(d.total_cost),
+                total_sale: d.total_sale,
+                total_sale_new: d.total_sale_new,
+                author: author(d.author_first, d.author_last),
+            }
         })
         .collect())
 }
@@ -481,7 +488,7 @@ fn size_suffix(info: &SkuInfo) -> String {
         .unwrap_or_default()
 }
 
-fn author(first: Option<String>, last: Option<String>) -> String {
+pub(crate) fn author(first: Option<String>, last: Option<String>) -> String {
     match (first, last.as_deref().and_then(|l| l.chars().next())) {
         (Some(f), Some(i)) => format!("{f} {i}."),
         (Some(f), None) => f,
@@ -503,8 +510,8 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         .map(|i| (i.sku_id, i))
         .collect();
     // Закупочную цену видит право «видеть себестоимость»; в черновике прихода её вводят — там видна всем.
-    let see_cost = ctx.granted.has(Permission::StockProductsViewCost)
-        || (d.doc_type == DocType::Receipt.code() && d.status == "draft");
+    let is_receipt = d.doc_type == DocType::Receipt.code();
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost) || (is_receipt && d.status == "draft");
     Ok(DocumentView {
         lines: lines
             .into_iter()
@@ -526,6 +533,15 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     location_id: l.location_id,
                     reason_id: l.reason_id,
                     reason_text: l.reason_text,
+                    amount: line_amount(
+                        &d.doc_type,
+                        l.qty,
+                        l.unit_cost,
+                        l.sale_price,
+                        l.new_price,
+                        l.cost_amount,
+                    )
+                    .filter(|_| see_cost || d.doc_type == DocType::Revalue.code()),
                     cost_amount: l.cost_amount.filter(|_| see_cost),
                     comment: l.comment,
                 }
@@ -546,16 +562,82 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         total_cost: see_cost.then_some(d.total_cost),
         total_sale: d.total_sale,
         total_sale_new: d.total_sale_new,
+        total_change: d.total_sale_new.map(|n| n - d.total_sale),
+        markup_bp: (see_cost && is_receipt)
+            .then(|| markup_bp(d.total_sale, d.total_cost))
+            .flatten(),
         posted_at: d.posted_at.map(|x| x.to_rfc3339()),
         unposted_at: d.unposted_at.map(|x| x.to_rfc3339()),
         unpost_reason: d.unpost_reason,
+        labels_printed_at: d.labels_printed_at.map(|x| x.to_rfc3339()),
         author: author(d.author_first, d.author_last),
         version: d.version,
     })
+}
+
+/// Сумма строки по виду документа (см. `LineView::amount`).
+fn line_amount(
+    doc_type: &str,
+    qty: i32,
+    unit_cost: Option<i64>,
+    sale_price: i64,
+    new_price: Option<i64>,
+    cost_amount: Option<i64>,
+) -> Option<i64> {
+    let q = i64::from(qty);
+    match DocType::from_code(doc_type)? {
+        DocType::Receipt => cost_amount.or(unit_cost.map(|c| c.saturating_mul(q))),
+        DocType::Writeoff => cost_amount,
+        DocType::Revalue => new_price.map(|n| n.saturating_sub(sale_price).saturating_mul(q)),
+    }
+}
+
+/// Наценка в сотых долях процента с округлением половины от нуля; без закупа — нет.
+fn markup_bp(sale: i64, cost: i64) -> Option<i64> {
+    if cost <= 0 {
+        return None;
+    }
+    let num = i128::from(sale - cost) * 10_000;
+    let den = i128::from(cost);
+    let q = (num.abs() * 2 + den) / (den * 2);
+    i64::try_from(if num < 0 { -q } else { q }).ok()
 }
 
 /// Время проведения без долей микросекунды — как его хранит PostgreSQL.
 pub(crate) fn now_micros() -> chrono::DateTime<Utc> {
     let now = Utc::now();
     chrono::DateTime::from_timestamp_micros(now.timestamp_micros()).unwrap_or(now)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{line_amount, markup_bp};
+
+    #[test]
+    fn line_amounts_by_document_type() {
+        assert_eq!(
+            line_amount("receipt", 3, Some(1_200_000), 0, None, None),
+            Some(3_600_000)
+        );
+        assert_eq!(
+            line_amount("receipt", 3, Some(1_200_000), 0, None, Some(3_700_000)),
+            Some(3_700_000)
+        );
+        assert_eq!(line_amount("writeoff", 3, None, 0, None, None), None);
+        assert_eq!(
+            line_amount("revalue", 4, None, 2_400_000, Some(1_900_000), None),
+            Some(-2_000_000)
+        );
+        assert_eq!(line_amount("inventory", 1, None, 0, None, None), None);
+    }
+
+    #[test]
+    fn markup_rounds_half_away_from_zero() {
+        assert_eq!(markup_bp(12_000_000, 6_000_000), Some(10_000));
+        assert_eq!(markup_bp(2, 3), Some(-3_333));
+        assert_eq!(markup_bp(1, 0), None);
+        // 4 / 80 000 = 0,5 bp → 1; −0,5 → −1
+        assert_eq!(markup_bp(80_004, 80_000), Some(1));
+        assert_eq!(markup_bp(79_996, 80_000), Some(-1));
+    }
 }

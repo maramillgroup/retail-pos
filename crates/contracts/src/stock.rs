@@ -107,6 +107,9 @@ pub struct LineView {
     pub reason_text: Option<String>,
     /// Себестоимость строки — после проведения.
     pub cost_amount: Option<i64>,
+    /// Сумма строки для таблицы: приход — сумма закупа; списание — себестоимость (после проведения);
+    /// переоценка — изменение в ценах продажи (`qty × (стало − было)`).
+    pub amount: Option<i64>,
     pub comment: Option<String>,
 }
 
@@ -128,9 +131,14 @@ pub struct DocumentView {
     pub total_cost: Option<i64>,
     pub total_sale: i64,
     pub total_sale_new: Option<i64>,
+    /// Переоценка: «Изменение в ценах продажи» = стало − было.
+    pub total_change: Option<i64>,
+    /// Приход: наценка в сотых долях процента (`(продажа − закуп) / закуп`), если видна себестоимость.
+    pub markup_bp: Option<i64>,
     pub posted_at: Option<String>,
     pub unposted_at: Option<String>,
     pub unpost_reason: Option<String>,
+    pub labels_printed_at: Option<String>,
     pub author: String,
     pub version: i32,
     pub lines: Vec<LineView>,
@@ -146,9 +154,80 @@ pub struct DocumentSummary {
     pub doc_date: String,
     pub status: String,
     pub supplier_name: Option<String>,
+    /// «Типы товаров» (приход) или «Товары» (списание, переоценка) через запятую.
+    pub products: String,
+    /// Списание: причины через запятую.
+    pub reasons: String,
     pub total_qty: i32,
     pub total_cost: Option<i64>,
     pub total_sale: i64,
     pub total_sale_new: Option<i64>,
+    pub labels_printed: bool,
+    pub source: String,
     pub author: String,
+}
+
+/// Размер найденного товара с остатком в магазине.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StockSku {
+    pub sku_id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+    pub qty: i32,
+}
+
+/// Товар из поиска «Уже есть в базе?» с остатками по размерам (ТЗ 9.4).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StockProduct {
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub category: String,
+    pub product_type: String,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub sale_price: i64,
+    pub unit_code: String,
+    pub location_code: Option<String>,
+    pub skus: Vec<StockSku>,
+}
+
+/// Строка «Истории» документа (журнал аудита без автосохранений).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HistoryEntry {
+    pub at: String,
+    /// `create` / `post` / `unpost` / `delete` / `print`.
+    pub action: String,
+    pub author: String,
+    /// `pin` / `badge` / `none`.
+    pub confirmed_by: String,
+    pub comment: Option<String>,
+}
+
+/// Этикетка варианта (ТЗ 10.4). `old_price` — у переоценки («Было»).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LabelItem {
+    pub sku_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+    pub location_code: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub price: i64,
+    pub old_price: Option<i64>,
+    pub qty: i32,
+}
+
+/// Отметка «этикетки напечатаны» и сколько напечатано.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LabelsPrinted {
+    pub count: i32,
 }

@@ -2,20 +2,36 @@
 //! документов раздельные, чтобы право было видно в объявлении маршрута.
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
-use contracts::stock::{DocumentInput, DocumentSummary, DocumentView, NewProductInput, PostRequest, UnpostRequest};
+use contracts::stock::{
+    DocumentInput, DocumentSummary, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput, PostRequest,
+    StockProduct, UnpostRequest,
+};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
+use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, posting};
+use crate::services::{DocType, drafts, lookup, posting};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
 pub fn routes() -> Routes {
     let mut r = Routes::new()
         .get("/documents/{id}", VIEW, get_document)
+        .get("/products", VIEW, search_products)
+        .get("/documents/{id}/history", VIEW, get_history)
+        .get(
+            "/documents/{id}/labels",
+            Access::Permission(Permission::StockLabelsPrint),
+            get_labels,
+        )
+        .post(
+            "/documents/{id}/labels-printed",
+            Access::Permission(Permission::StockLabelsPrint),
+            labels_printed,
+        )
         .post(
             "/documents/{id}/unpost",
             Access::Permission(Permission::StockUnpost),
@@ -119,4 +135,35 @@ async fn unpost(
     Json(b): Json<UnpostRequest>,
 ) -> AppResult<Json<DocumentView>> {
     Ok(Json(posting::unpost(&s.db, &ctx, id, &b).await?))
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+async fn search_products(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Query(q): Query<SearchQuery>,
+) -> AppResult<Json<Vec<StockProduct>>> {
+    Ok(Json(lookup::search(&s.db, &ctx, &q.q).await?))
+}
+
+async fn get_history(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<Vec<HistoryEntry>>> {
+    Ok(Json(lookup::history(&s.db, &ctx, id).await?))
+}
+
+async fn get_labels(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<Vec<LabelItem>>> {
+    Ok(Json(lookup::labels(&s.db, &ctx, id).await?))
+}
+
+async fn labels_printed(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<LabelsPrinted>,
+) -> AppResult<StatusCode> {
+    lookup::mark_labels_printed(&s.db, &ctx, id, b.count).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

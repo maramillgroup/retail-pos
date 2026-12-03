@@ -134,6 +134,10 @@ async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid,
         (Some(5), Some(6_000_000))
     );
     assert_eq!(b["total_sale"].as_i64(), Some(12_000_000));
+    assert_eq!(
+        (b["markup_bp"].as_i64(), b["lines"][1]["amount"].as_i64()),
+        (Some(10_000), Some(3_600_000))
+    );
     let (sku37, sku38) = (id(&b["lines"][0]["sku_id"]), id(&b["lines"][1]["sku_id"]));
     assert_eq!(b["lines"][0]["size_label"], "37");
 
@@ -463,6 +467,10 @@ async fn permissions_revaluation_conflicts_and_drafts() {
         (b["total_sale"].as_i64(), b["total_sale_new"].as_i64()),
         (Some(14_400_000), Some(11_400_000))
     );
+    assert_eq!(
+        (b["total_change"].as_i64(), b["lines"][1]["amount"].as_i64()),
+        (Some(-3_000_000), Some(-2_000_000))
+    );
     // Старая версия — конфликт (документ изменили на другом компьютере).
     let stale = post(
         &app,
@@ -675,4 +683,116 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
         1
     );
     t.drop().await;
+}
+
+#[tokio::test]
+async fn search_history_and_labels_for_screens() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let (receipt, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let barcode37 = {
+        let card = get(
+            &app,
+            &owner,
+            &format!(
+                "/api/v1/catalog/products/{}",
+                posted["lines"][0]["product_id"].as_str().unwrap()
+            ),
+        )
+        .await;
+        card.body["skus"][0]["barcodes"][0]["code"].as_str().unwrap().to_owned()
+    };
+
+    // Поиск по части артикула и по штрихкоду — с остатками по размерам; одна буква — пусто.
+    for q in ["bt-0", "Ботиль", barcode37.as_str()] {
+        let found = get(&app, &seller, &format!("/api/v1/stock/products?q={}", urlencode(q))).await;
+        assert_eq!(found.status, StatusCode::OK, "{:?}", found.body);
+        let p = &found.body[0];
+        assert_eq!(
+            (p["article"].as_str(), p["product_type"].as_str()),
+            (Some("BT-001"), Some("Ботильоны")),
+            "{q}"
+        );
+        assert_eq!(
+            (p["skus"][0]["size_label"].as_str(), p["skus"][0]["qty"].as_i64()),
+            (Some("37"), Some(2))
+        );
+        assert_eq!(p["skus"][1]["qty"].as_i64(), Some(3));
+    }
+    let short = get(&app, &seller, "/api/v1/stock/products?q=B").await;
+    assert_eq!(short.body.as_array().unwrap().len(), 0);
+    let pct = get(&app, &seller, "/api/v1/stock/products?q=%25%25").await;
+    assert_eq!(pct.body.as_array().unwrap().len(), 0);
+
+    // Список приходов: типы товаров и отметка этикеток.
+    let list = get(&app, &owner, "/api/v1/stock/receipts").await;
+    assert_eq!(
+        (
+            list.body[0]["products"].as_str(),
+            list.body[0]["labels_printed"].as_bool()
+        ),
+        (Some("Ботильоны"), Some(false))
+    );
+
+    // Этикетки прихода: по строке на размер, количество = количеству в приходе.
+    let labels = get(&app, &seller, &format!("/api/v1/stock/documents/{receipt}/labels")).await;
+    assert_eq!(labels.status, StatusCode::OK, "{:?}", labels.body);
+    let l = &labels.body[0];
+    assert_eq!(
+        (l["size_label"].as_str(), l["qty"].as_i64(), l["price"].as_i64()),
+        (Some("37"), Some(2), Some(2_400_000))
+    );
+    assert_eq!(l["barcode"].as_str(), Some(barcode37.as_str()));
+    let printed = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/documents/{receipt}/labels-printed"),
+        json!({ "count": 5 }),
+    )
+    .await;
+    assert_eq!(printed.status, StatusCode::NO_CONTENT, "{:?}", printed.body);
+    let list = get(&app, &owner, "/api/v1/stock/receipts").await;
+    assert_eq!(list.body[0]["labels_printed"].as_bool(), Some(true));
+
+    // Списание — без этикеток.
+    let w = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    let wid = id(&w.body["id"]);
+    let wl = get(&app, &owner, &format!("/api/v1/stock/documents/{wid}/labels")).await;
+    assert_eq!(wl.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // История: создание, проведение с PIN, печать — без автосохранений; новое сверху.
+    let h = get(&app, &owner, &format!("/api/v1/stock/documents/{receipt}/history")).await;
+    let actions: Vec<&str> = h
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(actions, ["print", "post", "create"]);
+    assert_eq!(
+        (h.body[1]["confirmed_by"].as_str(), h.body[1]["author"].as_str()),
+        (Some("pin"), Some("Дарья С."))
+    );
+    assert_eq!(h.body[0]["author"], "Татьяна");
+    t.drop().await;
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }

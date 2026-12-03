@@ -12,8 +12,9 @@ use platform::migrate::ModuleMigrations;
 pub use module::MANIFEST;
 pub use services::defaults::setup_defaults;
 pub use services::products::{
-    CreatedProduct, CreatedSku, NewProduct, NewSku, SkuInfo, activate_draft_products, check_location, create_product,
-    delete_draft_products, lookup_barcode, reason_operation, set_sale_price, sku_infos,
+    CreatedProduct, CreatedSku, FoundProduct, FoundSkuView, LabelRow, NewProduct, NewSku, SkuInfo,
+    activate_draft_products, check_location, create_product, delete_draft_products, label_rows, lookup_barcode,
+    reason_operation, search_products, set_sale_price, sku_infos,
 };
 
 pub fn migrations() -> ModuleMigrations {

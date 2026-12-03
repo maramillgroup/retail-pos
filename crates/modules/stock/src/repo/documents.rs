@@ -300,6 +300,7 @@ pub struct ViewRow {
     pub posted_at: Option<DateTime<Utc>>,
     pub unposted_at: Option<DateTime<Utc>>,
     pub unpost_reason: Option<String>,
+    pub labels_printed_at: Option<DateTime<Utc>>,
     pub author_first: Option<String>,
     pub author_last: Option<String>,
     pub version: i32,
@@ -310,7 +311,7 @@ pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow
         ViewRow,
         r#"SELECT d.id, d.store_id, d.doc_type, d.number, d.doc_date, d.status, d.supplier_id, s.name AS "supplier_name?",
                   d.supplier_doc_no, d.supplier_doc_date, d.reason_id, d.comment, d.total_qty, d.total_cost,
-                  d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason,
+                  d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason, d.labels_printed_at,
                   u.first_name AS "author_first?", u.last_name AS "author_last?", d.version
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
@@ -329,10 +330,15 @@ pub struct SummaryRow {
     pub doc_date: NaiveDate,
     pub status: String,
     pub supplier_name: Option<String>,
+    pub types: String,
+    pub products: String,
+    pub reasons: String,
     pub total_qty: i32,
     pub total_cost: i64,
     pub total_sale: i64,
     pub total_sale_new: Option<i64>,
+    pub labels_printed: bool,
+    pub source: String,
     pub author_first: Option<String>,
     pub author_last: Option<String>,
 }
@@ -340,8 +346,16 @@ pub struct SummaryRow {
 pub async fn list(conn: &mut PgConnection, store_id: Uuid, doc_type: &str) -> AppResult<Vec<SummaryRow>> {
     Ok(sqlx::query_as!(
         SummaryRow,
-        r#"SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS "supplier_name?", d.total_qty,
-                  d.total_cost, d.total_sale, d.total_sale_new,
+        r#"SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS "supplier_name?",
+                  COALESCE((SELECT string_agg(DISTINCT t.name, ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                            JOIN products p ON p.id = k.product_id JOIN product_types t ON t.id = p.type_id
+                            WHERE l.document_id = d.id), '') AS "types!",
+                  COALESCE((SELECT string_agg(DISTINCT p.name, ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                            JOIN products p ON p.id = k.product_id WHERE l.document_id = d.id), '') AS "products!",
+                  COALESCE((SELECT string_agg(DISTINCT r.name, ', ') FROM document_lines l JOIN reasons r ON r.id = l.reason_id
+                            WHERE l.document_id = d.id), '') AS "reasons!",
+                  d.total_qty, d.total_cost, d.total_sale, d.total_sale_new,
+                  d.labels_printed_at IS NOT NULL AS "labels_printed!", d.source,
                   u.first_name AS "author_first?", u.last_name AS "author_last?"
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
@@ -351,6 +365,36 @@ pub async fn list(conn: &mut PgConnection, store_id: Uuid, doc_type: &str) -> Ap
            LIMIT 500"#,
         store_id,
         doc_type
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn set_labels_printed(conn: &mut PgConnection, id: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+    sqlx::query!("UPDATE documents SET labels_printed_at = $2 WHERE id = $1", id, at)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub struct HistoryRow {
+    pub at: DateTime<Utc>,
+    pub action: String,
+    pub confirmed_by: String,
+    pub comment: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+}
+
+/// «История» документа: журнал аудита без автосохранений черновика.
+pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<HistoryRow>> {
+    Ok(sqlx::query_as!(
+        HistoryRow,
+        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, u.first_name AS "first_name?", u.last_name AS "last_name?"
+           FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+           WHERE a.entity = 'documents' AND a.entity_id = $1 AND a.action <> 'update'
+           ORDER BY a.at DESC"#,
+        id
     )
     .fetch_all(conn)
     .await?)
