@@ -392,3 +392,76 @@ pub async fn check_location(conn: &mut PgConnection, store_id: Uuid, id: Uuid) -
         _ => Err(AppError::Validation("Место не найдено".into())),
     }
 }
+
+/// Найденный товар с размерами (без остатков: их добавляет модуль stock).
+pub struct FoundProduct {
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub category: String,
+    pub product_type: String,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub sale_price: i64,
+    pub unit_code: String,
+    pub location_code: Option<String>,
+    pub skus: Vec<FoundSkuView>,
+}
+
+pub struct FoundSkuView {
+    pub sku_id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+}
+
+/// Поиск действующих товаров: часть названия или артикула, либо штрихкод целиком (ТЗ 9.4 «Уже есть в базе?»).
+/// Черновые товары не находятся (ТЗ 9.4).
+pub async fn search_products(conn: &mut PgConnection, query: &str, limit: i64) -> AppResult<Vec<FoundProduct>> {
+    let q = query.trim();
+    if q.chars().count() < 2 {
+        return Ok(Vec::new());
+    }
+    let escaped: String = q
+        .chars()
+        .flat_map(|c| match c {
+            '%' | '_' | '\\' => vec!['\\', c],
+            c => vec![c],
+        })
+        .collect();
+    let rows = r::search(conn, &format!("%{escaped}%"), q, limit).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
+    let skus = r::skus_of(conn, &ids).await?;
+    Ok(rows
+        .into_iter()
+        .map(|p| FoundProduct {
+            skus: skus
+                .iter()
+                .filter(|s| s.product_id == p.id)
+                .map(|s| FoundSkuView {
+                    sku_id: s.sku_id,
+                    size_value_id: s.size_value_id,
+                    size_label: s.size_label.clone(),
+                    barcode: s.barcode.clone(),
+                })
+                .collect(),
+            product_id: p.id,
+            name: p.name,
+            article: p.article,
+            category: p.category,
+            product_type: p.product_type,
+            material: p.material,
+            brand: p.brand,
+            sale_price: p.sale_price,
+            unit_code: p.unit_code,
+            location_code: p.location_code,
+        })
+        .collect())
+}
+
+/// Данные для этикеток вариантов: название, размер, штрихкод, место, материал, производитель, цена (ТЗ 10.4).
+pub use crate::repo::products::LabelRow;
+
+pub async fn label_rows(conn: &mut PgConnection, sku_ids: &[Uuid]) -> AppResult<Vec<LabelRow>> {
+    r::label_rows(conn, sku_ids).await
+}

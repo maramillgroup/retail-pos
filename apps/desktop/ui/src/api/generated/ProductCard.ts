@@ -5,7 +5,7 @@ export type ProductCard = { id: string, name: string, article: string, category:
 /**
  * Цена продажи, тиын.
  */
-sale_price: bigint, location_code: string | null, supplier: string | null, show_online: boolean, 
+sale_price: number, location_code: string | null, supplier: string | null, show_online: boolean, 
 /**
  * Заведён в черновике прихода и ещё не проведён: в поиске и продаже не участвует.
  */

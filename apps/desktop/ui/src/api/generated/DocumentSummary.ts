@@ -3,4 +3,12 @@
 /**
  * Строка списка документов (ТЗ 9.4).
  */
-export type DocumentSummary = { id: string, doc_type: string, number: number, doc_date: string, status: string, supplier_name: string | null, total_qty: number, total_cost: bigint | null, total_sale: bigint, total_sale_new: bigint | null, author: string, };
+export type DocumentSummary = { id: string, doc_type: string, number: number, doc_date: string, status: string, supplier_name: string | null, 
+/**
+ * «Типы товаров» (приход) или «Товары» (списание, переоценка) через запятую.
+ */
+products: string, 
+/**
+ * Списание: причины через запятую.
+ */
+reasons: string, total_qty: number, total_cost: number | null, total_sale: number, total_sale_new: number | null, labels_printed: boolean, source: string, author: string, };

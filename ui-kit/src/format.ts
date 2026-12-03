@@ -1,0 +1,64 @@
+// Вывод сумм, количеств и дат по пакету страны KZ (ТЗ 7.7): целые тенге, неразрывный пробел, знак после.
+// Только форматирование: суммы считает сервер.
+
+const NBSP = "\u00a0";
+
+function groups(n: number): string {
+  return String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+}
+
+/** 2 400 000 тиын → «24 000 ₸»; половина тенге округляется от нуля. */
+export function formatMoney(tiyn: number, sign = false): string {
+  const tenge = Math.sign(tiyn) * Math.round(Math.abs(tiyn) / 100);
+  const prefix = tenge < 0 ? "−" : sign && tenge > 0 ? "+" : "";
+  return `${prefix}${groups(tenge)}${NBSP}₸`;
+}
+
+/** Ввод суммы в тенге («24 000», «24000 ₸») → тиын; пусто или не число — null. */
+export function parseMoney(text: string): number | null {
+  const clean = text.replace(/[\s\u00a0₸]/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{0,2})?$/.test(clean)) return null;
+  return Math.round(Number(clean) * 100);
+}
+
+/** Склонение после числа: 1 пара, 2 пары, 5 пар. */
+export function plural(n: number, forms: [string, string, string]): string {
+  const a = Math.abs(n) % 100;
+  const b = a % 10;
+  if (a > 10 && a < 20) return forms[2];
+  if (b === 1) return forms[0];
+  if (b >= 2 && b <= 4) return forms[1];
+  return forms[2];
+}
+
+/** «40 пар». */
+export function formatQty(n: number, forms: [string, string, string]): string {
+  return `${groups(n)}${NBSP}${plural(n, forms)}`;
+}
+
+/** «2026-12-02» → «02.12.2026». */
+export function formatDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
+}
+
+/** Метка времени → «02.12.2026 17:52» в часовом поясе компьютера. */
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (x: number) => String(x).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Сегодня в формате API: «2026-12-02». */
+export function todayIso(): string {
+  const d = new Date();
+  const p = (x: number) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Наценка из сотых долей процента: 10000 → «100 %». */
+export function formatPercentBp(bp: number): string {
+  const v = Math.round(bp / 10) / 10;
+  return `${String(v).replace(".", ",")}${NBSP}%`;
+}

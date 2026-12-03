@@ -4,4 +4,4 @@ import type { NewProductSize } from "./NewProductSize";
 /**
  * «Форма товара» в приходе (ТЗ 9.4): новый товар и строки прихода по его размерам.
  */
-export type NewProductInput = { version: number, name: string, article: string, category_id: string, type_name: string, gender: string, season: string, color: string | null, material: string | null, brand: string | null, country: string | null, description: string | null, unit_cost: bigint, sale_price: bigint, location_id: string | null, sizes: Array<NewProductSize>, };
+export type NewProductInput = { version: number, name: string, article: string, category_id: string, type_name: string, gender: string, season: string, color: string | null, material: string | null, brand: string | null, country: string | null, description: string | null, unit_cost: number, sale_price: number, location_id: string | null, sizes: Array<NewProductSize>, };

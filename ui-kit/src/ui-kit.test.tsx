@@ -3,6 +3,8 @@ import { DataTable, Pager, nextSort, sortRows, type Column } from "./table";
 import { PinPad, pinPush } from "./pin";
 import { ScanBuffer } from "./scanner";
 import { Select } from "./components";
+import { Ean13, ean13CheckDigit, ean13Modules } from "./barcode";
+import { formatDate, formatMoney, formatPercentBp, formatQty, parseMoney } from "./format";
 
 type Row = { id: string; name: string; qty: number };
 const rows: Row[] = [
@@ -98,5 +100,46 @@ describe("выпадающий список (8.4)", () => {
     fireEvent.change(screen.getByLabelText("Сотрудник"), { target: { value: "u1" } });
     expect(picked).toEqual(["u1"]);
     expect(screen.getByRole("option", { name: "Дарья С. — Владелец" })).toBeTruthy();
+  });
+});
+
+describe("форматы KZ (7.7)", () => {
+  it("суммы: целые тенге, неразрывный пробел, знак после", () => {
+    expect(formatMoney(2_400_000)).toBe("24\u00a0000\u00a0₸");
+    expect(formatMoney(-3_000_000)).toBe("−30\u00a0000\u00a0₸");
+    expect(formatMoney(150, true)).toBe("+2\u00a0₸");
+    expect(formatMoney(0)).toBe("0\u00a0₸");
+    expect(parseMoney("24 000")).toBe(2_400_000);
+    expect(parseMoney("12000,50 ₸")).toBe(1_200_050);
+    expect(parseMoney("abc")).toBeNull();
+  });
+
+  it("количество со склонением и даты", () => {
+    const pair: [string, string, string] = ["пара", "пары", "пар"];
+    expect(formatQty(1, pair)).toBe("1\u00a0пара");
+    expect(formatQty(3, pair)).toBe("3\u00a0пары");
+    expect(formatQty(12, pair)).toBe("12\u00a0пар");
+    expect(formatQty(40, pair)).toBe("40\u00a0пар");
+    expect(formatDate("2026-12-02")).toBe("02.12.2026");
+    expect(formatPercentBp(10_000)).toBe("100\u00a0%");
+    expect(formatPercentBp(3_333)).toBe("33,3\u00a0%");
+  });
+});
+
+describe("EAN-13 (10.4)", () => {
+  it("контрольная цифра и 95 модулей", () => {
+    expect(ean13CheckDigit("200000001234")).toBe(6);
+    const bits = ean13Modules("4006381333931");
+    expect(bits?.length).toBe(95);
+    expect(bits?.startsWith("101")).toBe(true);
+    expect(bits?.slice(45, 50)).toBe("01010");
+    expect(ean13Modules("4006381333932")).toBeNull();
+  });
+
+  it("неверный код выводится текстом", () => {
+    render(<Ean13 code="L12345" />);
+    expect(screen.getByText("L12345")).toBeTruthy();
+    render(<Ean13 code="2000000012346" />);
+    expect(screen.getByRole("img", { name: "Штрихкод 2000000012346" })).toBeTruthy();
   });
 });

@@ -1,0 +1,84 @@
+/* Экраны раздела «Склад» (ТЗ 9.4, 10.4). Только токены ui-kit. */
+.tabs a.tabs__tab { border-bottom-color: transparent; color: var(--muted); text-decoration: none; }
+.tabs a.tabs__tab[aria-current="page"] { border-bottom-color: var(--accent-ink); color: var(--accent-ink); }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.toolbar__search { flex: 1 1 260px; min-width: 0; }
+.toolbar__filter { flex: 0 1 170px; }
+.toolbar__new { margin-left: auto; }
+.list-count { margin: 0; padding: var(--space-3) var(--space-4) 0; color: var(--muted); font-size: var(--text-table); }
+.row-link { font-weight: 600; color: var(--accent-ink); }
+
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: var(--text-caption); font-weight: 600; white-space: nowrap; }
+.pill--draft { background: var(--neutral-soft); color: var(--ink-2); }
+.pill--posted { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.pill--counting { background: var(--warn-soft); color: var(--warn); }
+
+.doc, .labels { display: flex; flex-direction: column; gap: var(--space-4); }
+.doc__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.doc__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.doc__h1 { margin: 0; font-size: var(--text-title); font-weight: 800; }
+.doc__saved { font-size: var(--text-caption); color: var(--muted); }
+.doc__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.doc__meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); padding: var(--space-4); align-items: end; }
+.doc__author { font-size: var(--text-caption); color: var(--muted); }
+.doc__totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); padding: var(--space-4); align-items: baseline; }
+.doc__totals-note { font-size: var(--text-caption); color: var(--muted); }
+.total__label { color: var(--muted); }
+.total__value { font-weight: 700; }
+
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.section-title { margin: 0; font-size: var(--text-section); font-weight: 700; }
+section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
+.line-name { display: flex; flex-direction: column; }
+.line-sub { display: block; font-size: var(--text-caption); color: var(--muted); }
+.cell-input { min-height: 36px; width: 120px; }
+.cell-input--qty { width: 72px; text-align: right; }
+.cell-input--money { width: 110px; text-align: right; }
+.link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); text-align: left; cursor: pointer; }
+
+.found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.found__item { width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.found__item:hover { background: var(--hover); }
+.found__name { font-weight: 600; }
+.found__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.found__sizes { display: flex; flex-wrap: wrap; gap: 6px; }
+.found-card { padding: var(--space-3) var(--space-4); }
+.sizes { width: 100%; }
+.form-h { margin: var(--space-2) 0 0; font-size: 15px; font-weight: 700; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-3); align-items: end; }
+.panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
+
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.stepper__btn { width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: var(--key); color: var(--ink); font: inherit; font-size: 18px; cursor: pointer; }
+.stepper__btn:disabled { opacity: 0.4; cursor: default; }
+.stepper__value { min-width: 28px; text-align: center; font-weight: 600; }
+
+.labels__setup { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
+.labels__setup > .section-title { padding: 0; }
+.templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); }
+.template { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.template[aria-checked="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.template__title { font-weight: 700; }
+.labels__preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.labels__bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+
+/* Этикетка: размеры в мм — как при печати. Чёрное на белом в любой теме. */
+.label { box-sizing: border-box; padding: 1.5mm 2mm; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5mm; overflow: hidden; background: #fff; color: #000; border: 1px dashed #c9c9c2; font-family: Inter, system-ui, sans-serif; }
+.label__name { font-size: 9pt; font-weight: 700; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
+.label__meta { font-size: 7.5pt; }
+.label__price { font-size: 12pt; font-weight: 800; }
+.label__price--big { font-size: 20pt; }
+.label__big { font-size: 18pt; font-weight: 800; }
+.label__old { font-size: 9pt; }
+.label .uk-barcode { max-height: 14mm; }
+
+.print-area { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { display: block; position: absolute; left: 0; top: 0; }
+  .print-area .label { border: 0; break-inside: avoid; }
+  .print-area--thermal .label { break-after: page; }
+  .print-area--a4 { display: flex; flex-wrap: wrap; gap: 2mm; width: 194mm; }
+}

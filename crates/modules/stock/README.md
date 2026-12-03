@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | Таблицы | doc_counters, documents, document_lines, batches, stock_moves, stock_balances, price_history (миграции `13xxxx`); inventory_* — веха В4 |
-| Права | объявляет `stock.receipt.*`, `stock.writeoff.*`, `stock.revalue.*`, `stock.unpost`; инвентаризация — В4 |
+| Права | объявляет `stock.receipt.*`, `stock.writeoff.*`, `stock.revalue.*`, `stock.unpost`, `stock.labels.print`; инвентаризация — В4 |
 | Зависит от | `core` (аудит, валюта), `auth` (подтверждение PIN), `catalog` (товары, цены, места, причины) |
 | События | `stock.document.posted` — вместе с outbox и первым подписчиком (ADR-0012) |
 
@@ -19,6 +19,10 @@
 | `POST /<вид>/{id}/delete` | `stock.*.draft` | удалить черновик, который ещё не проводился |
 | `POST /<вид>/{id}/post` | `stock.*.post`, PIN | провести |
 | `POST /documents/{id}/unpost` | `stock.unpost`, PIN | отменить проведение с причиной |
+| `GET /products?q=` | `stock.products.view` | «Уже есть в базе?»: действующие товары по названию, артикулу или штрихкоду с остатком по размерам |
+| `GET /documents/{id}/history` | `stock.products.view` | «История»: создание, проведение, отмена, печать (без автосохранений) |
+| `GET /documents/{id}/labels` | `stock.labels.print` | этикетки проведённого прихода или переоценки |
+| `POST /documents/{id}/labels-printed` | `stock.labels.print` | отметка «Этикетки напечатаны» и запись в аудит |
 
 Правила:
 - **Номер** присваивается при создании, сквозной по виду документа в магазине: «Приход № 13».

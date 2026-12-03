@@ -7,3 +7,7 @@ export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinDots, PinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { DataTable, Pager, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
+export { ConfirmDialog, type ConfirmBy } from "./confirm";
+export { Ean13, ean13CheckDigit, ean13Modules } from "./barcode";
+export { formatDate, formatDateTime, formatMoney, formatPercentBp, formatQty, parseMoney, plural, todayIso } from "./format";
+export { SidePanel } from "./panel";

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Dialog, EmptyState, Icon, IconButton, Toast } from "@retail/ui-kit";
 import type { Me } from "../api/client";
 import { RolesPage } from "../modules/settings/Roles";
+import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
 import { defaultMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
@@ -144,6 +145,8 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && me.permissions.includes("settings.roles") ? (
             <RolesPage session={session} onLock={onLock} />
+          ) : section === "stock" ? (
+            <StockSection session={session} me={me} onLock={onLock} />
           ) : (
             <div className="uk-card">
               <EmptyState text={SECTION_PLAN[section]} />
