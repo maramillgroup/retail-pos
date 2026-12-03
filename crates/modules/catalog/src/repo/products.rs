@@ -410,6 +410,8 @@ pub struct FoundRow {
     pub product_type: String,
     pub material: Option<String>,
     pub brand: Option<String>,
+    pub color: Option<String>,
+    pub season: String,
     pub sale_price: i64,
     pub unit_code: String,
     pub location_code: Option<String>,
@@ -420,7 +422,7 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
     Ok(sqlx::query_as!(
         FoundRow,
         r#"SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.material, p.brand,
-                  p.sale_price, p.unit_code, l.code AS "location_code?"
+                  p.color, p.season, p.sale_price, p.unit_code, l.code AS "location_code?"
            FROM products p
            JOIN categories c ON c.id = p.category_id
            JOIN product_types t ON t.id = p.type_id
@@ -472,6 +474,9 @@ pub struct LabelRow {
     pub material: Option<String>,
     pub brand: Option<String>,
     pub sale_price: i64,
+    pub product_id: Uuid,
+    pub color: Option<String>,
+    pub season: String,
 }
 
 pub async fn label_rows(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<LabelRow>> {
@@ -479,7 +484,7 @@ pub async fn label_rows(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<
         LabelRow,
         r#"SELECT s.id AS sku_id, p.name, p.article, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,
-                  l.code AS "location_code?", p.material, p.brand, p.sale_price
+                  l.code AS "location_code?", p.material, p.brand, p.sale_price, p.id AS product_id, p.color, p.season
            FROM skus s
            JOIN products p ON p.id = s.product_id
            LEFT JOIN size_values v ON v.id = s.size_value_id

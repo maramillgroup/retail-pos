@@ -31,6 +31,20 @@ pub async fn batches_for_skus(conn: &mut PgConnection, store_id: Uuid, skus: &[U
     .await?)
 }
 
+/// Партии вариантов в порядке FIFO без блокировки — для оценки себестоимости черновика.
+pub async fn batches_for_skus_peek(conn: &mut PgConnection, store_id: Uuid, skus: &[Uuid]) -> AppResult<Vec<BatchRow>> {
+    Ok(sqlx::query_as!(
+        BatchRow,
+        r#"SELECT id, sku_id, receipt_doc_id, receipt_line_id, qty_in, qty_left, unit_cost, unit_extra
+           FROM batches WHERE store_id = $1 AND sku_id = ANY($2)
+           ORDER BY received_at, seq"#,
+        store_id,
+        skus
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub async fn batches_of_receipt(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<BatchRow>> {
     Ok(sqlx::query_as!(
         BatchRow,

@@ -430,6 +430,52 @@ impl Posting<'_> {
     }
 }
 
+/// Оценка себестоимости строк черновика списания по FIFO — как при проведении, но без записи
+/// (макет WriteoffDoc: «По себестоимости» до проведения). Не хватает остатка — по последней партии.
+pub(crate) async fn estimate_writeoff(
+    conn: &mut PgConnection,
+    store: Uuid,
+    currency_code: &str,
+    lines: &[(Uuid, Uuid, i32)],
+) -> AppResult<HashMap<Uuid, i64>> {
+    let currency = currency(currency_code)?;
+    let skus: Vec<Uuid> = lines.iter().map(|l| l.1).collect();
+    let rows = reg::batches_for_skus_peek(conn, store, &skus).await?;
+    let batches = rows
+        .into_iter()
+        .map(|b| Batch {
+            id: BatchId(b.id.as_u128()),
+            sku: sku(b.sku_id),
+            seq: 0,
+            qty_in: i64::from(b.qty_in),
+            qty_left: i64::from(b.qty_left),
+            unit_cost: Money::new(b.unit_cost, currency),
+            unit_extra: Money::new(b.unit_extra, currency),
+            receipt: Source {
+                doc: b.receipt_doc_id.as_u128(),
+                line: b.receipt_line_id.as_u128(),
+            },
+        })
+        .collect();
+    let mut ledger = Ledger::with_batches(currency, batches);
+    let mut out = HashMap::new();
+    for (line, sku_id, qty) in lines {
+        if *qty <= 0 {
+            continue;
+        }
+        let source = Source {
+            doc: 0,
+            line: line.as_u128(),
+        };
+        if let Ok(issue) = ledger.issue(source, sku(*sku_id), i64::from(*qty), true)
+            && let Ok(cost) = issue.cost(currency)
+        {
+            out.insert(*line, cost.amount());
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

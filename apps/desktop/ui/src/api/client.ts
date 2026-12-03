@@ -21,10 +21,21 @@ import type { StockSku } from "./generated/StockSku";
 import type { SupplierView } from "./generated/SupplierView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
+import type { DocumentFilter } from "./generated/DocumentFilter";
+import type { DocumentList } from "./generated/DocumentList";
+import type { FileRef } from "./generated/FileRef";
+import type { RoleDetail } from "./generated/RoleDetail";
+import type { SizeRange } from "./generated/SizeRange";
+import type { QtyByUnit } from "./generated/QtyByUnit";
 
 export type { LockScreenUser, LoginResponse, Me, RoleSummary };
 export type {
   Confirmation,
+  DocumentFilter,
+  DocumentList,
+  QtyByUnit,
+  RoleDetail,
+  SizeRange,
   DocumentInput,
   DocumentSummary,
   DocumentView,
@@ -105,7 +116,37 @@ export const api = {
   locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
-  documents: (session: string, kind: DocKind) => request<DocumentSummary[]>("GET", `/stock/${kind}`, { session }),
+  documents: (session: string, kind: DocKind, filter: Partial<DocumentFilter>) => {
+    const q = Object.entries(filter)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return request<DocumentList>("GET", `/stock/${kind}${q ? `?${q}` : ""}`, { session });
+  },
+  sizeRange: (session: string, categoryId: string, typeName: string) =>
+    request<SizeRange | null>("GET", `/stock/size-range?category_id=${categoryId}&type_name=${encodeURIComponent(typeName)}`, { session }),
+  roleDetail: (session: string, id: string) => request<RoleDetail>("GET", `/auth/roles/${id}`, { session }),
+  uploadFile: async (session: string, blob: Blob): Promise<FileRef> => {
+    let resp: Response;
+    try {
+      resp = await fetch(`${API_BASE}/api/v1/core/files`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${session}`, "content-type": blob.type || "image/jpeg" },
+        body: blob,
+      });
+    } catch {
+      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+    }
+    const data = (await resp.json().catch(() => ({}))) as Partial<ApiError> & Partial<FileRef>;
+    if (!resp.ok) throw new RequestError(resp.status, data.code ?? "error", data.message ?? `Ошибка сервера (${resp.status})`);
+    return data as FileRef;
+  },
+  /** Фото по сессии — как `blob:`-адрес для `<img>`. */
+  fileUrl: async (session: string, id: string): Promise<string> => {
+    const resp = await fetch(`${API_BASE}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });
+    if (!resp.ok) throw new RequestError(resp.status, "error", "Фото не загрузилось");
+    return URL.createObjectURL(await resp.blob());
+  },
   document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
   createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
     request<DocumentView>("POST", `/stock/${kind}`, { session }, body),

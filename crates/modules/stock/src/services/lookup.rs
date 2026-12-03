@@ -46,6 +46,8 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
             product_type: p.product_type,
             material: p.material,
             brand: p.brand,
+            color: p.color,
+            season: p.season,
             sale_price: p.sale_price,
             unit_code: p.unit_code,
             location_code: p.location_code,
@@ -148,7 +150,7 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> Ap
         Action::Print,
         Confirmed::None,
         serde_json::json!({ "labels": count }),
-        Some("Печать этикеток"),
+        Some(&format!("{count} этикеток")),
     )
     .await?;
     tx.commit().await?;

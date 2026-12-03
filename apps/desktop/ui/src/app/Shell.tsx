@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Dialog, EmptyState, Icon, IconButton, Toast } from "@retail/ui-kit";
 import type { Me } from "../api/client";
+import { CrumbsContext, type Crumb } from "./crumbs";
+import { GlobalSearch } from "./GlobalSearch";
 import { RolesPage } from "../modules/settings/Roles";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
@@ -27,6 +29,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   const [storeMenu, setStoreMenu] = useState(false);
   const [pinDialog, setPinDialog] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [crumbs, setCrumbs] = useState<Crumb[] | null>(null);
 
   useEffect(() => {
     const onHash = () => setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
@@ -69,8 +72,26 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
           </span>
         </div>
         <nav className="topbar__crumbs" aria-label="Где вы">
-          <span aria-current="page">{section ? titles.get(section) : ""}</span>
+          {(crumbs ?? (section ? [{ label: titles.get(section) ?? "" }] : [])).map((c, i, all) => (
+            <span key={`${i}-${c.label}`} className="crumb">
+              {i > 0 && (
+                <span className="crumb__sep" aria-hidden="true">
+                  ›
+                </span>
+              )}
+              {i < all.length - 1 && c.href ? (
+                <a className="crumb__link" href={c.href}>
+                  {c.label}
+                </a>
+              ) : (
+                <span aria-current={i === all.length - 1 ? "page" : undefined} className={i === all.length - 1 ? "crumb__last" : "crumb__link"}>
+                  {c.label}
+                </span>
+              )}
+            </span>
+          ))}
         </nav>
+        <GlobalSearch session={session} enabled={me.permissions.includes("stock.products.view")} onLock={() => onLock(null)} />
         <div className="topbar__store">
           <button type="button" className="store-btn" aria-haspopup="menu" aria-expanded={storeMenu} onClick={() => setStoreMenu(!storeMenu)}>
             <span className="brand-mark brand-mark--sm" aria-hidden="true">
@@ -140,6 +161,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             ))}
           </nav>
         </div>
+        <CrumbsContext.Provider value={setCrumbs}>
         <main className="workspace" onClick={() => storeMenu && setStoreMenu(false)}>
           {section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
@@ -153,6 +175,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             </div>
           )}
         </main>
+        </CrumbsContext.Provider>
       </div>
 
       {pinDialog && (

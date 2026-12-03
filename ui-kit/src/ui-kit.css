@@ -121,7 +121,8 @@ h1, h2, h3 { margin: 0; }
 /* Таблицы (8.4): шапка 37 px в одну строку, закреплены шапка и первый столбец. */
 .uk-table-wrap { overflow: auto; max-width: 100%; border-radius: var(--radius-lg); }
 /* Табличные цифры (8.2) — только там, где столбцы цифр: у Inter они растягивают и дефис. */
-.uk-table, .uk-pager, .uk-pinpad, .uk-num { font-variant-numeric: tabular-nums; }
+/* Только ячейки чисел и сумм (вправо): в датах и словах с дефисом табличные цифры дают «03. 12 .2026», «Кол - во». */
+.uk-table td[data-align="right"], .uk-pager, .uk-pinpad, .uk-num { font-variant-numeric: tabular-nums; }
 
 .uk-table {
   width: 100%; border-collapse: separate; border-spacing: 0;
@@ -197,3 +198,98 @@ h1, h2, h3 { margin: 0; }
 /* Штрихкод (10.4). */
 .uk-barcode { display: block; width: 100%; height: auto; color: #000; }
 .uk-barcode-text { font-family: ui-monospace, monospace; font-size: 11px; }
+
+/* Строка-ссылка (8.4): вся строка нажимается, в конце «›»; флажки и кнопки строки — поверх ссылки. */
+.uk-table tr.uk-row { position: relative; }
+.uk-rowlink { color: inherit; font: inherit; text-decoration: none; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; }
+.uk-rowlink::after { content: ""; position: absolute; inset: 0; }
+.uk-rowlink:focus-visible { outline: none; }
+.uk-row:has(.uk-rowlink:focus-visible) td { box-shadow: inset 0 2px 0 var(--accent-ink), inset 0 -2px 0 var(--accent-ink); }
+.uk-table tr.uk-row:hover td { background: var(--accent-soft-2, var(--surface-2)); }
+.uk-table .uk-row button:not(.uk-rowlink), .uk-table .uk-row input, .uk-table .uk-row a:not(.uk-rowlink), .uk-table .uk-row select { position: relative; z-index: 1; }
+.uk-table__chev { width: 32px; text-align: right; color: var(--muted); font-size: 20px; padding-right: 16px !important; }
+.uk-table__sel { width: 44px; text-align: center !important; padding: 0 !important; }
+.uk-table__sel input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; position: relative; z-index: 1; }
+.uk-table tr[aria-selected="true"] td { background: var(--accent-soft); }
+/* Первая ячейка закреплена при прокрутке (sticky) — у неё свой отсчёт: растягиваем ссылку вправо. */
+.uk-table td:first-child > .uk-rowlink::after { right: -3000px; }
+.uk-table { overflow: clip; }
+
+/* Строка инструментов списка (макеты): поиск, воронка, ⚙, «Поделиться», «+». */
+.uk-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.uk-toolbar__search { flex: 1 1 auto; min-width: 0; min-height: 44px; border-radius: 10px; font-size: 15px; }
+.uk-tool {
+  flex: 0 0 auto; position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; font: inherit; cursor: pointer;
+  background: transparent; color: var(--ink-2); text-decoration: none;
+}
+.uk-tool:hover:not(:disabled) { background: var(--key); color: var(--accent-ink); }
+.uk-tool[data-active="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-tool--primary { background: var(--accent); color: var(--on-accent); }
+.uk-tool--primary:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); }
+.uk-tool--danger { color: var(--danger); }
+.uk-tool--danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+.uk-tool:disabled { opacity: 0.45; cursor: not-allowed; }
+.uk-tool:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.uk-tool__badge {
+  position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px;
+  border: 2px solid var(--ground); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 1;
+}
+.uk-menu-box { position: relative; flex: 0 0 auto; }
+.uk-menu {
+  position: absolute; top: calc(100% + 6px); z-index: 30; min-width: 220px; padding: 6px; box-sizing: border-box;
+  border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.uk-menu--right { right: 0; }
+.uk-menu--left { left: 0; }
+.uk-menu__item {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.uk-menu__item:hover:not(:disabled) { background: var(--hover); }
+.uk-menu__item:disabled { color: var(--muted); cursor: default; }
+.uk-menu__title { padding: 6px 10px 4px; font-size: var(--text-caption); font-weight: 600; color: var(--muted); }
+.uk-menu__cols { display: flex; flex-direction: column; }
+.uk-menu__check { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 8px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.uk-menu__check:hover { background: var(--hover); }
+.uk-menu__check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.uk-soon { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: var(--neutral-soft); color: var(--muted); font-size: 11px; font-weight: 600; }
+
+.uk-filters { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.uk-filters__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@container (max-width: 760px) { .uk-filters__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 520px) { .uk-filters__grid { grid-template-columns: minmax(0, 1fr); } }
+.uk-filters__actions { display: flex; justify-content: flex-end; gap: 8px; }
+.uk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.uk-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-soft-ink); font-size: 13px; font-weight: 600; }
+.uk-chip__x { width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.uk-chip__x:hover { background: var(--line); }
+
+.uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.uk-pill--ok { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-pill--warn { background: var(--warn-soft); color: var(--warn); }
+.uk-pill--mute { background: var(--neutral-soft); color: var(--ink-2); }
+.uk-pill--info { background: var(--info-soft); color: var(--info); }
+
+/* «Поделиться» — лист снизу (10.1). */
+.uk-sheet-bg { position: fixed; inset: 0; z-index: 70; background: var(--scrim); display: flex; align-items: flex-end; justify-content: center; padding: 12px; box-sizing: border-box; }
+.uk-sheet { width: min(560px, 100%); background: var(--surface); color: var(--ink); border-radius: 18px; box-shadow: var(--shadow-pop); padding: 18px 18px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
+.uk-sheet__head { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.uk-sheet__doc { flex: 0 0 auto; width: 44px; height: 52px; border-radius: 8px; background: var(--neutral-soft); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.uk-sheet__t { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.uk-sheet__t b { font-size: 16px; color: var(--ink); }
+.uk-sheet__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.uk-sheet__act { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; border: 0; border-radius: 12px; background: var(--neutral-soft); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
+.uk-sheet__act:hover { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-sheet__note { font-size: 12px; color: var(--muted); }
+
+.uk-stepper { display: inline-flex; align-items: center; gap: 8px; }
+.uk-stepper__btn { width: 36px; height: 36px; border: 0; border-radius: 8px; background: var(--key); color: var(--ink); font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
+.uk-stepper__btn:hover:not(:disabled) { background: var(--line); }
+.uk-stepper__btn:disabled { opacity: 0.4; cursor: default; }
+.uk-stepper__value { min-width: 24px; text-align: center; font-weight: 700; }
+.uk-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.uk-choice__opt { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.uk-choice__opt[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

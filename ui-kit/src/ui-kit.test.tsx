@@ -3,6 +3,8 @@ import { DataTable, Pager, nextSort, sortRows, type Column } from "./table";
 import { PinPad, pinPush } from "./pin";
 import { ScanBuffer } from "./scanner";
 import { Select } from "./components";
+import { isoToRu, maskRuDate, ruToIso } from "./date";
+import { buildXlsx } from "./xlsx";
 import { Ean13, ean13CheckDigit, ean13Modules } from "./barcode";
 import { formatDate, formatMoney, formatPercentBp, formatQty, parseMoney } from "./format";
 
@@ -141,5 +143,29 @@ describe("EAN-13 (10.4)", () => {
     expect(screen.getByText("L12345")).toBeTruthy();
     render(<Ean13 code="2000000012346" />);
     expect(screen.getByRole("img", { name: "Штрихкод 2000000012346" })).toBeTruthy();
+  });
+});
+
+describe("даты дд.мм.гггг (7.7)", () => {
+  it("маска, разбор и обратно", () => {
+    expect(maskRuDate("03122026")).toBe("03.12.2026");
+    expect(maskRuDate("03.1")).toBe("03.1");
+    expect(ruToIso("03.12.2026")).toBe("2026-12-03");
+    expect(ruToIso("31.02.2026")).toBeNull();
+    expect(ruToIso("3.12.2026")).toBeNull();
+    expect(isoToRu("2026-12-03")).toBe("03.12.2026");
+    expect(isoToRu(null)).toBe("");
+  });
+});
+
+describe("выгрузка Excel (10.5)", () => {
+  it("книга .xlsx — ZIP с листом, заголовками и числами", () => {
+    const bytes = buildXlsx("Приходы", ["№", "Сумма"], [["№ 1", 60000], [null, 1.5]]);
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toContain("xl/worksheets/sheet1.xml");
+    expect(text).toContain('<c r="B2"><v>60000</v></c>');
+    expect(text).toContain("<t xml:space=\"preserve\">№ 1</t>");
+    expect(text).toContain('name="Приходы"');
   });
 });

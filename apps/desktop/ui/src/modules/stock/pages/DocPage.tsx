@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Banner,
   Button,
@@ -7,17 +7,22 @@ import {
   Dialog,
   EmptyState,
   ErrorBanner,
-  IconButton,
   Icon,
-  Select,
+  IconButton,
+  Menu,
+  ShareSheet,
   Skeleton,
-  TextField,
+  StatusPill,
   Toast,
-  formatDate,
-  formatDateTime,
+  ToolButton,
+  buildXlsx,
+  downloadFile,
   formatMoney,
   formatPercentBp,
-  parseMoney,
+  isoToRu,
+  useScanner,
+  XLSX_MIME,
+  type Cell,
   type Column,
   type ConfirmBy,
 } from "@retail/ui-kit";
@@ -34,9 +39,13 @@ import {
   type SupplierView,
   type ZoneView,
 } from "../../../api/client";
-import { AddPanel, type AddedLine } from "../AddPanel";
+import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, STATUS_TEXT, stockHref } from "../kinds";
+import { KINDS, stockHref } from "../kinds";
+import { HeaderPanel } from "../panels/HeaderPanel";
+import { LinePanel, type AddedLine } from "../panels/LinePanel";
+import { usePhoto } from "../photos";
+import { percentBp, qtyUnits, shortDateTime, statusKind, statusText, unitForms } from "../view";
 
 /** Строка черновика на экране: поля для сервера + подписи. */
 export interface LineDraft {
@@ -46,19 +55,25 @@ export interface LineDraft {
   name: string;
   article: string;
   size_label: string | null;
+  unit_code: string;
   qty: number;
   unit_cost: number | null;
   sale_price: number | null;
   new_price: number | null;
   location_id: string | null;
+  location_code: string | null;
   reason_id: string | null;
   reason_text: string | null;
   comment: string | null;
+  photo_file_id: string | null;
+  product_photo_id: string | null;
+  supplier_name: string | null;
+  change_bp: number | null;
   /** Сумма строки от сервера (после сохранения). */
   amount: number | null;
 }
 
-interface Header {
+export interface Header {
   doc_date: string;
   supplier_id: string | null;
   supplier_doc_no: string;
@@ -68,6 +83,7 @@ interface Header {
 }
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
+type PanelState = { mode: "add"; code?: string } | { mode: "edit"; productId: string } | { mode: "header" } | null;
 
 function linesFrom(d: DocumentView): LineDraft[] {
   return d.lines.map((l: LineView) => ({
@@ -77,14 +93,20 @@ function linesFrom(d: DocumentView): LineDraft[] {
     name: l.name,
     article: l.article,
     size_label: l.size_label,
+    unit_code: l.unit_code,
     qty: l.qty,
     unit_cost: l.unit_cost,
     sale_price: l.sale_price,
     new_price: l.new_price,
     location_id: l.location_id,
+    location_code: l.location_code,
     reason_id: l.reason_id,
     reason_text: l.reason_text,
     comment: l.comment,
+    photo_file_id: l.photo_file_id,
+    product_photo_id: l.product_photo_id,
+    supplier_name: l.supplier_name,
+    change_bp: l.change_bp,
     amount: l.amount,
   }));
 }
@@ -119,18 +141,25 @@ function toInput(h: Header, lines: LineDraft[], version: number): DocumentInput 
       reason_id: l.reason_id,
       reason_text: l.reason_text,
       comment: l.comment,
+      photo_file_id: l.photo_file_id,
     })),
   };
 }
 
 const ACTION_TEXT: Record<string, string> = {
-  create: "Создан",
-  post: "Проведён",
-  unpost: "Отменено проведение",
-  delete: "Удалён",
-  print: "Напечатаны этикетки",
+  create: "Создание",
+  post: "Проведение",
+  unpost: "Отмена проведения",
+  delete: "Удаление",
+  print: "Печать этикеток",
 };
 const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: "Бейдж", none: "—" };
+
+/** «Проведён 18.11 в 14:20». */
+function postedText(docType: string, iso: string): string {
+  const [date, time] = shortDateTime(iso).split(", ");
+  return `${statusText(docType, "posted")} ${date} в ${time}`;
+}
 
 /** Документ склада (макеты Receipt / ReceiptDone, WriteoffDoc / WriteoffDone, RevalueDoc / RevalueDone). */
 export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: string }) {
@@ -141,14 +170,16 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
   const [lines, setLines] = useState<LineDraft[]>([]);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
   const [refs, setRefs] = useState<References | null>(null);
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
-  const [panel, setPanel] = useState(false);
+  const [panel, setPanel] = useState<PanelState>(null);
+  const [share, setShare] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [historyHidden, setHistoryHidden] = useState<string[]>([]);
 
   const version = useRef(0);
   const edits = useRef(0);
@@ -156,6 +187,9 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
   const linesRef = useRef<LineDraft[]>([]);
   headerRef.current = header;
   linesRef.current = lines;
+
+  const title = doc ? `${info.title} № ${doc.number}` : info.title;
+  useCrumbs([{ label: "Склад", href: stockHref("receipts") }, { label: info.tab, href: stockHref(kind) }, { label: title }]);
 
   const adopt = useCallback((d: DocumentView) => {
     version.current = d.version;
@@ -220,15 +254,13 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
       } else {
         setSaveState("dirty");
       }
-      setSavedAt(formatDateTime(new Date().toISOString()).slice(11));
     } catch (e) {
       if (e instanceof RequestError && e.code === "conflict") {
         setSaveState("conflict");
         setSaveError(e.message);
       } else {
-        const t = errorText(env, e, "Не удалось сохранить");
         setSaveState("error");
-        setSaveError(t);
+        setSaveError(errorText(env, e, "Не удалось сохранить"));
       }
     }
   }, [env, kind, id]);
@@ -241,44 +273,50 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
   }, [saveState, lines, header, save]);
 
   const clearToast = useCallback(() => setToast(null), []);
+  const closePanel = useCallback(() => setPanel(null), []);
+  const forms = useMemo(() => unitForms(refs), [refs]);
 
   const touch = () => {
     edits.current += 1;
     setSaveState("dirty");
   };
-  const editHeader = (patch: Partial<Header>) => {
-    setHeader((h) => (h ? { ...h, ...patch } : h));
-    touch();
-  };
-  const editLine = (key: string, patch: Partial<LineDraft>) => {
-    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch, amount: null } : l)));
-    touch();
-  };
-  const removeLine = (key: string) => {
-    setLines((ls) => ls.filter((l) => l.key !== key));
-    touch();
-  };
 
-  /** Сохранить несохранённое перед проведением или новым товаром. */
-  const flush = async (): Promise<boolean> => {
+  const draft = doc?.status === "draft";
+  const editable = Boolean(draft && can(env, info.draft));
+
+  // Скан товара на документе — сразу окно позиции с этим товаром (ТЗ 8.8).
+  useScanner((code) => {
+    if (editable && panel === null) setPanel({ mode: "add", code });
+  });
+
+  /** Сохранить несохранённое перед проведением, новым товаром или удалением. */
+  const flush = async () => {
     if (saveState === "dirty" || saveState === "error") await save();
-    return true;
   };
 
-  const addLines = (added: AddedLine[]) => {
+  /** Позиции товара из панели: заменяют прежние строки этого товара. */
+  const applyLines = (productId: string, added: AddedLine[]) => {
     setLines((ls) => {
-      const next = [...ls];
-      for (const a of added) {
-        const i = next.findIndex((l) => l.sku_id === a.sku_id);
-        if (i >= 0 && kind !== "revaluations") next[i] = { ...next[i], qty: next[i].qty + a.qty, amount: null };
-        else if (i >= 0) next[i] = { ...next[i], new_price: a.new_price, amount: null };
-        else next.push({ ...a, key: `new-${a.sku_id}-${Date.now()}`, amount: null });
-      }
-      return next;
+      const firstAt = ls.findIndex((l) => l.product_id === productId);
+      const fresh: LineDraft[] = added.map((a) => ({
+        ...a,
+        key: ls.find((l) => l.sku_id === a.sku_id)?.key ?? `new-${a.sku_id}`,
+        amount: null,
+        change_bp: null,
+        supplier_name: null,
+      }));
+      if (firstAt < 0) return [...ls, ...fresh];
+      const others = ls.filter((l) => l.product_id !== productId);
+      return [...others.slice(0, firstAt), ...fresh, ...others.slice(firstAt)];
     });
     touch();
-    setPanel(false);
-    setToast(added.length === 1 ? "Позиция добавлена" : `Добавлено позиций: ${added.length}`);
+    setPanel(null);
+  };
+
+  const removeProduct = (productId: string) => {
+    setLines((ls) => ls.filter((l) => l.product_id !== productId));
+    touch();
+    setPanel(null);
   };
 
   const addNewProduct = async (p: Omit<NewProductInput, "version">) => {
@@ -286,7 +324,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     const d = await api.addNewProduct(env.session, id, { ...p, version: version.current });
     adopt(d);
     setSaveState("saved");
-    setPanel(false);
+    setPanel(null);
     setToast(`Товар «${p.name}» добавлен в приход`);
   };
 
@@ -298,7 +336,6 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     adopt(d);
     setSaveState("saved");
     setDialog(null);
-    setToast(`${info.title} № ${d.number} проведён`);
     void loadHistory();
   };
 
@@ -333,198 +370,218 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     );
   }
 
-  const draft = doc.status === "draft";
-  const editable = draft && can(env, info.draft);
-  const title = `${info.title} № ${doc.number}`;
-  const locationCodes = zones.flatMap((z) => z.locations);
-  const reasons = (refs?.reasons ?? []).filter((r) => r.operation === (kind === "revaluations" ? "revalue" : "writeoff"));
+  const supplierName = suppliers.find((s) => s.id === header.supplier_id)?.name ?? doc.supplier_name;
+  const reasonName = refs?.reasons.find((r) => r.id === header.reason_id)?.name;
+  const meta = [
+    isoToRu(header.doc_date),
+    kind === "receipts" ? supplierName ?? "поставщик не указан" : null,
+    kind === "revaluations" ? reasonName ?? "причина не выбрана" : null,
+    qtyUnits(doc.qty_units, forms) || null,
+    draft ? null : "только просмотр",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  const productCell: Column<LineDraft> = {
-    key: "name",
-    title: "Товар",
-    wrap: true,
-    render: (l) => (
-      <span className="line-name">
-        {l.name}
-        <span className="line-sub">арт. {l.article}</span>
-      </span>
-    ),
-  };
-  const sizeCell: Column<LineDraft> = { key: "size", title: "Размер", align: "center", render: (l) => l.size_label ?? "—" };
-  const qtyCell: Column<LineDraft> = {
-    key: "qty",
-    title: "Кол-во",
-    align: "right",
-    render: (l) =>
-      editable && kind !== "revaluations" ? (
-        <input
-          className="uk-input cell-input cell-input--qty"
-          aria-label={`Количество: ${l.name} ${l.size_label ?? ""}`}
-          inputMode="numeric"
-          value={l.qty}
-          onChange={(e) => editLine(l.key, { qty: Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0) })}
-        />
-      ) : (
-        l.qty
-      ),
-  };
-  const money = (key: string, title: string, get: (l: LineDraft) => number | null, set?: (l: LineDraft, v: number) => Partial<LineDraft>): Column<LineDraft> => ({
+  const savedText =
+    saveState === "saving" ? "Сохраняется…" : saveState === "dirty" ? "Есть изменения" : `Сохранено · ${shortDateTime(doc.updated_at).split(", ")[1] ?? ""}`;
+
+  const productCell: Column<LineDraft> = { key: "name", title: "Товар", render: (l) => <ProductCell session={env.session} line={l} /> };
+  const bold = (key: string, title: string, get: (l: LineDraft) => string): Column<LineDraft> => ({ key, title, render: (l) => <b>{get(l)}</b> });
+  const money = (key: string, title: string, get: (l: LineDraft) => number | null, strong = false): Column<LineDraft> => ({
     key,
     title,
-    align: "right",
-    render: (l) =>
-      editable && set ? (
-        <MoneyInput label={`${title}: ${l.name} ${l.size_label ?? ""}`} value={get(l)} onChange={(v) => editLine(l.key, set(l, v))} />
-      ) : get(l) === null ? (
-        "—"
-      ) : (
-        formatMoney(get(l) ?? 0)
-      ),
+    render: (l) => {
+      const v = get(l);
+      const t = v === null ? "—" : formatMoney(v);
+      return strong ? <b>{t}</b> : t;
+    },
   });
-  const amountCell = (title: string, signed = false): Column<LineDraft> => ({
+  const amountCell = (title: string, sign: 1 | -1, signed = false): Column<LineDraft> => ({
     key: "amount",
     title,
     align: "right",
-    render: (l) => (l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount, signed)),
+    render: (l) =>
+      l.amount === null ? (
+        <span className="muted">{saveState === "saved" ? "—" : "…"}</span>
+      ) : (
+        <b className={sign < 0 || l.amount < 0 ? "neg" : undefined}>{formatMoney(sign * l.amount, signed)}</b>
+      ),
   });
   const removeCell: Column<LineDraft> = {
     key: "remove",
     title: "",
     align: "center",
     render: (l) => (
-      <IconButton label={`Убрать из документа: ${l.name} ${l.size_label ?? ""}`} onClick={() => removeLine(l.key)}>
+      <IconButton
+        label={`Убрать из документа: ${l.name} ${l.size_label ?? ""}`}
+        onClick={() => {
+          setLines((ls) => ls.filter((x) => x.key !== l.key));
+          touch();
+        }}
+      >
         <Icon name="close" size={16} />
       </IconButton>
     ),
   };
+  const place: Column<LineDraft> = { key: "place", title: "Место", render: (l) => l.location_code ?? "—" };
+  const reasonOf = (l: LineDraft) => refs?.reasons.find((x) => x.id === l.reason_id)?.name ?? null;
 
   const columns: Column<LineDraft>[] =
     kind === "receipts"
       ? [
           productCell,
-          sizeCell,
-          qtyCell,
-          {
-            key: "place",
-            title: "Место",
-            render: (l) =>
-              editable ? (
-                <select
-                  className="uk-input uk-select cell-input"
-                  aria-label={`Место: ${l.name} ${l.size_label ?? ""}`}
-                  value={l.location_id ?? ""}
-                  onChange={(e) => editLine(l.key, { location_id: e.target.value || null })}
-                >
-                  <option value="">—</option>
-                  {locationCodes
-                    .filter((c) => !c.disabled || c.id === l.location_id)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.code}
-                      </option>
-                    ))}
-                </select>
-              ) : (
-                (locationCodes.find((c) => c.id === l.location_id)?.code ?? "—")
-              ),
-          },
-          money("cost", "Закупочная цена", (l) => l.unit_cost, (_, v) => ({ unit_cost: v })),
-          money("price", "Цена продажи", (l) => l.sale_price, (cur, v) => ({ sale_price: v, ...samePrice(cur, v) })),
-          amountCell("Сумма закупа"),
+          bold("size", "Размер", (l) => l.size_label ?? "—"),
+          bold("qty", "Кол-во", (l) => String(l.qty)),
+          place,
+          money("cost", "Закупочная цена", (l) => l.unit_cost),
+          money("price", "Цена продажи", (l) => l.sale_price),
+          amountCell("Сумма закупа", 1),
         ]
       : kind === "writeoffs"
         ? [
             productCell,
-            sizeCell,
-            qtyCell,
+            bold("size", "Размер", (l) => l.size_label ?? "—"),
+            bold("qty", "Кол-во", (l) => String(l.qty)),
+            place,
+            { key: "supplier", title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
             {
               key: "reason",
               title: "Причина",
-              render: (l) =>
-                editable ? (
-                  <select
-                    className="uk-input uk-select cell-input"
-                    aria-label={`Причина: ${l.name} ${l.size_label ?? ""}`}
-                    value={l.reason_id ?? ""}
-                    onChange={(e) => editLine(l.key, { reason_id: e.target.value || null })}
-                  >
-                    <option value="">Выберите</option>
-                    {reasons.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  (reasons.find((r) => r.id === l.reason_id)?.name ?? "—")
-                ),
+              render: (l) => {
+                const r = reasonOf(l);
+                return r ? <StatusPill kind="warn">{r[0].toUpperCase() + r.slice(1)}</StatusPill> : "—";
+              },
             },
-            amountCell("Себестоимость"),
+            { key: "photo", title: "Фото", render: (l) => (l.photo_file_id ? "1 фото" : "—") },
+            amountCell("Себестоимость", -1),
           ]
         : [
             productCell,
-            sizeCell,
-            qtyCell,
+            bold("size", "Размер", (l) => l.size_label ?? "—"),
+            bold("qty", "Кол-во", (l) => String(l.qty)),
+            place,
             money("was", "Было", (l) => l.sale_price),
-            money("now", "Стало", (l) => l.new_price, (cur, v) => ({ new_price: v, ...samePrice(cur, v) })),
-            amountCell("Изменение", true),
+            money("now", "Стало", (l) => l.new_price, true),
+            {
+              key: "pct",
+              title: "Изменение",
+              render: (l) => (l.change_bp === null ? "—" : <StatusPill kind={l.change_bp < 0 ? "warn" : "ok"}>{percentBp(l.change_bp)}</StatusPill>),
+            },
+            amountCell("Сумма изменения", 1, true),
           ];
   if (editable) columns.push(removeCell);
 
-  /** Цена продажи — одна на все размеры товара (ТЗ 9.4): меняем у всех строк товара сразу. */
-  function samePrice(cur: LineDraft, v: number): Partial<LineDraft> {
-    setLines((ls) =>
-      ls.map((l) =>
-        l.product_id === cur.product_id && l.key !== cur.key
-          ? kind === "receipts"
-            ? { ...l, sale_price: v, amount: null }
-            : { ...l, new_price: v, amount: null }
-          : l,
-      ),
-    );
-    return {};
-  }
+  const historyCols: Column<HistoryEntry>[] = [
+    { key: "at", title: "Дата и время", render: (h) => shortDateTime(h.at) },
+    { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
+    { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
+    { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", title: "Комментарий", wrap: true, render: (h) => h.comment ?? "—" },
+  ];
 
-  const savedText =
-    saveState === "saving" ? "Сохраняется…" : saveState === "dirty" ? "Есть изменения" : savedAt ? `Сохранено · ${savedAt}` : "Сохранено";
+  const exportLines = () => {
+    const cols = columns.filter((c) => c.key !== "remove" && !hidden.includes(c.key));
+    const rows: Cell[][] = lines.map((l) =>
+      cols.map((c): Cell => {
+        switch (c.key) {
+          case "name":
+            return `${l.name} (арт. ${l.article})`;
+          case "size":
+            return l.size_label ?? "";
+          case "qty":
+            return l.qty;
+          case "place":
+            return l.location_code ?? "";
+          case "cost":
+            return l.unit_cost === null ? null : Math.round(l.unit_cost / 100);
+          case "price":
+          case "was":
+            return l.sale_price === null ? null : Math.round(l.sale_price / 100);
+          case "now":
+            return l.new_price === null ? null : Math.round(l.new_price / 100);
+          case "amount":
+            return l.amount === null ? null : Math.round(l.amount / 100);
+          case "supplier":
+            return l.supplier_name ?? "";
+          case "reason":
+            return reasonOf(l) ?? "";
+          case "pct":
+            return l.change_bp === null ? null : Math.round(l.change_bp / 100);
+          case "photo":
+            return l.photo_file_id ? "1 фото" : "";
+          default:
+            return "";
+        }
+      }),
+    );
+    downloadFile(`${title}.xlsx`, buildXlsx(title, cols.map((c) => c.title), rows), XLSX_MIME);
+  };
+
+  const columnsMenu = (cols: { key: string; title: string }[], hiddenKeys: string[], setKeys: (k: string[]) => void) => (
+    <Menu button={(open, toggle) => <ToolButton icon="gear" label="Столбцы: показать, скрыть" aria-haspopup="menu" aria-expanded={open} onClick={toggle} />}>
+      {() => (
+        <div className="uk-menu__cols">
+          <span className="uk-menu__title">Столбцы</span>
+          {cols
+            .filter((c) => c.title)
+            .map((c) => (
+              <label key={c.key} className="uk-menu__check">
+                <input
+                  type="checkbox"
+                  checked={!hiddenKeys.includes(c.key)}
+                  onChange={(e) => setKeys(e.target.checked ? hiddenKeys.filter((k) => k !== c.key) : [...hiddenKeys, c.key])}
+                />
+                {c.title}
+              </label>
+            ))}
+        </div>
+      )}
+    </Menu>
+  );
+
+  const editingProduct = panel?.mode === "edit" ? lines.filter((l) => l.product_id === panel.productId) : [];
 
   return (
     <div className="doc">
       <header className="doc__head">
-        <div className="doc__title">
-          <h1 className="doc__h1">{title}</h1>
-          <span className={`pill pill--${doc.status}`}>{STATUS_TEXT[doc.status] ?? doc.status}</span>
+        <div className="doc__headline">
+          <div className="doc__title">
+            <h1 className="doc__h1">{title}</h1>
+            <StatusPill kind={statusKind(doc.status)}>{statusText(doc.doc_type, doc.status)}</StatusPill>
+          </div>
+          {editable ? (
+            <button type="button" className="doc__meta-btn" title="Изменить: дата, поставщик, накладная, комментарий" onClick={() => setPanel({ mode: "header" })}>
+              {meta}
+              <Icon name="chevronDown" size={14} />
+            </button>
+          ) : (
+            <span className="doc__meta">{meta}</span>
+          )}
+        </div>
+        <div className="doc__actions">
           {editable && (
             <span className="doc__saved" role="status">
               {savedText}
             </span>
           )}
-        </div>
-        <div className="doc__actions">
           {draft && can(env, info.post) && (
-            <Button
-              variant="primary"
+            <ToolButton
+              icon="checkCircle"
+              kind="primary"
+              label="Провести"
+              title={lines.length === 0 ? "Добавьте хотя бы один товар" : saveState === "conflict" ? "Документ изменили на другом компьютере — откройте заново" : "Провести"}
               disabled={lines.length === 0 || saveState === "conflict"}
               onClick={() => void flush().then(() => setDialog("post"))}
-            >
-              Провести
-            </Button>
+            />
           )}
           {!draft && kind !== "writeoffs" && can(env, "stock.labels.print") && (
-            <a className="uk-btn uk-btn--primary" href={stockHref("labels", doc.id)}>
-              <Icon name="print" size={18} /> Печать этикеток
+            <a className="uk-tool" href={stockHref("labels", doc.id)} aria-label="Печать этикеток" title="Печать этикеток">
+              <Icon name="tag" />
             </a>
           )}
-          {draft && can(env, info.draft) && !doc.posted_at && (
-            <Button variant="ghost" onClick={() => setDialog("delete")}>
-              Удалить черновик
-            </Button>
-          )}
-          {!draft && can(env, "stock.unpost") && (
-            <Button variant="ghost" onClick={() => setDialog("unpost")}>
-              Отменить проведение
-            </Button>
-          )}
+          <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" aria-haspopup="dialog" onClick={() => setShare(true)} />
+          {draft && can(env, info.draft) && !doc.posted_at && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
+          {!draft && can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => setDialog("unpost")} />}
         </div>
       </header>
 
@@ -538,87 +595,40 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
           {saveError}. Изменения не потеряны
         </Banner>
       )}
-      {!draft && (
-        <Banner kind="info">
-          {`${info.title} проведён ${doc.posted_at ? formatDateTime(doc.posted_at) : ""}. `}
+      {!draft && doc.posted_at && (
+        <div className="doc__done" role="status">
+          <strong>{postedText(doc.doc_type, doc.posted_at)}.</strong>{" "}
           {kind === "receipts" ? "Остатки увеличены, товары в продаже." : kind === "writeoffs" ? "Остатки уменьшены." : "Цены продажи изменены — напечатайте этикетки с новой ценой."}
-        </Banner>
+        </div>
       )}
       {draft && doc.unpost_reason && <Banner kind="warn">Проведение отменено: {doc.unpost_reason}</Banner>}
-
-      <section className="uk-card doc__meta" aria-label="Шапка документа">
-        <TextField
-          label="Дата"
-          type="date"
-          value={header.doc_date}
-          disabled={!editable}
-          onChange={(e) => e.target.value && editHeader({ doc_date: e.target.value })}
-        />
-        {kind === "receipts" && (
-          <>
-            <Select label="Поставщик" value={header.supplier_id ?? ""} disabled={!editable} onChange={(e) => editHeader({ supplier_id: e.target.value || null })}>
-              <option value="">Не указан</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-            <TextField
-              label="№ накладной"
-              value={header.supplier_doc_no}
-              maxLength={40}
-              disabled={!editable}
-              onChange={(e) => editHeader({ supplier_doc_no: e.target.value })}
-            />
-            <TextField
-              label="Дата накладной"
-              type="date"
-              value={header.supplier_doc_date}
-              disabled={!editable}
-              onChange={(e) => editHeader({ supplier_doc_date: e.target.value })}
-            />
-          </>
-        )}
-        {kind === "revaluations" && (
-          <Select label="Причина переоценки" value={header.reason_id ?? ""} disabled={!editable} onChange={(e) => editHeader({ reason_id: e.target.value || null })}>
-            <option value="">Выберите причину</option>
-            {reasons.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </Select>
-        )}
-        <TextField
-          label="Комментарий"
-          value={header.comment}
-          maxLength={1000}
-          disabled={!editable}
-          onChange={(e) => editHeader({ comment: e.target.value })}
-        />
-        <span className="doc__author">
-          Автор: {doc.author} · {formatDate(doc.doc_date)}
-        </span>
-      </section>
 
       <section className="uk-card" aria-label="Позиции">
         <div className="section-head">
           <h2 className="section-title">Позиции · {lines.length}</h2>
-          {editable && (
-            <Button variant="secondary" disabled={!refs} onClick={() => setPanel(true)}>
-              <Icon name="plus" size={18} /> Добавить товар
-            </Button>
-          )}
+          <div className="section-head__tools">
+            {editable && <ToolButton icon="plus" kind="primary" label="Добавить товар" disabled={!refs} onClick={() => setPanel({ mode: "add" })} />}
+            {columnsMenu(columns, hidden, setHidden)}
+          </div>
         </div>
         {lines.length === 0 ? (
-          <EmptyState text={editable ? "Позиций пока нет. Нажмите «+ Добавить товар»" : "В документе нет позиций"} />
+          <EmptyState text={editable ? "Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»" : "В документе нет позиций"} />
         ) : (
-          <DataTable caption="Позиции документа" columns={columns} rows={lines} rowKey={(l) => l.key} />
+          <DataTable
+            caption="Позиции документа"
+            columns={columns}
+            hidden={hidden}
+            rows={lines}
+            rowKey={(l) => l.key}
+            onRowClick={(l) => setPanel({ mode: "edit", productId: l.product_id })}
+            rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}`}
+            minWidth={960}
+          />
         )}
       </section>
 
       <section className="uk-card doc__totals" aria-label="Итоги">
+        {saveState !== "saved" && <span className="doc__totals-note">Итоги обновятся после сохранения</span>}
         <Total label="Количество" value={String(doc.total_qty)} />
         {kind === "receipts" && (
           <>
@@ -627,48 +637,84 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
             {doc.markup_bp !== null && <Total label="Наценка" value={formatPercentBp(doc.markup_bp)} />}
           </>
         )}
-        {kind === "writeoffs" && !draft && doc.total_cost !== null && <Total label="Себестоимость" value={formatMoney(doc.total_cost)} />}
+        {kind === "writeoffs" && doc.total_cost !== null && <Total label="По себестоимости" value={formatMoney(-doc.total_cost)} />}
         {kind === "revaluations" && (
           <>
-            <Total label="Было" value={formatMoney(doc.total_sale)} />
+            <Total label="Было в ценах продажи" value={formatMoney(doc.total_sale)} />
             <Total label="Стало" value={formatMoney(doc.total_sale_new ?? doc.total_sale)} />
-            <Total label="Изменение в ценах продажи" value={formatMoney(doc.total_change ?? 0, true)} />
+            <Total label="Изменение" value={formatMoney(doc.total_change ?? 0, true)} />
           </>
         )}
-        {saveState !== "saved" && <span className="doc__totals-note">Итоги обновятся после сохранения</span>}
       </section>
 
       <section className="uk-card" aria-label="История">
-        <h2 className="section-title">История</h2>
+        <div className="section-head">
+          <h2 className="section-title">История</h2>
+          {columnsMenu(historyCols, historyHidden, setHistoryHidden)}
+        </div>
         {history === null ? (
           <Skeleton />
         ) : history.length === 0 ? (
           <EmptyState text="Записей пока нет" />
         ) : (
-          <DataTable
-            caption="История документа"
-            columns={[
-              { key: "at", title: "Дата и время", render: (h: HistoryEntry) => formatDateTime(h.at) },
-              { key: "what", title: "Действие", render: (h: HistoryEntry) => ACTION_TEXT[h.action] ?? h.action },
-              { key: "who", title: "Сотрудник", render: (h: HistoryEntry) => h.author || "—" },
-              { key: "conf", title: "Подтверждение", render: (h: HistoryEntry) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-              { key: "note", title: "Комментарий", wrap: true, render: (h: HistoryEntry) => h.comment ?? "" },
-            ]}
-            rows={history}
-            rowKey={(h) => `${h.at}-${h.action}`}
-          />
+          <DataTable caption="История документа" columns={historyCols} hidden={historyHidden} rows={history} rowKey={(h) => `${h.at}-${h.action}`} />
         )}
       </section>
 
-      {panel && refs && (
-        <AddPanel
+      {panel?.mode === "header" && (
+        <HeaderPanel
+          kind={kind}
+          header={header}
+          suppliers={suppliers}
+          reasons={(refs?.reasons ?? []).filter((r) => r.operation === "revalue")}
+          onChange={(patch) => {
+            setHeader((h) => (h ? { ...h, ...patch } : h));
+            touch();
+          }}
+          onClose={closePanel}
+        />
+      )}
+      {(panel?.mode === "add" || panel?.mode === "edit") && refs && (
+        <LinePanel
           env={env}
           kind={kind}
           refs={refs}
           zones={zones}
-          onClose={() => setPanel(false)}
-          onAdd={addLines}
+          header={header}
+          initialCode={panel.mode === "add" ? panel.code : undefined}
+          editing={panel.mode === "edit" ? editingProduct : null}
+          readOnly={!editable}
+          onReasonChange={(reasonId) => {
+            setHeader((h) => (h ? { ...h, reason_id: reasonId } : h));
+            touch();
+          }}
+          onClose={closePanel}
+          onApply={applyLines}
+          onRemove={removeProduct}
           onNewProduct={kind === "receipts" ? addNewProduct : undefined}
+        />
+      )}
+      {share && (
+        <ShareSheet
+          title={title}
+          subtitle={meta}
+          onPrint={() => {
+            setShare(false);
+            window.setTimeout(() => window.print(), 50);
+          }}
+          onExcel={() => {
+            exportLines();
+            setShare(false);
+          }}
+          extra={
+            !draft && kind !== "writeoffs" && can(env, "stock.labels.print") ? (
+              <a className="uk-sheet__act" href={stockHref("labels", doc.id)}>
+                <Icon name="tag" />
+                Этикетки
+              </a>
+            ) : undefined
+          }
+          onClose={() => setShare(false)}
         />
       )}
       {dialog === "post" && (
@@ -704,7 +750,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
           </p>
           <div className="uk-dialog__actions">
             <Button onClick={() => setDialog(null)}>Отмена</Button>
-            <Button variant="danger" onClick={() => void remove()}>
+            <Button variant="danger" onClick={() => void flush().then(remove)}>
               Удалить
             </Button>
           </div>
@@ -723,28 +769,18 @@ function Total({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Сумма в тенге: ввод текстом, разбор при выходе из поля. */
-export function MoneyInput({ label, value, onChange }: { label: string; value: number | null; onChange: (tiyn: number) => void }) {
-  const shown = value === null ? "" : String(Math.round(value / 100));
-  const [text, setText] = useState(shown);
-  const [focused, setFocused] = useState(false);
+/** Ячейка «Товар»: миниатюра главного фото, название, артикул (макеты документов). */
+function ProductCell({ session, line }: { session: string; line: LineDraft }) {
+  const photo = usePhoto(session, line.product_photo_id);
   return (
-    <input
-      className="uk-input cell-input cell-input--money"
-      aria-label={label}
-      inputMode="decimal"
-      placeholder="0 ₸"
-      value={focused ? text : shown}
-      onFocus={() => {
-        setText(shown);
-        setFocused(true);
-      }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        setFocused(false);
-        const v = parseMoney(text);
-        if (v !== null && v !== value) onChange(v);
-      }}
-    />
+    <span className="line-product">
+      <span className="line-thumb" aria-hidden="true">
+        {photo && <img src={photo} alt="" />}
+      </span>
+      <span className="line-name">
+        <b>{line.name}</b>
+        <span className="line-sub">арт. {line.article}</span>
+      </span>
+    </span>
   );
 }

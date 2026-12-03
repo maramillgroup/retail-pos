@@ -2,7 +2,7 @@
 -- Выполняется с правами вызывающего — изоляция магазинов (RLS) действует.
 CREATE FUNCTION stock_list_match(
     p_store uuid, p_type text, p_from date, p_to date, p_status text, p_supplier uuid, p_labels boolean,
-    p_source text, p_author uuid, p_reason uuid, p_pattern text, p_number integer
+    p_source text, p_author uuid, p_reason uuid, p_pattern text, p_number integer, p_photo boolean
 ) RETURNS TABLE (id uuid) LANGUAGE sql STABLE AS $$
     SELECT d.id
     FROM documents d
@@ -17,6 +17,8 @@ CREATE FUNCTION stock_list_match(
       AND (p_author IS NULL OR d.created_by = p_author)
       AND (p_reason IS NULL OR d.reason_id = p_reason
            OR EXISTS (SELECT 1 FROM document_lines l WHERE l.document_id = d.id AND l.reason_id = p_reason))
+      AND (p_photo IS NULL
+           OR EXISTS (SELECT 1 FROM document_lines l WHERE l.document_id = d.id AND l.photo_file_id IS NOT NULL) = p_photo)
       AND (p_pattern IS NULL
            OR d.number = p_number
            OR s.name ILIKE p_pattern
@@ -28,4 +30,4 @@ CREATE FUNCTION stock_list_match(
                       WHERE l.document_id = d.id
                         AND (p.name ILIKE p_pattern OR p.article ILIKE p_pattern OR r.name ILIKE p_pattern)))
 $$;
-GRANT EXECUTE ON FUNCTION stock_list_match(uuid, text, date, date, text, uuid, boolean, text, uuid, uuid, text, integer) TO retail_app;
+GRANT EXECUTE ON FUNCTION stock_list_match(uuid, text, date, date, text, uuid, boolean, text, uuid, uuid, text, integer, boolean) TO retail_app;

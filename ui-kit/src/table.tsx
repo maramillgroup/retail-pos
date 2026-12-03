@@ -52,6 +52,13 @@ export function DataTable<T>({
   rowKey,
   sort: controlledSort,
   onSortChange,
+  rowHref,
+  onRowClick,
+  rowLabel,
+  selected,
+  onSelect,
+  hidden,
+  minWidth,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -59,19 +66,52 @@ export function DataTable<T>({
   rowKey: (row: T) => string;
   sort?: SortState | null;
   onSortChange?: (s: SortState | null) => void;
+  /** Вся строка — ссылка (8.4): первая ячейка несёт ссылку, растянутую на строку; в конце «›». */
+  rowHref?: (row: T) => string;
+  /** То же, но действие на экране (открыть панель строки). */
+  onRowClick?: (row: T) => void;
+  /** Подпись ссылки строки для чтения с экрана: «Приход № 13». */
+  rowLabel?: (row: T) => string;
+  /** Выбор строк флажками (8.4): выбранные ключи. */
+  selected?: Set<string>;
+  onSelect?: (keys: Set<string>) => void;
+  /** Скрытые столбцы (⚙ «Столбцы»). */
+  hidden?: string[];
+  minWidth?: number;
 }) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
   const sort = onSortChange ? (controlledSort ?? null) : localSort;
   const setSort = onSortChange ?? setLocalSort;
   const shown = useMemo(() => (onSortChange ? rows : sortRows(rows, columns, sort)), [rows, columns, sort, onSortChange]);
+  const cols = hidden ? columns.filter((c) => !hidden.includes(c.key)) : columns;
+  const clickable = Boolean(rowHref || onRowClick);
+  const allKeys = shown.map(rowKey);
+  const allOn = selected !== undefined && allKeys.length > 0 && allKeys.every((k) => selected.has(k));
+  const toggle = (key: string) => {
+    if (!selected || !onSelect) return;
+    const next = new Set(selected);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    onSelect(next);
+  };
 
   return (
     <div className="uk-table-wrap">
-      <table className="uk-table">
+      <table className="uk-table" style={minWidth ? { minWidth } : undefined}>
         <caption className="uk-visually-hidden">{caption}</caption>
         <thead>
           <tr>
-            {columns.map((c) => {
+            {selected && (
+              <th scope="col" className="uk-table__sel">
+                <input
+                  type="checkbox"
+                  aria-label="Выбрать все строки"
+                  checked={allOn}
+                  onChange={() => onSelect?.(allOn ? new Set() : new Set(allKeys))}
+                />
+              </th>
+            )}
+            {cols.map((c) => {
               const active = sort?.key === c.key;
               const ariaSort = active ? (sort?.dir === "asc" ? "ascending" : "descending") : undefined;
               return (
@@ -87,18 +127,42 @@ export function DataTable<T>({
                 </th>
               );
             })}
+            {clickable && <th scope="col" className="uk-table__chev" aria-label="Открыть" />}
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => (
-            <tr key={rowKey(r)}>
-              {columns.map((c) => (
-                <td key={c.key} data-align={c.align ?? "left"} data-wrap={c.wrap ? "true" : undefined}>
-                  {c.render(r)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {shown.map((r) => {
+            const key = rowKey(r);
+            return (
+              <tr key={key} className={clickable ? "uk-row" : undefined} aria-selected={selected ? selected.has(key) : undefined}>
+                {selected && (
+                  <td className="uk-table__sel">
+                    <input type="checkbox" aria-label="Выбрать строку" checked={selected.has(key)} onChange={() => toggle(key)} />
+                  </td>
+                )}
+                {cols.map((c, i) => (
+                  <td key={c.key} data-align={c.align ?? "left"} data-wrap={c.wrap ? "true" : undefined}>
+                    {i === 0 && rowHref ? (
+                      <a className="uk-rowlink" href={rowHref(r)} aria-label={rowLabel?.(r)}>
+                        {c.render(r)}
+                      </a>
+                    ) : i === 0 && onRowClick ? (
+                      <button type="button" className="uk-rowlink" aria-label={rowLabel?.(r)} onClick={() => onRowClick(r)}>
+                        {c.render(r)}
+                      </button>
+                    ) : (
+                      c.render(r)
+                    )}
+                  </td>
+                ))}
+                {clickable && (
+                  <td className="uk-table__chev" aria-hidden="true">
+                    ›
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

@@ -230,6 +230,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
         reason_id: f.reason_id,
         number: q.as_deref().and_then(|v| v.trim_start_matches('№').trim().parse().ok()),
         pattern: q.as_deref().map(like_pattern),
+        photo: f.photo,
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows = r::list(&mut tx, &filter).await?;
@@ -264,6 +265,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
                     type_qty: serde_json::from_value(d.type_qty).unwrap_or_default(),
                     items: d.items,
                     photo_count: i32::try_from(d.photo_count).unwrap_or(i32::MAX),
+                    total_change: d.total_sale_new.map(|n| n - d.total_sale),
                 }
             })
             .collect(),
@@ -622,6 +624,13 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
     } else {
         HashMap::new()
     };
+    // Списание до проведения: оценка себестоимости по FIFO (как при проведении, без записи).
+    let estimate: HashMap<Uuid, i64> = if d.doc_type == DocType::Writeoff.code() && d.status == "draft" && see_cost {
+        let input: Vec<(Uuid, Uuid, i32)> = lines.iter().map(|l| (l.id, l.sku_id, l.qty)).collect();
+        super::posting::estimate_writeoff(conn, store, &d.currency, &input).await?
+    } else {
+        HashMap::new()
+    };
     let product_ids: Vec<Uuid> = infos.values().map(|i| i.product_id).collect();
     let photos: HashMap<Uuid, Uuid> = module_catalog::main_photos(conn, &product_ids)
         .await?
@@ -660,7 +669,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     location_id: l.location_id,
                     reason_id: l.reason_id,
                     reason_text: l.reason_text,
-                    amount: line_amount(
+                    amount: estimate.get(&l.id).copied().or(line_amount(
                         &d.doc_type,
                         l.qty,
                         l.unit_cost,
@@ -668,7 +677,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                         l.new_price,
                         l.cost_amount,
                     )
-                    .filter(|_| see_cost || d.doc_type == DocType::Revalue.code()),
+                    .filter(|_| see_cost || d.doc_type == DocType::Revalue.code())),
                     cost_amount: l.cost_amount.filter(|_| see_cost),
                     comment: l.comment,
                     location_code: l
@@ -694,7 +703,11 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         reason_id: d.reason_id,
         comment: d.comment,
         total_qty: d.total_qty,
-        total_cost: see_cost.then_some(d.total_cost),
+        total_cost: see_cost.then_some(if estimate.is_empty() {
+            d.total_cost
+        } else {
+            estimate.values().sum()
+        }),
         total_sale: d.total_sale,
         total_sale_new: d.total_sale_new,
         total_change: d.total_sale_new.map(|n| n - d.total_sale),

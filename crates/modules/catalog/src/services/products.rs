@@ -416,6 +416,8 @@ pub struct FoundProduct {
     pub product_type: String,
     pub material: Option<String>,
     pub brand: Option<String>,
+    pub color: Option<String>,
+    pub season: String,
     pub sale_price: i64,
     pub unit_code: String,
     pub location_code: Option<String>,
@@ -466,6 +468,8 @@ pub async fn search_products(conn: &mut PgConnection, query: &str, limit: i64) -
             product_type: p.product_type,
             material: p.material,
             brand: p.brand,
+            color: p.color,
+            season: p.season,
             sale_price: p.sale_price,
             unit_code: p.unit_code,
             location_code: p.location_code,
@@ -488,4 +492,16 @@ pub async fn location_codes(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<
 /// Главные фото товаров: `(товар, файл)`.
 pub async fn main_photos(conn: &mut PgConnection, product_ids: &[Uuid]) -> AppResult<Vec<(Uuid, Uuid)>> {
     r::main_photos(conn, product_ids).await
+}
+
+/// Размеры товаров в порядке шкалы: `(товар, вариант, размер)`.
+pub async fn product_sizes(
+    conn: &mut PgConnection,
+    product_ids: &[Uuid],
+) -> AppResult<Vec<(Uuid, Uuid, Option<String>)>> {
+    Ok(r::skus_of(conn, product_ids)
+        .await?
+        .into_iter()
+        .map(|s| (s.product_id, s.sku_id, s.size_label))
+        .collect())
 }

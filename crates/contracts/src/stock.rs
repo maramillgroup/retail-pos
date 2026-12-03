@@ -217,6 +217,9 @@ pub struct DocumentSummary {
     pub items: Vec<String>,
     /// Списание: фото дефектов.
     pub photo_count: i32,
+    /// Переоценка: изменение в ценах продажи (стало − было).
+    #[ts(type = "number | null")]
+    pub total_change: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -249,6 +252,9 @@ pub struct StockProduct {
     pub product_type: String,
     pub material: Option<String>,
     pub brand: Option<String>,
+    pub color: Option<String>,
+    /// `winter` / `demi` / `summer` / `all`.
+    pub season: String,
     #[ts(type = "number")]
     pub sale_price: i64,
     pub unit_code: String,
@@ -281,6 +287,10 @@ pub struct LabelItem {
     pub location_code: Option<String>,
     pub material: Option<String>,
     pub brand: Option<String>,
+    pub color: Option<String>,
+    pub season: String,
+    /// Размеры товара с остатком — для этикетки «Образец на витрину».
+    pub sizes: Vec<SizeStock>,
     #[ts(type = "number")]
     pub price: i64,
     #[ts(type = "number | null")]
@@ -311,6 +321,8 @@ pub struct DocumentFilter {
     pub source: Option<String>,
     pub author_id: Option<Uuid>,
     pub reason_id: Option<Uuid>,
+    /// Списание: только с фото (`true`) или без (`false`).
+    pub photo: Option<bool>,
     /// Номер, поставщик, товар, артикул, причина.
     pub q: Option<String>,
 }
@@ -362,4 +374,11 @@ pub struct SizeRange {
 pub struct AttributeInput {
     pub name: String,
     pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SizeStock {
+    pub label: String,
+    pub qty: i32,
 }
