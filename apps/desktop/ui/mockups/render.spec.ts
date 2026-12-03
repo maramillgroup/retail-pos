@@ -19,8 +19,11 @@ const canvas = JSON.parse(readFileSync(`${SRC}/canvas.json`, "utf8")) as { board
 
 interface Recipe {
   name: string;
-  selector: string;
+  /** Нажатия по порядку: каждое — селектор элемента. */
+  selector: string | string[];
   only?: string[];
+  /** Высота окна, если состояние не помещается в артборд (меню магазина у верхней полосы). */
+  height?: number;
 }
 
 const RECIPES: Recipe[] = [
@@ -33,7 +36,9 @@ const RECIPES: Recipe[] = [
   { name: "selected", selector: "input[data-sel]" },
   { name: "confirm-post", selector: 'button[aria-label="Провести"]' },
   { name: "confirm-unpost", selector: 'button[aria-label="Отменить проведение"]' },
-  { name: "store-menu", selector: 'header button[aria-haspopup="menu"]', only: ["TopBar"] },
+  { name: "share-save", selector: ["button[data-share]", 'button:has-text("Сохранить как")'] },
+  { name: "share-whatsapp", selector: ["button[data-share]", 'button:has-text("WhatsApp")'] },
+  { name: "store-menu", selector: 'header button[aria-haspopup="menu"]', only: ["TopBar"], height: 420 },
 ];
 
 async function open(page: Page, file: string, b: Board) {
@@ -55,17 +60,24 @@ for (const file of canvas.order) {
     let n = 2;
     for (const r of RECIPES) {
       if (r.only && !r.only.includes(name)) continue;
-      await open(page, file, b);
-      const el = page.locator(r.selector).first();
-      if ((await el.count()) === 0 || !(await el.isVisible())) continue;
+      await open(page, file, r.height ? { w: b.w, h: r.height } : b);
       const url = page.url();
-      try {
-        await el.click({ timeout: 3000 });
-      } catch {
-        continue;
+      let ok = true;
+      for (const sel of Array.isArray(r.selector) ? r.selector : [r.selector]) {
+        const el = page.locator(sel).first();
+        if ((await el.count()) === 0 || !(await el.isVisible())) {
+          ok = false;
+          break;
+        }
+        try {
+          await el.click({ timeout: 3000 });
+        } catch {
+          ok = false;
+          break;
+        }
+        await page.waitForTimeout(400);
       }
-      await page.waitForTimeout(500);
-      if (page.url() !== url) continue;
+      if (!ok || page.url() !== url) continue;
       const shot = await page.screenshot();
       if (shot.equals(base)) continue;
       await page.screenshot({ path: `${OUT}/${name}/${String(n).padStart(2, "0")}-${r.name}.png` });
