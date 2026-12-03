@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { shots, typePin } from "./helpers";
+import { appShot, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -28,6 +28,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(who.getByRole("option")).toHaveText(["Выберите себя", "Дарья С. — Владелец", "Марина — Старший продавец", "Татьяна — Продавец"]);
     await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
     await shots(page, "02-lock");
+    await appShot(page, "LockScreen");
     await who.selectOption({ label: "Дарья С. — Владелец" });
     await typePin(page, seed.users["Дарья"].pin === "0000" ? "1111" : "0000");
     await page.getByRole("button", { name: "Войти" }).click();
@@ -64,6 +65,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await table.getByRole("button", { name: /Прав включено/ }).click();
     await expect(table.getByRole("row").nth(1)).toContainText("Продавец");
     await shots(page, "05-roles");
+    await appShot(page, "Roles");
     // Встроенную роль можно переименовать; права не меняются.
     await table.getByRole("button", { name: "Переименовать роль «Старший продавец»" }).click();
     const dialog = page.getByRole("dialog", { name: "Переименовать роль" });

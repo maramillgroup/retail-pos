@@ -673,7 +673,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
       )}
       {dialog === "post" && (
         <ConfirmDialog
-          title={`Провести ${info.title.toLowerCase()} № ${doc.number}?`}
+          title={`Провести ${info.accusative} № ${doc.number}?`}
           text={
             kind === "receipts"
               ? `Остатки увеличатся на ${doc.total_qty}, цены продажи товаров обновятся.`

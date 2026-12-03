@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Вкладки раздела</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.st-tab{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;font-size:15px;text-decoration:none;margin-bottom:-1px;white-space:nowrap}
+.st-tab:hover{color:#0F6E66}
+.st-tab:focus-visible{outline:2px solid #0F6E66;outline-offset:-2px;border-radius:6px}
+</style>
+</helmet>
+<nav aria-label="{{label}}" style="display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid #E4E4DF; font-family: Inter, system-ui, sans-serif">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+<a class="st-tab" href="{{t.href}}" aria-current="{{t.cur}}" style="{{t.style}}">{{t.label}}<sc-if value="{{t.soon}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: 999px; background: #F1F1EC; color: #8A8A83; font-size: 11px; font-weight: 600">скоро</span></sc-if></a>
+</sc-for>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"section":{"editor":"enum","options":["trade","stock","money","staff","assist","settings"],"default":"stock"},"current":{"editor":"text","default":"receipt"},"role":{"editor":"enum","options":["owner","manager","seller"],"default":"owner"},"$preview":{"width":1100,"height":46}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var sec = this.props.section ?? 'stock', cur = this.props.current ?? '', role = this.props.role ?? 'owner', seller = role === 'seller', owner = role === 'owner';
+    var T = {
+      trade: { label: 'Разделы продаж', tabs: [['checks', 'Чеки', 'Trade.dc.html']].concat(seller ? [] : [['promos', 'Акции', 'Promos.dc.html']]).concat([['customers', 'Клиенты', 'Customers.dc.html'], ['orders', 'Заказы онлайн', 'Orders.dc.html']]).concat(owner ? [['channels', 'Каналы', '#', 1]] : []) },
+      stock: { label: 'Разделы склада', tabs: [['products', 'Товары', 'Products.dc.html']].concat(seller ? [] : [['receipt', 'Приход', 'ReceiptList.dc.html'], ['writeoff', 'Списание', 'Writeoff.dc.html'], ['inventory', 'Инвентаризация', 'Inventory.dc.html'], ['places', 'Места хранения', 'Places.dc.html'], ['revalue', 'Переоценка', 'RevalueList.dc.html'], ['suppliers', 'Поставщики', 'Suppliers.dc.html']]) },
+      money: { label: 'Разделы денег', tabs: [['cash', 'Касса', 'Shifts.dc.html'], ['expenses', 'Расходы', 'Money.dc.html'], ['profit', 'Прибыль', 'Profit.dc.html']] },
+      settings: { label: 'Разделы настроек', tabs: [['company', 'Компания', 'Company.dc.html'], ['roles', 'Роли и права', 'Roles.dc.html'], ['security', 'PIN и защита', 'Security.dc.html'], ['print', 'Печать', 'Print.dc.html'], ['customers', 'Клиенты', 'SetCustomers.dc.html'], ['assist', 'Помощник', 'SetAssist.dc.html'], ['sync', 'Связь и копии', 'SetSync.dc.html'], ['look', 'Внешний вид', 'SetLook.dc.html'], ['modules', 'Модули', '#', 1]] },
+      assist: { label: 'Разделы помощника', tabs: [['chat', 'Чат', 'AssistChat.dc.html'], ['kb', 'База знаний', 'Knowledge.dc.html'], ['tickets', 'Обращения', 'Tickets.dc.html']] },
+      staff: { label: 'Разделы персонала', tabs: (owner ? [['people', 'Сотрудники', 'People.dc.html']] : []).concat([['timesheet', 'Табель и зарплата', 'Timesheet.dc.html']]) }
+    }[sec] || { label: '', tabs: [] };
+    return {
+      label: T.label,
+      tabs: T.tabs.map(function (t) { var on = t[0] === cur, soon = !!t[3];
+        return { label: t[1], href: t[2], soon: soon, cur: on ? 'page' : 'false',
+          style: on ? 'color:#0F6E66;font-weight:700;border-bottom:3px solid #0F6E66;' : (soon ? 'color:#8A8A83;font-weight:500;border-bottom:3px solid transparent;pointer-events:none;' : 'color:#3F3F3A;font-weight:500;border-bottom:3px solid transparent;') }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

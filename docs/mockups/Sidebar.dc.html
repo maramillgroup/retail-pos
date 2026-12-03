@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Меню слева</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1B1B19;text-decoration:none}a:hover{color:#0F6E66}
+.sb-root{position:relative;height:100%;flex:0 0 auto}
+.sb-root[data-mode="hidden"]{width:0}
+.sb-root[data-mode="hidden"]>nav{position:absolute;left:0;top:0;bottom:0;z-index:24;transform:translateX(-100%);box-shadow:none;transition:transform .18s ease,box-shadow .18s ease}
+.sb-root[data-mode="hidden"][data-peek="true"]>nav,.sb-root[data-mode="hidden"]>nav:hover,.sb-root[data-mode="hidden"]:focus-within>nav{transform:translateX(0);box-shadow:8px 0 24px rgba(0,0,0,.14)}
+</style>
+</helmet>
+<div class="sb-root" data-mode="{{mode}}" data-peek="{{peek}}">
+<nav aria-label="Главное меню" style="{{navStyle}}">
+<div style="flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -14px; padding: 0 14px 8px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+
+<a href="RMK.dc.html" title="РМК" style="{{saleStyle}}">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 26px"><rect x="3" y="10" width="18" height="10" rx="2"></rect><path d="M7 10V5h10v5M7 14h2M11 14h2M15 14h2M7 17h10"></path></svg>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span style="flex: 1 1 auto; font-size: 18px; font-weight: 800; letter-spacing: .08em">РМК</span></sc-if>
+</a>
+<div style="height: 12px"></div>
+
+<sc-for list="{{sections}}" as="s" hint-placeholder-count="6">
+<a href="{{s.href}}" aria-current="{{s.current}}" title="{{s.label}}" style="{{s.style}}">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 20px"><path d="{{s.icon}}"></path></svg>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+<span style="flex: 1 1 auto; margin-left: 10px">{{s.label}}</span>
+<sc-if value="{{s.hasSub}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{s.chevStyle}}">›</span></sc-if>
+</sc-if>
+</a>
+<sc-if value="{{s.open}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 2px 0 6px">
+<sc-for list="{{s.subs}}" as="u" hint-placeholder-count="4">
+<a href="{{u.href}}" style="{{u.style}}"><span style="flex: 1 1 auto">{{u.label}}</span><sc-if value="{{u.soon}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 600; color: #5E5E58; background: #F1F1EC; border-radius: 999px; padding: 2px 8px">скоро</span></sc-if></a>
+</sc-for>
+</div>
+</sc-if>
+</sc-for>
+
+</div>
+</div>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["main","trade","stock","money","analytics","staff","assist","settings"],"default":"main"},"sub":{"editor":"text","default":""},"role":{"editor":"enum","options":["owner","manager","seller"],"default":"owner"},"$preview":{"width":240,"height":1040}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    var narrow = function () { try { return window.innerWidth < 1100; } catch (e) { return false; } };
+    var stored = function () { try { var m = window.localStorage.getItem('uchet_menu_mode'); if (m === 'full' || m === 'icons' || m === 'hidden') return m; return (window.localStorage.getItem('uchet_menu_collapsed') === '1' || narrow()) ? 'icons' : 'full'; } catch (e) { return 'full'; } };
+    var pick = stored;
+    this.state = { mode: pick(), peek: false };
+    var self = this, wasNarrow = narrow();
+    try { window.addEventListener('resize', function () { var n = narrow(); if (n !== wasNarrow) { wasNarrow = n; self.setState({ mode: pick() }); } }); } catch (e) {}
+    try { window.addEventListener('uchet-menu', function () { self.setState({ mode: stored(), peek: false }); }); } catch (e) {}
+    var tmr = null;
+    try { window.addEventListener('uchet-menu-peek', function (e) { var on = !!(e && e.detail); clearTimeout(tmr); if (on) self.setState({ peek: true }); else tmr = setTimeout(function () { self.setState({ peek: false }); }, 350); }); } catch (e) {}
+  }
+  renderVals() {
+    var self = this;
+    var active = this.props.active ?? 'main';
+    var sub = this.props.sub ?? '';
+    var role = this.props.role ?? 'owner';
+    var seller = role === 'seller';
+    var owner = role === 'owner';
+    var mode = this.state.mode || 'full';
+    var col = mode === 'icons';
+    var sections = [
+      { id: 'main', label: 'Главная', href: 'Main.dc.html', subs: [] },
+      { id: 'trade', label: 'Продажи', href: 'Trade.dc.html', subs: [['checks', 'Чеки', 'Trade.dc.html']]
+          .concat(seller ? [] : [['promos', 'Акции', 'Promos.dc.html']])
+          .concat([['customers', 'Клиенты', 'Customers.dc.html']])
+          .concat([['orders', 'Заказы онлайн', 'Orders.dc.html', 1]])
+          .concat(owner ? [['channels', 'Каналы', '#', 1]] : []) },
+      { id: 'stock', label: 'Склад', href: 'Products.dc.html', subs: [['products', 'Товары', 'Products.dc.html']].concat(seller ? [] : [
+          ['receipt', 'Приход', 'ReceiptList.dc.html'], ['writeoff', 'Списание', 'Writeoff.dc.html'],
+          ['inventory', 'Инвентаризация', 'Inventory.dc.html'], ['places', 'Места хранения', 'Places.dc.html'], ['revalue', 'Переоценка', '#', 1], ['suppliers', 'Поставщики', '#', 1]
+        ]) },
+      { id: 'money', label: 'Деньги', href: 'Shifts.dc.html', subs: [
+          ['cash', 'Касса', 'Shifts.dc.html'], ['expenses', 'Расходы', 'Money.dc.html'], ['profit', 'Прибыль', 'Profit.dc.html']
+        ] },
+      { id: 'analytics', label: 'Аналитика', href: 'Analytics.dc.html', subs: [] },
+      { id: 'staff', label: 'Персонал', href: owner ? 'People.dc.html' : 'Timesheet.dc.html', subs: owner ? [
+          ['people', 'Сотрудники', 'People.dc.html'], ['timesheet', 'Табель и зарплата', 'Timesheet.dc.html']
+        ] : [['timesheet', 'Табель и зарплата', 'Timesheet.dc.html']] }
+    ];
+    sections.push({ id: 'assist', label: 'Помощник', href: 'AssistChat.dc.html', subs: [] });
+    if (!seller) sections.push({ id: 'settings', label: 'Настройки', href: 'Company.dc.html', subs: [] });
+    if (seller) { sections = sections.filter(function (s) { return s.id !== 'money' && s.id !== 'analytics'; }); }
+    var ICONS = {"settings": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.4 1.9", "main": "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10", "trade": "M6 7h12l-1 13H7L6 7zM9 7a3 3 0 0 1 6 0", "stock": "M3 8l9-5 9 5v10l-9 5-9-5V8zM3 8l9 5 9-5M12 13v10", "analytics": "M4 20V10M10 20V4M16 20v-7M22 20H2", "assist": "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z", "money": "M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zM3 7l12-4v4M16 14h2", "staff": "M16 20v-2a4 4 0 0 0-8 0v2M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M20 20v-2a3 3 0 0 0-2-2.8M4 20v-2a3 3 0 0 1 2-2.8"};
+    var base = 'display:flex;align-items:center;min-height:44px;border-radius:8px;font-size:15px;text-decoration:none;' + (col ? 'justify-content:center;padding:0;' : 'padding:0 12px;');
+    var out = sections.map(function (s) {
+      var on = s.id === active;
+      var hasSub = s.subs.length > 0;
+      return {
+        icon: ICONS[s.id], label: s.label, href: s.href, current: on ? 'page' : 'false', hasSub: false, open: false,
+        style: base + (on ? 'background:#E3F1EF;color:#0F6E66;font-weight:600;' : 'color:#1B1B19;font-weight:500;'),
+        chevStyle: 'display:inline-block;font-size:18px;color:#5E5E58;transform:rotate(' + (on ? '90' : '0') + 'deg);',
+        subs: s.subs.map(function (u) {
+          var subOn = on && u[0] === sub;
+          var soon = !!u[3];
+          return { label: u[1], href: u[2], soon: soon,
+            style: 'display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px 0 42px;border-radius:8px;font-size:14px;' + (subOn ? 'color:#0F6E66;font-weight:600;background:#F2F8F7;' : (soon ? 'color:#8A8A83;font-weight:500;' : 'color:#3F3F3A;font-weight:500;')) };
+        })
+      };
+    });
+    return {
+      sections: out,
+      expanded: !col,
+      collapsed: col,
+      mode: mode, peek: this.state.peek ? 'true' : 'false',
+      toggle: function () {
+        var n = { full: 'icons', icons: 'hidden', hidden: 'full' }[self.state.mode || 'full'];
+        try { window.localStorage.setItem('uchet_menu_mode', n); } catch (e) {}
+        self.setState({ mode: n });
+      },
+      toggleLabel: col ? 'Развернуть меню' : 'Свернуть меню',
+      toggleArrow: col ? 'M13 9l3 3-3 3' : 'M16 9l-3 3 3 3',
+      navStyle: 'width:' + (col ? '76px' : '240px') + ';height:100%;box-sizing:border-box;background:#FFFFFF;border-right:1px solid #E4E4DF;display:flex;flex-direction:column;padding:14px 14px 20px;gap:4px;font-family:Inter,system-ui,sans-serif;color:#1B1B19;transition:width .18s ease;',
+      headStyle: 'display:flex;align-items:center;padding:0 0 6px;justify-content:' + (col ? 'center;' : 'flex-end;'),
+      userRowStyle: 'display:flex;align-items:center;gap:8px;padding:12px 0 0 ' + (col ? '0;justify-content:center;' : '10px;justify-content:space-between;'),
+      saleStyle: 'display:flex;align-items:center;gap:12px;min-height:48px;border-radius:12px;background:#C62828;color:#FFFFFF;text-decoration:none;box-shadow:0 6px 16px rgba(198,40,40,.28);' + (col ? 'justify-content:center;padding:0;' : 'padding:0 12px 0 14px;'),
+      gearStyle: 'display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;' + (active === 'settings' ? 'background:#E3F1EF;color:#0F6E66;' : 'background:#F1F1EC;color:#3F3F3A;'),
+      userName: seller ? 'Айгерим' : (owner ? 'Михаил' : 'Дана'),
+      roleName: seller ? 'Продавец' : (owner ? 'Владелец' : 'Управляющий')
+    };
+  }
+}
+</script>
+</body>
+</html>

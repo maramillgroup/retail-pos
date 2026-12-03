@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Верхняя полоса</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.tb-ic{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:8px;border:0;background:transparent;color:#3F3F3A;cursor:pointer;font:inherit}
+.tb-ic:hover{background:#F1F1EC;color:#1B1B19}
+.tb-ic:focus-visible,.tb-btn:focus-visible{outline:2px solid #0F6E66;outline-offset:2px}
+.tb-cr{color:#5E5E58;text-decoration:none;font-size:14px}.tb-cr:hover{color:#0F6E66;text-decoration:underline}
+.tb-btn{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border-radius:8px;border:0;background:transparent;font:inherit;font-size:14px;color:#1B1B19;cursor:pointer;text-decoration:none}
+.tb-btn:hover{background:#F1F1EC}
+.tb-mi{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-radius:8px;font-size:14px;color:#1B1B19;text-decoration:none}
+.tb-mi:hover{background:#F2F8F7;color:#0A4F49}
+[data-tb-searchbtn],[data-tb-close]{display:none}
+@media (max-width: 1150px){[data-tb-store]{display:none}}
+@media (max-width: 1000px){[data-tb-search]{display:none!important}[data-tb-searchbtn]{display:inline-flex}[data-tb-search][data-open="true"]{display:flex!important;position:absolute;left:12px;right:12px;top:6px;height:36px;z-index:6;background:#FFFFFF!important;border-color:#0F6E66!important;box-shadow:0 4px 16px rgba(0,0,0,.12)}[data-tb-search][data-open="true"] [data-tb-close]{display:inline-flex}[data-tb-search] kbd{display:none}}
+@media (max-width: 760px){[data-tb-fwd]{display:none}}
+
+</style>
+</helmet>
+<header aria-label="Верхняя полоса" style="position: relative; z-index: 20; height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #FFFFFF; border-bottom: 1px solid #E4E4DF; font-family: Inter, system-ui, sans-serif; color: #1B1B19">
+<div style="display: flex; align-items: center; gap: 2px; flex: 0 0 auto">
+<button type="button" class="tb-ic" onClick="{{toggleMenu}}" onMouseEnter="{{peekOn}}" onMouseLeave="{{peekOff}}" aria-label="Меню: полное, иконки или скрытое" title="Меню: полное → иконки → скрытое (скрытое открывается при наведении на эту кнопку)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg></button>
+<button type="button" class="tb-ic" onClick="{{back}}" aria-label="Назад" title="Назад"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<button type="button" data-tb-fwd class="tb-ic" onClick="{{forward}}" aria-label="Вперёд" title="Вперёд"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg></button>
+</div>
+<nav aria-label="Где вы" style="flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden">
+<sc-for list="{{crumbs}}" as="c" hint-placeholder-count="3">
+<sc-if value="{{c.sep}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="color: #A8A8A0">›</span></sc-if>
+<sc-if value="{{c.link}}" hint-placeholder-val="{{ true }}"><a class="tb-cr" href="{{c.href}}">{{c.label}}</a></sc-if>
+<sc-if value="{{c.last}}" hint-placeholder-val="{{ false }}"><span aria-current="page" style="font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis">{{c.label}}</span></sc-if>
+</sc-for>
+</nav>
+<label data-tb-search data-open="{{srchOpen}}" style="flex: 0 1 380px; min-width: 200px; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; background: #F4F4F0; border: 1px solid #ECECE6; color: #5E5E58; font-size: 14px; cursor: text">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input type="search" aria-label="Поиск по всему приложению" placeholder="Товар, чек, клиент, документ" style="flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: #1B1B19; outline: none">
+<kbd style="flex: 0 0 auto; font-family: inherit; font-size: 12px; color: #5E5E58; padding: 2px 6px; border-radius: 6px; background: #FFFFFF; border: 1px solid #E4E4DF">Ctrl K</kbd>
+<button type="button" data-tb-close class="tb-ic" onClick="{{closeSearch}}" aria-label="Закрыть поиск" style="width: 28px; height: 28px">×</button>
+</label>
+<button type="button" data-tb-searchbtn class="tb-ic" onClick="{{openSearch}}" aria-label="Поиск" title="Поиск (Ctrl K)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></button>
+<div style="flex: 0 0 auto; display: flex; align-items: center; gap: 4px">
+<div style="position: relative">
+<button type="button" class="tb-btn" onClick="{{toggleStore}}" aria-expanded="{{storeOpen}}" aria-haspopup="menu" style="padding-left: 4px">
+<span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #0F6E66; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">У</span>
+<span data-tb-store style="font-weight: 600; white-space: nowrap">[НАЗВАНИЕ МАГАЗИНА]</span>
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"></path></svg>
+</button>
+<sc-if value="{{showStore}}" hint-placeholder-val="{{ false }}">
+<div role="menu" style="position: absolute; right: 0; top: 44px; width: 280px; padding: 8px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.14); display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 10px; border-bottom: 1px solid #EFEFEA; margin-bottom: 4px"><span style="font-size: 15px; font-weight: 700">{{userName}}</span><span style="font-size: 13px; color: #5E5E58">{{roleName}} · [НАЗВАНИЕ МАГАЗИНА], Степногорск</span></div>
+<a role="menuitem" class="tb-mi" href="LockScreen.dc.html"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Сменить пользователя</a>
+<button type="button" role="menuitem" class="tb-mi" onClick="{{openPin}}" style="border: 0; background: transparent; font: inherit; width: 100%; text-align: left; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"></circle><path d="M10.8 12.2 20 3"></path><path d="M17 6l2 2"></path><path d="M15 8l2 2"></path></svg>Сменить свой PIN-код</button>
+<a role="menuitem" class="tb-mi" href="Company.dc.html"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg>Настройки</a>
+<span class="tb-mi" style="color: #8A8A83; cursor: default">Другие магазины — позже</span>
+</div>
+</sc-if>
+</div>
+</div>
+</header>
+<sc-if value="{{pinOn}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; z-index: 60; background: rgba(27,27,25,.45); display: flex; align-items: center; justify-content: center; padding: 24px; font-family: Inter, system-ui, sans-serif; color: #1B1B19"><section role="dialog" aria-modal="true" aria-labelledby="pinT" style="width: 420px; max-width: 100%; background: #FFFFFF; border-radius: 16px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px"><h2 id="pinT" style="margin: 0; font-size: 21px; font-weight: 700">Сменить свой PIN-код</h2><label style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600; color: #5E5E58">Текущий PIN-код</span><input type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 18px; letter-spacing: 6px"></label><label style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600; color: #5E5E58">Новый PIN-код</span><input type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 18px; letter-spacing: 6px"></label><label style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600; color: #5E5E58">Новый PIN-код ещё раз</span><input type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 18px; letter-spacing: 6px"></label><span style="font-size: 13px; color: #5E5E58">4 цифры. Не используйте 0000, 1234 и дату рождения. Забыли текущий — попросите управляющего сбросить PIN-код.</span><div style="display: flex; gap: 10px"><button type="button" onClick="{{closePin}}" style="flex: 1 1 0; min-height: 48px; border-radius: 10px; border: 0; background: #EDEDE8; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Отменить</button><button type="button" onClick="{{closePin}}" style="flex: 1 1 0; min-height: 48px; border-radius: 10px; border: 0; background: #0F6E66; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">Сохранить</button></div></section></div></sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"crumbs":{"editor":"text","default":"Склад:Products.dc.html|Приход:ReceiptList.dc.html|Приход № 13"},"role":{"editor":"enum","options":["owner","manager","seller"],"default":"owner"},"$preview":{"width":1440,"height":48}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { store: false, srch: false, pin: false }; }
+  renderVals() {
+    var self = this, role = this.props.role ?? 'owner';
+    var parts = String(this.props.crumbs ?? '').split('|').filter(function (x) { return x; });
+    var crumbs = parts.map(function (p, i) { var k = p.lastIndexOf(':'); var label = k > 0 && /\.html$/.test(p) ? p.slice(0, k) : p; var href = k > 0 && /\.html$/.test(p) ? p.slice(k + 1) : '';
+      var last = i === parts.length - 1; return { label: label, href: href, sep: i > 0, link: !last && !!href, last: last || !href }; });
+    return {
+      crumbs: crumbs,
+      peekOn: function () { try { window.dispatchEvent(new CustomEvent('uchet-menu-peek', { detail: true })); } catch (e) {} },
+      peekOff: function () { try { window.dispatchEvent(new CustomEvent('uchet-menu-peek', { detail: false })); } catch (e) {} },
+      toggleMenu: function () { try { var m = window.localStorage.getItem('uchet_menu_mode'); if (m !== 'full' && m !== 'icons' && m !== 'hidden') { m = window.localStorage.getItem('uchet_menu_collapsed') === '1' || window.innerWidth < 1100 ? 'icons' : 'full'; } var n = { full: 'icons', icons: 'hidden', hidden: 'full' }[m]; window.localStorage.setItem('uchet_menu_mode', n); window.dispatchEvent(new Event('uchet-menu')); } catch (e) {} },
+      back: function () {
+        var up = ''; crumbs.forEach(function (c) { if (c.link) up = c.href; });
+        try {
+          var before = String(window.location.href);
+          if (window.history.length > 1) window.history.back();
+          setTimeout(function () { try { if (String(window.location.href) === before) window.location.href = up || 'Main.dc.html'; } catch (e) {} }, 250);
+        } catch (e) {}
+      },
+      forward: function () { try { window.history.forward(); } catch (e) {} },
+      showStore: !!this.state.store, storeOpen: this.state.store ? 'true' : 'false',
+      toggleStore: function () { self.setState({ store: !self.state.store }); },
+      srchOpen: this.state.srch ? 'true' : 'false', openSearch: function () { self.setState({ srch: true, store: false }); }, closeSearch: function () { self.setState({ srch: false }); },
+      pinOn: !!this.state.pin, openPin: function () { self.setState({ pin: true, store: false }); }, closePin: function () { self.setState({ pin: false }); },
+      userName: role === 'seller' ? 'Айгерим' : (role === 'owner' ? 'Михаил' : 'Дана'),
+      roleName: role === 'seller' ? 'Продавец' : (role === 'owner' ? 'Владелец' : 'Управляющий')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { shots, typePin } from "./helpers";
+import { appShot, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -57,6 +57,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(totals).toContainText("В ценах продажи: 120 000 ₸");
     await expect(totals).toContainText("Наценка: 100 %");
     await shots(page, "07-receipt-draft");
+    await appShot(page, "Receipt");
   });
 
   test("проведение с PIN: неверный PIN, затем проведён; история", async () => {
@@ -74,6 +75,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(history).toContainText("Проведён");
     await expect(history).toContainText("PIN-код");
     await shots(page, "08-receipt-posted");
+    await appShot(page, "ReceiptDone");
   });
 
   test("этикетки по приходу: 5 штук, печать отмечается в документе", async () => {
@@ -83,6 +85,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByText("К печати: 5")).toBeVisible();
     await expect(page.getByRole("img", { name: /Штрихкод 2\d{12}/ }).first()).toBeVisible();
     await shots(page, "09-labels");
+    await appShot(page, "Labels");
     await page.evaluate(() => {
       window.print = () => undefined;
     });
@@ -94,6 +97,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(list).toContainText("Ботильоны");
     await expect(list).toContainText("Напечатаны");
     await shots(page, "10-receipts");
+    await appShot(page, "ReceiptList");
   });
 
   test("списание: поиск товара, размер, причина; себестоимость по партии", async () => {
@@ -111,6 +115,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await panel.getByRole("button", { name: "Добавить в документ" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
+    await appShot(page, "WriteoffDoc");
     await page.getByRole("button", { name: "Провести" }).click();
     const dialog = page.getByRole("dialog", { name: "Провести списание № 1?" });
     await dialog.getByLabel("PIN-код").fill("4821");
@@ -118,5 +123,34 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.locator(".doc__title .pill")).toHaveText("Проведён");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Себестоимость: 12 000 ₸");
     await shots(page, "11-writeoff-posted");
+    await appShot(page, "WriteoffDone");
+    await page.getByRole("navigation", { name: "Склад" }).getByRole("link", { name: "Списание" }).click();
+    await expect(page.getByRole("table", { name: "Списание: документы" })).toContainText("брак");
+    await appShot(page, "Writeoff");
+  });
+
+  test("переоценка: новая цена товара, причина, проведение", async () => {
+    await page.getByRole("navigation", { name: "Склад" }).getByRole("link", { name: "Переоценка" }).click();
+    await page.getByRole("button", { name: "+ Новая переоценка" }).click();
+    await expect(page.getByRole("heading", { name: "Переоценка № 1" })).toBeVisible();
+    await page.getByLabel("Причина переоценки").selectOption({ index: 1 });
+    await page.getByRole("button", { name: "Добавить товар" }).click();
+    const panel = page.getByRole("dialog");
+    await panel.getByLabel("Уже есть в базе?").fill("Ботил");
+    await panel.getByRole("button", { name: /Ботильоны замша/ }).click();
+    await panel.getByLabel("Новая цена, ₸").fill("19000");
+    await panel.getByRole("button", { name: "Добавить в документ" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение в ценах продажи: −20 000 ₸");
+    await appShot(page, "RevalueDoc");
+    await page.getByRole("button", { name: "Провести" }).click();
+    const dialog = page.getByRole("dialog", { name: "Провести переоценку № 1?" });
+    await dialog.getByLabel("PIN-код").fill("4821");
+    await dialog.getByRole("button", { name: "Провести" }).click();
+    await expect(page.locator(".doc__title .pill")).toHaveText("Проведён");
+    await appShot(page, "RevalueDone");
+    await page.getByRole("navigation", { name: "Склад" }).getByRole("link", { name: "Переоценка" }).click();
+    await expect(page.getByRole("table", { name: "Переоценка: документы" })).toContainText("Ботильоны");
+    await appShot(page, "RevalueList");
   });
 });

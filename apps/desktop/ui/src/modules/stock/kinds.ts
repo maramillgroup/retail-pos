@@ -9,6 +9,8 @@ export interface KindInfo {
   tab: string;
   /** «Приход № 13». */
   title: string;
+  /** «Провести переоценку № 3?» */
+  accusative: string;
   newLabel: string;
   lead: string;
   draft: string;
@@ -23,6 +25,7 @@ export const KINDS: Record<DocKind, KindInfo> = {
     docType: "receipt",
     tab: "Приход",
     title: "Приход",
+    accusative: "приход",
     newLabel: "Новый приход",
     lead: "Поступление товара от поставщиков. Проведённый приход увеличивает остатки и формирует себестоимость товара",
     draft: "stock.receipt.draft",
@@ -34,6 +37,7 @@ export const KINDS: Record<DocKind, KindInfo> = {
     docType: "writeoff",
     tab: "Списание",
     title: "Списание",
+    accusative: "списание",
     newLabel: "Новое списание",
     lead: "Брак, порча, утеря. Проведённое списание уменьшает остатки; себестоимость — по партиям, сначала самые старые",
     draft: "stock.writeoff.draft",
@@ -45,6 +49,7 @@ export const KINDS: Record<DocKind, KindInfo> = {
     docType: "revalue",
     tab: "Переоценка",
     title: "Переоценка",
+    accusative: "переоценку",
     newLabel: "Новая переоценка",
     lead: "Изменение цены продажи. Проведённая переоценка меняет цену товара; после неё — этикетки с новой ценой",
     draft: "stock.revalue.draft",

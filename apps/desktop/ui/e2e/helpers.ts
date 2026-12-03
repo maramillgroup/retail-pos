@@ -21,3 +21,32 @@ export async function shots(page: Page, name: string) {
 export async function typePin(page: Page, pin: string) {
   for (const d of pin) await page.getByRole("button", { name: d, exact: true }).click();
 }
+
+/** Высота артборда на холсте макетов (docs/mockups/canvas.json) — тот же размер окна для программы. */
+export const MOCKUP_HEIGHT: Record<string, number> = {
+  LockScreen: 900,
+  Roles: 1812,
+  ReceiptList: 1072,
+  Receipt: 2348,
+  ReceiptDone: 1088,
+  Writeoff: 1072,
+  WriteoffDoc: 1248,
+  WriteoffDone: 808,
+  RevalueList: 960,
+  RevalueDoc: 960,
+  RevalueDone: 960,
+  Labels: 1788,
+};
+
+/** Снимок программы для пары с макетом: окно 1440 × высота артборда, светлая тема. */
+export async function appShot(page: Page, mockup: string) {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1440, height: MOCKUP_HEIGHT[mockup] ?? 900 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `e2e/screenshots/app-${mockup}.png` });
+  if (mockup === "ReceiptList") {
+    await page.screenshot({ path: "e2e/screenshots/app-TopBar.png", clip: { x: 0, y: 0, width: 1440, height: 48 } });
+    await page.screenshot({ path: "e2e/screenshots/app-Sidebar.png", clip: { x: 0, y: 48, width: 240, height: 1024 } });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
