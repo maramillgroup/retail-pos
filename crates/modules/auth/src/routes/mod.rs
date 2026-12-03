@@ -1,17 +1,19 @@
 //! HTTP-маршруты `/api/v1/auth`. У каждого маршрута — уровень доступа (ТЗ 12.2 «Права»).
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
     BadgeLoginRequest, ChangePinRequest, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest,
-    RegisterDeviceResponse, RoleSummary,
+    RegisterDeviceResponse, RenameRoleRequest, RoleSummary,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
-use crate::services::login;
+use uuid::Uuid;
+
+use crate::services::{login, roles as role_service};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -22,6 +24,11 @@ pub fn routes() -> Routes {
         .get("/me", Access::Session, me)
         .post("/pin/change", Access::Session, change_pin)
         .get("/roles", Access::Permission(Permission::SettingsRoles), roles)
+        .post(
+            "/roles/{id}/name",
+            Access::Permission(Permission::SettingsRoles),
+            rename_role,
+        )
 }
 
 async fn register_device(
@@ -66,4 +73,14 @@ async fn change_pin(State(s): State<AppState>, ctx: Ctx, Json(req): Json<ChangeP
 
 async fn roles(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<RoleSummary>>> {
     Ok(Json(login::roles(&s.db, &ctx).await?))
+}
+
+async fn rename_role(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(req): Json<RenameRoleRequest>,
+) -> AppResult<StatusCode> {
+    role_service::rename(&s.db, &ctx, id, &req.name).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -75,6 +75,7 @@ pub async fn lock_screen_users(db: &Db, device: DeviceCtx) -> AppResult<Vec<Lock
         .map(|u| LockScreenUser {
             user_id: u.id,
             display_name: display_name(&u.first_name, u.last_name.as_deref()),
+            role_name: u.role_name,
         })
         .collect())
 }

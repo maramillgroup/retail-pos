@@ -87,6 +87,7 @@ pub struct ProductInsert<'a> {
     pub location_id: Option<Uuid>,
     pub supplier_id: Option<Uuid>,
     pub marking_required: bool,
+    pub draft_doc_id: Option<Uuid>,
     pub by: Uuid,
 }
 
@@ -94,8 +95,8 @@ pub async fn insert_product(conn: &mut PgConnection, p: ProductInsert<'_>) -> Re
     sqlx::query!(
         r#"INSERT INTO products (id, tenant_id, name, article, category_id, type_id, gender, season, color, material, brand,
                                  country, attributes, description, unit_code, sale_price, location_id, supplier_id,
-                                 marking_required, created_by, updated_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $20)"#,
+                                 marking_required, draft_doc_id, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $21, $20, $20)"#,
         p.id,
         p.tenant_id,
         p.name,
@@ -115,7 +116,8 @@ pub async fn insert_product(conn: &mut PgConnection, p: ProductInsert<'_>) -> Re
         p.location_id,
         p.supplier_id,
         p.marking_required,
-        p.by
+        p.by,
+        p.draft_doc_id
     )
     .execute(conn)
     .await?;
@@ -209,7 +211,7 @@ pub async fn lookup_barcode(conn: &mut PgConnection, code: &str) -> AppResult<Op
            JOIN skus s ON s.id = b.sku_id
            JOIN products p ON p.id = s.product_id
            LEFT JOIN size_values v ON v.id = s.size_value_id
-           WHERE b.code = $1 AND s.archived_at IS NULL"#,
+           WHERE b.code = $1 AND s.archived_at IS NULL AND p.draft_doc_id IS NULL"#,
         code
     )
     .fetch_optional(conn)
@@ -234,6 +236,7 @@ pub struct CardRow {
     pub location_code: Option<String>,
     pub supplier: Option<String>,
     pub show_online: bool,
+    pub draft_doc_id: Option<Uuid>,
 }
 
 pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow>> {
@@ -241,7 +244,7 @@ pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow
         CardRow,
         r#"SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.gender, p.season, p.color,
                   p.material, p.brand, p.country, p.description, p.unit_code, p.sale_price,
-                  l.code AS "location_code?", s.name AS "supplier?", p.show_online
+                  l.code AS "location_code?", s.name AS "supplier?", p.show_online, p.draft_doc_id
            FROM products p
            JOIN categories c ON c.id = p.category_id
            JOIN product_types t ON t.id = p.type_id
@@ -301,13 +304,14 @@ pub struct SkuInfo {
     pub unit_code: String,
     pub sale_price: i64,
     pub location_id: Option<Uuid>,
+    pub draft_doc_id: Option<Uuid>,
 }
 
 pub async fn sku_infos(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<SkuInfo>> {
     Ok(sqlx::query_as!(
         SkuInfo,
         r#"SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS "size_label?", p.unit_code,
-                  p.sale_price, p.location_id
+                  p.sale_price, p.location_id, p.draft_doc_id
            FROM skus s
            JOIN products p ON p.id = s.product_id
            LEFT JOIN size_values v ON v.id = s.size_value_id
@@ -359,4 +363,41 @@ pub async fn location_store(conn: &mut PgConnection, id: Uuid) -> AppResult<Opti
     .fetch_optional(conn)
     .await?;
     Ok(row.map(|r| (r.store_id, r.disabled)))
+}
+
+pub async fn activate_drafts(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<u64> {
+    let r = sqlx::query!(
+        "UPDATE products SET draft_doc_id = NULL, updated_at = now(), version = version + 1 WHERE draft_doc_id = $1",
+        doc_id
+    )
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// Удаляет черновые товары документа со штрихкодами, вариантами и фото; возвращает id товаров.
+pub async fn delete_drafts(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<Uuid>> {
+    sqlx::query!(
+        "DELETE FROM barcodes WHERE sku_id IN (SELECT s.id FROM skus s JOIN products p ON p.id = s.product_id WHERE p.draft_doc_id = $1)",
+        doc_id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM skus WHERE product_id IN (SELECT id FROM products WHERE draft_doc_id = $1)",
+        doc_id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM product_photos WHERE product_id IN (SELECT id FROM products WHERE draft_doc_id = $1)",
+        doc_id
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(
+        sqlx::query_scalar!("DELETE FROM products WHERE draft_doc_id = $1 RETURNING id", doc_id)
+            .fetch_all(conn)
+            .await?,
+    )
 }

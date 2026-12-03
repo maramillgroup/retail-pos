@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS \"size_label?\", p.unit_code,\n                  p.sale_price, p.location_id\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE s.id = ANY($1)",
+  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS \"size_label?\", p.sale_price, p.unit_code\n           FROM barcodes b\n           JOIN skus s ON s.id = b.sku_id\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE b.code = $1 AND s.archived_at IS NULL AND p.draft_doc_id IS NULL",
   "describe": {
     "columns": [
       {
@@ -30,23 +30,18 @@
       },
       {
         "ordinal": 5,
-        "name": "unit_code",
-        "type_info": "Text"
-      },
-      {
-        "ordinal": 6,
         "name": "sale_price",
         "type_info": "Int8"
       },
       {
-        "ordinal": 7,
-        "name": "location_id",
-        "type_info": "Uuid"
+        "ordinal": 6,
+        "name": "unit_code",
+        "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Text"
       ]
     },
     "nullable": [
@@ -54,11 +49,10 @@
       false,
       false,
       false,
-      true,
       false,
       false,
-      true
+      false
     ]
   },
-  "hash": "f6c3cf9a3c78d22ff9e8bea13d26854a4cbcbcbcfc3dbdb9bb04c4a1a93fbcec"
+  "hash": "8a98cbfb80b6873ff85fe8eaa4a185ab9f15dff892afd3f8d1ad9be295c5c939"
 }

@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from "react";
 
 type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
@@ -48,6 +56,42 @@ export function TextField({
         aria-describedby={error || hint ? `${id}-note` : undefined}
         {...rest}
       />
+      {error ? (
+        <span id={`${id}-note`} className="uk-field__error" role="alert">
+          {error}
+        </span>
+      ) : hint ? (
+        <span id={`${id}-note`} className="uk-field__hint">
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Выпадающий список с подписью (поле формы, 8.4). Пункты — `<option>` в `children`. */
+export function Select({
+  label,
+  hint,
+  error,
+  children,
+  ...rest
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; hint?: string; error?: string }) {
+  const id = useId();
+  return (
+    <div className="uk-field">
+      <label className="uk-field__label" htmlFor={id}>
+        {label}
+      </label>
+      <select
+        id={id}
+        className="uk-input uk-select"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error || hint ? `${id}-note` : undefined}
+        {...rest}
+      >
+        {children}
+      </select>
       {error ? (
         <span id={`${id}-note`} className="uk-field__error" role="alert">
           {error}

@@ -1,7 +1,7 @@
 //! Демонстрационный магазин для сервера разработки (ADR-0002: только тестовые данные).
 
 use contracts::RoleCode;
-use module_auth::{NewUser, create_builtin_roles, create_user, issue_badge};
+use module_auth::{NewUser, create_builtin_roles, create_user, issue_badge, set_initial_role_name};
 use module_core::tenants::{self, NewTenant};
 use platform::{AppResult, Db};
 use uuid::Uuid;
@@ -21,7 +21,8 @@ pub struct Seeded {
     pub users: Vec<SeededUser>,
 }
 
-/// Создаёт магазин с тремя встроенными ролями и тремя сотрудниками (владелец, управляющий, продавец).
+/// Создаёт магазин с тремя встроенными ролями и тремя сотрудниками: Дарья С. — «Владелец»,
+/// Марина — «Старший продавец» (встроенная роль управляющего с её правами), Татьяна — «Продавец».
 pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) -> AppResult<Seeded> {
     let tenant_id = Uuid::now_v7();
     let mut tx = db.tenant_tx(tenant_id).await?;
@@ -42,12 +43,13 @@ pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) 
         },
     )
     .await?;
-    create_builtin_roles(&mut tx, tenant_id).await?;
+    let roles = create_builtin_roles(&mut tx, tenant_id).await?;
+    set_initial_role_name(&mut tx, roles.manager, "Старший продавец").await?;
     module_catalog::setup_defaults(&mut tx, tenant_id).await?;
     let people: [(&str, Option<&str>, RoleCode); 3] = [
-        ("Владелец", Some("Демо"), RoleCode::Owner),
-        ("Айгерим", Some("Сатпаева"), RoleCode::Manager),
-        ("Дана", Some("Ахметова"), RoleCode::Seller),
+        ("Дарья", Some("С."), RoleCode::Owner),
+        ("Марина", None, RoleCode::Manager),
+        ("Татьяна", None, RoleCode::Seller),
     ];
     let mut users = Vec::new();
     for (first, last, role) in people {

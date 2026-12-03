@@ -1,7 +1,7 @@
 # Модуль `core` — платформа: тенанты, магазины, устройства, настройки, файлы, аудит, шина событий, реестр модулей
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 216, выгружено 02.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 220, выгружено 03.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 **Этап 1.**
@@ -194,7 +194,7 @@
 | Вкладка | Ключи настроек (`settings.key`) и значения по умолчанию | Право |
 | --- | --- | --- |
 | Компания | поля stores и tenants; `kkm.provider` (список — из пакета страны; KZ: `webkassa` / `rekassa` / `kassa24` / `none`), `kkm.credentials` (зашифровано), «Проверить связь», «Подключить заново»; `region.timezone`, `region.ui_lang`, `region.receipt_lang` | `settings.company` |
-| Роли и права | роли слева; разделы прав в порядке меню, сворачиваются (галочка раздела: всё / ничего / частично, «N из M»); блоки Главной; предпросмотр меню роли | `settings.roles` |
+| Роли и права | роли слева; название любой роли, в том числе встроенной, можно изменить — права роли при этом не меняются; разделы прав в порядке меню, сворачиваются (галочка раздела: всё / ничего / частично, «N из M»); блоки Главной; предпросмотр меню роли | `settings.roles` |
 | PIN и защита | `security.autolock_min` = 30; `security.pin_attempts` = 5; `security.pin_pause_min` = 5; `security.confirm_actions` = \[список из 5.2\]; `security.manual_discount_max_pct` = 30 | `settings.security` |
 | Печать | принтеры и назначения; `print.receipt_width` = 80; `print.receipt_mode` = always / ask / never; `print.receipt_footer`; `print.receipt_qr_signup` = true; `print.labels_after_receipt` = ask; `print.label_price` = promo / regular; `print.a4_margins` = normal; `print.a4_forms_default` по документам | `settings.company` |
 | Клиенты | `customers.form_fields` (поле · спрашивать · обязательно; телефон всегда); `customers.rules_text`, `customers.rules_version`; `customers.retention_months` = 36; `customers.signup_message`; ссылка и печать QR | `settings.company` |

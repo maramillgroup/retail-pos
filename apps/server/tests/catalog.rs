@@ -49,6 +49,7 @@ fn product(category_id: Uuid, article: &str, sizes: Vec<NewSku>) -> NewProduct {
         sale_price: Money::new(2_400_000, Currency::KZT),
         location_id: None,
         supplier_id: None,
+        draft_doc_id: None,
         sizes,
     }
 }

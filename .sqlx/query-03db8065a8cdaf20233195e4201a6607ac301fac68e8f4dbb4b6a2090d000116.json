@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, first_name, last_name FROM users WHERE access_closed_at IS NULL ORDER BY first_name, last_name, id",
+  "query": "SELECT u.id, u.first_name, u.last_name, r.name AS role_name\n           FROM users u JOIN roles r ON r.id = u.role_id\n           WHERE u.access_closed_at IS NULL ORDER BY u.first_name, u.last_name, u.id",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,11 @@
         "ordinal": 2,
         "name": "last_name",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "role_name",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -25,8 +30,9 @@
     "nullable": [
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "9a28d5394fca0f9e31baeaf36dbfda3fa1c12716a10558510a488707f085b9ad"
+  "hash": "03db8065a8cdaf20233195e4201a6607ac301fac68e8f4dbb4b6a2090d000116"
 }

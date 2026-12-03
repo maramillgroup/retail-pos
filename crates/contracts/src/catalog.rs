@@ -117,6 +117,8 @@ pub struct ProductCard {
     pub location_code: Option<String>,
     pub supplier: Option<String>,
     pub show_online: bool,
+    /// Заведён в черновике прихода и ещё не проведён: в поиске и продаже не участвует.
+    pub is_draft: bool,
     pub skus: Vec<SkuView>,
 }
 

@@ -1,7 +1,8 @@
 //! Встроенные роли и права по умолчанию (ТЗ 5.1–5.3).
 
 use contracts::{MATRIX, RoleCode};
-use platform::AppResult;
+use module_core::audit::{self, Action, Confirmed};
+use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -65,6 +66,53 @@ async fn create(conn: &mut PgConnection, tenant_id: Uuid, code: RoleCode, name: 
         }
     }
     Ok(role_id)
+}
+
+/// Название роли при начальной настройке магазина (демо-данные), без аудита.
+pub async fn set_initial_name(conn: &mut PgConnection, role_id: Uuid, name: &str) -> AppResult<()> {
+    if !repo::rename_role(conn, role_id, name, None).await? {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+/// Новое название роли, в том числе встроенной (Настройки › Роли и права); права не меняются.
+pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<()> {
+    let by = ctx.user()?;
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(AppError::Validation("Название роли — от 1 до 40 символов".into()));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let old = repo::role_name(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    if old == name {
+        return Ok(());
+    }
+    match repo::rename_role(&mut tx, role_id, name, Some(by)).await {
+        Ok(true) => {}
+        Ok(false) => return Err(AppError::NotFound),
+        Err(sqlx::Error::Database(d)) if d.code().as_deref() == Some("23505") => {
+            return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
+        }
+        Err(e) => return Err(e.into()),
+    }
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(by),
+            device_id: ctx.device_id,
+            entity: "roles",
+            entity_id: role_id,
+            action: Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "name": [old, name] })),
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -86,7 +86,7 @@ async fn owner_registers_device_then_logs_in_by_pin_and_must_change_temporary_pi
             .as_array()
             .unwrap()
             .iter()
-            .any(|u| u["display_name"] == "Айгерим С.")
+            .any(|u| u["display_name"] == "Дарья С." && u["role_name"] == "Владелец")
     );
 
     let owner = user(&s, RoleCode::Owner);

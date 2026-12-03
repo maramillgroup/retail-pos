@@ -274,7 +274,10 @@ impl Posting<'_> {
         }
         let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
         self.save_moves(conn, &ledger, 0, &locations, &batch_ids).await?;
-        self.prices(conn, lines, "receipt_doc", |l| Some(l.sale_price)).await
+        self.prices(conn, lines, "receipt_doc", |l| Some(l.sale_price)).await?;
+        // Черновые товары этого прихода становятся действующими (ТЗ 9.4).
+        module_catalog::activate_draft_products(conn, self.doc).await?;
+        Ok(())
     }
 
     /// Отмена прихода — только если ни одна партия не расходовалась (ТЗ 7.1).

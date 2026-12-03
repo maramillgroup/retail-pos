@@ -109,6 +109,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
             sale_price: Money::new(p.sale_price, currency),
             location_id: p.location_id,
             supplier_id: h.supplier_id,
+            draft_doc_id: Some(id),
             sizes: p
                 .sizes
                 .iter()
@@ -172,13 +173,14 @@ pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
         ));
     }
     r::delete(&mut tx, id).await?;
+    let removed = module_catalog::delete_draft_products(&mut tx, ctx, id).await?;
     record(
         &mut tx,
         ctx,
         id,
         Action::Delete,
         Confirmed::None,
-        serde_json::json!({ "doc_type": t.code(), "number": h.number }),
+        serde_json::json!({ "doc_type": t.code(), "number": h.number, "draft_products_removed": removed }),
         None,
     )
     .await?;
@@ -314,6 +316,12 @@ async fn write_draft(
         let info = infos
             .get(&l.sku_id)
             .ok_or_else(|| AppError::Validation("Товар не найден".into()))?;
+        if info.draft_doc_id.is_some_and(|d| d != id) {
+            return Err(AppError::Validation(format!(
+                "«{}» заведён в другом приходе, который ещё не проведён",
+                info.name
+            )));
+        }
         if !seen.insert(l.sku_id) {
             return Err(AppError::Validation(format!(
                 "«{}»{} уже есть в документе — измените количество в строке",

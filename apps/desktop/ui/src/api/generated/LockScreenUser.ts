@@ -3,4 +3,4 @@
 /**
  * Сотрудник в списке экрана блокировки.
  */
-export type LockScreenUser = { user_id: string, display_name: string, };
+export type LockScreenUser = { user_id: string, display_name: string, role_name: string, };
