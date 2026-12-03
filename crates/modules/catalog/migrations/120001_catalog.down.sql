@@ -1,0 +1,15 @@
+DROP FUNCTION IF EXISTS catalog_setup_defaults(uuid);
+DROP TABLE IF EXISTS reasons;
+DROP TABLE IF EXISTS barcodes;
+DROP TABLE IF EXISTS skus;
+DROP TABLE IF EXISTS product_photos;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS locations;
+DROP TABLE IF EXISTS location_zones;
+DROP TABLE IF EXISTS suppliers;
+DROP TABLE IF EXISTS product_types;
+DROP TABLE IF EXISTS categories;
+DROP TABLE IF EXISTS size_values;
+DROP TABLE IF EXISTS size_scales;
+DROP TABLE IF EXISTS expense_categories;
+DROP TABLE IF EXISTS units;

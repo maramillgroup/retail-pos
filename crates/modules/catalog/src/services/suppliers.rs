@@ -1,0 +1,90 @@
+//! Поставщики (ТЗ 6.3, 9.4): простой список в этапе 1.
+
+use contracts::catalog::{SupplierInput, SupplierView};
+use module_core::audit::{self, Action, Confirmed};
+use platform::{AppError, AppResult, Ctx, Db};
+use uuid::Uuid;
+
+use super::{opt, phone, required};
+use crate::repo::suppliers as r;
+
+fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {
+    if s.payment_delay_days.is_some_and(|d| d < 0) {
+        return Err(AppError::Validation("Отсрочка платежа — не меньше 0 дней".into()));
+    }
+    let delivery_terms = opt(s.delivery_terms.as_deref());
+    if delivery_terms.as_deref().is_some_and(|t| t.chars().count() > 500) {
+        return Err(AppError::Validation("Условия доставки — до 500 символов".into()));
+    }
+    let tax_id = opt(s.tax_id.as_deref());
+    if tax_id.as_deref().is_some_and(|t| t.chars().count() > 20) {
+        return Err(AppError::Validation("Налоговый номер — до 20 символов".into()));
+    }
+    Ok(SupplierInput {
+        name: required(&s.name, 160, "Название поставщика")?,
+        tax_id,
+        contact_name: opt(s.contact_name.as_deref()),
+        phone: phone(s.phone.as_deref(), "Телефон")?,
+        whatsapp: phone(s.whatsapp.as_deref(), "WhatsApp")?,
+        city: opt(s.city.as_deref()),
+        address: opt(s.address.as_deref()),
+        payment_delay_days: s.payment_delay_days,
+        delivery_terms,
+    })
+}
+
+pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<SupplierView>> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let l = r::list(&mut tx).await?;
+    tx.commit().await?;
+    Ok(l)
+}
+
+pub async fn create(db: &Db, ctx: &Ctx, input: &SupplierInput) -> AppResult<SupplierView> {
+    let s = normalize(input)?;
+    let by = ctx.user()?;
+    let id = Uuid::now_v7();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    r::insert(&mut tx, id, ctx.tenant_id, &s, by).await?;
+    write_audit(&mut tx, ctx, id, Action::Create, &s).await?;
+    let v = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, input: &SupplierInput) -> AppResult<SupplierView> {
+    let s = normalize(input)?;
+    let by = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if !r::update(&mut tx, id, &s, by).await? {
+        return Err(AppError::NotFound);
+    }
+    write_audit(&mut tx, ctx, id, Action::Update, &s).await?;
+    let v = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+async fn write_audit(
+    conn: &mut sqlx::PgConnection,
+    ctx: &Ctx,
+    id: Uuid,
+    action: Action,
+    s: &SupplierInput,
+) -> AppResult<()> {
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "suppliers",
+            entity_id: id,
+            action,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "name": s.name, "tax_id": s.tax_id, "phone": s.phone })),
+            comment: None,
+        },
+    )
+    .await
+}

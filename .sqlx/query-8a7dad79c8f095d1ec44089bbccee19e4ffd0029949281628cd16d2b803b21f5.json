@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE locations SET disabled_at = now(), updated_at = now(), updated_by = $2, version = version + 1\n           WHERE id = $1 AND disabled_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a7dad79c8f095d1ec44089bbccee19e4ffd0029949281628cd16d2b803b21f5"
+}

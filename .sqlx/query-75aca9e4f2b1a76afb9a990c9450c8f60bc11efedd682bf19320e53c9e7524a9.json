@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT code, name_short, plural_forms FROM units ORDER BY code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name_short",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "plural_forms",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "75aca9e4f2b1a76afb9a990c9450c8f60bc11efedd682bf19320e53c9e7524a9"
+}

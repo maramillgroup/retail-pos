@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, unit_code, size_scale_id, marking_required\n           FROM categories WHERE archived_at IS NULL ORDER BY sort_order, name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "unit_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "size_scale_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "marking_required",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "50e4ea46350d101d3a02e4e278e7037159be6e77047fa286fbf509c26ad81fe6"
+}

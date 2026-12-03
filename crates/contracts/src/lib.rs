@@ -2,6 +2,7 @@
 //! Логики здесь нет.
 
 pub mod api;
+pub mod catalog;
 pub mod menu;
 pub mod permissions;
 

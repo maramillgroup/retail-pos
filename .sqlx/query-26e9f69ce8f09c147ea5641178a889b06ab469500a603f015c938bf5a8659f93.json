@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.size_value_id, v.label AS \"size_label?\", s.ntin, s.gtin\n           FROM skus s LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE s.product_id = $1 AND s.archived_at IS NULL\n           ORDER BY v.sort_order NULLS FIRST",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "size_value_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "size_label?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "ntin",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "gtin",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "26e9f69ce8f09c147ea5641178a889b06ab469500a603f015c938bf5a8659f93"
+}

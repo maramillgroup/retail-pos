@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE suppliers SET name = $2, tax_id = $3, contact_name = $4, phone = $5, whatsapp = $6, city = $7,\n                  address = $8, payment_delay_days = $9, delivery_terms = $10,\n                  updated_at = now(), updated_by = $11, version = version + 1\n           WHERE id = $1 AND archived_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int2",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0be33b1046df343ed0169fbb36f5325b53598e99c72ebc98f502bd1b9ae7a294"
+}

@@ -1,0 +1,323 @@
+//! Товары и варианты (ТЗ 6.3, 9.4 «Форма товара»). Новый товар создаётся только в приходе:
+//! модуль stock вызывает [`create_product`] в транзакции проведения или сохранения черновика.
+
+use std::collections::HashSet;
+
+use contracts::catalog::{BarcodeLookup, BarcodeView, ProductCard, SkuView};
+use domain::Money;
+use domain::barcode::{internal_counter, internal_ean13};
+use module_core::audit::{self, Action, Confirmed};
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::{opt, required};
+use crate::repo::{self, products as r};
+
+const GENDERS: [&str; 4] = ["female", "male", "unisex", "kids"];
+const SEASONS: [&str; 4] = ["winter", "demi", "summer", "all"];
+
+/// Размер нового товара. Без `size_value_id` — товар без размера (один вариант).
+#[derive(Clone, Debug, Default)]
+pub struct NewSku {
+    pub size_value_id: Option<Uuid>,
+    /// Заводской штрихкод с коробки; без него сервер выдаёт внутренний EAN-13.
+    pub factory_barcode: Option<String>,
+    pub ntin: Option<String>,
+    pub gtin: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct NewProduct {
+    pub name: String,
+    pub article: String,
+    pub category_id: Uuid,
+    /// Тип по названию: если такого нет в категории, создаётся (ТЗ 9.4).
+    pub type_name: String,
+    pub gender: String,
+    pub season: String,
+    pub color: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub country: Option<String>,
+    pub attributes: Vec<(String, String)>,
+    pub description: Option<String>,
+    pub sale_price: Money,
+    pub location_id: Option<Uuid>,
+    pub supplier_id: Option<Uuid>,
+    pub sizes: Vec<NewSku>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CreatedSku {
+    pub sku_id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub size_label: Option<String>,
+    pub barcode: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct CreatedProduct {
+    pub product_id: Uuid,
+    pub unit_code: String,
+    pub skus: Vec<CreatedSku>,
+}
+
+/// Создаёт товар, его размеры (SKU) и штрихкоды в транзакции вызывающего; пишет аудит.
+pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -> AppResult<CreatedProduct> {
+    let by = ctx.user()?;
+    let tenant_id = ctx.tenant_id;
+    let name = required(&p.name, 120, "Название")?;
+    let article = required(&p.article, 40, "Артикул")?;
+    let type_name = required(&p.type_name, 60, "Тип")?;
+    if !GENDERS.contains(&p.gender.as_str()) {
+        return Err(AppError::Validation(
+            "Пол: женское, мужское, унисекс или детское".into(),
+        ));
+    }
+    if !SEASONS.contains(&p.season.as_str()) {
+        return Err(AppError::Validation(
+            "Сезон: зима, осень-весна, лето или всесезон".into(),
+        ));
+    }
+    if p.sale_price.amount() < 0 {
+        return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+    }
+    if p.description.as_deref().is_some_and(|d| d.chars().count() > 4000) {
+        return Err(AppError::Validation("Описание — до 4000 символов".into()));
+    }
+    if p.sizes.is_empty() {
+        return Err(AppError::Validation("Добавьте хотя бы один размер".into()));
+    }
+
+    let category = r::category(conn, p.category_id)
+        .await?
+        .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+    let size_labels = check_sizes(conn, category.size_scale_id, &p.sizes).await?;
+
+    let ptype = match r::find_type(conn, p.category_id, &type_name).await? {
+        Some(t) => t,
+        None => r::TypeInfo {
+            id: r::insert_type(conn, tenant_id, p.category_id, &type_name, by).await?,
+            unit_code: None,
+        },
+    };
+    let unit_code = ptype.unit_code.clone().unwrap_or(category.unit_code.clone());
+    let attributes = serde_json::Value::Array(
+        p.attributes
+            .iter()
+            .filter(|(k, v)| !k.trim().is_empty() && !v.trim().is_empty())
+            .map(|(k, v)| serde_json::json!({ "name": k.trim(), "value": v.trim() }))
+            .collect(),
+    );
+
+    let product_id = Uuid::now_v7();
+    r::insert_product(
+        conn,
+        r::ProductInsert {
+            id: product_id,
+            tenant_id,
+            name: &name,
+            article: &article,
+            category_id: p.category_id,
+            type_id: ptype.id,
+            gender: &p.gender,
+            season: &p.season,
+            color: opt(p.color.as_deref()).as_deref(),
+            material: opt(p.material.as_deref()).as_deref(),
+            brand: opt(p.brand.as_deref()).as_deref(),
+            country: opt(p.country.as_deref()).as_deref(),
+            attributes,
+            description: opt(p.description.as_deref()).as_deref(),
+            unit_code: &unit_code,
+            sale_price: p.sale_price.amount(),
+            location_id: p.location_id,
+            supplier_id: p.supplier_id,
+            marking_required: category.marking_required,
+            by,
+        },
+    )
+    .await
+    .map_err(|e| match repo::unique_violation(&e) {
+        Some(_) => AppError::Validation(format!("Товар с артикулом «{article}» уже есть")),
+        None => AppError::Db(e),
+    })?;
+
+    let mut skus = Vec::with_capacity(p.sizes.len());
+    for (s, label) in p.sizes.iter().zip(size_labels) {
+        let sku_id = Uuid::now_v7();
+        r::insert_sku(
+            conn,
+            sku_id,
+            tenant_id,
+            product_id,
+            s.size_value_id,
+            opt(s.ntin.as_deref()).as_deref(),
+            opt(s.gtin.as_deref()).as_deref(),
+            by,
+        )
+        .await
+        .map_err(sku_error)?;
+        let (code, kind) = match opt(s.factory_barcode.as_deref()) {
+            Some(c) => (c, "factory"),
+            None => (next_internal_barcode(conn, tenant_id).await?, "internal"),
+        };
+        r::insert_barcode(conn, tenant_id, &code, sku_id, kind, true, by)
+            .await
+            .map_err(|e| match repo::unique_violation(&e) {
+                Some(_) => AppError::Validation(format!("Штрихкод {code} уже привязан к другому товару")),
+                None => AppError::Db(e),
+            })?;
+        skus.push(CreatedSku {
+            sku_id,
+            size_value_id: s.size_value_id,
+            size_label: label,
+            barcode: code,
+        });
+    }
+
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id,
+            user_id: Some(by),
+            device_id: ctx.device_id,
+            entity: "products",
+            entity_id: product_id,
+            action: Action::Create,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "article": article, "name": name, "sizes": skus.len(), "sale_price": p.sale_price.amount() })),
+            comment: None,
+        },
+    )
+    .await?;
+    Ok(CreatedProduct {
+        product_id,
+        unit_code,
+        skus,
+    })
+}
+
+fn sku_error(e: sqlx::Error) -> AppError {
+    match &e {
+        sqlx::Error::Database(d) if d.code().as_deref() == Some("23514") => {
+            AppError::Validation("Код НКТ: NTIN — 13–14 цифр, GTIN — 8, 13 или 14 цифр".into())
+        }
+        _ => match repo::unique_violation(&e) {
+            Some(_) => AppError::Validation("Размер повторяется".into()),
+            None => AppError::Db(e),
+        },
+    }
+}
+
+/// Размеры — из шкалы категории; у категории без шкалы — один вариант без размера (ТЗ 9.4).
+async fn check_sizes(conn: &mut PgConnection, scale: Option<Uuid>, sizes: &[NewSku]) -> AppResult<Vec<Option<String>>> {
+    match scale {
+        None => {
+            if sizes.len() != 1 || sizes[0].size_value_id.is_some() {
+                return Err(AppError::Validation(
+                    "У товара этой категории нет размеров — один вариант без размера".into(),
+                ));
+            }
+            Ok(vec![None])
+        }
+        Some(scale_id) => {
+            let ids: Vec<Uuid> = sizes.iter().filter_map(|s| s.size_value_id).collect();
+            if ids.len() != sizes.len() {
+                return Err(AppError::Validation("Укажите размер у каждой строки".into()));
+            }
+            if ids.iter().collect::<HashSet<_>>().len() != ids.len() {
+                return Err(AppError::Validation("Размер повторяется".into()));
+            }
+            let found = r::size_labels(conn, scale_id, &ids).await?;
+            ids.iter()
+                .map(|id| {
+                    found
+                        .iter()
+                        .find(|(v, _)| v == id)
+                        .map(|(_, l)| Some(l.clone()))
+                        .ok_or_else(|| AppError::Validation("Размер не из шкалы категории".into()))
+                })
+                .collect()
+        }
+    }
+}
+
+/// Следующий внутренний EAN-13 магазина: «2» + счётчик + контрольная (ТЗ 7.7). Счётчик блокируется
+/// до конца транзакции, поэтому одновременные приходы не получат один и тот же код.
+async fn next_internal_barcode(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<String> {
+    r::lock_barcode_counter(conn, tenant_id).await?;
+    let last = r::internal_codes(conn)
+        .await?
+        .first()
+        .and_then(|c| internal_counter(c))
+        .unwrap_or(0);
+    internal_ean13(last + 1).ok_or_else(|| AppError::Internal("закончились внутренние штрихкоды".into()))
+}
+
+/// Вариант по штрихкоду: сканер в документе, общий поиск (ТЗ 8.8, 9.10).
+pub async fn lookup_barcode(conn: &mut PgConnection, code: &str) -> AppResult<Option<BarcodeLookup>> {
+    Ok(r::lookup_barcode(conn, code.trim()).await?.map(|x| BarcodeLookup {
+        sku_id: x.sku_id,
+        product_id: x.product_id,
+        name: x.name,
+        article: x.article,
+        size_label: x.size_label,
+        sale_price: x.sale_price,
+        unit_code: x.unit_code,
+    }))
+}
+
+pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let c = r::card(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    let skus = r::skus(&mut tx, id).await?;
+    let ids: Vec<Uuid> = skus.iter().map(|s| s.id).collect();
+    let codes = r::barcodes(&mut tx, &ids).await?;
+    tx.commit().await?;
+    Ok(ProductCard {
+        id: c.id,
+        name: c.name,
+        article: c.article,
+        category: c.category,
+        product_type: c.product_type,
+        gender: c.gender,
+        season: c.season,
+        color: c.color,
+        material: c.material,
+        brand: c.brand,
+        country: c.country,
+        description: c.description,
+        unit_code: c.unit_code,
+        sale_price: c.sale_price,
+        location_code: c.location_code,
+        supplier: c.supplier,
+        show_online: c.show_online,
+        skus: skus
+            .into_iter()
+            .map(|s| SkuView {
+                barcodes: codes
+                    .iter()
+                    .filter(|b| b.sku_id == s.id)
+                    .map(|b| BarcodeView {
+                        code: b.code.clone(),
+                        kind: b.kind.clone(),
+                        is_primary: b.is_primary,
+                    })
+                    .collect(),
+                id: s.id,
+                size_value_id: s.size_value_id,
+                size_label: s.size_label,
+                ntin: s.ntin,
+                gtin: s.gtin,
+            })
+            .collect(),
+    })
+}
+
+pub async fn lookup(db: &Db, ctx: &Ctx, code: &str) -> AppResult<BarcodeLookup> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let r = lookup_barcode(&mut tx, code).await?;
+    tx.commit().await?;
+    r.ok_or(AppError::NotFound)
+}

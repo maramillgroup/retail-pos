@@ -43,6 +43,7 @@ pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) 
     )
     .await?;
     create_builtin_roles(&mut tx, tenant_id).await?;
+    module_catalog::setup_defaults(&mut tx, tenant_id).await?;
     let people: [(&str, Option<&str>, RoleCode); 3] = [
         ("Владелец", Some("Демо"), RoleCode::Owner),
         ("Айгерим", Some("Сатпаева"), RoleCode::Manager),

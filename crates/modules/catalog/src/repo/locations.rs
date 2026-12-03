@@ -1,0 +1,131 @@
+use platform::AppResult;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+pub struct ZoneRow {
+    pub id: Uuid,
+    pub letter: String,
+    pub name: String,
+}
+
+pub async fn zones(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<ZoneRow>> {
+    Ok(sqlx::query_as!(
+        ZoneRow,
+        r#"SELECT id, letter AS "letter!", name FROM location_zones WHERE store_id = $1 ORDER BY letter"#,
+        store_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn zone(conn: &mut PgConnection, store_id: Uuid, id: Uuid) -> AppResult<Option<ZoneRow>> {
+    Ok(sqlx::query_as!(
+        ZoneRow,
+        r#"SELECT id, letter AS "letter!", name FROM location_zones WHERE store_id = $1 AND id = $2"#,
+        store_id,
+        id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub async fn insert_zone(
+    conn: &mut PgConnection,
+    id: Uuid,
+    tenant_id: Uuid,
+    store_id: Uuid,
+    letter: &str,
+    name: &str,
+    by: Uuid,
+) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO location_zones (id, tenant_id, store_id, letter, name, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $6)"#,
+        id,
+        tenant_id,
+        store_id,
+        letter,
+        name,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub struct LocationRow {
+    pub id: Uuid,
+    pub zone_id: Uuid,
+    pub code: String,
+    pub label_code: String,
+    pub rack: i16,
+    pub shelf: Option<i16>,
+    pub disabled: bool,
+}
+
+pub async fn locations(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<LocationRow>> {
+    Ok(sqlx::query_as!(
+        LocationRow,
+        r#"SELECT id, zone_id, code, label_code, rack, shelf, disabled_at IS NOT NULL AS "disabled!"
+           FROM locations WHERE store_id = $1 ORDER BY rack, shelf NULLS FIRST"#,
+        store_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_location(
+    conn: &mut PgConnection,
+    id: Uuid,
+    tenant_id: Uuid,
+    store_id: Uuid,
+    zone_id: Uuid,
+    rack: i16,
+    shelf: Option<i16>,
+    code: &str,
+    by: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"INSERT INTO locations (id, tenant_id, store_id, zone_id, rack, shelf, code, label_code, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'L' || $7, $8, $8)"#,
+        id,
+        tenant_id,
+        store_id,
+        zone_id,
+        rack,
+        shelf,
+        code,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn location_store(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar!("SELECT store_id FROM locations WHERE id = $1", id)
+        .fetch_optional(conn)
+        .await?)
+}
+
+pub async fn products_on(conn: &mut PgConnection, id: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM products WHERE location_id = $1 AND archived_at IS NULL"#,
+        id
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+pub async fn disable(conn: &mut PgConnection, id: Uuid, by: Uuid) -> AppResult<bool> {
+    let r = sqlx::query!(
+        r#"UPDATE locations SET disabled_at = now(), updated_at = now(), updated_by = $2, version = version + 1
+           WHERE id = $1 AND disabled_at IS NULL"#,
+        id,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}

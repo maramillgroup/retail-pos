@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, zone_id, code, label_code, rack, shelf, disabled_at IS NOT NULL AS \"disabled!\"\n           FROM locations WHERE store_id = $1 ORDER BY rack, shelf NULLS FIRST",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "zone_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "label_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "rack",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 5,
+        "name": "shelf",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 6,
+        "name": "disabled!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "6d741a21f2ff11194a19ec6399f8fdd58a377477fedbedd91f55e4ac874c4cb9"
+}

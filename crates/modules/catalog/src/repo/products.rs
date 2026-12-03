@@ -1,0 +1,293 @@
+use platform::AppResult;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+pub struct CategoryInfo {
+    pub unit_code: String,
+    pub size_scale_id: Option<Uuid>,
+    pub marking_required: bool,
+}
+
+pub async fn category(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CategoryInfo>> {
+    Ok(sqlx::query_as!(
+        CategoryInfo,
+        "SELECT unit_code, size_scale_id, marking_required FROM categories WHERE id = $1 AND archived_at IS NULL",
+        id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub struct TypeInfo {
+    pub id: Uuid,
+    pub unit_code: Option<String>,
+}
+
+pub async fn find_type(conn: &mut PgConnection, category_id: Uuid, name: &str) -> AppResult<Option<TypeInfo>> {
+    Ok(sqlx::query_as!(
+        TypeInfo,
+        "SELECT id, unit_code FROM product_types WHERE category_id = $1 AND lower(name) = lower($2)",
+        category_id,
+        name
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub async fn insert_type(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    category_id: Uuid,
+    name: &str,
+    by: Uuid,
+) -> AppResult<Uuid> {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO product_types (id, tenant_id, category_id, name, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $5)",
+        id,
+        tenant_id,
+        category_id,
+        name,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(id)
+}
+
+/// Значения шкалы, которые принадлежат шкале (проверка размеров товара).
+pub async fn size_labels(conn: &mut PgConnection, scale_id: Uuid, ids: &[Uuid]) -> AppResult<Vec<(Uuid, String)>> {
+    let rows = sqlx::query!(
+        "SELECT id, label FROM size_values WHERE scale_id = $1 AND id = ANY($2)",
+        scale_id,
+        ids
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.label)).collect())
+}
+
+pub struct ProductInsert<'a> {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub name: &'a str,
+    pub article: &'a str,
+    pub category_id: Uuid,
+    pub type_id: Uuid,
+    pub gender: &'a str,
+    pub season: &'a str,
+    pub color: Option<&'a str>,
+    pub material: Option<&'a str>,
+    pub brand: Option<&'a str>,
+    pub country: Option<&'a str>,
+    pub attributes: serde_json::Value,
+    pub description: Option<&'a str>,
+    pub unit_code: &'a str,
+    pub sale_price: i64,
+    pub location_id: Option<Uuid>,
+    pub supplier_id: Option<Uuid>,
+    pub marking_required: bool,
+    pub by: Uuid,
+}
+
+pub async fn insert_product(conn: &mut PgConnection, p: ProductInsert<'_>) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"INSERT INTO products (id, tenant_id, name, article, category_id, type_id, gender, season, color, material, brand,
+                                 country, attributes, description, unit_code, sale_price, location_id, supplier_id,
+                                 marking_required, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $20)"#,
+        p.id,
+        p.tenant_id,
+        p.name,
+        p.article,
+        p.category_id,
+        p.type_id,
+        p.gender,
+        p.season,
+        p.color,
+        p.material,
+        p.brand,
+        p.country,
+        p.attributes,
+        p.description,
+        p.unit_code,
+        p.sale_price,
+        p.location_id,
+        p.supplier_id,
+        p.marking_required,
+        p.by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_sku(
+    conn: &mut PgConnection,
+    id: Uuid,
+    tenant_id: Uuid,
+    product_id: Uuid,
+    size_value_id: Option<Uuid>,
+    ntin: Option<&str>,
+    gtin: Option<&str>,
+    by: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"INSERT INTO skus (id, tenant_id, product_id, size_value_id, ntin, gtin, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $7)"#,
+        id,
+        tenant_id,
+        product_id,
+        size_value_id,
+        ntin,
+        gtin,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn insert_barcode(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    code: &str,
+    sku_id: Uuid,
+    kind: &str,
+    is_primary: bool,
+    by: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO barcodes (tenant_id, code, sku_id, kind, is_primary, created_by) VALUES ($1, $2, $3, $4, $5, $6)",
+        tenant_id,
+        code,
+        sku_id,
+        kind,
+        is_primary,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Блокировка счётчика внутренних штрихкодов магазина до конца транзакции.
+pub async fn lock_barcode_counter(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        format!("barcode:{tenant_id}")
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn internal_codes(conn: &mut PgConnection) -> AppResult<Vec<String>> {
+    let rows =
+        sqlx::query!("SELECT code FROM barcodes WHERE kind = 'internal' ORDER BY length(code) DESC, code DESC LIMIT 1")
+            .fetch_all(conn)
+            .await?;
+    Ok(rows.into_iter().map(|r| r.code).collect())
+}
+
+pub struct LookupRow {
+    pub sku_id: Uuid,
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub size_label: Option<String>,
+    pub sale_price: i64,
+    pub unit_code: String,
+}
+
+pub async fn lookup_barcode(conn: &mut PgConnection, code: &str) -> AppResult<Option<LookupRow>> {
+    Ok(sqlx::query_as!(
+        LookupRow,
+        r#"SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS "size_label?", p.sale_price, p.unit_code
+           FROM barcodes b
+           JOIN skus s ON s.id = b.sku_id
+           JOIN products p ON p.id = s.product_id
+           LEFT JOIN size_values v ON v.id = s.size_value_id
+           WHERE b.code = $1 AND s.archived_at IS NULL"#,
+        code
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub struct CardRow {
+    pub id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub category: String,
+    pub product_type: String,
+    pub gender: String,
+    pub season: String,
+    pub color: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub country: Option<String>,
+    pub description: Option<String>,
+    pub unit_code: String,
+    pub sale_price: i64,
+    pub location_code: Option<String>,
+    pub supplier: Option<String>,
+    pub show_online: bool,
+}
+
+pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow>> {
+    Ok(sqlx::query_as!(
+        CardRow,
+        r#"SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.gender, p.season, p.color,
+                  p.material, p.brand, p.country, p.description, p.unit_code, p.sale_price,
+                  l.code AS "location_code?", s.name AS "supplier?", p.show_online
+           FROM products p
+           JOIN categories c ON c.id = p.category_id
+           JOIN product_types t ON t.id = p.type_id
+           LEFT JOIN locations l ON l.id = p.location_id
+           LEFT JOIN suppliers s ON s.id = p.supplier_id
+           WHERE p.id = $1"#,
+        id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub struct SkuRow {
+    pub id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub size_label: Option<String>,
+    pub ntin: Option<String>,
+    pub gtin: Option<String>,
+}
+
+pub async fn skus(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<SkuRow>> {
+    Ok(sqlx::query_as!(
+        SkuRow,
+        r#"SELECT s.id, s.size_value_id, v.label AS "size_label?", s.ntin, s.gtin
+           FROM skus s LEFT JOIN size_values v ON v.id = s.size_value_id
+           WHERE s.product_id = $1 AND s.archived_at IS NULL
+           ORDER BY v.sort_order NULLS FIRST"#,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct BarcodeRow {
+    pub sku_id: Uuid,
+    pub code: String,
+    pub kind: String,
+    pub is_primary: bool,
+}
+
+pub async fn barcodes(conn: &mut PgConnection, sku_ids: &[Uuid]) -> AppResult<Vec<BarcodeRow>> {
+    Ok(sqlx::query_as!(
+        BarcodeRow,
+        "SELECT sku_id, code, kind, is_primary FROM barcodes WHERE sku_id = ANY($1) ORDER BY is_primary DESC, code",
+        sku_ids
+    )
+    .fetch_all(conn)
+    .await?)
+}
