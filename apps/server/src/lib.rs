@@ -73,6 +73,7 @@ pub fn state(db: Db, sessions: platform::session::SessionKeys) -> AppState {
     AppState {
         db,
         sessions,
+        files: platform::files::FileStore::from_env(),
         auth: Arc::new(ModuleAuthenticator),
     }
 }

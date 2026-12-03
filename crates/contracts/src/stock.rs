@@ -25,6 +25,8 @@ pub struct LineInput {
     pub reason_id: Option<Uuid>,
     pub reason_text: Option<String>,
     pub comment: Option<String>,
+    /// Списание: фото дефекта (`POST /core/files`).
+    pub photo_file_id: Option<Uuid>,
 }
 
 /// Сохранение черновика целиком (автосохранение, ТЗ 7.1). `version` — из последнего ответа:
@@ -69,6 +71,12 @@ pub struct NewProductInput {
     pub brand: Option<String>,
     pub country: Option<String>,
     pub description: Option<String>,
+    /// Свои характеристики: «Высота каблука» — «7 см».
+    #[serde(default)]
+    pub attributes: Vec<AttributeInput>,
+    /// Фото, загруженные заранее (`POST /core/files`), до 4.
+    #[serde(default)]
+    pub photo_file_ids: Vec<Uuid>,
     #[ts(type = "number")]
     pub unit_cost: i64,
     #[ts(type = "number")]
@@ -121,6 +129,17 @@ pub struct LineView {
     #[ts(type = "number | null")]
     pub amount: Option<i64>,
     pub comment: Option<String>,
+    /// Код места строки или товара: «B3».
+    pub location_code: Option<String>,
+    /// Списание: поставщик партии — подставляется сам (ТЗ 9.4).
+    pub supplier_name: Option<String>,
+    /// Списание: фото дефекта.
+    pub photo_file_id: Option<Uuid>,
+    /// Главное фото товара — миниатюра в строке.
+    pub product_photo_id: Option<Uuid>,
+    /// Переоценка: изменение цены в сотых долях процента: −2000 = −20 %.
+    #[ts(type = "number | null")]
+    pub change_bp: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -138,6 +157,8 @@ pub struct DocumentView {
     pub reason_id: Option<Uuid>,
     pub comment: Option<String>,
     pub total_qty: i32,
+    /// «10 пар» под заголовком; разные единицы — раздельно.
+    pub qty_units: Vec<QtyByUnit>,
     #[ts(type = "number | null")]
     pub total_cost: Option<i64>,
     #[ts(type = "number")]
@@ -154,6 +175,8 @@ pub struct DocumentView {
     pub unposted_at: Option<String>,
     pub unpost_reason: Option<String>,
     pub labels_printed_at: Option<String>,
+    /// Последнее сохранение — «Сохранено · 17:52».
+    pub updated_at: String,
     pub author: String,
     pub version: i32,
     pub lines: Vec<LineView>,
@@ -183,6 +206,25 @@ pub struct DocumentSummary {
     pub labels_printed: bool,
     pub source: String,
     pub author: String,
+    /// Создан — «20.11, 11:40» в списке.
+    pub created_at: String,
+    /// Разных товаров: «2 товара · 10 пар».
+    pub product_count: i32,
+    pub qty_units: Vec<QtyByUnit>,
+    /// Приход: «Ботильоны 6 пар · Туфли 4 пары».
+    pub type_qty: Vec<TypeQty>,
+    /// Списание, переоценка: «Ботильоны замша, чёрные · 38, 40 × 2» — строка на товар.
+    pub items: Vec<String>,
+    /// Списание: фото дефектов.
+    pub photo_count: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TypeQty {
+    pub name: String,
+    pub unit_code: String,
+    pub qty: i32,
 }
 
 /// Размер найденного товара с остатком в магазине.
@@ -251,4 +293,73 @@ pub struct LabelItem {
 #[ts(export)]
 pub struct LabelsPrinted {
     pub count: i32,
+}
+
+/// Фильтры списка документов (панель «воронки», ТЗ 9.4). Пусто — без фильтра.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DocumentFilter {
+    /// Период, `ГГГГ-ММ-ДД`.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// `draft` / `posted`.
+    pub status: Option<String>,
+    pub supplier_id: Option<Uuid>,
+    /// `printed` / `not_printed`.
+    pub labels: Option<String>,
+    /// `manual` / `excel` / `photo_ai`.
+    pub source: Option<String>,
+    pub author_id: Option<Uuid>,
+    pub reason_id: Option<Uuid>,
+    /// Номер, поставщик, товар, артикул, причина.
+    pub q: Option<String>,
+}
+
+/// Количество в одной единице: «64 пары · 12 шт» (ТЗ 7.7: разные единицы — раздельно).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QtyByUnit {
+    pub unit_code: String,
+    pub qty: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PersonRef {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// Список документов с итогами по найденному: «Найдено: 6 приходов · 64 пары · сумма закупа 1 051 000 ₸».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DocumentList {
+    pub rows: Vec<DocumentSummary>,
+    pub count: i32,
+    pub qty: Vec<QtyByUnit>,
+    /// Сумма закупа (приход) или себестоимость (списание, только проведённые); без права — пусто.
+    #[ts(type = "number | null")]
+    pub total_cost: Option<i64>,
+    #[ts(type = "number")]
+    pub total_sale: i64,
+    /// Переоценка: изменение в ценах продажи.
+    #[ts(type = "number | null")]
+    pub total_change: Option<i64>,
+    /// Авторы документов этого вида — для фильтра «Автор».
+    pub authors: Vec<PersonRef>,
+}
+
+/// Диапазон размеров нового товара по умолчанию — из прошлого прихода этого типа (ТЗ 9.4).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SizeRange {
+    pub from_id: Uuid,
+    pub to_id: Uuid,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AttributeInput {
+    pub name: String,
+    pub value: String,
 }

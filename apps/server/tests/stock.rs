@@ -403,7 +403,7 @@ async fn permissions_revaluation_conflicts_and_drafts() {
         (true, true)
     );
     let list = get(&app, &seller, "/api/v1/stock/receipts").await;
-    assert_eq!(list.body.as_array().unwrap().len(), 2);
+    assert_eq!(list.body["rows"].as_array().unwrap().len(), 2);
     // Отменить проведение может только владелец.
     let mu = post(
         &app,
@@ -732,8 +732,8 @@ async fn search_history_and_labels_for_screens() {
     let list = get(&app, &owner, "/api/v1/stock/receipts").await;
     assert_eq!(
         (
-            list.body[0]["products"].as_str(),
-            list.body[0]["labels_printed"].as_bool()
+            list.body["rows"][0]["products"].as_str(),
+            list.body["rows"][0]["labels_printed"].as_bool()
         ),
         (Some("Ботильоны"), Some(false))
     );
@@ -756,7 +756,7 @@ async fn search_history_and_labels_for_screens() {
     .await;
     assert_eq!(printed.status, StatusCode::NO_CONTENT, "{:?}", printed.body);
     let list = get(&app, &owner, "/api/v1/stock/receipts").await;
-    assert_eq!(list.body[0]["labels_printed"].as_bool(), Some(true));
+    assert_eq!(list.body["rows"][0]["labels_printed"].as_bool(), Some(true));
 
     // Списание — без этикеток.
     let w = post(
@@ -795,4 +795,118 @@ fn urlencode(s: &str) -> String {
             _ => format!("%{b:02X}"),
         })
         .collect()
+}
+
+#[tokio::test]
+async fn list_filters_totals_size_range_and_photos() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+
+    // Диапазон размеров по умолчанию: до первого прихода типа — пусто.
+    let path = format!(
+        "/api/v1/stock/size-range?category_id={}&type_name={}",
+        r.shoes,
+        urlencode("ботильоны")
+    );
+    let none = get(&app, &owner, &path).await;
+    assert_eq!(
+        (none.status, none.body.is_null()),
+        (StatusCode::OK, true),
+        "{:?}",
+        none.body
+    );
+    let (receipt, sku37, _, _) = first_receipt(&app, &owner, &r).await;
+    let range = get(&app, &owner, &path).await;
+    assert_eq!(range.body["from_id"].as_str(), Some(r.s37.to_string().as_str()));
+    assert_eq!(range.body["to_id"].as_str(), Some(r.s38.to_string().as_str()));
+
+    // Черновик второго прихода: в списке два документа, итоги по найденному, количество — по единицам.
+    let d2 = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": "2026-11-15", "lines": [{ "sku_id": sku37, "qty": 4, "unit_cost": 1_000_000 }] }),
+    )
+    .await;
+    assert_eq!(d2.status, StatusCode::OK, "{:?}", d2.body);
+    let all = get(&app, &owner, "/api/v1/stock/receipts").await;
+    let b = &all.body;
+    assert_eq!(
+        (b["count"].as_i64(), b["total_cost"].as_i64()),
+        (Some(2), Some(10_000_000))
+    );
+    assert_eq!(b["qty"][0]["unit_code"], "pair");
+    assert_eq!(b["qty"][0]["qty"].as_i64(), Some(9));
+    let first = &b["rows"][0];
+    assert_eq!(first["number"].as_i64(), Some(1));
+    assert_eq!(
+        (first["product_count"].as_i64(), first["type_qty"][0]["qty"].as_i64()),
+        (Some(1), Some(5))
+    );
+    assert_eq!(first["items"][0], "Ботильоны замша · 37 × 2, 38 × 3");
+    assert_eq!(b["authors"][0]["name"], "Дарья С.");
+
+    // Фильтры: статус, период, поиск по номеру и товару, этикетки.
+    let q = |query: &str| format!("/api/v1/stock/receipts?{query}");
+    let drafts = get(&app, &owner, &q("status=draft")).await;
+    assert_eq!(drafts.body["count"].as_i64(), Some(1));
+    let november = get(&app, &owner, &q("from=2026-11-01&to=2026-11-30")).await;
+    assert_eq!(november.body["rows"][0]["number"].as_i64(), Some(2));
+    let by_number = get(&app, &owner, &q(&format!("q={}", urlencode("№1")))).await;
+    assert_eq!(by_number.body["count"].as_i64(), Some(1));
+    let by_product = get(&app, &owner, &q(&format!("q={}", urlencode("замш")))).await;
+    assert_eq!(by_product.body["count"].as_i64(), Some(2));
+    let not_printed = get(&app, &owner, &q("labels=not_printed&status=posted")).await;
+    assert_eq!(not_printed.body["count"].as_i64(), Some(1));
+    let bad = get(&app, &owner, &q("from=01.11.2026")).await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Продавец закупку не видит и в итогах.
+    let seen = get(&app, &seller, "/api/v1/stock/receipts").await;
+    assert!(seen.body["total_cost"].is_null());
+
+    // Фото: загрузка, чтение, неверный тип; фото в строке списания и в списке.
+    let up = common::call_raw(
+        &app,
+        "POST",
+        "/api/v1/core/files",
+        &owner,
+        "image/png",
+        b"\x89PNG fake".to_vec(),
+    )
+    .await;
+    assert_eq!(up.status, StatusCode::OK, "{:?}", up.body);
+    let file = id(&up.body["id"]);
+    let bad_type = common::call_raw(&app, "POST", "/api/v1/core/files", &owner, "text/plain", b"x".to_vec()).await;
+    assert_eq!(bad_type.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let back = common::call_raw(
+        &app,
+        "GET",
+        &format!("/api/v1/core/files/{file}"),
+        &owner,
+        "",
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(back.status, StatusCode::OK);
+    let w = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "reason_id": r.writeoff_reason, "photo_file_id": file }] }),
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::OK, "{:?}", w.body);
+    assert_eq!(
+        w.body["lines"][0]["photo_file_id"].as_str(),
+        Some(file.to_string().as_str())
+    );
+    assert_eq!(w.body["lines"][0]["supplier_name"], Value::Null);
+    let wl = get(&app, &owner, "/api/v1/stock/writeoffs").await;
+    assert_eq!(wl.body["rows"][0]["photo_count"].as_i64(), Some(1));
+    let _ = receipt;
+    t.drop().await;
 }

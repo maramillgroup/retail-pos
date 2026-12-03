@@ -68,6 +68,33 @@ async fn create(conn: &mut PgConnection, tenant_id: Uuid, code: RoleCode, name: 
     Ok(role_id)
 }
 
+/// Роль с правами по разделам матрицы 5.2 (в порядке матрицы) и блоками Главной.
+pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::api::RoleDetail> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    let grants = repo::role_grants(&mut tx, role_id).await?;
+    tx.commit().await?;
+    Ok(contracts::api::RoleDetail {
+        role_id: head.id,
+        code: head.code,
+        name: head.name,
+        home_blocks: head.home_blocks,
+        permissions: MATRIX
+            .iter()
+            .map(|d| {
+                let g = grants.iter().find(|(c, _)| c == d.permission.code());
+                contracts::api::RolePermissionView {
+                    code: d.permission.code().to_owned(),
+                    section: d.section.to_owned(),
+                    title: d.title.to_owned(),
+                    granted: g.is_some(),
+                    require_pin: g.is_some_and(|(_, p)| *p),
+                }
+            })
+            .collect(),
+    })
+}
+
 /// Название роли при начальной настройке магазина (демо-данные), без аудита.
 pub async fn set_initial_name(conn: &mut PgConnection, role_id: Uuid, name: &str) -> AppResult<()> {
     if !repo::rename_role(conn, role_id, name, None).await? {

@@ -13,4 +13,24 @@ cost_amount: number | null,
  * Сумма строки для таблицы: приход — сумма закупа; списание — себестоимость (после проведения);
  * переоценка — изменение в ценах продажи (`qty × (стало − было)`).
  */
-amount: number | null, comment: string | null, };
+amount: number | null, comment: string | null, 
+/**
+ * Код места строки или товара: «B3».
+ */
+location_code: string | null, 
+/**
+ * Списание: поставщик партии — подставляется сам (ТЗ 9.4).
+ */
+supplier_name: string | null, 
+/**
+ * Списание: фото дефекта.
+ */
+photo_file_id: string | null, 
+/**
+ * Главное фото товара — миниатюра в строке.
+ */
+product_photo_id: string | null, 
+/**
+ * Переоценка: изменение цены в сотых долях процента: −2000 = −20 %.
+ */
+change_bp: number | null, };

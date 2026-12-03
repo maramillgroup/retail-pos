@@ -243,7 +243,8 @@ pub async fn roles_with_counts(conn: &mut PgConnection) -> AppResult<Vec<RoleRow
         RoleRow,
         r#"SELECT r.id, r.code, r.name, count(rp.permission) AS "permissions!"
            FROM roles r LEFT JOIN role_permissions rp ON rp.role_id = r.id
-           GROUP BY r.id ORDER BY r.created_at, r.name"#
+           GROUP BY r.id
+           ORDER BY CASE r.code WHEN 'owner' THEN 1 WHEN 'manager' THEN 2 WHEN 'seller' THEN 3 ELSE 4 END, r.name"#
     )
     .fetch_all(conn)
     .await?;
@@ -302,4 +303,31 @@ pub async fn insert_badge(conn: &mut PgConnection, tenant_id: Uuid, user_id: Uui
     .execute(conn)
     .await?;
     Ok(())
+}
+
+pub struct RoleHead {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub home_blocks: Vec<String>,
+}
+
+pub async fn role_head(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<RoleHead>> {
+    Ok(sqlx::query_as!(
+        RoleHead,
+        "SELECT id, code, name, home_blocks FROM roles WHERE id = $1",
+        id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub async fn role_grants(conn: &mut PgConnection, role_id: Uuid) -> AppResult<Vec<(String, bool)>> {
+    let rows = sqlx::query!(
+        "SELECT permission, require_pin FROM role_permissions WHERE role_id = $1",
+        role_id
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.permission, r.require_pin)).collect())
 }
