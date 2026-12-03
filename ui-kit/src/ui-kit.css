@@ -177,3 +177,23 @@ h1, h2, h3 { margin: 0; }
   padding: var(--space-3) var(--space-5); border-radius: var(--radius-md);
   background: var(--ink); color: var(--surface); font-size: var(--text-table); box-shadow: var(--shadow-pop);
 }
+
+/* Окно подтверждения (8.3). */
+.uk-confirm { display: flex; flex-direction: column; gap: 14px; }
+.uk-confirm__text { color: var(--ink-2); }
+
+/* Боковая панель (8.3). */
+.uk-panel-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(20, 20, 18, 0.28); display: flex; justify-content: flex-end; }
+.uk-panel {
+  width: min(560px, 100%); height: 100%; display: flex; flex-direction: column;
+  background: var(--surface); color: var(--ink); box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12);
+}
+.uk-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
+.uk-panel__title { margin: 0; font-size: 19px; font-weight: 700; }
+.uk-panel__sub { font-size: var(--text-caption); color: var(--muted); }
+.uk-panel__body { flex: 1 1 auto; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.uk-panel__foot { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Штрихкод (10.4). */
+.uk-barcode { display: block; width: 100%; height: auto; color: #000; }
+.uk-barcode-text { font-family: ui-monospace, monospace; font-size: 11px; }

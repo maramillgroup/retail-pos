@@ -3,4 +3,4 @@
 /**
  * Результат поиска по штрихкоду (сканер в документе, общий поиск).
  */
-export type BarcodeLookup = { sku_id: string, product_id: string, name: string, article: string, size_label: string | null, sale_price: bigint, unit_code: string, };
+export type BarcodeLookup = { sku_id: string, product_id: string, name: string, article: string, size_label: string | null, sale_price: number, unit_code: string, };

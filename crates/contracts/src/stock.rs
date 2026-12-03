@@ -15,8 +15,11 @@ pub struct LineInput {
     pub sku_id: Uuid,
     /// Переоценка: не задаётся — берётся текущий остаток.
     pub qty: Option<i32>,
+    #[ts(type = "number | null")]
     pub unit_cost: Option<i64>,
+    #[ts(type = "number | null")]
     pub sale_price: Option<i64>,
+    #[ts(type = "number | null")]
     pub new_price: Option<i64>,
     pub location_id: Option<Uuid>,
     pub reason_id: Option<Uuid>,
@@ -66,7 +69,9 @@ pub struct NewProductInput {
     pub brand: Option<String>,
     pub country: Option<String>,
     pub description: Option<String>,
+    #[ts(type = "number")]
     pub unit_cost: i64,
+    #[ts(type = "number")]
     pub sale_price: i64,
     pub location_id: Option<Uuid>,
     pub sizes: Vec<NewProductSize>,
@@ -99,16 +104,21 @@ pub struct LineView {
     pub unit_code: String,
     pub qty: i32,
     /// Без права видеть закупочную цену — пусто (кроме черновика прихода, где её вводят).
+    #[ts(type = "number | null")]
     pub unit_cost: Option<i64>,
+    #[ts(type = "number")]
     pub sale_price: i64,
+    #[ts(type = "number | null")]
     pub new_price: Option<i64>,
     pub location_id: Option<Uuid>,
     pub reason_id: Option<Uuid>,
     pub reason_text: Option<String>,
     /// Себестоимость строки — после проведения.
+    #[ts(type = "number | null")]
     pub cost_amount: Option<i64>,
     /// Сумма строки для таблицы: приход — сумма закупа; списание — себестоимость (после проведения);
     /// переоценка — изменение в ценах продажи (`qty × (стало − было)`).
+    #[ts(type = "number | null")]
     pub amount: Option<i64>,
     pub comment: Option<String>,
 }
@@ -128,12 +138,17 @@ pub struct DocumentView {
     pub reason_id: Option<Uuid>,
     pub comment: Option<String>,
     pub total_qty: i32,
+    #[ts(type = "number | null")]
     pub total_cost: Option<i64>,
+    #[ts(type = "number")]
     pub total_sale: i64,
+    #[ts(type = "number | null")]
     pub total_sale_new: Option<i64>,
     /// Переоценка: «Изменение в ценах продажи» = стало − было.
+    #[ts(type = "number | null")]
     pub total_change: Option<i64>,
     /// Приход: наценка в сотых долях процента (`(продажа − закуп) / закуп`), если видна себестоимость.
+    #[ts(type = "number | null")]
     pub markup_bp: Option<i64>,
     pub posted_at: Option<String>,
     pub unposted_at: Option<String>,
@@ -159,8 +174,11 @@ pub struct DocumentSummary {
     /// Списание: причины через запятую.
     pub reasons: String,
     pub total_qty: i32,
+    #[ts(type = "number | null")]
     pub total_cost: Option<i64>,
+    #[ts(type = "number")]
     pub total_sale: i64,
+    #[ts(type = "number | null")]
     pub total_sale_new: Option<i64>,
     pub labels_printed: bool,
     pub source: String,
@@ -189,6 +207,7 @@ pub struct StockProduct {
     pub product_type: String,
     pub material: Option<String>,
     pub brand: Option<String>,
+    #[ts(type = "number")]
     pub sale_price: i64,
     pub unit_code: String,
     pub location_code: Option<String>,
@@ -220,7 +239,9 @@ pub struct LabelItem {
     pub location_code: Option<String>,
     pub material: Option<String>,
     pub brand: Option<String>,
+    #[ts(type = "number")]
     pub price: i64,
+    #[ts(type = "number | null")]
     pub old_price: Option<i64>,
     pub qty: i32,
 }

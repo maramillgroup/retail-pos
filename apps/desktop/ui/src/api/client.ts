@@ -6,8 +6,43 @@ import type { Me } from "./generated/Me";
 import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
 import type { RegisterDeviceResponse } from "./generated/RegisterDeviceResponse";
 import type { RoleSummary } from "./generated/RoleSummary";
+import type { DocumentInput } from "./generated/DocumentInput";
+import type { DocumentSummary } from "./generated/DocumentSummary";
+import type { DocumentView } from "./generated/DocumentView";
+import type { HistoryEntry } from "./generated/HistoryEntry";
+import type { LabelItem } from "./generated/LabelItem";
+import type { LineInput } from "./generated/LineInput";
+import type { LineView } from "./generated/LineView";
+import type { NewProductInput } from "./generated/NewProductInput";
+import type { NewProductSize } from "./generated/NewProductSize";
+import type { References } from "./generated/References";
+import type { StockProduct } from "./generated/StockProduct";
+import type { StockSku } from "./generated/StockSku";
+import type { SupplierView } from "./generated/SupplierView";
+import type { ZoneView } from "./generated/ZoneView";
+import type { Confirmation } from "./generated/Confirmation";
 
 export type { LockScreenUser, LoginResponse, Me, RoleSummary };
+export type {
+  Confirmation,
+  DocumentInput,
+  DocumentSummary,
+  DocumentView,
+  HistoryEntry,
+  LabelItem,
+  LineInput,
+  LineView,
+  NewProductInput,
+  NewProductSize,
+  References,
+  StockProduct,
+  StockSku,
+  SupplierView,
+  ZoneView,
+};
+
+/** Вид складского документа и его путь в API. */
+export type DocKind = "receipts" | "writeoffs" | "revaluations";
 
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? "https://44-211-75-202.sslip.io").replace(/\/$/, "");
 
@@ -64,4 +99,28 @@ export const api = {
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
   renameRole: (session: string, roleId: string, name: string) =>
     request<undefined>("POST", `/auth/roles/${roleId}/name`, { session }, { name }),
+
+  references: (session: string) => request<References>("GET", "/catalog/references", { session }),
+  suppliers: (session: string) => request<SupplierView[]>("GET", "/catalog/suppliers", { session }),
+  locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
+  searchProducts: (session: string, q: string) =>
+    request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
+  documents: (session: string, kind: DocKind) => request<DocumentSummary[]>("GET", `/stock/${kind}`, { session }),
+  document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
+  createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
+    request<DocumentView>("POST", `/stock/${kind}`, { session }, body),
+  saveDocument: (session: string, kind: DocKind, id: string, body: DocumentInput) =>
+    request<DocumentView>("POST", `/stock/${kind}/${id}`, { session }, body),
+  addNewProduct: (session: string, id: string, body: NewProductInput) =>
+    request<DocumentView>("POST", `/stock/receipts/${id}/products`, { session }, body),
+  deleteDocument: (session: string, kind: DocKind, id: string) =>
+    request<undefined>("POST", `/stock/${kind}/${id}/delete`, { session }, {}),
+  postDocument: (session: string, kind: DocKind, id: string, confirmation: Confirmation | null) =>
+    request<DocumentView>("POST", `/stock/${kind}/${id}/post`, { session }, { confirmation }),
+  unpostDocument: (session: string, id: string, confirmation: Confirmation | null, reason: string) =>
+    request<DocumentView>("POST", `/stock/documents/${id}/unpost`, { session }, { confirmation, reason }),
+  history: (session: string, id: string) => request<HistoryEntry[]>("GET", `/stock/documents/${id}/history`, { session }),
+  labels: (session: string, id: string) => request<LabelItem[]>("GET", `/stock/documents/${id}/labels`, { session }),
+  labelsPrinted: (session: string, id: string, count: number) =>
+    request<undefined>("POST", `/stock/documents/${id}/labels-printed`, { session }, { count }),
 };

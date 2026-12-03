@@ -113,6 +113,7 @@ pub struct ProductCard {
     pub description: Option<String>,
     pub unit_code: String,
     /// Цена продажи, тиын.
+    #[ts(type = "number")]
     pub sale_price: i64,
     pub location_code: Option<String>,
     pub supplier: Option<String>,
@@ -131,6 +132,7 @@ pub struct BarcodeLookup {
     pub name: String,
     pub article: String,
     pub size_label: Option<String>,
+    #[ts(type = "number")]
     pub sale_price: i64,
     pub unit_code: String,
 }

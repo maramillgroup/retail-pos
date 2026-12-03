@@ -4,8 +4,13 @@ export type LineView = { id: string, line_no: number, sku_id: string, product_id
 /**
  * Без права видеть закупочную цену — пусто (кроме черновика прихода, где её вводят).
  */
-unit_cost: bigint | null, sale_price: bigint, new_price: bigint | null, location_id: string | null, reason_id: string | null, reason_text: string | null, 
+unit_cost: number | null, sale_price: number, new_price: number | null, location_id: string | null, reason_id: string | null, reason_text: string | null, 
 /**
  * Себестоимость строки — после проведения.
  */
-cost_amount: bigint | null, comment: string | null, };
+cost_amount: number | null, 
+/**
+ * Сумма строки для таблицы: приход — сумма закупа; списание — себестоимость (после проведения);
+ * переоценка — изменение в ценах продажи (`qty × (стало − было)`).
+ */
+amount: number | null, comment: string | null, };
