@@ -1,6 +1,6 @@
 # ТЗ по разделам и модулям
 
-**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 220, выгружено 03.12.2026. Остальные файлы папки собраны из него дословно
+**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 226, выгружено 03.12.2026. Остальные файлы папки собраны из него дословно
 (целые разделы, таблицы и строки таблиц) и нужны для работы над одним модулем без чтения всего документа.
 
 Правила:
@@ -137,6 +137,7 @@
 | 12.4. Эталонный набор данных для приёмки | [07-process.md](07-process.md) |
 | 12.5. Критерии готовности задачи (Definition of Done) | [07-process.md](07-process.md) |
 | 12.6. Проверка перед сдачей | [07-process.md](07-process.md) |
+| 12.7. Порядок разработки экрана |  |
 | 13.1. Открытые вопросы | [00-common.md](00-common.md), [analytics.md](analytics.md), [assistant.md](assistant.md), [core.md](core.md), [country-kz.md](country-kz.md), [fiscal.md](fiscal.md), [print.md](print.md), [sales.md](sales.md), [staff.md](staff.md), [sync.md](sync.md) |
 | 13.2. Риски | [00-common.md](00-common.md), [assistant.md](assistant.md), [country-kz.md](country-kz.md), [fiscal.md](fiscal.md), [marking.md](marking.md), [nkt.md](nkt.md), [pos.md](pos.md), [print.md](print.md), [sync.md](sync.md) |
 | 14.1. Макеты экранов | [00-common.md](00-common.md), [analytics.md](analytics.md), [assistant.md](assistant.md), [auth.md](auth.md), [catalog.md](catalog.md), [core.md](core.md), [money.md](money.md), [pos.md](pos.md), [print.md](print.md), [sales.md](sales.md), [staff.md](staff.md), [stock.md](stock.md) |
