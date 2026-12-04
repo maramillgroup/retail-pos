@@ -1,0 +1,93 @@
+import type { ReactNode } from "react";
+
+// Документ по макетам Receipt / ReceiptDone / WriteoffDoc / RevalueDoc.
+
+/**
+ * Шапка документа: «Приход № 13» и статус; под ними строка «20.11.2026 · [ПОСТАВЩИК] · 10 пар»;
+ * справа «Сохранено · 17:52» и кнопки-значки (Провести, Поделиться, Удалить / Этикетки, Отменить проведение).
+ */
+export function DocHeader({
+  title,
+  status,
+  meta,
+  saved,
+  actions,
+}: {
+  title: string;
+  status: ReactNode;
+  /** Строка под заголовком; нажимаемая, если шапку можно изменить. */
+  meta: ReactNode;
+  saved?: string;
+  actions: ReactNode;
+}) {
+  return (
+    <header className="uk-dh">
+      <div className="uk-dh__left">
+        <div className="uk-dh__title">
+          <h1 className="uk-dh__h1">{title}</h1>
+          {status}
+        </div>
+        <span className="uk-dh__meta">{meta}</span>
+      </div>
+      <div className="uk-dh__actions">
+        {saved && (
+          <span className="uk-dh__saved" role="status">
+            {saved}
+          </span>
+        )}
+        {actions}
+      </div>
+    </header>
+  );
+}
+
+/** «**Проведён 24.11 в 16:10.** Остатки увеличены, товары в продаже.» (макет ReceiptDone). */
+export function DoneBanner({ strong, children }: { strong: string; children: ReactNode }) {
+  return (
+    <div className="uk-done" role="status">
+      <strong>{strong}</strong> {children}
+    </div>
+  );
+}
+
+/** Карточка раздела документа: «Позиции · 4», «История» — заголовок и кнопки справа. */
+export function DocSection({ title, tools, label, children }: { title: string; tools?: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <section className="uk-ds" aria-label={label}>
+      <div className="uk-ds__head">
+        <h2 className="uk-ds__title">{title}</h2>
+        {tools && <div className="uk-ds__tools">{tools}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Итоги документа справа: «Количество: **10**   Сумма закупа: **152 000 ₸**   Наценка: **75 %**». */
+export function DocTotals({ items, note }: { items: { label: string; value: string }[]; note?: string }) {
+  return (
+    <section className="uk-dt" aria-label="Итоги">
+      {note && <span className="uk-dt__note">{note}</span>}
+      {items.map((t) => (
+        <span key={t.label} className="uk-dt__item">
+          {t.label}: <strong>{t.value}</strong>
+        </span>
+      ))}
+    </section>
+  );
+}
+
+/** Ячейка «Товар»: миниатюра 40 × 40, название, «арт. 3801». */
+export function ProductCell({ name, article, photo }: { name: string; article: string; photo?: string | null }) {
+  return (
+    <span className="uk-pc">
+      <span className="uk-pc__thumb" aria-hidden="true">
+        {photo && <img src={photo} alt="" />}
+      </span>
+      <span className="uk-pc__text">
+        <span className="uk-pc__name">{name}</span>
+        <span className="uk-pc__art">арт. {article}</span>
+      </span>
+    </span>
+  );
+}

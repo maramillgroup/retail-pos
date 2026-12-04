@@ -1,6 +1,7 @@
 // ui-kit (ТЗ 3.8, 8.2–8.4): токены, компоненты, таблица. Данных и запросов здесь нет.
 import "./tokens.css";
 import "./ui-kit.css";
+import "./screens.css";
 
 export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, Skeleton, TextField, Toast } from "./components";
 export { Icon, type IconName } from "./icons";
@@ -10,4 +11,22 @@ export { DataTable, Pager, nextSort, sortRows, type Align, type Column, type Sor
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Ean13, ean13CheckDigit, ean13Modules } from "./barcode";
 export { formatDate, formatDateTime, formatMoney, formatPercentBp, formatQty, parseMoney, plural, todayIso } from "./format";
-export { SidePanel } from "./panel";
+export { PanelRow, PanelSection, SidePanel } from "./panel";
+export { AppFrame, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
+export {
+  ColumnsMenu,
+  FilterChips,
+  FilterField,
+  FilterPanel,
+  FoundLine,
+  ListToolbar,
+  PageLead,
+  PlusButton,
+  Popover,
+  StatusPill,
+  ToolButton,
+  type ColumnChoice,
+  type PlusItem,
+} from "./list";
+export { DocHeader, DocSection, DocTotals, DoneBanner, ProductCell } from "./document";
+export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";

@@ -1,0 +1,39 @@
+name: Витрина ui-kit
+
+# Снимки витрины ui-kit в размерах артбордов и пары «макет | программа» (ТЗ 12.7, шаги 4 и 6).
+# Результат — артефакт showcase-pairs: showcase-out/pairs/<Экран>/<состояние>.png.
+on:
+  pull_request:
+    paths:
+      - "ui-kit/**"
+      - "apps/desktop/ui/showcase/**"
+      - "apps/desktop/ui/playwright.showcase.config.ts"
+      - "apps/desktop/ui/vite.showcase.config.ts"
+      - "docs/mockups/**"
+      - ".github/workflows/showcase.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: Пары «макет | программа»
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Браузер
+        run: pnpm --filter @retail/desktop-ui exec playwright install --with-deps chromium
+      - name: Снимки и пары
+        run: pnpm --filter @retail/desktop-ui exec playwright test -c playwright.showcase.config.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: showcase-pairs
+          path: apps/desktop/ui/showcase-out/
+          retention-days: 30

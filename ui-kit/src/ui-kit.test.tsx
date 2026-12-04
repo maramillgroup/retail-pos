@@ -51,7 +51,7 @@ describe("Pager (8.3)", () => {
     const onPage = vi.fn();
     render(<Pager page={1} pageSize={50} total={248} onPage={onPage} />);
     expect(screen.getByText("51–100 из 248")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Следующая страница"));
+    fireEvent.click(screen.getByLabelText("Следующие"));
     expect(onPage).toHaveBeenCalledWith(2);
   });
 });

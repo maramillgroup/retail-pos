@@ -1,6 +1,14 @@
 /* Дизайн-токены (ТЗ 8.2). Светлая тема — из дизайн-системы макетов «Учёт магазина» (tokens.json);
    тёмная подобрана исполнителем с контрастом текста не ниже 4,5:1 (WCAG AA). */
 
+@font-face {
+  font-family: Inter;
+  src: url("./fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ground: #f6f6f3;
   --surface: #ffffff;

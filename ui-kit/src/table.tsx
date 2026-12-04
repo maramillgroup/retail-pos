@@ -12,6 +12,10 @@ export interface Column<T> {
   /** Значение для сортировки; без него столбец не сортируется. */
   sortValue?: (row: T) => string | number;
   render: (row: T) => ReactNode;
+  /** Ширина столбца, px (макеты: «Дата и время» 160). */
+  width?: number;
+  /** Наименьшая ширина переносимого столбца, px (макет ReceiptList: «Типы товаров» 160). */
+  minWidth?: number;
 }
 
 export type SortDir = "asc" | "desc";
@@ -41,9 +45,8 @@ export function sortRows<T>(rows: T[], columns: Column<T>[], sort: SortState | n
 }
 
 /**
- * Таблица (8.4): шапка в одну строку и закреплена, первый столбец закреплён при прокрутке вбок,
- * сортировка по клику на заголовок. Сортирует то, что передано; для серверных списков
- * вызывающий передаёт `onSortChange` и уже отсортированные строки.
+ * Таблица (макеты списков и документов): шапка 13 px, строки 14 px; флажки выбора; вся строка
+ * нажимается (ссылка или действие), в конце «›»; порядок и скрытие столбцов — по ⚙.
  */
 export function DataTable<T>({
   caption,
@@ -52,6 +55,14 @@ export function DataTable<T>({
   rowKey,
   sort: controlledSort,
   onSortChange,
+  rowHref,
+  onRowClick,
+  rowLabel,
+  selected,
+  onSelect,
+  hidden,
+  order,
+  minWidth,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -59,23 +70,60 @@ export function DataTable<T>({
   rowKey: (row: T) => string;
   sort?: SortState | null;
   onSortChange?: (s: SortState | null) => void;
+  /** Вся строка — ссылка; в конце «›». */
+  rowHref?: (row: T) => string;
+  /** Вся строка — действие на экране (окно позиции); в конце «›». */
+  onRowClick?: (row: T) => void;
+  /** Подпись ссылки строки для чтения с экрана: «Приход № 13». */
+  rowLabel?: (row: T) => string;
+  selected?: Set<string>;
+  onSelect?: (keys: Set<string>) => void;
+  hidden?: string[];
+  order?: string[];
+  minWidth?: number;
 }) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
   const sort = onSortChange ? (controlledSort ?? null) : localSort;
   const setSort = onSortChange ?? setLocalSort;
   const shown = useMemo(() => (onSortChange ? rows : sortRows(rows, columns, sort)), [rows, columns, sort, onSortChange]);
+  const ordered = order ? order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<T> => Boolean(c)) : columns;
+  const cols = ordered.filter((c) => !hidden?.includes(c.key));
+  const clickable = Boolean(rowHref || onRowClick);
+  const keys = shown.map(rowKey);
+  const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));
+  const some = selected !== undefined && keys.some((k) => selected.has(k));
+  const toggle = (k: string) => {
+    if (!selected || !onSelect) return;
+    const next = new Set(selected);
+    if (next.has(k)) next.delete(k);
+    else next.add(k);
+    onSelect(next);
+  };
 
   return (
     <div className="uk-table-wrap">
-      <table className="uk-table">
+      <table className="uk-table" style={minWidth ? { minWidth } : undefined}>
         <caption className="uk-visually-hidden">{caption}</caption>
         <thead>
           <tr>
-            {columns.map((c) => {
+            {selected && (
+              <th scope="col" className="uk-table__sel">
+                <input
+                  type="checkbox"
+                  aria-label="Выбрать все строки на странице"
+                  checked={all}
+                  ref={(el) => {
+                    if (el) el.indeterminate = some && !all;
+                  }}
+                  onChange={() => onSelect?.(all ? new Set() : new Set(keys))}
+                />
+              </th>
+            )}
+            {cols.map((c) => {
               const active = sort?.key === c.key;
               const ariaSort = active ? (sort?.dir === "asc" ? "ascending" : "descending") : undefined;
               return (
-                <th key={c.key} data-align={c.align ?? "left"} aria-sort={ariaSort} scope="col">
+                <th key={c.key} data-align={c.align ?? "left"} aria-sort={ariaSort} scope="col" style={c.width ? { width: c.width } : undefined}>
                   {c.sortValue ? (
                     <button type="button" className="uk-sort" onClick={() => setSort(nextSort(sort, c.key))}>
                       {c.title}
@@ -87,34 +135,62 @@ export function DataTable<T>({
                 </th>
               );
             })}
+            {clickable && <th scope="col" className="uk-table__chev" aria-label="Открыть" />}
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => (
-            <tr key={rowKey(r)}>
-              {columns.map((c) => (
-                <td key={c.key} data-align={c.align ?? "left"} data-wrap={c.wrap ? "true" : undefined}>
-                  {c.render(r)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {shown.map((r) => {
+            const k = rowKey(r);
+            const on = selected?.has(k) ?? false;
+            return (
+              <tr key={k} className={clickable ? "uk-row" : undefined} data-selected={on ? "true" : undefined}>
+                {selected && (
+                  <td className="uk-table__sel">
+                    <input type="checkbox" aria-label="Выбрать строку" checked={on} onChange={() => toggle(k)} />
+                  </td>
+                )}
+                {cols.map((c, i) => (
+                  <td key={c.key} data-align={c.align ?? "left"} data-wrap={c.wrap ? "true" : undefined} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
+                    {i === 0 && rowHref ? (
+                      <a className="uk-rowlink" href={rowHref(r)} aria-label={rowLabel?.(r)}>
+                        {c.render(r)}
+                      </a>
+                    ) : i === 0 && onRowClick ? (
+                      <button type="button" className="uk-rowlink" aria-label={rowLabel?.(r)} onClick={() => onRowClick(r)}>
+                        {c.render(r)}
+                      </button>
+                    ) : (
+                      c.render(r)
+                    )}
+                  </td>
+                ))}
+                {clickable && (
+                  <td className="uk-table__chev" aria-hidden="true">
+                    ›
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
 
-/** «1–50 из 248 ‹ ›» — только если записей больше страницы (8.3). */
+/** «1–50 из 248 приходов ‹ ›» — только если записей больше страницы (макет Pager). */
 export function Pager({
   page,
   pageSize,
   total,
+  unit,
   onPage,
 }: {
   page: number;
   pageSize: number;
   total: number;
+  /** «приходов»; без него — только числа. */
+  unit?: string;
   onPage: (p: number) => void;
 }) {
   if (total <= pageSize) return null;
@@ -124,14 +200,17 @@ export function Pager({
   return (
     <nav className="uk-pager" aria-label="Страницы">
       <span>
-        {from}–{to} из {total}
+        {from}–{to} из {total.toLocaleString("ru-RU")}
+        {unit ? ` ${unit}` : ""}
       </span>
-      <button type="button" className="uk-icon-btn" aria-label="Предыдущая страница" disabled={page === 0} onClick={() => onPage(page - 1)}>
-        ‹
-      </button>
-      <button type="button" className="uk-icon-btn" aria-label="Следующая страница" disabled={page >= last} onClick={() => onPage(page + 1)}>
-        ›
-      </button>
+      <span className="uk-pager__btns">
+        <button type="button" className="uk-pager__btn" aria-label="Предыдущие" disabled={page === 0} onClick={() => onPage(page - 1)}>
+          ‹
+        </button>
+        <button type="button" className="uk-pager__btn" aria-label="Следующие" disabled={page >= last} onClick={() => onPage(page + 1)}>
+          ›
+        </button>
+      </span>
     </nav>
   );
 }
