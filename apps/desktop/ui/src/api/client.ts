@@ -7,6 +7,7 @@ import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
 import type { RegisterDeviceResponse } from "./generated/RegisterDeviceResponse";
 import type { RoleSummary } from "./generated/RoleSummary";
 import type { DocumentInput } from "./generated/DocumentInput";
+import type { DocumentList } from "./generated/DocumentList";
 import type { DocumentSummary } from "./generated/DocumentSummary";
 import type { DocumentView } from "./generated/DocumentView";
 import type { HistoryEntry } from "./generated/HistoryEntry";
@@ -26,6 +27,7 @@ export type { LockScreenUser, LoginResponse, Me, RoleSummary };
 export type {
   Confirmation,
   DocumentInput,
+  DocumentList,
   DocumentSummary,
   DocumentView,
   HistoryEntry,
@@ -105,7 +107,7 @@ export const api = {
   locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
-  documents: (session: string, kind: DocKind) => request<DocumentSummary[]>("GET", `/stock/${kind}`, { session }),
+  documents: (session: string, kind: DocKind) => request<DocumentList>("GET", `/stock/${kind}`, { session }),
   document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
   createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
     request<DocumentView>("POST", `/stock/${kind}`, { session }, body),
