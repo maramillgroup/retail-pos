@@ -350,6 +350,8 @@ function DocShare({ title, subtitle, lines, onClose }: { title: string; subtitle
       defaultFileName={title.replace(/[№]/g, "").replace(/\s+/g, "_").replace(/_+/g, "_")}
       canExcel
       whatsapp="поставщику"
+      phone="+7 701 234 56 78"
+      waMessage={`Здравствуйте! ${title} — ${STORE}.`}
       parts={RECEIPT_PARTS}
       signatures
       excelHint="Каждая отмеченная часть — отдельным листом."

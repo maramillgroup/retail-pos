@@ -308,3 +308,9 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 /* Кнопка «×» в строке документа (макет Receipt: 40 × 40, #F1F1EC). */
 .uk-rowx { width: 40px; height: 40px; border-radius: 8px; border: 0; background: var(--neutral-soft); color: var(--ink); font: inherit; font-size: 18px; cursor: pointer; }
 .uk-rowx:hover { background: var(--line); }
+
+/* Просмотр сообщения WhatsApp (макет Receipt, 08-share-whatsapp). */
+.uk-wa { width: 100%; max-width: 420px; padding: 14px; border-radius: 12px; background: #e5ddd5; box-sizing: border-box; }
+.uk-wa__bub { margin-left: auto; max-width: 300px; background: #dcf8c6; border-radius: 10px; padding: 8px 10px; font-size: 13px; color: #1b1b19; display: flex; flex-direction: column; gap: 6px; }
+.uk-wa__att { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.6); font-size: 12px; color: #a3341c; }
+.uk-wa__att span { color: #1b1b19; }

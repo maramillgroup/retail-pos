@@ -54,6 +54,8 @@ export function ShareDialog({
   defaultFileName,
   canExcel,
   whatsapp,
+  phone,
+  waMessage,
   parts,
   signatures,
   excelHint,
@@ -69,6 +71,10 @@ export function ShareDialog({
   canExcel: boolean;
   /** Кому в WhatsApp: «поставщику». Без него вывода WhatsApp нет. */
   whatsapp?: string;
+  /** Номер WhatsApp из карточки (поставщика, покупателя) — подставляется в поле «Кому». */
+  phone?: string;
+  /** Текст сообщения WhatsApp: «Здравствуйте! Приход № 13 — [МАГАЗИН].» */
+  waMessage?: string;
   parts?: SharePart[];
   /** Документ со строками для подписей «Сдал / Принял». */
   signatures?: boolean;
@@ -92,7 +98,7 @@ export function ShareDialog({
     logo: true,
     signatures: Boolean(signatures),
     parts: (parts ?? []).filter((p) => p.on).map((p) => p.key),
-    phone: "",
+    phone: phone ?? "",
   });
   const set = (p: Partial<ShareSettings>) => setS((x) => ({ ...x, ...p }));
   useEffect(() => {
@@ -258,6 +264,20 @@ export function ShareDialog({
         <div className="uk-sh__right">
           <span className="uk-sh__prev-title">Предварительный просмотр</span>
           <div className="uk-sh__prev" aria-label="Предварительный просмотр">
+            {s.output === "wa" && (
+              <div className="uk-wa">
+                <div className="uk-wa__bub">
+                  <div className="uk-wa__att">
+                    <Icon name="file" size={20} strokeWidth={2} />
+                    <span>
+                      <b>{s.fileName}.pdf</b>
+                      <br />1 стр.
+                    </span>
+                  </div>
+                  {waMessage && <span>{waMessage}</span>}
+                </div>
+              </div>
+            )}
             {preview(s)}
           </div>
         </div>
