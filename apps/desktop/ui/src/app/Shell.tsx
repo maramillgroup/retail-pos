@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Dialog, EmptyState, Icon, IconButton, Toast } from "@retail/ui-kit";
+import { AppFrame, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
 import type { Me } from "../api/client";
 import { RolesPage } from "../modules/settings/Roles";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
+import { CrumbsProvider } from "./crumbs";
 import { defaultMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
-/** Каркас окна (ТЗ 8.1): верхняя полоса, боковое меню по правам, рабочая область. */
+/**
+ * Каркас окна (ТЗ 8.1, макеты TopBar и Sidebar): верхняя полоса с путём, общим поиском и меню магазина,
+ * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
+ */
 export function Shell({ me, session, onLock }: { me: Me; session: string; onLock: (reason: string | null) => void }) {
   const allowed = useMemo(() => me.menu.map((m) => m.section), [me]);
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
   const [menuMode, setMenuMode] = useState<MenuMode>(() => prefs.menuMode() ?? defaultMenuMode(window.innerWidth));
+  const [crumbs, setCrumbs] = useState<Crumb[] | null>(null);
 
   // Пока пользователь сам не выбрал режим меню, он следует ширине окна (8.5).
   useEffect(() => {
@@ -24,7 +29,6 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const [peek, setPeek] = useState(false);
-  const [storeMenu, setStoreMenu] = useState(false);
   const [pinDialog, setPinDialog] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -38,10 +42,6 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(null, "", `#/${section}`);
   }, [section, allowed]);
 
-  const go = (s: Section) => {
-    window.location.hash = `#/${s}`;
-  };
-
   const toggleMenu = () => {
     const m = nextMenuMode(menuMode);
     setMenuMode(m);
@@ -50,97 +50,48 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
 
   const closePin = useCallback(() => setPinDialog(false), []);
   const clearToast = useCallback(() => setToast(null), []);
-  const sidebarSections = allowed.filter((s) => s !== "pos");
+  const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
+
+  const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
+  const menu: StoreMenuItem[] = [
+    { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Сменить пользователя: отсканируйте бейдж или введите PIN-код") },
+    { label: "Сменить свой PIN-код", icon: "key", onClick: () => setPinDialog(true) },
+    ...(allowed.includes("settings") ? [{ label: "Настройки", icon: "settings" as const, onClick: () => void (window.location.hash = "#/settings") }] : []),
+    { label: "Другие магазины — позже", later: true },
+    // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
+    { label: `Версия ${__APP_VERSION__}`, later: true },
+  ];
 
   return (
-    <div className="shell" data-menu={menuMode} data-peek={peek ? "true" : "false"}>
-      <header className="topbar" aria-label="Верхняя полоса">
-        <div className="topbar__nav">
-          <IconButton label="Меню: полное, значки или скрытое" onClick={toggleMenu} onMouseEnter={() => setPeek(true)} onMouseLeave={() => setPeek(false)}>
-            <Icon name="menu" />
-          </IconButton>
-          <IconButton label="Назад" onClick={() => window.history.back()}>
-            <Icon name="back" />
-          </IconButton>
-          <span className="topbar__fwd">
-            <IconButton label="Вперёд" onClick={() => window.history.forward()}>
-              <Icon name="forward" />
-            </IconButton>
-          </span>
-        </div>
-        <nav className="topbar__crumbs" aria-label="Где вы">
-          <span aria-current="page">{section ? titles.get(section) : ""}</span>
-        </nav>
-        <div className="topbar__store">
-          <button type="button" className="store-btn" aria-haspopup="menu" aria-expanded={storeMenu} onClick={() => setStoreMenu(!storeMenu)}>
-            <span className="brand-mark brand-mark--sm" aria-hidden="true">
-              У
-            </span>
-            <span className="store-btn__name">{me.store_name}</span>
-            <Icon name="chevronDown" size={14} />
-          </button>
-          {storeMenu && (
-            <div className="store-menu" role="menu">
-              <div className="store-menu__who">
-                <span className="store-menu__user">{me.display_name}</span>
-                <span className="store-menu__role">
-                  {me.role_name} · {me.store_name}
-                </span>
-              </div>
-              <button type="button" role="menuitem" className="store-menu__item" onClick={() => onLock("Сменить пользователя: отсканируйте бейдж или введите PIN-код")}>
-                <Icon name="lock" size={18} />
-                Сменить пользователя
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="store-menu__item"
-                onClick={() => {
-                  setStoreMenu(false);
-                  setPinDialog(true);
-                }}
-              >
-                <Icon name="key" size={18} />
-                Сменить свой PIN-код
-              </button>
-              {allowed.includes("settings") && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="store-menu__item"
-                  onClick={() => {
-                    setStoreMenu(false);
-                    go("settings");
-                  }}
-                >
-                  <Icon name="settings" size={18} />
-                  Настройки
-                </button>
-              )}
-              <span className="store-menu__version">Версия {__APP_VERSION__}</span>
-            </div>
-          )}
-        </div>
-      </header>
-
-      <div className="shell__body">
-        <div className="sidebar-slot">
-          <nav className="sidebar" aria-label="Главное меню" onMouseEnter={() => setPeek(true)} onMouseLeave={() => setPeek(false)}>
-            {allowed.includes("pos") && (
-              <a href="#/pos" className="sidebar__rmk" aria-current={section === "pos" ? "page" : undefined} title="РМК">
-                <Icon name="pos" size={22} />
-                <span className="sidebar__label sidebar__label--rmk">РМК</span>
-              </a>
-            )}
-            {sidebarSections.map((s) => (
-              <a key={s} href={`#/${s}`} className="sidebar__item" aria-current={section === s ? "page" : undefined} title={titles.get(s)}>
-                <Icon name={s} />
-                <span className="sidebar__label">{titles.get(s)}</span>
-              </a>
-            ))}
-          </nav>
-        </div>
-        <main className="workspace" onClick={() => storeMenu && setStoreMenu(false)}>
+    <div className="shell" data-menu={menuMode}>
+      <AppFrame
+        topbar={
+          <TopBar
+            crumbs={crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }]}
+            onToggleMenu={toggleMenu}
+            onPeek={setPeek}
+            onBack={() => window.history.back()}
+            onForward={() => window.history.forward()}
+            search={<TopBarSearch value="" onChange={() => undefined} disabled title="Поиск появится позже" />}
+            storeName={me.store_name}
+            userName={me.display_name}
+            userLine={`${me.role_name} · ${me.store_name}`}
+            menu={menu}
+          />
+        }
+        sidebar={
+          <Sidebar
+            mode={menuMode}
+            peek={peek}
+            onPeek={setPeek}
+            rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
+            rmkActive={section === "pos"}
+            items={items}
+            active={section}
+          />
+        }
+      >
+        <CrumbsProvider set={setScreenCrumbs}>
           {section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && me.permissions.includes("settings.roles") ? (
@@ -152,8 +103,8 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
               <EmptyState text={SECTION_PLAN[section]} />
             </div>
           )}
-        </main>
-      </div>
+        </CrumbsProvider>
+      </AppFrame>
 
       {pinDialog && (
         <Dialog title="Сменить свой PIN-код" onClose={closePin}>

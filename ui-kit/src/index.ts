@@ -30,3 +30,4 @@ export {
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DoneBanner, ProductCell } from "./document";
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
+export { XLSX_MIME, buildXlsx, downloadFile, type Cell } from "./xlsx";

@@ -22,6 +22,8 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-tsearch { position: relative; flex: 0 1 380px; min-width: 200px; }
 .uk-tsearch__field { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; box-sizing: border-box; border-radius: 8px; background: #f4f4f0; border: 1px solid #ececE6; color: var(--muted); font-size: 14px; cursor: text; }
 .uk-tsearch__field input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink); outline: none; }
+.uk-tsearch__field[data-disabled="true"] { cursor: default; }
+.uk-tsearch__field[data-disabled="true"] input { cursor: default; }
 .uk-tsearch__field:focus-within { border-color: var(--accent-ink); background: var(--surface); }
 .uk-tsearch__kbd { flex: 0 0 auto; font-family: inherit; font-size: 12px; color: var(--muted); padding: 2px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); }
 .uk-store { position: relative; flex: 0 0 auto; }

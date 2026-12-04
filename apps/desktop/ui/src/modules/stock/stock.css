@@ -82,3 +82,12 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
   .print-area--thermal .label { break-after: page; }
   .print-area--a4 { display: flex; flex-wrap: wrap; gap: 2mm; width: 194mm; }
 }
+
+/* Список: загрузка (ТЗ 8.6) — строки-заглушки в карточке таблицы. */
+.list-skeleton { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+
+/* Печать листа «Поделиться» (макет ReceiptList, 05-share): лист без тени, поля задаёт @page. */
+@media print {
+  .print-area--sheet .uk-a4 { box-shadow: none; max-width: none; width: auto; aspect-ratio: auto; padding: 0 !important; font-size: 9pt; }
+  .print-area--sheet .uk-a4 th, .print-area--sheet .uk-a4 td { font-size: 8pt; }
+}

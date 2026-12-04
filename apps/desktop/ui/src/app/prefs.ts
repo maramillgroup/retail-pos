@@ -39,7 +39,25 @@ export const prefs = {
     return m === "full" || m === "icons" || m === "hidden" ? m : null;
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
+  /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой. */
+  listView: (list: string): ListView | null => {
+    const raw = get(`retail.list.${list}`);
+    if (!raw) return null;
+    try {
+      const v = JSON.parse(raw) as Partial<ListView>;
+      return Array.isArray(v.order) && Array.isArray(v.hidden) && typeof v.perPage === "number" ? (v as ListView) : null;
+    } catch {
+      return null;
+    }
+  },
+  saveListView: (list: string, v: ListView | null) => set(`retail.list.${list}`, v ? JSON.stringify(v) : null),
 };
+
+export interface ListView {
+  order: string[];
+  hidden: string[];
+  perPage: number;
+}
 
 /** Режимы бокового меню (ТЗ 8.1): полное → значки → скрытое → полное. */
 export type MenuMode = "full" | "icons" | "hidden";
