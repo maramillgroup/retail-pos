@@ -10,7 +10,7 @@ body {
   color: var(--ink);
   font-family: var(--font);
   font-size: calc(var(--text-body) * var(--font-scale));
-  line-height: 1.45;
+  line-height: normal;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -118,33 +118,9 @@ h1, h2, h3 { margin: 0; }
 @keyframes uk-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .uk-skeleton { animation: none; } }
 
-/* Таблицы (8.4): шапка 37 px в одну строку, закреплены шапка и первый столбец. */
-.uk-table-wrap { overflow: auto; max-width: 100%; border-radius: var(--radius-lg); }
-/* Табличные цифры (8.2) — только там, где столбцы цифр: у Inter они растягивают и дефис. */
-.uk-table, .uk-pager, .uk-pinpad, .uk-num { font-variant-numeric: tabular-nums; }
-
-.uk-table {
-  width: 100%; border-collapse: separate; border-spacing: 0;
-  font-size: var(--text-table); background: var(--surface);
-}
-.uk-table th {
-  position: sticky; top: 0; z-index: 2;
-  height: var(--head-h); padding: 0 12px;
-  background: var(--surface-2); color: var(--ink-2);
-  font-size: var(--text-caption); font-weight: 600; white-space: nowrap; vertical-align: middle;
-  border-bottom: 1px solid var(--line);
-}
-.uk-table td {
-  height: var(--row-h); padding: 0 12px; white-space: nowrap;
-  border-bottom: 1px solid var(--line-soft); background: var(--surface);
-}
-.uk-table td[data-wrap="true"] { white-space: normal; min-width: 120px; }
-.uk-table th:first-child, .uk-table td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--line-soft); }
-.uk-table th:first-child { z-index: 3; }
-.uk-table [data-align="right"] { text-align: right; }
-.uk-table [data-align="center"] { text-align: center; }
-.uk-table [data-align="left"] { text-align: left; }
-.uk-table tbody tr:hover td { background: var(--surface-2); }
+/* Таблицы — screens.css (по макетам). Табличные цифры (8.2) — только в PIN-панели и .uk-num:
+   в таблицах макеты используют обычные цифры Inter. */
+.uk-pinpad, .uk-num { font-variant-numeric: tabular-nums; }
 .uk-sort {
   display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent;
   color: inherit; font: inherit; cursor: pointer; white-space: nowrap;

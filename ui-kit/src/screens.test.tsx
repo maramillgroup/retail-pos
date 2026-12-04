@@ -1,0 +1,190 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ConfirmDialog } from "./confirm";
+import { ColumnsMenu, FilterChips, FoundLine, ListToolbar, PlusButton } from "./list";
+import { DataTable, type Column } from "./table";
+import { ShareDialog, ShareSheet } from "./share";
+import { TopBar } from "./frame";
+
+type Row = { id: string; no: string };
+const rows: Row[] = [
+  { id: "1", no: "№ 13" },
+  { id: "2", no: "№ 12" },
+];
+const cols: Column<Row>[] = [{ key: "no", title: "№", render: (r) => r.no }];
+
+describe("строка инструментов списка (макет ReceiptList)", () => {
+  it("воронка показывает число фильтров и открывает панель", () => {
+    const toggle = vi.fn();
+    render(<ListToolbar search="" onSearch={() => {}} placeholder="Поиск" filterCount={2} filtersOpen={false} onToggleFilters={toggle} columns={null} onShare={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Фильтры" });
+    expect(btn.textContent).toBe("2");
+    fireEvent.click(btn);
+    expect(toggle).toHaveBeenCalled();
+  });
+
+  it("«+» с одним способом — сразу действие, с несколькими — меню", () => {
+    const one = vi.fn();
+    const { unmount } = render(<PlusButton label="Новое списание" items={[{ label: "Новое списание", onClick: one }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Новое списание" }));
+    expect(one).toHaveBeenCalled();
+    unmount();
+    const excel = vi.fn();
+    render(
+      <PlusButton
+        label="Новый приход"
+        items={[
+          { label: "Новый приход", onClick: () => {} },
+          { label: "Из Excel", onClick: excel },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Новый приход" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Из Excel" }));
+    expect(excel).toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("таблетка фильтра снимается крестиком", () => {
+    const off = vi.fn();
+    render(<FilterChips chips={[{ key: "p", label: "Ноябрь 2026", onRemove: off }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Убрать фильтр «Ноябрь 2026»" }));
+    expect(off).toHaveBeenCalled();
+  });
+
+  it("«Найдено» с итогами и «Выбрано»", () => {
+    render(<FoundLine count="6 приходов" rest={["64 пары", "сумма закупа 1 051 000 ₸"]} selected={["1", "10 пар"]} />);
+    expect(screen.getByRole("status").textContent).toBe("Найдено: 6 приходов · 64 пары · сумма закупа 1 051 000 ₸");
+    expect(screen.getByText("Выбрано: 1 · 10 пар")).toBeTruthy();
+  });
+
+  it("меню столбцов: первый столбец не скрывается, остальные скрываются", () => {
+    const change = vi.fn();
+    render(
+      <ColumnsMenu
+        columns={[
+          { key: "no", title: "№", locked: true },
+          { key: "d", title: "Дата" },
+        ]}
+        order={["no", "d"]}
+        hidden={[]}
+        perPage={50}
+        onChange={change}
+        onReset={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }));
+    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect(boxes[0].disabled).toBe(true);
+    fireEvent.click(boxes[1]);
+    expect(change).toHaveBeenCalledWith({ order: ["no", "d"], hidden: ["d"], perPage: 50 });
+    fireEvent.click(screen.getByRole("radio", { name: "100" }));
+    expect(change).toHaveBeenLastCalledWith({ order: ["no", "d"], hidden: [], perPage: 100 });
+  });
+});
+
+describe("таблица (макеты списков)", () => {
+  it("вся строка — ссылка, в конце «›»", () => {
+    const { container } = render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приход ${r.no}`} />);
+    expect(screen.getByRole("link", { name: "Приход № 13" }).getAttribute("href")).toBe("#/receipts/1");
+    expect(container.querySelectorAll("td.uk-table__chev").length).toBe(2);
+  });
+
+  it("«выбрать все» выбирает и снимает выбор", () => {
+    const sel = vi.fn();
+    const { rerender } = render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} selected={new Set()} onSelect={sel} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все строки на странице" }));
+    expect([...sel.mock.calls[0][0]]).toEqual(["1", "2"]);
+    rerender(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} selected={new Set(["1", "2"])} onSelect={sel} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все строки на странице" }));
+    expect([...sel.mock.calls[1][0]]).toEqual([]);
+  });
+
+  it("скрытые столбцы не выводятся, порядок — как задан", () => {
+    const two: Column<Row>[] = [...cols, { key: "id", title: "Код", render: (r) => r.id }];
+    render(<DataTable caption="Т" columns={two} rows={rows} rowKey={(r) => r.id} order={["id", "no"]} hidden={["no"]} />);
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Код"]);
+  });
+});
+
+describe("окно подтверждения (макеты WriteoffDoc, ReceiptDone)", () => {
+  it("без 4 цифр PIN не отправляет; с PIN — отправляет", async () => {
+    const ok = vi.fn().mockResolvedValue(undefined);
+    render(<ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={ok} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
+    expect(ok).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("PIN");
+    fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "12a34" } });
+    fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
+    await Promise.resolve();
+    expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, "");
+  });
+
+  it("ошибка сервера остаётся в окне", async () => {
+    const fail = vi.fn().mockRejectedValue(new Error("Неверный PIN-код"));
+    render(<ConfirmDialog title="Отменить проведение прихода?" okLabel="Отменить проведение" onConfirm={fail} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
+    expect(await screen.findByText("Неверный PIN-код")).toBeTruthy();
+  });
+});
+
+describe("«Поделиться» (макет ReceiptList, 05-share)", () => {
+  const sheet = (s: Parameters<typeof ShareSheet>[0]["settings"]) => (
+    <ShareSheet settings={s} storeName="Магазин" storeLine="г. Астана" title="Приходы" subtitle="Весь список" head={["№"]} rows={[["№ 13"]]} date="24.11.2026" />
+  );
+
+  it("вывод меняет кнопку и настройки; Excel — лист с буквами столбцов", () => {
+    const done = vi.fn();
+    render(<ShareDialog title="Приходы" subtitle="Весь список" defaultFileName="Приходы" canExcel preview={sheet} onDone={done} onClose={() => {}} />);
+    expect(screen.getByRole("button", { name: "Печать" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Сохранить как" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Excel" }));
+    expect(screen.getByText("Лист «Приходы»")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить Excel" }));
+    expect(done.mock.calls[0][0]).toMatchObject({ output: "save", file: "xlsx", fileName: "Приходы.xlsx" });
+  });
+
+  it("печатную форму нельзя снять последней", () => {
+    render(
+      <ShareDialog
+        title="Приход № 13"
+        subtitle=""
+        defaultFileName="Приход_13"
+        canExcel
+        parts={[
+          { key: "form", label: "Приход", on: true, form: true },
+          { key: "hist", label: "История изменений" },
+        ]}
+        preview={sheet}
+        onDone={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const form = screen.getByRole("checkbox", { name: "Приход" }) as HTMLInputElement;
+    fireEvent.click(form);
+    expect(form.checked).toBe(true);
+  });
+});
+
+describe("верхняя полоса (макет TopBar)", () => {
+  it("путь: последняя часть — текущая страница; меню магазина открывается и закрывается по Esc", () => {
+    render(
+      <TopBar
+        crumbs={[{ label: "Склад", href: "#/stock" }, { label: "Приход № 13" }]}
+        onToggleMenu={() => {}}
+        onBack={() => {}}
+        onForward={() => {}}
+        storeName="Магазин"
+        userName="Михаил"
+        userLine="Владелец"
+        menu={[{ label: "Сменить пользователя" }, { label: "Другие магазины — позже", later: true }]}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Склад" })).toBeTruthy();
+    expect(screen.getByText("Приход № 13").getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: /Магазин/ }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Сменить пользователя"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});

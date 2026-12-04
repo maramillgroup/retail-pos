@@ -1,0 +1,356 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Icon, type IconName } from "./icons";
+
+// Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
+// таблетки фильтров, строка «Найдено · итоги», меню столбцов.
+
+/** Кнопка 44 × 44 со значком (макеты: воронка, ⚙, «Поделиться», «+», «Провести», «Удалить»). */
+export function ToolButton({
+  icon,
+  label,
+  kind = "grey",
+  badge,
+  active,
+  disabled,
+  title,
+  onClick,
+  expanded,
+  popup,
+  href,
+}: {
+  icon: IconName;
+  label: string;
+  /** grey — прозрачная; primary — зелёная; danger — красный значок. */
+  kind?: "grey" | "primary" | "danger";
+  badge?: number;
+  active?: boolean;
+  disabled?: boolean;
+  /** Подсказка, если отличается от подписи (у неактивной кнопки — почему). */
+  title?: string;
+  onClick?: () => void;
+  expanded?: boolean;
+  popup?: "menu" | "dialog";
+  /** Кнопка-ссылка (печать этикеток). */
+  href?: string;
+}) {
+  const content = (
+    <>
+      <Icon name={icon} size={kind === "primary" && (icon === "plusBold" || icon === "plus") ? 22 : 20} strokeWidth={icon === "plusBold" ? 2.4 : 2} />
+      {badge ? <span className="uk-tb__badge">{badge}</span> : null}
+    </>
+  );
+  if (href) {
+    return (
+      <a className={`uk-tb uk-tb--${kind}`} href={href} aria-label={label} title={title ?? label} data-active={active ? "true" : undefined}>
+        {content}
+      </a>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={`uk-tb uk-tb--${kind}`}
+      aria-label={label}
+      title={title ?? label}
+      data-active={active ? "true" : undefined}
+      aria-expanded={expanded}
+      aria-haspopup={popup}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {content}
+    </button>
+  );
+}
+
+/** Всплывающее окно у кнопки: закрывается по Esc и щелчку мимо. */
+export function Popover({
+  open,
+  onClose,
+  anchor,
+  children,
+  role = "dialog",
+  label,
+  className,
+}: {
+  open: boolean;
+  onClose: () => void;
+  anchor: ReactNode;
+  children: ReactNode;
+  role?: "menu" | "dialog";
+  label?: string;
+  className?: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, onClose]);
+  return (
+    <div className="uk-pop-box" ref={box}>
+      {anchor}
+      {open && (
+        <div className={`uk-pop ${className ?? ""}`} role={role} aria-label={label}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface ColumnChoice {
+  key: string;
+  title: string;
+  /** Столбец, который нельзя скрыть (макет: «№ 🔒»). */
+  locked?: boolean;
+}
+
+/**
+ * ⚙ «Столбцы» (макет ReceiptList, 04-columns): порядок перетаскиванием, показать/скрыть,
+ * «Строк на странице» 25 / 50 / 100, «По умолчанию».
+ */
+export function ColumnsMenu({
+  columns,
+  order,
+  hidden,
+  perPage,
+  onChange,
+  onReset,
+}: {
+  columns: ColumnChoice[];
+  order: string[];
+  hidden: string[];
+  perPage?: number;
+  onChange: (next: { order: string[]; hidden: string[]; perPage?: number }) => void;
+  onReset: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [drag, setDrag] = useState<string | null>(null);
+  const ordered = order.map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnChoice => Boolean(c));
+  const move = (from: string, to: string) => {
+    if (from === to) return;
+    const next = order.filter((k) => k !== from);
+    next.splice(next.indexOf(to), 0, from);
+    onChange({ order: next, hidden, perPage });
+  };
+  return (
+    <Popover
+      open={open}
+      onClose={() => setOpen(false)}
+      label="Столбцы"
+      className="uk-cols"
+      anchor={<ToolButton icon="gear" label="Столбцы: показать, скрыть, порядок" expanded={open} popup="dialog" onClick={() => setOpen(!open)} />}
+    >
+      <span className="uk-pop__title">Столбцы</span>
+      {ordered.map((c) => (
+        <div
+          key={c.key}
+          className="uk-cols__row"
+          draggable={!c.locked}
+          data-over={drag && drag !== c.key ? "true" : undefined}
+          onDragStart={() => setDrag(c.key)}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={() => {
+            if (drag && !c.locked) move(drag, c.key);
+            setDrag(null);
+          }}
+          onDragEnd={() => setDrag(null)}
+        >
+          <span className="uk-cols__grip" aria-hidden="true">
+            ⋮⋮
+          </span>
+          <label className="uk-cols__check">
+            <input
+              type="checkbox"
+              checked={c.locked || !hidden.includes(c.key)}
+              disabled={c.locked}
+              onChange={(e) =>
+                onChange({ order, hidden: e.target.checked ? hidden.filter((k) => k !== c.key) : [...hidden, c.key], perPage })
+              }
+            />
+            <span>
+              {c.title}
+              {c.locked && <span aria-label="всегда показан"> 🔒</span>}
+            </span>
+          </label>
+        </div>
+      ))}
+      {perPage !== undefined && (
+        <>
+          <span className="uk-pop__title">Строк на странице</span>
+          <div className="uk-seg" role="radiogroup" aria-label="Строк на странице">
+            {[25, 50, 100].map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={perPage === n} className="uk-seg__opt" onClick={() => onChange({ order, hidden, perPage: n })}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <button type="button" className="uk-cols__reset" onClick={onReset}>
+        По умолчанию
+      </button>
+    </Popover>
+  );
+}
+
+export interface PlusItem {
+  label: string;
+  onClick: () => void;
+}
+
+/** «+» (макет ReceiptList, 03-plus-menu): один способ — сразу действие, несколько — меню. */
+export function PlusButton({ label, items }: { label: string; items: PlusItem[] }) {
+  const [open, setOpen] = useState(false);
+  if (items.length === 1) return <ToolButton icon="plusBold" kind="primary" label={label} onClick={items[0].onClick} />;
+  return (
+    <Popover
+      open={open}
+      onClose={() => setOpen(false)}
+      role="menu"
+      className="uk-plusmenu"
+      anchor={<ToolButton icon="plusBold" kind="primary" label={label} expanded={open} popup="menu" onClick={() => setOpen(!open)} />}
+    >
+      {items.map((it) => (
+        <button
+          key={it.label}
+          type="button"
+          role="menuitem"
+          className="uk-plusmenu__item"
+          onClick={() => {
+            setOpen(false);
+            it.onClick();
+          }}
+        >
+          {it.label}
+        </button>
+      ))}
+    </Popover>
+  );
+}
+
+/**
+ * Строка инструментов списка (макет ReceiptList): поиск во всю ширину, воронка с числом активных
+ * фильтров, ⚙ столбцы, «Поделиться» (с числом выбранных строк), «+».
+ */
+export function ListToolbar({
+  search,
+  onSearch,
+  placeholder,
+  filterCount,
+  filtersOpen,
+  onToggleFilters,
+  columns,
+  onShare,
+  shareCount,
+  plus,
+}: {
+  search: string;
+  onSearch: (v: string) => void;
+  placeholder: string;
+  filterCount: number;
+  filtersOpen: boolean;
+  onToggleFilters: () => void;
+  columns: ReactNode;
+  onShare: () => void;
+  shareCount?: number;
+  plus?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="uk-ltb">
+      <label htmlFor={id} className="uk-visually-hidden">
+        Поиск
+      </label>
+      <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
+      <ToolButton icon="filter" label="Фильтры" badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
+      {columns}
+      <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" badge={shareCount} popup="dialog" onClick={onShare} />
+      {plus}
+    </div>
+  );
+}
+
+/** Панель фильтров под воронкой (макет ReceiptList, 02-filters): поля по три в ряд, «Сбросить», «Показать N». */
+export function FilterPanel({ children, onReset, onShow, showLabel }: { children: ReactNode; onReset: () => void; onShow: () => void; showLabel: string }) {
+  return (
+    <div className="uk-fp" id="filters">
+      <div className="uk-fp__grid">{children}</div>
+      <div className="uk-fp__actions">
+        <button type="button" className="uk-fp__reset" onClick={onReset}>
+          Сбросить
+        </button>
+        <button type="button" className="uk-fp__show" onClick={onShow}>
+          {showLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Поле панели фильтров: подпись 13 px над полем 44 px (макет). */
+export function FilterField({ label, children }: { label: string; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="uk-fp__field">
+      <label htmlFor={id} className="uk-fp__label">
+        {label}
+      </label>
+      {children(id)}
+    </div>
+  );
+}
+
+/** Таблетки активных фильтров с × (макет: «Ноябрь 2026 ×»). */
+export function FilterChips({ chips }: { chips: { key: string; label: string; onRemove: () => void }[] }) {
+  if (chips.length === 0) return null;
+  return (
+    <div className="uk-chips">
+      {chips.map((c) => (
+        <span key={c.key} className="uk-chip">
+          {c.label}
+          <button type="button" className="uk-chip__x" aria-label={`Убрать фильтр «${c.label}»`} onClick={c.onRemove}>
+            ×
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * «Найдено: **6 приходов** · 64 пары · сумма закупа 1 051 000 ₸» и под ней «Выбрано: …» (макеты списков).
+ * Числа и суммы — от сервера; здесь только вывод.
+ */
+export function FoundLine({ count, rest, selected }: { count: string; rest: string[]; selected?: string[] | null }) {
+  return (
+    <div className="uk-found">
+      <span role="status">
+        Найдено: <strong>{count}</strong>
+        {rest.filter(Boolean).map((r) => ` · ${r}`)}
+      </span>
+      <div className="uk-found__sel">{selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}</div>
+    </div>
+  );
+}
+
+/** Пояснение раздела над строкой инструментов (макеты: 14 px, серый). */
+export function PageLead({ children }: { children: ReactNode }) {
+  return <p className="uk-lead">{children}</p>;
+}
+
+/** Статус документа таблеткой (макеты): черновик — оранжевая, проведён — зелёная. */
+export function StatusPill({ kind, children }: { kind: "ok" | "warn" | "mute" | "info"; children: ReactNode }) {
+  return <span className={`uk-pill uk-pill--${kind}`}>{children}</span>;
+}

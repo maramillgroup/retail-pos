@@ -7,10 +7,11 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
-    "lint": "eslint src e2e",
+    "lint": "eslint src e2e showcase mockups",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "showcase": "vite --config vite.showcase.config.ts"
   },
   "dependencies": {
     "@fontsource/inter": "5.1.1",

@@ -1,0 +1,461 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Icon, type IconName } from "./icons";
+
+export type ShareOutput = "print" | "save" | "wa";
+export type ShareFile = "pdf" | "xlsx";
+
+export interface ShareSettings {
+  output: ShareOutput;
+  file: ShareFile;
+  fileName: string;
+  copies: number;
+  format: "A4" | "A5";
+  orientation: "portrait" | "landscape";
+  margins: "normal" | "narrow" | "binding";
+  logo: boolean;
+  signatures: boolean;
+  /** Отмеченные части «Состава» (ключи `parts`). */
+  parts: string[];
+  phone: string;
+}
+
+/** Часть «Состава» документа: печатная форма, история, фото (макет Receipt, 04-share). */
+export interface SharePart {
+  key: string;
+  label: string;
+  /** «наш вид, с ценами продажи». */
+  desc?: string;
+  on?: boolean;
+  /** Печатная форма: хотя бы одна остаётся отмеченной. */
+  form?: boolean;
+}
+
+/** Поля листа, мм: сверху, справа, снизу, слева. */
+const MARGIN_MM: Record<ShareSettings["margins"], [number, number, number, number]> = {
+  normal: [20, 20, 20, 20],
+  narrow: [10, 10, 10, 10],
+  binding: [20, 10, 20, 30],
+};
+
+const MARGIN_HINT: Record<ShareSettings["margins"], string> = {
+  normal: "20 мм со всех сторон",
+  narrow: "10 мм со всех сторон — больше строк на листе",
+  binding: "слева 30 мм, справа 10 мм, сверху и снизу 20 мм",
+};
+
+/**
+ * «Поделиться» (макеты ReceiptList 05-share / 07-share-save, Receipt 04-share / 08-share-whatsapp):
+ * слева вывод, состав и настройки, справа предварительный просмотр. Печать идёт через окно печати
+ * системы — принтер выбирается там.
+ */
+export function ShareDialog({
+  title,
+  subtitle,
+  defaultFileName,
+  canExcel,
+  whatsapp,
+  phone,
+  waMessage,
+  parts,
+  signatures,
+  excelHint,
+  also,
+  preview,
+  onDone,
+  onClose,
+}: {
+  title: string;
+  subtitle: string;
+  /** Имя файла без расширения. */
+  defaultFileName: string;
+  canExcel: boolean;
+  /** Кому в WhatsApp: «поставщику». Без него вывода WhatsApp нет. */
+  whatsapp?: string;
+  /** Номер WhatsApp из карточки (поставщика, покупателя) — подставляется в поле «Кому». */
+  phone?: string;
+  /** Текст сообщения WhatsApp: «Здравствуйте! Приход № 13 — [МАГАЗИН].» */
+  waMessage?: string;
+  parts?: SharePart[];
+  /** Документ со строками для подписей «Сдал / Принял». */
+  signatures?: boolean;
+  /** Подсказка под «Сохранить как · Excel». */
+  excelHint?: string;
+  also?: { label: string; icon: IconName; onClick: () => void }[];
+  /** Содержимое предварительного просмотра (лист `ShareSheet`). */
+  preview: (s: ShareSettings) => ReactNode;
+  onDone: (s: ShareSettings) => void;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [s, setS] = useState<ShareSettings>({
+    output: "print",
+    file: "pdf",
+    fileName: defaultFileName,
+    copies: 1,
+    format: "A4",
+    orientation: "portrait",
+    margins: "normal",
+    logo: true,
+    signatures: Boolean(signatures),
+    parts: (parts ?? []).filter((p) => p.on).map((p) => p.key),
+    phone: phone ?? "",
+  });
+  const set = (p: Partial<ShareSettings>) => setS((x) => ({ ...x, ...p }));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const excel = s.output === "save" && s.file === "xlsx";
+  const fileName = `${s.fileName}${excel ? ".xlsx" : ".pdf"}`;
+  const okLabel = s.output === "print" ? "Печать" : s.output === "wa" ? "Отправить" : excel ? "Сохранить Excel" : "Сохранить PDF";
+  const outs: { value: ShareOutput; label: string; icon: IconName }[] = [
+    { value: "print", label: "Печать", icon: "print" },
+    { value: "save", label: "Сохранить как", icon: "file" },
+  ];
+  if (whatsapp) outs.push({ value: "wa", label: "WhatsApp", icon: "whatsapp" });
+  const togglePart = (p: SharePart, on: boolean) => {
+    const next = on ? [...s.parts, p.key] : s.parts.filter((k) => k !== p.key);
+    const forms = (parts ?? []).filter((x) => x.form).map((x) => x.key);
+    if (p.form && !next.some((k) => forms.includes(k))) return;
+    set({ parts: next });
+  };
+
+  return (
+    <div className="uk-sh-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="uk-sh" role="dialog" aria-modal="true" aria-labelledby={id}>
+        <div className="uk-sh__side">
+          <header className="uk-sh__head">
+            <span className="uk-sh__doc" aria-hidden="true">
+              <Icon name="doc" size={20} strokeWidth={2} />
+            </span>
+            <span className="uk-sh__titles">
+              <b id={id}>{title}</b>
+              <span>{subtitle}</span>
+            </span>
+            <button type="button" className="uk-sh__close" aria-label="Закрыть" onClick={onClose}>
+              ×
+            </button>
+          </header>
+          <div className="uk-sh__body">
+            <Seg label="Вывод" value={s.output} onChange={(v) => set({ output: v })} options={outs} />
+            {parts && parts.length > 0 && (
+              <div className="uk-sh__field">
+                <span className="uk-sh__lbl">Состав</span>
+                {parts.map((p) => (
+                  <label key={p.key} className="uk-sh__check uk-sh__check--two">
+                    <input type="checkbox" checked={s.parts.includes(p.key)} onChange={(e) => togglePart(p, e.target.checked)} />
+                    <span>
+                      <b>{p.label}</b>
+                      {p.desc && <small>{p.desc}</small>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <div className="uk-sh__set">
+              {s.output === "print" && (
+                <>
+                  <Field label="Принтер">
+                    {(fid) => (
+                      <select id={fid} className="uk-sh__input" disabled title="Принтер выбирается в окне печати системы">
+                        <option>Выбирается в окне печати системы</option>
+                      </select>
+                    )}
+                  </Field>
+                  <div className="uk-sh__two">
+                    <Field label="Копии">
+                      {(fid) => (
+                        <input
+                          id={fid}
+                          className="uk-sh__input"
+                          type="number"
+                          min={1}
+                          max={99}
+                          value={s.copies}
+                          onChange={(e) => set({ copies: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })}
+                        />
+                      )}
+                    </Field>
+                    <FormatField value={s.format} onChange={(v) => set({ format: v })} />
+                  </div>
+                </>
+              )}
+              {s.output === "save" && (
+                <>
+                  {canExcel && (
+                    <Seg
+                      label="Тип файла"
+                      value={s.file}
+                      onChange={(v) => set({ file: v })}
+                      options={[
+                        { value: "pdf" as const, label: "PDF" },
+                        { value: "xlsx" as const, label: "Excel" },
+                      ]}
+                    />
+                  )}
+                  <Field label="Имя файла">
+                    {(fid) => (
+                      <input id={fid} className="uk-sh__input" value={fileName} onChange={(e) => set({ fileName: e.target.value.replace(/\.(pdf|xlsx)$/, "") })} />
+                    )}
+                  </Field>
+                  {!excel && <FormatField value={s.format} onChange={(v) => set({ format: v })} />}
+                </>
+              )}
+              {s.output === "wa" && (
+                <>
+                  <Field label={`Кому — номер WhatsApp ${whatsapp ?? ""}`}>
+                    {(fid) => <input id={fid} className="uk-sh__input" type="tel" placeholder="+7 7__ ___ __ __" value={s.phone} onChange={(e) => set({ phone: e.target.value })} />}
+                  </Field>
+                  <span className="uk-sh__hint">Уйдёт файлом PDF с коротким сообщением.</span>
+                </>
+              )}
+              {!excel && (
+                <>
+                  <Seg
+                    label="Ориентация"
+                    value={s.orientation}
+                    onChange={(v) => set({ orientation: v })}
+                    options={[
+                      { value: "portrait" as const, label: "Книжная" },
+                      { value: "landscape" as const, label: "Альбомная" },
+                    ]}
+                  />
+                  <Seg
+                    label="Поля"
+                    value={s.margins}
+                    onChange={(v) => set({ margins: v })}
+                    options={[
+                      { value: "normal" as const, label: "Обычные" },
+                      { value: "narrow" as const, label: "Узкие" },
+                      { value: "binding" as const, label: "Для подшивки" },
+                    ]}
+                  />
+                  <span className="uk-sh__hint">{MARGIN_HINT[s.margins]}</span>
+                  <Check label="Логотип и реквизиты магазина" checked={s.logo} onChange={(v) => set({ logo: v })} />
+                  {signatures && <Check label="Строки для подписей" checked={s.signatures} onChange={(v) => set({ signatures: v })} />}
+                </>
+              )}
+              {excel && <span className="uk-sh__hint">{excelHint ?? "Столбцы и порядок — как сейчас в таблице (⚙)."}</span>}
+            </div>
+            {also && also.length > 0 && (
+              <div className="uk-sh__also">
+                <span className="uk-sh__lbl">Также</span>
+                {also.map((a) => (
+                  <button key={a.label} type="button" className="uk-sh__also-btn" onClick={a.onClick}>
+                    <Icon name={a.icon} size={20} strokeWidth={2} />
+                    {a.label} ›
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <footer className="uk-sh__foot">
+            <button type="button" className="uk-sh__cancel" onClick={onClose}>
+              Отмена
+            </button>
+            <button type="button" className="uk-sh__ok" onClick={() => onDone({ ...s, fileName })}>
+              {okLabel}
+            </button>
+          </footer>
+        </div>
+        <div className="uk-sh__right">
+          <span className="uk-sh__prev-title">Предварительный просмотр</span>
+          <div className="uk-sh__prev" aria-label="Предварительный просмотр">
+            {s.output === "wa" && (
+              <div className="uk-wa">
+                <div className="uk-wa__bub">
+                  <div className="uk-wa__att">
+                    <Icon name="file" size={20} strokeWidth={2} />
+                    <span>
+                      <b>{s.fileName}.pdf</b>
+                      <br />1 стр.
+                    </span>
+                  </div>
+                  {waMessage && <span>{waMessage}</span>}
+                </div>
+              </div>
+            )}
+            {preview(s)}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Лист A4 предварительного просмотра (макет): шапка с логотипом и реквизитами, заголовок, подзаголовок,
+ * таблица, строки подписей, дата внизу. В Excel — лист таблицы с буквами столбцов.
+ */
+export function ShareSheet({
+  settings,
+  storeName,
+  storeLine,
+  title,
+  subtitle,
+  head,
+  rows,
+  date,
+  sheetName,
+}: {
+  settings: ShareSettings;
+  storeName: string;
+  /** «ИИН/БИН ____________ · г. [ГОРОД]». */
+  storeLine: string;
+  title: string;
+  subtitle: string;
+  head: string[];
+  rows: string[][];
+  /** Дата внизу листа. */
+  date: string;
+  /** Имя листа Excel. */
+  sheetName?: string;
+}) {
+  const page = useRef<HTMLDivElement>(null);
+  const [padding, setPadding] = useState<string | undefined>(undefined);
+  const excel = settings.output === "save" && settings.file === "xlsx";
+  useLayoutEffect(() => {
+    const el = page.current;
+    if (!el) return;
+    // Поля листа в масштабе просмотра: миллиметры × (ширина листа на экране / ширина листа в мм).
+    const k = el.offsetWidth / (settings.orientation === "landscape" ? 297 : 210);
+    setPadding(MARGIN_MM[settings.margins].map((m) => `${Math.round(m * k)}px`).join(" "));
+  }, [settings.margins, settings.orientation, excel]);
+  if (excel) {
+    const letters = "ABCDEFGHIJKL";
+    return (
+      <div className="uk-xl">
+        <div className="uk-xl__name">Лист «{sheetName ?? title}»</div>
+        <table>
+          <tbody>
+            <tr>
+              <th />
+              {head.map((_, i) => (
+                <th key={i}>{letters[i]}</th>
+              ))}
+            </tr>
+            <tr>
+              <td className="uk-xl__n">1</td>
+              <td colSpan={Math.max(1, head.length)}>
+                <b>{title}</b>
+                {subtitle ? ` · ${subtitle}` : ""}
+              </td>
+            </tr>
+            <tr>
+              <td className="uk-xl__n">2</td>
+              {head.map((h) => (
+                <td key={h}>
+                  <b>{h}</b>
+                </td>
+              ))}
+            </tr>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td className="uk-xl__n">{i + 3}</td>
+                {r.map((v, j) => (
+                  <td key={j}>{v}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return (
+    <div ref={page} className={`uk-a4${settings.orientation === "landscape" ? " uk-a4--land" : ""}`} style={padding ? { padding } : undefined}>
+      {settings.logo && (
+        <div className="uk-a4__hd">
+          <span className="uk-a4__logo">Лого</span>
+          <span>
+            <b>{storeName}</b>
+            <br />
+            {storeLine}
+          </span>
+        </div>
+      )}
+      <h3>{title}</h3>
+      <div className="uk-a4__sub">{subtitle}</div>
+      {rows.length > 0 ? (
+        <table>
+          <tbody>
+            <tr>
+              {head.map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                {r.map((v, j) => (
+                  <td key={j}>{v}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="uk-a4__sub">Нет строк</p>
+      )}
+      {settings.signatures && (
+        <div className="uk-a4__sign">
+          <span>Сдал ____________ / ____________</span>
+          <span>Принял ____________ / ____________</span>
+        </div>
+      )}
+      <div className="uk-a4__date">{date}</div>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="uk-sh__field">
+      <label htmlFor={id} className="uk-sh__lbl">
+        {label}
+      </label>
+      {children(id)}
+    </div>
+  );
+}
+
+function FormatField({ value, onChange }: { value: "A4" | "A5"; onChange: (v: "A4" | "A5") => void }) {
+  return (
+    <Field label="Формат">
+      {(fid) => (
+        <select id={fid} className="uk-sh__input" value={value} onChange={(e) => onChange(e.target.value as "A4" | "A5")}>
+          <option value="A4">А4</option>
+          <option value="A5">А5</option>
+        </select>
+      )}
+    </Field>
+  );
+}
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="uk-sh__check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function Seg<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; icon?: IconName }[] }) {
+  return (
+    <div className="uk-sh__field">
+      <span className="uk-sh__lbl">{label}</span>
+      <div className="uk-seg2" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className="uk-seg2__opt" onClick={() => onChange(o.value)}>
+            {o.icon && <Icon name={o.icon} size={18} strokeWidth={2} />}
+            <span>{o.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

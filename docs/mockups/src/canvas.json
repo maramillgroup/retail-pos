@@ -1,0 +1,639 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1348,
+   "title": "Главная — сводка",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Products.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1072,
+   "title": "Склад",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Product.dc.html": {
+   "x": 0,
+   "y": 1488,
+   "w": 1440,
+   "h": 2248,
+   "title": "Склад › Карточка товара",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Receipt.dc.html": {
+   "x": 1520,
+   "y": 1080,
+   "w": 1440,
+   "h": 2348,
+   "title": "Склад › Приход № 13 (черновик)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Sidebar.dc.html": {
+   "x": 3040,
+   "y": 1296,
+   "w": 240,
+   "h": 1040,
+   "title": "Меню (компонент)",
+   "is_interactive": true
+  },
+  "ReceiptList.dc.html": {
+   "x": 4560,
+   "y": 1080,
+   "w": 1440,
+   "h": 1072,
+   "title": "Склад › Приход (список)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Roles.dc.html": {
+   "x": 1520,
+   "y": 3548,
+   "w": 1440,
+   "h": 1812,
+   "title": "Настройки › Роли и права",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Trade.dc.html": {
+   "x": 3040,
+   "y": 2456,
+   "w": 1440,
+   "h": 1072,
+   "title": "Продажи › Чеки",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Pager.dc.html": {
+   "x": 4560,
+   "y": 3860,
+   "w": 1100,
+   "h": 64,
+   "title": "Страницы (компонент для всех таблиц)",
+   "is_interactive": true
+  },
+  "Analytics.dc.html": {
+   "x": 0,
+   "y": 4020,
+   "w": 1440,
+   "h": 1448,
+   "title": "Аналитика (владелец)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Labels.dc.html": {
+   "x": 3040,
+   "y": 3660,
+   "w": 1440,
+   "h": 1788,
+   "title": "Склад › Печать этикеток (из прихода)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Orders.dc.html": {
+   "x": 1520,
+   "y": 6672,
+   "w": 1440,
+   "h": 1072,
+   "title": "Продажи › Заказы онлайн",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Customers.dc.html": {
+   "x": 3040,
+   "y": 5568,
+   "w": 1440,
+   "h": 1072,
+   "title": "Продажи › Клиенты",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Promos.dc.html": {
+   "x": 4560,
+   "y": 5480,
+   "w": 1440,
+   "h": 1072,
+   "title": "Продажи › Акции и скидки",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Shifts.dc.html": {
+   "x": 0,
+   "y": 7260,
+   "w": 1440,
+   "h": 1072,
+   "title": "Деньги › Касса",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Writeoff.dc.html": {
+   "x": 1520,
+   "y": 7864,
+   "w": 1440,
+   "h": 1072,
+   "title": "Склад › Списание (список)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Inventory.dc.html": {
+   "x": 3040,
+   "y": 6900,
+   "w": 1440,
+   "h": 1072,
+   "title": "Склад › Инвентаризация (список)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "People.dc.html": {
+   "x": 4560,
+   "y": 6900,
+   "w": 1440,
+   "h": 1072,
+   "title": "Персонал › Сотрудники",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Timesheet.dc.html": {
+   "x": 0,
+   "y": 8480,
+   "w": 1440,
+   "h": 1000,
+   "title": "Персонал › Табель и зарплата",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ImportExcel.dc.html": {
+   "x": 1520,
+   "y": 9056,
+   "w": 1440,
+   "h": 1008,
+   "title": "Приход › Из Excel",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "OrderDetail.dc.html": {
+   "x": 4560,
+   "y": 8120,
+   "w": 1440,
+   "h": 1008,
+   "title": "Продажи › Заказ (страница)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RMK.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "РМК — рабочее место кассира",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Money.dc.html": {
+   "x": 0,
+   "y": 9560,
+   "w": 1440,
+   "h": 1152,
+   "title": "Деньги › Расходы",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SiteMap.dc.html": {
+   "x": -1600,
+   "y": 0,
+   "w": 1440,
+   "h": 1700,
+   "title": "Карта приложения",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InventoryDoc.dc.html": {
+   "x": 4560,
+   "y": 9248,
+   "w": 1440,
+   "h": 1288,
+   "title": "Склад › Инвентаризация № 8 (документ)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "InventoryReport.dc.html": {
+   "x": 3040,
+   "y": 9248,
+   "w": 1440,
+   "h": 1188,
+   "title": "Склад › Инвентаризация № 7 (проведена, отчёт)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WriteoffDoc.dc.html": {
+   "x": 0,
+   "y": 10880,
+   "w": 1440,
+   "h": 1248,
+   "title": "Склад › Списание № 7 (черновик)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WriteoffDone.dc.html": {
+   "x": 1520,
+   "y": 11248,
+   "w": 1440,
+   "h": 808,
+   "title": "Склад › Списание № 6 (проведено)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Security.dc.html": {
+   "x": 3040,
+   "y": 10520,
+   "w": 1440,
+   "h": 1272,
+   "title": "Настройки › PIN и защита",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LockScreen.dc.html": {
+   "x": 4560,
+   "y": 10656,
+   "w": 1440,
+   "h": 900,
+   "title": "Блокировка / смена пользователя",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReceiptDone.dc.html": {
+   "x": 0,
+   "y": 12248,
+   "w": 1440,
+   "h": 1088,
+   "title": "Склад › Приход № 12 (проведён)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LabelsFree.dc.html": {
+   "x": 1520,
+   "y": 12176,
+   "w": 1440,
+   "h": 1388,
+   "title": "Склад › Печать этикеток (без прихода)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LabelsPromo.dc.html": {
+   "x": 3040,
+   "y": 11912,
+   "w": 1440,
+   "h": 1648,
+   "title": "Продажи › Акции › Печать этикеток",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PromoView.dc.html": {
+   "x": 4560,
+   "y": 11840,
+   "w": 1440,
+   "h": 1068,
+   "title": "Продажи › Акция (карточка)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CustomerView.dc.html": {
+   "x": 0,
+   "y": 13520,
+   "w": 1440,
+   "h": 1048,
+   "title": "Продажи › Клиент (карточка)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CustomerSignup.dc.html": {
+   "x": 1520,
+   "y": 13684,
+   "w": 390,
+   "h": 1100,
+   "title": "Регистрация покупателя по QR (телефон)",
+   "is_interactive": true
+  },
+  "Templates.dc.html": {
+   "x": -1600,
+   "y": 2180,
+   "w": 1440,
+   "h": 3008,
+   "title": "Шаблоны: документ и карточка (основа)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CheckView.dc.html": {
+   "x": 6080,
+   "y": 2240,
+   "w": 1440,
+   "h": 1008,
+   "title": "Продажи › Чек",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ShiftView.dc.html": {
+   "x": 6080,
+   "y": 6900,
+   "w": 1440,
+   "h": 1548,
+   "title": "Деньги › Касса › Смена",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Profit.dc.html": {
+   "x": 6080,
+   "y": 9200,
+   "w": 1440,
+   "h": 1112,
+   "title": "Деньги › Прибыль",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Places.dc.html": {
+   "x": 7600,
+   "y": 6900,
+   "w": 1440,
+   "h": 1492,
+   "title": "Склад › Места хранения",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "TopBar.dc.html": {
+   "x": 4560,
+   "y": 3692,
+   "w": 1440,
+   "h": 48,
+   "title": "Компонент: верхняя полоса",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SectionTabs.dc.html": {
+   "x": 4560,
+   "y": 3526,
+   "w": 1100,
+   "h": 46,
+   "title": "Компонент: вкладки раздела",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Company.dc.html": {
+   "x": 7600,
+   "y": 8480,
+   "w": 1440,
+   "h": 1812,
+   "title": "Настройки › Компания",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AssistChat.dc.html": {
+   "x": 9120,
+   "y": 6900,
+   "w": 1440,
+   "h": 1008,
+   "title": "Помощник › Чат (новый диалог)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AssistDialog.dc.html": {
+   "x": 9120,
+   "y": 7980,
+   "w": 1440,
+   "h": 1008,
+   "title": "Помощник › Диалог: приход по фото",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Knowledge.dc.html": {
+   "x": 9120,
+   "y": 9060,
+   "w": 1440,
+   "h": 1008,
+   "title": "Помощник › База знаний (разделы)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Tickets.dc.html": {
+   "x": 9120,
+   "y": 10140,
+   "w": 1440,
+   "h": 1008,
+   "title": "Помощник › Обращения",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "KnowledgeArticle.dc.html": {
+   "x": 9120,
+   "y": 11220,
+   "w": 1440,
+   "h": 1008,
+   "title": "Помощник › База знаний › Статья",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AssistNew.dc.html": {
+   "x": 3040,
+   "y": 8120,
+   "w": 1440,
+   "h": 1008,
+   "title": "Помощник › Новый приход по фото",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Print.dc.html": {
+   "x": 7600,
+   "y": 10372,
+   "w": 1440,
+   "h": 2200,
+   "title": "Настройки › Печать",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Suppliers.dc.html": {
+   "x": 0,
+   "y": 14984,
+   "w": 1440,
+   "h": 1072,
+   "title": "Склад › Поставщики",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RevalueList.dc.html": {
+   "x": 1520,
+   "y": 14984,
+   "w": 1440,
+   "h": 960,
+   "title": "Склад › Переоценка (список)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RevalueDoc.dc.html": {
+   "x": 3040,
+   "y": 14984,
+   "w": 1440,
+   "h": 960,
+   "title": "Склад › Переоценка № 3 (черновик)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EmployeeView.dc.html": {
+   "x": 4560,
+   "y": 14984,
+   "w": 1440,
+   "h": 1560,
+   "title": "Персонал › Сотрудник (карточка)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SetCustomers.dc.html": {
+   "x": 6080,
+   "y": 14984,
+   "w": 1440,
+   "h": 1720,
+   "title": "Настройки › Клиенты",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SetAssist.dc.html": {
+   "x": 0,
+   "y": 16884,
+   "w": 1440,
+   "h": 1110,
+   "title": "Настройки › Помощник",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SetSync.dc.html": {
+   "x": 1520,
+   "y": 16884,
+   "w": 1440,
+   "h": 1360,
+   "title": "Настройки › Связь и копии",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SetLook.dc.html": {
+   "x": 3040,
+   "y": 16884,
+   "w": 1440,
+   "h": 950,
+   "title": "Настройки › Внешний вид",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "RevalueDone.dc.html": {
+   "x": 7600,
+   "y": 14984,
+   "w": 1440,
+   "h": 960,
+   "title": "Склад › Переоценка № 2 (проведена)",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-11-20T10:20:00Z",
+  "v": 1
+ },
+ "designSystems": [
+  {
+   "artifact": "https://claude.ai/artifact/8pARwEgBwHiW6u6m2Jnbsx",
+   "copiedAt": "2026-11-23T16:20:00Z",
+   "namespace": "uchet",
+   "title": "Учёт магазина — дизайн-система",
+   "version": null
+  }
+ ],
+ "launch": {
+  "view": "canvas"
+ },
+ "notes": {
+  "t1": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "Настольное приложение — этап 1",
+   "x": 0,
+   "y": -300
+  },
+  "t2": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "Новые страницы меню",
+   "x": 0,
+   "y": 5180
+  }
+ },
+ "order": [
+  "SiteMap.dc.html",
+  "Templates.dc.html",
+  "Main.dc.html",
+  "RMK.dc.html",
+  "Products.dc.html",
+  "Product.dc.html",
+  "Receipt.dc.html",
+  "Sidebar.dc.html",
+  "ReceiptList.dc.html",
+  "Roles.dc.html",
+  "Trade.dc.html",
+  "Analytics.dc.html",
+  "Labels.dc.html",
+  "Pager.dc.html",
+  "Orders.dc.html",
+  "Customers.dc.html",
+  "Promos.dc.html",
+  "Shifts.dc.html",
+  "Writeoff.dc.html",
+  "Inventory.dc.html",
+  "People.dc.html",
+  "Timesheet.dc.html",
+  "ImportExcel.dc.html",
+  "AssistNew.dc.html",
+  "OrderDetail.dc.html",
+  "Money.dc.html",
+  "InventoryDoc.dc.html",
+  "InventoryReport.dc.html",
+  "WriteoffDoc.dc.html",
+  "WriteoffDone.dc.html",
+  "Security.dc.html",
+  "Print.dc.html",
+  "LockScreen.dc.html",
+  "ReceiptDone.dc.html",
+  "LabelsFree.dc.html",
+  "LabelsPromo.dc.html",
+  "PromoView.dc.html",
+  "CustomerView.dc.html",
+  "CustomerSignup.dc.html",
+  "ShiftView.dc.html",
+  "Profit.dc.html",
+  "CheckView.dc.html",
+  "Places.dc.html",
+  "TopBar.dc.html",
+  "SectionTabs.dc.html",
+  "Company.dc.html",
+  "AssistChat.dc.html",
+  "AssistDialog.dc.html",
+  "Knowledge.dc.html",
+  "Tickets.dc.html",
+  "KnowledgeArticle.dc.html",
+  "Suppliers.dc.html",
+  "RevalueList.dc.html",
+  "RevalueDoc.dc.html",
+  "EmployeeView.dc.html",
+  "SetCustomers.dc.html",
+  "SetAssist.dc.html",
+  "SetSync.dc.html",
+  "SetLook.dc.html",
+  "RevalueDone.dc.html"
+ ],
+ "pages": [],
+ "title": "Учёт магазина — дизайн экранов ПК"
+}
