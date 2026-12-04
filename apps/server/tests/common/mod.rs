@@ -133,16 +133,28 @@ pub async fn sign_in(
     .await;
     assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
     let auth = bearer(login.body["session_token"].as_str().unwrap());
+    // Временный PIN случаен и может совпасть с нужным — тогда меняем через промежуточный.
+    let mut current = temp_pin.to_owned();
+    if current == new_pin {
+        let step: String = new_pin.chars().rev().collect::<String>();
+        let step = if step == new_pin { "2580".to_owned() } else { step };
+        change_pin(app, &auth, &current, &step).await;
+        current = step;
+    }
+    change_pin(app, &auth, &current, new_pin).await;
+    (device, auth)
+}
+
+async fn change_pin(app: &Router, auth: &str, current: &str, new_pin: &str) {
     let ch = call(
         app,
         "POST",
         "/api/v1/auth/pin/change",
-        &[("authorization", &auth)],
-        Some(serde_json::json!({"current_pin": temp_pin, "new_pin": new_pin})),
+        &[("authorization", auth)],
+        Some(serde_json::json!({"current_pin": current, "new_pin": new_pin})),
     )
     .await;
     assert_eq!(ch.status, StatusCode::NO_CONTENT, "{:?}", ch.body);
-    (device, auth)
 }
 
 /// Запрос с телом в виде байтов (загрузка файла); ответ JSON или пусто.
