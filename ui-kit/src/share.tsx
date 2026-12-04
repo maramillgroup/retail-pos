@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 
 export type ShareOutput = "print" | "save" | "wa";
@@ -29,6 +29,13 @@ export interface SharePart {
   /** Печатная форма: хотя бы одна остаётся отмеченной. */
   form?: boolean;
 }
+
+/** Поля листа, мм: сверху, справа, снизу, слева. */
+const MARGIN_MM: Record<ShareSettings["margins"], [number, number, number, number]> = {
+  normal: [20, 20, 20, 20],
+  narrow: [10, 10, 10, 10],
+  binding: [20, 10, 20, 30],
+};
 
 const MARGIN_HINT: Record<ShareSettings["margins"], string> = {
   normal: "20 мм со всех сторон",
@@ -287,7 +294,17 @@ export function ShareSheet({
   /** Имя листа Excel. */
   sheetName?: string;
 }) {
-  if (settings.output === "save" && settings.file === "xlsx") {
+  const page = useRef<HTMLDivElement>(null);
+  const [padding, setPadding] = useState<string | undefined>(undefined);
+  const excel = settings.output === "save" && settings.file === "xlsx";
+  useLayoutEffect(() => {
+    const el = page.current;
+    if (!el) return;
+    // Поля листа в масштабе просмотра: миллиметры × (ширина листа на экране / ширина листа в мм).
+    const k = el.offsetWidth / (settings.orientation === "landscape" ? 297 : 210);
+    setPadding(MARGIN_MM[settings.margins].map((m) => `${Math.round(m * k)}px`).join(" "));
+  }, [settings.margins, settings.orientation, excel]);
+  if (excel) {
     const letters = "ABCDEFGHIJKL";
     return (
       <div className="uk-xl">
@@ -329,7 +346,7 @@ export function ShareSheet({
     );
   }
   return (
-    <div className={`uk-a4${settings.orientation === "landscape" ? " uk-a4--land" : ""}`}>
+    <div ref={page} className={`uk-a4${settings.orientation === "landscape" ? " uk-a4--land" : ""}`} style={padding ? { padding } : undefined}>
       {settings.logo && (
         <div className="uk-a4__hd">
           <span className="uk-a4__logo">Лого</span>

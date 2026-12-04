@@ -10,7 +10,7 @@ body {
   color: var(--ink);
   font-family: var(--font);
   font-size: calc(var(--text-body) * var(--font-scale));
-  line-height: 1.45;
+  line-height: normal;
   -webkit-font-smoothing: antialiased;
 }
 

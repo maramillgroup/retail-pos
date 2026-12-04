@@ -54,7 +54,11 @@ export function Showcase() {
   const scene = new URLSearchParams(window.location.search).get("s") ?? "index";
   switch (scene) {
     case "TopBar":
-      return <Top crumbs={[{ label: "Склад", href: "#" }, { label: "Приход", href: "#" }, { label: "Приход № 13" }]} />;
+      return (
+        <div style={{ height: "100vh", background: "#FFFFFF" }}>
+          <Top crumbs={[{ label: "Склад", href: "#" }, { label: "Приход", href: "#" }, { label: "Приход № 13" }]} />
+        </div>
+      );
     case "Sidebar":
       return <Side />;
     case "ReceiptList":
@@ -485,7 +489,7 @@ function ProductPanel({ line, onClose }: { line: DocLine; onClose: () => void })
 function ReceiptDone() {
   const [share, setShare] = useState(false);
   const [unpost, setUnpost] = useState(false);
-  const cols = lineColumns(false).filter((c) => c.key !== "x");
+  const cols = lineColumns(false);
   return (
     <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приход", href: "#" }, { label: "Приход № 12" }]}>
       <DocHeader
