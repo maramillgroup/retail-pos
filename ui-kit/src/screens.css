@@ -133,6 +133,8 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
 .uk-ds .uk-table-wrap { border: 0; border-radius: 0 0 12px 12px; }
 .uk-table { width: 100%; border-collapse: collapse; overflow: clip; }
+/* Ширины столбцов — без внутренних отступов, как у таблиц макетов. */
+.uk-table th, .uk-table td { box-sizing: content-box; }
 .uk-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-weight: 600; font-size: 13px; color: var(--muted); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; line-height: 1.25; }
 .uk-table td { font-size: 14px; padding: 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; background: var(--surface); }
 .uk-table tbody tr:last-child td { border-bottom: 0; }
@@ -150,6 +152,7 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-table tr.uk-row:hover td { background: #f2f8f7; }
 .uk-table tr[data-selected="true"] td { background: #eef6f4; }
 .uk-rowlink { color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; white-space: nowrap; }
+button.uk-rowlink { vertical-align: top; }
 .uk-rowlink::after { content: ""; position: absolute; inset: 0; }
 .uk-rowlink:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; border-radius: 4px; }
 .uk-table .uk-row button:not(.uk-rowlink), .uk-table .uk-row input, .uk-table .uk-row a:not(.uk-rowlink), .uk-table .uk-row select { position: relative; z-index: 1; }
