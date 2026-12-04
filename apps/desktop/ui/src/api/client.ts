@@ -21,6 +21,7 @@ import type { References } from "./generated/References";
 import type { StockProduct } from "./generated/StockProduct";
 import type { StockSku } from "./generated/StockSku";
 import type { SupplierView } from "./generated/SupplierView";
+import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 
@@ -42,6 +43,7 @@ export type {
   StockProduct,
   StockSku,
   SupplierView,
+  UnitView,
   ZoneView,
 };
 
