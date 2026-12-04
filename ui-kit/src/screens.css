@@ -139,8 +139,14 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-table td[data-wrap="true"] { white-space: normal; min-width: 120px; }
 .uk-table [data-align="right"] { text-align: right; }
 .uk-table [data-align="center"] { text-align: center; }
-.uk-table td[data-align="right"] { font-variant-numeric: tabular-nums; }
 .uk-table tr.uk-row { position: relative; }
+/* Первый столбец закреплён при прокрутке вбок (макеты); в списке с флажками — флажок и столбец за ним. */
+.uk-table tbody td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--line-soft); }
+.uk-table thead th:first-child { left: 0; z-index: 3; box-shadow: 1px 0 0 var(--line); }
+.uk-table tbody td.uk-table__sel { box-shadow: none; z-index: 2; }
+.uk-table thead th.uk-table__sel { box-shadow: none; z-index: 5; }
+.uk-table td.uk-table__sel + td { position: sticky; left: 44px; z-index: 1; box-shadow: 1px 0 0 var(--line-soft); }
+.uk-table th.uk-table__sel + th { position: sticky; left: 44px; z-index: 4; box-shadow: 1px 0 0 var(--line); }
 .uk-table tr.uk-row:hover td { background: #f2f8f7; }
 .uk-table tr[data-selected="true"] td { background: #eef6f4; }
 .uk-rowlink { color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; white-space: nowrap; }
@@ -290,7 +296,6 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-a4 th { background: #f1f1ec; }
 .uk-a4__sign { display: flex; justify-content: space-between; margin-top: auto; padding-top: 14px; }
 .uk-a4__date { margin-top: auto; text-align: center; color: #8a8a82; font-size: 7px; }
-.uk-a4__sign + .uk-a4__date { margin-top: 0; }
 .uk-xl { width: 100%; overflow: auto; background: #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
 .uk-xl table { border-collapse: collapse; font-size: 12px; }
 .uk-xl th, .uk-xl td { border: 1px solid #dadad4; padding: 4px 8px; white-space: nowrap; }

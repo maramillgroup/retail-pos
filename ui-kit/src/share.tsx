@@ -90,7 +90,7 @@ export function ShareDialog({
     orientation: "portrait",
     margins: "normal",
     logo: true,
-    signatures: true,
+    signatures: Boolean(signatures),
     parts: (parts ?? []).filter((p) => p.on).map((p) => p.key),
     phone: "",
   });

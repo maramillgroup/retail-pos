@@ -60,7 +60,12 @@ export function Showcase() {
         </div>
       );
     case "Sidebar":
-      return <Side />;
+      // Артборд Sidebar на холсте — режим «иконки», открыт раздел «Главная».
+      return (
+        <div style={{ height: "100vh", width: 240, background: "#FFFFFF" }}>
+          <Sidebar mode="icons" peek={false} onPeek={noop} rmkHref="#" items={NAV} active="home" />
+        </div>
+      );
     case "ReceiptList":
       return <ReceiptList />;
     case "Receipt":
