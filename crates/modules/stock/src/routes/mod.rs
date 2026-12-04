@@ -6,8 +6,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
-    DocumentInput, DocumentSummary, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput, PostRequest,
-    StockProduct, UnpostRequest,
+    DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput,
+    PostRequest, SizeRange, StockProduct, UnpostRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -21,6 +21,11 @@ pub fn routes() -> Routes {
     let mut r = Routes::new()
         .get("/documents/{id}", VIEW, get_document)
         .get("/products", VIEW, search_products)
+        .get(
+            "/size-range",
+            Access::Permission(Permission::StockReceiptDraft),
+            size_range,
+        )
         .get("/documents/{id}/history", VIEW, get_history)
         .get(
             "/documents/{id}/labels",
@@ -50,9 +55,11 @@ pub fn routes() -> Routes {
         let draft = Access::Permission(t.draft_permission());
         let post = Access::Permission(t.post_permission());
         r = r
-            .get(&format!("/{path}"), VIEW, move |s: State<AppState>, c: Ctx| {
-                list(s, c, t)
-            })
+            .get(
+                &format!("/{path}"),
+                VIEW,
+                move |s: State<AppState>, c: Ctx, f: Query<DocumentFilter>| list(s, c, t, f),
+            )
             .post(
                 &format!("/{path}"),
                 draft,
@@ -77,8 +84,29 @@ pub fn routes() -> Routes {
     r
 }
 
-async fn list(State(s): State<AppState>, ctx: Ctx, t: DocType) -> AppResult<Json<Vec<DocumentSummary>>> {
-    Ok(Json(drafts::list(&s.db, &ctx, t).await?))
+async fn list(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    t: DocType,
+    Query(f): Query<DocumentFilter>,
+) -> AppResult<Json<DocumentList>> {
+    Ok(Json(drafts::list(&s.db, &ctx, t, &f).await?))
+}
+
+#[derive(Deserialize)]
+struct SizeRangeQuery {
+    category_id: Uuid,
+    type_name: String,
+}
+
+async fn size_range(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Query(q): Query<SizeRangeQuery>,
+) -> AppResult<Json<Option<SizeRange>>> {
+    Ok(Json(
+        drafts::size_range(&s.db, &ctx, q.category_id, &q.type_name).await?,
+    ))
 }
 
 async fn get_document(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<DocumentView>> {

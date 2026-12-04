@@ -129,3 +129,32 @@ pub struct RoleSummary {
     pub name: String,
     pub permissions: usize,
 }
+
+/// Загруженный файл (`POST /api/v1/core/files`).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileRef {
+    pub id: Uuid,
+}
+
+/// Право в карточке роли: раздел и название — из матрицы 5.2.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RolePermissionView {
+    pub code: String,
+    pub section: String,
+    pub title: String,
+    pub granted: bool,
+    pub require_pin: bool,
+}
+
+/// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RoleDetail {
+    pub role_id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub home_blocks: Vec<String>,
+    pub permissions: Vec<RolePermissionView>,
+}

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.first_name, u.last_name FROM users u\n           WHERE u.id IN (SELECT created_by FROM documents WHERE store_id = $1 AND doc_type = $2)\n           ORDER BY u.first_name, u.last_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "first_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "last_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5c9fc3bcb5a132121845f390cae30e421d4ff103f99cd10743ee140965b64bda"
+}

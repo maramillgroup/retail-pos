@@ -369,6 +369,8 @@ function NewProductForm({
         brand: f.brand || null,
         country: f.country || null,
         description: f.description || null,
+        attributes: [],
+        photo_file_ids: [],
         unit_cost: cost,
         sale_price: price,
         location_id: f.place || null,

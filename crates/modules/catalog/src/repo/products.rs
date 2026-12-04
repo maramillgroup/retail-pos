@@ -490,3 +490,42 @@ pub async fn label_rows(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<
     .fetch_all(conn)
     .await?)
 }
+
+pub async fn location_codes(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<(Uuid, String)>> {
+    let rows = sqlx::query!("SELECT id, code FROM locations WHERE id = ANY($1)", ids)
+        .fetch_all(conn)
+        .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.code)).collect())
+}
+
+pub async fn insert_photo(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    product_id: Uuid,
+    position: i16,
+    file_id: Uuid,
+    by: Uuid,
+) -> AppResult<()> {
+    sqlx::query!(
+        "INSERT INTO product_photos (tenant_id, product_id, position, file_id, created_by) VALUES ($1, $2, $3, $4, $5)",
+        tenant_id,
+        product_id,
+        position,
+        file_id,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Главное фото товара (позиция 1) — миниатюра в строках документов.
+pub async fn main_photos(conn: &mut PgConnection, product_ids: &[Uuid]) -> AppResult<Vec<(Uuid, Uuid)>> {
+    let rows = sqlx::query!(
+        "SELECT product_id, file_id FROM product_photos WHERE product_id = ANY($1) AND position = 1",
+        product_ids
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.product_id, r.file_id)).collect())
+}

@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\", COALESCE(sum(d.total_cost), 0)::bigint AS \"total_cost!\",\n                  COALESCE(sum(d.total_sale), 0)::bigint AS \"total_sale!\",\n                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS \"total_sale_new!\"\n           FROM documents d\n           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "total_cost!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "total_sale!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "total_sale_new!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Uuid",
+        "Bool",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b365cfb81477fb432fbfe6795f811cdc0ae0cba1ea13c59514ea159010f4c4a0"
+}

@@ -31,7 +31,7 @@ export function DocList({ env, kind }: { env: StockEnv; kind: DocKind }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setDocs(await api.documents(env.session, kind));
+      setDocs((await api.documents(env.session, kind)).rows);
     } catch (e) {
       const t = errorText(env, e, "Не удалось загрузить документы");
       if (t) setError(t);

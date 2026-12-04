@@ -11,6 +11,9 @@ User=retail
 Group=retail
 EnvironmentFile=/etc/retail-pos/retail.env
 ExecStart=/opt/retail-pos/current/retail-server serve
+# Фото товаров и дефектов: /var/lib/retail-pos/files (RETAIL_FILES_DIR); каталог создаёт systemd.
+StateDirectory=retail-pos
+StateDirectoryMode=0750
 Restart=on-failure
 RestartSec=5
 

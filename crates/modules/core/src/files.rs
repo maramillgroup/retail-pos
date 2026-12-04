@@ -1,0 +1,64 @@
+//! Файлы магазина (ТЗ 6.2 `files`): фото товаров и дефектов. Содержимое — в хранилище сервера
+//! (`platform::files`), запись о файле — в таблице `files` под изоляцией RLS.
+
+use axum::body::Bytes;
+use platform::files::{FileStore, sha256_hex};
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+/// Фото: JPEG, PNG или WebP до 2 МБ (интерфейс уменьшает снимок до 1600 px перед загрузкой).
+pub const MAX_BYTES: usize = 2 * 1024 * 1024;
+const IMAGE_TYPES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
+
+pub async fn upload(db: &Db, store: &FileStore, ctx: &Ctx, mime: &str, bytes: Bytes) -> AppResult<Uuid> {
+    let by = ctx.user()?;
+    let mime = mime.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    if !IMAGE_TYPES.contains(&mime.as_str()) {
+        return Err(AppError::Validation(
+            "Загрузите фото в формате JPEG, PNG или WebP".into(),
+        ));
+    }
+    if bytes.is_empty() || bytes.len() > MAX_BYTES {
+        return Err(AppError::Validation("Фото — до 2 МБ".into()));
+    }
+    let id = Uuid::now_v7();
+    let key = format!("{}/{}", ctx.tenant_id.simple(), id.simple());
+    store.put(&key, &bytes).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    sqlx::query!(
+        r#"INSERT INTO files (id, tenant_id, storage_key, mime, size_bytes, sha256, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $7)"#,
+        id,
+        ctx.tenant_id,
+        key,
+        mime,
+        i32::try_from(bytes.len()).unwrap_or(i32::MAX),
+        sha256_hex(&bytes),
+        by
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// Содержимое и тип файла магазина.
+pub async fn download(db: &Db, store: &FileStore, ctx: &Ctx, id: Uuid) -> AppResult<(String, Vec<u8>)> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let row = sqlx::query!("SELECT storage_key, mime FROM files WHERE id = $1", id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    tx.commit().await?;
+    Ok((row.mime, store.get(&row.storage_key).await?))
+}
+
+/// Есть ли файл у магазина — проверка ссылки на фото в документах и товарах.
+pub async fn exists(conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
+    Ok(
+        sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM files WHERE id = $1) AS "e!""#, id)
+            .fetch_one(conn)
+            .await?,
+    )
+}

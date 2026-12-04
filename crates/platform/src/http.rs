@@ -107,6 +107,7 @@ pub trait Authenticator: Send + Sync {
 pub struct AppState {
     pub db: Db,
     pub sessions: SessionKeys,
+    pub files: crate::files::FileStore,
     pub auth: Arc<dyn Authenticator>,
 }
 

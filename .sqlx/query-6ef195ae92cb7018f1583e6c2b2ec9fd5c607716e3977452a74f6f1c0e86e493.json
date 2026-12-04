@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH last_doc AS (\n               SELECT d.id FROM documents d\n               JOIN document_lines l ON l.document_id = d.id\n               JOIN skus k ON k.id = l.sku_id\n               JOIN products p ON p.id = k.product_id\n               JOIN product_types t ON t.id = p.type_id\n               WHERE d.store_id = $1 AND d.doc_type = 'receipt' AND p.category_id = $2 AND lower(t.name) = lower($3)\n                 AND k.size_value_id IS NOT NULL\n               ORDER BY d.doc_date DESC, d.number DESC\n               LIMIT 1)\n           SELECT (array_agg(v.id ORDER BY v.sort_order))[1] AS \"from_id?\",\n                  (array_agg(v.id ORDER BY v.sort_order DESC))[1] AS \"to_id?\"\n           FROM document_lines l\n           JOIN skus k ON k.id = l.sku_id\n           JOIN products p ON p.id = k.product_id\n           JOIN product_types t ON t.id = p.type_id\n           JOIN size_values v ON v.id = k.size_value_id\n           WHERE l.document_id = (SELECT id FROM last_doc) AND lower(t.name) = lower($3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "to_id?",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6ef195ae92cb7018f1583e6c2b2ec9fd5c607716e3977452a74f6f1c0e86e493"
+}

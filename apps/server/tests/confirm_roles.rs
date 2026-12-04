@@ -140,10 +140,36 @@ async fn builtin_role_can_be_renamed_without_changing_permissions() {
     let roles = call(&app, "GET", "/api/v1/auth/roles", &[("authorization", &auth)], None).await;
     let list = roles.body.as_array().unwrap();
     let names: Vec<&str> = list.iter().map(|r| r["name"].as_str().unwrap()).collect();
-    assert!(names.contains(&"Старший продавец"), "{names:?}");
+    // По старшинству: Владелец, Старший продавец, Продавец.
+    assert_eq!(names, ["Владелец", "Старший продавец", "Продавец"]);
     let senior = list.iter().find(|r| r["code"] == "manager").unwrap();
     let id = senior["role_id"].as_str().unwrap();
     let perms = senior["permissions"].as_i64();
+
+    // Карточка роли: права по разделам матрицы, включено столько же, сколько в списке.
+    let detail = call(
+        &app,
+        "GET",
+        &format!("/api/v1/auth/roles/{id}"),
+        &[("authorization", &auth)],
+        None,
+    )
+    .await;
+    let granted = detail.body["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["granted"] == true)
+        .count();
+    assert_eq!(Some(granted as i64), perms);
+    assert!(
+        detail.body["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "stock.receipt.post" && p["section"] == "Склад" && p["require_pin"] == true)
+    );
+    assert!(!detail.body["home_blocks"].as_array().unwrap().is_empty());
 
     let path = format!("/api/v1/auth/roles/{id}/name");
     let empty = call(
