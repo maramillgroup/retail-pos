@@ -16,6 +16,7 @@ pub use services::products::{
     activate_draft_products, check_location, create_product, delete_draft_product, delete_draft_products, label_rows,
     location_codes, lookup_barcode, main_photos, reason_operation, search_products, set_sale_price, sku_infos,
 };
+pub use services::suppliers::list_in as suppliers_list;
 
 pub fn migrations() -> ModuleMigrations {
     ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))

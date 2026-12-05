@@ -7,13 +7,13 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput,
-    PostRequest, SizeRange, StockProduct, UnpostRequest,
+    PostRequest, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, lookup, posting};
+use crate::services::{DocType, drafts, lookup, posting, suppliers};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
@@ -26,6 +26,7 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::StockReceiptDraft),
             size_range,
         )
+        .get("/suppliers", VIEW, list_suppliers)
         .get("/documents/{id}/history", VIEW, get_history)
         .get(
             "/documents/{id}/labels",
@@ -112,6 +113,14 @@ async fn size_range(
     Ok(Json(
         drafts::size_range(&s.db, &ctx, q.category_id, &q.type_name).await?,
     ))
+}
+
+async fn list_suppliers(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Query(f): Query<SupplierFilter>,
+) -> AppResult<Json<SupplierList>> {
+    Ok(Json(suppliers::list(&s.db, &ctx, &f).await?))
 }
 
 async fn get_document(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<DocumentView>> {

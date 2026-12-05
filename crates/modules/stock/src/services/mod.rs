@@ -1,6 +1,7 @@
 pub mod drafts;
 pub mod lookup;
 pub mod posting;
+pub mod suppliers;
 
 use chrono::NaiveDate;
 use contracts::Permission;

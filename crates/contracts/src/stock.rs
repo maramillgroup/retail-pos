@@ -363,3 +363,40 @@ pub struct AttributeInput {
     pub name: String,
     pub value: String,
 }
+
+/// Фильтры списка поставщиков (макет Suppliers, ADR-0016). Пусто — без фильтра.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupplierFilter {
+    /// Название, БИН, контакт, телефон.
+    pub q: Option<String>,
+    pub city: Option<String>,
+    /// `year` — были приходы за 12 месяцев, `none` — не было.
+    pub receipts: Option<String>,
+}
+
+/// Строка списка поставщиков: реквизиты и приходы по магазину (только проведённые).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupplierRow {
+    pub supplier: crate::catalog::SupplierView,
+    /// Проведённых приходов всего.
+    pub receipts: i32,
+    /// Закуп за последние 12 месяцев; без права видеть себестоимость — пусто.
+    #[ts(type = "number | null")]
+    pub year_cost: Option<i64>,
+    /// Дата последнего проведённого прихода, `ГГГГ-ММ-ДД`.
+    pub last_receipt: Option<String>,
+}
+
+/// «Найдено: 4 поставщика · закуп за год 4 812 000 ₸».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupplierList {
+    pub rows: Vec<SupplierRow>,
+    pub count: i32,
+    #[ts(type = "number | null")]
+    pub year_cost: Option<i64>,
+    /// Города поставщиков для фильтра.
+    pub cities: Vec<String>,
+}
