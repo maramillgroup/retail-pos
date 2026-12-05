@@ -910,3 +910,84 @@ async fn list_filters_totals_size_range_and_photos() {
     let _ = receipt;
     t.drop().await;
 }
+
+#[tokio::test]
+async fn new_product_card_is_corrected_in_draft_and_suggested_later() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let body = |version: &Value, name: &str, qty: i32| {
+        json!({
+            "version": version, "name": name, "article": "SP-1", "category_id": r.shoes, "type_name": "Сапоги",
+            "gender": "female", "season": "winter", "color": "чёрный", "material": "кожа",
+            "attributes": [{ "name": "Высота голенища", "value": "32 см" }],
+            "unit_cost": 2_000_000, "sale_price": 3_500_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": qty }]
+        })
+    };
+    let added = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        body(&d.body["version"], "Сапоги", 2),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let product = id(&added.body["lines"][0]["product_id"]);
+
+    // Карточка для панели «Изменить товар»: категория, свои характеристики, фото.
+    let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product}")).await;
+    assert_eq!(card.body["category_id"], json!(r.shoes));
+    assert_eq!(
+        card.body["attributes"],
+        json!([{ "name": "Высота голенища", "value": "32 см" }])
+    );
+    assert_eq!(card.body["photo_ids"], json!([]));
+
+    // Исправленная карточка заменяет черновой товар и его строки.
+    let fixed = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products/{product}"),
+        body(&added.body["version"], "Сапоги зимние", 3),
+    )
+    .await;
+    assert_eq!(fixed.status, StatusCode::OK, "{:?}", fixed.body);
+    assert_eq!(fixed.body["lines"].as_array().unwrap().len(), 1);
+    assert_eq!(fixed.body["lines"][0]["name"], "Сапоги зимние");
+    assert_eq!(fixed.body["total_qty"], 3);
+    let old = get(&app, &owner, &format!("/api/v1/catalog/products/{product}")).await;
+    assert_eq!(old.status, StatusCode::NOT_FOUND);
+
+    // Товар из базы (не черновой этого документа) так не меняется.
+    let other = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products/{}", Uuid::now_v7()),
+        body(&fixed.body["version"], "Чужой", 1),
+    )
+    .await;
+    assert_eq!(other.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", other.body);
+
+    // Подсказки формы товара — из введённых значений.
+    let sug = get(&app, &owner, "/api/v1/catalog/suggestions").await;
+    assert_eq!(sug.status, StatusCode::OK, "{:?}", sug.body);
+    assert!(sug.body["colors"].as_array().unwrap().contains(&json!("чёрный")));
+    assert!(
+        sug.body["attribute_names"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Высота голенища"))
+    );
+    t.drop().await;
+}

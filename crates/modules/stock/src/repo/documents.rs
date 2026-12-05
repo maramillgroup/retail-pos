@@ -203,6 +203,18 @@ pub async fn delete_lines(conn: &mut PgConnection, document_id: Uuid) -> AppResu
     Ok(())
 }
 
+/// Строки документа по всем размерам одного товара («Изменить товар» заменяет их целиком).
+pub async fn delete_product_lines(conn: &mut PgConnection, document_id: Uuid, product_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "DELETE FROM document_lines WHERE document_id = $1 AND sku_id IN (SELECT id FROM skus WHERE product_id = $2)",
+        document_id,
+        product_id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn max_line_no(conn: &mut PgConnection, document_id: Uuid) -> AppResult<i16> {
     Ok(sqlx::query_scalar!(
         r#"SELECT COALESCE(max(line_no), 0)::smallint AS "n!" FROM document_lines WHERE document_id = $1"#,

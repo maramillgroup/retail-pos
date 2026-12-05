@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use contracts::catalog::{BarcodeLookup, BarcodeView, ProductCard, SkuView};
+use contracts::catalog::{BarcodeLookup, BarcodeView, ProductAttribute, ProductCard, SkuView, Suggestions};
 use domain::Money;
 use domain::barcode::{internal_counter, internal_ean13};
 use module_core::audit::{self, Action, Confirmed};
@@ -291,11 +291,27 @@ pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
     let skus = r::skus(&mut tx, id).await?;
     let ids: Vec<Uuid> = skus.iter().map(|s| s.id).collect();
     let codes = r::barcodes(&mut tx, &ids).await?;
+    let photo_ids = r::photo_ids(&mut tx, id).await?;
     tx.commit().await?;
+    let attributes = c
+        .attributes
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    Some(ProductAttribute {
+                        name: x.get("name")?.as_str()?.to_owned(),
+                        value: x.get("value")?.as_str()?.to_owned(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(ProductCard {
         id: c.id,
         name: c.name,
         article: c.article,
+        category_id: c.category_id,
         category: c.category,
         product_type: c.product_type,
         gender: c.gender,
@@ -305,8 +321,11 @@ pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
         brand: c.brand,
         country: c.country,
         description: c.description,
+        attributes,
+        photo_ids,
         unit_code: c.unit_code,
         sale_price: c.sale_price,
+        location_id: c.location_id,
         location_code: c.location_code,
         supplier: c.supplier,
         show_online: c.show_online,
@@ -331,6 +350,25 @@ pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
             })
             .collect(),
     })
+}
+
+/// Подсказки формы товара: цвета, материалы, бренды, страны и названия своих характеристик магазина.
+pub async fn suggestions(db: &Db, ctx: &Ctx) -> AppResult<Suggestions> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows = r::suggestions(&mut tx).await?;
+    tx.commit().await?;
+    let mut out = Suggestions::default();
+    for row in rows {
+        let list = match row.kind.as_str() {
+            "color" => &mut out.colors,
+            "material" => &mut out.materials,
+            "brand" => &mut out.brands,
+            "country" => &mut out.countries,
+            _ => &mut out.attribute_names,
+        };
+        list.push(row.value);
+    }
+    Ok(out)
 }
 
 pub async fn lookup(db: &Db, ctx: &Ctx, code: &str) -> AppResult<BarcodeLookup> {
@@ -396,6 +434,35 @@ pub async fn delete_draft_products(conn: &mut PgConnection, ctx: &Ctx, doc_id: U
         .await?;
     }
     Ok(ids.len() as u64)
+}
+
+/// Исправленная карточка чернового товара прихода: прежний черновой товар удаляется вместе со штрихкодами
+/// (движений у него нет), затем создаётся заново. `false` — товар не черновой этого документа.
+pub async fn delete_draft_product(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    doc_id: Uuid,
+    product_id: Uuid,
+) -> AppResult<bool> {
+    if !r::delete_draft(conn, doc_id, product_id).await? {
+        return Ok(false);
+    }
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "products",
+            entity_id: product_id,
+            action: Action::Delete,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
+            comment: Some("Черновой товар заменён исправленной карточкой"),
+        },
+    )
+    .await?;
+    Ok(true)
 }
 
 /// Место из магазина документа и в работе.

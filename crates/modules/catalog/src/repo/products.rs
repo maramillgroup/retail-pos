@@ -222,6 +222,7 @@ pub struct CardRow {
     pub id: Uuid,
     pub name: String,
     pub article: String,
+    pub category_id: Uuid,
     pub category: String,
     pub product_type: String,
     pub gender: String,
@@ -231,8 +232,10 @@ pub struct CardRow {
     pub brand: Option<String>,
     pub country: Option<String>,
     pub description: Option<String>,
+    pub attributes: serde_json::Value,
     pub unit_code: String,
     pub sale_price: i64,
+    pub location_id: Option<Uuid>,
     pub location_code: Option<String>,
     pub supplier: Option<String>,
     pub show_online: bool,
@@ -242,9 +245,10 @@ pub struct CardRow {
 pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow>> {
     Ok(sqlx::query_as!(
         CardRow,
-        r#"SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.gender, p.season, p.color,
-                  p.material, p.brand, p.country, p.description, p.unit_code, p.sale_price,
-                  l.code AS "location_code?", s.name AS "supplier?", p.show_online, p.draft_doc_id
+        r#"SELECT p.id, p.name, p.article, p.category_id, c.name AS category, t.name AS product_type, p.gender,
+                  p.season, p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,
+                  p.sale_price, p.location_id, l.code AS "location_code?", s.name AS "supplier?", p.show_online,
+                  p.draft_doc_id
            FROM products p
            JOIN categories c ON c.id = p.category_id
            JOIN product_types t ON t.id = p.type_id
@@ -255,6 +259,72 @@ pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow
     )
     .fetch_optional(conn)
     .await?)
+}
+
+/// Фото товара по порядку: первое — главное.
+pub async fn photo_ids(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT file_id FROM product_photos WHERE product_id = $1 ORDER BY position",
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct SuggestionRow {
+    pub kind: String,
+    pub value: String,
+}
+
+/// Уже введённые значения характеристик магазина — для подсказок формы товара, частые первыми.
+pub async fn suggestions(conn: &mut PgConnection) -> AppResult<Vec<SuggestionRow>> {
+    Ok(sqlx::query_as!(
+        SuggestionRow,
+        r#"SELECT kind AS "kind!", value AS "value!" FROM (
+               SELECT 'color' AS kind, color AS value FROM products WHERE color IS NOT NULL
+               UNION ALL SELECT 'material', material FROM products WHERE material IS NOT NULL
+               UNION ALL SELECT 'brand', brand FROM products WHERE brand IS NOT NULL
+               UNION ALL SELECT 'country', country FROM products WHERE country IS NOT NULL
+               UNION ALL SELECT 'attribute', a->>'name' FROM products, jsonb_array_elements(attributes) a
+           ) v
+           WHERE value <> ''
+           GROUP BY kind, value
+           ORDER BY kind, count(*) DESC, value
+           LIMIT 2000"#
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Удаляет один черновой товар этого черновика (его заменяет исправленная карточка). `false` — товар
+/// не черновой или из другого документа.
+pub async fn delete_draft(conn: &mut PgConnection, doc_id: Uuid, product_id: Uuid) -> AppResult<bool> {
+    let own = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM products WHERE id = $1 AND draft_doc_id = $2) AS \"own!\"",
+        product_id,
+        doc_id
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if !own {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "DELETE FROM barcodes WHERE sku_id IN (SELECT id FROM skus WHERE product_id = $1)",
+        product_id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("DELETE FROM skus WHERE product_id = $1", product_id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM product_photos WHERE product_id = $1", product_id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM products WHERE id = $1", product_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(true)
 }
 
 pub struct SkuRow {

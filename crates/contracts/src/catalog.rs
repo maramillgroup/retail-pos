@@ -102,6 +102,7 @@ pub struct ProductCard {
     pub id: Uuid,
     pub name: String,
     pub article: String,
+    pub category_id: Uuid,
     pub category: String,
     pub product_type: String,
     pub gender: String,
@@ -111,10 +112,15 @@ pub struct ProductCard {
     pub brand: Option<String>,
     pub country: Option<String>,
     pub description: Option<String>,
+    /// Свои характеристики: «Высота голенища» — «32 см».
+    pub attributes: Vec<ProductAttribute>,
+    /// Фото по порядку, первое — главное (`GET /core/files/{id}`).
+    pub photo_ids: Vec<Uuid>,
     pub unit_code: String,
     /// Цена продажи, тиын.
     #[ts(type = "number")]
     pub sale_price: i64,
+    pub location_id: Option<Uuid>,
     pub location_code: Option<String>,
     pub supplier: Option<String>,
     pub show_online: bool,
@@ -201,4 +207,23 @@ pub struct NewRack {
     pub zone_id: Uuid,
     pub rack: i16,
     pub shelves: i16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductAttribute {
+    pub name: String,
+    pub value: String,
+}
+
+/// Подсказки формы товара из уже введённых значений магазина (ТЗ 9.4: «подсказки из введённых значений»).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Suggestions {
+    pub colors: Vec<String>,
+    pub materials: Vec<String>,
+    pub brands: Vec<String>,
+    pub countries: Vec<String>,
+    /// Названия своих характеристик: «Высота голенища», «Высота каблука».
+    pub attribute_names: Vec<String>,
 }

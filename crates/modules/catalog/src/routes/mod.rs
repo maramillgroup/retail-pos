@@ -5,7 +5,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::catalog::{
-    BarcodeLookup, LocationView, NewRack, NewZone, ProductCard, References, SupplierInput, SupplierView, ZoneView,
+    BarcodeLookup, LocationView, NewRack, NewZone, ProductCard, References, Suggestions, SupplierInput, SupplierView,
+    ZoneView,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -19,6 +20,7 @@ pub fn routes() -> Routes {
         .get("/references", VIEW, get_references)
         .get("/products/{id}", VIEW, get_product)
         .get("/barcodes/{code}", VIEW, get_barcode)
+        .get("/suggestions", VIEW, get_suggestions)
         // Список поставщиков нужен и тем, кто только заводит черновик прихода.
         .get("/suppliers", VIEW, list_suppliers)
         .post(
@@ -55,6 +57,10 @@ async fn get_references(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<R
 
 async fn get_product(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<ProductCard>> {
     Ok(Json(products::card(&s.db, &ctx, id).await?))
+}
+
+async fn get_suggestions(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Suggestions>> {
+    Ok(Json(products::suggestions(&s.db, &ctx).await?))
 }
 
 async fn get_barcode(State(s): State<AppState>, ctx: Ctx, Path(code): Path<String>) -> AppResult<Json<BarcodeLookup>> {
