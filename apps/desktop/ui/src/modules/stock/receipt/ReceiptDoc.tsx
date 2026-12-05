@@ -143,6 +143,7 @@ function shortDateTime(iso: string): string {
 }
 
 export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
+  const session = env.session;
   const [doc, setDoc] = useState<DocumentView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [head, setHead] = useState<Head | null>(null);
@@ -161,6 +162,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
+  // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const autoHead = useRef(false);
   const version = useRef(0);
   const edits = useRef(0);
   const headRef = useRef<Head | null>(null);
@@ -186,21 +191,22 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const d = await api.document(env.session, id);
+      const d = await api.document(session, id);
       if (d.doc_type !== INFO.docType) {
         setLoadError("Приход не найден");
         return;
       }
       adopt(d);
       setSaveState("saved");
-      // Новый приход: поставщика выбирают первым — панель шапки открывается сама (ADR-0015 п. 1).
-      if (d.status === "draft" && d.lines.length === 0 && !d.supplier_id && can(env, INFO.draft)) setHeadPanel(true);
+      // Новый приход: поставщика выбирают первым — панель шапки открывается сама, один раз (ADR-0015 п. 1).
+      if (!autoHead.current && d.status === "draft" && d.lines.length === 0 && !d.supplier_id && can(envRef.current, INFO.draft)) setHeadPanel(true);
+      autoHead.current = true;
       void loadHistory();
       const [r, s, z, g] = await Promise.all([
-        api.references(env.session),
-        api.suppliers(env.session).catch(() => [] as SupplierView[]),
-        api.locations(env.session).catch(() => [] as ZoneView[]),
-        api.suggestions(env.session).catch(() => null),
+        api.references(session),
+        api.suppliers(session).catch(() => [] as SupplierView[]),
+        api.locations(session).catch(() => [] as ZoneView[]),
+        api.suggestions(session).catch(() => null),
       ]);
       setRefs(r);
       setSuppliers(s);
@@ -209,11 +215,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     } catch (e) {
       if (e instanceof RequestError && e.status === 404) setLoadError("Приход не найден");
       else {
-        const t = errorText(env, e, "Не удалось загрузить приход");
+        const t = errorText(envRef.current, e, "Не удалось загрузить приход");
         if (t) setLoadError(t);
       }
     }
-  }, [env, id, adopt, loadHistory]);
+  }, [session, id, adopt, loadHistory]);
 
   useEffect(() => {
     void load();
@@ -226,7 +232,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setSaveState("saving");
     setSaveError(null);
     try {
-      const d = await api.saveDocument(env.session, "receipts", id, toInput(h, linesRef.current, version.current));
+      const d = await api.saveDocument(session, "receipts", id, toInput(h, linesRef.current, version.current));
       version.current = d.version;
       setDoc(d);
       if (edits.current === mine) {
@@ -241,10 +247,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         setSaveError(e.message);
       } else {
         setSaveState("error");
-        setSaveError(errorText(env, e, "Не удалось сохранить"));
+        setSaveError(errorText(envRef.current, e, "Не удалось сохранить"));
       }
     }
-  }, [env, id]);
+  }, [session, id]);
 
   // Автосохранение через секунду после изменения (ТЗ 7.1).
   useEffect(() => {

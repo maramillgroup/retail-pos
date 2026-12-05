@@ -160,24 +160,28 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   // Приходов нет совсем (а не только по фильтру) — другое пустое состояние (ТЗ 8.6).
   const [none, setNone] = useState(false);
   const seeCost = can(env, "stock.products.view_cost");
+  // Окружение раздела пересоздаётся при каждой перерисовке — запросы зависят только от сессии.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const session = env.session;
 
   // Справочники для подписей: единицы («пара / пары / пар») и поставщики для фильтра.
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        const [refs, sup] = await Promise.all([api.references(env.session), api.suppliers(env.session)]);
+        const [refs, sup] = await Promise.all([api.references(session), api.suppliers(session)]);
         if (!live) return;
         setUnits(new Map(refs.units.map((u) => [u.code, u])));
         setSuppliers(sup);
       } catch (e) {
-        errorText(env, e, "");
+        errorText(envRef.current, e, "");
       }
     })();
     return () => {
       live = false;
     };
-  }, [env]);
+  }, [session]);
 
   // Поиск — с задержкой, чтобы не спрашивать сервер на каждую букву.
   useEffect(() => {
@@ -188,16 +192,16 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const d = await api.documents(env.session, "receipts", toQuery(filters, q));
-      setNone(d.count === 0 && (await api.documents(env.session, "receipts", { from: null, to: null })).count === 0);
+      const d = await api.documents(session, "receipts", toQuery(filters, q));
+      setNone(d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0);
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);
     } catch (e) {
-      const t = errorText(env, e, "Не удалось загрузить приходы");
+      const t = errorText(envRef.current, e, "Не удалось загрузить приходы");
       if (t) setError(t);
     }
-  }, [env, filters, q]);
+  }, [session, filters, q]);
 
   useEffect(() => {
     void load();
