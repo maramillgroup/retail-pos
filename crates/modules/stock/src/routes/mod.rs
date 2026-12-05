@@ -46,6 +46,11 @@ pub fn routes() -> Routes {
             "/receipts/{id}/products",
             Access::Permission(Permission::StockReceiptDraft),
             add_new_product,
+        )
+        .post(
+            "/receipts/{id}/products/{product_id}",
+            Access::Permission(Permission::StockReceiptDraft),
+            replace_new_product,
         );
     for (path, t) in [
         ("receipts", DocType::Receipt),
@@ -139,6 +144,17 @@ async fn add_new_product(
     Json(b): Json<NewProductInput>,
 ) -> AppResult<Json<DocumentView>> {
     Ok(Json(drafts::add_new_product(&s.db, &ctx, id, &b).await?))
+}
+
+async fn replace_new_product(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<NewProductInput>,
+) -> AppResult<Json<DocumentView>> {
+    Ok(Json(
+        drafts::replace_new_product(&s.db, &ctx, id, product_id, &b).await?,
+    ))
 }
 
 async fn delete(State(s): State<AppState>, ctx: Ctx, t: DocType, Path(id): Path<Uuid>) -> AppResult<StatusCode> {

@@ -1,0 +1,714 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  ColumnsMenu,
+  ConfirmDialog,
+  DataTable,
+  DocHeader,
+  DocSection,
+  DocTotals,
+  DoneBanner,
+  ErrorBanner,
+  Icon,
+  ProductCell,
+  ShareDialog,
+  ShareSheet,
+  Skeleton,
+  StatusPill,
+  ToolButton,
+  XLSX_MIME,
+  buildXlsx,
+  downloadFile,
+  formatMoney,
+  formatPercentBp,
+  plural,
+  useScanner,
+  type Column,
+  type ConfirmBy,
+  type ShareSettings,
+} from "@retail/ui-kit";
+import {
+  api,
+  RequestError,
+  type DocumentInput,
+  type DocumentView,
+  type HistoryEntry,
+  type LineView,
+  type NewProductInput,
+  type References,
+  type Suggestions,
+  type SupplierView,
+  type ZoneView,
+} from "../../../api/client";
+import { useCrumbs } from "../../../app/crumbs";
+import { prefs, type ListView } from "../../../app/prefs";
+import { can, errorText, type StockEnv } from "../env";
+import { KINDS, stockHref } from "../kinds";
+import { dmy } from "../pages/ReceiptList";
+import { HeadPanel, type Head } from "./HeadPanel";
+import { usePhotos } from "./photos";
+import { ProductPanel, type ExistingLine, type PanelMode } from "./ProductPanel";
+
+/**
+ * Приход (макеты Receipt и ReceiptDone; ТЗ 7.1, 9.4; ADR-0013, ADR-0015): шапка со строкой «дата · поставщик ·
+ * пар» (открывает панель шапки), позиции, итоги, история. Черновик сохраняется сам; проведение — с PIN или
+ * бейджем. Строка позиции открывает панель «Изменить товар».
+ */
+
+const INFO = KINDS.receipts;
+
+interface Line extends ExistingLine {
+  key: string;
+  product_id: string;
+  name: string;
+  article: string;
+  size_label: string | null;
+  photo: string | null;
+  amount: number | null;
+}
+
+type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
+
+function linesFrom(d: DocumentView): Line[] {
+  return d.lines.map((l: LineView) => ({
+    key: l.id,
+    sku_id: l.sku_id,
+    product_id: l.product_id,
+    name: l.name,
+    article: l.article,
+    size_label: l.size_label,
+    photo: l.product_photo_id,
+    qty: l.qty,
+    unit_cost: l.unit_cost,
+    sale_price: l.sale_price,
+    location_id: l.location_id,
+    amount: l.amount,
+  }));
+}
+
+function headFrom(d: DocumentView): Head {
+  return {
+    doc_date: d.doc_date,
+    supplier_id: d.supplier_id,
+    supplier_doc_no: d.supplier_doc_no ?? "",
+    supplier_doc_date: d.supplier_doc_date ?? "",
+    comment: d.comment ?? "",
+  };
+}
+
+function toInput(h: Head, lines: Line[], version: number): DocumentInput {
+  return {
+    version,
+    doc_date: h.doc_date,
+    supplier_id: h.supplier_id,
+    supplier_doc_no: h.supplier_doc_no || null,
+    supplier_doc_date: h.supplier_doc_date || null,
+    reason_id: null,
+    comment: h.comment || null,
+    lines: lines.map((l) => ({
+      sku_id: l.sku_id,
+      qty: l.qty,
+      unit_cost: l.unit_cost,
+      sale_price: l.sale_price,
+      new_price: null,
+      location_id: l.location_id,
+      reason_id: null,
+      reason_text: null,
+      comment: null,
+      photo_file_id: null,
+    })),
+  };
+}
+
+const ACTION_TEXT: Record<string, string> = {
+  create: "Создание",
+  update: "Изменение",
+  post: "Проведение",
+  unpost: "Отмена проведения",
+  delete: "Удаление",
+  print: "Печать этикеток",
+};
+const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: "Бейдж", none: "—" };
+
+/** «17:52» — время последнего сохранения в часовом поясе компьютера. */
+function hhmm(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function shortDateTime(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
+  const session = env.session;
+  const [doc, setDoc] = useState<DocumentView | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [head, setHead] = useState<Head | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [refs, setRefs] = useState<References | null>(null);
+  const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
+  const [zones, setZones] = useState<ZoneView[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestions>({ colors: [], materials: [], brands: [], countries: [], attribute_names: [] });
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
+  const [panel, setPanel] = useState<PanelMode | null>(null);
+  const [headPanel, setHeadPanel] = useState(false);
+  const [share, setShare] = useState(false);
+  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const autoHead = useRef(false);
+  const version = useRef(0);
+  const edits = useRef(0);
+  const headRef = useRef<Head | null>(null);
+  const linesRef = useRef<Line[]>([]);
+  headRef.current = head;
+  linesRef.current = lines;
+
+  const adopt = useCallback((d: DocumentView) => {
+    version.current = d.version;
+    setDoc(d);
+    setHead(headFrom(d));
+    setLines(linesFrom(d));
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      setHistory(await api.history(env.session, id));
+    } catch {
+      setHistory([]);
+    }
+  }, [env.session, id]);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const d = await api.document(session, id);
+      if (d.doc_type !== INFO.docType) {
+        setLoadError("Приход не найден");
+        return;
+      }
+      adopt(d);
+      setSaveState("saved");
+      // Новый приход: поставщика выбирают первым — панель шапки открывается сама, один раз (ADR-0015 п. 1).
+      if (!autoHead.current && d.status === "draft" && d.lines.length === 0 && !d.supplier_id && can(envRef.current, INFO.draft)) setHeadPanel(true);
+      autoHead.current = true;
+      void loadHistory();
+      const [r, s, z, g] = await Promise.all([
+        api.references(session),
+        api.suppliers(session).catch(() => [] as SupplierView[]),
+        api.locations(session).catch(() => [] as ZoneView[]),
+        api.suggestions(session).catch(() => null),
+      ]);
+      setRefs(r);
+      setSuppliers(s);
+      setZones(z);
+      if (g) setSuggestions(g);
+    } catch (e) {
+      if (e instanceof RequestError && e.status === 404) setLoadError("Приход не найден");
+      else {
+        const t = errorText(envRef.current, e, "Не удалось загрузить приход");
+        if (t) setLoadError(t);
+      }
+    }
+  }, [session, id, adopt, loadHistory]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const save = useCallback(async () => {
+    const h = headRef.current;
+    if (!h) return;
+    const mine = edits.current;
+    setSaveState("saving");
+    setSaveError(null);
+    try {
+      const d = await api.saveDocument(session, "receipts", id, toInput(h, linesRef.current, version.current));
+      version.current = d.version;
+      setDoc(d);
+      if (edits.current === mine) {
+        setLines(linesFrom(d));
+        setSaveState("saved");
+      } else {
+        setSaveState("dirty");
+      }
+    } catch (e) {
+      if (e instanceof RequestError && e.code === "conflict") {
+        setSaveState("conflict");
+        setSaveError(e.message);
+      } else {
+        setSaveState("error");
+        setSaveError(errorText(envRef.current, e, "Не удалось сохранить"));
+      }
+    }
+  }, [session, id]);
+
+  // Автосохранение через секунду после изменения (ТЗ 7.1).
+  useEffect(() => {
+    if (saveState !== "dirty") return;
+    const t = window.setTimeout(() => void save(), 1000);
+    return () => window.clearTimeout(t);
+  }, [saveState, lines, head, save]);
+
+  useEffect(() => {
+    if (!note) return;
+    const t = window.setTimeout(() => setNote(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [note]);
+
+  const touch = () => {
+    edits.current += 1;
+    setSaveState("dirty");
+  };
+  const flush = async () => {
+    if (saveState === "dirty" || saveState === "error") await save();
+  };
+
+  const draft = doc?.status === "draft";
+  const editable = draft && can(env, INFO.draft);
+
+  // Сканер: товар из базы открывается в панели с размером 1 (ТЗ 9.4).
+  useScanner(
+    (code) => {
+      void (async () => {
+        try {
+          const b = await api.barcode(env.session, code);
+          setPanel({ kind: "add", scan: { productId: b.product_id, skuId: b.sku_id } });
+        } catch {
+          setNote(`Штрихкод ${code} не найден — заведите товар через «+ Добавить товар»`);
+        }
+      })();
+    },
+    editable && !panel && !headPanel && !dialog && !share,
+  );
+
+  const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
+  useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("receipts") }, { label: title }]);
+
+  const units = useMemo(() => new Map((refs?.units ?? []).map((u) => [u.code, u])), [refs]);
+  const qtyText = (list: { unit_code: string; qty: number }[]) =>
+    list
+      .map((q) => {
+        const u = units.get(q.unit_code);
+        return u && u.plural_forms.length === 3 ? `${q.qty} ${plural(q.qty, u.plural_forms as [string, string, string])}` : `${q.qty} ${u?.name_short ?? ""}`.trim();
+      })
+      .join(" · ");
+  const locationCode = (lid: string | null) => zones.flatMap((z) => z.locations).find((l) => l.id === lid)?.code ?? "—";
+
+  const productLines = (productId: string) => lines.filter((l) => l.product_id === productId);
+
+  const setProductLines = (productId: string, name: string, article: string, next: ExistingLine[]) => {
+    setLines((ls) => {
+      const others = ls.filter((l) => l.product_id !== productId);
+      const prev = ls.filter((l) => l.product_id === productId);
+      const added = next.map((n) => {
+        const old = prev.find((p) => p.sku_id === n.sku_id);
+        return {
+          ...(old ?? { key: `new-${n.sku_id}-${Date.now()}`, product_id: productId, name, article, size_label: null, photo: null }),
+          ...n,
+          amount: null,
+        } as Line;
+      });
+      return [...others, ...added];
+    });
+    touch();
+    setPanel(null);
+    setNote(next.length ? "Позиции обновлены" : "Убрано из документа");
+  };
+
+  const removeProduct = (productId: string) => {
+    const name = productLines(productId)[0]?.name ?? "товар";
+    setLines((ls) => ls.filter((l) => l.product_id !== productId));
+    touch();
+    setPanel(null);
+    setNote(`Убрано из документа: ${name}`);
+  };
+
+  const addNewProduct = async (p: Omit<NewProductInput, "version">) => {
+    await flush();
+    const d = await api.addNewProduct(env.session, id, { ...p, version: version.current });
+    adopt(d);
+    setSaveState("saved");
+    setPanel(null);
+    setNote(`Товар «${p.name}» добавлен в приход`);
+  };
+
+  const replaceProduct = async (productId: string, p: Omit<NewProductInput, "version">) => {
+    await flush();
+    const d = await api.replaceNewProduct(env.session, id, productId, { ...p, version: version.current });
+    adopt(d);
+    setSaveState("saved");
+    setPanel(null);
+    setNote(`Товар «${p.name}» изменён`);
+  };
+
+  const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });
+
+  const post = async (by: ConfirmBy) => {
+    await flush();
+    const d = await api.postDocument(env.session, "receipts", id, confirmation(by));
+    adopt(d);
+    setSaveState("saved");
+    setDialog(null);
+    void loadHistory();
+  };
+
+  const unpost = async (by: ConfirmBy, reason: string) => {
+    const d = await api.unpostDocument(env.session, id, confirmation(by), reason);
+    adopt(d);
+    setSaveState("saved");
+    setDialog(null);
+    void loadHistory();
+  };
+
+  const remove = async () => {
+    await api.deleteDocument(env.session, "receipts", id);
+    window.location.hash = stockHref("receipts");
+  };
+
+  // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
+  const lineColumns: Column<Line>[] = [
+    { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
+    { key: "size", title: "Размер", render: (l) => <b>{l.size_label ?? "—"}</b> },
+    { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
+    { key: "place", title: "Место", render: (l) => locationCode(l.location_id) },
+    { key: "cost", title: "Закупочная цена", render: (l) => (l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
+    { key: "price", title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
+    { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
+    {
+      key: "x",
+      title: "",
+      width: 52,
+      render: (l) =>
+        editable ? (
+          <button
+            type="button"
+            className="uk-rowx"
+            aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
+            onClick={() => {
+              setLines((ls) => ls.filter((x) => x.key !== l.key));
+              touch();
+            }}
+          >
+            ×
+          </button>
+        ) : null,
+    },
+  ];
+  const histColumns: Column<HistoryEntry>[] = [
+    { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
+    { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
+    { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
+    { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{h.comment || "—"}</span> },
+  ];
+  const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
+  const [histView, setHistView] = useStoredView("receipt.history", histColumns);
+
+  if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
+  if (!doc || !head) {
+    return (
+      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка прихода">
+        <Skeleton width="40%" />
+        <Skeleton />
+        <Skeleton />
+      </div>
+    );
+  }
+
+  const supplier = suppliers.find((s) => s.id === head.supplier_id);
+  const metaText = [dmy(head.doc_date), supplier?.name ?? doc.supplier_name ?? "поставщик не выбран", qtyText(doc.qty_units) || `0 ${plural(0, ["пара", "пары", "пар"])}`].join(" · ");
+  const savedText =
+    saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+  const noLines = lines.length === 0;
+  const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
+  const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
+  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
+  const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
+  const subtitle = metaText;
+  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
+
+  const done = (s: ShareSettings) => {
+    setShare(false);
+    if (s.output === "save" && s.file === "xlsx") {
+      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
+      downloadFile(s.fileName, buildXlsx("Приход", sheetHead, rows, `${title} · ${subtitle}`), XLSX_MIME);
+      return;
+    }
+    // Печать и PDF — окно печати системы (PDF файлом — веха В8, ADR-0014).
+    setPrinting(s);
+  };
+
+  return (
+    <>
+      <DocHeader
+        title={title}
+        status={draft ? <StatusPill kind="warn">Черновик</StatusPill> : <StatusPill kind="ok">Проведён</StatusPill>}
+        meta={
+          editable ? (
+            <button type="button" className="uk-dh__meta-btn uk-dh__meta-btn--edit" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">
+              {metaText}
+              <Icon name="pencil" size={14} strokeWidth={2} />
+            </button>
+          ) : (
+            `${metaText} · только просмотр`
+          )
+        }
+        saved={editable ? savedText : undefined}
+        actions={
+          draft ? (
+            <>
+              {can(env, INFO.post) && (
+                <ToolButton
+                  icon="checkCircle"
+                  kind="primary"
+                  label="Провести"
+                  disabled={noLines}
+                  title={noLines ? "Добавьте хотя бы один товар" : "Провести"}
+                  onClick={() => setDialog("post")}
+                />
+              )}
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
+            </>
+          ) : (
+            <>
+              {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" href={stockHref("labels", id)} />}
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => setDialog("unpost")} />}
+            </>
+          )
+        }
+      />
+      {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки увеличены, товары в продаже.</DoneBanner>}
+      {saveError && (
+        <ErrorBanner
+          message={saveState === "conflict" ? `${saveError}. Загрузите приход заново` : saveError}
+          onRetry={saveState === "conflict" ? () => void load() : () => void save()}
+        />
+      )}
+      <DocSection
+        title={`Позиции · ${lines.length}`}
+        label="Позиции"
+        tools={
+          <>
+            {editable && <ToolButton icon="plusBold" kind="primary" label="Добавить товар" onClick={() => setPanel({ kind: "add" })} />}
+            <ColumnsMenu
+              columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+              order={lineView.order}
+              hidden={lineView.hidden}
+              onChange={(n) => setLineView({ ...lineView, order: n.order, hidden: n.hidden })}
+              onReset={() => setLineView(null)}
+            />
+          </>
+        }
+      >
+        {note && (
+          <div className="uk-ds__toast" role="status">
+            {note}
+          </div>
+        )}
+        {noLines ? (
+          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
+        ) : (
+          <DataTable
+            caption="Позиции документа"
+            columns={lineColumns}
+            rows={lines}
+            rowKey={(l) => l.key}
+            onRowClick={(l) => setPanel({ kind: "edit", productId: l.product_id, lines: productLines(l.product_id) })}
+            rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}`}
+            order={lineView.order}
+            hidden={lineView.hidden}
+            minWidth={960}
+          />
+        )}
+      </DocSection>
+      <DocTotals
+        items={[
+          { label: "Количество", value: String(doc.total_qty) },
+          ...(doc.total_cost !== null ? [{ label: "Сумма закупа", value: formatMoney(doc.total_cost) }] : []),
+          { label: "В ценах продажи", value: formatMoney(doc.total_sale) },
+          ...(doc.markup_bp !== null ? [{ label: "Наценка", value: formatPercentBp(doc.markup_bp) }] : []),
+        ]}
+      />
+      <DocSection
+        title="История"
+        label="История"
+        tools={
+          <ColumnsMenu
+            columns={histColumns.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+            order={histView.order}
+            hidden={histView.hidden}
+            onChange={(n) => setHistView({ ...histView, order: n.order, hidden: n.hidden })}
+            onReset={() => setHistView(null)}
+          />
+        }
+      >
+        {history === null ? (
+          <div className="list-skeleton">
+            <Skeleton />
+          </div>
+        ) : history.length === 0 ? (
+          <div className="uk-ds__empty">Записей пока нет</div>
+        ) : (
+          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
+        )}
+      </DocSection>
+
+      {headPanel && refs && (
+        <HeadPanel
+          title={title}
+          head={head}
+          suppliers={suppliers}
+          onSave={(h) => {
+            setHead(h);
+            touch();
+            setHeadPanel(false);
+          }}
+          onClose={() => setHeadPanel(false)}
+        />
+      )}
+      {panel && refs && (
+        <ProductPanel
+          session={env.session}
+          refs={refs}
+          zones={zones}
+          suggestions={suggestions}
+          mode={panel}
+          defaultPlace={lines.length ? locationCode(lines[lines.length - 1].location_id).replace("—", "") || null : null}
+          onSubmitNew={addNewProduct}
+          onSubmitReplace={replaceProduct}
+          onSetLines={setProductLines}
+          onRemove={removeProduct}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {dialog === "post" && (
+        <ConfirmDialog variant="pin" title="Провести приход" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+      )}
+      {dialog === "unpost" && (
+        <ConfirmDialog
+          title="Отменить проведение прихода?"
+          text="Остатки уменьшатся обратно, документ станет черновиком. Если товар уже продан — отменить нельзя."
+          okLabel="Отменить проведение"
+          reasonLabel="Причина отмены"
+          onConfirm={unpost}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "delete" && (
+        <ConfirmDialog
+          title={`Удалить черновик прихода № ${doc.number}?`}
+          text="Новые товары, заведённые в этом черновике, удалятся вместе с ним."
+          okLabel="Удалить"
+          pin={false}
+          onConfirm={remove}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {share && (
+        <ShareDialog
+          title={title}
+          subtitle={subtitle}
+          defaultFileName={`Приход_${doc.number}`}
+          canExcel
+          parts={[
+            { key: "form", label: "Приход", desc: "наш вид, с ценами продажи", on: true, form: true },
+            { key: "hist", label: "История изменений" },
+          ]}
+          signatures
+          excelHint="Каждая отмеченная часть — ниже, на том же листе."
+          also={!draft && can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: () => void (window.location.hash = stockHref("labels", id)) }] : undefined}
+          preview={(s) => (
+            <ShareSheet
+              settings={s}
+              storeName={env.me.store_name}
+              storeLine=""
+              title={title}
+              subtitle={subtitle}
+              head={sheetHead}
+              rows={sheetLines}
+              extra={extra(s)}
+              date={dmy(doc.doc_date)}
+              sheetName="Приход"
+            />
+          )}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing &&
+        createPortal(
+          <PrintSheet
+            settings={printing}
+            onDone={() => setPrinting(null)}
+            sheet={
+              <ShareSheet
+                settings={printing}
+                storeName={env.me.store_name}
+                storeLine=""
+                title={title}
+                subtitle={subtitle}
+                head={sheetHead}
+                rows={sheetLines}
+                extra={extra(printing)}
+                date={dmy(doc.doc_date)}
+              />
+            }
+          />,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/** Ячейка «Товар»: миниатюра главного фото, название, артикул. */
+function LineProduct({ session, line }: { session: string; line: Line }) {
+  const [photo] = usePhotos(session, [line.photo]);
+  return <ProductCell name={line.name} article={line.article} photo={photo} />;
+}
+
+/** Лист для окна печати системы (как в списке приходов). */
+function PrintSheet({ settings, sheet, onDone }: { settings: ShareSettings; sheet: ReactNode; onDone: () => void }) {
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      window.print();
+      onDone();
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [onDone]);
+  return (
+    <div className="print-area print-area--sheet" aria-hidden="true">
+      <style>{`@page { size: ${settings.format} ${settings.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[settings.margins]}; }`}</style>
+      {sheet}
+    </div>
+  );
+}
+
+/** Вид таблицы (⚙): порядок и скрытые столбцы, запоминается на компьютере. */
+function useStoredView<T>(key: string, columns: Column<T>[]): [ListView, (v: ListView | null) => void] {
+  const all = (): ListView => ({ order: columns.map((c) => c.key), hidden: [], perPage: 50 });
+  const [view, setView] = useState<ListView>(() => {
+    const saved = prefs.listView(key);
+    const d = all();
+    if (!saved) return d;
+    return { order: [...saved.order.filter((k) => d.order.includes(k)), ...d.order.filter((k) => !saved.order.includes(k))], hidden: saved.hidden, perPage: saved.perPage };
+  });
+  return [
+    view,
+    (v) => {
+      setView(v ?? all());
+      prefs.saveListView(key, v);
+    },
+  ];
+}

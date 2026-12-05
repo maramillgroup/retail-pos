@@ -39,6 +39,12 @@
 :root {
   --ground: #f6f6f3;
   --surface: #ffffff;
+  --soft: #f4f4f0;
+  --soft-line: #ececE6;
+  --seg: #eaeae5;
+  --row-hover: #f2f8f7;
+  --row-selected: #eef6f4;
+  --faint: #8a8a83;
   --surface-2: #fafaf7;
   --ink: #1b1b19;
   --ink-2: #3f3f3a;
@@ -105,6 +111,12 @@
   :root:not([data-theme="light"]) {
     --ground: #121211;
     --surface: #1c1c1a;
+    --soft: #262623;
+    --soft-line: #34342f;
+    --seg: #2a2a27;
+    --row-hover: #1d2725;
+    --row-selected: #1f302d;
+    --faint: #8e8e86;
     --surface-2: #22221f;
     --ink: #ededE8;
     --ink-2: #d2d2cb;
@@ -136,6 +148,12 @@
 :root[data-theme="dark"] {
   --ground: #121211;
   --surface: #1c1c1a;
+  --soft: #262623;
+  --soft-line: #34342f;
+  --seg: #2a2a27;
+  --row-hover: #1d2725;
+  --row-selected: #1f302d;
+  --faint: #8e8e86;
   --surface-2: #22221f;
   --ink: #ededE8;
   --ink-2: #d2d2cb;

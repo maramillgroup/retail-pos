@@ -34,6 +34,7 @@ const PATHS = {
   file: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 15h8M8 18h5",
   whatsapp: "M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z",
   doc: "M8 7h8M8 11h8M8 15h5",
+  pencil: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
 } as const;
 
 export type IconName = keyof typeof PATHS;

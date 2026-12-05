@@ -81,20 +81,88 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
 /// «Форма товара» в приходе: новый товар с размерами и строки прихода по ним — в одной транзакции.
 pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) -> AppResult<DocumentView> {
     let by = ctx.user()?;
+    check_new_product(p)?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
+    r::recalc_totals(&mut tx, id).await?;
+    r::touch(&mut tx, id, by).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "new_product": created.product_id, "sizes": created.skus.len() }),
+        None,
+    )
+    .await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// «Изменить товар» для товара, заведённого в этом черновике: его строки и черновая карточка заменяются
+/// исправленными в одной транзакции. Товар из базы так не меняется — только строки документа.
+pub async fn replace_new_product(
+    db: &Db,
+    ctx: &Ctx,
+    id: Uuid,
+    product_id: Uuid,
+    p: &NewProductInput,
+) -> AppResult<DocumentView> {
+    let by = ctx.user()?;
+    check_new_product(p)?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    r::delete_product_lines(&mut tx, id, product_id).await?;
+    if !module_catalog::delete_draft_product(&mut tx, ctx, id, product_id).await? {
+        return Err(AppError::Validation(
+            "Карточку товара из базы в приходе не меняют — только размеры, количество и цены".into(),
+        ));
+    }
+    let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
+    r::recalc_totals(&mut tx, id).await?;
+    r::touch(&mut tx, id, by).await?;
+    record(
+        &mut tx,
+        ctx,
+        id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "replaced_product": product_id, "new_product": created.product_id, "sizes": created.skus.len() }),
+        None,
+    )
+    .await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+fn check_new_product(p: &NewProductInput) -> AppResult<()> {
     if p.sizes.iter().any(|s| s.qty <= 0) {
         return Err(AppError::Validation("Количество — больше нуля".into()));
     }
     if p.unit_cost <= 0 {
         return Err(AppError::Validation("Закупочная цена — больше нуля".into()));
     }
-    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    Ok(())
+}
+
+/// Черновой товар в каталоге и строки прихода по его размерам.
+async fn insert_new_product(
+    tx: &mut PgConnection,
+    ctx: &Ctx,
+    id: Uuid,
+    h: &r::Header,
+    p: &NewProductInput,
+) -> AppResult<module_catalog::CreatedProduct> {
     if let Some(loc) = p.location_id {
-        module_catalog::check_location(&mut tx, h.store_id, loc).await?;
+        module_catalog::check_location(&mut *tx, h.store_id, loc).await?;
     }
     let currency = domain::Currency::new(&h.currency).map_err(|e| AppError::Internal(e.to_string()))?;
     let created = module_catalog::create_product(
-        &mut tx,
+        &mut *tx,
         ctx,
         NewProduct {
             name: p.name.clone(),
@@ -127,11 +195,11 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
         },
     )
     .await?;
-    let mut line_no = r::max_line_no(&mut tx, id).await?;
+    let mut line_no = r::max_line_no(&mut *tx, id).await?;
     for (sku, size) in created.skus.iter().zip(&p.sizes) {
         line_no += 1;
         r::insert_line(
-            &mut tx,
+            &mut *tx,
             r::LineInsert {
                 id: Uuid::now_v7(),
                 tenant_id: ctx.tenant_id,
@@ -151,21 +219,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
         )
         .await?;
     }
-    r::recalc_totals(&mut tx, id).await?;
-    r::touch(&mut tx, id, by).await?;
-    record(
-        &mut tx,
-        ctx,
-        id,
-        Action::Update,
-        Confirmed::None,
-        serde_json::json!({ "new_product": created.product_id, "sizes": created.skus.len() }),
-        None,
-    )
-    .await?;
-    let v = view_in(&mut tx, ctx, id).await?;
-    tx.commit().await?;
-    Ok(v)
+    Ok(created)
 }
 
 /// Удаление черновика — физическое, с записью в аудит (ТЗ 7.1).
