@@ -378,4 +378,7 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-sp__row--wide > .uk-sp__label { flex-basis: 180px; }
 .uk-sp__row--wide > input, .uk-sp__row--wide > textarea, .uk-sp__row--wide > select { flex: 1 1 300px; }
 .uk-sp__row--wide > textarea { min-height: 84px; padding: 10px 12px; }
-.uk-sp__link { align-self: flex-start; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
+.uk-sp__link { align-self: flex-start; font-size: 14px; font-weight: 600; color: var(--accent-ink); text-decoration: none; }
+.uk-sp__link:hover { text-decoration: underline; }
+/* Поля панелей — как в макетах: 44 px плюс рамка (у макетов content-box), выпадающие списки — 44 px. */
+.uk-sp__row > input, .uk-sp__charrow input { min-height: 46px; }

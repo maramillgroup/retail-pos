@@ -185,6 +185,20 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(history).toContainText("PIN-код");
     await pair(page, "Receipt", "06-confirm-post");
     await shots(page, "08-receipt-posted");
+
+    // Сводка поставщика после проведения (ADR-0016): 1 приход, закуп за год 60 000 ₸, дата прихода.
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики" }).click();
+    const row = page.getByRole("table", { name: "Поставщики" }).getByRole("row", { name: /Обувь Опт/ });
+    await expect(row).toContainText("+7 701 111 22 33");
+    await expect(row).toContainText("60 000 ₸");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 2 поставщика · закуп за год 60 000 ₸");
+    await shots(page, "08b-suppliers-after-receipt");
+    await row.getByRole("button", { name: "Обувь Опт", exact: true }).click();
+    await page.getByRole("link", { name: "Приходы этого поставщика ›" }).click();
+    await expect(page.getByRole("table", { name: "Приходы" }).getByRole("row")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" })).toBeVisible();
+    await page.getByRole("link", { name: "Приход № 1" }).click();
   });
 
   test("этикетки по приходу: 5 штук, печать отмечается в документе", async () => {

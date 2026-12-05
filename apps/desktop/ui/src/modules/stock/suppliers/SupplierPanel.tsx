@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PanelRow, SidePanel } from "@retail/ui-kit";
+import { PanelRow, SidePanel, formatPhone } from "@retail/ui-kit";
 import { api, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -23,7 +23,7 @@ export function SupplierPanel({
   onClose: () => void;
 }) {
   const [f, setF] = useState<SupplierInput>(
-    supplier ?? { name: "", tax_id: null, contact_name: null, phone: null, whatsapp: null, city: null, address: null, payment_delay_days: null, delivery_terms: null },
+    supplier ? { ...supplier, phone: formatPhone(supplier.phone) || null, whatsapp: formatPhone(supplier.whatsapp) || null } : { name: "", tax_id: null, contact_name: null, phone: null, whatsapp: null, city: null, address: null, payment_delay_days: null, delivery_terms: null },
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

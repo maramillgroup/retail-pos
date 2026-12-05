@@ -10,7 +10,7 @@ export { ScanBuffer, useScanner } from "./scanner";
 export { DataTable, Pager, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Ean13, ean13CheckDigit, ean13Modules } from "./barcode";
-export { formatDate, formatDateTime, formatMoney, formatPercentBp, formatQty, parseMoney, plural, todayIso } from "./format";
+export { formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, plural, todayIso } from "./format";
 export { PanelRow, PanelSection, SidePanel } from "./panel";
 export { AppFrame, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {

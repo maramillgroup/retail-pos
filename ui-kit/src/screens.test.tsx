@@ -5,6 +5,7 @@ import { DataTable, type Column } from "./table";
 import { ShareDialog, ShareSheet } from "./share";
 import { TopBar } from "./frame";
 import { buildXlsx } from "./xlsx";
+import { formatPhone } from "./format";
 
 type Row = { id: string; no: string };
 const rows: Row[] = [
@@ -199,5 +200,14 @@ describe("выгрузка в Excel (ТЗ 10.5)", () => {
     expect(text).toContain('<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">Приходы · Весь список</t></is></c>');
     expect(text).toContain('<c r="B3"><v>60000</v></c>');
     expect(text).toContain('name="Приходы"');
+  });
+});
+
+describe("телефон для показа", () => {
+  it("номер Казахстана — группами, другой — как есть", () => {
+    expect(formatPhone("+77011112233")).toBe("+7 701 111 22 33");
+    expect(formatPhone("+7 701 111 22 33")).toBe("+7 701 111 22 33");
+    expect(formatPhone("+996555123456")).toBe("+996555123456");
+    expect(formatPhone(null)).toBe("");
   });
 });

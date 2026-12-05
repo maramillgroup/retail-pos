@@ -21,6 +21,7 @@ import {
   buildXlsx,
   downloadFile,
   formatMoney,
+  formatPhone,
   plural,
   todayIso,
   type Cell,
@@ -96,7 +97,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
     { key: "name", title: "Поставщик", sortValue: (r) => r.supplier.name, render: (r) => r.supplier.name },
     { key: "tax", title: "БИН / ИИН", render: (r) => r.supplier.tax_id ?? "—" },
     { key: "contact", title: "Контакт", sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
-    { key: "phone", title: "Телефон", render: (r) => r.supplier.phone ?? "—" },
+    { key: "phone", title: "Телефон", render: (r) => formatPhone(r.supplier.phone) || "—" },
     { key: "city", title: "Город", sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
     { key: "receipts", title: "Приходов", sortValue: (r) => r.receipts, render: (r) => r.receipts || "—" },
     ...(seeCost
@@ -170,6 +171,8 @@ export function Suppliers({ env }: { env: StockEnv }) {
   return (
     <>
       <PageLead>Поставщики товара: реквизиты и контакты. Поставщик выбирается в приходе; по нему видны приходы и сумма закупа</PageLead>
+      {/* Отступ как в макете Suppliers: под пояснением ещё один промежуток рабочей области. */}
+      <div aria-hidden="true" />
       <ListToolbar
         search={search}
         onSearch={setSearch}
