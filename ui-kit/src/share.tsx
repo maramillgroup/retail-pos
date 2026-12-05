@@ -300,6 +300,7 @@ export function ShareSheet({
   rows,
   date,
   sheetName,
+  extra,
 }: {
   settings: ShareSettings;
   storeName: string;
@@ -313,6 +314,8 @@ export function ShareSheet({
   date: string;
   /** Имя листа Excel. */
   sheetName?: string;
+  /** Отмеченные части «Состава» после основной таблицы: «История изменений». */
+  extra?: { title: string; head: string[]; rows: string[][] }[];
 }) {
   const page = useRef<HTMLDivElement>(null);
   const [padding, setPadding] = useState<string | undefined>(undefined);
@@ -399,6 +402,27 @@ export function ShareSheet({
       ) : (
         <p className="uk-a4__sub">Нет строк</p>
       )}
+      {extra?.map((t) => (
+        <div key={t.title}>
+          <h4 className="uk-a4__h4">{t.title}</h4>
+          <table>
+            <tbody>
+              <tr>
+                {t.head.map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+              {t.rows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((v, j) => (
+                    <td key={j}>{v}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
       {settings.signatures && (
         <div className="uk-a4__sign">
           <span>Сдал ____________ / ____________</span>

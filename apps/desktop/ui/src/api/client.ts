@@ -1,5 +1,10 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import type { ApiError } from "./generated/ApiError";
+import type { BarcodeLookup } from "./generated/BarcodeLookup";
+import type { FileRef } from "./generated/FileRef";
+import type { ProductCard } from "./generated/ProductCard";
+import type { SizeRange } from "./generated/SizeRange";
+import type { Suggestions } from "./generated/Suggestions";
 import type { LockScreenUser } from "./generated/LockScreenUser";
 import type { LoginResponse } from "./generated/LoginResponse";
 import type { Me } from "./generated/Me";
@@ -29,6 +34,7 @@ export type { LockScreenUser, LoginResponse, Me, RoleSummary };
 export type {
   Confirmation,
   DocumentInput,
+  BarcodeLookup,
   DocumentFilter,
   DocumentList,
   DocumentSummary,
@@ -42,6 +48,9 @@ export type {
   References,
   StockProduct,
   StockSku,
+  ProductCard,
+  SizeRange,
+  Suggestions,
   SupplierView,
   UnitView,
   ZoneView,
@@ -135,4 +144,43 @@ export const api = {
   labels: (session: string, id: string) => request<LabelItem[]>("GET", `/stock/documents/${id}/labels`, { session }),
   labelsPrinted: (session: string, id: string, count: number) =>
     request<undefined>("POST", `/stock/documents/${id}/labels-printed`, { session }, { count }),
+
+  product: (session: string, id: string) => request<ProductCard>("GET", `/catalog/products/${id}`, { session }),
+  barcode: (session: string, code: string) => request<BarcodeLookup>("GET", `/catalog/barcodes/${encodeURIComponent(code)}`, { session }),
+  suggestions: (session: string) => request<Suggestions>("GET", "/catalog/suggestions", { session }),
+  sizeRange: (session: string, categoryId: string, typeName: string) =>
+    request<SizeRange | null>(
+      "GET",
+      `/stock/size-range?category_id=${encodeURIComponent(categoryId)}&type_name=${encodeURIComponent(typeName)}`,
+      { session },
+    ),
+  replaceNewProduct: (session: string, id: string, productId: string, body: NewProductInput) =>
+    request<DocumentView>("POST", `/stock/receipts/${id}/products/${productId}`, { session }, body),
+
+  /** Фото (ТЗ 9.4): тело — сам файл; ответ — id файла. */
+  uploadFile: async (session: string, file: Blob): Promise<FileRef> => {
+    let resp: Response;
+    try {
+      resp = await fetch(`${API_BASE}/api/v1/core/files`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${session}`, "content-type": file.type || "application/octet-stream" },
+        body: file,
+      });
+    } catch {
+      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+    }
+    const text = await resp.text();
+    const data: unknown = text ? JSON.parse(text) : null;
+    if (!resp.ok) {
+      const e = (data ?? {}) as Partial<ApiError>;
+      throw new RequestError(resp.status, e.code ?? "error", e.message ?? `Ошибка сервера (${resp.status})`);
+    }
+    return data as FileRef;
+  },
+  /** Фото для показа: файл просят с токеном сессии, поэтому — через адрес Blob. */
+  fileUrl: async (session: string, id: string): Promise<string> => {
+    const resp = await fetch(`${API_BASE}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });
+    if (!resp.ok) throw new RequestError(resp.status, "error", "Фото не загрузилось");
+    return URL.createObjectURL(await resp.blob());
+  },
 };
