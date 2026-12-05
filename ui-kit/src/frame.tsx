@@ -155,6 +155,7 @@ export function TopBarSearch({
   onChange,
   onFocus,
   disabled,
+  title,
   inputRef,
   children,
 }: {
@@ -162,13 +163,15 @@ export function TopBarSearch({
   onChange: (v: string) => void;
   onFocus?: () => void;
   disabled?: boolean;
+  /** Подсказка при наведении (неактивный поиск: «Поиск появится позже»). */
+  title?: string;
   inputRef?: Ref<HTMLInputElement>;
   /** Выпадающие результаты. */
   children?: ReactNode;
 }) {
   return (
-    <div className="uk-tsearch">
-      <label className="uk-tsearch__field">
+    <div className="uk-tsearch" title={title}>
+      <label className="uk-tsearch__field" data-disabled={disabled ? "true" : undefined}>
         <Icon name="search" size={16} strokeWidth={2} />
         <input
           ref={inputRef}

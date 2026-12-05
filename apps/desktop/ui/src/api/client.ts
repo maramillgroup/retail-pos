@@ -7,6 +7,7 @@ import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
 import type { RegisterDeviceResponse } from "./generated/RegisterDeviceResponse";
 import type { RoleSummary } from "./generated/RoleSummary";
 import type { DocumentInput } from "./generated/DocumentInput";
+import type { DocumentFilter } from "./generated/DocumentFilter";
 import type { DocumentList } from "./generated/DocumentList";
 import type { DocumentSummary } from "./generated/DocumentSummary";
 import type { DocumentView } from "./generated/DocumentView";
@@ -20,6 +21,7 @@ import type { References } from "./generated/References";
 import type { StockProduct } from "./generated/StockProduct";
 import type { StockSku } from "./generated/StockSku";
 import type { SupplierView } from "./generated/SupplierView";
+import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 
@@ -27,6 +29,7 @@ export type { LockScreenUser, LoginResponse, Me, RoleSummary };
 export type {
   Confirmation,
   DocumentInput,
+  DocumentFilter,
   DocumentList,
   DocumentSummary,
   DocumentView,
@@ -40,6 +43,7 @@ export type {
   StockProduct,
   StockSku,
   SupplierView,
+  UnitView,
   ZoneView,
 };
 
@@ -107,7 +111,13 @@ export const api = {
   locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
-  documents: (session: string, kind: DocKind) => request<DocumentList>("GET", `/stock/${kind}`, { session }),
+  documents: (session: string, kind: DocKind, filter: Partial<DocumentFilter> = {}) => {
+    const q = Object.entries(filter)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return request<DocumentList>("GET", `/stock/${kind}${q ? `?${q}` : ""}`, { session });
+  },
   document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
   createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
     request<DocumentView>("POST", `/stock/${kind}`, { session }, body),

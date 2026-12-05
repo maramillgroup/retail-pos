@@ -4,6 +4,7 @@ import { ColumnsMenu, FilterChips, FoundLine, ListToolbar, PlusButton } from "./
 import { DataTable, type Column } from "./table";
 import { ShareDialog, ShareSheet } from "./share";
 import { TopBar } from "./frame";
+import { buildXlsx } from "./xlsx";
 
 type Row = { id: string; no: string };
 const rows: Row[] = [
@@ -186,5 +187,17 @@ describe("верхняя полоса (макет TopBar)", () => {
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Сменить пользователя"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("выгрузка в Excel (ТЗ 10.5)", () => {
+  it("книга .xlsx — ZIP с листом, строкой заголовка, названиями столбцов и числами", () => {
+    const bytes = buildXlsx("Приходы", ["№", "Сумма"], [["№ 1", 60000], [null, 1.5]], "Приходы · Весь список");
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toContain("xl/worksheets/sheet1.xml");
+    expect(text).toContain('<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">Приходы · Весь список</t></is></c>');
+    expect(text).toContain('<c r="B3"><v>60000</v></c>');
+    expect(text).toContain('name="Приходы"');
   });
 });

@@ -63,6 +63,7 @@ export function DataTable<T>({
   hidden,
   order,
   minWidth,
+  footer,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -81,6 +82,8 @@ export function DataTable<T>({
   hidden?: string[];
   order?: string[];
   minWidth?: number;
+  /** Под таблицей внутри карточки: страницы (макет Pager). */
+  footer?: ReactNode;
 }) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
   const sort = onSortChange ? (controlledSort ?? null) : localSort;
@@ -174,6 +177,7 @@ export function DataTable<T>({
           })}
         </tbody>
       </table>
+      {footer}
     </div>
   );
 }

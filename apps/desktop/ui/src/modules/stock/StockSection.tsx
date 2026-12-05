@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
+import { SectionTabs, type SectionTab } from "@retail/ui-kit";
+import { useCrumbs } from "../../app/crumbs";
 import { DocList } from "./pages/DocList";
 import { DocPage } from "./pages/DocPage";
 import { Labels } from "./pages/Labels";
+import { ReceiptList } from "./pages/ReceiptList";
 import { can, type StockEnv } from "./env";
-import { KINDS, stockHref, stockRoute, type StockTab } from "./kinds";
+import { KINDS, stockHref, stockRoute } from "./kinds";
 import "./stock.css";
 
-/** Раздел «Склад» (ТЗ 9.4): вкладки документов и печать этикеток; адрес — `#/stock/<вкладка>/<документ>`. */
+/**
+ * Раздел «Склад» (ТЗ 9.4, макет SectionTabs): вкладки как на холсте; экраны, которых ещё нет, — с плашкой
+ * «скоро» (ADR-0014). Этикетки по документу открываются из документа и «Поделиться», не вкладкой.
+ * Адрес — `#/stock/<вкладка>/<документ>`.
+ */
 export function StockSection(env: StockEnv) {
   const [route, setRoute] = useState(() => stockRoute(window.location.hash));
   useEffect(() => {
@@ -15,29 +22,30 @@ export function StockSection(env: StockEnv) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const tabs: [StockTab, string][] = [
-    ["receipts", KINDS.receipts.tab],
-    ["writeoffs", KINDS.writeoffs.tab],
-    ...(can(env, KINDS.revaluations.draft) || can(env, "stock.revalue.post") ? ([["revaluations", KINDS.revaluations.tab]] as [StockTab, string][]) : []),
-    ...(can(env, "stock.labels.print") ? ([["labels", "Этикетки"]] as [StockTab, string][]) : []),
+  const doc = (k: keyof typeof KINDS) => can(env, KINDS[k].draft) || can(env, KINDS[k].post);
+  const tabs: SectionTab[] = [
+    { key: "products", label: "Товары" },
+    ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
+    ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
+    ...(doc("receipts") ? [{ key: "inventory", label: "Инвентаризация" }, { key: "places", label: "Места хранения" }] : []),
+    ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
+    ...(doc("receipts") ? [{ key: "suppliers", label: "Поставщики" }] : []),
   ];
-  const tab = tabs.some(([t]) => t === route.tab) ? route.tab : "receipts";
+  const open = route.tab === "labels" || tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
+  const title = open === "labels" ? "Этикетки" : open ? KINDS[open].tab : null;
+  useCrumbs(title ? [{ label: "Склад", href: "#/stock" }, ...(route.id ? [{ label: title, href: stockHref(open ?? "receipts") }] : [{ label: title }])] : [{ label: "Склад" }]);
 
   return (
     <section className="page">
-      <nav className="tabs" aria-label="Склад">
-        {tabs.map(([t, title]) => (
-          <a key={t} href={stockHref(t)} className="tabs__tab" aria-current={t === tab ? "page" : undefined}>
-            {title}
-          </a>
-        ))}
-      </nav>
-      {tab === "labels" ? (
+      {!route.id && open !== "labels" && <SectionTabs label="Разделы склада" tabs={tabs} current={open ?? ""} />}
+      {open === "labels" ? (
         <Labels env={env} docId={route.id} />
-      ) : route.id ? (
-        <DocPage key={route.id} env={env} kind={tab} id={route.id} />
+      ) : open === null ? null : route.id ? (
+        <DocPage key={route.id} env={env} kind={open} id={route.id} />
+      ) : open === "receipts" ? (
+        <ReceiptList env={env} />
       ) : (
-        <DocList key={tab} env={env} kind={tab} />
+        <DocList key={open} env={env} kind={open} />
       )}
     </section>
   );

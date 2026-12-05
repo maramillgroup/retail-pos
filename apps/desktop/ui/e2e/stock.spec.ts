@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { shots, typePin } from "./helpers";
+import { pair, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -25,9 +25,14 @@ test.describe.serial("склад: приход, этикетки, списани
 
   test("приход: новый товар из формы, размеры диапазоном, итоги от сервера", async () => {
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
-    await expect(page.getByRole("navigation", { name: "Склад" }).getByRole("link")).toHaveText(["Приход", "Списание", "Переоценка", "Этикетки"]);
-    await expect(page.getByText("Документов пока нет")).toBeVisible();
-    await page.getByRole("button", { name: "+ Новый приход" }).click();
+    const tabs = page.getByRole("navigation", { name: "Разделы склада" });
+    await expect(tabs.getByRole("link")).toHaveText(["Приход", "Списание", "Переоценка"]);
+    await expect(tabs).toContainText("Товарыскоро");
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход");
+    await expect(page.getByRole("button", { name: "Фильтры" })).toHaveText("1");
+    await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+    await shots(page, "06-receipts-empty");
+    await page.getByRole("button", { name: "Новый приход" }).click();
     await expect(page.getByRole("heading", { name: "Приход № 1" })).toBeVisible();
 
     await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -89,15 +94,58 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Печать · 5" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 5" })).toBeVisible();
 
-    await page.getByRole("navigation", { name: "Склад" }).getByRole("link", { name: "Приход" }).click();
-    const list = page.getByRole("table", { name: "Приход: документы" });
-    await expect(list).toContainText("Ботильоны");
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+    const list = page.getByRole("table", { name: "Приходы" });
+    await expect(list).toContainText("Ботильоны 5 пар");
+    await expect(list).toContainText("1 товар · 5 пар");
     await expect(list).toContainText("Напечатаны");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 1 приход · 5 пар · сумма закупа 60 000 ₸");
     await shots(page, "10-receipts");
+
+    // Пары «макет | программа» в состояниях макета ReceiptList (§12.7, шаг 6).
+    await pair(page, "ReceiptList", "01-default");
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await pair(page, "ReceiptList", "02-filters");
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "ReceiptList", "04-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    await pair(page, "ReceiptList", "05-share");
+    await page.getByRole("dialog", { name: "Приходы" }).getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "ReceiptList", "07-share-save");
+    await page.keyboard.press("Escape");
+    await list.getByRole("checkbox", { name: "Выбрать строку" }).check();
+    await pair(page, "ReceiptList", "06-selected");
+    await list.getByRole("checkbox", { name: "Выбрать строку" }).uncheck();
+
+    // Фильтр «Статус: Черновик» — ничего не найдено; таблетка снимает фильтр.
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await page.getByLabel("Статус").selectOption({ label: "Черновик" });
+    await expect(page.getByRole("button", { name: "Показать 0 приходов" })).toBeVisible();
+    await page.getByRole("button", { name: "Показать 0 приходов" }).click();
+    await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+    await page.getByRole("button", { name: "Убрать фильтр «Черновик»" }).click();
+    await expect(list.getByRole("row")).toHaveCount(2);
+
+    // Выбор строки — «Выбрано» и число на «Поделиться»; вся строка открывает документ.
+    await list.getByRole("checkbox", { name: "Выбрать строку" }).check();
+    await expect(page.getByText("Выбрано: 1 · 5 пар · сумма закупа 60 000 ₸")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" })).toHaveText("1");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    const share = page.getByRole("dialog", { name: "Приходы" });
+    await share.getByRole("radio", { name: "Сохранить как" }).click();
+    await share.getByRole("radio", { name: "Excel" }).click();
+    const download = page.waitForEvent("download");
+    await share.getByRole("button", { name: "Сохранить Excel" }).click();
+    expect((await download).suggestedFilename()).toMatch(/^Приходы_\d\d\.\d\d\.\d{4}\.xlsx$/);
+    await list.getByRole("link", { name: "Приход № 1" }).click();
+    await expect(page.getByRole("heading", { name: "Приход № 1" })).toBeVisible();
+    await page.goBack();
   });
 
   test("списание: поиск товара, размер, причина; себестоимость по партии", async () => {
-    await page.getByRole("navigation", { name: "Склад" }).getByRole("link", { name: "Списание" }).click();
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await page.getByRole("button", { name: "+ Новое списание" }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
     await page.getByRole("button", { name: "Добавить товар" }).click();

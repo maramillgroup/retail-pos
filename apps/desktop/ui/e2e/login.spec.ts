@@ -82,10 +82,10 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
   });
 
   test("меню значков и смена своего PIN из меню магазина", async () => {
-    await page.getByRole("button", { name: "Меню: полное, значки или скрытое" }).click();
+    await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
-    await page.getByRole("button", { name: "Меню: полное, значки или скрытое" }).click();
-    await page.getByRole("button", { name: "Меню: полное, значки или скрытое" }).click();
+    await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
+    await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить свой PIN-код" }).click();
