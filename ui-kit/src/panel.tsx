@@ -56,10 +56,10 @@ export function SidePanel({
 }
 
 /** Строка формы в панели: подпись слева 160 px, поле справа (макет «Изменить товар»). */
-export function PanelRow({ label, required, children }: { label: string; required?: boolean; children: (id: string) => ReactNode }) {
+export function PanelRow({ label, required, wide, children }: { label: string; required?: boolean; wide?: boolean; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
-    <div className="uk-sp__row">
+    <div className={wide ? "uk-sp__row uk-sp__row--wide" : "uk-sp__row"}>
       <label htmlFor={id} className="uk-sp__label">
         {label}
         {required && (

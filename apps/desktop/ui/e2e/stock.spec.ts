@@ -26,13 +26,68 @@ test.describe.serial("склад: приход, этикетки, списани
   test("приход: новый товар из формы, размеры диапазоном, итоги от сервера", async () => {
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    await expect(tabs.getByRole("link")).toHaveText(["Приход", "Списание", "Переоценка"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Приход", "Списание", "Переоценка", "Поставщики"]);
     await expect(tabs).toContainText("Товарыскоро");
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход");
     await expect(page.getByRole("button", { name: "Фильтры" })).toHaveText("1");
     // Приходов нет совсем — «Приходов пока нет» и кнопка создания (ТЗ 8.6).
     await expect(page.getByText("Приходов пока нет")).toBeVisible();
     await shots(page, "06-receipts-empty");
+
+    // Поставщики (ADR-0016): пусто → новый поставщик → карточка → фильтры; затем он выбирается в приходе.
+    await tabs.getByRole("link", { name: "Поставщики" }).click();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Поставщики");
+    await expect(page.getByText("Поставщиков пока нет")).toBeVisible();
+    await shots(page, "05a-suppliers-empty");
+    for (const [name, city, contact] of [
+      ["Обувь Опт", "Алматы", "Ерлан"],
+      ["Сапоги Плюс", "Астана", "Марина"],
+    ]) {
+      await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
+      const card = page.getByRole("dialog", { name: "Новый поставщик" });
+      await card.getByRole("button", { name: "Сохранить" }).click();
+      await expect(card.getByRole("alert")).toContainText("Введите название поставщика");
+      await card.getByLabel("Название").fill(name);
+      await card.getByLabel("БИН / ИИН").fill("000000000000");
+      await card.getByLabel("Контактное лицо").fill(contact);
+      await card.getByLabel("Телефон").fill("+7 701 111 22 33");
+      await card.getByLabel("Город").fill(city);
+      await card.getByRole("button", { name: "Сохранить" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+    const suppliers = page.getByRole("table", { name: "Поставщики" });
+    await expect(suppliers.getByRole("row")).toHaveCount(3);
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 2 поставщика · закуп за год 0 ₸");
+    await pair(page, "Suppliers", "01-default");
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await pair(page, "Suppliers", "02-filters");
+    await page.getByLabel("Город").selectOption("Алматы");
+    await page.getByRole("button", { name: "Показать", exact: true }).click();
+    await expect(suppliers.getByRole("row")).toHaveCount(2);
+    await page.getByRole("button", { name: "Убрать фильтр «Алматы»" }).click();
+    await expect(suppliers.getByRole("row")).toHaveCount(3);
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "Suppliers", "03-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    await pair(page, "Suppliers", "04-share");
+    await page.getByRole("dialog", { name: "Поставщики" }).getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "Suppliers", "07-share-save");
+    await page.keyboard.press("Escape");
+    await suppliers.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
+    await pair(page, "Suppliers", "06-selected");
+    await suppliers.getByRole("checkbox", { name: "Выбрать строку" }).first().uncheck();
+    await suppliers.getByRole("button", { name: "Обувь Опт", exact: true }).click();
+    const opened = page.getByRole("dialog", { name: "Обувь Опт" });
+    await expect(opened.getByLabel("Контактное лицо")).toHaveValue("Ерлан");
+    await expect(opened.getByRole("link", { name: "Приходы этого поставщика ›" })).toBeVisible();
+    await pair(page, "Suppliers", "05-row-panel");
+    await shots(page, "05b-suppliers-card");
+    await opened.getByLabel("Условия").fill("Отсрочка 14 дней");
+    await opened.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await shots(page, "05c-suppliers");
+    await tabs.getByRole("link", { name: "Приход" }).click();
     await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Приход № 1" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход›Приход № 1");
@@ -41,6 +96,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const head = page.getByRole("dialog", { name: "Приход № 1" });
     await expect(head).toBeVisible();
     await pair(page, "Receipt", "01-default", "00-head");
+    await head.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
     await head.getByLabel("№ накладной").fill("НК-17");
     await head.getByLabel("Дата прихода").fill("31.02.2026");
     await head.getByRole("button", { name: "Сохранить" }).click();

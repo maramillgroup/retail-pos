@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PanelRow, PanelSection, SidePanel } from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { dmy, parseDmy } from "../pages/ReceiptList";
+import { SupplierPanel } from "../suppliers/SupplierPanel";
 
 export interface Head {
   doc_date: string;
@@ -15,7 +16,26 @@ export interface Head {
  * Шапка прихода (ADR-0015 п. 1): поставщик, дата прихода, № и дата накладной, комментарий. Боковая панель
  * как у товара; в новом приходе открывается сама — поставщика выбирают первым.
  */
-export function HeadPanel({ title, head, suppliers, onSave, onClose }: { title: string; head: Head; suppliers: SupplierView[]; onSave: (h: Head) => void; onClose: () => void }) {
+export function HeadPanel({
+  session,
+  title,
+  head,
+  suppliers,
+  canCreateSupplier,
+  onSupplierCreated,
+  onSave,
+  onClose,
+}: {
+  session: string;
+  title: string;
+  head: Head;
+  suppliers: SupplierView[];
+  canCreateSupplier: boolean;
+  onSupplierCreated: (s: SupplierView) => void;
+  onSave: (h: Head) => void;
+  onClose: () => void;
+}) {
+  const [newSupplier, setNewSupplier] = useState(false);
   const [supplier, setSupplier] = useState(head.supplier_id ?? "");
   const [date, setDate] = useState(dmy(head.doc_date));
   const [docNo, setDocNo] = useState(head.supplier_doc_no);
@@ -60,6 +80,11 @@ export function HeadPanel({ title, head, suppliers, onSave, onClose }: { title: 
             </select>
           )}
         </PanelRow>
+        {canCreateSupplier && (
+          <button type="button" className="uk-sp__addchar" onClick={() => setNewSupplier(true)}>
+            + Новый поставщик
+          </button>
+        )}
         <PanelRow label="№ накладной">
           {(id) => <input id={id} type="text" maxLength={60} placeholder="как в накладной поставщика" value={docNo} onChange={(e) => setDocNo(e.target.value)} />}
         </PanelRow>
@@ -75,6 +100,19 @@ export function HeadPanel({ title, head, suppliers, onSave, onClose }: { title: 
           {(id) => <input id={id} type="text" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />}
         </PanelRow>
       </PanelSection>
+      {newSupplier && (
+        <SupplierPanel
+          session={session}
+          supplier={null}
+          canEdit
+          onSaved={(s) => {
+            onSupplierCreated(s);
+            setSupplier(s.id);
+            setNewSupplier(false);
+          }}
+          onClose={() => setNewSupplier(false)}
+        />
+      )}
     </SidePanel>
   );
 }

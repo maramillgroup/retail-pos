@@ -26,6 +26,10 @@ import type { References } from "./generated/References";
 import type { StockProduct } from "./generated/StockProduct";
 import type { StockSku } from "./generated/StockSku";
 import type { SupplierView } from "./generated/SupplierView";
+import type { SupplierFilter } from "./generated/SupplierFilter";
+import type { SupplierInput } from "./generated/SupplierInput";
+import type { SupplierList } from "./generated/SupplierList";
+import type { SupplierRow } from "./generated/SupplierRow";
 import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
@@ -51,6 +55,10 @@ export type {
   ProductCard,
   SizeRange,
   Suggestions,
+  SupplierFilter,
+  SupplierInput,
+  SupplierList,
+  SupplierRow,
   SupplierView,
   UnitView,
   ZoneView,
@@ -117,6 +125,15 @@ export const api = {
 
   references: (session: string) => request<References>("GET", "/catalog/references", { session }),
   suppliers: (session: string) => request<SupplierView[]>("GET", "/catalog/suppliers", { session }),
+  supplierList: (session: string, f: Partial<SupplierFilter> = {}) => {
+    const q = Object.entries(f)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return request<SupplierList>("GET", `/stock/suppliers${q ? `?${q}` : ""}`, { session });
+  },
+  createSupplier: (session: string, body: SupplierInput) => request<SupplierView>("POST", "/catalog/suppliers", { session }, body),
+  updateSupplier: (session: string, id: string, body: SupplierInput) => request<SupplierView>("POST", `/catalog/suppliers/${id}`, { session }, body),
   locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),

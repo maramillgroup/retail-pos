@@ -567,9 +567,12 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
       {headPanel && refs && (
         <HeadPanel
+          session={session}
           title={title}
           head={head}
           suppliers={suppliers}
+          canCreateSupplier={can(env, "stock.suppliers.manage")}
+          onSupplierCreated={(s) => setSuppliers((l) => [...l, s].sort((a, b) => a.name.localeCompare(b.name, "ru")))}
           onSave={(h) => {
             setHead(h);
             touch();
