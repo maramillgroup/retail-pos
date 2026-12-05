@@ -35,8 +35,10 @@ export async function pair(page: Page, screen: string, file: string) {
   await page.waitForTimeout(300);
   const app = await page.screenshot();
   mkdirSync(`e2e/screenshots/pairs/${screen}`, { recursive: true });
-  const ctx = page.context();
-  const tmp = await ctx.newPage();
+  // Страница теста может быть открыта через browser.newPage() — тогда своя вкладка в её контексте недоступна.
+  const browser = page.context().browser();
+  if (!browser) throw new Error("нет браузера для пары снимков");
+  const tmp = await browser.newPage();
   const img = (b: Buffer) => `data:image/png;base64,${b.toString("base64")}`;
   await tmp.setViewportSize({ width: w * 2 + 48, height: h + 44 });
   await tmp.setContent(
