@@ -92,7 +92,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "07-receipt-draft");
 
     // Строка открывает «Изменить товар»: товар этого черновика правится целиком.
-    await lines.getByRole("button", { name: "Ботильоны замша, размер 37" }).click();
+    await lines.getByRole("button", { name: "Ботильоны замша, размер 37", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(edit.getByLabel(/^Название\*?$/)).toHaveValue("Ботильоны замша");
     await expect(edit.getByLabel("Значение")).toHaveValue("7 см");
