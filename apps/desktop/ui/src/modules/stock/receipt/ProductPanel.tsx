@@ -66,7 +66,7 @@ const EMPTY_CARD = (category: string): Card => ({
 });
 
 function money(v: number | null | undefined): string {
-  return v === null || v === undefined ? "" : formatMoney(v).replace(/\s?₸$/, "").trim();
+  return v === null || v === undefined ? "" : formatMoney(v);
 }
 
 export function ProductPanel({
