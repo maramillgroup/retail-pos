@@ -9,6 +9,7 @@ export async function shots(page: Page, name: string) {
     await page.emulateMedia({ colorScheme: theme });
     for (const w of WIDTHS) {
       await page.setViewportSize({ width: w, height: 900 });
+      await page.mouse.move(1, 899);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(overflow, `${name} ${w}px ${theme}: горизонтальное переполнение`).toBe(false);
       await page.screenshot({ path: `e2e/screenshots/${name}-${w}-${theme}.png`, fullPage: true });
@@ -32,6 +33,8 @@ export async function pair(page: Page, screen: string, file: string) {
   const w = mock.readUInt32BE(16);
   const h = mock.readUInt32BE(20);
   await page.setViewportSize({ width: w, height: h });
+  // Курсор — в пустой угол меню, чтобы на снимке не было наведения на ссылку.
+  await page.mouse.move(1, h - 1);
   await page.waitForTimeout(300);
   const app = await page.screenshot();
   mkdirSync(`e2e/screenshots/pairs/${screen}`, { recursive: true });
