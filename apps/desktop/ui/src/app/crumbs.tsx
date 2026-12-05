@@ -8,12 +8,16 @@ export function CrumbsProvider({ set, children }: { set: (c: Crumb[] | null) => 
   return <CrumbsContext.Provider value={set}>{children}</CrumbsContext.Provider>;
 }
 
-/** Экран сообщает свой путь; пока экран открыт, путь виден в верхней полосе. */
-export function useCrumbs(crumbs: Crumb[]) {
+/**
+ * Экран сообщает свой путь; пока экран открыт, путь виден в верхней полосе. `enabled = false` — путь задаёт
+ * вложенный экран (документ внутри раздела).
+ */
+export function useCrumbs(crumbs: Crumb[], enabled = true) {
   const set = useContext(CrumbsContext);
   const key = JSON.stringify(crumbs);
   useEffect(() => {
+    if (!enabled) return;
     set(JSON.parse(key) as Crumb[]);
     return () => set(null);
-  }, [key, set]);
+  }, [key, set, enabled]);
 }

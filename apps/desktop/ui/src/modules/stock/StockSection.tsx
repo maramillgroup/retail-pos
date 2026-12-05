@@ -5,6 +5,7 @@ import { DocList } from "./pages/DocList";
 import { DocPage } from "./pages/DocPage";
 import { Labels } from "./pages/Labels";
 import { ReceiptList } from "./pages/ReceiptList";
+import { ReceiptDoc } from "./receipt/ReceiptDoc";
 import { can, type StockEnv } from "./env";
 import { KINDS, stockHref, stockRoute } from "./kinds";
 import "./stock.css";
@@ -33,14 +34,21 @@ export function StockSection(env: StockEnv) {
   ];
   const open = route.tab === "labels" || tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
   const title = open === "labels" ? "Этикетки" : open ? KINDS[open].tab : null;
-  useCrumbs(title ? [{ label: "Склад", href: "#/stock" }, ...(route.id ? [{ label: title, href: stockHref(open ?? "receipts") }] : [{ label: title }])] : [{ label: "Склад" }]);
+  // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
+  const ownDoc = open === "receipts" && Boolean(route.id);
+  useCrumbs(
+    title ? [{ label: "Склад", href: "#/stock" }, ...(route.id ? [{ label: title, href: stockHref(open ?? "receipts") }] : [{ label: title }])] : [{ label: "Склад" }],
+    !ownDoc,
+  );
 
   return (
     <section className="page">
       {!route.id && open !== "labels" && <SectionTabs label="Разделы склада" tabs={tabs} current={open ?? ""} />}
       {open === "labels" ? (
         <Labels env={env} docId={route.id} />
-      ) : open === null ? null : route.id ? (
+      ) : open === null ? null : route.id && open === "receipts" ? (
+        <ReceiptDoc key={route.id} env={env} id={route.id} />
+      ) : route.id ? (
         <DocPage key={route.id} env={env} kind={open} id={route.id} />
       ) : open === "receipts" ? (
         <ReceiptList env={env} />

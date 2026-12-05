@@ -1,0 +1,663 @@
+import { useEffect, useId, useMemo, useState } from "react";
+import { PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, formatMoney, parseMoney, plural, type SizeRow } from "@retail/ui-kit";
+import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
+import { GENDERS, SEASONS } from "../kinds";
+import { usePhotos } from "./photos";
+
+/**
+ * Панель «Добавить товар» / «Изменить товар» прихода (макет Receipt 02-add, 05-row-panel; ТЗ 9.4 «Форма товара»;
+ * ADR-0015). Новый товар и товар, заведённый в этом черновике, — карточка целиком; товар из базы — карточка
+ * только для чтения, меняются размеры, количество, цены и место.
+ */
+
+export interface ExistingLine {
+  sku_id: string;
+  qty: number;
+  unit_cost: number | null;
+  sale_price: number;
+  location_id: string | null;
+}
+
+export type PanelMode =
+  | { kind: "add"; scan?: { productId: string; skuId: string } }
+  | { kind: "edit"; productId: string; lines: ExistingLine[] };
+
+interface Card {
+  name: string;
+  article: string;
+  category_id: string;
+  type_name: string;
+  gender: string;
+  season: string;
+  color: string;
+  material: string;
+  brand: string;
+  country: string;
+  attributes: { name: string; value: string }[];
+  description: string;
+}
+
+interface Size {
+  key: string;
+  size_value_id: string | null;
+  label: string;
+  sku_id?: string;
+  stock?: number;
+  barcode?: string;
+  factory: string;
+  ntin: string;
+  qty: number;
+}
+
+const EMPTY_CARD = (category: string): Card => ({
+  name: "",
+  article: "",
+  category_id: category,
+  type_name: "",
+  gender: "female",
+  season: "demi",
+  color: "",
+  material: "",
+  brand: "",
+  country: "",
+  attributes: [],
+  description: "",
+});
+
+function money(v: number | null | undefined): string {
+  return v === null || v === undefined ? "" : formatMoney(v).replace(/\s?₸$/, "").trim();
+}
+
+export function ProductPanel({
+  session,
+  refs,
+  zones,
+  suggestions,
+  mode,
+  defaultPlace,
+  onSubmitNew,
+  onSubmitReplace,
+  onSetLines,
+  onRemove,
+  onClose,
+}: {
+  session: string;
+  refs: References;
+  zones: ZoneView[];
+  suggestions: Suggestions;
+  mode: PanelMode;
+  /** Место из прошлого прихода (ТЗ 9.4: «место подставляется с прошлого прихода»). */
+  defaultPlace: string | null;
+  onSubmitNew: (p: Omit<NewProductInput, "version">) => Promise<void>;
+  onSubmitReplace: (productId: string, p: Omit<NewProductInput, "version">) => Promise<void>;
+  onSetLines: (productId: string, name: string, article: string, lines: ExistingLine[]) => void;
+  onRemove: (productId: string) => void;
+  onClose: () => void;
+}) {
+  const ids = useId();
+  const shoes = refs.categories[0]?.id ?? "";
+  const [card, setCard] = useState<Card>(EMPTY_CARD(shoes));
+  /** Товар из базы (найден поиском, сканом или открыт из строки) — карточка только для чтения. */
+  const [found, setFound] = useState<{ card: ProductCard; stock: StockProduct | null } | null>(null);
+  const [sizes, setSizes] = useState<Size[]>([]);
+  const [range, setRange] = useState<{ from: string; to: string; half: boolean }>({ from: "", to: "", half: false });
+  const [cost, setCost] = useState("");
+  const [price, setPrice] = useState("");
+  const [place, setPlace] = useState("");
+  const [photoIds, setPhotoIds] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<StockProduct[] | null>(null);
+  const [note, setNote] = useState("Если товар уже есть — найдите его, поля заполнятся сами. Иначе заполните карточку ниже.");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(mode.kind === "edit" || Boolean(mode.kind === "add" && mode.scan));
+  const photos = usePhotos(session, photoIds);
+
+  const locations = useMemo(() => zones.flatMap((z) => z.locations.filter((l) => !l.disabled)), [zones]);
+  const placeId = (code: string) => locations.find((l) => l.code.toLowerCase() === code.trim().toLowerCase())?.id ?? null;
+  const placeCode = (id: string | null) => locations.find((l) => l.id === id)?.code ?? "";
+  const category = refs.categories.find((c) => c.id === card.category_id);
+  const scale = refs.size_scales.find((s) => s.id === category?.size_scale_id);
+  const editable = !found;
+  /** Товар заведён в этом черновике — карточка правится целиком (ADR-0015). */
+  const [draftEdit, setDraftEdit] = useState(false);
+
+  // Товар из базы: карточка, остатки по размерам и строки этого прихода.
+  useEffect(() => {
+    const productId = mode.kind === "edit" ? mode.productId : mode.scan?.productId;
+    if (!productId) return;
+    let live = true;
+    void (async () => {
+      try {
+        const c = await api.product(session, productId);
+        const stock = (await api.searchProducts(session, c.article)).find((p) => p.product_id === productId) ?? null;
+        if (!live) return;
+        const lines = mode.kind === "edit" ? mode.lines : [];
+        const first = lines[0];
+        if (mode.kind === "edit" && c.is_draft) {
+          setDraftEdit(true);
+          // Товар этого черновика — вся карточка редактируется.
+          setCard({
+            name: c.name,
+            article: c.article,
+            category_id: c.category_id,
+            type_name: c.product_type,
+            gender: c.gender,
+            season: c.season,
+            color: c.color ?? "",
+            material: c.material ?? "",
+            brand: c.brand ?? "",
+            country: c.country ?? "",
+            attributes: c.attributes,
+            description: c.description ?? "",
+          });
+          setPhotoIds(c.photo_ids);
+          const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
+          const labels = c.skus.map((s) => s.size_label ?? "");
+          const sc = refs.size_scales.find((s) => s.id === refs.categories.find((x) => x.id === c.category_id)?.size_scale_id);
+          const half = labels.some((l) => l.includes(","));
+          const inScale = sc ? sc.values.filter((v) => labels.includes(v.label)) : [];
+          setRange({ from: inScale[0]?.id ?? "", to: inScale[inScale.length - 1]?.id ?? "", half });
+          setSizes(
+            c.skus.map((s) => ({
+              key: s.size_value_id ?? s.id,
+              size_value_id: s.size_value_id,
+              label: s.size_label ?? "—",
+              factory: s.barcodes.find((b) => b.kind === "factory")?.code ?? "",
+              ntin: s.ntin ?? "",
+              qty: qty.get(s.id) ?? 0,
+            })),
+          );
+        } else {
+          setFound({ card: c, stock });
+          setPhotoIds(c.photo_ids);
+          const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
+          setSizes(
+            c.skus.map((s) => ({
+              key: s.id,
+              size_value_id: s.size_value_id,
+              label: s.size_label ?? "—",
+              sku_id: s.id,
+              stock: stock?.skus.find((x) => x.sku_id === s.id)?.qty ?? 0,
+              barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code,
+              factory: "",
+              ntin: s.ntin ?? "",
+              qty: qty.get(s.id) ?? (mode.kind === "add" && mode.scan?.skuId === s.id ? 1 : 0),
+            })),
+          );
+        }
+        setCost(money(first?.unit_cost ?? null));
+        setPrice(money(first?.sale_price ?? c.sale_price));
+        setPlace(placeCode(first?.location_id ?? c.location_id) || c.location_code || "");
+      } catch {
+        if (live) setError("Не удалось загрузить товар. Закройте панель и откройте снова");
+      } finally {
+        if (live) setLoading(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // Загрузка — один раз при открытии панели.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Новый товар: место — с прошлого прихода.
+  useEffect(() => {
+    if (mode.kind === "add" && !mode.scan && defaultPlace) setPlace(defaultPlace);
+  }, [mode, defaultPlace]);
+
+  // Размеры нового товара — по диапазону шкалы категории (полуразмеры — галочкой).
+  const scaleValues = useMemo(() => (scale ? scale.values.filter((v) => range.half || !v.label.includes(",")) : []), [scale, range.half]);
+  useEffect(() => {
+    if (!editable || !scale) return;
+    const i = scaleValues.findIndex((v) => v.id === range.from);
+    const j = scaleValues.findIndex((v) => v.id === range.to);
+    if (i < 0 || j < 0 || j < i) {
+      setSizes([]);
+      return;
+    }
+    setSizes((old) =>
+      scaleValues.slice(i, j + 1).map((v) => {
+        const prev = old.find((o) => o.size_value_id === v.id);
+        return prev ?? { key: v.id, size_value_id: v.id, label: v.label, factory: "", ntin: "", qty: 0 };
+      }),
+    );
+  }, [editable, scale, scaleValues, range.from, range.to]);
+
+  // Без шкалы (сумки, аксессуары) — одна строка без размера.
+  useEffect(() => {
+    if (editable && category && !category.size_scale_id) {
+      setSizes((old) => (old.length === 1 && old[0].size_value_id === null ? old : [{ key: "none", size_value_id: null, label: "—", factory: "", ntin: "", qty: 0 }]));
+    }
+  }, [editable, category]);
+
+  // Диапазон по умолчанию — из прошлого прихода этого типа, иначе пусто (ADR-0015 п. 8).
+  useEffect(() => {
+    if (!editable || draftEdit || !card.category_id || !card.type_name.trim() || range.from) return;
+    const t = window.setTimeout(() => {
+      void api
+        .sizeRange(session, card.category_id, card.type_name.trim())
+        .then((r) => {
+          if (r) setRange((x) => (x.from ? x : { ...x, from: r.from_id, to: r.to_id }));
+        })
+        .catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [editable, draftEdit, session, card.category_id, card.type_name, range.from]);
+
+  const unit = (() => {
+    const type = category?.types.find((t) => t.name.toLowerCase() === card.type_name.trim().toLowerCase());
+    const code = found ? found.card.unit_code : (type?.unit_code ?? category?.unit_code ?? "pcs");
+    return refs.units.find((u) => u.code === code);
+  })();
+  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
+  const total = sizes.reduce((a, s) => a + s.qty, 0);
+  const costT = parseMoney(cost);
+  const priceT = parseMoney(price);
+  const markup = costT && priceT !== null && costT > 0 ? { sum: priceT - costT, bp: Math.round(((priceT - costT) * 10000) / costT) } : null;
+
+  const search = async () => {
+    const q = query.trim();
+    if (!q) return;
+    try {
+      const r = await api.searchProducts(session, q);
+      setResults(r);
+      setNote(r.length ? "Выберите товар — поля заполнятся сами" : "Не нашли — заполните карточку нового товара ниже");
+    } catch {
+      setNote("Не удалось найти. Проверьте связь и повторите");
+    }
+  };
+
+  const pick = async (p: StockProduct) => {
+    setResults(null);
+    setLoading(true);
+    try {
+      const c = await api.product(session, p.product_id);
+      setFound({ card: c, stock: p });
+      setPhotoIds(c.photo_ids);
+      setSizes(
+        c.skus.map((s) => ({
+          key: s.id,
+          size_value_id: s.size_value_id,
+          label: s.size_label ?? "—",
+          sku_id: s.id,
+          stock: p.skus.find((x) => x.sku_id === s.id)?.qty ?? 0,
+          barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code,
+          factory: "",
+          ntin: s.ntin ?? "",
+          qty: 0,
+        })),
+      );
+      setPrice(money(c.sale_price));
+      setPlace(c.location_code ?? place);
+    } catch {
+      setError("Не удалось загрузить товар");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addPhoto = async (f: File) => {
+    setUploading(true);
+    setError(null);
+    try {
+      const ref = await api.uploadFile(session, await compress(f));
+      setPhotoIds((p) => [...p, ref.id]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Фото не загрузилось");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const submit = async () => {
+    setError(null);
+    if (total === 0) return setError("Укажите количество хотя бы по одному размеру");
+    if (costT === null || costT <= 0) return setError("Введите закупочную цену");
+    if (priceT === null) return setError("Введите цену продажи");
+    const loc = place.trim() ? placeId(place) : null;
+    if (place.trim() && !loc) return setError(`Места «${place.trim()}» нет. Выберите из списка`);
+    if (found) {
+      const productId = found ? found.card.id : mode.kind === "edit" ? mode.productId : "";
+      onSetLines(
+        productId,
+        found?.card.name ?? "",
+        found?.card.article ?? "",
+        sizes.filter((s) => s.qty > 0 && s.sku_id).map((s) => ({ sku_id: s.sku_id as string, qty: s.qty, unit_cost: costT, sale_price: priceT, location_id: loc })),
+      );
+      return;
+    }
+    for (const [v, t] of [
+      [card.name, "Введите название"],
+      [card.article, "Введите артикул"],
+      [card.type_name, "Введите тип товара"],
+    ] as const) {
+      if (!v.trim()) return setError(t);
+    }
+    const body: Omit<NewProductInput, "version"> = {
+      name: card.name.trim(),
+      article: card.article.trim(),
+      category_id: card.category_id,
+      type_name: card.type_name.trim(),
+      gender: card.gender,
+      season: card.season,
+      color: card.color.trim() || null,
+      material: card.material.trim() || null,
+      brand: card.brand.trim() || null,
+      country: card.country.trim() || null,
+      description: card.description.trim() || null,
+      attributes: card.attributes.filter((a) => a.name.trim() && a.value.trim()),
+      photo_file_ids: photoIds,
+      unit_cost: costT,
+      sale_price: priceT,
+      location_id: loc,
+      sizes: sizes
+        .filter((s) => s.qty > 0)
+        .map((s) => ({ size_value_id: s.size_value_id, qty: s.qty, factory_barcode: s.factory.trim() || null, ntin: s.ntin.trim() || null, gtin: null })),
+    };
+    setBusy(true);
+    try {
+      if (mode.kind === "edit") await onSubmitReplace(mode.productId, body);
+      else await onSubmitNew(body);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось сохранить товар");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const set = (p: Partial<Card>) => setCard((c) => ({ ...c, ...p }));
+  const ro = found?.card;
+  const text = (label: string, value: string, onChange: (v: string) => void, opts: { required?: boolean; placeholder?: string; list?: string } = {}) => (
+    <PanelRow label={label} required={opts.required}>
+      {(id) => <input id={id} type="text" value={value} placeholder={opts.placeholder} list={opts.list} disabled={!editable} onChange={(e) => onChange(e.target.value)} />}
+    </PanelRow>
+  );
+  const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
+    <PanelRow label={label} required>
+      {(id) => (
+        <select id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
+          {options.map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
+          ))}
+        </select>
+      )}
+    </PanelRow>
+  );
+  const list = (name: string, items: string[]) => (
+    <datalist id={`${ids}-${name}`}>
+      {items.map((v) => (
+        <option key={v} value={v} />
+      ))}
+    </datalist>
+  );
+
+  const rows: SizeRow[] = sizes.map((s) => ({
+    key: s.key,
+    size: s.label,
+    stock: `${s.stock ?? 0} ${plural(s.stock ?? 0, forms)}`,
+    barcode: s.barcode ?? (
+      <input
+        aria-label={`Заводской штрихкод, размер ${s.label}`}
+        placeholder="создастся сам"
+        value={s.factory}
+        inputMode="numeric"
+        onChange={(e) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, factory: e.target.value.replace(/\s/g, "") } : x)))}
+      />
+    ),
+    qty: s.qty,
+    onQty: (v) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, qty: Math.max(0, v) } : x))),
+  }));
+
+  const title = mode.kind === "edit" ? "Изменить товар" : "Добавить товар";
+  const subtitle =
+    mode.kind === "edit"
+      ? `${ro?.name ?? card.name} · в этом приходе`
+      : found
+        ? "Товар из базы: укажите размеры и количество"
+        : "Новый товар: заполните карточку, размеры и цены";
+  const okLabel = mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
+
+  return (
+    <SidePanel
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      footerStart={
+        mode.kind === "edit" ? (
+          <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(mode.productId)}>
+            Убрать из документа
+          </button>
+        ) : (
+          <span>
+            Выбрано: <strong>{total}</strong>
+          </span>
+        )
+      }
+      footer={
+        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || busy || loading} onClick={() => void submit()}>
+          {okLabel}
+        </button>
+      }
+    >
+      {mode.kind === "add" && !mode.scan && (
+        <div className="uk-sp__find">
+          <form
+            className="uk-sp__find-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void search();
+            }}
+          >
+            <input type="search" aria-label="Найти в базе" placeholder="Уже есть в базе? Артикул или название" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <button type="submit" className="uk-btn48 uk-btn48--grey">
+              Найти
+            </button>
+          </form>
+          {results && results.length > 0 && (
+            <div className="uk-sp__results">
+              {results.map((p) => (
+                <button key={p.product_id} type="button" className="uk-sp__result" onClick={() => void pick(p)}>
+                  <span style={{ display: "flex", flexDirection: "column" }}>
+                    <b>{p.name}</b>
+                    <small>
+                      арт. {p.article} · на складе {p.skus.reduce((a, s) => a + s.qty, 0)}
+                    </small>
+                  </span>
+                  <span aria-hidden="true">›</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="uk-sp__note">{note}</span>
+        </div>
+      )}
+      {error && (
+        <span className="uk-cf__error" role="alert">
+          {error}
+        </span>
+      )}
+      <PanelSection title="Фото">
+        <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
+      </PanelSection>
+      <PanelSection title="Товар">
+        {text("Название", ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: "например, Ботильоны замша" })}
+        {text("Артикул", ro?.article ?? card.article, (v) => set({ article: v }), { required: true, placeholder: "как у поставщика" })}
+        <PanelRow label="Категория" required>
+          {(id) => (
+            <select
+              id={id}
+              value={ro ? "" : card.category_id}
+              disabled={!editable}
+              onChange={(e) => {
+                set({ category_id: e.target.value });
+                setRange({ from: "", to: "", half: false });
+              }}
+            >
+              {ro ? (
+                <option value="">{ro.category}</option>
+              ) : (
+                refs.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))
+              )}
+            </select>
+          )}
+        </PanelRow>
+        {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types` })}
+        {list("types", category?.types.map((t) => t.name) ?? [])}
+        <div className="uk-sp__row">
+          <span className="uk-sp__label">Единица</span>
+          <span className="uk-sp__value">
+            <b>
+              {unit?.name_short ?? "шт"} — по {ro ? "товару" : `категории «${category?.name ?? ""}»`}
+            </b>
+            <span>Подставляется по типу или категории. Менять может владелец</span>
+          </span>
+        </div>
+        {choice("Пол", ro?.gender ?? card.gender, GENDERS, (v) => set({ gender: v }))}
+        {choice("Сезон", ro?.season ?? card.season, SEASONS, (v) => set({ season: v }))}
+      </PanelSection>
+      <PanelSection title="Характеристики">
+        {text("Цвет", ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: "например, чёрный", list: `${ids}-colors` })}
+        {text("Материал", ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: "например, натуральная кожа", list: `${ids}-materials` })}
+        {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
+        {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "можно оставить пустым", list: `${ids}-countries` })}
+        {list("colors", suggestions.colors)}
+        {list("materials", suggestions.materials)}
+        {list("brands", suggestions.brands)}
+        {list("countries", suggestions.countries)}
+        {list("attrs", suggestions.attribute_names)}
+        {(ro ? ro.attributes : card.attributes).map((a, i) => (
+          <div key={i} className="uk-sp__charrow">
+            <input
+              type="text"
+              aria-label="Название характеристики"
+              placeholder="название"
+              list={`${ids}-attrs`}
+              value={a.name}
+              disabled={!editable}
+              onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })}
+            />
+            <input
+              type="text"
+              aria-label="Значение"
+              placeholder="значение"
+              value={a.value}
+              disabled={!editable}
+              onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
+            />
+            {editable && (
+              <button type="button" className="uk-rowx" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+        {editable && (
+          <>
+            <button type="button" className="uk-sp__addchar" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
+              + Добавить характеристику
+            </button>
+            <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
+          </>
+        )}
+      </PanelSection>
+      <PanelSection title="Описание">
+        <textarea
+          className="uk-sp__textarea"
+          rows={3}
+          aria-label="Описание"
+          placeholder="например: маломерит на полразмера; уход — сухой щёткой"
+          maxLength={4000}
+          disabled={!editable}
+          value={ro ? (ro.description ?? "") : card.description}
+          onChange={(e) => set({ description: e.target.value })}
+        />
+      </PanelSection>
+      <PanelSection title="Размеры и количество">
+        {editable && scale && (
+          <div className="uk-sp__row">
+            <span className="uk-sp__label">
+              Размеры<span className="uk-sp__req" aria-hidden="true">*</span>
+            </span>
+            <div className="uk-sp__range">
+              <label>
+                от
+                <select aria-label="Размеры от" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value, to: range.to || e.target.value })}>
+                  <option value="">—</option>
+                  {scaleValues.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                до
+                <select aria-label="Размеры до" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })}>
+                  <option value="">—</option>
+                  {scaleValues.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {scale.values.some((v) => v.label.includes(",")) && (
+                <label>
+                  <input type="checkbox" checked={range.half} onChange={(e) => setRange({ ...range, half: e.target.checked })} />
+                  полуразмеры
+                </label>
+              )}
+            </div>
+          </div>
+        )}
+        {rows.length > 0 ? <SizeTable rows={rows} /> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
+      </PanelSection>
+      <PanelSection title="Цена и место">
+        <PanelRow label="Закупочная цена, за ед.">
+          {(id) => <input id={id} type="text" inputMode="decimal" placeholder="0 ₸" value={cost} onChange={(e) => setCost(e.target.value)} />}
+        </PanelRow>
+        <PanelRow label="Цена продажи">
+          {(id) => <input id={id} type="text" inputMode="decimal" placeholder="0 ₸" value={price} onChange={(e) => setPrice(e.target.value)} />}
+        </PanelRow>
+        {markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
+        {costT !== null && priceT !== null && priceT < costT && (
+          <span className="uk-sp__warn" role="status">
+            Ниже закупочной на {formatMoney(costT - priceT)}
+          </span>
+        )}
+        <PanelRow label="Место">
+          {(id) => <input id={id} type="text" list={`${ids}-places`} placeholder="начните вводить: A2" value={place} onChange={(e) => setPlace(e.target.value)} />}
+        </PanelRow>
+        {list(
+          "places",
+          locations.map((l) => l.code),
+        )}
+      </PanelSection>
+    </SidePanel>
+  );
+}
+
+/** Фото — до 1600 px по большей стороне, WebP (ТЗ 9.4); сервер принимает до 2 МБ. */
+async function compress(file: File): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * k);
+    canvas.height = Math.round(bmp.height * k);
+    canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/webp", 0.85));
+    return blob ?? file;
+  } catch {
+    return file;
+  }
+}
