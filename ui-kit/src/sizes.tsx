@@ -36,7 +36,19 @@ export interface SizeRow {
 }
 
 /** Таблица «Размер · На складе · Штрихкод · Количество» (макет Receipt). Строки с количеством подсвечены. */
-export function SizeTable({ rows, qtyHead = "Количество", showStock = true, showNtin = false }: { rows: SizeRow[]; qtyHead?: string; showStock?: boolean; showNtin?: boolean }) {
+export function SizeTable({
+  rows,
+  qtyHead = "Количество",
+  showStock = true,
+  showBarcode = true,
+  showNtin = false,
+}: {
+  rows: SizeRow[];
+  qtyHead?: string;
+  showStock?: boolean;
+  showBarcode?: boolean;
+  showNtin?: boolean;
+}) {
   return (
     <div className="uk-szt-wrap">
       <table className="uk-szt">
@@ -45,7 +57,7 @@ export function SizeTable({ rows, qtyHead = "Количество", showStock = 
           <tr>
             <th scope="col">Размер</th>
             {showStock && <th scope="col">На складе</th>}
-            <th scope="col">Штрихкод</th>
+            {showBarcode && <th scope="col">Штрихкод</th>}
             {showNtin && <th scope="col">Код НКТ</th>}
             <th scope="col" className="uk-szt__qty">
               {qtyHead}
@@ -57,7 +69,7 @@ export function SizeTable({ rows, qtyHead = "Количество", showStock = 
             <tr key={r.key} data-on={r.qty > 0 && r.onQty ? "true" : undefined}>
               <td className="uk-szt__size">{r.size}</td>
               {showStock && <td>{r.stock ?? ""}</td>}
-              <td className="uk-szt__code">{r.barcode}</td>
+              {showBarcode && <td className="uk-szt__code">{r.barcode}</td>}
               {showNtin && <td className="uk-szt__code">{r.ntin}</td>}
               <td className="uk-szt__qty">
                 <Stepper value={r.qty} onChange={r.onQty} max={r.max} label={`Количество, размер ${r.size}`} />

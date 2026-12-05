@@ -57,9 +57,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Добавить товар" }).click();
     const panel = page.getByRole("dialog", { name: "Добавить товар" });
     await pair(page, "Receipt", "02-add");
-    await panel.getByLabel("Название", { exact: true }).fill("Ботильоны замша");
-    await panel.getByLabel("Артикул", { exact: true }).fill("BT-001");
-    await panel.getByLabel("Тип", { exact: true }).fill("Ботильоны");
+    await panel.getByLabel(/^Название\*?$/).fill("Ботильоны замша");
+    await panel.getByLabel(/^Артикул\*?$/).fill("BT-001");
+    await panel.getByLabel(/^Тип\*?$/).fill("Ботильоны");
     await panel.getByLabel("Цвет").fill("чёрный");
     await panel.getByRole("button", { name: "+ Добавить характеристику" }).click();
     await panel.getByLabel("Название характеристики").fill("Высота каблука");
@@ -94,10 +94,10 @@ test.describe.serial("склад: приход, этикетки, списани
     // Строка открывает «Изменить товар»: товар этого черновика правится целиком.
     await lines.getByRole("button", { name: "Ботильоны замша, размер 37" }).click();
     const edit = page.getByRole("dialog", { name: "Изменить товар" });
-    await expect(edit.getByLabel("Название", { exact: true })).toHaveValue("Ботильоны замша");
+    await expect(edit.getByLabel(/^Название\*?$/)).toHaveValue("Ботильоны замша");
     await expect(edit.getByLabel("Значение")).toHaveValue("7 см");
     await pair(page, "Receipt", "05-row-panel");
-    await edit.getByLabel("Название", { exact: true }).fill("Ботильоны замша, чёрные");
+    await edit.getByLabel(/^Название\*?$/).fill("Ботильоны замша, чёрные");
     await edit.getByRole("button", { name: "Сохранить · 5 пар" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(lines).toContainText("Ботильоны замша, чёрные");

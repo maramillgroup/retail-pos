@@ -210,7 +210,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-sp__row > input, .uk-sp__row > select, .uk-sp__row > textarea { flex: 1 1 auto; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); min-width: 0; color: var(--ink); box-sizing: border-box; }
 .uk-sp__row > select { appearance: none; padding-right: 40px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 16px 16px; cursor: pointer; }
 .uk-sp__section { display: flex; flex-direction: column; gap: 12px; }
-.uk-sp__section-head { display: flex; justify-content: space-between; align-items: center; }
+.uk-sp__section-head { display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
 .uk-sp__h3 { margin: 8px 0 0; font-size: 15px; font-weight: 700; }
 .uk-btn48 { min-height: 48px; padding: 0 16px; border-radius: 10px; border: 0; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .uk-btn48--grey { background: var(--key); color: var(--ink); }
@@ -362,7 +362,7 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-sp__charrow input { min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); min-width: 0; color: var(--ink); box-sizing: border-box; }
 .uk-sp__charrow input:first-child { flex: 0 0 160px; width: 160px; }
 .uk-sp__charrow input:nth-child(2) { flex: 1 1 auto; }
-.uk-sp__addchar { justify-self: start; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px dashed var(--accent); background: var(--row-hover); color: var(--accent-soft-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.uk-sp__addchar { align-self: flex-start; justify-self: start; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px dashed var(--accent); background: var(--row-hover); color: var(--accent-soft-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .uk-sp__range { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .uk-sp__range select { width: 110px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); }
 .uk-sp__range label { display: flex; align-items: center; gap: 6px; font-size: 14px; }

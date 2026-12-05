@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, formatMoney, parseMoney, plural, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, formatMoney, parseMoney, plural, type SizeRow } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
+import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { usePhotos } from "./photos";
 
@@ -113,6 +114,9 @@ export function ProductPanel({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(mode.kind === "edit" || Boolean(mode.kind === "add" && mode.scan));
   const photos = usePhotos(session, photoIds);
+  // ⚙ таблицы размеров: «Код НКТ» по умолчанию выключен (ADR-0015 п. 5), выбор запоминается.
+  const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
+  const [sizeView, setSizeView] = useState(() => prefs.listView("receipt.sizes") ?? { order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
 
   const locations = useMemo(() => zones.flatMap((z) => z.locations.filter((l) => !l.disabled)), [zones]);
   const placeId = (code: string) => locations.find((l) => l.code.toLowerCase() === code.trim().toLowerCase())?.id ?? null;
@@ -409,6 +413,17 @@ export function ProductPanel({
         onChange={(e) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, factory: e.target.value.replace(/\s/g, "") } : x)))}
       />
     ),
+    ntin: editable ? (
+      <input
+        aria-label={`Код НКТ, размер ${s.label}`}
+        placeholder="необязательно"
+        value={s.ntin}
+        inputMode="numeric"
+        onChange={(e) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, ntin: e.target.value.replace(/\s/g, "") } : x)))}
+      />
+    ) : (
+      s.ntin || "—"
+    ),
     qty: s.qty,
     onQty: (v) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, qty: Math.max(0, v) } : x))),
   }));
@@ -581,7 +596,31 @@ export function ProductPanel({
           onChange={(e) => set({ description: e.target.value })}
         />
       </PanelSection>
-      <PanelSection title="Размеры и количество">
+      <PanelSection
+        title="Размеры и количество"
+        tools={
+          <ColumnsMenu
+            columns={[
+              { key: "size", title: "Размер", locked: true },
+              { key: "stock", title: "На складе" },
+              { key: "barcode", title: "Штрихкод" },
+              { key: "ntin", title: "Код НКТ" },
+              { key: "qty", title: "Количество", locked: true },
+            ]}
+            order={sizeView.order}
+            hidden={sizeView.hidden}
+            onChange={(n) => {
+              const v = { ...sizeView, order: n.order, hidden: n.hidden };
+              setSizeView(v);
+              prefs.saveListView("receipt.sizes", v);
+            }}
+            onReset={() => {
+              setSizeView({ order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
+              prefs.saveListView("receipt.sizes", null);
+            }}
+          />
+        }
+      >
         {editable && scale && (
           <div className="uk-sp__row">
             <span className="uk-sp__label">
@@ -619,7 +658,7 @@ export function ProductPanel({
             </div>
           </div>
         )}
-        {rows.length > 0 ? <SizeTable rows={rows} /> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
+        {rows.length > 0 ? <SizeTable rows={rows} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
       </PanelSection>
       <PanelSection title="Цена и место">
         <PanelRow label="Закупочная цена, за ед.">
