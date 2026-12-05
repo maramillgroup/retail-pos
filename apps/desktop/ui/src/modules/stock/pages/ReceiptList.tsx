@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  Button,
   ColumnsMenu,
   DataTable,
   EmptyState,
@@ -156,6 +157,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const [creating, setCreating] = useState(false);
   const [units, setUnits] = useState<Units>(new Map());
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
+  // Приходов нет совсем (а не только по фильтру) — другое пустое состояние (ТЗ 8.6).
+  const [none, setNone] = useState(false);
   const seeCost = can(env, "stock.products.view_cost");
 
   // Справочники для подписей: единицы («пара / пары / пар») и поставщики для фильтра.
@@ -186,6 +189,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       const d = await api.documents(env.session, "receipts", toQuery(filters, q));
+      setNone(d.count === 0 && (await api.documents(env.session, "receipts", { from: null, to: null })).count === 0);
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);
@@ -480,10 +484,23 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             <Skeleton />
             <Skeleton />
           </div>
+        ) : rows.length === 0 && none ? (
+          <div className="uk-table-wrap">
+            <EmptyState
+              text="Приходов пока нет"
+              action={
+                can(env, INFO.draft) ? (
+                  <Button variant="primary" disabled={creating} onClick={() => void create()}>
+                    + {INFO.newLabel}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
         ) : rows.length === 0 ? (
           <div className="uk-table-wrap">
             <EmptyState
-              text={filtered ? "Ничего не найдено. Измените поиск или фильтры" : `Приходов пока нет. Нажмите «+», чтобы создать приход`}
+              text="Ничего не найдено. Измените поиск или фильтры"
               action={
                 filtered ? (
                   <button

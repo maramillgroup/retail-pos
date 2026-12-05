@@ -30,9 +30,10 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(tabs).toContainText("Товарыскоро");
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход");
     await expect(page.getByRole("button", { name: "Фильтры" })).toHaveText("1");
-    await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+    // Приходов нет совсем — «Приходов пока нет» и кнопка создания (ТЗ 8.6).
+    await expect(page.getByText("Приходов пока нет")).toBeVisible();
     await shots(page, "06-receipts-empty");
-    await page.getByRole("button", { name: "Новый приход" }).click();
+    await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Приход № 1" })).toBeVisible();
 
     await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -125,6 +126,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("button", { name: "Показать 0 приходов" })).toBeVisible();
     await page.getByRole("button", { name: "Показать 0 приходов" }).click();
     await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+    await shots(page, "10b-receipts-not-found");
     await page.getByRole("button", { name: "Убрать фильтр «Черновик»" }).click();
     await expect(list.getByRole("row")).toHaveCount(2);
 
