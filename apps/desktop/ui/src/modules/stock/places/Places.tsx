@@ -40,6 +40,7 @@ import { PlacePanel, PrintPanel, RackPanel, type LabelPrinter, type LabelSize } 
  */
 
 const FORMS: [string, string, string] = ["место", "места", "мест"];
+const PAIRS: [string, string, string] = ["пара", "пары", "пар"];
 const GOODS: [string, string][] = [
   ["with", "С товаром"],
   ["empty", "Пустые"],
@@ -137,6 +138,8 @@ export function Places({ env }: { env: StockEnv }) {
   const rows = data?.rows ?? [];
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.place.id));
+  // «Выбрано: 1 · 11 пар» (макет Places).
+  const chosenQty = chosen.reduce((a, r) => a + r.qty, 0);
   const zoneName = (id: string) => {
     const z = zones.find((x) => x.id === id);
     return z ? `${z.letter} — ${z.name}` : "";
@@ -213,8 +216,7 @@ export function Places({ env }: { env: StockEnv }) {
               .map((c) => ({ key: c.key, title: c.title, locked: c.key === "code" }))}
             order={view.order}
             hidden={view.hidden}
-            perPage={view.perPage}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
+            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
             onReset={() => saveView(null)}
           />
         }
@@ -253,7 +255,7 @@ export function Places({ env }: { env: StockEnv }) {
               </select>
             )}
           </FilterField>
-          <FilterField label="Товар">
+          <FilterField label="Товар на месте">
             {(id) => (
               <select id={id} className="uk-fp__input" value={draft.goods} onChange={(e) => setDraft({ ...draft, goods: e.target.value })}>
                 <option value="">Любые</option>
@@ -281,7 +283,7 @@ export function Places({ env }: { env: StockEnv }) {
       )}
       <FilterChips chips={chips} />
       {data && !error && (
-        <FoundLine label="Мест" count={String(data.count)} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length)] : null} />
+        <FoundLine label="Мест" count={String(data.count)} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
       )}
       {note && (
         <div className="uk-done" role="status">
@@ -385,7 +387,7 @@ export function Places({ env }: { env: StockEnv }) {
         <ShareDialog
           title="Места хранения"
           subtitle={subtitle}
-          defaultFileName={`Места_${dmy(today)}`}
+          defaultFileName={`Места_хранения_${dmy(today)}`}
           canExcel
           also={[
             {

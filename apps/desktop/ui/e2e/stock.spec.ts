@@ -235,7 +235,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Places", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Places", "02-filters");
-    await page.getByLabel("Товар").selectOption({ label: "Пустые" });
+    await page.getByLabel("Товар на месте").selectOption({ label: "Пустые" });
     await page.getByRole("button", { name: "Показать", exact: true }).click();
     await expect(places.getByRole("row")).toHaveCount(2);
     await page.getByRole("button", { name: "Убрать фильтр «Пустые»" }).click();
@@ -251,6 +251,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Places", "08-share-save");
     await page.keyboard.press("Escape");
     await places.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
+    await expect(page.getByText("Выбрано: 1 · 5 пар")).toBeVisible();
     await pair(page, "Places", "07-selected");
     await places.getByRole("checkbox", { name: "Выбрать строку" }).first().uncheck();
     await places.getByRole("button", { name: "Место A1", exact: true }).click();
