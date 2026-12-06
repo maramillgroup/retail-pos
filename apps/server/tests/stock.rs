@@ -1042,7 +1042,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
         json!({
             "version": d.body["version"], "name": "Ботильоны", "article": "SUP-1", "category_id": r.shoes,
             "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_500_000, "sale_price": 2_400_000,
-            "sizes": [{ "size_value_id": r.s37, "qty": 2 }]
+            "sizes": [{ "size_value_id": r.s37, "qty": 2 }, { "size_value_id": r.s38, "qty": 1 }]
         }),
     )
     .await;
@@ -1050,7 +1050,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
     let cost = posted.body["total_cost"].as_i64().unwrap();
-    assert_eq!(cost, 3_000_000);
+    assert_eq!(cost, 4_500_000);
 
     let all = get(&app, &owner, "/api/v1/stock/suppliers").await;
     assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
@@ -1082,7 +1082,10 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
 
     // Список списаний (ADR-0018): «Поставщик» — по приходу, из которого списано; причины — «Разные»;
     // «С фото»; поиск по комментарию.
-    let sku = id(&posted.body["lines"][0]["sku_id"]);
+    let (sku, sku38) = (
+        id(&posted.body["lines"][0]["sku_id"]),
+        id(&posted.body["lines"][1]["sku_id"]),
+    );
     let refs_all = get(&app, &owner, "/api/v1/catalog/references").await.body;
     let reasons: Vec<Uuid> = refs_all["reasons"]
         .as_array()
@@ -1097,7 +1100,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
         "/api/v1/stock/writeoffs",
         json!({ "doc_date": DATE, "comment": "витринный образец", "lines": [
             { "sku_id": sku, "qty": 1, "reason_id": reasons[0] },
-            { "sku_id": sku, "qty": 1, "reason_id": reasons[1] }
+            { "sku_id": sku38, "qty": 1, "reason_id": reasons[1] }
         ] }),
     )
     .await;
