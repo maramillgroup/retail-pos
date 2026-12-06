@@ -575,6 +575,7 @@ pub struct HistoryRow {
     pub action: String,
     pub confirmed_by: String,
     pub comment: Option<String>,
+    pub labels: Option<i32>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
 }
@@ -583,7 +584,7 @@ pub struct HistoryRow {
 pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<HistoryRow>> {
     Ok(sqlx::query_as!(
         HistoryRow,
-        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, u.first_name AS "first_name?", u.last_name AS "last_name?"
+        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels, u.first_name AS "first_name?", u.last_name AS "last_name?"
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
            WHERE a.entity = 'documents' AND a.entity_id = $1 AND a.action <> 'update'
            ORDER BY a.at DESC"#,

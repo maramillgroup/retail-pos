@@ -48,6 +48,7 @@ import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
 import { ProductPanel, type ExistingLine, type PanelMode } from "./ProductPanel";
+import { ProductView } from "./ProductView";
 
 /**
  * Приход (макеты Receipt и ReceiptDone; ТЗ 7.1, 9.4; ADR-0013, ADR-0015): шапка со строкой «дата · поставщик ·
@@ -156,6 +157,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [suggestions, setSuggestions] = useState<Suggestions>({ colors: [], materials: [], brands: [], countries: [], attribute_names: [] });
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
+  /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017). */
+  const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelMode | null>(null);
   const [headPanel, setHeadPanel] = useState(false);
   const [share, setShare] = useState(false);
@@ -182,7 +185,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const loadHistory = useCallback(async () => {
     try {
-      setHistory(await api.history(env.session, id));
+      // Старые записи сверху: «Создание → Проведение → Печать этикеток» (макет ReceiptDone).
+      setHistory((await api.history(env.session, id)).sort((a, b) => a.at.localeCompare(b.at)));
     } catch {
       setHistory([]);
     }
@@ -370,6 +374,17 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     void loadHistory();
   };
 
+  const askUnpost = async () => {
+    try {
+      const c = await api.unpostCheck(env.session, id);
+      setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+    } catch {
+      // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
+      setUnpostBlocked(null);
+    }
+    setDialog("unpost");
+  };
+
   const remove = async () => {
     await api.deleteDocument(env.session, "receipts", id);
     window.location.hash = stockHref("receipts");
@@ -404,12 +419,18 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : null,
     },
   ];
+  // Печать этикеток — «5 пар» в единице документа (макет ReceiptDone); у прочих записей — комментарий.
+  const histNote = (h: HistoryEntry) => {
+    if (h.labels === null) return h.comment || "—";
+    const unit = doc?.qty_units.length === 1 ? doc.qty_units[0].unit_code : null;
+    return unit ? qtyText([{ unit_code: unit, qty: h.labels }]) : `${h.labels} шт.`;
+  };
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{h.comment || "—"}</span> },
+    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{histNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
@@ -432,7 +453,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const noLines = lines.length === 0;
   const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
   const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
-  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
+  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
   const subtitle = metaText;
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
@@ -484,11 +505,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
             <>
               {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" href={stockHref("labels", id)} />}
               <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => setDialog("unpost")} />}
+              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => void askUnpost()} />}
             </>
           )
         }
       />
+      {draft && doc.unposted_at && (
+        <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
+          {doc.unpost_reason ?? ""}
+        </DoneBanner>
+      )}
       {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки увеличены, товары в продаже.</DoneBanner>}
       {saveError && (
         <ErrorBanner
@@ -581,7 +607,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onClose={() => setHeadPanel(false)}
         />
       )}
-      {panel && refs && (
+      {panel && panel.kind === "edit" && !draft && (
+        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} />
+      )}
+      {panel && refs && (draft || panel.kind !== "edit") && (
         <ProductPanel
           session={env.session}
           refs={refs}
@@ -605,6 +634,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           text="Остатки уменьшатся обратно, документ станет черновиком. Если товар уже продан — отменить нельзя."
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
+          reasons={(refs?.reasons ?? []).filter((r) => r.operation === "unpost").map((r) => r.name)}
+          blocked={unpostBlocked ?? undefined}
           onConfirm={unpost}
           onClose={() => setDialog(null)}
         />

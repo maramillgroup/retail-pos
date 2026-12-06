@@ -11,4 +11,8 @@ action: string, author: string,
 /**
  * `pin` / `badge` / `none`.
  */
-confirmed_by: string, comment: string | null, };
+confirmed_by: string, comment: string | null, 
+/**
+ * Сколько этикеток напечатано — у `print`; в «Комментарии» показывается «5 пар» (макет ReceiptDone).
+ */
+labels: number | null, };

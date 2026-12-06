@@ -42,9 +42,9 @@ export function DocHeader({
 }
 
 /** «**Проведён 24.11 в 16:10.** Остатки увеличены, товары в продаже.» (макет ReceiptDone). */
-export function DoneBanner({ strong, children }: { strong: string; children: ReactNode }) {
+export function DoneBanner({ strong, tone = "ok", children }: { strong: string; tone?: "ok" | "warn"; children: ReactNode }) {
   return (
-    <div className="uk-done" role="status">
+    <div className={tone === "warn" ? "uk-done uk-done--warn" : "uk-done"} role="status">
       <strong>{strong}</strong> {children}
     </div>
   );

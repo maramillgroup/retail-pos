@@ -18,6 +18,7 @@
 | `POST /receipts/{id}/products` | `stock.receipt.draft` | «Форма товара»: новый товар с размерами и строки прихода |
 | `POST /<вид>/{id}/delete` | `stock.*.draft` | удалить черновик, который ещё не проводился |
 | `POST /<вид>/{id}/post` | `stock.*.post`, PIN | провести |
+| `GET /documents/{id}/unpost-check` | `stock.unpost` | можно ли отменить проведение — окно отмены спрашивает при открытии (ADR-0017) |
 | `POST /documents/{id}/unpost` | `stock.unpost`, PIN | отменить проведение с причиной |
 | `GET /products?q=` | `stock.products.view` | «Уже есть в базе?»: действующие товары по названию, артикулу или штрихкоду с остатком по размерам |
 | `GET /documents/{id}/history` | `stock.products.view` | «История»: создание, проведение, отмена, печать (без автосохранений) |

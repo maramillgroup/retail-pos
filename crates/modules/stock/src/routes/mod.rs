@@ -8,7 +8,7 @@ use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput,
     PlaceFilter, PlaceGoods, PlaceList, PostRequest, SizeRange, StockProduct, SupplierFilter, SupplierList,
-    UnpostRequest,
+    UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -40,6 +40,11 @@ pub fn routes() -> Routes {
             "/documents/{id}/labels-printed",
             Access::Permission(Permission::StockLabelsPrint),
             labels_printed,
+        )
+        .get(
+            "/documents/{id}/unpost-check",
+            Access::Permission(Permission::StockUnpost),
+            unpost_check,
         )
         .post(
             "/documents/{id}/unpost",
@@ -212,6 +217,10 @@ async fn search_products(
     Query(q): Query<SearchQuery>,
 ) -> AppResult<Json<Vec<StockProduct>>> {
     Ok(Json(lookup::search(&s.db, &ctx, &q.q).await?))
+}
+
+async fn unpost_check(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<UnpostCheck>> {
+    Ok(Json(posting::unpost_check(&s.db, &ctx, id).await?))
 }
 
 async fn get_history(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<Vec<HistoryEntry>>> {

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.at, a.action, a.confirmed_by, a.comment, u.first_name AS \"first_name?\", u.last_name AS \"last_name?\"\n           FROM audit_log a LEFT JOIN users u ON u.id = a.user_id\n           WHERE a.entity = 'documents' AND a.entity_id = $1 AND a.action <> 'update'\n           ORDER BY a.at DESC",
+  "query": "SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels, u.first_name AS \"first_name?\", u.last_name AS \"last_name?\"\n           FROM audit_log a LEFT JOIN users u ON u.id = a.user_id\n           WHERE a.entity = 'documents' AND a.entity_id = $1 AND a.action <> 'update'\n           ORDER BY a.at DESC",
   "describe": {
     "columns": [
       {
@@ -25,11 +25,16 @@
       },
       {
         "ordinal": 4,
+        "name": "labels",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
         "name": "first_name?",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "last_name?",
         "type_info": "Text"
       }
@@ -44,9 +49,10 @@
       false,
       false,
       true,
+      null,
       false,
       true
     ]
   },
-  "hash": "775e7e771d6030d8afad7e9cf80c619524bf83ae2eed9771406d61c691197a60"
+  "hash": "2912d02e0ac622c4a6de21f44762e9f4bd5a05c75e09b800978224eeb2bfe8e7"
 }

@@ -129,6 +129,32 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
     expect(await screen.findByText("Неверный PIN-код")).toBeTruthy();
   });
+
+  it("причина из справочника: без выбора — «Выберите причину», «Другое» — своими словами", async () => {
+    const ok = vi.fn().mockResolvedValue(undefined);
+    render(<ConfirmDialog title="Отменить проведение прихода?" okLabel="Отменить проведение" reasonLabel="Причина отмены" reasons={["ошибка в цене"]} onConfirm={ok} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
+    const go = () => fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
+    go();
+    expect(screen.getByRole("alert").textContent).toBe("Выберите причину");
+    fireEvent.change(screen.getByLabelText(/^Причина отмены/), { target: { value: "Другое" } });
+    go();
+    expect(screen.getByRole("alert").textContent).toBe("Напишите причину");
+    fireEvent.change(screen.getByLabelText("Причина своими словами"), { target: { value: "  пересорт " } });
+    go();
+    await Promise.resolve();
+    expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, "пересорт");
+  });
+
+  it("действие невозможно — причина и одна кнопка «Закрыть», без PIN", () => {
+    const close = vi.fn();
+    render(<ConfirmDialog title="Отменить проведение прихода?" okLabel="Отменить проведение" reasons={[]} blocked="Товар уже продан" onConfirm={vi.fn()} onClose={close} />);
+    expect(screen.getByRole("alert").textContent).toBe("Товар уже продан");
+    expect(screen.queryByLabelText("PIN-код")).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Закрыть"]);
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(close).toHaveBeenCalled();
+  });
 });
 
 describe("«Поделиться» (макет ReceiptList, 05-share)", () => {
