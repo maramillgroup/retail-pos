@@ -234,7 +234,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await view.getByRole("button", { name: "Характеристики и описание" }).click();
     await expect(view.getByText("Высота каблука")).toBeVisible();
     await shots(page, "08d-receipt-posted-product");
-    await view.getByRole("button", { name: "Закрыть" }).click();
+    await view.getByRole("button", { name: "Закрыть" }).last().click();
 
     // Окно отмены проведения: причина из справочника под PIN (ADR-0017); здесь — только снимок, отмена — в конце.
     await page.getByRole("button", { name: "Отменить проведение" }).click();
