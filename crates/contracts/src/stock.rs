@@ -205,6 +205,8 @@ pub struct DocumentSummary {
     pub products: String,
     /// Списание: причины через запятую.
     pub reasons: String,
+    /// Списание: сколько разных причин в строках; больше одной — в списке «Разные» (ADR-0018).
+    pub reason_count: i32,
     pub total_qty: i32,
     #[ts(type = "number | null")]
     pub total_cost: Option<i64>,
@@ -322,7 +324,9 @@ pub struct DocumentFilter {
     pub source: Option<String>,
     pub author_id: Option<Uuid>,
     pub reason_id: Option<Uuid>,
-    /// Номер, поставщик, товар, артикул, причина.
+    /// Списание: `with` — с фото дефекта, `without` — без фото.
+    pub photos: Option<String>,
+    /// Номер, поставщик, товар, артикул, причина, комментарий.
     pub q: Option<String>,
 }
 

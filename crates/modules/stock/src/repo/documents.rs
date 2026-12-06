@@ -365,6 +365,7 @@ pub struct SummaryRow {
     pub qty_units: serde_json::Value,
     pub items: Vec<String>,
     pub photo_count: i64,
+    pub reason_count: i64,
 }
 
 /// Фильтры списка; `None` — без фильтра.
@@ -382,6 +383,8 @@ pub struct ListFilter<'a> {
     /// Шаблон ILIKE (`%текст%`) и номер, если ввели число.
     pub pattern: Option<String>,
     pub number: Option<i32>,
+    /// Списание: `true` — хотя бы у одной строки фото, `false` — ни у одной.
+    pub photos: Option<bool>,
 }
 
 /// Документы по фильтру — новые сверху, до 500 строк.
@@ -396,6 +399,7 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                             JOIN products p ON p.id = k.product_id WHERE l.document_id = d.id), '') AS "products!",
                   COALESCE((SELECT string_agg(DISTINCT r.name, ', ') FROM document_lines l JOIN reasons r ON r.id = l.reason_id
                             WHERE l.document_id = d.id), '') AS "reasons!",
+                  (SELECT count(DISTINCT l.reason_id) FROM document_lines l WHERE l.document_id = d.id) AS "reason_count!",
                   d.total_qty, d.total_cost, d.total_sale, d.total_sale_new,
                   d.labels_printed_at IS NOT NULL AS "labels_printed!", d.source,
                   u.first_name AS "author_first?", u.last_name AS "author_last?", d.created_at,
@@ -423,7 +427,7 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by
-           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))
+           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))
            ORDER BY d.doc_date DESC, d.number DESC
            LIMIT 500"#,
         f.store_id,
@@ -437,7 +441,8 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
         f.author_id,
         f.reason_id,
         f.pattern.as_deref(),
-        f.number
+        f.number,
+        f.photos
     )
     .fetch_all(conn)
     .await?)
@@ -458,7 +463,7 @@ pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResu
                   COALESCE(sum(d.total_sale), 0)::bigint AS "total_sale!",
                   COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS "total_sale_new!"
            FROM documents d
-           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))"#,
+           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))"#,
         f.store_id,
         f.doc_type,
         f.from,
@@ -470,7 +475,8 @@ pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResu
         f.author_id,
         f.reason_id,
         f.pattern.as_deref(),
-        f.number
+        f.number,
+        f.photos
     )
     .fetch_one(conn)
     .await?)
@@ -489,7 +495,7 @@ pub async fn list_qty(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<
            FROM document_lines l
            JOIN skus k ON k.id = l.sku_id
            JOIN products p ON p.id = k.product_id
-           WHERE l.document_id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))
+           WHERE l.document_id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))
            GROUP BY p.unit_code
            ORDER BY p.unit_code"#,
         f.store_id,
@@ -503,7 +509,8 @@ pub async fn list_qty(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<
         f.author_id,
         f.reason_id,
         f.pattern.as_deref(),
-        f.number
+        f.number,
+        f.photos
     )
     .fetch_all(conn)
     .await?)

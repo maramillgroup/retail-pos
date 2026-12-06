@@ -1079,6 +1079,51 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(city.body["count"], 1);
     let q = get(&app, &owner, "/api/v1/stock/suppliers?q=%D1%81%D0%B0%D0%BF%D0%BE%D0%B3").await;
     assert_eq!(q.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
+
+    // Список списаний (ADR-0018): «Поставщик» — по приходу, из которого списано; причины — «Разные»;
+    // «С фото»; поиск по комментарию.
+    let sku = id(&posted.body["lines"][0]["sku_id"]);
+    let refs_all = get(&app, &owner, "/api/v1/catalog/references").await.body;
+    let reasons: Vec<Uuid> = refs_all["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["operation"] == "writeoff")
+        .map(|x| id(&x["id"]))
+        .collect();
+    let w = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "comment": "витринный образец", "lines": [
+            { "sku_id": sku, "qty": 1, "reason_id": reasons[0] },
+            { "sku_id": sku, "qty": 1, "reason_id": reasons[1] }
+        ] }),
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::OK, "{:?}", w.body);
+    let wid = id(&w.body["id"]);
+    let list = |query: String| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move { get(&app, &owner, &format!("/api/v1/stock/writeoffs{query}")).await.body }
+    };
+    let other = id(&b.body["id"]);
+    // Черновик — по партии, из которой спишется.
+    assert_eq!(list(format!("?supplier_id={supplier}")).await["count"], 1);
+    assert_eq!(list(format!("?supplier_id={other}")).await["count"], 0);
+    let posted_w = post(&app, &owner, &format!("/api/v1/stock/writeoffs/{wid}/post"), pin(PIN)).await;
+    assert_eq!(posted_w.status, StatusCode::OK, "{:?}", posted_w.body);
+    // Проведённое — по партиям списания.
+    let by_supplier = list(format!("?supplier_id={supplier}")).await;
+    assert_eq!(by_supplier["count"], 1);
+    assert_eq!(by_supplier["rows"][0]["reason_count"], 2);
+    assert_eq!(list(format!("?supplier_id={other}")).await["count"], 0);
+    // Причина — если есть хотя бы в одной строке.
+    assert_eq!(list(format!("?reason_id={}", reasons[1])).await["count"], 1);
+    assert_eq!(list("?photos=with".into()).await["count"], 0);
+    assert_eq!(list("?photos=without".into()).await["count"], 1);
+    assert_eq!(list(format!("?q={}", urlencode("витринный"))).await["count"], 1);
     t.drop().await;
 }
 
