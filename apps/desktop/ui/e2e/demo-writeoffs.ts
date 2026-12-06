@@ -33,10 +33,11 @@ export async function addDemoWriteoffs(page: Page, seed: Seed) {
   if (!device) throw new Error("нет токена компьютера");
   // Вход по бейджу; временный PIN сотрудник сначала меняет на свой — как при первом входе (ТЗ 6.2).
   const login = async (who: string, ownPin: string) => {
-    const r = await call(req, "POST", "/auth/login/badge", { device }, { code: seed.users[who].badge });
-    const session = r.session_token as string;
-    if (r.must_change_pin) await call(req, "POST", "/auth/pin/change", { session }, { current_pin: seed.users[who].pin, new_pin: ownPin });
-    return session;
+    const badge = async () => await call(req, "POST", "/auth/login/badge", { device }, { code: seed.users[who].badge });
+    const r = await badge();
+    if (!r.must_change_pin) return r.session_token as string;
+    await call(req, "POST", "/auth/pin/change", { session: r.session_token as string }, { current_pin: seed.users[who].pin, new_pin: ownPin });
+    return (await badge()).session_token as string;
   };
   const daria = await login("Дарья", PIN);
   const marina = await login("Марина", "7395");
