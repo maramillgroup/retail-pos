@@ -31,10 +31,16 @@ export async function addDemoWriteoffs(page: Page, seed: Seed) {
   const req = page.request;
   const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
   if (!device) throw new Error("нет токена компьютера");
-  const login = async (who: string) => (await call(req, "POST", "/auth/login/badge", { device }, { code: seed.users[who].badge })).session_token as string;
-  const daria = await login("Дарья");
-  const marina = await login("Марина");
-  const tatiana = await login("Татьяна");
+  // Вход по бейджу; временный PIN сотрудник сначала меняет на свой — как при первом входе (ТЗ 6.2).
+  const login = async (who: string, ownPin: string) => {
+    const r = await call(req, "POST", "/auth/login/badge", { device }, { code: seed.users[who].badge });
+    const session = r.session_token as string;
+    if (r.must_change_pin) await call(req, "POST", "/auth/pin/change", { session }, { current_pin: seed.users[who].pin, new_pin: ownPin });
+    return session;
+  };
+  const daria = await login("Дарья", PIN);
+  const marina = await login("Марина", "7395");
+  const tatiana = await login("Татьяна", "5937");
 
   const refs = await call(req, "GET", "/catalog/references", { session: daria });
   const shoes = (refs.categories as Json[]).find((c) => c.name === "Обувь")?.id as string;
