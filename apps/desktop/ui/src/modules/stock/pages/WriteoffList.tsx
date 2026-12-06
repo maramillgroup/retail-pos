@@ -243,7 +243,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               key: "cost",
               title: "Сумма",
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
-              render: (d: DocumentSummary) => <b className="wo-sum">{d.total_cost === null ? "—" : minus(d.total_cost)}</b>,
+              // Себестоимость считается по партиям при проведении: у черновика её ещё нет.
+              render: (d: DocumentSummary) => <b className="wo-sum">{d.total_cost === null || d.status !== "posted" ? "—" : minus(d.total_cost)}</b>,
             },
           ]
         : []),
@@ -329,12 +330,12 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         : c.key === "status"
           ? name(STATUSES, d.status)
           : c.key === "cost"
-            ? d.total_cost === null
+            ? d.total_cost === null || d.status !== "posted"
               ? "—"
               : minus(d.total_cost)
             : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
-    c.key === "cost" ? (d.total_cost === null ? null : -d.total_cost / 100) : c.key === "qty" ? d.total_qty : cellText(c, d);
+    c.key === "cost" ? (d.total_cost === null || d.status !== "posted" ? null : -d.total_cost / 100) : c.key === "qty" ? d.total_qty : cellText(c, d);
   const period = periodOn ? periodLabel(filters.from, filters.to, today) : "За всё время";
   const subtitle = chosen.length ? `Выбрано: ${chosen.length} · ${period}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)} · ${period}`;
   const fileBase = `Списания_${dmy(today)}`;
@@ -370,7 +371,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     );
   const foundRest = data ? [unitsText(units, data.qty), data.total_cost !== null && seeCost ? `${minus(data.total_cost)} по себестоимости` : ""].filter(Boolean) : [];
   const selectedLine = chosen.length
-    ? [String(chosen.length), unitsText(units, sumUnits(chosen)), ...(seeCost ? [`${minus(chosen.reduce((a, d) => a + (d.total_cost ?? 0), 0))} по себестоимости`] : [])].filter(
+    ? [String(chosen.length), unitsText(units, sumUnits(chosen)), ...(seeCost ? [`${minus(chosen.reduce((a, d) => a + (d.status === "posted" ? (d.total_cost ?? 0) : 0), 0))} по себестоимости`] : [])].filter(
         Boolean,
       )
     : null;

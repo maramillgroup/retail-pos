@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDemoWriteoffs } from "./demo-writeoffs";
 import { pair, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
@@ -399,30 +400,49 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Себестоимость: 12 000 ₸");
     await shots(page, "11-writeoff-posted");
 
-    // Список списаний по макету Writeoff (ADR-0018): причина из справочника с заглавной, «Проведено», сумма с минусом.
+    // Список списаний по макету Writeoff (ADR-0018). Демо-списания № 2–7 — через API из отдельного прихода № 2
+    // (разные причины и авторы, «Разные», три и пять товаров, «× 2», фото, черновик); приход № 1 не затрагивается.
+    await addDemoWriteoffs(page, seed);
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Списание");
     const list = page.getByRole("table", { name: "Списания" });
-    const row = list.getByRole("row", { name: /№ 1/ });
-    await expect(row).toContainText("Брак");
-    await expect(row).toContainText("Ботильоны замша, чёрные · 37");
-    await expect(row).toContainText("−12 000 ₸");
-    await expect(row).toContainText("Проведено");
-    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 1 списание · 1 пара · −12 000 ₸ по себестоимости");
+    const row = (n: number) => list.getByRole("row").filter({ has: page.getByRole("link", { name: `Списание № ${n}`, exact: true }) });
+    await expect(list.getByRole("row")).toHaveCount(8);
+    await expect(row(1)).toContainText("Брак");
+    await expect(row(1)).toContainText("Ботильоны замша, чёрные · 37");
+    await expect(row(1)).toContainText("−12 000 ₸");
+    await expect(row(1)).toContainText("Проведено");
+    await expect(row(2)).toContainText("Утеря или кража");
+    await expect(row(2)).toContainText("Марина");
+    await expect(row(3)).toContainText("Разные");
+    await expect(row(3)).toContainText("1 фото");
+    await expect(row(3)).toContainText("Татьяна");
+    await expect(row(4)).toContainText("Туфли лодочки кожа, беж. · 36 × 2");
+    await expect(row(4)).toContainText("2 фото");
+    await expect(row(4)).toContainText("−35 500 ₸");
+    await expect(row(5)).toContainText("Подарок или для себя");
+    await expect(row(5)).toContainText("и ещё 2");
+    await expect(row(7)).toContainText("Черновик");
+    // Итог «по себестоимости» — только проведённые: 12 000 + 9 000 + 20 500 + 35 500 + 47 000 + 9 000.
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 7 списаний · 15 пар · −133 000 ₸ по себестоимости");
     await pair(page, "Writeoff", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Writeoff", "02-filters");
     await page.getByLabel("С фото").selectOption({ label: "С фото" });
-    await expect(page.getByRole("button", { name: "Показать 0 списаний" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Показать 2 списания" })).toBeVisible();
     await page.getByLabel("С фото").selectOption({ label: "Без фото" });
     await page.getByLabel("Причина").selectOption({ label: "Брак" });
     await page.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
     await page.getByRole("button", { name: "Показать 1 списание" }).click();
     await expect(list.getByRole("row")).toHaveCount(2);
     await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
-    await page.getByRole("button", { name: "Убрать фильтр «Брак»" }).click();
     await page.getByRole("button", { name: "Убрать фильтр «Без фото»" }).click();
+    // «Причина = Брак» находит и списание с разными причинами, если брак есть хотя бы в одной строке.
+    await expect(list.getByRole("row")).toHaveCount(4);
+    await expect(row(3)).toContainText("Разные");
+    await shots(page, "11c-writeoffs-reason-brak");
+    await page.getByRole("button", { name: "Убрать фильтр «Брак»" }).click();
     await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
     await pair(page, "Writeoff", "03-columns");
     await page.keyboard.press("Escape");
@@ -431,12 +451,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("dialog", { name: "Списания" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "Writeoff", "06-share-save");
     await page.keyboard.press("Escape");
-    await list.getByRole("checkbox", { name: "Выбрать строку" }).check();
-    await expect(page.getByText("Выбрано: 1 · 1 пара · −12 000 ₸ по себестоимости")).toBeVisible();
+    await row(3).getByRole("checkbox", { name: "Выбрать строку" }).check();
+    await expect(page.getByText("Выбрано: 1 · 2 пары · −20 500 ₸ по себестоимости")).toBeVisible();
     await pair(page, "Writeoff", "05-selected");
-    await list.getByRole("checkbox", { name: "Выбрать строку" }).uncheck();
+    await row(3).getByRole("checkbox", { name: "Выбрать строку" }).uncheck();
     await shots(page, "11b-writeoffs");
-    await list.getByRole("link", { name: "Списание № 1" }).click();
+    await list.getByRole("link", { name: "Списание № 1", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
   });
 
@@ -456,7 +476,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Отменяем списание — приход снова можно отменить.
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
-    await page.getByRole("table", { name: "Списания" }).getByRole("link", { name: "Списание № 1" }).click();
+    await page.getByRole("table", { name: "Списания" }).getByRole("link", { name: "Списание № 1", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
     const wo = page.getByRole("dialog", { name: "Отменить проведение: Списание № 1?" });
