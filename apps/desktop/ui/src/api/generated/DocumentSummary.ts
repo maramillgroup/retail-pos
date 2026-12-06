@@ -13,7 +13,11 @@ products: string,
 /**
  * Списание: причины через запятую.
  */
-reasons: string, total_qty: number, total_cost: number | null, total_sale: number, total_sale_new: number | null, labels_printed: boolean, source: string, author: string, 
+reasons: string, 
+/**
+ * Списание: сколько разных причин в строках; больше одной — в списке «Разные» (ADR-0018).
+ */
+reason_count: number, total_qty: number, total_cost: number | null, total_sale: number, total_sale_new: number | null, labels_printed: boolean, source: string, author: string, 
 /**
  * Создан — «20.11, 11:40» в списке.
  */

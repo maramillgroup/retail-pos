@@ -32,6 +32,7 @@ import type { LineView } from "./generated/LineView";
 import type { NewProductInput } from "./generated/NewProductInput";
 import type { NewProductSize } from "./generated/NewProductSize";
 import type { References } from "./generated/References";
+import type { ReasonView } from "./generated/ReasonView";
 import type { StockProduct } from "./generated/StockProduct";
 import type { StockSku } from "./generated/StockSku";
 import type { SupplierView } from "./generated/SupplierView";
@@ -65,6 +66,7 @@ export type {
   LineView,
   NewProductInput,
   NewProductSize,
+  ReasonView,
   References,
   StockProduct,
   StockSku,

@@ -284,6 +284,11 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
         reason_id: f.reason_id,
         number: q.as_deref().and_then(|v| v.trim_start_matches('№').trim().parse().ok()),
         pattern: q.as_deref().map(like_pattern),
+        photos: match f.photos.as_deref() {
+            Some("with") => Some(true),
+            Some("without") => Some(false),
+            _ => None,
+        },
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows = r::list(&mut tx, &filter).await?;
@@ -305,6 +310,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
                     supplier_name: d.supplier_name,
                     products: if is_receipt { d.types } else { d.products },
                     reasons: d.reasons,
+                    reason_count: i32::try_from(d.reason_count).unwrap_or(i32::MAX),
                     labels_printed: d.labels_printed,
                     source: d.source,
                     total_qty: d.total_qty,

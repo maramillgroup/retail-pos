@@ -21,6 +21,10 @@ labels: string | null,
  */
 source: string | null, author_id: string | null, reason_id: string | null, 
 /**
- * Номер, поставщик, товар, артикул, причина.
+ * Списание: `with` — с фото дефекта, `without` — без фото.
+ */
+photos: string | null, 
+/**
+ * Номер, поставщик, товар, артикул, причина, комментарий.
  */
 q: string | null, };

@@ -6,6 +6,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // Сценарии склада снимают десятки экранов и пар «макет | программа» — им нужно больше 30 с по умолчанию.
+  timeout: 120_000,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL: "http://127.0.0.1:4173",

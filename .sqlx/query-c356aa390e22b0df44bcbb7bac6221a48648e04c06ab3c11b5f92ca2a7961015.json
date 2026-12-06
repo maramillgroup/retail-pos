@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) AS \"count!\", COALESCE(sum(d.total_cost), 0)::bigint AS \"total_cost!\",\n                  COALESCE(sum(d.total_sale), 0)::bigint AS \"total_sale!\",\n                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS \"total_sale_new!\"\n           FROM documents d\n           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12))",
+  "query": "SELECT count(*) AS \"count!\", COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END), 0)::bigint AS \"total_cost!\",\n                  COALESCE(sum(d.total_sale), 0)::bigint AS \"total_sale!\",\n                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS \"total_sale_new!\"\n           FROM documents d\n           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))",
   "describe": {
     "columns": [
       {
@@ -37,7 +37,8 @@
         "Uuid",
         "Uuid",
         "Text",
-        "Int4"
+        "Int4",
+        "Bool"
       ]
     },
     "nullable": [
@@ -47,5 +48,5 @@
       null
     ]
   },
-  "hash": "b365cfb81477fb432fbfe6795f811cdc0ae0cba1ea13c59514ea159010f4c4a0"
+  "hash": "c356aa390e22b0df44bcbb7bac6221a48648e04c06ab3c11b5f92ca2a7961015"
 }

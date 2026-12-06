@@ -603,7 +603,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   );
 }
 
-function Choice({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+export function Choice({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
     <FilterField label={label}>
       {(id) => (
