@@ -11,6 +11,7 @@ use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
 pub use services::defaults::setup_defaults;
+pub use services::locations::list_in as places_list;
 pub use services::products::{
     CreatedProduct, CreatedSku, FoundProduct, FoundSkuView, LabelRow, NewProduct, NewSku, SkuInfo,
     activate_draft_products, check_location, create_product, delete_draft_product, delete_draft_products, label_rows,

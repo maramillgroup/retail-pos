@@ -7,13 +7,13 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput,
-    PostRequest, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostRequest,
+    PlaceFilter, PlaceGoods, PlaceList, PostRequest, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, lookup, posting, suppliers};
+use crate::services::{DocType, drafts, lookup, places, posting, suppliers};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
@@ -27,6 +27,8 @@ pub fn routes() -> Routes {
             size_range,
         )
         .get("/suppliers", VIEW, list_suppliers)
+        .get("/places", VIEW, list_places)
+        .get("/places/{id}/goods", VIEW, place_goods)
         .get("/documents/{id}/history", VIEW, get_history)
         .get(
             "/documents/{id}/labels",
@@ -121,6 +123,12 @@ async fn list_suppliers(
     Query(f): Query<SupplierFilter>,
 ) -> AppResult<Json<SupplierList>> {
     Ok(Json(suppliers::list(&s.db, &ctx, &f).await?))
+async fn list_places(State(s): State<AppState>, ctx: Ctx, Query(f): Query<PlaceFilter>) -> AppResult<Json<PlaceList>> {
+    Ok(Json(places::list(&s.db, &ctx, &f).await?))
+}
+
+async fn place_goods(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<Vec<PlaceGoods>>> {
+    Ok(Json(places::goods(&s.db, &ctx, id).await?))
 }
 
 async fn get_document(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<DocumentView>> {

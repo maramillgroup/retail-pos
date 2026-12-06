@@ -181,6 +181,29 @@ pub struct LocationView {
     pub rack: i16,
     pub shelf: Option<i16>,
     pub disabled: bool,
+    /// «у примерочной» (ADR-0016).
+    pub description: Option<String>,
+    /// Последняя инвентаризация места (веха В4), `ГГГГ-ММ-ДД`.
+    pub last_counted_at: Option<String>,
+    /// Метка места печаталась.
+    pub label_printed: bool,
+}
+
+/// «Новое место» и правка места: зона, стеллаж, полка (необязательна), описание. Код собирается сам.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LocationInput {
+    pub zone_id: Uuid,
+    pub rack: i16,
+    pub shelf: Option<i16>,
+    pub description: Option<String>,
+}
+
+/// Метки мест отправлены на печать.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlaceLabelsPrinted {
+    pub ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
