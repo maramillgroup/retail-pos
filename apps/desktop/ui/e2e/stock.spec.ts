@@ -212,6 +212,38 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Receipt", "06-confirm-post");
     await shots(page, "08-receipt-posted");
 
+    // Проведённый приход по макету ReceiptDone: история — старые записи сверху, панель товара — только просмотр.
+    await expect(history.getByRole("row").nth(1)).toContainText("Создание");
+    await expect(history.getByRole("row").nth(2)).toContainText("Проведение");
+    await pair(page, "ReceiptDone", "01-default");
+    await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "ReceiptDone", "02-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    await pair(page, "ReceiptDone", "03-share");
+    await page.getByRole("dialog", { name: "Приход № 1" }).getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "ReceiptDone", "06-share-save");
+    await page.keyboard.press("Escape");
+    await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны замша, чёрные, размер 37", exact: true }).click();
+    const view = page.getByRole("dialog", { name: "Товар" });
+    await expect(view.getByText("Документ проведён — только просмотр")).toBeVisible();
+    await expect(view.getByRole("group", { name: "Количество, размер 37", exact: true })).toHaveText("2");
+    await expect(view.getByRole("button", { name: "Больше" })).toHaveCount(0);
+    await expect(view.getByText("Карточка товара ›")).toHaveAttribute("title", "Появится с экраном «Товары»");
+    await pair(page, "ReceiptDone", "04-row-panel");
+    await view.getByRole("button", { name: "Характеристики и описание" }).click();
+    await expect(view.getByText("Высота каблука")).toBeVisible();
+    await shots(page, "08d-receipt-posted-product");
+    await view.getByRole("button", { name: "Закрыть" }).click();
+
+    // Окно отмены проведения: причина из справочника под PIN (ADR-0017); здесь — только снимок, отмена — в конце.
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
+    await expect(cancel.getByLabel("PIN-код")).toBeVisible();
+    await expect(cancel.getByLabel(/^Причина отмены/)).toBeVisible();
+    await pair(page, "ReceiptDone", "05-confirm-unpost");
+    await cancel.getByRole("button", { name: "Отмена" }).click();
+
     // Сводка поставщика после проведения (ADR-0016): 1 приход, закуп за год 60 000 ₸, дата прихода.
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики" }).click();
@@ -353,5 +385,52 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.locator(".doc__title .pill")).toHaveText("Проведён");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Себестоимость: 12 000 ₸");
     await shots(page, "11-writeoff-posted");
+  });
+
+  test("отмена проведения прихода: нельзя после списания, затем с причиной из справочника", async () => {
+    // Товар из прихода списан — окно сразу говорит, что отменить нельзя: без PIN, одна кнопка «Закрыть» (ADR-0017).
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
+    await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const blocked = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
+    await expect(blocked.getByRole("alert")).toHaveText("Товар из этого прихода уже продан или списан — отменить проведение нельзя");
+    await expect(blocked.getByLabel("PIN-код")).toHaveCount(0);
+    await expect(blocked.getByRole("button")).toHaveText(["Закрыть"]);
+    await shots(page, "12-unpost-blocked");
+    await blocked.getByRole("button", { name: "Закрыть" }).click();
+
+    // Отменяем списание — приход снова можно отменить.
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
+    await page.locator("a.row-link").first().click();
+    await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const wo = page.getByRole("dialog", { name: "Отменить проведение: Списание № 1?" });
+    await wo.getByLabel("Причина отмены").fill("списали не тот размер");
+    await wo.getByLabel("PIN-код").fill("4821");
+    await wo.getByRole("button", { name: "Отменить проведение" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
+    await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
+    await cancel.getByLabel("PIN-код").fill("4821");
+    await cancel.getByRole("button", { name: "Отменить проведение" }).click();
+    await expect(cancel.getByRole("alert")).toHaveText("Выберите причину");
+    await cancel.getByLabel(/^Причина отмены/).selectOption("Другое");
+    await cancel.getByRole("button", { name: "Отменить проведение" }).click();
+    await expect(cancel.getByRole("alert")).toHaveText("Напишите причину");
+    await cancel.getByLabel(/^Причина отмены/).selectOption("ошибка в цене");
+    await cancel.getByLabel("PIN-код").fill("4821");
+    await cancel.getByRole("button", { name: "Отменить проведение" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Черновик с жёлтой плашкой и строкой истории «Отмена проведения · ошибка в цене».
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
+    await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d в \d\d:\d\d: ошибка в цене$/);
+    const history = page.getByRole("table", { name: "История документа" });
+    await expect(history.getByRole("row").last()).toContainText("Отмена проведения");
+    await expect(history.getByRole("row").last()).toContainText("ошибка в цене");
+    await shots(page, "13-receipt-unposted");
   });
 });

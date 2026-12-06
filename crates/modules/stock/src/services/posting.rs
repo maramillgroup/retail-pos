@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use contracts::Permission;
-use contracts::stock::{DocumentView, PostRequest, UnpostRequest};
+use contracts::stock::{DocumentView, PostRequest, UnpostCheck, UnpostRequest};
 use domain::stock::{Batch, BatchId, Issue, IssuePart, Ledger, ReceiptLine, SkuId, Source, StockError};
 use domain::{Currency, Money};
 use module_core::audit::Action;
@@ -66,6 +66,33 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     .await?;
     tx.commit().await?;
     Ok(v)
+}
+
+const CONSUMED: &str = "Товар из этого прихода уже продан или списан — отменить проведение нельзя";
+
+/// Можно ли отменить проведение — без изменений в базе. Окно отмены спрашивает это при открытии
+/// и, если нельзя, показывает причину без поля PIN (ADR-0017).
+pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let t = doc_type(&mut tx, id).await?;
+    let h = lock_doc(&mut tx, ctx, t, id).await?;
+    let reason = if h.status != "posted" {
+        Some("Документ не проведён".to_owned())
+    } else if t == DocType::Receipt
+        && reg::batches_of_receipt(&mut tx, id)
+            .await?
+            .iter()
+            .any(|b| b.qty_left != b.qty_in)
+    {
+        Some(CONSUMED.to_owned())
+    } else {
+        None
+    };
+    tx.rollback().await?;
+    Ok(UnpostCheck {
+        allowed: reason.is_none(),
+        reason,
+    })
 }
 
 /// Отмена проведения: документ снова черновик, движения сторнируются (ТЗ 7.1).
@@ -285,9 +312,7 @@ impl Posting<'_> {
         let rows = reg::batches_of_receipt(conn, self.doc).await?;
         let (mut ledger, _) = self.ledger_from(rows);
         ledger.unpost_receipt(self.doc.as_u128()).map_err(|e| match e {
-            StockError::BatchConsumed => {
-                AppError::Validation("Товар из этого прихода уже продан или списан — отменить проведение нельзя".into())
-            }
+            StockError::BatchConsumed => AppError::Validation(CONSUMED.into()),
             other => domain_err(other),
         })?;
         let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();

@@ -266,7 +266,18 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
     );
     assert_eq!(balance(&t, &s, sku37).await, (1, 1_500_000));
 
-    // Приход № 1 расходовался — отменить нельзя.
+    // Приход № 1 расходовался — отменить нельзя; окно отмены узнаёт это заранее (ADR-0017).
+    let check = |doc: Uuid| format!("/api/v1/stock/documents/{doc}/unpost-check");
+    let c = get(&app, &auth, &check(receipt1)).await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    assert_eq!(
+        c.body,
+        json!({ "allowed": false, "reason": "Товар из этого прихода уже продан или списан — отменить проведение нельзя" })
+    );
+    assert_eq!(
+        get(&app, &auth, &check(writeoff)).await.body,
+        json!({ "allowed": true, "reason": null })
+    );
     let unpost = |doc: Uuid| format!("/api/v1/stock/documents/{doc}/unpost");
     let blocked = post(
         &app,
@@ -313,6 +324,7 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
         .await,
         2
     );
+    assert_eq!(get(&app, &auth, &check(receipt1)).await.body["allowed"], true);
     let ru = post(
         &app,
         &auth,

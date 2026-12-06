@@ -48,6 +48,7 @@ import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
 import { ProductPanel, type ExistingLine, type PanelMode } from "./ProductPanel";
+import { ProductView } from "./ProductView";
 
 /**
  * Приход (макеты Receipt и ReceiptDone; ТЗ 7.1, 9.4; ADR-0013, ADR-0015): шапка со строкой «дата · поставщик ·
@@ -156,6 +157,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [suggestions, setSuggestions] = useState<Suggestions>({ colors: [], materials: [], brands: [], countries: [], attribute_names: [] });
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
+  /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017). */
+  const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelMode | null>(null);
   const [headPanel, setHeadPanel] = useState(false);
   const [share, setShare] = useState(false);
@@ -182,7 +185,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const loadHistory = useCallback(async () => {
     try {
-      setHistory(await api.history(env.session, id));
+      // Старые записи сверху: «Создание → Проведение → Печать этикеток» (макет ReceiptDone).
+      setHistory((await api.history(env.session, id)).sort((a, b) => a.at.localeCompare(b.at)));
     } catch {
       setHistory([]);
     }
@@ -370,6 +374,17 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     void loadHistory();
   };
 
+  const askUnpost = async () => {
+    try {
+      const c = await api.unpostCheck(env.session, id);
+      setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+    } catch {
+      // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
+      setUnpostBlocked(null);
+    }
+    setDialog("unpost");
+  };
+
   const remove = async () => {
     await api.deleteDocument(env.session, "receipts", id);
     window.location.hash = stockHref("receipts");
@@ -484,11 +499,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
             <>
               {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" href={stockHref("labels", id)} />}
               <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => setDialog("unpost")} />}
+              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => void askUnpost()} />}
             </>
           )
         }
       />
+      {draft && doc.unposted_at && (
+        <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
+          {doc.unpost_reason ?? ""}
+        </DoneBanner>
+      )}
       {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки увеличены, товары в продаже.</DoneBanner>}
       {saveError && (
         <ErrorBanner
@@ -581,7 +601,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onClose={() => setHeadPanel(false)}
         />
       )}
-      {panel && refs && (
+      {panel && panel.kind === "edit" && !draft && (
+        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} />
+      )}
+      {panel && refs && (draft || panel.kind !== "edit") && (
         <ProductPanel
           session={env.session}
           refs={refs}
@@ -605,6 +628,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           text="Остатки уменьшатся обратно, документ станет черновиком. Если товар уже продан — отменить нельзя."
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
+          reasons={(refs?.reasons ?? []).filter((r) => r.operation === "unpost").map((r) => r.name)}
+          blocked={unpostBlocked ?? undefined}
           onConfirm={unpost}
           onClose={() => setDialog(null)}
         />

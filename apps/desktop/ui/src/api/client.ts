@@ -7,6 +7,7 @@ import type { NewZone } from "./generated/NewZone";
 import type { PlaceFilter } from "./generated/PlaceFilter";
 import type { PlaceGoods } from "./generated/PlaceGoods";
 import type { PlaceList } from "./generated/PlaceList";
+import type { UnpostCheck } from "./generated/UnpostCheck";
 import type { PlaceRow } from "./generated/PlaceRow";
 import type { BarcodeLookup } from "./generated/BarcodeLookup";
 import type { FileRef } from "./generated/FileRef";
@@ -53,6 +54,7 @@ export type {
   PlaceFilter,
   PlaceGoods,
   PlaceList,
+  UnpostCheck,
   PlaceRow,
   DocumentList,
   DocumentSummary,
@@ -183,6 +185,7 @@ export const api = {
     request<undefined>("POST", `/stock/${kind}/${id}/delete`, { session }, {}),
   postDocument: (session: string, kind: DocKind, id: string, confirmation: Confirmation | null) =>
     request<DocumentView>("POST", `/stock/${kind}/${id}/post`, { session }, { confirmation }),
+  unpostCheck: (session: string, id: string) => request<UnpostCheck>("GET", `/stock/documents/${id}/unpost-check`, { session }),
   unpostDocument: (session: string, id: string, confirmation: Confirmation | null, reason: string) =>
     request<DocumentView>("POST", `/stock/documents/${id}/unpost`, { session }, { confirmation, reason }),
   history: (session: string, id: string) => request<HistoryEntry[]>("GET", `/stock/documents/${id}/history`, { session }),

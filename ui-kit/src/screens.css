@@ -398,3 +398,21 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-place-new__codes { display: flex; flex-wrap: wrap; gap: 6px; }
 .uk-place-new__codes span { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 8px; background: var(--surface); border: 1px solid #bfddd8; font-weight: 800; }
 .uk-place-codes { font-weight: 700; }
+/* Проведённый документ: сводка товара и раскрывашка в панели (макет ReceiptDone 04-row-panel). */
+.uk-psum { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.uk-psum__thumb { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 10px; background: var(--key); overflow: hidden; }
+.uk-psum__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.uk-psum__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.uk-psum__text b { font-size: 16px; font-weight: 700; }
+.uk-psum__text span { font-size: 13px; color: var(--muted); }
+.uk-psum__link { flex: 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.uk-psum__link[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.uk-disc { border: 1px solid var(--line); border-radius: 12px; }
+.uk-disc__head { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 48px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
+.uk-disc__chev { font-size: 20px; transition: transform 0.15s; }
+.uk-disc[data-open] .uk-disc__chev { transform: rotate(90deg); }
+.uk-disc__body { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 8px 16px; padding: 4px 14px 14px; font-size: 14px; }
+.uk-disc__body dt { color: var(--muted); }
+.uk-disc__body dd { margin: 0; }
+/* Отменённое проведение — жёлтая плашка (ADR-0017). */
+.uk-done--warn { background: var(--warn-soft); color: var(--warn); }

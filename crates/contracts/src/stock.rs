@@ -99,6 +99,15 @@ pub struct UnpostRequest {
     pub reason: String,
 }
 
+/// Можно ли отменить проведение: окно отмены проверяет это при открытии (ADR-0017).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UnpostCheck {
+    pub allowed: bool,
+    /// Почему нельзя: «Товар из этого прихода уже продан или списан — отменить проведение нельзя».
+    pub reason: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LineView {

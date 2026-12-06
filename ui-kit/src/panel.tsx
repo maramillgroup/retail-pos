@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 /**
  * Боковая панель справа (макеты Receipt 02-add / 05-row-panel): 680 px, затемнение 35 %,
@@ -83,5 +83,48 @@ export function PanelSection({ title, tools, children }: { title: string; tools?
       </div>
       {children}
     </section>
+  );
+}
+
+/**
+ * Сводка товара в панели (макет ReceiptDone 04-row-panel): фото 64 px, название, «арт. · тип · поставщик»,
+ * справа ссылка «Карточка товара ›». Без `href` ссылка неактивна, `hint` — подсказка при наведении.
+ */
+export function ProductSummary({ name, meta, photo, href, hint }: { name: string; meta: string; photo?: string | null; href?: string; hint?: string }) {
+  return (
+    <div className="uk-psum">
+      <span className="uk-psum__thumb" aria-hidden="true">
+        {photo && <img src={photo} alt="" />}
+      </span>
+      <span className="uk-psum__text">
+        <b>{name}</b>
+        <span>{meta}</span>
+      </span>
+      {href ? (
+        <a className="uk-psum__link" href={href}>
+          Карточка товара ›
+        </a>
+      ) : (
+        <span className="uk-psum__link" aria-disabled="true" title={hint}>
+          Карточка товара ›
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Строка-раскрывашка в панели: «Характеристики и описание ›»; открытая показывает пары `<dt>` / `<dd>`. */
+export function DisclosureRow({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="uk-disc" data-open={open || undefined}>
+      <button type="button" className="uk-disc__head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>{title}</span>
+        <span className="uk-disc__chev" aria-hidden="true">
+          ›
+        </span>
+      </button>
+      {open && <dl className="uk-disc__body">{children}</dl>}
+    </div>
   );
 }
