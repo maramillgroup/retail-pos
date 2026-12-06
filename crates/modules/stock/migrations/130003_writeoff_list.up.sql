@@ -47,3 +47,17 @@ CREATE FUNCTION stock_list_match(
                              OR l.comment ILIKE p_pattern)))
 $$;
 GRANT EXECUTE ON FUNCTION stock_list_match(uuid, text, date, date, text, uuid, boolean, text, uuid, uuid, text, integer, boolean) TO retail_app;
+
+-- Расчётная себестоимость черновика списания (ADR-0018 п. 5): по самым старым партиям с остатком — так же,
+-- как спишется при проведении (FIFO). Не хватает остатка — считается то, что есть.
+CREATE FUNCTION stock_writeoff_estimate(p_doc uuid) RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT COALESCE(sum(LEAST(x.qty_left, GREATEST(x.need - x.before, 0))::bigint * x.unit_cost_total), 0)::bigint
+    FROM (SELECT l.qty AS need, b.qty_left, b.unit_cost_total,
+                 COALESCE(sum(b.qty_left) OVER (PARTITION BY l.id ORDER BY b.received_at, b.seq
+                                                ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS before
+          FROM document_lines l
+          JOIN documents d ON d.id = l.document_id
+          JOIN batches b ON b.sku_id = l.sku_id AND b.store_id = d.store_id AND b.qty_left > 0
+          WHERE l.document_id = p_doc) x
+$$;
+GRANT EXECUTE ON FUNCTION stock_writeoff_estimate(uuid) TO retail_app;

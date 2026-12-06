@@ -1,3 +1,4 @@
+DROP FUNCTION IF EXISTS stock_writeoff_estimate(uuid);
 DROP FUNCTION IF EXISTS stock_list_match(uuid, text, date, date, text, uuid, boolean, text, uuid, uuid, text, integer, boolean);
 CREATE FUNCTION stock_list_match(
     p_store uuid, p_type text, p_from date, p_to date, p_status text, p_supplier uuid, p_labels boolean,

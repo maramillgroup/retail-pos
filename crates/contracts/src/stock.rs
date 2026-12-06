@@ -352,7 +352,8 @@ pub struct DocumentList {
     pub rows: Vec<DocumentSummary>,
     pub count: i32,
     pub qty: Vec<QtyByUnit>,
-    /// Сумма закупа (приход) или себестоимость (списание, только проведённые); без права — пусто.
+    /// Сумма закупа (приход) или себестоимость (списание: проведённые и расчёт черновиков — итог списка,
+    /// не расходы магазина, ADR-0018); без права — пусто.
     #[ts(type = "number | null")]
     pub total_cost: Option<i64>,
     #[ts(type = "number")]

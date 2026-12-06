@@ -1127,6 +1127,22 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(list("?photos=with".into()).await["count"], 0);
     assert_eq!(list("?photos=without".into()).await["count"], 1);
     assert_eq!(list(format!("?q={}", urlencode("витринный"))).await["count"], 1);
+
+    // Черновик — расчётная себестоимость по самым старым партиям с остатком (ADR-0018 п. 5).
+    // Размера 37 осталась 1 пара из 3 нужных — считается то, что есть: 1 × 15 000 ₸.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku, "qty": 3, "reason_id": reasons[0] }] }),
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    let drafts = list("?status=draft".into()).await;
+    assert_eq!(drafts["rows"][0]["total_cost"], 1_500_000);
+    assert_eq!(drafts["total_cost"], 1_500_000);
+    // Итог списка — все строки, с черновиком: проведённое (две пары по 15 000 ₸) + расчёт черновика.
+    assert_eq!(list(String::new()).await["total_cost"], 4_500_000);
     t.drop().await;
 }
 

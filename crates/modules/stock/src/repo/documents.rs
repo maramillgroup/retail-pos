@@ -387,7 +387,8 @@ pub struct ListFilter<'a> {
     pub photos: Option<bool>,
 }
 
-/// Документы по фильтру — новые сверху, до 500 строк.
+/// Документы по фильтру — новые сверху, до 500 строк. У черновика списания `total_cost` — расчётная
+/// себестоимость по FIFO (ADR-0018 п. 5).
 pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<SummaryRow>> {
     Ok(sqlx::query_as!(
         SummaryRow,
@@ -400,7 +401,7 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                   COALESCE((SELECT string_agg(DISTINCT r.name, ', ') FROM document_lines l JOIN reasons r ON r.id = l.reason_id
                             WHERE l.document_id = d.id), '') AS "reasons!",
                   (SELECT count(DISTINCT l.reason_id) FROM document_lines l WHERE l.document_id = d.id) AS "reason_count!",
-                  d.total_qty, d.total_cost, d.total_sale, d.total_sale_new,
+                  d.total_qty, CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END AS "total_cost!", d.total_sale, d.total_sale_new,
                   d.labels_printed_at IS NOT NULL AS "labels_printed!", d.source,
                   u.first_name AS "author_first?", u.last_name AS "author_last?", d.created_at,
                   (SELECT count(DISTINCT k.product_id) FROM document_lines l JOIN skus k ON k.id = l.sku_id
@@ -455,11 +456,11 @@ pub struct ListTotals {
     pub total_sale_new: i64,
 }
 
-/// Итоги по всем найденным (не только по первым 500 строкам).
+/// Итоги по всем найденным (не только по первым 500 строкам); списания — вместе с расчётом черновиков.
 pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<ListTotals> {
     Ok(sqlx::query_as!(
         ListTotals,
-        r#"SELECT count(*) AS "count!", COALESCE(sum(d.total_cost), 0)::bigint AS "total_cost!",
+        r#"SELECT count(*) AS "count!", COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END), 0)::bigint AS "total_cost!",
                   COALESCE(sum(d.total_sale), 0)::bigint AS "total_sale!",
                   COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS "total_sale_new!"
            FROM documents d

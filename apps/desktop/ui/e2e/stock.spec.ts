@@ -423,9 +423,11 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(4)).toContainText("−35 500 ₸");
     await expect(row(5)).toContainText("Подарок или для себя");
     await expect(row(5)).toContainText("и ещё 2");
+    // Черновик — расчётная себестоимость по самой старой партии с остатком (ADR-0018 п. 5).
     await expect(row(7)).toContainText("Черновик");
-    // Итог «по себестоимости» — только проведённые: 12 000 + 9 000 + 20 500 + 35 500 + 47 000 + 9 000.
-    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 7 списаний · 15 пар · −133 000 ₸ по себестоимости");
+    await expect(row(7)).toContainText("−11 000 ₸");
+    // Итог списка — все строки, с черновиком: 12 000 + 9 000 + 20 500 + 35 500 + 47 000 + 9 000 + 11 000.
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 7 списаний · 15 пар · −144 000 ₸ по себестоимости");
     await pair(page, "Writeoff", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Writeoff", "02-filters");
