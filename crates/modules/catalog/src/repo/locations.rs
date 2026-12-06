@@ -61,12 +61,16 @@ pub struct LocationRow {
     pub rack: i16,
     pub shelf: Option<i16>,
     pub disabled: bool,
+    pub description: Option<String>,
+    pub last_counted_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub label_printed: bool,
 }
 
 pub async fn locations(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<LocationRow>> {
     Ok(sqlx::query_as!(
         LocationRow,
-        r#"SELECT id, zone_id, code, label_code, rack, shelf, disabled_at IS NOT NULL AS "disabled!"
+        r#"SELECT id, zone_id, code, label_code, rack, shelf, disabled_at IS NOT NULL AS "disabled!", description,
+                  last_counted_at, label_printed_at IS NOT NULL AS "label_printed!"
            FROM locations WHERE store_id = $1 ORDER BY rack, shelf NULLS FIRST"#,
         store_id
     )
@@ -84,11 +88,13 @@ pub async fn insert_location(
     rack: i16,
     shelf: Option<i16>,
     code: &str,
+    description: Option<&str>,
     by: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        r#"INSERT INTO locations (id, tenant_id, store_id, zone_id, rack, shelf, code, label_code, created_by, updated_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'L' || $7, $8, $8)"#,
+        r#"INSERT INTO locations (id, tenant_id, store_id, zone_id, rack, shelf, code, label_code, description,
+                                  created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'L' || $7, $8, $9, $9)"#,
         id,
         tenant_id,
         store_id,
@@ -96,6 +102,7 @@ pub async fn insert_location(
         rack,
         shelf,
         code,
+        description,
         by
     )
     .execute(conn)
@@ -128,4 +135,45 @@ pub async fn disable(conn: &mut PgConnection, id: Uuid, by: Uuid) -> AppResult<b
     .execute(conn)
     .await?;
     Ok(r.rows_affected() == 1)
+}
+
+/// Правка места: код и метка собираются заново; метку нужно напечатать снова.
+#[allow(clippy::too_many_arguments)]
+pub async fn update_location(
+    conn: &mut PgConnection,
+    id: Uuid,
+    zone_id: Uuid,
+    rack: i16,
+    shelf: Option<i16>,
+    code: &str,
+    description: Option<&str>,
+    by: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let r = sqlx::query!(
+        r#"UPDATE locations SET zone_id = $2, rack = $3, shelf = $4, code = $5, description = $6,
+                  label_printed_at = CASE WHEN label_code = 'L' || $5 THEN label_printed_at END, label_code = 'L' || $5,
+                  updated_at = now(), updated_by = $7, version = version + 1
+           WHERE id = $1 AND disabled_at IS NULL"#,
+        id,
+        zone_id,
+        rack,
+        shelf,
+        code,
+        description,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+pub async fn mark_labels_printed(conn: &mut PgConnection, store_id: Uuid, ids: &[Uuid]) -> AppResult<u64> {
+    Ok(sqlx::query!(
+        "UPDATE locations SET label_printed_at = now() WHERE store_id = $1 AND id = ANY($2)",
+        store_id,
+        ids
+    )
+    .execute(conn)
+    .await?
+    .rows_affected())
 }

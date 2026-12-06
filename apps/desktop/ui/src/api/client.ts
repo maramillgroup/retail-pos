@@ -1,5 +1,13 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import type { ApiError } from "./generated/ApiError";
+import type { LocationInput } from "./generated/LocationInput";
+import type { LocationView } from "./generated/LocationView";
+import type { NewRack } from "./generated/NewRack";
+import type { NewZone } from "./generated/NewZone";
+import type { PlaceFilter } from "./generated/PlaceFilter";
+import type { PlaceGoods } from "./generated/PlaceGoods";
+import type { PlaceList } from "./generated/PlaceList";
+import type { PlaceRow } from "./generated/PlaceRow";
 import type { BarcodeLookup } from "./generated/BarcodeLookup";
 import type { FileRef } from "./generated/FileRef";
 import type { ProductCard } from "./generated/ProductCard";
@@ -40,6 +48,12 @@ export type {
   DocumentInput,
   BarcodeLookup,
   DocumentFilter,
+  LocationInput,
+  LocationView,
+  PlaceFilter,
+  PlaceGoods,
+  PlaceList,
+  PlaceRow,
   DocumentList,
   DocumentSummary,
   DocumentView,
@@ -135,6 +149,20 @@ export const api = {
   createSupplier: (session: string, body: SupplierInput) => request<SupplierView>("POST", "/catalog/suppliers", { session }, body),
   updateSupplier: (session: string, id: string, body: SupplierInput) => request<SupplierView>("POST", `/catalog/suppliers/${id}`, { session }, body),
   locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
+  placeList: (session: string, f: Partial<PlaceFilter> = {}) => {
+    const q = Object.entries(f)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return request<PlaceList>("GET", `/stock/places${q ? `?${q}` : ""}`, { session });
+  },
+  placeGoods: (session: string, id: string) => request<PlaceGoods[]>("GET", `/stock/places/${id}/goods`, { session }),
+  createZone: (session: string, body: NewZone) => request<ZoneView>("POST", "/catalog/locations/zones", { session }, body),
+  createRack: (session: string, body: NewRack) => request<LocationView[]>("POST", "/catalog/locations/racks", { session }, body),
+  createPlace: (session: string, body: LocationInput) => request<LocationView>("POST", "/catalog/locations", { session }, body),
+  updatePlace: (session: string, id: string, body: LocationInput) => request<undefined>("POST", `/catalog/locations/${id}`, { session }, body),
+  disablePlace: (session: string, id: string) => request<undefined>("POST", `/catalog/locations/${id}/disable`, { session }, {}),
+  placeLabelsPrinted: (session: string, ids: string[]) => request<undefined>("POST", "/catalog/locations/labels-printed", { session }, { ids }),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
   documents: (session: string, kind: DocKind, filter: Partial<DocumentFilter> = {}) => {

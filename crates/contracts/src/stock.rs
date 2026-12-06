@@ -400,3 +400,50 @@ pub struct SupplierList {
     /// Города поставщиков для фильтра.
     pub cities: Vec<String>,
 }
+
+/// Фильтры списка мест (макет Places, ADR-0016). Пусто — без фильтра.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlaceFilter {
+    /// Код места или описание.
+    pub q: Option<String>,
+    pub zone_id: Option<Uuid>,
+    /// `with` — с товаром, `empty` — пустые.
+    pub goods: Option<String>,
+    /// `stale` — не проверялись больше 30 дней, `never` — ни разу.
+    pub counted: Option<String>,
+}
+
+/// Строка списка мест: место, зона и что на нём лежит (остаток товара, у которого это место).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlaceRow {
+    pub place: crate::catalog::LocationView,
+    pub zone_id: Uuid,
+    pub zone_letter: String,
+    pub zone_name: String,
+    /// Разных товаров с остатком.
+    pub products: i32,
+    pub qty: i32,
+}
+
+/// «Мест: 21 · с товаром 9 · пустых 12».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlaceList {
+    pub rows: Vec<PlaceRow>,
+    pub count: i32,
+    pub with_goods: i32,
+    pub empty: i32,
+}
+
+/// Товар на месте: «Ботильоны замша, чёрные · арт. 3712 · 36, 38, 39 · 3».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlaceGoods {
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub sizes: Vec<String>,
+    pub qty: i32,
+}

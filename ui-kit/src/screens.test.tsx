@@ -6,6 +6,7 @@ import { ShareDialog, ShareSheet } from "./share";
 import { TopBar } from "./frame";
 import { buildXlsx } from "./xlsx";
 import { formatPhone } from "./format";
+import { code128Modules } from "./barcode";
 
 type Row = { id: string; no: string };
 const rows: Row[] = [
@@ -209,5 +210,16 @@ describe("телефон для показа", () => {
     expect(formatPhone("+7 701 111 22 33")).toBe("+7 701 111 22 33");
     expect(formatPhone("+996555123456")).toBe("+996555123456");
     expect(formatPhone(null)).toBe("");
+  });
+});
+
+describe("Code128 (метка места)", () => {
+  it("старт B, символы, контрольный, стоп: 11 модулей на символ, стоп — 13; начинается и кончается полосой", () => {
+    const m = code128Modules("LA1");
+    expect(m).not.toBeNull();
+    expect(m?.length).toBe(11 * 5 + 13);
+    expect(m?.[0]).toBe(true);
+    expect(m?.[m.length - 1]).toBe(true);
+    expect(code128Modules("Место")).toBeNull();
   });
 });

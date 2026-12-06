@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, zone_id, code, label_code, rack, shelf, disabled_at IS NOT NULL AS \"disabled!\"\n           FROM locations WHERE store_id = $1 ORDER BY rack, shelf NULLS FIRST",
+  "query": "SELECT id, zone_id, code, label_code, rack, shelf, disabled_at IS NOT NULL AS \"disabled!\", description,\n                  last_counted_at, label_printed_at IS NOT NULL AS \"label_printed!\"\n           FROM locations WHERE store_id = $1 ORDER BY rack, shelf NULLS FIRST",
   "describe": {
     "columns": [
       {
@@ -37,6 +37,21 @@
         "ordinal": 6,
         "name": "disabled!",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_counted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "label_printed!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -51,8 +66,11 @@
       false,
       false,
       true,
+      null,
+      true,
+      true,
       null
     ]
   },
-  "hash": "6d741a21f2ff11194a19ec6399f8fdd58a377477fedbedd91f55e4ac874c4cb9"
+  "hash": "7883ea49b7055c66aaf62c72a49cb8e6957a5572c581d90e7d257c65c5c10b4c"
 }

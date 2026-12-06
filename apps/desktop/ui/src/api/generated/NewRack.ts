@@ -3,4 +3,8 @@
 /**
  * «+ Стеллаж»: пачка мест по числу полок (ТЗ 9.4); 0 полок — одно место без полки.
  */
-export type NewRack = { zone_id: string, rack: number, shelves: number, };
+export type NewRack = { zone_id: string, rack: number, shelves: number, 
+/**
+ * Описание для всех мест стеллажа: «у окна» (ADR-0016).
+ */
+description: string | null, };

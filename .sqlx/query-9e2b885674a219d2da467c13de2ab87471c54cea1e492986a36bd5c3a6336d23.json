@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE locations SET zone_id = $2, rack = $3, shelf = $4, code = $5, description = $6,\n                  label_printed_at = CASE WHEN label_code = 'L' || $5 THEN label_printed_at END, label_code = 'L' || $5,\n                  updated_at = now(), updated_by = $7, version = version + 1\n           WHERE id = $1 AND disabled_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int2",
+        "Int2",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9e2b885674a219d2da467c13de2ab87471c54cea1e492986a36bd5c3a6336d23"
+}

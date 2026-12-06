@@ -1,5 +1,6 @@
 pub mod drafts;
 pub mod lookup;
+pub mod places;
 pub mod posting;
 pub mod suppliers;
 

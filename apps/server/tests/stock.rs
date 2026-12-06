@@ -1065,3 +1065,158 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(q.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
     t.drop().await;
 }
+
+#[tokio::test]
+async fn places_show_goods_and_are_edited_by_code() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let zone = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations/zones",
+        json!({ "letter": "A", "name": "Торговый зал" }),
+    )
+    .await;
+    let zone_id = id(&zone.body["id"]);
+    // «Новое место» — одно место с описанием; код собирается сам.
+    let a1 = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations",
+        json!({ "zone_id": zone_id, "rack": 1, "shelf": null, "description": "у примерочной" }),
+    )
+    .await;
+    assert_eq!(a1.status, StatusCode::OK, "{:?}", a1.body);
+    assert_eq!(
+        (a1.body["code"].as_str(), a1.body["label_code"].as_str()),
+        (Some("A1"), Some("LA1"))
+    );
+    let place = id(&a1.body["id"]);
+    let dup = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations",
+        json!({ "zone_id": zone_id, "rack": 1, "shelf": null, "description": null }),
+    )
+    .await;
+    assert_eq!(dup.body["message"], "Место A1 уже есть");
+    let rack = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations/racks",
+        json!({ "zone_id": zone_id, "rack": 2, "shelves": 2 }),
+    )
+    .await;
+    assert_eq!(rack.status, StatusCode::OK, "{:?}", rack.body);
+
+    // Приход с товаром на месте A1: 2 пары.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let added = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        json!({
+            "version": d.body["version"], "name": "Ботильоны замша", "article": "PL-1", "category_id": r.shoes,
+            "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_000_000, "sale_price": 2_000_000,
+            "location_id": place, "sizes": [{ "size_value_id": r.s37, "qty": 1 }, { "size_value_id": r.s38, "qty": 1 }]
+        }),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+
+    let list = get(&app, &owner, "/api/v1/stock/places").await;
+    assert_eq!(list.status, StatusCode::OK, "{:?}", list.body);
+    assert_eq!(
+        (
+            list.body["count"].as_i64(),
+            list.body["with_goods"].as_i64(),
+            list.body["empty"].as_i64()
+        ),
+        (Some(3), Some(1), Some(2))
+    );
+    let row = list.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["place"]["code"] == "A1")
+        .unwrap();
+    assert_eq!((row["products"].as_i64(), row["qty"].as_i64()), (Some(1), Some(2)));
+    assert_eq!(row["zone_name"], "Торговый зал");
+    assert_eq!(row["place"]["description"], "у примерочной");
+    let empty = get(&app, &owner, "/api/v1/stock/places?goods=empty").await;
+    assert_eq!(empty.body["count"], 2);
+    let never = get(&app, &owner, "/api/v1/stock/places?counted=never").await;
+    assert_eq!(never.body["count"], 3);
+    let q = get(
+        &app,
+        &owner,
+        "/api/v1/stock/places?q=%D0%BF%D1%80%D0%B8%D0%BC%D0%B5%D1%80",
+    )
+    .await;
+    assert_eq!(q.body["count"], 1);
+
+    let goods = get(&app, &owner, &format!("/api/v1/stock/places/{place}/goods")).await;
+    assert_eq!(goods.body[0]["name"], "Ботильоны замша");
+    assert_eq!(goods.body[0]["sizes"], json!(["37", "38"]));
+    assert_eq!(goods.body[0]["qty"], 2);
+
+    // Правка: стеллаж 3, полка 1 → код A3-1, метка LA3-1; с товаром место не убирается.
+    let upd = post(
+        &app,
+        &owner,
+        &format!("/api/v1/catalog/locations/{place}"),
+        json!({ "zone_id": zone_id, "rack": 3, "shelf": 1, "description": "у окна" }),
+    )
+    .await;
+    assert_eq!(upd.status, StatusCode::NO_CONTENT, "{:?}", upd.body);
+    let after = get(&app, &owner, "/api/v1/catalog/locations").await;
+    let l = after.body[0]["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["id"] == json!(place))
+        .unwrap();
+    assert_eq!(
+        (l["code"].as_str(), l["label_code"].as_str(), l["description"].as_str()),
+        (Some("A3-1"), Some("LA3-1"), Some("у окна"))
+    );
+    let off = post(
+        &app,
+        &owner,
+        &format!("/api/v1/catalog/locations/{place}/disable"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(off.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Метки напечатаны — место уже не «новое, без метки».
+    let printed = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations/labels-printed",
+        json!({ "ids": [place] }),
+    )
+    .await;
+    assert_eq!(printed.status, StatusCode::NO_CONTENT);
+    let after = get(&app, &owner, "/api/v1/catalog/locations").await;
+    let l = after.body[0]["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["id"] == json!(place))
+        .unwrap();
+    assert_eq!(l["label_printed"], true);
+    t.drop().await;
+}

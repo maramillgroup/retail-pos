@@ -636,3 +636,54 @@ pub async fn supplier_stats(conn: &mut PgConnection, store_id: Uuid) -> AppResul
     .fetch_all(conn)
     .await?)
 }
+
+pub struct PlaceStockRow {
+    pub location_id: Uuid,
+    pub products: i64,
+    pub qty: i64,
+}
+
+/// Что лежит на местах магазина: товары с остатком, у которых указано место (ТЗ: место — одно на товар).
+pub async fn place_stock(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<PlaceStockRow>> {
+    Ok(sqlx::query_as!(
+        PlaceStockRow,
+        r#"SELECT p.location_id AS "location_id!", count(DISTINCT p.id) AS "products!", COALESCE(sum(b.qty), 0)::bigint AS "qty!"
+           FROM stock_balances b
+           JOIN skus s ON s.id = b.sku_id
+           JOIN products p ON p.id = s.product_id
+           WHERE b.store_id = $1 AND b.qty > 0 AND p.location_id IS NOT NULL
+           GROUP BY p.location_id"#,
+        store_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct PlaceGoodsRow {
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub sizes: Vec<String>,
+    pub qty: i64,
+}
+
+/// Товары на месте с размерами в наличии.
+pub async fn place_goods(conn: &mut PgConnection, store_id: Uuid, location_id: Uuid) -> AppResult<Vec<PlaceGoodsRow>> {
+    Ok(sqlx::query_as!(
+        PlaceGoodsRow,
+        r#"SELECT p.id AS product_id, p.name, p.article,
+                  COALESCE(array_agg(v.label ORDER BY v.sort_order) FILTER (WHERE v.label IS NOT NULL), '{}') AS "sizes!",
+                  sum(b.qty)::bigint AS "qty!"
+           FROM stock_balances b
+           JOIN skus s ON s.id = b.sku_id
+           JOIN products p ON p.id = s.product_id
+           LEFT JOIN size_values v ON v.id = s.size_value_id
+           WHERE b.store_id = $1 AND b.qty > 0 AND p.location_id = $2
+           GROUP BY p.id, p.name, p.article
+           ORDER BY p.name"#,
+        store_id,
+        location_id
+    )
+    .fetch_all(conn)
+    .await?)
+}

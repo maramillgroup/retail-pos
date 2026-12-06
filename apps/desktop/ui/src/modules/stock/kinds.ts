@@ -1,7 +1,7 @@
 import type { DocKind } from "../../api/client";
 
 /** Вкладки раздела «Склад» в вехе В1 (ТЗ 9.4); товары, инвентаризация и места — следующими вехами. */
-export type StockTab = DocKind | "labels" | "suppliers";
+export type StockTab = DocKind | "labels" | "suppliers" | "places";
 
 export interface KindInfo {
   kind: DocKind;
@@ -65,7 +65,7 @@ export interface StockRoute {
 export function stockRoute(hash: string): StockRoute {
   // Параметры после «?» (например, `#/stock/receipts?supplier=…`) — для фильтров списка, не для вкладки.
   const parts = hash.replace(/^#\/?/, "").split("?")[0].split("/");
-  const tab = (["receipts", "writeoffs", "revaluations", "labels", "suppliers"] as const).find((t) => t === parts[1]) ?? "receipts";
+  const tab = (["receipts", "writeoffs", "revaluations", "labels", "suppliers", "places"] as const).find((t) => t === parts[1]) ?? "receipts";
   return { tab, id: parts[2] || null };
 }
 

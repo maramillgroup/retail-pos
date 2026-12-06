@@ -5,8 +5,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::catalog::{
-    BarcodeLookup, LocationView, NewRack, NewZone, ProductCard, References, Suggestions, SupplierInput, SupplierView,
-    ZoneView,
+    BarcodeLookup, LocationInput, LocationView, NewRack, NewZone, PlaceLabelsPrinted, ProductCard, References,
+    Suggestions, SupplierInput, SupplierView, ZoneView,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -43,6 +43,21 @@ pub fn routes() -> Routes {
             "/locations/racks",
             Access::Permission(Permission::StockPlacesManage),
             create_rack,
+        )
+        .post(
+            "/locations",
+            Access::Permission(Permission::StockPlacesManage),
+            create_location,
+        )
+        .post(
+            "/locations/labels-printed",
+            Access::Permission(Permission::StockPlacesManage),
+            place_labels_printed,
+        )
+        .post(
+            "/locations/{id}",
+            Access::Permission(Permission::StockPlacesManage),
+            update_location,
         )
         .post(
             "/locations/{id}/disable",
@@ -86,6 +101,33 @@ async fn update_supplier(
     Json(b): Json<SupplierInput>,
 ) -> AppResult<Json<SupplierView>> {
     Ok(Json(suppliers::update(&s.db, &ctx, id, &b).await?))
+}
+
+async fn create_location(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<LocationInput>,
+) -> AppResult<Json<LocationView>> {
+    Ok(Json(locations::create_location(&s.db, &ctx, &b).await?))
+}
+
+async fn update_location(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<LocationInput>,
+) -> AppResult<StatusCode> {
+    locations::update_location(&s.db, &ctx, id, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn place_labels_printed(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<PlaceLabelsPrinted>,
+) -> AppResult<StatusCode> {
+    locations::labels_printed(&s.db, &ctx, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list_locations(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<ZoneView>>> {
