@@ -375,6 +375,9 @@ test.describe.serial("склад: приход, этикетки, списани
 
   test("списание: поиск товара, размер, причина; себестоимость по партии", async () => {
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
+    // Списаний нет совсем — «Списаний пока нет» и кнопка создания (ТЗ 8.6).
+    await expect(page.getByText("Списаний пока нет")).toBeVisible();
+    await shots(page, "11a-writeoffs-empty");
     await page.getByRole("button", { name: "+ Новое списание" }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
     await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -395,6 +398,46 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.locator(".doc__title .pill")).toHaveText("Проведён");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Себестоимость: 12 000 ₸");
     await shots(page, "11-writeoff-posted");
+
+    // Список списаний по макету Writeoff (ADR-0018): причина из справочника с заглавной, «Проведено», сумма с минусом.
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Списание");
+    const list = page.getByRole("table", { name: "Списания" });
+    const row = list.getByRole("row", { name: /№ 1/ });
+    await expect(row).toContainText("Брак");
+    await expect(row).toContainText("Ботильоны замша, чёрные · 37");
+    await expect(row).toContainText("−12 000 ₸");
+    await expect(row).toContainText("Проведено");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 1 списание · 1 пара · −12 000 ₸ по себестоимости");
+    await pair(page, "Writeoff", "01-default");
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await pair(page, "Writeoff", "02-filters");
+    await page.getByLabel("С фото").selectOption({ label: "С фото" });
+    await expect(page.getByRole("button", { name: "Показать 0 списаний" })).toBeVisible();
+    await page.getByLabel("С фото").selectOption({ label: "Без фото" });
+    await page.getByLabel("Причина").selectOption({ label: "Брак" });
+    await page.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
+    await page.getByRole("button", { name: "Показать 1 списание" }).click();
+    await expect(list.getByRole("row")).toHaveCount(2);
+    await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
+    await page.getByRole("button", { name: "Убрать фильтр «Брак»" }).click();
+    await page.getByRole("button", { name: "Убрать фильтр «Без фото»" }).click();
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "Writeoff", "03-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    await pair(page, "Writeoff", "04-share");
+    await page.getByRole("dialog", { name: "Списания" }).getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "Writeoff", "06-share-save");
+    await page.keyboard.press("Escape");
+    await list.getByRole("checkbox", { name: "Выбрать строку" }).check();
+    await expect(page.getByText("Выбрано: 1 · 1 пара · −12 000 ₸ по себестоимости")).toBeVisible();
+    await pair(page, "Writeoff", "05-selected");
+    await list.getByRole("checkbox", { name: "Выбрать строку" }).uncheck();
+    await shots(page, "11b-writeoffs");
+    await list.getByRole("link", { name: "Списание № 1" }).click();
+    await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
   });
 
   test("отмена проведения прихода: нельзя после списания, затем с причиной из справочника", async () => {
@@ -413,7 +456,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Отменяем списание — приход снова можно отменить.
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
-    await page.locator("a.row-link").first().click();
+    await page.getByRole("table", { name: "Списания" }).getByRole("link", { name: "Списание № 1" }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
     const wo = page.getByRole("dialog", { name: "Отменить проведение: Списание № 1?" });

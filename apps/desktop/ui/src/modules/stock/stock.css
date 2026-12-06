@@ -105,3 +105,6 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
   .print-area--places.print-area--a4 { display: flex; flex-wrap: wrap; gap: 2mm; width: 190mm; }
   .print-area--places.print-area--a4 .place-label { border: 0.2mm dashed #999999; }
 }
+/* Список списаний (макет Writeoff): товары — по строке на товар; сумма — себестоимость со знаком минус. */
+.wo-items { display: flex; flex-direction: column; gap: 2px; }
+.wo-sum { color: var(--danger); white-space: nowrap; }
