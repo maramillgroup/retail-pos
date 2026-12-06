@@ -389,6 +389,7 @@ test.describe.serial("склад: приход, этикетки, списани
 
   test("отмена проведения прихода: нельзя после списания, затем с причиной из справочника", async () => {
     // Товар из прихода списан — окно сразу говорит, что отменить нельзя: без PIN, одна кнопка «Закрыть» (ADR-0017).
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
@@ -400,6 +401,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await blocked.getByRole("button", { name: "Закрыть" }).click();
 
     // Отменяем списание — приход снова можно отменить.
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await page.locator("a.row-link").first().click();
     await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
@@ -410,6 +412,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await wo.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
