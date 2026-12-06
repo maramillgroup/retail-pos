@@ -114,7 +114,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("status").filter({ hasText: "Мест:" })).toHaveText("Мест: 2 · с товаром 0 · пустых 2");
     await tabs.getByRole("link", { name: "Приход" }).click();
     await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Приход № 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Приход № 1", level: 1 })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход›Приход № 1");
 
     // Новый приход: панель шапки открывается сама — поставщика выбирают первым (ADR-0015).
@@ -327,7 +327,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await share.getByRole("button", { name: "Сохранить Excel" }).click();
     expect((await download).suggestedFilename()).toMatch(/^Приходы_\d\d\.\d\d\.\d{4}\.xlsx$/);
     await list.getByRole("link", { name: "Приход № 1" }).click();
-    await expect(page.getByRole("heading", { name: "Приход № 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Приход № 1", level: 1 })).toBeVisible();
     await page.goBack();
   });
 
