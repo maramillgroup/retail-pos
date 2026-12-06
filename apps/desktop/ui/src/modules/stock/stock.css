@@ -91,3 +91,17 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
   .print-area--sheet .uk-a4 { box-shadow: none; max-width: none; width: auto; aspect-ratio: auto; padding: 0 !important; font-size: 9pt; }
   .print-area--sheet .uk-a4 th, .print-area--sheet .uk-a4 td { font-size: 8pt; }
 }
+
+/* Метки мест (ADR-0016): крупный код места и Code128 «L» + код; принтер этикеток — метка на страницу. */
+.print-area--places { color: #000000; }
+.place-label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2mm; box-sizing: border-box; break-inside: avoid; }
+.place-label--58x40 { width: 58mm; height: 40mm; }
+.place-label--100x50 { width: 100mm; height: 50mm; }
+.place-label__code { font-weight: 800; letter-spacing: 0.03em; line-height: 1; }
+.place-label--58x40 .place-label__code { font-size: 22pt; }
+.place-label--100x50 .place-label__code { font-size: 36pt; }
+@media print {
+  .print-area--places.print-area--label .place-label { break-after: page; }
+  .print-area--places.print-area--a4 { display: flex; flex-wrap: wrap; gap: 2mm; width: 190mm; }
+  .print-area--places.print-area--a4 .place-label { border: 0.2mm dashed #999999; }
+}

@@ -399,6 +399,8 @@ pub struct SupplierList {
     pub year_cost: Option<i64>,
     /// Города поставщиков для фильтра.
     pub cities: Vec<String>,
+}
+
 /// Фильтры списка мест (макет Places, ADR-0016). Пусто — без фильтра.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]

@@ -7,7 +7,8 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput,
-    PlaceFilter, PlaceGoods, PlaceList, PostRequest, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostRequest,
+    PlaceFilter, PlaceGoods, PlaceList, PostRequest, SizeRange, StockProduct, SupplierFilter, SupplierList,
+    UnpostRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -123,6 +124,8 @@ async fn list_suppliers(
     Query(f): Query<SupplierFilter>,
 ) -> AppResult<Json<SupplierList>> {
     Ok(Json(suppliers::list(&s.db, &ctx, &f).await?))
+}
+
 async fn list_places(State(s): State<AppState>, ctx: Ctx, Query(f): Query<PlaceFilter>) -> AppResult<Json<PlaceList>> {
     Ok(Json(places::list(&s.db, &ctx, &f).await?))
 }

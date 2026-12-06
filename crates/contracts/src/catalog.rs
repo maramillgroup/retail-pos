@@ -230,6 +230,9 @@ pub struct NewRack {
     pub zone_id: Uuid,
     pub rack: i16,
     pub shelves: i16,
+    /// Описание для всех мест стеллажа: «у окна» (ADR-0016).
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

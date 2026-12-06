@@ -26,7 +26,7 @@ test.describe.serial("склад: приход, этикетки, списани
   test("приход: новый товар из формы, размеры диапазоном, итоги от сервера", async () => {
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    await expect(tabs.getByRole("link")).toHaveText(["Приход", "Списание", "Переоценка", "Поставщики"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Приход", "Списание", "Места хранения", "Переоценка", "Поставщики"]);
     await expect(tabs).toContainText("Товарыскоро");
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход");
     await expect(page.getByRole("button", { name: "Фильтры" })).toHaveText("1");
@@ -87,6 +87,31 @@ test.describe.serial("склад: приход, этикетки, списани
     await opened.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await shots(page, "05c-suppliers");
+
+    // Места хранения (ADR-0016): пусто → стеллаж с новой зоной → новое место с описанием.
+    await tabs.getByRole("link", { name: "Места хранения" }).click();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Места хранения");
+    await expect(page.getByText("Мест пока нет")).toBeVisible();
+    await shots(page, "05d-places-empty");
+    await page.getByRole("button", { name: "+ Новый стеллаж" }).click();
+    const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
+    await rack.getByLabel(/^Зона/).selectOption({ label: "+ Новая зона…" });
+    await rack.getByLabel(/^Буква зоны/).fill("A");
+    await rack.getByLabel(/^Название зоны/).fill("Торговый зал");
+    await rack.getByLabel(/^Номер стеллажа/).fill("1");
+    await expect(rack.getByText("Будут созданы места: 1")).toBeVisible();
+    await rack.getByLabel("Сразу напечатать метки").uncheck();
+    await rack.getByRole("button", { name: "Создать места · 1" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Новое место" }).click();
+    await page.getByRole("menuitem", { name: "Новое место" }).click();
+    const place = page.getByRole("dialog", { name: "Новое место" });
+    await place.getByLabel(/^Стеллаж/).fill("2");
+    await expect(place.getByText("LA2")).toBeVisible();
+    await place.getByLabel("Описание").fill("у примерочной");
+    await place.getByRole("button", { name: "Добавить место" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Мест:" })).toHaveText("Мест: 2 · с товаром 0 · пустых 2");
     await tabs.getByRole("link", { name: "Приход" }).click();
     await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Приход № 1" })).toBeVisible();
@@ -132,6 +157,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await panel.getByLabel("Цена продажи").fill("10000");
     await expect(panel.getByText("Ниже закупочной на 2 000 ₸")).toBeVisible();
     await panel.getByLabel("Цена продажи").fill("24000");
+    await panel.getByLabel("Место").fill("A1");
     await expect(panel.getByText("Наценка: 12 000 ₸ · 100 %")).toBeVisible();
     await panel.getByRole("button", { name: "Добавить в приход · 5" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -199,6 +225,45 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("table", { name: "Приходы" }).getByRole("row")).toHaveCount(2);
     await expect(page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" })).toBeVisible();
     await page.getByRole("link", { name: "Приход № 1" }).click();
+
+    // Место A1 после проведения: 1 товар, 5 пар; панель места — «На этом месте», метка «LA1».
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Места хранения" }).click();
+    const places = page.getByRole("table", { name: "Места хранения" });
+    await expect(places.getByRole("row")).toHaveCount(3);
+    await expect(page.getByRole("status").filter({ hasText: "Мест:" })).toHaveText("Мест: 2 · с товаром 1 · пустых 1");
+    await pair(page, "Places", "01-default");
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await pair(page, "Places", "02-filters");
+    await page.getByLabel("Товар").selectOption({ label: "Пустые" });
+    await page.getByRole("button", { name: "Показать", exact: true }).click();
+    await expect(places.getByRole("row")).toHaveCount(2);
+    await page.getByRole("button", { name: "Убрать фильтр «Пустые»" }).click();
+    await page.getByRole("button", { name: "Новое место" }).click();
+    await pair(page, "Places", "03-plus-menu");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "Places", "04-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    await pair(page, "Places", "05-share");
+    await page.getByRole("dialog", { name: "Места хранения" }).getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "Places", "08-share-save");
+    await page.keyboard.press("Escape");
+    await places.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
+    await pair(page, "Places", "07-selected");
+    await places.getByRole("checkbox", { name: "Выбрать строку" }).first().uncheck();
+    await places.getByRole("button", { name: "Место A1", exact: true }).click();
+    const a1 = page.getByRole("dialog", { name: "Место A1" });
+    await expect(a1.getByText("На этом месте · 1 тов.")).toBeVisible();
+    await expect(a1.getByRole("table", { name: "Товары на месте" })).toContainText("37, 38");
+    await expect(a1.getByText("Чтобы убрать место, сначала переложите товар")).toBeVisible();
+    await expect(a1.getByRole("img", { name: "Штрихкод LA1" })).toBeVisible();
+    await pair(page, "Places", "06-row-panel");
+    await shots(page, "08c-place-panel");
+    await page.keyboard.press("Escape");
+    await page.goBack();
+    await page.goBack();
   });
 
   test("этикетки по приходу: 5 штук, печать отмечается в документе", async () => {

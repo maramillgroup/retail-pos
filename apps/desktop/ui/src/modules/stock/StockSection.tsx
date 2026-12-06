@@ -7,6 +7,7 @@ import { Labels } from "./pages/Labels";
 import { ReceiptList } from "./pages/ReceiptList";
 import { ReceiptDoc } from "./receipt/ReceiptDoc";
 import { Suppliers } from "./suppliers/Suppliers";
+import { Places } from "./places/Places";
 import { can, type StockEnv } from "./env";
 import { KINDS, stockHref, stockRoute } from "./kinds";
 import "./stock.css";
@@ -29,12 +30,12 @@ export function StockSection(env: StockEnv) {
     { key: "products", label: "Товары" },
     ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
     ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
-    ...(doc("receipts") ? [{ key: "inventory", label: "Инвентаризация" }, { key: "places", label: "Места хранения" }] : []),
+    ...(doc("receipts") ? [{ key: "inventory", label: "Инвентаризация" }, { key: "places", label: "Места хранения", href: stockHref("places") }] : []),
     ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
     ...(doc("receipts") ? [{ key: "suppliers", label: "Поставщики", href: stockHref("suppliers") }] : []),
   ];
   const open = route.tab === "labels" || tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
-  const title = open === "labels" ? "Этикетки" : open === "suppliers" ? "Поставщики" : open ? KINDS[open].tab : null;
+  const title = open === "labels" ? "Этикетки" : open === "suppliers" ? "Поставщики" : open === "places" ? "Места хранения" : open ? KINDS[open].tab : null;
   // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
   const ownDoc = open === "receipts" && Boolean(route.id);
   useCrumbs(
@@ -49,6 +50,8 @@ export function StockSection(env: StockEnv) {
         <Labels env={env} docId={route.id} />
       ) : open === null ? null : open === "suppliers" ? (
         <Suppliers env={env} />
+      ) : open === "places" ? (
+        <Places env={env} />
       ) : route.id && open === "receipts" ? (
         <ReceiptDoc key={route.id} env={env} id={route.id} />
       ) : route.id ? (

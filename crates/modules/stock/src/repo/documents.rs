@@ -631,6 +631,12 @@ pub async fn supplier_stats(conn: &mut PgConnection, store_id: Uuid) -> AppResul
            FROM documents
            WHERE store_id = $1 AND doc_type = 'receipt' AND status = 'posted' AND supplier_id IS NOT NULL
            GROUP BY supplier_id"#,
+        store_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct PlaceStockRow {
     pub location_id: Uuid,
     pub products: i64,

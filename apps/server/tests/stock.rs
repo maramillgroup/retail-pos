@@ -994,7 +994,6 @@ async fn new_product_card_is_corrected_in_draft_and_suggested_later() {
 
 #[tokio::test]
 async fn suppliers_list_shows_posted_receipts_and_filters() {
-async fn places_show_goods_and_are_edited_by_code() {
     let t = TestDb::new().await;
     let app = t.app();
     let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
@@ -1011,6 +1010,69 @@ async fn places_show_goods_and_are_edited_by_code() {
     let supplier = id(&a.body["id"]);
 
     // Проведённый приход от первого поставщика.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "supplier_id": supplier, "lines": [] }),
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    let doc = id(&d.body["id"]);
+    let added = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        json!({
+            "version": d.body["version"], "name": "Ботильоны", "article": "SUP-1", "category_id": r.shoes,
+            "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_500_000, "sale_price": 2_400_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 2 }]
+        }),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let cost = posted.body["total_cost"].as_i64().unwrap();
+    assert_eq!(cost, 3_000_000);
+
+    let all = get(&app, &owner, "/api/v1/stock/suppliers").await;
+    assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
+    assert_eq!(all.body["count"], 2);
+    assert_eq!(all.body["cities"], json!(["Алматы", "Астана"]));
+    assert_eq!(all.body["year_cost"], cost);
+    let row = all.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["supplier"]["name"] == "Обувь Опт")
+        .unwrap();
+    assert_eq!(row["receipts"], 1);
+    assert_eq!(row["year_cost"], cost);
+    assert_eq!(row["last_receipt"], posted.body["doc_date"]);
+
+    let none = get(&app, &owner, "/api/v1/stock/suppliers?receipts=none").await;
+    assert_eq!(none.body["count"], 1);
+    assert_eq!(none.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
+    let city = get(
+        &app,
+        &owner,
+        "/api/v1/stock/suppliers?city=%D0%90%D0%BB%D0%BC%D0%B0%D1%82%D1%8B",
+    )
+    .await;
+    assert_eq!(city.body["count"], 1);
+    let q = get(&app, &owner, "/api/v1/stock/suppliers?q=%D1%81%D0%B0%D0%BF%D0%BE%D0%B3").await;
+    assert_eq!(q.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
+    t.drop().await;
+}
+
+#[tokio::test]
+async fn places_show_goods_and_are_edited_by_code() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
     let zone = post(
         &app,
         &owner,
@@ -1055,10 +1117,6 @@ async fn places_show_goods_and_are_edited_by_code() {
         &app,
         &owner,
         "/api/v1/stock/receipts",
-        json!({ "doc_date": DATE, "supplier_id": supplier, "lines": [] }),
-    )
-    .await;
-    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
         json!({ "doc_date": DATE, "lines": [] }),
     )
     .await;
@@ -1068,9 +1126,6 @@ async fn places_show_goods_and_are_edited_by_code() {
         &owner,
         &format!("/api/v1/stock/receipts/{doc}/products"),
         json!({
-            "version": d.body["version"], "name": "Ботильоны", "article": "SUP-1", "category_id": r.shoes,
-            "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_500_000, "sale_price": 2_400_000,
-            "sizes": [{ "size_value_id": r.s37, "qty": 2 }]
             "version": d.body["version"], "name": "Ботильоны замша", "article": "PL-1", "category_id": r.shoes,
             "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_000_000, "sale_price": 2_000_000,
             "location_id": place, "sizes": [{ "size_value_id": r.s37, "qty": 1 }, { "size_value_id": r.s38, "qty": 1 }]
@@ -1080,36 +1135,6 @@ async fn places_show_goods_and_are_edited_by_code() {
     assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
     let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
-    let cost = posted.body["total_cost"].as_i64().unwrap();
-    assert_eq!(cost, 3_000_000);
-
-    let all = get(&app, &owner, "/api/v1/stock/suppliers").await;
-    assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
-    assert_eq!(all.body["count"], 2);
-    assert_eq!(all.body["cities"], json!(["Алматы", "Астана"]));
-    assert_eq!(all.body["year_cost"], cost);
-    let row = all.body["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|x| x["supplier"]["name"] == "Обувь Опт")
-        .unwrap();
-    assert_eq!(row["receipts"], 1);
-    assert_eq!(row["year_cost"], cost);
-    assert_eq!(row["last_receipt"], posted.body["doc_date"]);
-
-    let none = get(&app, &owner, "/api/v1/stock/suppliers?receipts=none").await;
-    assert_eq!(none.body["count"], 1);
-    assert_eq!(none.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
-    let city = get(
-        &app,
-        &owner,
-        "/api/v1/stock/suppliers?city=%D0%90%D0%BB%D0%BC%D0%B0%D1%82%D1%8B",
-    )
-    .await;
-    assert_eq!(city.body["count"], 1);
-    let q = get(&app, &owner, "/api/v1/stock/suppliers?q=%D1%81%D0%B0%D0%BF%D0%BE%D0%B3").await;
-    assert_eq!(q.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
 
     let list = get(&app, &owner, "/api/v1/stock/places").await;
     assert_eq!(list.status, StatusCode::OK, "{:?}", list.body);

@@ -333,11 +333,11 @@ export function FilterChips({ chips }: { chips: { key: string; label: string; on
  * «Найдено: **6 приходов** · 64 пары · сумма закупа 1 051 000 ₸» и под ней «Выбрано: …» (макеты списков).
  * Числа и суммы — от сервера; здесь только вывод.
  */
-export function FoundLine({ count, rest, selected }: { count: string; rest: string[]; selected?: string[] | null }) {
+export function FoundLine({ count, rest, selected, label = "Найдено" }: { count: string; rest: string[]; selected?: string[] | null; label?: string }) {
   return (
     <div className="uk-found">
       <span role="status">
-        Найдено: <strong>{count}</strong>
+        {label}: <strong>{count}</strong>
         {rest.filter(Boolean).map((r) => ` · ${r}`)}
       </span>
       <div className="uk-found__sel">{selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}</div>

@@ -101,6 +101,15 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
     if !(0..=99).contains(&n.shelves) {
         return Err(AppError::Validation("Полок — от 0 до 99".into()));
     }
+    let description = n
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(str::to_owned);
+    if description.as_deref().is_some_and(|d| d.chars().count() > 60) {
+        return Err(AppError::Validation("Описание места — до 60 символов".into()));
+    }
     let store = ctx.device()?.store_id;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -138,7 +147,7 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
             rack: n.rack,
             shelf,
             disabled: false,
-            description: None,
+            description: description.clone(),
             last_counted_at: None,
             label_printed: false,
         });

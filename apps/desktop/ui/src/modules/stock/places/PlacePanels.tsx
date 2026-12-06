@@ -1,0 +1,384 @@
+import { useEffect, useState } from "react";
+import { Code128, ColumnsMenu, DataTable, PanelRow, SidePanel, type Column } from "@retail/ui-kit";
+import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
+
+/**
+ * Панели экрана «Места хранения» (макет Places, ADR-0016): место (новое и правка) с кодом, который собирается
+ * сам, меткой и «На этом месте»; «Новый стеллаж» — места по числу полок; «Печать меток».
+ */
+
+/** Код места: «A5» или «D1-4» (ТЗ 7.7) — как на сервере. */
+export function placeCode(letter: string, rack: string, shelf: string): string {
+  const r = Number(rack);
+  const s = Number(shelf);
+  if (!letter || !Number.isInteger(r) || r < 1) return "—";
+  return shelf.trim() && Number.isInteger(s) && s > 0 ? `${letter}${r}-${s}` : `${letter}${r}`;
+}
+
+/** «Зона» с «+ Новая зона…»: буква и название новой зоны. */
+function ZoneField({
+  zones,
+  value,
+  onChange,
+  newZone,
+  onNewZone,
+}: {
+  zones: ZoneView[];
+  value: string;
+  onChange: (v: string) => void;
+  newZone: { letter: string; name: string };
+  onNewZone: (z: { letter: string; name: string }) => void;
+}) {
+  return (
+    <>
+      <PanelRow label="Зона" required>
+        {(id) => (
+          <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+            {zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.letter} — {z.name}
+              </option>
+            ))}
+            <option value="+">+ Новая зона…</option>
+          </select>
+        )}
+      </PanelRow>
+      {value === "+" && (
+        <>
+          <PanelRow label="Буква зоны" required>
+            {(id) => (
+              <input
+                id={id}
+                type="text"
+                maxLength={1}
+                className="uk-sp__short"
+                value={newZone.letter}
+                onChange={(e) => onNewZone({ ...newZone, letter: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
+              />
+            )}
+          </PanelRow>
+          <PanelRow label="Название зоны" required>
+            {(id) => <input id={id} type="text" maxLength={40} placeholder="например, Склад" value={newZone.name} onChange={(e) => onNewZone({ ...newZone, name: e.target.value })} />}
+          </PanelRow>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Зона: выбранная или новая (создаётся на сервере перед местом). */
+async function zoneId(session: string, value: string, newZone: { letter: string; name: string }): Promise<{ id: string; letter: string }> {
+  if (value !== "+") throw new Error("internal");
+  if (!newZone.name.trim()) throw new Error("Введите название зоны");
+  const z = await api.createZone(session, { letter: newZone.letter || null, name: newZone.name.trim() });
+  return { id: z.id, letter: z.letter };
+}
+
+export function PlacePanel({
+  session,
+  zones,
+  row,
+  onSaved,
+  onPrint,
+  onClose,
+}: {
+  session: string;
+  zones: ZoneView[];
+  /** `null` — новое место. */
+  row: PlaceRow | null;
+  onSaved: (note: string) => void;
+  onPrint: (row: PlaceRow) => void;
+  onClose: () => void;
+}) {
+  const [zone, setZone] = useState(row?.zone_id ?? zones[0]?.id ?? "+");
+  const [newZone, setNewZone] = useState({ letter: "", name: "" });
+  const [rack, setRack] = useState(row ? String(row.place.rack) : "");
+  const [shelf, setShelf] = useState(row?.place.shelf ? String(row.place.shelf) : "");
+  const [description, setDescription] = useState(row?.place.description ?? "");
+  const [goods, setGoods] = useState<PlaceGoods[] | null>(row && row.qty > 0 ? null : []);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [goodsView, setGoodsView] = useState({ order: ["name", "sizes", "qty"], hidden: [] as string[] });
+  const letter = zone === "+" ? newZone.letter : (zones.find((z) => z.id === zone)?.letter ?? "");
+  const code = placeCode(letter, rack, shelf);
+
+  useEffect(() => {
+    if (!row || row.qty === 0) return;
+    let live = true;
+    void api
+      .placeGoods(session, row.place.id)
+      .then((g) => live && setGoods(g))
+      .catch(() => live && setGoods([]));
+    return () => {
+      live = false;
+    };
+  }, [session, row]);
+
+  const save = async () => {
+    setError(null);
+    if (!Number.isInteger(Number(rack)) || Number(rack) < 1) return setError("Номер стеллажа — от 1 до 999");
+    if (shelf.trim() && (!Number.isInteger(Number(shelf)) || Number(shelf) < 1)) return setError("Полка — число от 1 до 99 или пусто");
+    setBusy(true);
+    try {
+      const z = zone === "+" ? (await zoneId(session, zone, newZone)).id : zone;
+      const body = { zone_id: z, rack: Number(rack), shelf: shelf.trim() ? Number(shelf) : null, description: description.trim() || null };
+      if (row) await api.updatePlace(session, row.place.id, body);
+      else await api.createPlace(session, body);
+      onSaved(row ? "Место сохранено" : `Место ${code} добавлено`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось сохранить место");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!row) return;
+    setBusy(true);
+    try {
+      await api.disablePlace(session, row.place.id);
+      onSaved(`Место ${row.place.code} убрано: в старых документах оно останется`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось убрать место");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const goodsCols: Column<PlaceGoods>[] = [
+    {
+      key: "name",
+      title: "Товар",
+      render: (g) => (
+        <span className="uk-pc__text">
+          <span className="uk-pc__name">{g.name}</span>
+          <span className="uk-pc__art">арт. {g.article}</span>
+        </span>
+      ),
+    },
+    { key: "sizes", title: "Размеры", render: (g) => g.sizes.join(", ") || "—" },
+    { key: "qty", title: "Кол-во", render: (g) => g.qty },
+  ];
+  const busyPlace = Boolean(row && row.qty > 0);
+
+  return (
+    <SidePanel
+      title={row ? `Место ${row.place.code}` : "Новое место"}
+      onClose={onClose}
+      footerStart={
+        row ? (
+          busyPlace ? (
+            <span className="uk-sp__note">Чтобы убрать место, сначала переложите товар</span>
+          ) : (
+            <button type="button" className="uk-btn48 uk-btn48--warn" disabled={busy} onClick={() => void remove()}>
+              Убрать место
+            </button>
+          )
+        ) : undefined
+      }
+      footer={
+        <>
+          {row && (
+            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => onPrint(row)}>
+              Печать метки
+            </button>
+          )}
+          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => void save()}>
+            {row ? "Сохранить" : "Добавить место"}
+          </button>
+        </>
+      }
+    >
+      {error && (
+        <span className="uk-cf__error" role="alert">
+          {error}
+        </span>
+      )}
+      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
+      <PanelRow label="Стеллаж" required>
+        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
+      </PanelRow>
+      <PanelRow label="Полка">
+        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" placeholder="нет" value={shelf} onChange={(e) => setShelf(e.target.value.replace(/\D/g, ""))} />}
+      </PanelRow>
+      <span className="uk-sp__hint uk-sp__hint--wrap">Полка необязательна: без неё код короче — A5.</span>
+      <div className="uk-sp__row">
+        <span className="uk-sp__label">Код места</span>
+        <span className="uk-place-code">{code}</span>
+        <span className="uk-sp__note">собирается сам</span>
+      </div>
+      <PanelRow label="Описание">
+        {(id) => <input id={id} type="text" maxLength={60} placeholder="где это: у примерочной, у окна" value={description} onChange={(e) => setDescription(e.target.value)} />}
+      </PanelRow>
+      <h3 className="uk-sp__h3">Метка</h3>
+      <div className="uk-place-label">
+        <Code128 value={`L${code}`} />
+        <span className="uk-place-label__code">{code}</span>
+      </div>
+      {row && goods && goods.length > 0 && (
+        <div className="uk-sp__section">
+          <div className="uk-sp__section-head">
+            <h3 className="uk-sp__h3">На этом месте · {goods.length} тов.</h3>
+            <ColumnsMenu
+              columns={goodsCols.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+              order={goodsView.order}
+              hidden={goodsView.hidden}
+              onChange={(n) => setGoodsView({ order: n.order, hidden: n.hidden })}
+              onReset={() => setGoodsView({ order: ["name", "sizes", "qty"], hidden: [] })}
+            />
+          </div>
+          <DataTable caption="Товары на месте" columns={goodsCols} rows={goods} rowKey={(g) => g.product_id} order={goodsView.order} hidden={goodsView.hidden} />
+        </div>
+      )}
+    </SidePanel>
+  );
+}
+
+export function RackPanel({
+  session,
+  zones,
+  onSaved,
+  onClose,
+}: {
+  session: string;
+  zones: ZoneView[];
+  /** `print` — «Сразу напечатать метки». */
+  onSaved: (note: string, ids: string[], print: boolean) => void;
+  onClose: () => void;
+}) {
+  const [zone, setZone] = useState(zones[0]?.id ?? "+");
+  const [newZone, setNewZone] = useState({ letter: "", name: "" });
+  const [rack, setRack] = useState("");
+  const [shelves, setShelves] = useState("");
+  const [description, setDescription] = useState("");
+  const [print, setPrint] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const letter = zone === "+" ? newZone.letter : (zones.find((z) => z.id === zone)?.letter ?? "");
+  const n = Number(shelves) || 0;
+  const codes = Number(rack) >= 1 ? (n > 0 ? Array.from({ length: Math.min(n, 99) }, (_, i) => placeCode(letter, rack, String(i + 1))) : [placeCode(letter, rack, "")]) : [];
+
+  const save = async () => {
+    setError(null);
+    if (!(Number(rack) >= 1)) return setError("Номер стеллажа — от 1 до 999");
+    setBusy(true);
+    try {
+      const z = zone === "+" ? (await zoneId(session, zone, newZone)).id : zone;
+      const created = await api.createRack(session, { zone_id: z, rack: Number(rack), shelves: n, description: description.trim() || null });
+      onSaved(`Создано мест: ${created.length}${print ? ", метки отправлены на принтер" : ""}`, created.map((c) => c.id), print);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось создать места");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SidePanel
+      title="Новый стеллаж"
+      onClose={onClose}
+      footer={
+        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy || codes.length === 0} onClick={() => void save()}>
+          Создать места · {codes.length}
+        </button>
+      }
+    >
+      {error && (
+        <span className="uk-cf__error" role="alert">
+          {error}
+        </span>
+      )}
+      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
+      <PanelRow label="Номер стеллажа" required>
+        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
+      </PanelRow>
+      <PanelRow label="Полок">
+        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={shelves} onChange={(e) => setShelves(e.target.value.replace(/\D/g, ""))} />}
+      </PanelRow>
+      <span className="uk-sp__hint uk-sp__hint--wrap">0 — стеллаж без полок, будет одно место.</span>
+      <PanelRow label="Описание">
+        {(id) => <input id={id} type="text" maxLength={60} placeholder="например, у окна" value={description} onChange={(e) => setDescription(e.target.value)} />}
+      </PanelRow>
+      {codes.length > 0 && (
+        <div className="uk-place-new">
+          <b>Будут созданы места: {codes.length}</b>
+          <span className="uk-place-new__codes">
+            {codes.map((c) => (
+              <span key={c}>{c}</span>
+            ))}
+          </span>
+        </div>
+      )}
+      <label className="uk-sp__check">
+        <input type="checkbox" checked={print} onChange={(e) => setPrint(e.target.checked)} />
+        Сразу напечатать метки
+      </label>
+    </SidePanel>
+  );
+}
+
+export type LabelSize = "58x40" | "100x50";
+export type LabelPrinter = "label" | "a4";
+
+export function PrintPanel({
+  zones,
+  rows,
+  onPrint,
+  onClose,
+}: {
+  zones: ZoneView[];
+  rows: PlaceRow[];
+  onPrint: (rows: PlaceRow[], size: LabelSize, printer: LabelPrinter) => void;
+  onClose: () => void;
+}) {
+  const [which, setWhich] = useState("all");
+  const [size, setSize] = useState<LabelSize>("58x40");
+  const [printer, setPrinter] = useState<LabelPrinter>("label");
+  const chosen = which === "all" ? rows : which === "new" ? rows.filter((r) => !r.place.label_printed) : rows.filter((r) => r.zone_id === which);
+  return (
+    <SidePanel
+      title="Печать меток"
+      onClose={onClose}
+      footer={
+        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={chosen.length === 0} onClick={() => onPrint(chosen, size, printer)}>
+          Напечатать · {chosen.length}
+        </button>
+      }
+    >
+      <PanelRow label="Какие места">
+        {(id) => (
+          <select id={id} value={which} onChange={(e) => setWhich(e.target.value)}>
+            <option value="all">Все места · {rows.length}</option>
+            {zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                Зона {z.letter} — {z.name}
+              </option>
+            ))}
+            <option value="new">Только новые, без меток</option>
+          </select>
+        )}
+      </PanelRow>
+      <PanelRow label="Размер метки">
+        {(id) => (
+          <select id={id} value={size} onChange={(e) => setSize(e.target.value as LabelSize)}>
+            <option value="58x40">58×40 мм — на полку</option>
+            <option value="100x50">100×50 мм — крупная, на стеллаж</option>
+          </select>
+        )}
+      </PanelRow>
+      <PanelRow label="Принтер">
+        {(id) => (
+          <select id={id} value={printer} onChange={(e) => setPrinter(e.target.value as LabelPrinter)}>
+            <option value="label">Принтер этикеток</option>
+            <option value="a4">Обычный принтер, А4</option>
+          </select>
+        )}
+      </PanelRow>
+      <span className="uk-sp__note">На метке: крупный код места и штрихкод — видно издалека и легко сканировать.</span>
+      <div className="uk-place-label">
+        <Code128 value={`L${chosen[0]?.place.code ?? "A1"}`} />
+        <span className="uk-place-label__code">{chosen[0]?.place.code ?? "A1"}</span>
+      </div>
+    </SidePanel>
+  );
+}
