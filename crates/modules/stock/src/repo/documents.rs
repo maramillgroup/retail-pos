@@ -613,3 +613,26 @@ pub async fn writeoff_suppliers(conn: &mut PgConnection, document_id: Uuid) -> A
     .await?;
     Ok(rows.into_iter().map(|r| (r.line_id, r.name)).collect())
 }
+
+pub struct SupplierStatRow {
+    pub supplier_id: Uuid,
+    pub receipts: i64,
+    pub year_cost: i64,
+    pub last_date: Option<NaiveDate>,
+}
+
+/// Проведённые приходы магазина по поставщикам: всего, закуп за 12 месяцев, последний.
+pub async fn supplier_stats(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<SupplierStatRow>> {
+    Ok(sqlx::query_as!(
+        SupplierStatRow,
+        r#"SELECT supplier_id AS "supplier_id!", count(*) AS "receipts!",
+                  COALESCE(sum(total_cost) FILTER (WHERE doc_date > current_date - interval '12 months'), 0)::bigint AS "year_cost!",
+                  max(doc_date) AS last_date
+           FROM documents
+           WHERE store_id = $1 AND doc_type = 'receipt' AND status = 'posted' AND supplier_id IS NOT NULL
+           GROUP BY supplier_id"#,
+        store_id
+    )
+    .fetch_all(conn)
+    .await?)
+}

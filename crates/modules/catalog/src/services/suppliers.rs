@@ -40,6 +40,11 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<SupplierView>> {
     Ok(l)
 }
 
+/// Поставщики магазина для других модулей (список поставщиков со сводкой приходов — `stock`).
+pub async fn list_in(conn: &mut sqlx::PgConnection) -> AppResult<Vec<SupplierView>> {
+    r::list(conn).await
+}
+
 pub async fn create(db: &Db, ctx: &Ctx, input: &SupplierInput) -> AppResult<SupplierView> {
     let s = normalize(input)?;
     let by = ctx.user()?;

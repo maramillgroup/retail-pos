@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT supplier_id AS \"supplier_id!\", count(*) AS \"receipts!\",\n                  COALESCE(sum(total_cost) FILTER (WHERE doc_date > current_date - interval '12 months'), 0)::bigint AS \"year_cost!\",\n                  max(doc_date) AS last_date\n           FROM documents\n           WHERE store_id = $1 AND doc_type = 'receipt' AND status = 'posted' AND supplier_id IS NOT NULL\n           GROUP BY supplier_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "supplier_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "receipts!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "year_cost!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "last_date",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2ff125749157786078f0a7082b8dea1783cc5e1b4e57d0598c8b56f4ba34f190"
+}

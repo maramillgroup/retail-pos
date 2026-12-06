@@ -1,7 +1,7 @@
 import type { DocKind } from "../../api/client";
 
 /** Вкладки раздела «Склад» в вехе В1 (ТЗ 9.4); товары, инвентаризация и места — следующими вехами. */
-export type StockTab = DocKind | "labels";
+export type StockTab = DocKind | "labels" | "suppliers";
 
 export interface KindInfo {
   kind: DocKind;
@@ -63,8 +63,9 @@ export interface StockRoute {
 
 /** `#/stock/receipts/<id>` → вкладка и документ. */
 export function stockRoute(hash: string): StockRoute {
-  const parts = hash.replace(/^#\/?/, "").split("/");
-  const tab = (["receipts", "writeoffs", "revaluations", "labels"] as const).find((t) => t === parts[1]) ?? "receipts";
+  // Параметры после «?» (например, `#/stock/receipts?supplier=…`) — для фильтров списка, не для вкладки.
+  const parts = hash.replace(/^#\/?/, "").split("?")[0].split("/");
+  const tab = (["receipts", "writeoffs", "revaluations", "labels", "suppliers"] as const).find((t) => t === parts[1]) ?? "receipts";
   return { tab, id: parts[2] || null };
 }
 
@@ -87,3 +88,9 @@ export const SEASONS: [string, string][] = [
   ["summer", "Лето"],
   ["all", "Всесезон"],
 ];
+
+/** Параметр из адреса раздела: `#/stock/receipts?supplier=<id>` → id поставщика. */
+export function hashParam(hash: string, name: string): string | null {
+  const q = hash.split("?")[1];
+  return q ? new URLSearchParams(q).get(name) : null;
+}

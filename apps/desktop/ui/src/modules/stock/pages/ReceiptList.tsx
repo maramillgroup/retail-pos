@@ -31,7 +31,7 @@ import {
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView, type UnitView } from "../../../api/client";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, stockHref } from "../kinds";
+import { KINDS, hashParam, stockHref } from "../kinds";
 
 /**
  * Список приходов (макет ReceiptList, ТЗ 9.4): строка инструментов, панель фильтров, таблетки, «Найдено ·
@@ -142,7 +142,11 @@ const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({
 
 export function ReceiptList({ env }: { env: StockEnv }) {
   const today = todayIso();
-  const [filters, setFilters] = useState<Filters>(() => defaultFilters(today));
+  // «Приходы этого поставщика ›» из карточки поставщика: фильтр по нему за всё время.
+  const [filters, setFilters] = useState<Filters>(() => {
+    const supplier = hashParam(window.location.hash, "supplier");
+    return supplier ? { ...EMPTY, supplier } : defaultFilters(today);
+  });
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [data, setData] = useState<DocumentList | null>(null);
