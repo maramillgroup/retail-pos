@@ -432,6 +432,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
     await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d в \d\d:\d\d: ошибка в цене$/);
     const history = page.getByRole("table", { name: "История документа" });
+    await expect(history.getByRole("row").nth(3)).toContainText("Печать этикеток");
+    await expect(history.getByRole("row").nth(3)).toContainText("5 пар");
     await expect(history.getByRole("row").last()).toContainText("Отмена проведения");
     await expect(history.getByRole("row").last()).toContainText("ошибка в цене");
     await shots(page, "13-receipt-unposted");

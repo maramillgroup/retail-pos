@@ -797,6 +797,10 @@ async fn search_history_and_labels_for_screens() {
         (Some("pin"), Some("Дарья С."))
     );
     assert_eq!(h.body[0]["author"], "Татьяна");
+    assert_eq!(
+        (h.body[0]["labels"].as_i64(), h.body[1]["labels"].as_i64()),
+        (Some(5), None)
+    );
     t.drop().await;
 }
 

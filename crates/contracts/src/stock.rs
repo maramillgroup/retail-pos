@@ -276,6 +276,8 @@ pub struct HistoryEntry {
     /// `pin` / `badge` / `none`.
     pub confirmed_by: String,
     pub comment: Option<String>,
+    /// Сколько этикеток напечатано — у `print`; в «Комментарии» показывается «5 пар» (макет ReceiptDone).
+    pub labels: Option<i32>,
 }
 
 /// Этикетка варианта (ТЗ 10.4). `old_price` — у переоценки («Было»).

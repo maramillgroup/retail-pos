@@ -419,12 +419,18 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : null,
     },
   ];
+  // Печать этикеток — «5 пар» в единице документа (макет ReceiptDone); у прочих записей — комментарий.
+  const histNote = (h: HistoryEntry) => {
+    if (h.labels === null) return h.comment || "—";
+    const unit = doc?.qty_units.length === 1 ? doc.qty_units[0].unit_code : null;
+    return unit ? qtyText([{ unit_code: unit, qty: h.labels }]) : `${h.labels} шт.`;
+  };
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{h.comment || "—"}</span> },
+    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{histNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
@@ -447,7 +453,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const noLines = lines.length === 0;
   const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
   const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
-  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
+  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
   const subtitle = metaText;
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);

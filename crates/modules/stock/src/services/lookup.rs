@@ -69,6 +69,7 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
             author: author(h.first_name, h.last_name),
             confirmed_by: h.confirmed_by,
             comment: h.comment,
+            labels: h.labels,
         })
         .collect())
 }
@@ -148,7 +149,7 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> Ap
         Action::Print,
         Confirmed::None,
         serde_json::json!({ "labels": count }),
-        Some("Печать этикеток"),
+        None,
     )
     .await?;
     tx.commit().await?;
