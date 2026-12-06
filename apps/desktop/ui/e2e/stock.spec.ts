@@ -229,8 +229,17 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(view.getByText("Документ проведён — только просмотр")).toBeVisible();
     await expect(view.getByRole("group", { name: "Количество, размер 37", exact: true })).toHaveText("2");
     await expect(view.getByRole("button", { name: "Больше" })).toHaveCount(0);
-    await expect(view.getByText("Карточка товара ›")).toHaveAttribute("title", "Появится с экраном «Товары»");
+    const cardLink = view.getByText("Карточка товара ›");
+    await expect(cardLink).toHaveAttribute("aria-disabled", "true");
+    await expect(cardLink).toHaveAttribute("data-tip", "Появится с экраном «Товары»");
     await pair(page, "ReceiptDone", "04-row-panel");
+    // Неактивная ссылка серая; при наведении — подсказка (ADR-0017 п. 2).
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await cardLink.hover();
+      await page.screenshot({ path: `e2e/screenshots/08e-card-link-hint-1440-${theme}.png`, animations: "disabled" });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
     await view.getByRole("button", { name: "Характеристики и описание" }).click();
     await expect(view.getByText("Высота каблука")).toBeVisible();
     await shots(page, "08d-receipt-posted-product");
@@ -286,6 +295,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByText("Выбрано: 1 · 5 пар")).toBeVisible();
     await pair(page, "Places", "07-selected");
     await places.getByRole("checkbox", { name: "Выбрать строку" }).first().uncheck();
+    await shots(page, "08f-places");
     await places.getByRole("button", { name: "Место A1", exact: true }).click();
     const a1 = page.getByRole("dialog", { name: "Место A1" });
     await expect(a1.getByText("На этом месте · 1 тов.")).toBeVisible();

@@ -45,6 +45,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 
 /* Меню слева (Sidebar). */
 .uk-sb { position: relative; height: 100%; flex: 0 0 auto; }
+/* Ширина меню — по макету: полное 240 px, «значки» 76 px; содержимое справа её не меняет. */
 .uk-sb__nav { width: 240px; height: 100%; box-sizing: border-box; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 14px 20px; gap: 4px; transition: width 0.18s ease; }
 .uk-sb[data-mode="icons"] .uk-sb__nav { width: 76px; }
 .uk-sb__list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -14px; padding: 0 14px 8px; display: flex; flex-direction: column; gap: 4px; }
@@ -55,7 +56,9 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-sb__item { display: flex; align-items: center; min-height: 44px; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--ink); text-decoration: none; padding: 0 12px; }
 .uk-sb__item:hover { color: var(--accent-ink); }
 .uk-sb__item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
-.uk-sb__label { flex: 1 1 auto; margin-left: 10px; }
+.uk-sb__label { flex: 1 1 auto; min-width: 0; margin-left: 10px; white-space: nowrap; overflow: hidden; }
+/* Значки меню не сжимаются ни при какой ширине — и пока меню разворачивается из «значков» в полное. */
+.uk-sb__item > svg, .uk-sb__rmk > svg { flex: 0 0 auto; }
 .uk-sb[data-mode="icons"] .uk-sb__item, .uk-sb[data-mode="icons"] .uk-sb__rmk { justify-content: center; padding: 0; }
 .uk-sb[data-mode="hidden"] { width: 0; }
 .uk-sb[data-mode="hidden"] > .uk-sb__nav { position: absolute; left: 0; top: 0; bottom: 0; z-index: 24; transform: translateX(-100%); transition: transform 0.18s ease, box-shadow 0.18s ease; }
@@ -408,7 +411,10 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-psum__text b { font-size: 16px; font-weight: 700; }
 .uk-psum__text span { font-size: 13px; color: var(--muted); }
 .uk-psum__link { flex: 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink); text-decoration: none; }
-.uk-psum__link[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.uk-psum__link[aria-disabled="true"] { color: var(--faint); font-weight: 500; cursor: not-allowed; }
+/* Подсказка неактивного элемента: видна при наведении и при фокусе с клавиатуры. */
+.uk-tip { position: relative; }
+.uk-tip:hover::after, .uk-tip:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; white-space: nowrap; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--surface); font-size: 13px; font-weight: 500; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16); }
 .uk-disc { border: 1px solid var(--line); border-radius: 12px; }
 .uk-disc__head { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 48px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
 .uk-disc__chev { font-size: 20px; transition: transform 0.15s; }

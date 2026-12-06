@@ -3,6 +3,26 @@ import { expect, type Page } from "@playwright/test";
 const WIDTHS = [1440, 960, 640] as const;
 const THEMES = ["light", "dark"] as const;
 
+/**
+ * Меню слева после смены ширины окна: ждём конца разворота (анимация 0,18 с) и проверяем ширину по макету —
+ * полное 240 px, «значки» 76 px. Ширина пишется в `menu-widths.jsonl` для отчёта.
+ */
+async function settleMenu(page: Page, shot: string) {
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  if ((await nav.count()) === 0) return;
+  const vw = page.viewportSize()?.width ?? 0;
+  // Режим меню: сам по ширине окна (полное от 1100 px) или выбранный пользователем.
+  const mode = await page.locator(".uk-sb").getAttribute("data-mode");
+  if (mode === "hidden") return;
+  const want = mode === "icons" ? 76 : 240;
+  await expect.poll(async () => Math.round((await nav.boundingBox())?.width ?? 0), { message: `${shot}: ширина меню` }).toBe(want);
+  const icon = await nav.locator(".uk-sb__item svg").first().boundingBox();
+  expect(Math.round(icon?.width ?? 0), `${shot}: значок меню сжат`).toBe(20);
+  const { appendFileSync, mkdirSync } = await import("node:fs");
+  mkdirSync("e2e/screenshots", { recursive: true });
+  appendFileSync("e2e/screenshots/menu-widths.jsonl", `${JSON.stringify({ shot, viewport: vw, mode, menu: want, icon: 20 })}\n`);
+}
+
 /** Скриншоты для отчёта о проверке (ТЗ 12.6, шаг 6): 3 ширины × 2 темы. */
 export async function shots(page: Page, name: string) {
   for (const theme of THEMES) {
@@ -10,9 +30,10 @@ export async function shots(page: Page, name: string) {
     for (const w of WIDTHS) {
       await page.setViewportSize({ width: w, height: 900 });
       await page.mouse.move(1, 899);
+      await settleMenu(page, `${name}-${w}-${theme}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(overflow, `${name} ${w}px ${theme}: горизонтальное переполнение`).toBe(false);
-      await page.screenshot({ path: `e2e/screenshots/${name}-${w}-${theme}.png`, fullPage: true });
+      await page.screenshot({ path: `e2e/screenshots/${name}-${w}-${theme}.png`, fullPage: true, animations: "disabled" });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });
@@ -36,7 +57,8 @@ export async function pair(page: Page, screen: string, file: string, as?: string
   // Курсор — в пустой угол меню, чтобы на снимке не было наведения на ссылку.
   await page.mouse.move(1, h - 1);
   await page.waitForTimeout(300);
-  const app = await page.screenshot();
+  await settleMenu(page, `pairs/${screen}/${as ?? file}`);
+  const app = await page.screenshot({ animations: "disabled" });
   mkdirSync(`e2e/screenshots/pairs/${screen}`, { recursive: true });
   // Страница теста может быть открыта через browser.newPage() — тогда своя вкладка в её контексте недоступна.
   const browser = page.context().browser();

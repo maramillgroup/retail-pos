@@ -88,7 +88,7 @@ export function PanelSection({ title, tools, children }: { title: string; tools?
 
 /**
  * Сводка товара в панели (макет ReceiptDone 04-row-panel): фото 64 px, название, «арт. · тип · поставщик»,
- * справа ссылка «Карточка товара ›». Без `href` ссылка неактивна, `hint` — подсказка при наведении.
+ * справа ссылка «Карточка товара ›». Без `href` ссылка серая и неактивна, `hint` — подсказка при наведении и фокусе.
  */
 export function ProductSummary({ name, meta, photo, href, hint }: { name: string; meta: string; photo?: string | null; href?: string; hint?: string }) {
   return (
@@ -105,8 +105,8 @@ export function ProductSummary({ name, meta, photo, href, hint }: { name: string
           Карточка товара ›
         </a>
       ) : (
-        <span className="uk-psum__link" aria-disabled="true" title={hint}>
-          Карточка товара ›
+        <span className={hint ? "uk-psum__link uk-tip" : "uk-psum__link"} aria-disabled="true" tabIndex={hint ? 0 : undefined} data-tip={hint}>
+          Карточка товара ›{hint && <span className="uk-visually-hidden"> — {hint}</span>}
         </span>
       )}
     </div>
