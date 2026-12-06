@@ -8,7 +8,8 @@ import type { QtyByUnit } from "./QtyByUnit";
  */
 export type DocumentList = { rows: Array<DocumentSummary>, count: number, qty: Array<QtyByUnit>, 
 /**
- * Сумма закупа (приход) или себестоимость (списание, только проведённые); без права — пусто.
+ * Сумма закупа (приход) или себестоимость (списание: проведённые и расчёт черновиков — итог списка,
+ * не расходы магазина, ADR-0018); без права — пусто.
  */
 total_cost: number | null, total_sale: number, 
 /**
