@@ -3,7 +3,7 @@ import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable,
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
-import { usePhotos } from "./photos";
+import { compress, usePhotos } from "./photos";
 
 /**
  * Панель «Добавить товар» / «Изменить товар» прихода (макет Receipt 02-add, 05-row-panel; ТЗ 9.4 «Форма товара»;
@@ -683,20 +683,4 @@ export function ProductPanel({
       </PanelSection>
     </SidePanel>
   );
-}
-
-/** Фото — до 1600 px по большей стороне, WebP (ТЗ 9.4); сервер принимает до 2 МБ. */
-async function compress(file: File): Promise<Blob> {
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * k);
-    canvas.height = Math.round(bmp.height * k);
-    canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/webp", 0.85));
-    return blob ?? file;
-  } catch {
-    return file;
-  }
 }

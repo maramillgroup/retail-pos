@@ -33,6 +33,8 @@ export interface SizeRow {
   qty: number;
   onQty?: (v: number) => void;
   max?: number;
+  /** Размера нет на складе — строка серая (макет WriteoffDoc). */
+  off?: boolean;
 }
 
 /** Таблица «Размер · На складе · Штрихкод · Количество» (макет Receipt). Строки с количеством подсвечены. */
@@ -66,7 +68,7 @@ export function SizeTable({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} data-on={r.qty > 0 && r.onQty ? "true" : undefined}>
+            <tr key={r.key} data-on={r.qty > 0 && r.onQty ? "true" : undefined} data-off={r.off ? "true" : undefined}>
               <td className="uk-szt__size">{r.size}</td>
               {showStock && <td>{r.stock ?? ""}</td>}
               {showBarcode && <td className="uk-szt__code">{r.barcode}</td>}
@@ -89,6 +91,7 @@ export function PhotoPicker({
   onRemove,
   max = 4,
   busy,
+  caption,
 }: {
   /** Адреса для показа; `null` — фото ещё грузится. */
   urls: (string | null)[];
@@ -96,14 +99,17 @@ export function PhotoPicker({
   onRemove?: (index: number) => void;
   max?: number;
   busy?: boolean;
+  /** Ряд равных миниатюр с подписью справа — фото брака (макет WriteoffDoc 05-row-panel). */
+  caption?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const row = caption !== undefined;
   return (
-    <div className="uk-photos">
-      {urls.length === 0 && <span role="img" aria-label="Фото товара" className="uk-photos__main" />}
+    <div className={row ? "uk-photos uk-photos--row" : "uk-photos"}>
+      {!row && urls.length === 0 && <span role="img" aria-label="Фото товара" className="uk-photos__main" />}
       {urls.map((u, i) => (
-        <span key={i} className={i === 0 ? "uk-photos__main" : "uk-photos__thumb"}>
-          {u && <img src={u} alt={i === 0 ? "Фото товара" : `Фото ${i + 1}`} />}
+        <span key={i} className={i === 0 && !row ? "uk-photos__main" : "uk-photos__thumb"}>
+          {u && <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? "Фото товара" : `Фото ${i + 1}`} />}
           {onRemove && (
             <button type="button" className="uk-photos__x" aria-label={`Убрать фото ${i + 1}`} onClick={() => onRemove(i)}>
               ×
@@ -129,6 +135,7 @@ export function PhotoPicker({
           />
         </>
       )}
+      {row && <span className="uk-photos__caption">{caption}</span>}
     </div>
   );
 }

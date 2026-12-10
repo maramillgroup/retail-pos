@@ -1,0 +1,604 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  ColumnsMenu,
+  ConfirmDialog,
+  DataTable,
+  DocHeader,
+  DocSection,
+  DocTotals,
+  DoneBanner,
+  ErrorBanner,
+  ShareDialog,
+  ShareSheet,
+  Skeleton,
+  StatusPill,
+  ToolButton,
+  XLSX_MIME,
+  buildXlsx,
+  downloadFile,
+  formatMoney,
+  plural,
+  useScanner,
+  type Column,
+  type ConfirmBy,
+  type ShareSettings,
+} from "@retail/ui-kit";
+import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
+import { useCrumbs } from "../../../app/crumbs";
+import { can, errorText, type StockEnv } from "../env";
+import { KINDS, stockHref } from "../kinds";
+import { DocPage } from "../pages/DocPage";
+import { dmy } from "../pages/ReceiptList";
+import { reasonTitle } from "../pages/WriteoffList";
+import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
+import { OTHER, WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
+
+/**
+ * Черновик списания (макет WriteoffDoc; ТЗ 7.1, 7.6, 9.4; ADR-0018, ADR-0019): позиции с поставщиком партии,
+ * причиной, фото и расчётной себестоимостью, итоги, история. Черновик сохраняется сам; проведение — с PIN
+ * или бейджем. Не хватает остатка — надпись в строке, плашка над позициями, «Провести» неактивна.
+ * Проведённое списание — пока прежняя страница документа (экран WriteoffDone — следующий).
+ */
+
+const INFO = KINDS.writeoffs;
+const FORMS: [string, string, string] = ["пара", "пары", "пар"];
+
+interface Line {
+  key: string;
+  sku_id: string;
+  product_id: string;
+  name: string;
+  article: string;
+  size_label: string | null;
+  photo: string | null;
+  qty: number;
+  reason_id: string;
+  reason_text: string | null;
+  comment: string | null;
+  photo_file_ids: string[];
+  location_id: string | null;
+  location_code: string | null;
+  supplier_name: string | null;
+  amount: number | null;
+  available: number | null;
+}
+
+type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
+
+function linesFrom(d: DocumentView): Line[] {
+  return d.lines.map((l) => ({
+    key: l.id,
+    sku_id: l.sku_id,
+    product_id: l.product_id,
+    name: l.name,
+    article: l.article,
+    size_label: l.size_label,
+    photo: l.product_photo_id,
+    qty: l.qty,
+    reason_id: l.reason_id ?? "",
+    reason_text: l.reason_text,
+    comment: l.comment,
+    photo_file_ids: l.photo_file_ids,
+    location_id: l.location_id,
+    location_code: l.location_code,
+    supplier_name: l.supplier_name,
+    amount: l.amount,
+    available: l.available,
+  }));
+}
+
+function toInput(d: DocumentView, lines: Line[], version: number): DocumentInput {
+  return {
+    version,
+    doc_date: d.doc_date,
+    supplier_id: null,
+    supplier_doc_no: null,
+    supplier_doc_date: null,
+    reason_id: null,
+    comment: d.comment,
+    lines: lines.map((l) => ({
+      sku_id: l.sku_id,
+      qty: l.qty,
+      unit_cost: null,
+      sale_price: null,
+      new_price: null,
+      location_id: l.location_id,
+      reason_id: l.reason_id,
+      reason_text: l.reason_text,
+      comment: l.comment,
+      photo_file_ids: l.photo_file_ids,
+    })),
+  };
+}
+
+/** Нехватка остатка по размерам: в черновике больше, чем есть на складе (ADR-0019 п. 1). */
+export function shortages(lines: Pick<Line, "sku_id" | "qty" | "available" | "name" | "size_label">[]) {
+  const by = new Map<string, { name: string; size: string | null; want: number; have: number }>();
+  for (const l of lines) {
+    if (l.available === null) continue;
+    const s = by.get(l.sku_id) ?? { name: l.name, size: l.size_label, want: 0, have: l.available };
+    s.want += l.qty;
+    by.set(l.sku_id, s);
+  }
+  return [...by.entries()].filter(([, s]) => s.want > s.have).map(([sku, s]) => ({ sku, ...s }));
+}
+
+export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
+  const session = env.session;
+  const [doc, setDoc] = useState<DocumentView | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [reasons, setReasons] = useState<ReasonView[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [dialog, setDialog] = useState<"post" | "delete" | null>(null);
+  const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
+  const [share, setShare] = useState(false);
+  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const version = useRef(0);
+  const edits = useRef(0);
+  const docRef = useRef<DocumentView | null>(null);
+  const linesRef = useRef<Line[]>([]);
+  docRef.current = doc;
+  linesRef.current = lines;
+
+  const adopt = useCallback((d: DocumentView) => {
+    version.current = d.version;
+    setDoc(d);
+    setLines(linesFrom(d));
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      // Старые записи сверху, как в макете.
+      setHistory((await api.history(session, id)).sort((a, b) => a.at.localeCompare(b.at)));
+    } catch {
+      setHistory([]);
+    }
+  }, [session, id]);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const d = await api.document(session, id);
+      if (d.doc_type !== INFO.docType) {
+        setLoadError("Списание не найдено");
+        return;
+      }
+      adopt(d);
+      setSaveState("saved");
+      void loadHistory();
+      const refs = await api.references(session);
+      setReasons(refs.reasons.filter((r) => r.operation === "writeoff"));
+    } catch (e) {
+      if (e instanceof RequestError && e.status === 404) setLoadError("Списание не найдено");
+      else {
+        const t = errorText(envRef.current, e, "Не удалось загрузить списание");
+        if (t) setLoadError(t);
+      }
+    }
+  }, [session, id, adopt, loadHistory]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const save = useCallback(async () => {
+    const d0 = docRef.current;
+    if (!d0) return;
+    const mine = edits.current;
+    setSaveState("saving");
+    setSaveError(null);
+    try {
+      const d = await api.saveDocument(session, "writeoffs", id, toInput(d0, linesRef.current, version.current));
+      version.current = d.version;
+      setDoc(d);
+      if (edits.current === mine) {
+        // Ответ сервера несёт расчёт: себестоимость, остаток и поставщика по строкам.
+        setLines(linesFrom(d));
+        setSaveState("saved");
+      } else {
+        setSaveState("dirty");
+      }
+    } catch (e) {
+      if (e instanceof RequestError && e.code === "conflict") {
+        setSaveState("conflict");
+        setSaveError(e.message);
+      } else {
+        setSaveState("error");
+        setSaveError(errorText(envRef.current, e, "Не удалось сохранить"));
+      }
+    }
+  }, [session, id]);
+
+  // Автосохранение через секунду после изменения (ТЗ 7.1).
+  useEffect(() => {
+    if (saveState !== "dirty") return;
+    const t = window.setTimeout(() => void save(), 1000);
+    return () => window.clearTimeout(t);
+  }, [saveState, lines, save]);
+
+  useEffect(() => {
+    if (!note) return;
+    const t = window.setTimeout(() => setNote(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [note]);
+
+  const touch = () => {
+    edits.current += 1;
+    setSaveState("dirty");
+  };
+  const flush = async () => {
+    if (saveState === "dirty" || saveState === "error") await save();
+  };
+
+  const draft = doc?.status === "draft";
+  const editable = draft && can(env, INFO.draft);
+
+  // Сканер: размер товара открывается в панели с количеством 1 (макет WriteoffDoc 02-add).
+  useScanner(
+    (code) => {
+      void (async () => {
+        try {
+          const b = await api.barcode(session, code);
+          const c = await api.product(session, b.product_id);
+          const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
+          if (p) setPanel({ kind: "add", scan: { product: p, skuId: b.sku_id } });
+          else setNote(`Товара со штрихкодом ${code} нет на складе`);
+        } catch {
+          setNote(`Штрихкод ${code} не найден`);
+        }
+      })();
+    },
+    editable && !panel && !dialog && !share,
+  );
+
+  const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
+  useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("writeoffs") }, { label: title }]);
+
+  // Группа «товар + причина» (ADR-0019 п. 3).
+  const groupOf = (l: Line): Group => {
+    const same = lines.filter((x) => groupKey(x) === groupKey(l));
+    return {
+      product_id: l.product_id,
+      name: l.name,
+      article: l.article,
+      reason_id: l.reason_id,
+      reason_text: l.reason_text,
+      comment: l.comment,
+      photo_file_ids: l.photo_file_ids,
+      qty: Object.fromEntries(same.map((x) => [x.sku_id, x.qty])),
+    };
+  };
+
+  const setGroup = (old: Group | null, next: Group) => {
+    setLines((ls) => {
+      const kept = old ? ls.filter((x) => groupKey(x) !== groupKey(old)) : ls;
+      const out = kept.map((x) => ({ ...x }));
+      for (const [sku, n] of Object.entries(next.qty)) {
+        const same = out.find((x) => x.sku_id === sku && groupKey(x) === groupKey(next));
+        const prev = ls.find((x) => x.sku_id === sku && x.product_id === next.product_id);
+        if (same) same.qty += n;
+        else
+          out.push({
+            key: `new-${sku}-${Date.now()}`,
+            sku_id: sku,
+            product_id: next.product_id,
+            name: next.name,
+            article: next.article,
+            size_label: prev?.size_label ?? null,
+            photo: prev?.photo ?? null,
+            qty: n,
+            reason_id: next.reason_id,
+            reason_text: next.reason_text,
+            comment: next.comment,
+            photo_file_ids: next.photo_file_ids,
+            location_id: prev?.location_id ?? null,
+            location_code: prev?.location_code ?? null,
+            supplier_name: null,
+            amount: null,
+            available: null,
+          });
+      }
+      // Фото и комментарий — общие для группы.
+      return out.map((x) => (groupKey(x) === groupKey(next) ? { ...x, comment: next.comment, photo_file_ids: next.photo_file_ids } : x));
+    });
+    touch();
+    setPanel(null);
+    setNote(old ? "Позиции обновлены" : `Добавлено в списание: ${next.name}`);
+  };
+
+  const removeGroup = (g: Group) => {
+    setLines((ls) => ls.filter((x) => groupKey(x) !== groupKey(g)));
+    touch();
+    setPanel(null);
+    setNote(`Убрано из документа: ${g.name}`);
+  };
+
+  const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });
+
+  const post = async (by: ConfirmBy) => {
+    await flush();
+    const d = await api.postDocument(session, "writeoffs", id, confirmation(by));
+    adopt(d);
+    setSaveState("saved");
+    setDialog(null);
+    void loadHistory();
+  };
+
+  const remove = async () => {
+    await api.deleteDocument(session, "writeoffs", id);
+    window.location.hash = stockHref("writeoffs");
+  };
+
+  const reasonLabel = (l: Line) => (reasons.find((r) => r.id === l.reason_id)?.name === OTHER && l.reason_text ? l.reason_text : reasonTitle(reasons.find((r) => r.id === l.reason_id)?.name ?? ""));
+  const short = useMemo(() => shortages(lines), [lines]);
+  const shortSku = new Set(short.map((s) => s.sku));
+
+  const lineColumns: Column<Line>[] = [
+    { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
+    { key: "size", title: "Размер", render: (l) => <b>{l.size_label ?? "—"}</b> },
+    {
+      key: "qty",
+      title: "Кол-во",
+      render: (l) => (
+        <span className="wo-qty">
+          <b>{l.qty}</b>
+          {shortSku.has(l.sku_id) && l.available !== null && <span className="wo-short">на складе {l.available}</span>}
+        </span>
+      ),
+    },
+    { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
+    { key: "supplier", title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
+    { key: "reason", title: "Причина", render: (l) => (l.reason_id ? <StatusPill kind="warn">{reasonLabel(l)}</StatusPill> : "—") },
+    { key: "photo", title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
+    {
+      key: "cost",
+      title: "Себестоимость",
+      align: "right",
+      render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : `−${formatMoney(l.amount)}`}</b>,
+    },
+    {
+      key: "x",
+      title: "",
+      width: 52,
+      render: (l) =>
+        editable ? (
+          <button
+            type="button"
+            className="uk-rowx"
+            aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
+            onClick={() => {
+              setLines((ls) => ls.filter((x) => x.key !== l.key));
+              touch();
+            }}
+          >
+            ×
+          </button>
+        ) : null,
+    },
+  ];
+  const histColumns: Column<HistoryEntry>[] = [
+    { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
+    { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
+    { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
+    { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{h.comment || "—"}</span> },
+  ];
+  const [lineView, setLineView] = useStoredView("writeoff.lines", lineColumns);
+  const [histView, setHistView] = useStoredView("writeoff.history", histColumns);
+
+  if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
+  if (!doc) {
+    return (
+      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка списания">
+        <Skeleton width="40%" />
+        <Skeleton />
+        <Skeleton />
+      </div>
+    );
+  }
+  // Проведённое списание — прежняя страница до экрана WriteoffDone.
+  if (!draft) return <DocPage env={env} kind="writeoffs" id={id} />;
+
+  const totalQty = lines.reduce((a, l) => a + l.qty, 0);
+  const totalCost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
+  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
+  const savedText = saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+  const noLines = lines.length === 0;
+  const seeCost = doc.total_cost !== null;
+  const postBlocked = noLines ? "Добавьте хотя бы один товар" : short.length ? "Исправьте количество" : null;
+
+  const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Поставщик", "Причина", "Фото", ...(seeCost ? ["Себестоимость"] : [])];
+  const sheetLines = lines.map((l) => [
+    `${l.name} · арт. ${l.article}`,
+    l.size_label ?? "—",
+    String(l.qty),
+    l.location_code ?? "—",
+    l.supplier_name ?? "—",
+    reasonLabel(l),
+    l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—",
+    ...(seeCost ? [l.amount === null ? "—" : `−${formatMoney(l.amount)}`] : []),
+  ]);
+  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
+  const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
+  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
+  const done = (s: ShareSettings) => {
+    setShare(false);
+    if (s.output === "save" && s.file === "xlsx") {
+      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
+      downloadFile(s.fileName, buildXlsx("Списание", sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
+      return;
+    }
+    // Печать и PDF — окно печати системы (PDF файлом — веха В8).
+    setPrinting(s);
+  };
+
+  return (
+    <>
+      <DocHeader
+        title={title}
+        status={<StatusPill kind="warn">Черновик</StatusPill>}
+        meta={metaText}
+        saved={editable ? savedText : undefined}
+        actions={
+          <>
+            {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
+            <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+            {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
+          </>
+        }
+      />
+      {doc.unposted_at && (
+        <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
+          {doc.unpost_reason ?? ""}
+        </DoneBanner>
+      )}
+      {short.length > 0 && (
+        <DoneBanner tone="warn" strong="Не хватает остатка:">
+          {short.map((s) => `${s.name}${s.size ? ` · ${s.size}` : ""} — на складе ${s.have}, в списании ${s.want}`).join("; ")}
+        </DoneBanner>
+      )}
+      {saveError && (
+        <ErrorBanner
+          message={saveState === "conflict" ? `${saveError}. Загрузите списание заново` : saveError}
+          onRetry={saveState === "conflict" ? () => void load() : () => void save()}
+        />
+      )}
+      <DocSection
+        title={`Позиции · ${lines.length}`}
+        label="Позиции"
+        tools={
+          <>
+            {editable && <ToolButton icon="plusBold" kind="primary" label="Добавить товар" onClick={() => setPanel({ kind: "add" })} />}
+            <ColumnsMenu
+              columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+              order={lineView.order}
+              hidden={lineView.hidden}
+              onChange={(n) => setLineView({ ...lineView, order: n.order, hidden: n.hidden })}
+              onReset={() => setLineView(null)}
+            />
+          </>
+        }
+      >
+        {note && (
+          <div className="uk-ds__toast" role="status">
+            {note}
+          </div>
+        )}
+        {noLines ? (
+          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
+        ) : (
+          <DataTable
+            caption="Позиции документа"
+            columns={lineColumns}
+            rows={lines}
+            rowKey={(l) => l.key}
+            onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : undefined}
+            rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonLabel(l)}`}
+            order={lineView.order}
+            hidden={lineView.hidden}
+            minWidth={1000}
+          />
+        )}
+      </DocSection>
+      <DocTotals
+        items={[
+          { label: "Количество", value: String(totalQty) },
+          ...(seeCost ? [{ label: "По себестоимости", value: `−${formatMoney(totalCost)}` }] : []),
+        ]}
+      />
+      <DocSection
+        title="История"
+        label="История"
+        tools={
+          <ColumnsMenu
+            columns={histColumns.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+            order={histView.order}
+            hidden={histView.hidden}
+            onChange={(n) => setHistView({ ...histView, order: n.order, hidden: n.hidden })}
+            onReset={() => setHistView(null)}
+          />
+        }
+      >
+        {history === null ? (
+          <div className="list-skeleton">
+            <Skeleton />
+          </div>
+        ) : history.length === 0 ? (
+          <div className="uk-ds__empty">Записей пока нет</div>
+        ) : (
+          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
+        )}
+      </DocSection>
+
+      {panel && (
+        <WriteoffPanel session={session} reasons={reasons} mode={panel} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
+      )}
+      {dialog === "post" && (
+        <ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+      )}
+      {dialog === "delete" && (
+        <ConfirmDialog title={`Удалить черновик списания № ${doc.number}?`} text="Позиции и фото брака удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+      )}
+      {share && (
+        <ShareDialog
+          title={title}
+          subtitle={metaText}
+          defaultFileName={`Списание_${doc.number}`}
+          canExcel
+          parts={[
+            { key: "form", label: "Акт списания", on: true, form: true },
+            { key: "hist", label: "История изменений" },
+          ]}
+          signatures
+          excelHint="Каждая отмеченная часть — ниже, на том же листе."
+          preview={(s) => (
+            <ShareSheet
+              settings={s}
+              storeName={env.me.store_name}
+              storeLine=""
+              title={title}
+              subtitle={metaText}
+              head={sheetHead}
+              rows={sheetLines}
+              extra={extra(s)}
+              date={dmy(doc.doc_date)}
+              sheetName="Списание"
+            />
+          )}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing &&
+        createPortal(
+          <PrintSheet
+            settings={printing}
+            onDone={() => setPrinting(null)}
+            sheet={
+              <ShareSheet
+                settings={printing}
+                storeName={env.me.store_name}
+                storeLine=""
+                title={title}
+                subtitle={metaText}
+                head={sheetHead}
+                rows={sheetLines}
+                extra={extra(printing)}
+                date={dmy(doc.doc_date)}
+              />
+            }
+          />,
+          document.body,
+        )}
+    </>
+  );
+}

@@ -121,7 +121,7 @@ function toInput(h: Head, lines: Line[], version: number): DocumentInput {
   };
 }
 
-const ACTION_TEXT: Record<string, string> = {
+export const ACTION_TEXT: Record<string, string> = {
   create: "Создание",
   update: "Изменение",
   post: "Проведение",
@@ -129,15 +129,15 @@ const ACTION_TEXT: Record<string, string> = {
   delete: "Удаление",
   print: "Печать этикеток",
 };
-const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: "Бейдж", none: "—" };
+export const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: "Бейдж", none: "—" };
 
 /** «17:52» — время последнего сохранения в часовом поясе компьютера. */
-function hhmm(iso: string): string {
+export function hhmm(iso: string): string {
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function shortDateTime(iso: string): string {
+export function shortDateTime(iso: string): string {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -707,13 +707,13 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 }
 
 /** Ячейка «Товар»: миниатюра главного фото, название, артикул. */
-function LineProduct({ session, line }: { session: string; line: Line }) {
+export function LineProduct({ session, line }: { session: string; line: Pick<Line, "name" | "article" | "photo"> }) {
   const [photo] = usePhotos(session, [line.photo]);
   return <ProductCell name={line.name} article={line.article} photo={photo} />;
 }
 
 /** Лист для окна печати системы (как в списке приходов). */
-function PrintSheet({ settings, sheet, onDone }: { settings: ShareSettings; sheet: ReactNode; onDone: () => void }) {
+export function PrintSheet({ settings, sheet, onDone }: { settings: ShareSettings; sheet: ReactNode; onDone: () => void }) {
   useEffect(() => {
     const t = window.setTimeout(() => {
       window.print();
@@ -730,7 +730,7 @@ function PrintSheet({ settings, sheet, onDone }: { settings: ShareSettings; shee
 }
 
 /** Вид таблицы (⚙): порядок и скрытые столбцы, запоминается на компьютере. */
-function useStoredView<T>(key: string, columns: Column<T>[]): [ListView, (v: ListView | null) => void] {
+export function useStoredView<T>(key: string, columns: Column<T>[]): [ListView, (v: ListView | null) => void] {
   const all = (): ListView => ({ order: columns.map((c) => c.key), hidden: [], perPage: 50 });
   const [view, setView] = useState<ListView>(() => {
     const saved = prefs.listView(key);

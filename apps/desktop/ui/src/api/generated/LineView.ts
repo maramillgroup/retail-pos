@@ -23,9 +23,13 @@ location_code: string | null,
  */
 supplier_name: string | null, 
 /**
- * Списание: фото дефекта.
+ * Списание: фото брака, до 4.
  */
-photo_file_id: string | null, 
+photo_file_ids: Array<string>, 
+/**
+ * Черновик списания: остаток этого размера на складе сейчас — для «на складе N» (ADR-0019 п. 1).
+ */
+available: number | null, 
 /**
  * Главное фото товара — миниатюра в строке.
  */
