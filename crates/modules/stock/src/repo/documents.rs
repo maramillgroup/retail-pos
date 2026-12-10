@@ -193,7 +193,7 @@ pub struct LineInsert<'a> {
     pub reason_id: Option<Uuid>,
     pub reason_text: Option<&'a str>,
     pub comment: Option<&'a str>,
-    pub photo_file_id: Option<Uuid>,
+    pub photo_file_ids: &'a [Uuid],
 }
 
 pub async fn delete_lines(conn: &mut PgConnection, document_id: Uuid) -> AppResult<()> {
@@ -227,7 +227,7 @@ pub async fn max_line_no(conn: &mut PgConnection, document_id: Uuid) -> AppResul
 pub async fn insert_line(conn: &mut PgConnection, l: LineInsert<'_>) -> AppResult<()> {
     sqlx::query!(
         r#"INSERT INTO document_lines (id, tenant_id, document_id, line_no, sku_id, qty, unit_cost, sale_price, new_price,
-                                       location_id, reason_id, reason_text, comment, photo_file_id)
+                                       location_id, reason_id, reason_text, comment, photo_file_ids)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"#,
         l.id,
         l.tenant_id,
@@ -242,7 +242,7 @@ pub async fn insert_line(conn: &mut PgConnection, l: LineInsert<'_>) -> AppResul
         l.reason_id,
         l.reason_text,
         l.comment,
-        l.photo_file_id
+        l.photo_file_ids
     )
     .execute(conn)
     .await?;
@@ -262,14 +262,14 @@ pub struct LineRow {
     pub reason_text: Option<String>,
     pub cost_amount: Option<i64>,
     pub comment: Option<String>,
-    pub photo_file_id: Option<Uuid>,
+    pub photo_file_ids: Vec<Uuid>,
 }
 
 pub async fn lines(conn: &mut PgConnection, document_id: Uuid) -> AppResult<Vec<LineRow>> {
     Ok(sqlx::query_as!(
         LineRow,
         r#"SELECT id, line_no, sku_id, qty, unit_cost, sale_price, new_price, location_id, reason_id, reason_text,
-                  cost_amount, comment, photo_file_id
+                  cost_amount, comment, photo_file_ids
            FROM document_lines WHERE document_id = $1 ORDER BY line_no"#,
         document_id
     )
@@ -424,7 +424,8 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                                   JOIN products p ON p.id = k.product_id
                                   LEFT JOIN size_values v ON v.id = k.size_value_id
                                   WHERE l.document_id = d.id GROUP BY p.id, p.name) x), '{}') AS "items!",
-                  (SELECT count(l.photo_file_id) FROM document_lines l WHERE l.document_id = d.id) AS "photo_count!"
+                  (SELECT count(DISTINCT f) FROM document_lines l, unnest(l.photo_file_ids) f
+                   WHERE l.document_id = d.id) AS "photo_count!"
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by
@@ -621,6 +622,48 @@ pub async fn writeoff_suppliers(conn: &mut PgConnection, document_id: Uuid) -> A
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(|r| (r.line_id, r.name)).collect())
+}
+
+pub struct WriteoffDraftLine {
+    pub line_id: Uuid,
+    pub cost: i64,
+    pub available: i32,
+    pub suppliers: i64,
+    pub supplier_name: Option<String>,
+}
+
+/// Черновик списания по строкам (ADR-0018 п. 5, ADR-0019): расчётная себестоимость по самым старым партиям
+/// с остатком (строки одного размера берут партии по очереди), остаток размера на складе и поставщики
+/// партий, из которых спишется. Не хватает остатка — считается то, что есть.
+pub async fn writeoff_draft_lines(conn: &mut PgConnection, document_id: Uuid) -> AppResult<Vec<WriteoffDraftLine>> {
+    Ok(sqlx::query_as!(
+        WriteoffDraftLine,
+        r#"SELECT l.id AS "line_id!",
+                  COALESCE(sum(GREATEST(0, LEAST(x.before + x.qty_left, l.prev + l.qty) - GREATEST(x.before, l.prev))
+                               * x.unit_cost_total), 0)::bigint AS "cost!",
+                  COALESCE(sum(x.qty_left), 0)::int AS "available!",
+                  count(DISTINCT x.supplier_id)
+                      FILTER (WHERE LEAST(x.before + x.qty_left, l.prev + l.qty) > GREATEST(x.before, l.prev)) AS "suppliers!",
+                  (array_agg(x.supplier_name ORDER BY x.received_at, x.seq)
+                      FILTER (WHERE LEAST(x.before + x.qty_left, l.prev + l.qty) > GREATEST(x.before, l.prev)))[1] AS supplier_name
+           FROM (SELECT dl.id, dl.sku_id, dl.qty, d.store_id,
+                        COALESCE(sum(dl.qty) OVER (PARTITION BY dl.sku_id ORDER BY dl.line_no
+                                                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS prev
+                 FROM document_lines dl JOIN documents d ON d.id = dl.document_id
+                 WHERE dl.document_id = $1) l
+           LEFT JOIN LATERAL (
+               SELECT b.qty_left, b.unit_cost_total, b.received_at, b.seq, r.supplier_id, s.name AS supplier_name,
+                      COALESCE(sum(b.qty_left) OVER (ORDER BY b.received_at, b.seq
+                                                     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS before
+               FROM batches b
+               JOIN documents r ON r.id = b.receipt_doc_id
+               LEFT JOIN suppliers s ON s.id = r.supplier_id
+               WHERE b.sku_id = l.sku_id AND b.store_id = l.store_id AND b.qty_left > 0) x ON true
+           GROUP BY l.id"#,
+        document_id
+    )
+    .fetch_all(conn)
+    .await?)
 }
 
 pub struct SupplierStatRow {

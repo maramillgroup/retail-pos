@@ -912,14 +912,11 @@ async fn list_filters_totals_size_range_and_photos() {
         &app,
         &owner,
         "/api/v1/stock/writeoffs",
-        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "reason_id": r.writeoff_reason, "photo_file_id": file }] }),
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "reason_id": r.writeoff_reason, "photo_file_ids": [file] }] }),
     )
     .await;
     assert_eq!(w.status, StatusCode::OK, "{:?}", w.body);
-    assert_eq!(
-        w.body["lines"][0]["photo_file_id"].as_str(),
-        Some(file.to_string().as_str())
-    );
+    assert_eq!(w.body["lines"][0]["photo_file_ids"], json!([file.to_string()]));
     assert_eq!(w.body["lines"][0]["supplier_name"], Value::Null);
     let wl = get(&app, &owner, "/api/v1/stock/writeoffs").await;
     assert_eq!(wl.body["rows"][0]["photo_count"].as_i64(), Some(1));
@@ -1298,5 +1295,99 @@ async fn places_show_goods_and_are_edited_by_code() {
         .find(|l| l["id"] == json!(place))
         .unwrap();
     assert_eq!(l["label_printed"], true);
+    t.drop().await;
+}
+
+#[tokio::test]
+async fn writeoff_draft_estimates_shortage_other_reason_and_photos() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let (_, sku37, _, _) = first_receipt(&app, &owner, &r).await;
+    let all = get(&app, &owner, "/api/v1/catalog/references").await.body;
+    let other = id(&all["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "writeoff" && x["name"] == "другое")
+        .unwrap()["id"]);
+    let photo = || async {
+        let up = common::call_raw(
+            &app,
+            "POST",
+            "/api/v1/core/files",
+            &owner,
+            "image/png",
+            b"\x89PNG fake".to_vec(),
+        )
+        .await;
+        assert_eq!(up.status, StatusCode::OK, "{:?}", up.body);
+        id(&up.body["id"])
+    };
+    let mut five = Vec::new();
+    for _ in 0..5 {
+        five.push(photo().await);
+    }
+    let create = |lines: Value| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            post(
+                &app,
+                &owner,
+                "/api/v1/stock/writeoffs",
+                json!({ "doc_date": DATE, "lines": lines }),
+            )
+            .await
+        }
+    };
+
+    // «Другое» без текста и пять фото — отказ (ADR-0019 п. 2, 5).
+    let no_text = create(json!([{ "sku_id": sku37, "qty": 1, "reason_id": other }])).await;
+    assert_eq!(no_text.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        no_text.body["message"],
+        "«Ботильоны замша»: напишите причину своими словами"
+    );
+    let too_many =
+        create(json!([{ "sku_id": sku37, "qty": 1, "reason_id": r.writeoff_reason, "photo_file_ids": five }])).await;
+    assert_eq!(too_many.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Тот же размер двумя строками с разными причинами; 4 фото; «Другое» с текстом.
+    // Размера 37 на складе 2 пары по 12 000 ₸, в черновике 1 + 2: вторая строка берёт оставшуюся пару.
+    let d = create(json!([
+        { "sku_id": sku37, "qty": 1, "reason_id": r.writeoff_reason, "photo_file_ids": &five[..4] },
+        { "sku_id": sku37, "qty": 2, "reason_id": other, "reason_text": "  пятно на заднике  " }
+    ]))
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    let l = &d.body["lines"];
+    assert_eq!(l[0]["photo_file_ids"].as_array().unwrap().len(), 4);
+    assert_eq!(l[1]["reason_text"], "пятно на заднике");
+    assert_eq!(
+        (l[0]["amount"].as_i64(), l[1]["amount"].as_i64()),
+        (Some(1_200_000), Some(1_200_000))
+    );
+    assert_eq!(
+        (l[0]["available"].as_i64(), l[1]["available"].as_i64()),
+        (Some(2), Some(2))
+    );
+    assert_eq!(d.body["total_cost"], 2_400_000);
+    let list = get(&app, &owner, "/api/v1/stock/writeoffs").await.body;
+    assert_eq!(list["rows"][0]["photo_count"], 4);
+    assert_eq!(list["rows"][0]["reason_count"], 2);
+    assert_eq!(list["rows"][0]["total_cost"], 2_400_000);
+
+    // Сервер при проведении сам проверяет остаток.
+    let posted = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/writeoffs/{}/post", id(&d.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(posted.status, StatusCode::UNPROCESSABLE_ENTITY);
     t.drop().await;
 }

@@ -119,7 +119,7 @@ function toInput(h: Header, lines: LineDraft[], version: number): DocumentInput 
       reason_id: l.reason_id,
       reason_text: l.reason_text,
       comment: l.comment,
-      photo_file_id: null,
+      photo_file_ids: [],
     })),
   };
 }

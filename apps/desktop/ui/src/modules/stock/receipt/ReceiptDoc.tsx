@@ -116,7 +116,7 @@ function toInput(h: Head, lines: Line[], version: number): DocumentInput {
       reason_id: null,
       reason_text: null,
       comment: null,
-      photo_file_id: null,
+      photo_file_ids: [],
     })),
   };
 }

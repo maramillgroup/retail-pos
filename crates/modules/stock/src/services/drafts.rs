@@ -214,7 +214,7 @@ async fn insert_new_product(
                 reason_id: None,
                 reason_text: None,
                 comment: None,
-                photo_file_id: None,
+                photo_file_ids: &[],
             },
         )
         .await?;
@@ -476,7 +476,13 @@ async fn write_draft(
                 info.name
             )));
         }
-        if !seen.insert(l.sku_id) {
+        // Списание: тот же размер может идти с другой причиной — отдельной строкой (ADR-0019 п. 3).
+        let key = (
+            l.sku_id,
+            l.reason_id.filter(|_| t == DocType::Writeoff),
+            opt(l.reason_text.as_deref()).filter(|_| t == DocType::Writeoff),
+        );
+        if !seen.insert(key) {
             return Err(AppError::Validation(format!(
                 "«{}»{} уже есть в документе — измените количество в строке",
                 info.name,
@@ -522,7 +528,7 @@ async fn write_draft(
                 reason_id: row.reason_id,
                 reason_text: row.reason_text.as_deref(),
                 comment: row.comment.as_deref(),
-                photo_file_id: row.photo_file_id,
+                photo_file_ids: &row.photo_file_ids,
             },
         )
         .await?;
@@ -540,7 +546,7 @@ struct LineData {
     reason_id: Option<Uuid>,
     reason_text: Option<String>,
     comment: Option<String>,
-    photo_file_id: Option<Uuid>,
+    photo_file_ids: Vec<Uuid>,
 }
 
 /// Строка по правилам вида документа (ТЗ 6.4 `document_lines`).
@@ -581,20 +587,37 @@ async fn line_for(
                 reason_id: None,
                 reason_text: None,
                 comment,
-                photo_file_id: None,
+                photo_file_ids: Vec::new(),
             })
         }
         DocType::Writeoff => {
             let reason_id = l
                 .reason_id
                 .ok_or_else(|| AppError::Validation(format!("«{}»: укажите причину списания", info.name)))?;
-            check_reason(conn, reason_id, "writeoff").await?;
-            if let Some(f) = l.photo_file_id
-                && !module_core::files::exists(conn, f).await?
-            {
-                return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+            let is_other = module_catalog::reason_info(conn, reason_id)
+                .await?
+                .filter(|r| r.operation == "writeoff")
+                .ok_or_else(|| AppError::Validation("Причина не подходит для этого документа".into()))?
+                .is_other;
+            if l.photo_file_ids.len() > 4 {
+                return Err(AppError::Validation(format!(
+                    "«{}»: фото брака — не больше 4",
+                    info.name
+                )));
             }
-            let reason_text = opt(l.reason_text.as_deref());
+            for f in &l.photo_file_ids {
+                if !module_core::files::exists(conn, *f).await? {
+                    return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+                }
+            }
+            // «Другое» — причина своими словами, обязательно (ТЗ 7.6, ADR-0019 п. 2).
+            let reason_text = if is_other { opt(l.reason_text.as_deref()) } else { None };
+            if is_other && reason_text.is_none() {
+                return Err(AppError::Validation(format!(
+                    "«{}»: напишите причину своими словами",
+                    info.name
+                )));
+            }
             max_len(&reason_text, 200, "Причина")?;
             Ok(LineData {
                 sku_id: l.sku_id,
@@ -606,7 +629,7 @@ async fn line_for(
                 reason_id: Some(reason_id),
                 reason_text,
                 comment,
-                photo_file_id: l.photo_file_id,
+                photo_file_ids: l.photo_file_ids.clone(),
             })
         }
         DocType::Revalue => {
@@ -625,14 +648,19 @@ async fn line_for(
                 reason_id: None,
                 reason_text: None,
                 comment,
-                photo_file_id: None,
+                photo_file_ids: Vec::new(),
             })
         }
     }
 }
 
 async fn check_reason(conn: &mut PgConnection, id: Uuid, operation: &str) -> AppResult<()> {
-    if module_catalog::reason_operation(conn, id).await?.as_deref() != Some(operation) {
+    if module_catalog::reason_info(conn, id)
+        .await?
+        .map(|r| r.operation)
+        .as_deref()
+        != Some(operation)
+    {
         return Err(AppError::Validation("Причина не подходит для этого документа".into()));
     }
     Ok(())
@@ -682,6 +710,17 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
     } else {
         HashMap::new()
     };
+    // Черновик списания: расчёт по партиям, остаток и поставщики по строкам (ADR-0018 п. 5, ADR-0019).
+    let draft_writeoff = d.doc_type == DocType::Writeoff.code() && d.status == "draft";
+    let estimates: HashMap<Uuid, r::WriteoffDraftLine> = if draft_writeoff {
+        r::writeoff_draft_lines(conn, id)
+            .await?
+            .into_iter()
+            .map(|x| (x.line_id, x))
+            .collect()
+    } else {
+        HashMap::new()
+    };
     let product_ids: Vec<Uuid> = infos.values().map(|i| i.product_id).collect();
     let photos: HashMap<Uuid, Uuid> = module_catalog::main_photos(conn, &product_ids)
         .await?
@@ -704,6 +743,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
             .into_iter()
             .map(|l| {
                 let info = infos.get(&l.sku_id);
+                let est = estimates.get(&l.id);
                 LineView {
                     id: l.id,
                     line_no: l.line_no,
@@ -720,23 +760,33 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     location_id: l.location_id,
                     reason_id: l.reason_id,
                     reason_text: l.reason_text,
-                    amount: line_amount(
-                        &d.doc_type,
-                        l.qty,
-                        l.unit_cost,
-                        l.sale_price,
-                        l.new_price,
-                        l.cost_amount,
-                    )
-                    .filter(|_| see_cost || d.doc_type == DocType::Revalue.code()),
+                    amount: est
+                        .map(|e| Some(e.cost))
+                        .unwrap_or_else(|| {
+                            line_amount(
+                                &d.doc_type,
+                                l.qty,
+                                l.unit_cost,
+                                l.sale_price,
+                                l.new_price,
+                                l.cost_amount,
+                            )
+                        })
+                        .filter(|_| see_cost || d.doc_type == DocType::Revalue.code()),
                     cost_amount: l.cost_amount.filter(|_| see_cost),
                     comment: l.comment,
                     location_code: l
                         .location_id
                         .or(info.and_then(|i| i.location_id))
                         .and_then(|p| places.get(&p).cloned()),
-                    supplier_name: suppliers.get(&l.id).cloned(),
-                    photo_file_id: l.photo_file_id,
+                    // Несколько поставщиков у партий строки — «Разные» (ADR-0019 п. 4).
+                    supplier_name: match est {
+                        Some(e) if e.suppliers > 1 => Some("Разные".to_owned()),
+                        Some(e) => e.supplier_name.clone(),
+                        None => suppliers.get(&l.id).cloned(),
+                    },
+                    available: est.map(|e| e.available),
+                    photo_file_ids: l.photo_file_ids,
                     product_photo_id: info.and_then(|i| photos.get(&i.product_id).copied()),
                     change_bp: l.new_price.and_then(|n| change_bp(l.sale_price, n)),
                 }
@@ -754,7 +804,11 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         reason_id: d.reason_id,
         comment: d.comment,
         total_qty: d.total_qty,
-        total_cost: see_cost.then_some(d.total_cost),
+        total_cost: see_cost.then_some(if draft_writeoff {
+            estimates.values().map(|e| e.cost).sum()
+        } else {
+            d.total_cost
+        }),
         total_sale: d.total_sale,
         total_sale_new: d.total_sale_new,
         total_change: d.total_sale_new.map(|n| n - d.total_sale),

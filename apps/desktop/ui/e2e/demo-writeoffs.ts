@@ -94,7 +94,7 @@ export async function addDemoWriteoffs(page: Page, seed: Seed) {
     expect(r.ok(), await r.text()).toBe(true);
     return ((await r.json()) as Json).id as string;
   };
-  const line = (s: string, qty: number, why: string, photoId: string | null = null) => ({ sku_id: s, qty, reason_id: reason(why), reason_text: null, comment: null, photo_file_id: photoId });
+  const line = (s: string, qty: number, why: string, photoId: string | null = null) => ({ sku_id: s, qty, reason_id: reason(why), reason_text: null, comment: null, photo_file_ids: photoId ? [photoId] : [] });
   const writeoff = async (session: string, list: Json[], post: boolean) => {
     const w = await call(req, "POST", "/stock/writeoffs", { session }, { doc_date: new Date().toISOString().slice(0, 10), lines: list });
     if (post) await call(req, "POST", `/stock/writeoffs/${w.id}/post`, { session: daria }, { confirmation: { by: "pin", pin: PIN, user_id: null } });
