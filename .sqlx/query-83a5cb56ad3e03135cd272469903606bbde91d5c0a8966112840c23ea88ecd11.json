@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id AS \"line_id!\",\n                  COALESCE(sum(GREATEST(0, LEAST(x.before + x.qty_left, l.prev + l.qty) - GREATEST(x.before, l.prev))\n                               * x.unit_cost_total), 0)::bigint AS \"cost!\",\n                  COALESCE(sum(x.qty_left), 0)::int AS \"available!\",\n                  count(DISTINCT x.supplier_id)\n                      FILTER (WHERE LEAST(x.before + x.qty_left, l.prev + l.qty) > GREATEST(x.before, l.prev)) AS \"suppliers!\",\n                  (array_agg(x.supplier_name ORDER BY x.received_at, x.seq)\n                      FILTER (WHERE LEAST(x.before + x.qty_left, l.prev + l.qty) > GREATEST(x.before, l.prev)))[1] AS supplier_name\n           FROM (SELECT dl.id, dl.sku_id, dl.qty, d.store_id,\n                        COALESCE(sum(dl.qty) OVER (PARTITION BY dl.sku_id ORDER BY dl.line_no\n                                                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS prev\n                 FROM document_lines dl JOIN documents d ON d.id = dl.document_id\n                 WHERE dl.document_id = $1) l\n           LEFT JOIN LATERAL (\n               SELECT b.qty_left, b.unit_cost_total, b.received_at, b.seq, r.supplier_id, s.name AS supplier_name,\n                      COALESCE(sum(b.qty_left) OVER (ORDER BY b.received_at, b.seq\n                                                     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS before\n               FROM batches b\n               JOIN documents r ON r.id = b.receipt_doc_id\n               LEFT JOIN suppliers s ON s.id = r.supplier_id\n               WHERE b.sku_id = l.sku_id AND b.store_id = l.store_id AND b.qty_left > 0) x ON true\n           GROUP BY l.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "line_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "cost!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "available!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "suppliers!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "supplier_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "83a5cb56ad3e03135cd272469903606bbde91d5c0a8966112840c23ea88ecd11"
+}

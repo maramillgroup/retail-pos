@@ -1,11 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT operation FROM reasons WHERE id = $1",
+  "query": "SELECT operation, name FROM reasons WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "operation",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
         "type_info": "Text"
       }
     ],
@@ -15,8 +20,9 @@
       ]
     },
     "nullable": [
+      false,
       false
     ]
   },
-  "hash": "48aa8d73ed244354d36fe470e97376f9ae97754ca2153039b0041351776b5681"
+  "hash": "32d37e9d67ad697b301a3a4709a1aad764b578c62fa13c73006dccb833d2b766"
 }

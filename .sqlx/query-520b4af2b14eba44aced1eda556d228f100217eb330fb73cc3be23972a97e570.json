@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reasons (id, tenant_id, operation, name, is_system)\n         VALUES (gen_random_uuid(), $1, 'writeoff', 'другое', true)\n         ON CONFLICT (tenant_id, operation, name) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "520b4af2b14eba44aced1eda556d228f100217eb330fb73cc3be23972a97e570"
+}
