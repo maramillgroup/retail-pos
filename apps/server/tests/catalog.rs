@@ -126,7 +126,8 @@ async fn new_store_gets_default_references() {
             "Аксессуары"
         ]
     );
-    assert_eq!(r["reasons"].as_array().unwrap().len(), 25);
+    // 25 причин ТЗ 7.6 и «другое» для списания (ADR-0019 п. 2).
+    assert_eq!(r["reasons"].as_array().unwrap().len(), 26);
     let writeoffs = r["expense_categories"]
         .as_array()
         .unwrap()
