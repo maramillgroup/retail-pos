@@ -401,6 +401,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(wlines).toContainText("−12 000 ₸");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
     await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    // Всплывающая надпись «Добавлено в списание» гаснет сама — на парах её нет, как в макете.
+    await expect(page.getByRole("status").filter({ hasText: "Добавлено в списание" })).toHaveCount(0, { timeout: 6000 });
     await pair(page, "WriteoffDoc", "01-default");
     await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
     await pair(page, "WriteoffDoc", "03-columns");
@@ -416,6 +418,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "WriteoffDoc", "05-row-panel");
     await editPanel.getByRole("button", { name: "Сохранить · 1 пара" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Позиции обновлены" })).toHaveCount(0, { timeout: 6000 });
 
     await page.getByRole("button", { name: "Провести" }).click();
     const dialog = page.getByRole("dialog", { name: "Провести списание" });

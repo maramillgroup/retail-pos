@@ -288,6 +288,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       for (const [sku, n] of Object.entries(next.qty)) {
         const same = out.find((x) => x.sku_id === sku && groupKey(x) === groupKey(next));
         const prev = ls.find((x) => x.sku_id === sku && x.product_id === next.product_id);
+        // Строка не изменилась — расчёт сервера остаётся до ответа на сохранение.
+        const kept0 = old ? ls.find((x) => x.sku_id === sku && groupKey(x) === groupKey(old)) : undefined;
+        const unchanged = kept0 && kept0.qty === n && groupKey(old as Group) === groupKey(next);
         if (same) same.qty += n;
         else
           added.push({
@@ -305,9 +308,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             photo_file_ids: next.photo_file_ids,
             location_id: prev?.location_id ?? null,
             location_code: prev?.location_code ?? null,
-            supplier_name: null,
-            amount: null,
-            available: null,
+            supplier_name: unchanged ? kept0.supplier_name : null,
+            amount: unchanged ? kept0.amount : null,
+            available: unchanged ? kept0.available : null,
           });
       }
       out.splice(at >= 0 ? at : out.length, 0, ...added);
@@ -523,7 +526,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       <DocTotals
         items={[
           { label: "Количество", value: String(totalQty) },
-          ...(seeCost ? [{ label: "По себестоимости", value: `−${formatMoney(totalCost)}` }] : []),
+          // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
+          ...(seeCost ? [{ label: "По себестоимости", value: lines.some((l) => l.amount === null) ? "…" : totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0) }] : []),
         ]}
       />
       <DocSection
