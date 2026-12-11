@@ -540,6 +540,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await scanned.getByRole("radio", { name: "Брак" }).click();
     await scanned.getByRole("button", { name: "Добавить в списание · 1" }).click();
     await expect(dline("Ботильоны замша, чёрные, размер 37, Брак")).toBeVisible();
+    // Размер вошёл в группу «Ботильоны + Брак»: её 4 фото остались и видны у обеих строк.
+    await expect(dline("Ботильоны замша, чёрные, размер 38, Брак")).toContainText("4 фото");
+    await expect(dline("Ботильоны замша, чёрные, размер 37, Брак")).toContainText("4 фото");
     await expect(draftLines.getByRole("row")).toHaveCount(5);
     // 2) Повторный скан размера, который уже есть: +1 к последней строке этого размера, новой строки нет.
     await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();

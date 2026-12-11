@@ -304,8 +304,19 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     };
   };
 
-  const setGroup = (old: Group | null, next: Group) => {
+  const setGroup = (old: Group | null, nextIn: Group) => {
     setLines((ls) => {
+      // Новые строки в уже существующую группу «товар + причина» (например, после скана): фото и комментарий
+      // группы не теряются — фото объединяются (до 4), комментарий без нового текста остаётся прежним.
+      // То же — если в панели сменили причину на причину другой группы этого товара.
+      const joined = old && groupKey(old) === groupKey(nextIn) ? undefined : ls.find((x) => groupKey(x) === groupKey(nextIn));
+      const next: Group = joined
+        ? {
+            ...nextIn,
+            photo_file_ids: [...new Set([...joined.photo_file_ids, ...nextIn.photo_file_ids])].slice(0, 4),
+            comment: nextIn.comment ?? joined.comment,
+          }
+        : nextIn;
       // Изменённая группа остаётся на своём месте в таблице.
       const at = old ? ls.findIndex((x) => groupKey(x) === groupKey(old)) : -1;
       const kept = old ? ls.filter((x) => groupKey(x) !== groupKey(old)) : ls;
@@ -345,7 +356,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     });
     touch();
     setPanel(null);
-    setNote(old ? "Позиции обновлены" : `Добавлено в списание: ${next.name}`);
+    setNote(old ? "Позиции обновлены" : `Добавлено в списание: ${nextIn.name}`);
   };
 
   const removeGroup = (g: Group) => {
