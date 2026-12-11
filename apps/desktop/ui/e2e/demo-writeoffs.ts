@@ -122,7 +122,7 @@ export async function addDemoWriteoffs(page: Page, seed: Seed) {
  * Черновик списания № 8 с состояниями ADR-0019 (Дарья, через API): Ботильоны 38 — «Брак» с 4 фото и «Другое»
  * («пятно на заднике») отдельной строкой; Дутики 37 — «Порча», хотя на складе их уже нет (нехватка остатка).
  */
-export async function addDraftStates(page: Page, seed: Seed) {
+export async function addDraftStates(page: Page, seed: Seed): Promise<Record<"boots37" | "boots38" | "dutiki37", string>> {
   const req = page.request;
   const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
   if (!device) throw new Error("нет токена компьютера");
@@ -146,4 +146,12 @@ export async function addDraftStates(page: Page, seed: Seed) {
     doc_date: new Date().toISOString().slice(0, 10),
     lines: [line(boots38, "брак", null, photos), line(boots38, "другое", "пятно на заднике", []), line(await sku("3809", "37"), "порча", null, [])],
   });
+  // Штрихкоды размеров — для сценария сканера.
+  const code = async (article: string, size: string) => {
+    const l = lines.find((x) => x.article === article && x.size_label === size) as Json;
+    const card = await call(req, "GET", `/catalog/products/${l.product_id}`, { session: daria });
+    const s = (card.skus as Json[]).find((k) => k.id === l.sku_id) as Json;
+    return ((s.barcodes as Json[]).find((b) => b.is_primary) ?? (s.barcodes as Json[])[0]).code as string;
+  };
+  return { boots37: await code("BT-001", "37"), boots38: await code("BT-001", "38"), dutiki37: await code("3809", "37") };
 }

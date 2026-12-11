@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ColumnsMenu,
   DisclosureRow,
@@ -57,6 +57,7 @@ export function WriteoffPanel({
   session,
   reasons,
   mode,
+  scanned,
   onSave,
   onRemove,
   onClose,
@@ -64,6 +65,8 @@ export function WriteoffPanel({
   session: string;
   reasons: ReasonView[];
   mode: WriteoffPanelMode;
+  /** Скан, пока панель открыта (или код с Enter в поле поиска). */
+  scanned?: { code: string; seq: number } | null;
   onSave: (old: Group | null, next: Group) => void;
   onRemove: (g: Group) => void;
   onClose: () => void;
@@ -155,6 +158,44 @@ export function WriteoffPanel({
     };
   }, [session, query, product]);
 
+  // Скан в открытой панели: тот же товар — +1 к размеру (в пределах остатка); товар ещё не выбран — выбирается;
+  // другой товар — подсказка; неизвестный код — сообщение.
+  const scan = async (code: string) => {
+    setError(null);
+    let b;
+    try {
+      b = await api.barcode(session, code);
+    } catch {
+      return setError(`Штрихкод ${code} не найден — проверьте этикетку или найдите товар поиском`);
+    }
+    if (product && b.product_id !== product.product_id) return setError("Это другой товар — сохраните этот и отсканируйте снова");
+    let p = product;
+    if (!p) {
+      const c = await api.product(session, b.product_id);
+      p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
+      if (!p) return setError(`«${c.name}»: на складе 0 — списывать нечего`);
+      setProduct(p);
+      setQuery("");
+    }
+    const left = p.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
+    const size = p.skus.find((s) => s.sku_id === b.sku_id)?.size_label ?? "—";
+    setQty((q) => {
+      const n = q[b.sku_id] ?? 0;
+      if (n + 1 > left) {
+        setError(`Размер ${size}: на складе ${left} — больше не списать`);
+        return q;
+      }
+      return { ...q, [b.sku_id]: n + 1 };
+    });
+  };
+  // Скан, пришедший до открытия панели, уже обработан страницей.
+  const openedAt = useRef(Date.now());
+  useEffect(() => {
+    if (scanned && scanned.seq > openedAt.current) void scan(scanned.code);
+    // Только на новый скан.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanned?.seq]);
+
   const total = Object.values(qty).reduce((a, b) => a + b, 0);
   const stockOf = (skuId: string) => product?.skus.find((s) => s.sku_id === skuId)?.qty ?? 0;
 
@@ -240,7 +281,21 @@ export function WriteoffPanel({
       )}
       {!product && !edit ? (
         <PanelSection title="Найдите товар">
-          <input className="wo-find" type="search" aria-label="Найдите товар" placeholder="Артикул или название" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input
+            className="wo-find"
+            type="search"
+            aria-label="Найдите товар"
+            placeholder="Артикул или название"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Сканер в поле поиска: цифры кода и Enter.
+              if (e.key === "Enter" && /^\d{8,14}$/.test(query.trim())) {
+                e.preventDefault();
+                void scan(query.trim());
+              }
+            }}
+          />
           <div className="wo-scan">
             <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
           </div>

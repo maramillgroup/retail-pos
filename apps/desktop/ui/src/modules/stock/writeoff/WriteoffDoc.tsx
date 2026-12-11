@@ -243,21 +243,47 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const editable = draft && can(env, INFO.draft);
 
   // Сканер: размер товара открывается в панели с количеством 1 (макет WriteoffDoc 02-add).
+  // Сканер (ввод с клавиатуры и Enter): размера нет в черновике — панель с этим размером, 1 пара; размер уже есть —
+  // +1 к последней строке этого размера, в пределах остатка; на складе 0 — сообщение, черновик не меняется.
+  // Панель открыта — скан уходит в неё (тот же товар — +1 в панели).
+  const [scanned, setScanned] = useState<{ code: string; seq: number } | null>(null);
   useScanner(
     (code) => {
+      if (panel) {
+        setScanned({ code, seq: Date.now() });
+        return;
+      }
       void (async () => {
+        let b;
         try {
-          const b = await api.barcode(session, code);
+          b = await api.barcode(session, code);
+        } catch {
+          setNote(`Штрихкод ${code} не найден — проверьте этикетку или найдите товар поиском`);
+          return;
+        }
+        try {
           const c = await api.product(session, b.product_id);
           const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
+          const size = c.skus.find((k) => k.id === b.sku_id)?.size_label;
+          const label = `${c.name}${size ? ` · ${size}` : ""}`;
+          const have = p?.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
+          const inDoc = linesRef.current.filter((l) => l.sku_id === b.sku_id);
+          const want = inDoc.reduce((a, l) => a + l.qty, 0);
+          if (have === 0) return setNote(`${label}: на складе 0 — списывать нечего`);
+          if (inDoc.length) {
+            if (want >= have) return setNote(`${label}: на складе ${have}, в списании уже ${want}`);
+            const last = inDoc[inDoc.length - 1];
+            setLines((ls) => ls.map((x) => (x.key === last.key ? { ...x, qty: x.qty + 1, amount: null } : x)));
+            touch();
+            return setNote(`+1: ${label} — в списании ${want + 1}`);
+          }
           if (p) setPanel({ kind: "add", scan: { product: p, skuId: b.sku_id } });
-          else setNote(`Товара со штрихкодом ${code} нет на складе`);
         } catch {
-          setNote(`Штрихкод ${code} не найден`);
+          setNote("Не удалось найти товар — попробуйте ещё раз");
         }
       })();
     },
-    editable && !panel && !dialog && !share,
+    editable && !dialog && !share,
   );
 
   const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
@@ -555,7 +581,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       </DocSection>
 
       {panel && (
-        <WriteoffPanel session={session} reasons={reasons} mode={panel} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
+        <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
       )}
       {dialog === "post" && (
         <ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />

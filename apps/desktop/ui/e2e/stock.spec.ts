@@ -490,7 +490,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "11b-writeoffs");
     // Состояния черновика (ADR-0019): нехватка остатка, «Другое» с текстом, товар двумя строками с разными
     // причинами, 4 фото. Черновик № 8 — через API (Дарья), из прихода № 1 и прихода № 2.
-    await addDraftStates(page, seed);
+    const codes = await addDraftStates(page, seed);
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await list.getByRole("link", { name: "Списание № 8", exact: true }).click();
@@ -523,6 +523,42 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(four.getByRole("button", { name: "Добавить фото" })).toHaveCount(0);
     await shots(page, "12c-writeoff-4-photos");
     await four.getByRole("button", { name: "Сохранить · 1 пара" }).click();
+
+    // Сканер — ввод с клавиатуры: цифры кода и Enter, фокус не в поле ввода.
+    const scan = async (code: string) => {
+      await page.getByRole("heading", { name: "Списание № 8", level: 1 }).click();
+      await page.keyboard.type(code, { delay: 5 });
+      await page.keyboard.press("Enter");
+    };
+    const toast = page.getByRole("status").filter({ hasNot: page.getByText("Не хватает остатка") });
+    // 1) Размера нет в черновике: панель с этим размером, 1 пара; причину выбирают сами (по умолчанию не выбрана).
+    await scan(codes.boots37);
+    const scanned = page.getByRole("dialog", { name: "Добавить товар" });
+    await expect(scanned.getByRole("group", { name: "Количество, размер 37", exact: true })).toContainText("1");
+    await expect(scanned.getByRole("radio", { checked: true })).toHaveCount(0);
+    await shots(page, "12d-scan-known");
+    await scanned.getByRole("radio", { name: "Брак" }).click();
+    await scanned.getByRole("button", { name: "Добавить в списание · 1" }).click();
+    await expect(dline("Ботильоны замша, чёрные, размер 37, Брак")).toBeVisible();
+    await expect(draftLines.getByRole("row")).toHaveCount(5);
+    // 2) Повторный скан размера, который уже есть: +1 к последней строке этого размера, новой строки нет.
+    await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    await scan(codes.boots38);
+    await expect(toast).toHaveText("+1: Ботильоны замша, чёрные · 38 — в списании 3");
+    await expect(draftLines.getByRole("row")).toHaveCount(5);
+    await expect(dline("Ботильоны замша, чёрные, размер 38, пятно на заднике").getByRole("cell").nth(2)).toHaveText("2");
+    await shots(page, "12e-scan-repeat");
+    // 3) Неизвестный код: сообщение, черновик не меняется.
+    await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    await scan("2999999999992");
+    await expect(toast).toHaveText("Штрихкод 2999999999992 не найден — проверьте этикетку или найдите товар поиском");
+    await expect(draftLines.getByRole("row")).toHaveCount(5);
+    await shots(page, "12f-scan-unknown");
+    // 4) Размер без остатка: сообщение, черновик не меняется.
+    await scan(codes.dutiki37);
+    await expect(toast).toHaveText("Дутики зимние, чёрные · 37: на складе 0 — списывать нечего");
+    await expect(draftLines.getByRole("row")).toHaveCount(5);
+    await shots(page, "12g-scan-no-stock");
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Списание" }).click();
     await list.getByRole("link", { name: "Списание № 1", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
