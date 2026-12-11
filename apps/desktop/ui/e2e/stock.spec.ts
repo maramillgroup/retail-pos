@@ -530,7 +530,7 @@ test.describe.serial("склад: приход, этикетки, списани
       await page.keyboard.type(code, { delay: 5 });
       await page.keyboard.press("Enter");
     };
-    const toast = page.getByRole("status").filter({ hasNot: page.getByText("Не хватает остатка") });
+    const toast = page.locator(".uk-ds__toast");
     // 1) Размера нет в черновике: панель с этим размером, 1 пара; причину выбирают сами (по умолчанию не выбрана).
     await scan(codes.boots37);
     const scanned = page.getByRole("dialog", { name: "Добавить товар" });
