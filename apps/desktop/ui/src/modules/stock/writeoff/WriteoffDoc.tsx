@@ -280,14 +280,17 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const setGroup = (old: Group | null, next: Group) => {
     setLines((ls) => {
+      // Изменённая группа остаётся на своём месте в таблице.
+      const at = old ? ls.findIndex((x) => groupKey(x) === groupKey(old)) : -1;
       const kept = old ? ls.filter((x) => groupKey(x) !== groupKey(old)) : ls;
       const out = kept.map((x) => ({ ...x }));
+      const added: Line[] = [];
       for (const [sku, n] of Object.entries(next.qty)) {
         const same = out.find((x) => x.sku_id === sku && groupKey(x) === groupKey(next));
         const prev = ls.find((x) => x.sku_id === sku && x.product_id === next.product_id);
         if (same) same.qty += n;
         else
-          out.push({
+          added.push({
             key: `new-${sku}-${Date.now()}`,
             sku_id: sku,
             product_id: next.product_id,
@@ -307,6 +310,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             available: null,
           });
       }
+      out.splice(at >= 0 ? at : out.length, 0, ...added);
       // Фото и комментарий — общие для группы.
       return out.map((x) => (groupKey(x) === groupKey(next) ? { ...x, comment: next.comment, photo_file_ids: next.photo_file_ids } : x));
     });
@@ -338,6 +342,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     window.location.hash = stockHref("writeoffs");
   };
 
+  const reasonName = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
   const reasonLabel = (l: Line) => (reasons.find((r) => r.id === l.reason_id)?.name === OTHER && l.reason_text ? l.reason_text : reasonTitle(reasons.find((r) => r.id === l.reason_id)?.name ?? ""));
   const short = useMemo(() => shortages(lines), [lines]);
   const shortSku = new Set(short.map((s) => s.sku));
@@ -357,13 +362,19 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     },
     { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "supplier", title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
-    { key: "reason", title: "Причина", render: (l) => (l.reason_id ? <StatusPill kind="warn">{reasonLabel(l)}</StatusPill> : "—") },
+    // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
+    {
+      key: "reason",
+      title: "Причина",
+      render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === "брак" ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
+    },
     { key: "photo", title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
     {
       key: "cost",
       title: "Себестоимость",
       align: "right",
-      render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : `−${formatMoney(l.amount)}`}</b>,
+      // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).
+      render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : l.amount ? `−${formatMoney(l.amount)}` : formatMoney(0)}</b>,
     },
     {
       key: "x",

@@ -30,6 +30,7 @@ const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
 export const OTHER = "другое";
 /** Вручную не выбирается — её ставит инвентаризация (ТЗ 7.6). */
 const SYSTEM_ONLY = "недостача по инвентаризации";
+const ORDER = ["брак", "порча", "утеря или кража", "подарок или для себя"];
 
 /** Группа строк документа: один товар с одной причиной (ADR-0019 п. 3). */
 export interface Group {
@@ -84,9 +85,9 @@ export function WriteoffPanel({
   const [cardPhoto] = usePhotos(session, card?.photo_ids.slice(0, 1) ?? []);
 
   const choices = useMemo(() => {
-    const list = reasons.filter((r) => r.operation === "writeoff" && r.name !== SYSTEM_ONLY);
-    // «Другое» — последней в ряду (ADR-0019 п. 2).
-    return [...list.filter((r) => r.name !== OTHER), ...list.filter((r) => r.name === OTHER)];
+    // Порядок ТЗ 7.6; свои причины магазина — после; «Другое» — последней (ADR-0019 п. 2).
+    const rank = (n: string) => (n === OTHER ? 99 : ORDER.indexOf(n) >= 0 ? ORDER.indexOf(n) : 50);
+    return reasons.filter((r) => r.operation === "writeoff" && r.name !== SYSTEM_ONLY).sort((a, b) => rank(a.name) - rank(b.name));
   }, [reasons]);
   const isOther = choices.find((r) => r.id === reason)?.name === OTHER;
 
