@@ -1088,7 +1088,8 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|x| x["operation"] == "writeoff")
+        // «другое» требует текст — здесь нужны обычные причины.
+        .filter(|x| x["operation"] == "writeoff" && x["name"] != "другое")
         .map(|x| id(&x["id"]))
         .collect();
     let w = post(
