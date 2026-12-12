@@ -445,6 +445,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(doneView.getByText("Документ проведён — только просмотр")).toBeVisible();
     await expect(doneView.getByRole("radio")).toHaveText(["Брак"]);
     await expect(doneView.getByRole("button", { name: "Больше" })).toHaveCount(0);
+    // Фото нет — блока фото брака нет.
+    await expect(doneView.getByText("фото брака")).toHaveCount(0);
     await pair(page, "WriteoffDone", "04-row-panel");
     await doneView.getByRole("button", { name: "Закрыть" }).last().click();
     await page.getByRole("button", { name: "Отменить проведение" }).click();

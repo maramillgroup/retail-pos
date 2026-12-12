@@ -426,6 +426,8 @@ export function WriteoffPanel({
                 {(id) => <input id={id} maxLength={200} value={reasonText} readOnly={view} onChange={(e) => setReasonText(e.target.value)} />}
               </PanelRow>
             )}
+            {/* Проведённое без фото — блока нет: добавлять уже нельзя. */}
+            {(!view || photos.length > 0) && (
             <PhotoPicker
               urls={photos}
               busy={uploading}
@@ -434,6 +436,7 @@ export function WriteoffPanel({
               onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
               onOpen={setViewer}
             />
+            )}
             {viewer !== null && <PhotoViewer urls={photos} start={viewer} title="Фото брака" onClose={() => setViewer(null)} />}
             <PanelRow label="Комментарий" wide>
               {(id) => <input id={id} maxLength={500} value={comment} readOnly={view} onChange={(e) => setComment(e.target.value)} />}
