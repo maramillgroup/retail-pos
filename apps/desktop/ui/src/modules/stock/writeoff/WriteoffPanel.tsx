@@ -438,9 +438,12 @@ export function WriteoffPanel({
             />
             )}
             {viewer !== null && <PhotoViewer urls={photos} start={viewer} title="Фото брака" onClose={() => setViewer(null)} />}
+            {/* Проведённое без комментария — поля нет, как и пустого «фото брака». */}
+            {(!view || comment !== "") && (
             <PanelRow label="Комментарий" wide>
               {(id) => <input id={id} maxLength={500} value={comment} readOnly={view} onChange={(e) => setComment(e.target.value)} />}
             </PanelRow>
+            )}
           </PanelSection>
         </>
       )}

@@ -416,8 +416,13 @@ test.describe.serial("склад: приход, этикетки, списани
     const editPanel = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(editPanel.getByRole("radio", { name: "Брак" })).toHaveAttribute("aria-checked", "true");
     await pair(page, "WriteoffDoc", "05-row-panel");
+    // Как в макете WriteoffDone: фото брака и комментарий — продавец добавляет их до проведения.
+    await editPanel.locator('input[type="file"]').setInputFiles({ name: "brak.png", mimeType: "image/png", buffer: PNG });
+    await expect(editPanel.getByRole("img", { name: "фото брака 1" })).toBeVisible();
+    await editPanel.getByLabel("Комментарий").fill("Разошёлся шов на голенище");
     await editPanel.getByRole("button", { name: "Сохранить · 1 пара" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(wlines).toContainText("1 фото");
     await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "Позиции обновлены" })).toHaveCount(0, { timeout: 6000 });
 
@@ -431,6 +436,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены." })).toHaveText(/^Проведено \d\d\.\d\d в \d\d:\d\d\. Остатки уменьшены\.$/);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText("1 фото");
     await pair(page, "WriteoffDone", "01-default");
     await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
     await pair(page, "WriteoffDone", "02-columns");
@@ -445,9 +451,24 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(doneView.getByText("Документ проведён — только просмотр")).toBeVisible();
     await expect(doneView.getByRole("radio")).toHaveText(["Брак"]);
     await expect(doneView.getByRole("button", { name: "Больше" })).toHaveCount(0);
-    // Фото нет — блока фото брака нет.
-    await expect(doneView.getByText("фото брака")).toHaveCount(0);
+    // Только просмотр: фото и комментарий видны, добавить или убрать фото нельзя.
+    await expect(doneView.getByRole("img", { name: "фото брака 1" })).toBeVisible();
+    await expect(doneView.getByLabel("Комментарий")).toHaveValue("Разошёлся шов на голенище");
+    await expect(doneView.getByLabel("Комментарий")).toHaveAttribute("readonly", "");
+    await expect(doneView.getByRole("button", { name: "Добавить фото" })).toHaveCount(0);
+    await expect(doneView.getByRole("button", { name: /^Убрать фото/ })).toHaveCount(0);
+    await expect(doneView.locator('input[type="file"]')).toHaveCount(0);
     await pair(page, "WriteoffDone", "04-row-panel");
+    // Фото крупно из проведённого (ADR-0020 п. 3): одно фото — без «‹ ›» и «1 из 1», убрать нельзя.
+    await doneView.getByRole("button", { name: "Открыть фото брака 1 крупно" }).click();
+    const doneViewer = page.getByRole("dialog", { name: "Фото брака" });
+    await expect(doneViewer).toBeVisible();
+    await expect(doneViewer.getByRole("button")).toHaveText(["Закрыть"]);
+    await expect(doneViewer).not.toContainText("из");
+    await shots(page, "12i-photo-viewer-posted");
+    await page.keyboard.press("Escape");
+    await expect(doneViewer).toHaveCount(0);
+    await expect(doneView).toBeVisible();
     await doneView.getByRole("button", { name: "Закрыть" }).last().click();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение списания?" });
@@ -488,15 +509,17 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Writeoff", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Writeoff", "02-filters");
-    await page.getByLabel("С фото").selectOption({ label: "С фото" });
-    await expect(page.getByRole("button", { name: "Показать 2 списания" })).toBeVisible();
+    // С фото — № 1, № 3, № 4.
     await page.getByLabel("С фото").selectOption({ label: "Без фото" });
+    await expect(page.getByRole("button", { name: "Показать 4 списания" })).toBeVisible();
+    await page.getByLabel("С фото").selectOption({ label: "С фото" });
+    await expect(page.getByRole("button", { name: "Показать 3 списания" })).toBeVisible();
     await page.getByLabel("Причина").selectOption({ label: "Брак" });
     await page.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
     await page.getByRole("button", { name: "Показать 1 списание" }).click();
     await expect(list.getByRole("row")).toHaveCount(2);
     await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
-    await page.getByRole("button", { name: "Убрать фильтр «Без фото»" }).click();
+    await page.getByRole("button", { name: "Убрать фильтр «С фото»" }).click();
     // «Причина = Брак» находит и списание с разными причинами, если брак есть хотя бы в одной строке.
     await expect(list.getByRole("row")).toHaveCount(4);
     await expect(row(3)).toContainText("Разные");
@@ -515,6 +538,16 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Writeoff", "05-selected");
     await row(3).getByRole("checkbox", { name: "Выбрать строку" }).uncheck();
     await shots(page, "11b-writeoffs");
+    // Проведённое без фото и комментария: в панели «Товар» нет ни «фото брака», ни поля «Комментарий».
+    await list.getByRole("link", { name: "Списание № 2", exact: true }).click();
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Туфли лодочки кожа, беж., размер 38, Утеря или кража", exact: true }).click();
+    const bareView = page.getByRole("dialog", { name: "Товар" });
+    await expect(bareView.getByText("Документ проведён — только просмотр")).toBeVisible();
+    await expect(bareView.getByText("фото брака")).toHaveCount(0);
+    await expect(bareView.getByText("Комментарий")).toHaveCount(0);
+    await shots(page, "11d-writeoff-posted-bare");
+    await bareView.getByRole("button", { name: "Закрыть" }).last().click();
     // Состояния черновика (ADR-0019): нехватка остатка, «Другое» с текстом, товар двумя строками с разными
     // причинами, 4 фото. Черновик № 8 — через API (Дарья), из прихода № 1 и прихода № 2.
     const codes = await addDraftStates(page, seed);
