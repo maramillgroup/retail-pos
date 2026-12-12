@@ -428,3 +428,14 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-disc__body dd { margin: 0; }
 /* Отменённое проведение — жёлтая плашка (ADR-0017). */
 .uk-done--warn { background: var(--warn-soft); color: var(--warn); }
+/* Фото крупно (ADR-0020 п. 3). */
+.uk-photos__open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.uk-pv-bg { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.uk-pv { display: flex; flex-direction: column; width: min(920px, 100%); max-height: 100%; border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); overflow: hidden; }
+.uk-pv__head { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--line-soft); font-size: 16px; }
+.uk-pv__count { color: var(--muted); font-size: 14px; }
+.uk-pv__close { margin-left: auto; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--seg); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.uk-pv__body { display: flex; align-items: center; gap: 10px; padding: 16px; min-height: 0; }
+.uk-pv__img { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 360px; max-height: 70vh; border-radius: 12px; background: var(--key); overflow: hidden; }
+.uk-pv__img img { max-width: 100%; max-height: 70vh; object-fit: contain; }
+.uk-pv__nav { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--seg); color: var(--ink); font-size: 26px; cursor: pointer; }

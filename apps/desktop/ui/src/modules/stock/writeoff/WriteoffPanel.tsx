@@ -5,6 +5,7 @@ import {
   PanelRow,
   PanelSection,
   PhotoPicker,
+  PhotoViewer,
   ProductSummary,
   SidePanel,
   SizeTable,
@@ -47,7 +48,9 @@ export interface Group {
 
 export type WriteoffPanelMode =
   | { kind: "add"; scan?: { product: StockProduct; skuId: string } }
-  | { kind: "edit"; group: Group };
+  | { kind: "edit"; group: Group }
+  /** Проведённое списание — только просмотр (макет WriteoffDone 04-row-panel). */
+  | { kind: "view"; group: Group };
 
 export function groupKey(g: Pick<Group, "product_id" | "reason_id" | "reason_text">): string {
   return `${g.product_id}|${g.reason_id}|${g.reason_text ?? ""}`;
@@ -71,7 +74,9 @@ export function WriteoffPanel({
   onRemove: (g: Group) => void;
   onClose: () => void;
 }) {
-  const edit = mode.kind === "edit" ? mode.group : null;
+  const edit = mode.kind === "edit" || mode.kind === "view" ? mode.group : null;
+  const view = mode.kind === "view";
+  const [viewer, setViewer] = useState<number | null>(null);
   const [product, setProduct] = useState<StockProduct | null>(mode.kind === "add" ? (mode.scan?.product ?? null) : null);
   const [card, setCard] = useState<ProductCard | null>(null);
   const [qty, setQty] = useState<Record<string, number>>(edit?.qty ?? (mode.kind === "add" && mode.scan ? { [mode.scan.skuId]: 1 } : {}));
@@ -231,7 +236,7 @@ export function WriteoffPanel({
   };
 
   const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
-  const rows: SizeRow[] = (product?.skus ?? []).map((s) => {
+  const rows: SizeRow[] = (product?.skus ?? []).filter((s) => !view || (qty[s.sku_id] ?? 0) > 0).map((s) => {
     const left = stockOf(s.sku_id);
     const n = qty[s.sku_id] ?? 0;
     return {
@@ -244,12 +249,12 @@ export function WriteoffPanel({
       qty: n,
       max: Math.max(left, n),
       off: left === 0 && n === 0,
-      onQty: (v) => setQty((q) => ({ ...q, [s.sku_id]: Math.max(0, Math.min(v, Math.max(left, n))) })),
+      onQty: view ? undefined : (v) => setQty((q) => ({ ...q, [s.sku_id]: Math.max(0, Math.min(v, Math.max(left, n))) })),
     };
   });
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
-  const title = edit ? "Изменить товар" : "Добавить товар";
+  const title = view ? "Товар" : edit ? "Изменить товар" : "Добавить товар";
   const subtitle = edit ? `${edit.name} · в этом списании` : product ? `${product.name} · новая строка` : "Найдите товар на складе, отметьте размеры и причину";
 
   return (
@@ -258,7 +263,9 @@ export function WriteoffPanel({
       subtitle={subtitle}
       onClose={onClose}
       footerStart={
-        edit ? (
+        view ? (
+          <span className="uk-sp__note">Документ проведён — только просмотр</span>
+        ) : edit ? (
           <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(edit)}>
             Убрать из документа
           </button>
@@ -269,9 +276,15 @@ export function WriteoffPanel({
         )
       }
       footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || uploading} onClick={submit}>
-          {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`}
-        </button>
+        view ? (
+          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
+            Закрыть
+          </button>
+        ) : (
+          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || uploading} onClick={submit}>
+            {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`}
+          </button>
+        )
       }
     >
       {error && (
@@ -397,25 +410,40 @@ export function WriteoffPanel({
               />
             }
           >
-            <SizeTable rows={rows} qtyHead="Списать" showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
+            <SizeTable rows={rows} qtyHead={view ? "Списано" : "Списать"} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
           <PanelSection title="Причина">
             <div className="wo-reasons" role="radiogroup" aria-label="Причина">
-              {choices.map((r) => (
-                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" onClick={() => setReason(r.id)}>
+              {/* Проведённое — только выбранная причина (макет WriteoffDone). */}
+              {choices.filter((r) => !view || r.id === reason).map((r) => (
+                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" disabled={view} onClick={() => setReason(r.id)}>
                   {reasonTitle(r.name)}
                 </button>
               ))}
             </div>
             {isOther && (
               <PanelRow label="Причина — своими словами" required wide>
-                {(id) => <input id={id} maxLength={200} value={reasonText} onChange={(e) => setReasonText(e.target.value)} />}
+                {(id) => <input id={id} maxLength={200} value={reasonText} readOnly={view} onChange={(e) => setReasonText(e.target.value)} />}
               </PanelRow>
             )}
-            <PhotoPicker urls={photos} busy={uploading} caption="фото брака" onAdd={(f) => void addPhoto(f)} onRemove={(i) => setPhotoIds((p) => p.filter((_, k) => k !== i))} />
+            {/* Проведённое без фото — блока нет: добавлять уже нельзя. */}
+            {(!view || photos.length > 0) && (
+            <PhotoPicker
+              urls={photos}
+              busy={uploading}
+              caption="фото брака"
+              onAdd={view ? undefined : (f) => void addPhoto(f)}
+              onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
+              onOpen={setViewer}
+            />
+            )}
+            {viewer !== null && <PhotoViewer urls={photos} start={viewer} title="Фото брака" onClose={() => setViewer(null)} />}
+            {/* Проведённое без комментария — поля нет, как и пустого «фото брака». */}
+            {(!view || comment !== "") && (
             <PanelRow label="Комментарий" wide>
-              {(id) => <input id={id} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />}
+              {(id) => <input id={id} maxLength={500} value={comment} readOnly={view} onChange={(e) => setComment(e.target.value)} />}
             </PanelRow>
+            )}
           </PanelSection>
         </>
       )}

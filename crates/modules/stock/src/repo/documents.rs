@@ -603,25 +603,31 @@ pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<History
     .await?)
 }
 
-/// Поставщик партии строки списания: проведённой — из её партии, черновика — из старейшей партии с остатком.
+/// Поставщик строки проведённого списания — по партиям, из которых списано (движения без сторно); партии разных
+/// поставщиков — «Разные» (ADR-0019 п. 4, ADR-0020). Черновик считается в `writeoff_draft_lines`.
 pub async fn writeoff_suppliers(conn: &mut PgConnection, document_id: Uuid) -> AppResult<Vec<(Uuid, String)>> {
     let rows = sqlx::query!(
-        r#"SELECT l.id AS "line_id!", s.name AS "name!"
+        r#"SELECT l.id AS "line_id!", count(DISTINCT r.supplier_id) AS "suppliers!",
+                  (array_agg(s.name ORDER BY b.received_at, b.seq) FILTER (WHERE s.name IS NOT NULL))[1] AS name
            FROM document_lines l
-           JOIN documents dd ON dd.id = l.document_id
-           CROSS JOIN LATERAL (
-               SELECT b.receipt_doc_id FROM batches b
-               WHERE (l.batch_id IS NOT NULL AND b.id = l.batch_id)
-                  OR (l.batch_id IS NULL AND b.sku_id = l.sku_id AND b.store_id = dd.store_id AND b.qty_left > 0)
-               ORDER BY b.received_at, b.seq LIMIT 1) bb
-           JOIN documents r ON r.id = bb.receipt_doc_id
-           JOIN suppliers s ON s.id = r.supplier_id
-           WHERE l.document_id = $1"#,
+           JOIN stock_moves m ON m.source_id = l.document_id AND m.source_line_id = l.id AND NOT m.is_reversal
+           JOIN batches b ON b.id = m.batch_id
+           JOIN documents r ON r.id = b.receipt_doc_id
+           LEFT JOIN suppliers s ON s.id = r.supplier_id
+           WHERE l.document_id = $1
+           GROUP BY l.id"#,
         document_id
     )
     .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().map(|r| (r.line_id, r.name)).collect())
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| match r.suppliers {
+            0 => None,
+            1 => r.name.map(|n| (r.line_id, n)),
+            _ => Some((r.line_id, "Разные".to_owned())),
+        })
+        .collect())
 }
 
 pub struct WriteoffDraftLine {

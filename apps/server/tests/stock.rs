@@ -1392,3 +1392,99 @@ async fn writeoff_draft_estimates_shortage_other_reason_and_photos() {
     assert_eq!(posted.status, StatusCode::UNPROCESSABLE_ENTITY);
     t.drop().await;
 }
+
+/// Партии размера: (партия, остаток) по порядку FIFO.
+async fn batches_of(t: &TestDb, s: &Seeded, sku: Uuid) -> Vec<(Uuid, i32)> {
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let rows: Vec<(Uuid, i32)> =
+        sqlx::query_as("SELECT id, qty_left FROM batches WHERE sku_id = $1 ORDER BY received_at, seq")
+            .bind(sku)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+    rows
+}
+
+#[tokio::test]
+async fn writeoff_unpost_restores_batches_and_balances_exactly() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let auth = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &auth).await;
+    let (_, sku37, _, _) = first_receipt(&app, &auth, &r).await;
+    // Вторая партия размера 37 — по другой цене: списание 37 × 3 возьмёт обе партии.
+    let doc2 = post(
+        &app,
+        &auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_500_000, "sale_price": 2_400_000 }] }),
+    )
+    .await;
+    let p2 = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/receipts/{}/post", id(&doc2.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(p2.status, StatusCode::OK, "{:?}", p2.body);
+
+    // Исходное состояние: партии 2 × 12 000 и 2 × 15 000; остаток 4 пары на 54 000 ₸.
+    let batches_before = batches_of(&t, &s, sku37).await;
+    let balance_before = balance(&t, &s, sku37).await;
+    assert_eq!(batches_before.iter().map(|b| b.1).collect::<Vec<_>>(), vec![2, 2]);
+    assert_eq!(balance_before, (4, 5_400_000));
+
+    let w = post(
+        &app,
+        &auth,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 3, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    let wid = id(&w.body["id"]);
+    let posted = post(&app, &auth, &format!("/api/v1/stock/writeoffs/{wid}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    // FIFO: 2 × 12 000 + 1 × 15 000; поставщиков у партий нет — поставщик строки пуст.
+    assert_eq!(posted.body["total_cost"], 3_900_000);
+    assert_eq!(
+        batches_of(&t, &s, sku37).await.iter().map(|b| b.1).collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+    assert_eq!(balance(&t, &s, sku37).await, (1, 1_500_000));
+
+    // Проверка перед окном отмены: можно; отмена с причиной из справочника — партии и остаток как были.
+    let check = get(&app, &auth, &format!("/api/v1/stock/documents/{wid}/unpost-check")).await;
+    assert_eq!(check.body, json!({ "allowed": true, "reason": null }));
+    let unposted = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/documents/{wid}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка в количестве" }),
+    )
+    .await;
+    assert_eq!(unposted.status, StatusCode::OK, "{:?}", unposted.body);
+    assert_eq!(
+        (
+            unposted.body["status"].as_str(),
+            unposted.body["unpost_reason"].as_str()
+        ),
+        (Some("draft"), Some("ошибка в количестве"))
+    );
+    assert_eq!(batches_of(&t, &s, sku37).await, batches_before);
+    assert_eq!(balance(&t, &s, sku37).await, balance_before);
+    // Движения: каждое списание погашено сторно — сумма по партиям равна нулю.
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT COALESCE(sum(qty), 0)::bigint FROM stock_moves WHERE source_id = $1",
+            wid
+        )
+        .await,
+        0
+    );
+    t.drop().await;
+}
