@@ -500,11 +500,23 @@ test.describe.serial("склад: приход, этикетки, списани
     );
     await expect(page.getByRole("button", { name: "Провести" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Исправьте количество");
+    // Снимки документа — после «Сохранено» (расчёт сервера, а не «…») и без всплывающей надписи прошлого действия.
+    const saved = async () => {
+      // Пока черновик не сохранён, в сумме строки и в итоге «…»; надпись «Сохранено» может остаться от прошлого раза.
+      await expect(page.getByRole("region", { name: "Позиции" })).not.toContainText("…");
+      await expect(page.getByRole("region", { name: "Итоги" })).not.toContainText("…");
+      await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    };
+    const quiet = async () => {
+      await saved();
+      await expect(page.locator(".uk-ds__toast")).toHaveCount(0, { timeout: 6000 });
+    };
     const draftLines = page.getByRole("table", { name: "Позиции документа" });
     const dline = (name: string) => draftLines.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
     await expect(dline("Дутики зимние, чёрные, размер 37, Порча")).toContainText("на складе 0");
     await expect(dline("Ботильоны замша, чёрные, размер 38, Брак")).toContainText("4 фото");
     await expect(dline("Ботильоны замша, чёрные, размер 38, пятно на заднике")).toContainText("пятно на заднике");
+    await quiet();
     await shots(page, "12a-writeoff-draft-states");
     // «Другое»: причина своими словами; фото добавляется в панели.
     await draftLines.getByRole("button", { name: "Ботильоны замша, чёрные, размер 38, пятно на заднике", exact: true }).click();
@@ -513,6 +525,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(other.getByLabel(/^Причина — своими словами/)).toHaveValue("пятно на заднике");
     await other.locator('input[type="file"]').setInputFiles({ name: "brak.png", mimeType: "image/png", buffer: PNG });
     await expect(other.getByRole("img", { name: "фото брака 1" })).toBeVisible();
+    await quiet();
     await shots(page, "12b-writeoff-other");
     await other.getByRole("button", { name: "Сохранить · 1 пара" }).click();
     await expect(dline("Ботильоны замша, чёрные, размер 38, пятно на заднике")).toContainText("1 фото");
@@ -521,6 +534,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const four = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(four.getByRole("img", { name: /^фото брака \d$/ })).toHaveCount(4);
     await expect(four.getByRole("button", { name: "Добавить фото" })).toHaveCount(0);
+    await quiet();
     await shots(page, "12c-writeoff-4-photos");
     await four.getByRole("button", { name: "Сохранить · 1 пара" }).click();
 
@@ -536,6 +550,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const scanned = page.getByRole("dialog", { name: "Добавить товар" });
     await expect(scanned.getByRole("group", { name: "Количество, размер 37", exact: true })).toContainText("1");
     await expect(scanned.getByRole("radio", { checked: true })).toHaveCount(0);
+    await quiet();
     await shots(page, "12d-scan-known");
     await scanned.getByRole("radio", { name: "Брак" }).click();
     await scanned.getByRole("button", { name: "Добавить в списание · 1" }).click();
@@ -544,23 +559,39 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(dline("Ботильоны замша, чёрные, размер 38, Брак")).toContainText("4 фото");
     await expect(dline("Ботильоны замша, чёрные, размер 37, Брак")).toContainText("4 фото");
     await expect(draftLines.getByRole("row")).toHaveCount(5);
-    // 2) Повторный скан размера, который уже есть: +1 к последней строке этого размера, новой строки нет.
-    await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    // 2а) Размер в нескольких строках с разными причинами (38: «Брак» и «пятно на заднике»): «Добавить товар»
+    //     с этим размером, 1 пара, причина не выбрана — в чужую причину пара не уходит (ADR-0019 п. 7).
+    await saved();
     await scan(codes.boots38);
-    await expect(toast).toHaveText("+1: Ботильоны замша, чёрные · 38 — в списании 3");
+    const again = page.getByRole("dialog", { name: "Добавить товар" });
+    await expect(again.getByRole("group", { name: "Количество, размер 38", exact: true })).toContainText("1");
+    await expect(again.getByRole("radio", { checked: true })).toHaveCount(0);
+    await quiet();
+    await shots(page, "12e-scan-repeat-many-lines");
+    await again.getByRole("button", { name: "Закрыть" }).first().click();
     await expect(draftLines.getByRole("row")).toHaveCount(5);
-    await expect(dline("Ботильоны замша, чёрные, размер 38, пятно на заднике").getByRole("cell").nth(2)).toHaveText("2");
-    await shots(page, "12e-scan-repeat");
+    // 2б) Размер в одной строке: +1 к ней, новой строки нет. Убираем строку «пятно на заднике» — 38 остаётся в одной.
+    await dline("Ботильоны замша, чёрные, размер 38, пятно на заднике").getByRole("button", { name: /^Убрать из документа/ }).click();
+    await expect(draftLines.getByRole("row")).toHaveCount(4);
+    await saved();
+    await scan(codes.boots38);
+    await expect(toast).toHaveText("+1: Ботильоны замша, чёрные · 38 — в списании 2");
+    await expect(draftLines.getByRole("row")).toHaveCount(4);
+    await expect(dline("Ботильоны замша, чёрные, размер 38, Брак").getByRole("cell").nth(2)).toHaveText("2");
+    // Снимок — после «Сохранено»: в сумме строки и в итоге расчёт сервера, а не «…».
+    await saved();
+    await shots(page, "12e-scan-repeat-one-line");
     // 3) Неизвестный код: сообщение, черновик не меняется.
-    await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    await saved();
     await scan("2999999999992");
     await expect(toast).toHaveText("Штрихкод 2999999999992 не найден — проверьте этикетку или найдите товар поиском");
-    await expect(draftLines.getByRole("row")).toHaveCount(5);
+    await expect(draftLines.getByRole("row")).toHaveCount(4);
     await shots(page, "12f-scan-unknown");
     // 4) Размер без остатка: сообщение, черновик не меняется.
     await scan(codes.dutiki37);
     await expect(toast).toHaveText("Дутики зимние, чёрные · 37: на складе 0 — списывать нечего");
-    await expect(draftLines.getByRole("row")).toHaveCount(5);
+    await expect(draftLines.getByRole("row")).toHaveCount(4);
+    await saved();
     await shots(page, "12g-scan-no-stock");
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Списание" }).click();
     await list.getByRole("link", { name: "Списание № 1", exact: true }).click();

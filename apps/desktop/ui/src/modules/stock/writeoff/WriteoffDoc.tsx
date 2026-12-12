@@ -243,8 +243,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const editable = draft && can(env, INFO.draft);
 
   // Сканер: размер товара открывается в панели с количеством 1 (макет WriteoffDoc 02-add).
-  // Сканер (ввод с клавиатуры и Enter): размера нет в черновике — панель с этим размером, 1 пара; размер уже есть —
-  // +1 к последней строке этого размера, в пределах остатка; на складе 0 — сообщение, черновик не меняется.
+  // Сканер (ввод с клавиатуры и Enter, ADR-0019 п. 7): размера нет в черновике — панель с этим размером, 1 пара;
+  // размер в одной строке — +1 к ней, в пределах остатка; в нескольких строках с разными причинами — панель, причину
+  // выбирает продавец; на складе 0 — сообщение, черновик не меняется.
   // Панель открыта — скан уходит в неё (тот же товар — +1 в панели).
   const [scanned, setScanned] = useState<{ code: string; seq: number } | null>(null);
   useScanner(
@@ -270,10 +271,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           const inDoc = linesRef.current.filter((l) => l.sku_id === b.sku_id);
           const want = inDoc.reduce((a, l) => a + l.qty, 0);
           if (have === 0) return setNote(`${label}: на складе 0 — списывать нечего`);
-          if (inDoc.length) {
-            if (want >= have) return setNote(`${label}: на складе ${have}, в списании уже ${want}`);
-            const last = inDoc[inDoc.length - 1];
-            setLines((ls) => ls.map((x) => (x.key === last.key ? { ...x, qty: x.qty + 1, amount: null } : x)));
+          if (want >= have) return setNote(`${label}: на складе ${have}, в списании уже ${want}`);
+          if (inDoc.length === 1) {
+            const only = inDoc[0];
+            setLines((ls) => ls.map((x) => (x.key === only.key ? { ...x, qty: x.qty + 1, amount: null } : x)));
             touch();
             return setNote(`+1: ${label} — в списании ${want + 1}`);
           }
