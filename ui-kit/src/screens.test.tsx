@@ -7,6 +7,7 @@ import { TopBar } from "./frame";
 import { buildXlsx } from "./xlsx";
 import { formatPhone } from "./format";
 import { code128Modules } from "./barcode";
+import { PhotoViewer } from "./sizes";
 
 type Row = { id: string; no: string };
 const rows: Row[] = [
@@ -247,5 +248,25 @@ describe("Code128 (метка места)", () => {
     expect(m?.[0]).toBe(true);
     expect(m?.[m.length - 1]).toBe(true);
     expect(code128Modules("Место")).toBeNull();
+  });
+});
+
+describe("фото крупно (ADR-0020)", () => {
+  it("«1 из 3», стрелки по кругу, Esc закрывает", () => {
+    const close = vi.fn();
+    render(<PhotoViewer urls={["a", "b", "c"]} title="Фото брака" onClose={close} />);
+    expect(screen.getByRole("dialog", { name: "Фото брака" }).textContent).toContain("1 из 3");
+    fireEvent.click(screen.getByRole("button", { name: "Предыдущее фото" }));
+    expect(screen.getByRole("dialog").textContent).toContain("3 из 3");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(screen.getByRole("dialog").textContent).toContain("1 из 3");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(close).toHaveBeenCalled();
+  });
+
+  it("одно фото — без стрелок и счётчика", () => {
+    render(<PhotoViewer urls={["a"]} title="Фото брака" onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Следующее фото" })).toBeNull();
+    expect(screen.getByRole("dialog").textContent).not.toContain("из");
   });
 });

@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 // Панель товара по макету Receipt (02-add, 05-row-panel): таблица размеров со ступенькой «− N +», блок фото.
 
@@ -92,6 +92,7 @@ export function PhotoPicker({
   max = 4,
   busy,
   caption,
+  onOpen,
 }: {
   /** Адреса для показа; `null` — фото ещё грузится. */
   urls: (string | null)[];
@@ -101,6 +102,8 @@ export function PhotoPicker({
   busy?: boolean;
   /** Ряд равных миниатюр с подписью справа — фото брака (макет WriteoffDoc 05-row-panel). */
   caption?: string;
+  /** Нажатие на фото — открыть крупно (`PhotoViewer`, ADR-0020 п. 3). */
+  onOpen?: (index: number) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const row = caption !== undefined;
@@ -109,7 +112,13 @@ export function PhotoPicker({
       {!row && urls.length === 0 && <span role="img" aria-label="Фото товара" className="uk-photos__main" />}
       {urls.map((u, i) => (
         <span key={i} className={i === 0 && !row ? "uk-photos__main" : "uk-photos__thumb"}>
-          {u && <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? "Фото товара" : `Фото ${i + 1}`} />}
+          {u && onOpen ? (
+            <button type="button" className="uk-photos__open" aria-label={`Открыть ${row ? caption : "фото"} ${i + 1} крупно`} onClick={() => onOpen(i)}>
+              <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? "Фото товара" : `Фото ${i + 1}`} />
+            </button>
+          ) : (
+            u && <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? "Фото товара" : `Фото ${i + 1}`} />
+          )}
           {onRemove && (
             <button type="button" className="uk-photos__x" aria-label={`Убрать фото ${i + 1}`} onClick={() => onRemove(i)}>
               ×
@@ -136,6 +145,60 @@ export function PhotoPicker({
         </>
       )}
       {row && <span className="uk-photos__caption">{caption}</span>}
+    </div>
+  );
+}
+
+/**
+ * Фото крупно (ADR-0020 п. 3): окно поверх экрана, «Закрыть» и Esc; несколько фото — «‹ ›», клавиши ← → и «1 из 3».
+ */
+export function PhotoViewer({ urls, start = 0, title, onClose }: { urls: (string | null)[]; start?: number; title: string; onClose: () => void }) {
+  const [i, setI] = useState(start);
+  const n = urls.length;
+  const go = (d: number) => setI((x) => (x + d + n) % n);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowLeft" && n > 1) go(-1);
+      else if (e.key === "ArrowRight" && n > 1) go(1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+    // go зависит только от n.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, n]);
+  const u = urls[i];
+  return (
+    <div className="uk-pv-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="uk-pv" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="uk-pv__head">
+          <b>{title}</b>
+          {n > 1 && (
+            <span className="uk-pv__count" aria-live="polite">
+              {i + 1} из {n}
+            </span>
+          )}
+          <button type="button" className="uk-pv__close" onClick={onClose}>
+            Закрыть
+          </button>
+        </div>
+        <div className="uk-pv__body">
+          {n > 1 && (
+            <button type="button" className="uk-pv__nav" aria-label="Предыдущее фото" onClick={() => go(-1)}>
+              ‹
+            </button>
+          )}
+          <div className="uk-pv__img">{u && <img src={u} alt={`${title} ${i + 1}`} />}</div>
+          {n > 1 && (
+            <button type="button" className="uk-pv__nav" aria-label="Следующее фото" onClick={() => go(1)}>
+              ›
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

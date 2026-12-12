@@ -126,3 +126,4 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .wo-reason[aria-checked="true"] { background: var(--accent); color: #ffffff; }
 .wo-qty { display: inline-flex; flex-direction: column; gap: 2px; }
 .wo-short { font-size: 12px; font-weight: 600; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.wo-reason:disabled { cursor: default; }

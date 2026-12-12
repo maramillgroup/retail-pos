@@ -426,8 +426,33 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "WriteoffDoc", "06-confirm-post");
     await dialog.getByLabel("PIN-код").fill("4821");
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    await expect(page.locator(".doc__title .pill")).toHaveText("Проведён");
-    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Себестоимость: 12 000 ₸");
+    // Проведённое списание по макету WriteoffDone (ADR-0020): до В5 — без «Деньги › Расходы».
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены." })).toHaveText(/^Проведено \d\d\.\d\d в \d\d:\d\d\. Остатки уменьшены\.$/);
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
+    await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
+    await pair(page, "WriteoffDone", "01-default");
+    await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "WriteoffDone", "02-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    await pair(page, "WriteoffDone", "03-share");
+    await page.getByRole("dialog", { name: "Списание № 1" }).getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "WriteoffDone", "06-share-save");
+    await page.keyboard.press("Escape");
+    await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны замша, чёрные, размер 37, Брак", exact: true }).click();
+    const doneView = page.getByRole("dialog", { name: "Товар" });
+    await expect(doneView.getByText("Документ проведён — только просмотр")).toBeVisible();
+    await expect(doneView.getByRole("radio")).toHaveText(["Брак"]);
+    await expect(doneView.getByRole("button", { name: "Больше" })).toHaveCount(0);
+    await pair(page, "WriteoffDone", "04-row-panel");
+    await doneView.getByRole("button", { name: "Закрыть" }).last().click();
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение списания?" });
+    await expect(unpostDlg).toContainText("Товары вернутся на склад, документ станет черновиком.");
+    await expect(unpostDlg.getByLabel(/^Причина отмены/)).toBeVisible();
+    await pair(page, "WriteoffDone", "05-confirm-unpost");
+    await unpostDlg.getByRole("button", { name: "Отмена" }).click();
     await shots(page, "11-writeoff-posted");
 
     // Список списаний по макету Writeoff (ADR-0018). Демо-списания № 2–7 — через API из отдельного прихода № 2
@@ -536,6 +561,18 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(four.getByRole("button", { name: "Добавить фото" })).toHaveCount(0);
     await quiet();
     await shots(page, "12c-writeoff-4-photos");
+    // Фото крупно (ADR-0020 п. 3): «1 из 4», стрелки, Esc закрывает только окно фото.
+    await four.getByRole("button", { name: "Открыть фото брака 1 крупно" }).click();
+    const photo = page.getByRole("dialog", { name: "Фото брака" });
+    await expect(photo).toContainText("1 из 4");
+    await photo.getByRole("button", { name: "Следующее фото" }).click();
+    await expect(photo).toContainText("2 из 4");
+    await page.keyboard.press("ArrowLeft");
+    await expect(photo).toContainText("1 из 4");
+    await shots(page, "12h-photo-viewer");
+    await page.keyboard.press("Escape");
+    await expect(photo).toHaveCount(0);
+    await expect(four).toBeVisible();
     await four.getByRole("button", { name: "Сохранить · 1 пара" }).click();
 
     // Сканер — ввод с клавиатуры: цифры кода и Enter, фокус не в поле ввода.
@@ -595,7 +632,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "12g-scan-no-stock");
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Списание" }).click();
     await list.getByRole("link", { name: "Списание № 1", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Списание № 1", level: 1 })).toBeVisible();
   });
 
   test("отмена проведения прихода: нельзя после списания, затем с причиной из справочника", async () => {
@@ -615,13 +652,18 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await page.getByRole("table", { name: "Списания" }).getByRole("link", { name: "Списание № 1", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Списание № 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Списание № 1", level: 1 })).toBeVisible();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
-    const wo = page.getByRole("dialog", { name: "Отменить проведение: Списание № 1?" });
-    await wo.getByLabel("Причина отмены").fill("списали не тот размер");
+    const wo = page.getByRole("dialog", { name: "Отменить проведение списания?" });
+    await wo.getByLabel(/^Причина отмены/).selectOption("ошибка в количестве");
     await wo.getByLabel("PIN-код").fill("4821");
     await wo.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Черновик с жёлтой плашкой и строкой истории (ADR-0020 п. 2).
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
+    await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d в \d\d:\d\d: ошибка в количестве$/);
+    await expect(page.getByRole("table", { name: "История документа" }).getByRole("row").last()).toContainText("ошибка в количестве");
+    await shots(page, "13b-writeoff-unposted");
 
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();

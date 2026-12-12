@@ -28,7 +28,6 @@ import { api, RequestError, type DocumentInput, type DocumentView, type HistoryE
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, stockHref } from "../kinds";
-import { DocPage } from "../pages/DocPage";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
@@ -38,7 +37,8 @@ import { OTHER, WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } fr
  * Черновик списания (макет WriteoffDoc; ТЗ 7.1, 7.6, 9.4; ADR-0018, ADR-0019): позиции с поставщиком партии,
  * причиной, фото и расчётной себестоимостью, итоги, история. Черновик сохраняется сам; проведение — с PIN
  * или бейджем. Не хватает остатка — надпись в строке, плашка над позициями, «Провести» неактивна.
- * Проведённое списание — пока прежняя страница документа (экран WriteoffDone — следующий).
+ * Проведённое списание (макет WriteoffDone, ADR-0020) — только просмотр: строка открывает панель «Товар»,
+ * «Отменить проведение» — с проверкой при открытии окна и причиной из справочника.
  */
 
 const INFO = KINDS.writeoffs;
@@ -133,7 +133,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<ReasonView[]>([]);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  const [dialog, setDialog] = useState<"post" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
+  /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017, ADR-0020). */
+  const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
+  const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
   const [printing, setPrinting] = useState<ShareSettings | null>(null);
@@ -177,6 +180,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       void loadHistory();
       const refs = await api.references(session);
       setReasons(refs.reasons.filter((r) => r.operation === "writeoff"));
+      setUnpostReasons(refs.reasons.filter((r) => r.operation === "unpost").map((r) => r.name));
     } catch (e) {
       if (e instanceof RequestError && e.status === 404) setLoadError("Списание не найдено");
       else {
@@ -378,6 +382,25 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     void loadHistory();
   };
 
+  const askUnpost = async () => {
+    try {
+      const c = await api.unpostCheck(session, id);
+      setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+    } catch {
+      // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
+      setUnpostBlocked(null);
+    }
+    setDialog("unpost");
+  };
+
+  const unpost = async (by: ConfirmBy, reason: string) => {
+    const d = await api.unpostDocument(session, id, confirmation(by), reason);
+    adopt(d);
+    setSaveState("saved");
+    setDialog(null);
+    void loadHistory();
+  };
+
   const remove = async () => {
     await api.deleteDocument(session, "writeoffs", id);
     window.location.hash = stockHref("writeoffs");
@@ -457,12 +480,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       </div>
     );
   }
-  // Проведённое списание — прежняя страница до экрана WriteoffDone.
-  if (!draft) return <DocPage env={env} kind="writeoffs" id={id} />;
-
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const totalCost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
-  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
+  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}${draft ? "" : " · только просмотр"}`;
   const savedText = saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
   const seeCost = doc.total_cost !== null;
@@ -497,18 +517,27 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     <>
       <DocHeader
         title={title}
-        status={<StatusPill kind="warn">Черновик</StatusPill>}
+        status={draft ? <StatusPill kind="warn">Черновик</StatusPill> : <StatusPill kind="ok">Проведено</StatusPill>}
         meta={metaText}
         saved={editable ? savedText : undefined}
         actions={
-          <>
-            {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
-            <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-            {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
-          </>
+          draft ? (
+            <>
+              {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
+            </>
+          ) : (
+            <>
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => void askUnpost()} />}
+            </>
+          )
         }
       />
-      {doc.unposted_at && (
+      {/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
+      {!draft && doc.posted_at && <DoneBanner strong={`Проведено ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
+      {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
           {doc.unpost_reason ?? ""}
         </DoneBanner>
@@ -553,7 +582,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             columns={lineColumns}
             rows={lines}
             rowKey={(l) => l.key}
-            onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : undefined}
+            onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : draft ? undefined : (l) => setPanel({ kind: "view", group: groupOf(l) })}
             rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonLabel(l)}`}
             order={lineView.order}
             hidden={lineView.hidden}
@@ -594,6 +623,18 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
       {panel && (
         <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
+      )}
+      {dialog === "unpost" && (
+        <ConfirmDialog
+          title="Отменить проведение списания?"
+          text="Товары вернутся на склад, документ станет черновиком."
+          okLabel="Отменить проведение"
+          reasonLabel="Причина отмены"
+          reasons={unpostReasons}
+          blocked={unpostBlocked ?? undefined}
+          onConfirm={unpost}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === "post" && (
         <ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
