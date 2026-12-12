@@ -10,6 +10,6 @@ export type LineInput = { sku_id: string,
  */
 qty: number | null, unit_cost: number | null, sale_price: number | null, new_price: number | null, location_id: string | null, reason_id: string | null, reason_text: string | null, comment: string | null, 
 /**
- * Списание: фото дефекта (`POST /core/files`).
+ * Списание: фото брака (`POST /core/files`), до 4 (ADR-0019).
  */
-photo_file_id: string | null, };
+photo_file_ids: Array<string>, };

@@ -119,7 +119,7 @@ function toInput(h: Header, lines: LineDraft[], version: number): DocumentInput 
       reason_id: l.reason_id,
       reason_text: l.reason_text,
       comment: l.comment,
-      photo_file_id: null,
+      photo_file_ids: [],
     })),
   };
 }
@@ -173,10 +173,14 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     }
   }, [env.session, id]);
 
+  // Окружение раздела пересоздаётся при каждой перерисовке — загрузка и сохранение зависят только от сессии.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const session = env.session;
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const d = await api.document(env.session, id);
+      const d = await api.document(session, id);
       if (d.doc_type !== info.docType) {
         setLoadError("Документ не найден");
         return;
@@ -185,9 +189,9 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
       setSaveState("saved");
       void loadHistory();
       const [r, s, z] = await Promise.all([
-        api.references(env.session),
-        api.suppliers(env.session).catch(() => [] as SupplierView[]),
-        api.locations(env.session).catch(() => [] as ZoneView[]),
+        api.references(session),
+        api.suppliers(session).catch(() => [] as SupplierView[]),
+        api.locations(session).catch(() => [] as ZoneView[]),
       ]);
       setRefs(r);
       setSuppliers(s);
@@ -195,11 +199,11 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     } catch (e) {
       if (e instanceof RequestError && e.status === 404) setLoadError("Документ не найден");
       else {
-        const t = errorText(env, e, "Не удалось загрузить документ");
+        const t = errorText(envRef.current, e, "Не удалось загрузить документ");
         if (t) setLoadError(t);
       }
     }
-  }, [env, id, info.docType, adopt, loadHistory]);
+  }, [session, id, info.docType, adopt, loadHistory]);
 
   useEffect(() => {
     void load();
@@ -212,7 +216,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     setSaveState("saving");
     setSaveError(null);
     try {
-      const d = await api.saveDocument(env.session, kind, id, toInput(h, linesRef.current, version.current));
+      const d = await api.saveDocument(session, kind, id, toInput(h, linesRef.current, version.current));
       version.current = d.version;
       setDoc(d);
       if (edits.current === mine) {
@@ -227,12 +231,12 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
         setSaveState("conflict");
         setSaveError(e.message);
       } else {
-        const t = errorText(env, e, "Не удалось сохранить");
+        const t = errorText(envRef.current, e, "Не удалось сохранить");
         setSaveState("error");
         setSaveError(t);
       }
     }
-  }, [env, kind, id]);
+  }, [session, kind, id]);
 
   // Автосохранение через 2 секунды после изменения (ТЗ 7.1).
   useEffect(() => {

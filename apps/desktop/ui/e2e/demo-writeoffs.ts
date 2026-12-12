@@ -14,7 +14,7 @@ const API = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\
 const PIN = "4821";
 
 // PNG 1×1 — фото дефекта.
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 type Json = Record<string, unknown>;
 
@@ -94,7 +94,7 @@ export async function addDemoWriteoffs(page: Page, seed: Seed) {
     expect(r.ok(), await r.text()).toBe(true);
     return ((await r.json()) as Json).id as string;
   };
-  const line = (s: string, qty: number, why: string, photoId: string | null = null) => ({ sku_id: s, qty, reason_id: reason(why), reason_text: null, comment: null, photo_file_id: photoId });
+  const line = (s: string, qty: number, why: string, photoId: string | null = null) => ({ sku_id: s, qty, reason_id: reason(why), reason_text: null, comment: null, photo_file_ids: photoId ? [photoId] : [] });
   const writeoff = async (session: string, list: Json[], post: boolean) => {
     const w = await call(req, "POST", "/stock/writeoffs", { session }, { doc_date: new Date().toISOString().slice(0, 10), lines: list });
     if (post) await call(req, "POST", `/stock/writeoffs/${w.id}/post`, { session: daria }, { confirmation: { by: "pin", pin: PIN, user_id: null } });
@@ -116,4 +116,42 @@ export async function addDemoWriteoffs(page: Page, seed: Seed) {
   await writeoff(daria, [line(sku(A, "37"), 1, "порча")], true);
   // № 7 — Татьяна: черновик.
   await writeoff(tatiana, [line(sku(B, "39"), 1, "порча")], false);
+}
+
+/**
+ * Черновик списания № 8 с состояниями ADR-0019 (Дарья, через API): Ботильоны 38 — «Брак» с 4 фото и «Другое»
+ * («пятно на заднике») отдельной строкой; Дутики 37 — «Порча», хотя на складе их уже нет (нехватка остатка).
+ */
+export async function addDraftStates(page: Page, seed: Seed): Promise<Record<"boots37" | "boots38" | "dutiki37", string>> {
+  const req = page.request;
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  if (!device) throw new Error("нет токена компьютера");
+  const daria = (await call(req, "POST", "/auth/login/badge", { device }, { code: seed.users["Дарья"].badge })).session_token as string;
+  const refs = await call(req, "GET", "/catalog/references", { session: daria });
+  const reason = (name: string) => (refs.reasons as Json[]).find((r) => r.operation === "writeoff" && r.name === name)?.id as string;
+  // Размеры — из строк приходов: товара без остатка в поиске по складу уже нет.
+  const receipts = ((await call(req, "GET", "/stock/receipts", { session: daria })).rows as Json[]).map((r) => r.id as string);
+  const lines: Json[] = [];
+  for (const id of receipts) lines.push(...((await call(req, "GET", `/stock/documents/${id}`, { session: daria })).lines as Json[]));
+  const sku = async (article: string, size: string) => lines.find((l) => l.article === article && l.size_label === size)?.sku_id as string;
+  const photos: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = await req.fetch(`${API}/core/files`, { method: "POST", headers: { authorization: `Bearer ${daria}`, "content-type": "image/png" }, data: PNG });
+    expect(r.ok(), await r.text()).toBe(true);
+    photos.push(((await r.json()) as Json).id as string);
+  }
+  const boots38 = await sku("BT-001", "38");
+  const line = (s: string, why: string, text: string | null, ids: string[]) => ({ sku_id: s, qty: 1, reason_id: reason(why), reason_text: text, comment: null, photo_file_ids: ids });
+  await call(req, "POST", "/stock/writeoffs", { session: daria }, {
+    doc_date: new Date().toISOString().slice(0, 10),
+    lines: [line(boots38, "брак", null, photos), line(boots38, "другое", "пятно на заднике", []), line(await sku("3809", "37"), "порча", null, [])],
+  });
+  // Штрихкоды размеров — для сценария сканера.
+  const code = async (article: string, size: string) => {
+    const l = lines.find((x) => x.article === article && x.size_label === size) as Json;
+    const card = await call(req, "GET", `/catalog/products/${l.product_id}`, { session: daria });
+    const s = (card.skus as Json[]).find((k) => k.id === l.sku_id) as Json;
+    return ((s.barcodes as Json[]).find((b) => b.is_primary) ?? (s.barcodes as Json[])[0]).code as string;
+  };
+  return { boots37: await code("BT-001", "37"), boots38: await code("BT-001", "38"), dutiki37: await code("3809", "37") };
 }

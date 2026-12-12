@@ -25,8 +25,9 @@ pub struct LineInput {
     pub reason_id: Option<Uuid>,
     pub reason_text: Option<String>,
     pub comment: Option<String>,
-    /// Списание: фото дефекта (`POST /core/files`).
-    pub photo_file_id: Option<Uuid>,
+    /// Списание: фото брака (`POST /core/files`), до 4 (ADR-0019).
+    #[serde(default)]
+    pub photo_file_ids: Vec<Uuid>,
 }
 
 /// Сохранение черновика целиком (автосохранение, ТЗ 7.1). `version` — из последнего ответа:
@@ -142,8 +143,10 @@ pub struct LineView {
     pub location_code: Option<String>,
     /// Списание: поставщик партии — подставляется сам (ТЗ 9.4).
     pub supplier_name: Option<String>,
-    /// Списание: фото дефекта.
-    pub photo_file_id: Option<Uuid>,
+    /// Списание: фото брака, до 4.
+    pub photo_file_ids: Vec<Uuid>,
+    /// Черновик списания: остаток этого размера на складе сейчас — для «на складе N» (ADR-0019 п. 1).
+    pub available: Option<i32>,
     /// Главное фото товара — миниатюра в строке.
     pub product_photo_id: Option<Uuid>,
     /// Переоценка: изменение цены в сотых долях процента: −2000 = −20 %.

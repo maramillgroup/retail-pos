@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, line_no, sku_id, qty, unit_cost, sale_price, new_price, location_id, reason_id, reason_text,\n                  cost_amount, comment, photo_file_id\n           FROM document_lines WHERE document_id = $1 ORDER BY line_no",
+  "query": "SELECT id, line_no, sku_id, qty, unit_cost, sale_price, new_price, location_id, reason_id, reason_text,\n                  cost_amount, comment, photo_file_ids\n           FROM document_lines WHERE document_id = $1 ORDER BY line_no",
   "describe": {
     "columns": [
       {
@@ -65,8 +65,8 @@
       },
       {
         "ordinal": 12,
-        "name": "photo_file_id",
-        "type_info": "Uuid"
+        "name": "photo_file_ids",
+        "type_info": "UuidArray"
       }
     ],
     "parameters": {
@@ -87,8 +87,8 @@
       true,
       true,
       true,
-      true
+      false
     ]
   },
-  "hash": "8588f48ed1f8cc34f5954c98c499b98744f74d66b432dffe15cc54cc88c19c6f"
+  "hash": "aad62fe50105a104345bf28e62d7a0f558b17b764b892fafe3cdc630b351a8b6"
 }

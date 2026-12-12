@@ -346,6 +346,10 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-photos__thumb { width: 64px; height: 64px; border-radius: 10px; }
 .uk-photos__main img, .uk-photos__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .uk-photos__x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(27, 27, 25, 0.6); color: #ffffff; font: inherit; font-size: 14px; cursor: pointer; }
+.uk-photos--row { align-items: center; }
+.uk-photos--row .uk-photos__thumb, .uk-photos--row .uk-photos__add { width: 72px; height: 72px; }
+.uk-photos__caption { font-size: 13px; color: var(--muted); }
+.uk-szt tr[data-off="true"] td { color: var(--faint); }
 .uk-photos__add { flex: 0 0 auto; width: 64px; height: 64px; border-radius: 10px; border: 2px dashed #c9c9c2; background: var(--surface); color: var(--muted); font: inherit; font-size: 22px; cursor: pointer; }
 /* Поля панели: подпись 160 px слева, поле справа (макет). */
 .uk-sp__row > textarea { min-height: 88px; padding: 10px 12px; resize: vertical; }

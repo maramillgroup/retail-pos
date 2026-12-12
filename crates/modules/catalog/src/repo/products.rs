@@ -419,10 +419,17 @@ pub async fn set_price_and_location(
     Ok(old)
 }
 
-pub async fn reason_operation(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
-    Ok(sqlx::query_scalar!("SELECT operation FROM reasons WHERE id = $1", id)
-        .fetch_optional(conn)
-        .await?)
+pub struct ReasonKind {
+    pub operation: String,
+    pub name: String,
+}
+
+pub async fn reason_kind(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ReasonKind>> {
+    Ok(
+        sqlx::query_as!(ReasonKind, "SELECT operation, name FROM reasons WHERE id = $1", id)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 pub async fn location_store(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<(Uuid, bool)>> {

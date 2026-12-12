@@ -4,8 +4,17 @@ use uuid::Uuid;
 
 pub async fn setup_defaults(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<()> {
     sqlx::query!("SELECT catalog_setup_defaults($1)", tenant_id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+    // «Другое» в причинах списания (ADR-0019 п. 2) — добавлено после первой версии справочников.
+    sqlx::query!(
+        "INSERT INTO reasons (id, tenant_id, operation, name, is_system)
+         VALUES (gen_random_uuid(), $1, 'writeoff', 'другое', true)
+         ON CONFLICT (tenant_id, operation, name) DO NOTHING",
+        tenant_id
+    )
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

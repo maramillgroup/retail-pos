@@ -402,9 +402,19 @@ pub async fn set_sale_price(
         .ok_or(AppError::NotFound)
 }
 
-/// Вид операции причины (`writeoff`, `revalue`, `unpost` …) — проверка причины в документе.
-pub async fn reason_operation(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
-    r::reason_operation(conn, id).await
+/// Причина из справочника для проверки в документе.
+pub struct ReasonInfo {
+    /// `writeoff`, `revalue`, `unpost` …
+    pub operation: String,
+    /// «Другое» (`другое`) требует текст в строке документа (ТЗ 7.6, ADR-0019).
+    pub is_other: bool,
+}
+
+pub async fn reason_info(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ReasonInfo>> {
+    Ok(r::reason_kind(conn, id).await?.map(|k| ReasonInfo {
+        is_other: k.name == "другое",
+        operation: k.operation,
+    }))
 }
 
 /// Проведён приход: его черновые товары становятся действующими (ТЗ 9.4).

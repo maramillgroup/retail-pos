@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4173",
     trace: "retain-on-failure",
+    // Снимок экрана в момент падения — в артефакт e2e-failures (CI).
+    screenshot: "only-on-failure",
     locale: "ru-RU",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
