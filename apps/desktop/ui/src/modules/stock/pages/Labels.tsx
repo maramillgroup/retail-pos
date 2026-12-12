@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Banner,
   Button,
@@ -52,24 +52,29 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
   const [preview, setPreview] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
+  // Окружение раздела пересоздаётся при каждой перерисовке (например, при смене ширины окна): загрузка зависит только
+  // от сессии и документа — иначе список перезагружался бы и сбрасывал добавленные вручную этикетки.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const session = env.session;
 
   const load = useCallback(async () => {
     if (!docId) return;
     setLoading(true);
     setError(null);
     try {
-      const [doc, items] = await Promise.all([api.document(env.session, docId), api.labels(env.session, docId)]);
+      const [doc, items] = await Promise.all([api.document(session, docId), api.labels(session, docId)]);
       const kind = KIND_BY_TYPE[doc.doc_type];
       setSource(kind ? `Из документа «${KINDS[kind].title} № ${doc.number}»` : null);
       setRows(items.map((i) => ({ ...i, key: i.sku_id })));
       if (doc.doc_type === "revalue") setTemplate("promo");
     } catch (e) {
-      const t = errorText(env, e, "Не удалось загрузить этикетки документа");
+      const t = errorText(envRef.current, e, "Не удалось загрузить этикетки документа");
       if (t) setError(t);
     } finally {
       setLoading(false);
     }
-  }, [env, docId]);
+  }, [session, docId]);
 
   useEffect(() => {
     void load();

@@ -156,3 +156,10 @@ jobs:
           name: playwright-report
           path: apps/desktop/ui/playwright-report/
           if-no-files-found: ignore
+      - name: Снимки экрана в момент падения
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures
+          path: apps/desktop/ui/test-results/
+          if-no-files-found: ignore

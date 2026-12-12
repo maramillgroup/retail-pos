@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   DataTable,
@@ -28,15 +28,19 @@ export function DocList({ env, kind }: { env: StockEnv; kind: DocKind }) {
   const [to, setTo] = useState("");
   const [creating, setCreating] = useState(false);
 
+  // Окружение раздела пересоздаётся при каждой перерисовке — запросы зависят только от сессии.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const session = env.session;
   const load = useCallback(async () => {
     setError(null);
     try {
-      setDocs((await api.documents(env.session, kind)).rows);
+      setDocs((await api.documents(session, kind)).rows);
     } catch (e) {
-      const t = errorText(env, e, "Не удалось загрузить документы");
+      const t = errorText(envRef.current, e, "Не удалось загрузить документы");
       if (t) setError(t);
     }
-  }, [env, kind]);
+  }, [session, kind]);
 
   useEffect(() => {
     void load();
