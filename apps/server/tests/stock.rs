@@ -1666,8 +1666,8 @@ async fn revalue_list_line_reasons_suppliers_and_size_ranges() {
     );
     assert_eq!(row(n2)["items"], json!(["Ботильоны лак · 36, 37 × 2"]));
     assert_eq!(row(n2)["reason_count"].as_i64(), Some(2));
-    // +2 000 × 5 пар; −4 000 × 3 пары; −5 000 × 1 пара.
-    assert_eq!(list["total_change"].as_i64(), Some(1_000_000 - 1_200_000 - 500_000));
+    // +2 000 × 5 пар; −4 000 × 3 пары; № 3 — товар целиком (ADR-0022 п. 2): −5 000 × 3 пары.
+    assert_eq!(list["total_change"].as_i64(), Some(1_000_000 - 1_200_000 - 1_500_000));
 
     // Фильтр «Причина» — по строкам; «Поставщик» — по партиям товаров переоценки.
     let numbers = |path: String| {

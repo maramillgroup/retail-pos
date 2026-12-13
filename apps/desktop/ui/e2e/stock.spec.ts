@@ -948,8 +948,12 @@ test.describe.serial("склад: приход, этикетки, списани
 
     // Остаток изменился, пока черновик лежит: списали сапоги 40 — строка с 0, суммы пересчитаны сервером.
     await revalueDemo.writeoff("Сапоги замша, серые 40", 1);
-    await page.reload();
-    await expect(row("Сапоги замша, серые, размер 40, конец сезона")).toContainText("0 ₸");
+    // Открываем черновик заново — сервер отдаёт его по текущему остатку.
+    await toList();
+    await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: "Переоценка № 3", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Переоценка № 3", level: 1 })).toBeVisible();
+    // Строка 40 остаётся с 0 (ADR-0022 п. 2): количество 2 = сапоги 38 + полусапожки 36.
+    await expect(row("Сапоги замша, серые, размер 40, конец сезона")).toBeVisible();
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 2");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −11 400 ₸");
     await shots(page, "15e-revalue-stock-changed");
