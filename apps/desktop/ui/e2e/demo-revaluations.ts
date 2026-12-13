@@ -45,12 +45,16 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
     return ((await r.json()) as Json).id as string;
   };
 
-  // Приход от поставщика: товары [название, артикул, тип, закупка, продажа, размеры]; проведён.
+  // Места хранения — как в макете RevalueDoc (B3, A2), если такие есть; иначе первые свободные места магазина.
+  const places = ((await call(req, "GET", "/stock/places", { session: daria })).rows as Json[]).map((r) => r.place as Json).filter((p) => !p.disabled);
+  const place = (code: string, i: number) => (places.find((p) => p.code === code) ?? places[i % Math.max(places.length, 1)])?.id ?? null;
+
+  // Приход от поставщика: товары [название, артикул, тип, закупка, продажа, размеры, место]; проведён.
   const skus: Record<string, string> = {};
-  const receipt = async (from: string, goods: [string, string, string, number, number, [string, number][]][]) => {
+  const receipt = async (from: string, goods: [string, string, string, number, number, [string, number][], (string | null)?][]) => {
     let doc = await call(req, "POST", "/stock/receipts", { session: daria }, { doc_date: today, supplier_id: supplier(from), lines: [] });
     const id = doc.id as string;
-    for (const [name, article, type, cost, sale, sizes] of goods) {
+    for (const [name, article, type, cost, sale, sizes, at] of goods) {
       doc = await call(req, "POST", `/stock/receipts/${id}/products`, { session: daria }, {
         version: doc.version,
         name,
@@ -68,7 +72,7 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
         photo_file_ids: [],
         unit_cost: cost,
         sale_price: sale,
-        location_id: null,
+        location_id: at ?? null,
         sizes: sizes.map(([l, qty]) => ({ size_value_id: size(l), qty, factory_barcode: null, ntin: null, gtin: null })),
       });
     }
@@ -83,8 +87,8 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
     ["Ботильоны челси, коричн.", "3740", "Ботильоны", 1_050_000, 2_100_000, [["38", 1], ["39", 1], ["40", 1]]],
   ]);
   await receipt("Сапоги Плюс", [
-    ["Сапоги замша, серые", "3802", "Сапоги", 1_750_000, 3_500_000, [["38", 1], ["40", 1]]],
-    ["Полусапожки замша, чёрные", "3712", "Полусапожки", 1_100_000, 2_200_000, [["36", 1]]],
+    ["Сапоги замша, серые", "3802", "Сапоги", 1_750_000, 3_500_000, [["38", 1], ["40", 1]], place("B3", 0)],
+    ["Полусапожки замша, чёрные", "3712", "Полусапожки", 1_100_000, 2_200_000, [["36", 1]], place("A2", 1)],
   ]);
 
   // Переоценка: строки [товар и размер, новая цена, причина, комментарий, фото]; количество — остаток (считает сервер).
