@@ -53,7 +53,6 @@ pub struct Header {
     pub status: String,
     pub currency: String,
     pub supplier_id: Option<Uuid>,
-    pub reason_id: Option<Uuid>,
     pub version: i32,
 }
 
@@ -61,7 +60,7 @@ pub struct Header {
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Header>> {
     Ok(sqlx::query_as!(
         Header,
-        r#"SELECT store_id, doc_type, number, status, currency AS "currency!", supplier_id, reason_id, version
+        r#"SELECT store_id, doc_type, number, status, currency AS "currency!", supplier_id, version
            FROM documents WHERE id = $1 FOR UPDATE"#,
         id
     )
@@ -422,8 +421,12 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                                          COALESCE(jsonb_agg(jsonb_build_object('label', y.label, 'qty', y.qty, 'pos', y.pos)
                                                             ORDER BY y.pos) FILTER (WHERE y.label IS NOT NULL), '[]'::jsonb) AS sizes
                                   FROM (SELECT p.id AS product_id, p.name, v.label, sum(l.qty) AS qty, min(l.line_no) AS first_line,
+                                               -- Место размера в сетке; полуразмер («38,5») считается, только если он есть у товара.
                                                (SELECT count(*) FROM size_values w
-                                                WHERE w.scale_id = v.scale_id AND w.sort_order < v.sort_order) AS pos
+                                                WHERE w.scale_id = v.scale_id AND w.sort_order < v.sort_order
+                                                  AND (position(',' IN w.label) = 0
+                                                       OR EXISTS (SELECT 1 FROM skus k2
+                                                                  WHERE k2.product_id = p.id AND k2.size_value_id = w.id))) AS pos
                                         FROM document_lines l JOIN skus k ON k.id = l.sku_id
                                         JOIN products p ON p.id = k.product_id
                                         LEFT JOIN size_values v ON v.id = k.size_value_id
