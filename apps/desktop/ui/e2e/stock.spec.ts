@@ -1185,7 +1185,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByText("Нужен лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7); этикетка печатается по центру каждой наклейки.")).toBeVisible();
     await printShot(page, ".print-area .lbls-sheet", "e2e/screenshots/17b-labels-a4-sheet-classic.png", 5);
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
-    await expect(page.getByText(/Нужен лист A4 на 12 наклеек 70 × 74,25 мм \(3 × 4\)/)).toBeVisible();
+    await expect(page.getByText(/Нужен лист A4 на 12 наклеек 70 × 67,7 мм \(3 × 4\)/)).toBeVisible();
     await printShot(page, ".print-area .lbls-sheet", "e2e/screenshots/17c-labels-a4-sheet-showcase.png", 5);
     await page.getByRole("button", { name: "Печать · 7" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 7 этикеток · Образец на витрину" })).toBeVisible();

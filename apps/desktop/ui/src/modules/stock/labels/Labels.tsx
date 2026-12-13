@@ -451,7 +451,7 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
 
       <div className={`print-area print-area--${printer}`} aria-hidden="true">
         {printer === "a4" ? (
-          <div className="lbls-sheet" style={{ gridTemplateColumns: `repeat(${sheet.cols}, ${sheet.w}mm)`, gridAutoRows: `${sheet.h}mm` }}>
+          <div className="lbls-sheet" style={{ gridTemplateColumns: `repeat(${sheet.cols}, ${sheet.w}mm)`, gridAutoRows: `${sheet.h}mm`, paddingTop: `${sheet.top}mm` }}>
             {printing.flatMap((r) =>
               Array.from({ length: r.qty }, (_, i) => (
                 <span key={`${r.key}-${i}`} className="lbls-sheet__cell">
