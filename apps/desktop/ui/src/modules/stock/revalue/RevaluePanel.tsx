@@ -454,7 +454,6 @@ export function RevaluePanel({
                   inputMode="decimal"
                   aria-label="Изменение, %"
                   value={pct}
-                  placeholder="0"
                   onChange={(e) => {
                     setTyping("pct");
                     setPct(e.target.value);

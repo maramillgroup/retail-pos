@@ -894,6 +894,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await row("Полусапожки замша, чёрные, размер 36, мелкий дефект").getByRole("button", { name: "Полусапожки замша, чёрные, размер 36, мелкий дефект", exact: true }).click();
     await expect(edit.getByRole("img", { name: "фото, если уценка из-за дефекта 1" })).toBeVisible();
     await expect(edit.getByLabel("Комментарий")).toHaveValue("Потёртость на носке");
+    await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
     await expect(edit.getByRole("radio", { name: "Мелкий дефект" })).toHaveAttribute("aria-checked", "true");
     await shots(page, "15c-revalue-defect-photo");
     await edit.getByRole("button", { name: "Закрыть" }).first().click();
