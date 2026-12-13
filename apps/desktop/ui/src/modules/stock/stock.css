@@ -88,7 +88,7 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 /* Превью — в масштабе макета: 5 px на мм (1 мм = 3,78 px CSS). */
 .lbls__zoom { zoom: 1.3229; }
 .lbls__preview { flex: 0 1 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px; border-radius: 12px; background: var(--neutral-soft); text-align: center; }
-.lbls__bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: 16px; }
+.lbls__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: 16px; }
 @media (max-width: 1100px) { .lbls__kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lbls__kind:nth-child(7), .lbls__kind:nth-child(8) { grid-column: auto; } }
 @media (max-width: 700px) { .lbls__kinds, .lbls__fields { grid-template-columns: minmax(0, 1fr); } .lbls__printer { grid-template-columns: minmax(0, 1fr); } }
 
@@ -104,7 +104,7 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .lbl__size { font-size: 4.8mm; font-weight: 800; line-height: 1; }
 .lbl__size--big { font-size: 6.8mm; }
 .lbl__place { font-size: 4.8mm; font-weight: 800; line-height: 1.1; border: 0.4mm solid #1b1b19; border-radius: 1.2mm; padding: 0 1.6mm; }
-.lbl__prices { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; }
+.lbl__prices { display: flex; flex-direction: column; align-items: flex-end; }
 .lbl__old { font-size: 2.6mm; color: #5e5e58; }
 .lbl__price { font-size: 4mm; font-weight: 800; line-height: 1.05; white-space: nowrap; }
 .lbl__price--big { font-size: 6mm; }
