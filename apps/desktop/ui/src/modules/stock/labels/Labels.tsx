@@ -35,6 +35,29 @@ interface Row extends LabelItem {
 }
 
 const FORMS: [string, string, string] = ["этикетка", "этикетки", "этикеток"];
+/** Образец для превью, пока список пуст (макет LabelsFree). */
+const SAMPLE: Row = {
+  key: "sample",
+  sku_id: "",
+  product_id: "",
+  name: "Название товара",
+  article: "0000",
+  color: "чёрный",
+  season: "demi",
+  sizes: [
+    { label: "37", in_stock: false },
+    { label: "38", in_stock: true },
+    { label: "39", in_stock: true },
+  ],
+  size_label: "38",
+  barcode: "2000000000015",
+  location_code: "A1",
+  material: "Верх: натуральная кожа",
+  brand: "Производитель",
+  price: 2_200_000,
+  old_price: 2_400_000,
+  qty: 1,
+};
 const COLS = ["name", "size", "code", "place", "price", "qty"];
 const SOURCE_FORMS: Record<string, [string, string]> = { receipt: ["прихода", "Приход"], revalue: ["переоценки", "Переоценка"] };
 
@@ -146,7 +169,9 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
 
   const printing = rows.filter((r) => !off.has(r.key));
   const total = printing.reduce((n, r) => n + r.qty, 0);
-  const shown = rows.find((r) => r.key === preview) ?? rows[0] ?? null;
+  // Список пуст — превью на образце, как в макете LabelsFree.
+  const shown = rows.find((r) => r.key === preview) ?? rows[0] ?? SAMPLE;
+  const sample = shown === SAMPLE;
   const sheet = sheetFor(kind);
 
   // Поля вида запоминаются для магазина, на сервере (ADR-0025 п. 5).
@@ -394,14 +419,17 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
           </div>
           {shown && (
             <div className="lbls__preview">
-              <div aria-label="Превью этикетки">
+              <div aria-label="Превью этикетки" className="lbls__zoom">
                 <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />
               </div>
               <span className="lbls__hint">
-                Превью: {shown.name}
-                {shown.size_label ? ` · ${shown.size_label}` : ""}
-                <br />
-                нажмите на товар в списке, чтобы посмотреть другой
+                {sample ? "Пример этикетки — отсканируйте товар, чтобы увидеть его" : `Превью: ${shown.name}${shown.size_label ? ` · ${shown.size_label}` : ""}`}
+                {!sample && (
+                  <>
+                    <br />
+                    нажмите на товар в списке, чтобы посмотреть другой
+                  </>
+                )}
               </span>
             </div>
           )}
