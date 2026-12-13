@@ -8,7 +8,7 @@ ADR-0002: сервер заказчика за рубежом (AWS, США), **�
 
 | Что | Где |
 | --- | --- |
-| Адрес API | `https://44-211-75-202.sslip.io/api/v1/…` (Caddy агента сбыта, блок [`infra/caddy/retail-dev.caddy`](../infra/caddy/retail-dev.caddy)) |
+| Адрес API | `https://<адрес сервера>/api/v1/…` — адрес в переменной Actions `API_BASE` и в Caddyfile на сервере, в репозитории его нет (ADR-0024); Caddy агента сбыта, блок [`infra/caddy/retail-dev.caddy`](../infra/caddy/retail-dev.caddy) |
 | Сервер учёта | `retail-pos.service`, слушает `172.18.0.1:8080` — шлюз сети Docker, снаружи недоступен |
 | Бинарники | `/opt/retail-pos/releases/<метка>/retail-server`, рабочий — `/opt/retail-pos/current` |
 | Переменные | `/etc/retail-pos/retail.env` (права 600, владелец `retail`), образец — [`.env.example`](../.env.example) |
@@ -38,7 +38,7 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
    - применяет миграции;
    - переключает `current` и перезапускает службу;
    - ждёт ответа `/health`, а если ответа нет — возвращает прежний релиз.
-3. Проверить: `curl https://44-211-75-202.sslip.io/api/v1/core/health`.
+3. Проверить: `curl "$API_BASE/api/v1/core/health"` (адрес — из переменной Actions `API_BASE`).
 
 ### Откат
 

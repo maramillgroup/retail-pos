@@ -41,6 +41,12 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri
 
+      - name: Адрес сервера (переменная Actions API_BASE)
+        shell: bash
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: node infra/desktop/set-api-base.mjs
+
       - name: Иконки из app-icon.svg
         run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
 

@@ -40,7 +40,7 @@ Tauri 2 (`src-tauri`, Rust) + интерфейс TypeScript/React (`ui`), ADR-00
 
 | Что | Где | Команда |
 | --- | --- | --- |
-| Интерфейс | CI, локально при разработке | `pnpm --filter @retail/desktop-ui build` (`VITE_API_BASE` — адрес сервера; по умолчанию сервер разработки) |
+| Интерфейс | CI, локально при разработке | `pnpm --filter @retail/desktop-ui build` (`VITE_API_BASE` — адрес сервера; по умолчанию `http://127.0.0.1:8080`; установщики — из переменной Actions `API_BASE`, ADR-0024) |
 | Сквозные тесты | CI (`ci.yml`, job `e2e`) | Playwright против настоящего сервера; скриншоты — артефакт `screenshots` |
 | Установщики | только GitHub Actions (`desktop-bundle.yml`), только по метке релиза; если GitHub не выдал машину — `desktop-bundle-retry.yml` перезапускает до 3 раз | метка `desktop-v*`: Windows x64 `.exe` (NSIS), macOS 12+ universal `.dmg`: без секретов — ad-hoc подпись, с секретами Apple — Developer ID и нотаризация (ADR-0011); dmg проверяется на Apple Silicon скриптом `infra/macos/verify-dmg.sh` |
 
