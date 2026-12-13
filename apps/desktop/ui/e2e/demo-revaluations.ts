@@ -47,7 +47,7 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
 
   // Места хранения — как в макете RevalueDoc (B3, A2), если такие есть; иначе первые свободные места магазина.
   const places = ((await call(req, "GET", "/stock/places", { session: daria })).rows as Json[]).map((r) => r.place as Json).filter((p) => !p.disabled);
-  const place = (code: string, i: number) => (places.find((p) => p.code === code) ?? places[i % Math.max(places.length, 1)])?.id ?? null;
+  const place = (code: string, i: number) => ((places.find((p) => p.code === code) ?? places[i % Math.max(places.length, 1)])?.id as string | undefined) ?? null;
 
   // Приход от поставщика: товары [название, артикул, тип, закупка, продажа, размеры, место]; проведён.
   const skus: Record<string, string> = {};
