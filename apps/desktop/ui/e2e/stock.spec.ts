@@ -966,6 +966,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await confirm.getByLabel("PIN-код").fill("4821");
     await confirm.getByRole("button", { name: "Подтвердить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByText("Проведено").first()).toBeVisible();
+    // Проведённая — прежней страницей документа до экрана RevalueDone.
+    await expect(page.getByText("Проведён", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Количество: 2")).toBeVisible();
   });
 });
