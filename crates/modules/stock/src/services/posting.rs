@@ -45,8 +45,15 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
         DocType::Receipt => p.receipt(&mut tx, &lines).await?,
         DocType::Writeoff => p.writeoff(&mut tx, &lines).await?,
         DocType::Revalue => {
-            if h.reason_id.is_none() {
-                return Err(AppError::Validation("Укажите причину переоценки".into()));
+            // Причина — у каждой строки (ADR-0021 п. 1).
+            if let Some(l) = lines.iter().find(|l| l.reason_id.is_none()) {
+                let name = module_catalog::sku_infos(&mut tx, &[l.sku_id])
+                    .await?
+                    .into_iter()
+                    .next()
+                    .map(|i| format!("«{}»: ", i.name))
+                    .unwrap_or_default();
+                return Err(AppError::Validation(format!("{name}укажите причину переоценки")));
             }
             p.prices(&mut tx, &lines, "revalue", |l| l.new_price).await?
         }

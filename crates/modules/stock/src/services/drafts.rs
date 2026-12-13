@@ -322,7 +322,11 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
                     product_count: i32::try_from(d.product_count).unwrap_or(i32::MAX),
                     qty_units: serde_json::from_value(d.qty_units).unwrap_or_default(),
                     type_qty: serde_json::from_value(d.type_qty).unwrap_or_default(),
-                    items: d.items,
+                    items: serde_json::from_value::<Vec<Item>>(d.items)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(item_text)
+                        .collect(),
                     photo_count: i32::try_from(d.photo_count).unwrap_or(i32::MAX),
                 }
             })
@@ -492,7 +496,15 @@ async fn write_draft(
         if let Some(loc) = l.location_id {
             module_catalog::check_location(conn, store, loc).await?;
         }
-        let row = line_for(conn, t, l, info, balances.get(&l.sku_id).copied().unwrap_or(0)).await?;
+        let row = line_for(
+            conn,
+            t,
+            l,
+            reason_id,
+            info,
+            balances.get(&l.sku_id).copied().unwrap_or(0),
+        )
+        .await?;
         // Цена продажи — у товара, поэтому одна на все его размеры.
         let price = match t {
             DocType::Receipt => Some(row.sale_price),
@@ -549,11 +561,13 @@ struct LineData {
     photo_file_ids: Vec<Uuid>,
 }
 
-/// Строка по правилам вида документа (ТЗ 6.4 `document_lines`).
+/// Строка по правилам вида документа (ТЗ 6.4 `document_lines`). `doc_reason` — причина переоценки из шапки:
+/// у строки без своей причины берётся она (прежние черновики, ADR-0021 п. 1).
 async fn line_for(
     conn: &mut PgConnection,
     t: DocType,
     l: &LineInput,
+    doc_reason: Option<Uuid>,
     info: &SkuInfo,
     balance: i32,
 ) -> AppResult<LineData> {
@@ -637,6 +651,11 @@ async fn line_for(
                 .new_price
                 .filter(|p| *p >= 0)
                 .ok_or_else(|| AppError::Validation(format!("«{}»: укажите новую цену", info.name)))?;
+            // Причина — у каждой строки, как в макете RevalueDoc (ADR-0021 п. 1).
+            let reason_id = l.reason_id.or(doc_reason);
+            if let Some(rid) = reason_id {
+                check_reason(conn, rid, "revalue").await?;
+            }
             Ok(LineData {
                 sku_id: l.sku_id,
                 // Переоценка показывает изменение в ценах продажи по текущему остатку.
@@ -645,7 +664,7 @@ async fn line_for(
                 sale_price: info.sale_price,
                 new_price: Some(new_price),
                 location_id: l.location_id.or(info.location_id),
-                reason_id: None,
+                reason_id,
                 reason_text: None,
                 comment,
                 photo_file_ids: Vec::new(),
@@ -858,6 +877,51 @@ fn markup_bp(sale: i64, cost: i64) -> Option<i64> {
     i64::try_from(if num < 0 { -q } else { q }).ok()
 }
 
+/// Размер товара в ячейке «Товары»: `pos` — место размера в его сетке (0, 1, 2 …).
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct ItemSize {
+    pub label: String,
+    pub qty: i64,
+    pub pos: i64,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct Item {
+    pub name: String,
+    pub sizes: Vec<ItemSize>,
+}
+
+/// «Ботильоны лак, бордо · 36, 37 × 2», «Кроссовки · 36–39»: три и больше размера подряд по сетке, каждый
+/// по одной штуке, — диапазоном; остальные через запятую, количество больше одного — «× N» (ADR-0021 п. 2).
+/// Правило одно для всех списков документов.
+pub(crate) fn item_text(item: &Item) -> String {
+    let s = &item.sizes;
+    let mut parts = Vec::new();
+    let mut i = 0;
+    while i < s.len() {
+        let mut j = i;
+        while s[i].qty == 1 && j + 1 < s.len() && s[j + 1].qty == 1 && s[j + 1].pos == s[j].pos + 1 {
+            j += 1;
+        }
+        if j - i >= 2 {
+            parts.push(format!("{}–{}", s[i].label, s[j].label));
+            i = j + 1;
+            continue;
+        }
+        parts.push(if s[i].qty > 1 {
+            format!("{} × {}", s[i].label, s[i].qty)
+        } else {
+            s[i].label.clone()
+        });
+        i += 1;
+    }
+    if parts.is_empty() {
+        item.name.clone()
+    } else {
+        format!("{} · {}", item.name, parts.join(", "))
+    }
+}
+
 /// Время проведения без долей микросекунды — как его хранит PostgreSQL.
 pub(crate) fn now_micros() -> chrono::DateTime<Utc> {
     let now = Utc::now();
@@ -866,7 +930,53 @@ pub(crate) fn now_micros() -> chrono::DateTime<Utc> {
 
 #[cfg(test)]
 mod tests {
-    use super::{line_amount, markup_bp};
+    use super::{Item, ItemSize, item_text, line_amount, markup_bp};
+
+    fn item(sizes: &[(&str, i64, i64)]) -> Item {
+        Item {
+            name: "Кроссовки".into(),
+            sizes: sizes
+                .iter()
+                .map(|(label, qty, pos)| ItemSize {
+                    label: (*label).into(),
+                    qty: *qty,
+                    pos: *pos,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn items_three_sizes_in_a_row_by_one_become_a_range() {
+        let k = |v: &[(&str, i64, i64)]| item_text(&item(v));
+        assert_eq!(
+            k(&[("36", 1, 2), ("37", 1, 3), ("38", 1, 4), ("39", 1, 5)]),
+            "Кроссовки · 36–39"
+        );
+        assert_eq!(k(&[("36", 1, 2), ("37", 1, 3), ("38", 1, 4)]), "Кроссовки · 36–38");
+        // Два подряд — через запятую; пропуск в сетке разрывает диапазон.
+        assert_eq!(k(&[("38", 1, 4), ("39", 1, 5)]), "Кроссовки · 38, 39");
+        assert_eq!(k(&[("38", 1, 4), ("40", 1, 6)]), "Кроссовки · 38, 40");
+        assert_eq!(k(&[("36", 1, 2), ("37", 1, 3), ("39", 1, 5)]), "Кроссовки · 36, 37, 39");
+        // Размер с количеством больше одного — «× N» и разрывает диапазон.
+        assert_eq!(k(&[("36", 1, 2), ("37", 2, 3)]), "Кроссовки · 36, 37 × 2");
+        assert_eq!(
+            k(&[("36", 1, 2), ("37", 2, 3), ("38", 1, 4), ("39", 1, 5), ("40", 1, 6)]),
+            "Кроссовки · 36, 37 × 2, 38–40"
+        );
+        assert_eq!(
+            k(&[
+                ("35", 1, 1),
+                ("36", 1, 2),
+                ("37", 1, 3),
+                ("39", 1, 5),
+                ("40", 1, 6),
+                ("41", 1, 7)
+            ]),
+            "Кроссовки · 35–37, 39–41"
+        );
+        assert_eq!(k(&[]), "Кроссовки");
+    }
 
     #[test]
     fn line_amounts_by_document_type() {

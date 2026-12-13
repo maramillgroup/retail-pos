@@ -363,7 +363,8 @@ pub struct SummaryRow {
     pub type_qty: serde_json::Value,
     /// `[{"unit_code","qty"}]`.
     pub qty_units: serde_json::Value,
-    pub items: Vec<String>,
+    /// `[{"name","sizes":[{"label","qty","pos"}]}]` — текст ячейки собирает `drafts::item_text`.
+    pub items: serde_json::Value,
     pub photo_count: i64,
     pub reason_count: i64,
 }
@@ -416,14 +417,19 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                             FROM (SELECT p.unit_code, sum(l.qty)::int AS qty
                                   FROM document_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
                                   WHERE l.document_id = d.id GROUP BY p.unit_code) x), '[]'::jsonb) AS "qty_units!",
-                  COALESCE((SELECT array_agg(x.txt ORDER BY x.first_line)
-                            FROM (SELECT min(l.line_no) AS first_line,
-                                         p.name || COALESCE(' · ' || string_agg(v.label || CASE WHEN l.qty > 1 THEN ' × ' || l.qty ELSE '' END,
-                                                                                 ', ' ORDER BY v.sort_order), '') AS txt
-                                  FROM document_lines l JOIN skus k ON k.id = l.sku_id
-                                  JOIN products p ON p.id = k.product_id
-                                  LEFT JOIN size_values v ON v.id = k.size_value_id
-                                  WHERE l.document_id = d.id GROUP BY p.id, p.name) x), '{}') AS "items!",
+                  COALESCE((SELECT jsonb_agg(jsonb_build_object('name', x.name, 'sizes', x.sizes) ORDER BY x.first_line)
+                            FROM (SELECT min(y.first_line) AS first_line, y.name,
+                                         COALESCE(jsonb_agg(jsonb_build_object('label', y.label, 'qty', y.qty, 'pos', y.pos)
+                                                            ORDER BY y.pos) FILTER (WHERE y.label IS NOT NULL), '[]'::jsonb) AS sizes
+                                  FROM (SELECT p.id AS product_id, p.name, v.label, sum(l.qty) AS qty, min(l.line_no) AS first_line,
+                                               (SELECT count(*) FROM size_values w
+                                                WHERE w.scale_id = v.scale_id AND w.sort_order < v.sort_order) AS pos
+                                        FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                                        JOIN products p ON p.id = k.product_id
+                                        LEFT JOIN size_values v ON v.id = k.size_value_id
+                                        WHERE l.document_id = d.id
+                                        GROUP BY p.id, p.name, v.id, v.label, v.scale_id, v.sort_order) y
+                                  GROUP BY y.product_id, y.name) x), '[]'::jsonb) AS "items!",
                   (SELECT count(DISTINCT f) FROM document_lines l, unnest(l.photo_file_ids) f
                    WHERE l.document_id = d.id) AS "photo_count!"
            FROM documents d

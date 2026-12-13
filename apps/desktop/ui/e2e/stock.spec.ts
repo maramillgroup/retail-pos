@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
 import { pair, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
@@ -725,5 +726,100 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(history.getByRole("row").last()).toContainText("Отмена проведения");
     await expect(history.getByRole("row").last()).toContainText("ошибка в цене");
     await shots(page, "13-receipt-unposted");
+  });
+
+  test("переоценка: список по макету RevalueList — причины, размеры диапазоном, изменение в ценах продажи", async () => {
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Переоценка" }).click();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Переоценка");
+    // Переоценок нет совсем — «Переоценок пока нет» и кнопка создания (ТЗ 8.6).
+    await expect(page.getByText("Переоценок пока нет")).toBeVisible();
+    await shots(page, "14a-revaluations-empty");
+
+    // Демо-переоценки № 1–3 по образцу макета — через API (приходы № 3 и № 4 с товарами переоценок).
+    await addDemoRevaluations(page, seed);
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Переоценка" }).click();
+    await expect(page.getByText("Изменение цены продажи товара в наличии: уценка, конец сезона, новая закупочная цена. Количество товара не меняется")).toBeVisible();
+    const list = page.getByRole("table", { name: "Переоценки" });
+    const row = (n: number) => list.getByRole("row").filter({ has: page.getByRole("link", { name: `Переоценка № ${n}`, exact: true }) });
+    await expect(list.getByRole("row")).toHaveCount(4);
+    await expect(list.getByRole("row").nth(1)).toContainText("№ 3");
+    // № 3 — две причины у строк: «Разные» (ADR-0021 п. 1); размеры не подряд — через запятую.
+    await expect(row(3)).toContainText("Разные");
+    await expect(row(3)).toContainText("Сапоги замша, серые · 38, 40");
+    await expect(row(3)).toContainText("Полусапожки замша, чёрные · 36");
+    await expect(row(3)).toContainText("−18 400 ₸");
+    await expect(row(3)).toContainText("Черновик");
+    await expect(row(3)).toContainText("Марина");
+    // № 2 — «× 2»; три размера подряд по одной паре — диапазоном (ADR-0021 п. 2).
+    await expect(row(2)).toContainText("Залежался");
+    await expect(row(2)).toContainText("Ботильоны лак, бордо · 36, 37 × 2");
+    await expect(row(2)).toContainText("Ботильоны челси, коричн. · 38–40");
+    await expect(row(2)).toContainText("−27 000 ₸");
+    await expect(row(2)).toContainText("Проведено");
+    await expect(row(2)).toContainText("Дарья С.");
+    await expect(row(1)).toContainText("Новая закупочная цена");
+    await expect(row(1)).toContainText("Кроссовки кожа, белые · 36–39");
+    await expect(row(1)).toContainText("+8 000 ₸");
+    await expect(row(1).locator(".rv-up")).toHaveCount(1);
+    await expect(row(3).locator(".rv-down")).toHaveCount(1);
+    // Итог — все строки, с черновиком: −18 400 − 27 000 + 8 000.
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 3 переоценки · 13 пар · изменение −37 400 ₸ в ценах продажи");
+    await pair(page, "RevalueList", "01-default");
+
+    // Фильтры: «Причина» — по строкам, «Поставщик» — по партиям товаров, «Автор».
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await expect(page.getByRole("button", { name: "Показать 3 переоценки" })).toBeVisible();
+    await pair(page, "RevalueList", "02-filters");
+    await page.getByLabel("Причина").selectOption({ label: "Мелкий дефект" });
+    await expect(page.getByRole("button", { name: "Показать 1 переоценку" })).toBeVisible();
+    await page.getByLabel("Причина").selectOption({ label: "Залежался" });
+    await page.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
+    await page.getByRole("button", { name: "Показать 1 переоценку" }).click();
+    await expect(list.getByRole("row")).toHaveCount(2);
+    await expect(row(2)).toBeVisible();
+    await page.getByRole("button", { name: "Убрать фильтр «Залежался»" }).click();
+    // «Обувь Опт» — кроссовки и ботильоны: № 1 и № 2.
+    await expect(list.getByRole("row")).toHaveCount(3);
+    await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await page.getByLabel("Автор").selectOption({ label: "Марина" });
+    await page.getByRole("button", { name: "Показать 1 переоценку" }).click();
+    await expect(list.getByRole("row")).toHaveCount(2);
+    await expect(row(3)).toBeVisible();
+    await shots(page, "14c-revaluations-author");
+    await page.getByRole("button", { name: "Убрать фильтр «Марина»" }).click();
+    await expect(list.getByRole("row")).toHaveCount(4);
+    // Поиск без результата — «Ничего не найдено» и сброс.
+    await page.getByPlaceholder("Поиск: номер, товар, артикул, комментарий").fill("валенки");
+    await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+    await page.getByPlaceholder("Поиск: номер, товар, артикул, комментарий").fill("челси");
+    await expect(list.getByRole("row")).toHaveCount(2);
+    await page.getByPlaceholder("Поиск: номер, товар, артикул, комментарий").fill("");
+    await expect(list.getByRole("row")).toHaveCount(4);
+
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "RevalueList", "03-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    const share = page.getByRole("dialog", { name: "Переоценка" });
+    await expect(share).toContainText(/Весь список · 3 переоценки · /);
+    await pair(page, "RevalueList", "04-share");
+    await share.getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "RevalueList", "06-share-save");
+    await share.getByRole("radio", { name: "Excel" }).click();
+    const download = page.waitForEvent("download");
+    await share.getByRole("button", { name: "Сохранить Excel" }).click();
+    expect((await download).suggestedFilename()).toMatch(/^Переоценка_\d\d\.\d\d\.\d{4}\.xlsx$/);
+    await row(3).getByRole("checkbox", { name: "Выбрать строку" }).check();
+    await expect(page.getByText("Выбрано: 1 · 3 пары · −18 400 ₸")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" })).toHaveText("1");
+    await pair(page, "RevalueList", "05-selected");
+    await row(3).getByRole("checkbox", { name: "Выбрать строку" }).uncheck();
+    await shots(page, "14b-revaluations");
+    // Строка открывает документ.
+    await list.getByRole("link", { name: "Переоценка № 2", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Переоценка № 2", level: 1 })).toBeVisible();
   });
 });

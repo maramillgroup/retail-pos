@@ -19,9 +19,9 @@ export const PNG = Buffer.from(
   "base64",
 );
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
-async function call(req: APIRequestContext, method: "GET" | "POST", path: string, auth: { session?: string; device?: string }, body?: unknown): Promise<Json> {
+export async function call(req: APIRequestContext, method: "GET" | "POST", path: string, auth: { session?: string; device?: string }, body?: unknown): Promise<Json> {
   const headers: Record<string, string> = {};
   if (auth.session) headers.authorization = `Bearer ${auth.session}`;
   if (auth.device) headers["x-device-token"] = auth.device;
