@@ -89,7 +89,9 @@ export type {
 /** Вид складского документа и его путь в API. */
 export type DocKind = "receipts" | "writeoffs" | "revaluations";
 
-export const API_BASE = (import.meta.env.VITE_API_BASE ?? "https://44-211-75-202.sslip.io").replace(/\/$/, "");
+// Адрес сервера задаётся при сборке (VITE_API_BASE; установщики — из переменной Actions API_BASE, ADR-0024);
+// без него — локальный сервер разработки.
+export const API_BASE = (import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "");
 
 /** Ошибка запроса: код сервера или `offline`, если сервер недоступен. */
 export class RequestError extends Error {
