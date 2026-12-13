@@ -4,4 +4,9 @@ import type { StockSku } from "./StockSku";
 /**
  * Товар из поиска «Уже есть в базе?» с остатками по размерам (ТЗ 9.4).
  */
-export type StockProduct = { product_id: string, name: string, article: string, category: string, product_type: string, material: string | null, brand: string | null, sale_price: number, unit_code: string, location_code: string | null, skus: Array<StockSku>, };
+export type StockProduct = { product_id: string, name: string, article: string, category: string, product_type: string, material: string | null, brand: string | null, sale_price: number, unit_code: string, location_code: string | null, skus: Array<StockSku>, 
+/**
+ * Средняя себестоимость остатка товара по партиям («закупочная» в переоценке, ADR-0022); без права
+ * «видеть себестоимость» или без остатка — пусто.
+ */
+avg_cost: number | null, };
