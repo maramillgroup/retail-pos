@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x.name AS \"name!\", x.doc_type AS \"doc_type?\", x.number AS \"number?\"\n           FROM (SELECT DISTINCT ON (h.product_id) h.product_id, p.name, d.doc_type, d.number, h.at\n                 FROM price_history h\n                 JOIN products p ON p.id = h.product_id\n                 LEFT JOIN documents d ON d.id = h.source_id\n                 WHERE h.product_id = ANY($1) AND h.at > $2 AND h.source_id IS DISTINCT FROM $3\n                 ORDER BY h.product_id, h.at) x\n           ORDER BY x.at, x.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "doc_type?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "number?",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "eab64effe2451a092388e46e879e412ea512ad018403c577187dfd8975e3d8ad"
+}
