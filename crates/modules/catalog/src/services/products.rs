@@ -408,12 +408,15 @@ pub struct ReasonInfo {
     pub operation: String,
     /// «Другое» (`другое`) требует текст в строке документа (ТЗ 7.6, ADR-0019).
     pub is_other: bool,
+    /// Название из справочника: «ошибка в цене» …
+    pub name: String,
 }
 
 pub async fn reason_info(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ReasonInfo>> {
     Ok(r::reason_kind(conn, id).await?.map(|k| ReasonInfo {
         is_other: k.name == "другое",
         operation: k.operation,
+        name: k.name,
     }))
 }
 

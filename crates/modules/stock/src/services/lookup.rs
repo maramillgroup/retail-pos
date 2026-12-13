@@ -13,6 +13,8 @@ use super::{DocType, record};
 use crate::repo::{documents as docs, ledger};
 
 const SEARCH_LIMIT: i64 = 30;
+/// Причина переоценки, при которой на этикетке нет старой цены (ADR-0023 п. 3).
+const PRICE_ERROR: &str = "ошибка в цене";
 
 /// «Уже есть в базе?»: действующие товары по названию, артикулу или штрихкоду, с остатком по размерам.
 pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProduct>> {
@@ -105,6 +107,14 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
         return Err(AppError::Validation("Этикетки печатаются после проведения".into()));
     }
     let lines = docs::lines(&mut tx, id).await?;
+    // «Было» для этикетки «Акция» — только у уценки и не при «Ошибке в цене» (ADR-0023 п. 3).
+    let mut price_error: HashMap<Uuid, bool> = HashMap::new();
+    for rid in lines.iter().filter_map(|l| l.reason_id) {
+        if let std::collections::hash_map::Entry::Vacant(e) = price_error.entry(rid) {
+            let name = module_catalog::reason_info(&mut tx, rid).await?.map(|r| r.name);
+            e.insert(name.as_deref() == Some(PRICE_ERROR));
+        }
+    }
     let ids: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
     let rows: HashMap<Uuid, module_catalog::LabelRow> = module_catalog::label_rows(&mut tx, &ids)
         .await?
@@ -131,7 +141,12 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
                 } else {
                     l.sale_price
                 },
-                old_price: revalue.then_some(l.sale_price),
+                old_price: (revalue
+                    && l.new_price.is_some_and(|n| n < l.sale_price)
+                    && !l
+                        .reason_id
+                        .is_some_and(|r| price_error.get(&r).copied().unwrap_or(false)))
+                .then_some(l.sale_price),
                 qty: l.qty,
             })
         })

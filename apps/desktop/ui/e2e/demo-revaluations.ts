@@ -145,6 +145,22 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
   const writeoffReason = (refs.reasons as Json[]).find((r) => r.operation === "writeoff" && r.name === "порча")?.id as string;
   return {
     barcode,
+    /**
+     * Смешанная переоценка (ADR-0023 п. 3): челси — уценка «Конец сезона» 16 800 → 15 120 ₸ (на этикетке «было»),
+     * кроссовки — наценка «Новая закупочная цена» 22 000 → 23 100 ₸ (только новая цена). Проведена; номер документа.
+     */
+    mixed: async () => {
+      await revalue(
+        daria,
+        [
+          ...["38", "39", "40"].map((z): [string, number, string] => [`Ботильоны челси, коричн. ${z}`, 1_512_000, "конец сезона"]),
+          ...["36", "37", "38", "39"].map((z): [string, number, string] => [`Кроссовки кожа, белые ${z}`, 2_310_000, "новая закупочная цена"]),
+        ],
+        true,
+      );
+      const list = (await call(req, "GET", "/stock/revaluations", { session: daria })).rows as Json[];
+      return Math.max(...list.map((r) => r.number as number));
+    },
     writeoff: async (key: string, qty: number) => {
       const w = await call(req, "POST", "/stock/writeoffs", { session: daria }, { doc_date: today, lines: [{ sku_id: skus[key], qty, reason_id: writeoffReason }] });
       await call(req, "POST", `/stock/writeoffs/${w.id as string}/post`, { session: daria }, { confirmation: { by: "pin", pin: PIN, user_id: null } });

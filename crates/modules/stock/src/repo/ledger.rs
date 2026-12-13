@@ -217,6 +217,39 @@ pub async fn avg_costs(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid
         .collect())
 }
 
+pub struct LaterPrice {
+    pub product_id: Uuid,
+    pub name: String,
+    pub doc_type: Option<String>,
+    pub number: Option<i32>,
+}
+
+/// Цены товаров, изменённые после `after` не документом `doc` — по первому такому изменению на товар
+/// (ADR-0023 п. 2). Порядок — по времени изменения.
+pub async fn later_prices(
+    conn: &mut PgConnection,
+    products: &[Uuid],
+    after: DateTime<Utc>,
+    doc: Uuid,
+) -> AppResult<Vec<LaterPrice>> {
+    Ok(sqlx::query_as!(
+        LaterPrice,
+        r#"SELECT x.product_id AS "product_id!", x.name AS "name!", x.doc_type AS "doc_type?", x.number AS "number?"
+           FROM (SELECT DISTINCT ON (h.product_id) h.product_id, p.name, d.doc_type, d.number, h.at
+                 FROM price_history h
+                 JOIN products p ON p.id = h.product_id
+                 LEFT JOIN documents d ON d.id = h.source_id
+                 WHERE h.product_id = ANY($1) AND h.at > $2 AND h.source_id IS DISTINCT FROM $3
+                 ORDER BY h.product_id, h.at) x
+           ORDER BY x.at, x.name"#,
+        products,
+        after,
+        doc
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct PriceChange {
     pub tenant_id: Uuid,
     pub product_id: Uuid,

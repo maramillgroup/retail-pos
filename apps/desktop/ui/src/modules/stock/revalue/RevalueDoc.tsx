@@ -28,7 +28,6 @@ import { api, RequestError, type DocumentInput, type DocumentView, type HistoryE
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, stockHref } from "../kinds";
-import { DocPage } from "../pages/DocPage";
 import { dmy } from "../pages/ReceiptList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
@@ -36,8 +35,9 @@ import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "
 /**
  * Черновик переоценки (макет RevalueDoc; ТЗ 9.4; ADR-0021, ADR-0022): товары целиком — все размеры с остатком,
  * «Было», «Стало», изменение в % и в ₸ по строке, итоги, история. Количество и суммы считает сервер по текущему
- * остатку; черновик сохраняется сам; проведение — с бейджем или PIN. Проведённая переоценка — прежней страницей
- * документа до экрана RevalueDone.
+ * остатку; черновик сохраняется сам; проведение — с бейджем или PIN. Проведённая переоценка (макет RevalueDone,
+ * ADR-0023) — только просмотр: плашка со ссылкой «Печать этикеток ›», строка открывает панель «Товар»,
+ * «Отменить проведение» — с проверкой при открытии окна (цену уже меняли — нельзя) и причиной из справочника.
  */
 
 const INFO = KINDS.revaluations;
@@ -124,7 +124,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<ReasonView[]>([]);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  const [dialog, setDialog] = useState<"post" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
+  /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0023 п. 2). */
+  const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
+  const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<RevaluePanelMode | null>(null);
   const [share, setShare] = useState(false);
   const [printing, setPrinting] = useState<ShareSettings | null>(null);
@@ -168,6 +171,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       void loadHistory();
       const refs = await api.references(session);
       setReasons(refs.reasons.filter((r) => r.operation === "revalue"));
+      setUnpostReasons(refs.reasons.filter((r) => r.operation === "unpost").map((r) => r.name));
     } catch (e) {
       if (e instanceof RequestError && e.status === 404) setLoadError("Переоценка не найдена");
       else {
@@ -343,6 +347,25 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     void loadHistory();
   };
 
+  const askUnpost = async () => {
+    try {
+      const c = await api.unpostCheck(session, id);
+      setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+    } catch {
+      // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
+      setUnpostBlocked(null);
+    }
+    setDialog("unpost");
+  };
+
+  const unpost = async (by: ConfirmBy, reason: string) => {
+    const d = await api.unpostDocument(session, id, confirmation(by), reason);
+    adopt(d);
+    setSaveState("saved");
+    setDialog(null);
+    void loadHistory();
+  };
+
   const remove = async () => {
     await api.deleteDocument(session, "revaluations", id);
     window.location.hash = stockHref("revaluations");
@@ -393,11 +416,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       </div>
     );
   }
-  // Проведённая переоценка — прежней страницей документа до экрана RevalueDone.
-  if (!draft) return <DocPage env={env} kind="revaluations" id={id} />;
-
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
-  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
+  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}${draft ? "" : " · только просмотр"}`;
+  const labelsHref = stockHref("labels", id);
   const savedText = saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
   const postBlocked = noLines ? "Добавьте хотя бы один товар" : lines.some((l) => !l.reason_id) ? "Укажите причину у каждого товара" : null;
@@ -431,18 +452,34 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     <>
       <DocHeader
         title={title}
-        status={<StatusPill kind="warn">Черновик</StatusPill>}
+        status={draft ? <StatusPill kind="warn">Черновик</StatusPill> : <StatusPill kind="ok">Проведено</StatusPill>}
         meta={metaText}
         saved={editable ? savedText : undefined}
         actions={
-          <>
-            {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
-            <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-            {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
-          </>
+          draft ? (
+            <>
+              {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
+            </>
+          ) : (
+            <>
+              {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" onClick={() => (window.location.hash = labelsHref)} />}
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => void askUnpost()} />}
+            </>
+          )
         }
       />
-      {doc.unposted_at && (
+      {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
+      {!draft && doc.posted_at && (
+        <DoneBanner strong={`Проведено ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
+          Новые цены действуют в РМК, количество товара не изменилось.{" "}
+          {doc.labels_printed_at ? `Этикетки напечатаны ${shortDateTime(doc.labels_printed_at).replace(",", " в")}: ` : "Не забудьте напечатать этикетки с новой ценой: "}
+          {can(env, "stock.labels.print") ? <a href={labelsHref}>Печать этикеток ›</a> : "Печать этикеток"}
+        </DoneBanner>
+      )}
+      {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
           {doc.unpost_reason ?? ""}
         </DoneBanner>
@@ -483,10 +520,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             rows={lines}
             rowKey={(l) => l.key}
             onRowClick={
-              editable
+              editable || !draft
                 ? (l) => {
                     const g = groupOf(l.product_id);
-                    if (g) setPanel({ kind: "edit", group: g });
+                    if (g) setPanel({ kind: draft ? "edit" : "view", group: g });
                   }
                 : undefined
             }
@@ -540,6 +577,18 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           onSave={setGroup}
           onRemove={(g) => removeProduct(g.product_id, g.name)}
           onClose={() => setPanel(null)}
+        />
+      )}
+      {dialog === "unpost" && (
+        <ConfirmDialog
+          title="Отменить проведение переоценки?"
+          text="Цены товаров вернутся к прежним, документ станет черновиком. Этикетки с новой ценой нужно будет заменить."
+          okLabel="Отменить проведение"
+          reasonLabel="Причина отмены"
+          reasons={unpostReasons}
+          blocked={unpostBlocked ?? undefined}
+          onConfirm={unpost}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog === "post" && (

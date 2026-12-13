@@ -79,6 +79,55 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     Ok(v)
 }
 
+/// Отменить переоценку нельзя, если цену её товара после проведения уже меняли (ADR-0023 п. 2): отмена вернула бы
+/// «Было» поверх более новой цены. Товаров несколько — первые три и «и ещё N».
+async fn revalue_blocked(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+    let Some(posted_at) = docs::posted_at(conn, id).await? else {
+        return Ok(None);
+    };
+    let skus: Vec<Uuid> = docs::lines(conn, id).await?.iter().map(|l| l.sku_id).collect();
+    let mut products: Vec<Uuid> = module_catalog::sku_infos(conn, &skus)
+        .await?
+        .into_iter()
+        .map(|i| i.product_id)
+        .collect();
+    products.sort_unstable();
+    products.dedup();
+    let later = reg::later_prices(conn, &products, posted_at, id).await?;
+    Ok(blocked_text(&later))
+}
+
+fn blocked_text(later: &[reg::LaterPrice]) -> Option<String> {
+    let by = |p: &reg::LaterPrice| match (p.doc_type.as_deref().and_then(DocType::from_code), p.number) {
+        (Some(t), Some(n)) => t.title(n),
+        _ => "правка цены".to_owned(),
+    };
+    match later {
+        [] => None,
+        [p] => Some(format!(
+            "Цену «{}» после этой переоценки уже меняли ({}) — отменить нельзя",
+            p.name,
+            by(p)
+        )),
+        _ => {
+            let shown: Vec<String> = later
+                .iter()
+                .take(3)
+                .map(|p| format!("«{}» ({})", p.name, by(p)))
+                .collect();
+            let more = if later.len() > 3 {
+                format!(" и ещё {}", later.len() - 3)
+            } else {
+                String::new()
+            };
+            Some(format!(
+                "Цены товаров после этой переоценки уже меняли: {}{more} — отменить нельзя",
+                shown.join(", ")
+            ))
+        }
+    }
+}
+
 const CONSUMED: &str = "Товар из этого прихода уже продан или списан — отменить проведение нельзя";
 
 /// Можно ли отменить проведение — без изменений в базе. Окно отмены спрашивает это при открытии
@@ -96,6 +145,8 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
             .any(|b| b.qty_left != b.qty_in)
     {
         Some(CONSUMED.to_owned())
+    } else if t == DocType::Revalue {
+        revalue_blocked(&mut tx, id).await?
     } else {
         None
     };
@@ -124,6 +175,11 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
         return Err(AppError::Validation("Документ не проведён".into()));
     }
     let posted_at = docs::posted_at(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    if t == DocType::Revalue
+        && let Some(why) = revalue_blocked(&mut tx, id).await?
+    {
+        return Err(AppError::Validation(why));
+    }
     let lines = docs::lines(&mut tx, id).await?;
     let p = Posting {
         ctx,
@@ -469,6 +525,35 @@ impl Posting<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn revalue_unpost_block_names_first_three_and_more() {
+        let p = |name: &str, n: Option<i32>| reg::LaterPrice {
+            product_id: Uuid::now_v7(),
+            name: name.into(),
+            doc_type: n.map(|_| "revalue".into()),
+            number: n,
+        };
+        assert_eq!(blocked_text(&[]), None);
+        assert_eq!(
+            blocked_text(&[p("Сапоги", Some(5))]).as_deref(),
+            Some("Цену «Сапоги» после этой переоценки уже меняли (Переоценка № 5) — отменить нельзя")
+        );
+        assert_eq!(
+            blocked_text(&[
+                p("А", Some(5)),
+                p("Б", None),
+                p("В", Some(6)),
+                p("Г", Some(7)),
+                p("Д", Some(8))
+            ])
+            .as_deref(),
+            Some(
+                "Цены товаров после этой переоценки уже меняли: «А» (Переоценка № 5), «Б» (правка цены), \
+                 «В» (Переоценка № 6) и ещё 2 — отменить нельзя"
+            )
+        );
+    }
 
     #[test]
     fn ids_round_trip_through_domain() {
