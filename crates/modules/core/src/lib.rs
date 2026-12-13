@@ -1,4 +1,4 @@
-//! Модуль `core` (ТЗ 3.7). Публичный интерфейс для других модулей: устройства, аудит, тенанты.
+//! Модуль `core` (ТЗ 3.7). Публичный интерфейс для других модулей: устройства, аудит, файлы, настройки, тенанты.
 
 pub mod audit;
 pub mod devices;
@@ -6,6 +6,7 @@ pub mod files;
 mod module;
 mod repo;
 mod routes;
+pub mod settings;
 pub mod tenants;
 
 use platform::Routes;

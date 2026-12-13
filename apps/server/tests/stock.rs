@@ -2186,3 +2186,86 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
     assert_eq!(price(product_of("Товар А")).await, 1_400_000);
     t.drop().await;
 }
+
+#[tokio::test]
+async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    // Приход № 1: ботильоны 37 × 2 и 38 × 3; затем 37 списываем целиком — в наличии только 38.
+    let (_, sku37, sku38, _) = first_receipt(&app, &owner, &r).await;
+    let w = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 2, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    let wp = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/writeoffs/{}/post", id(&w.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(wp.status, StatusCode::OK, "{:?}", wp.body);
+
+    // Этикетки без документа — продавцу тоже можно (печать этикеток — у всех ролей).
+    let labels = get(&app, &seller, &format!("/api/v1/stock/labels?skus={sku38},{sku37}")).await;
+    assert_eq!(labels.status, StatusCode::OK, "{:?}", labels.body);
+    let first = &labels.body[0];
+    assert_eq!(
+        (
+            first["size_label"].as_str(),
+            first["price"].as_i64(),
+            first["qty"].as_i64(),
+            first["old_price"].clone()
+        ),
+        (Some("38"), Some(2_400_000), Some(1), Value::Null)
+    );
+    assert_eq!(first["season"], "demi");
+    assert_eq!(
+        first["sizes"],
+        json!([{ "label": "37", "in_stock": false }, { "label": "38", "in_stock": true }])
+    );
+    assert_eq!(labels.body[1]["size_label"], "37");
+    let bad = get(&app, &owner, "/api/v1/stock/labels?skus=abc").await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Поля вида запоминаются для магазина: видны и другому сотруднику; чужой вид или поле — отказ.
+    let empty = get(&app, &owner, "/api/v1/stock/label-settings").await;
+    assert_eq!(empty.body, json!([]));
+    let saved = post(
+        &app,
+        &owner,
+        "/api/v1/stock/label-settings",
+        json!({ "kind": "classic", "fields": ["code", "name", "size", "place"] }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let other = get(&app, &seller, "/api/v1/stock/label-settings").await;
+    assert_eq!(
+        other.body,
+        json!([{ "kind": "classic", "fields": ["name", "size", "place", "code"] }])
+    );
+    let wrong_kind = post(
+        &app,
+        &owner,
+        "/api/v1/stock/label-settings",
+        json!({ "kind": "tag", "fields": [] }),
+    )
+    .await;
+    assert_eq!(wrong_kind.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let wrong_field = post(
+        &app,
+        &owner,
+        "/api/v1/stock/label-settings",
+        json!({ "kind": "mini", "fields": ["price"] }),
+    )
+    .await;
+    assert_eq!(wrong_field.body["message"], "Нет такого поля этикетки: price");
+    t.drop().await;
+}
