@@ -1,0 +1,498 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ColumnsMenu,
+  DisclosureRow,
+  PanelRow,
+  PanelSection,
+  PhotoPicker,
+  PhotoViewer,
+  ProductSummary,
+  SidePanel,
+  SizeTable,
+  formatMoney,
+  parseMoney,
+  plural,
+  type SizeRow,
+} from "@retail/ui-kit";
+import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
+import { prefs } from "../../../app/prefs";
+import { GENDERS, SEASONS } from "../kinds";
+import { reasonTitle } from "../pages/WriteoffList";
+import { compress, usePhotos } from "../receipt/photos";
+
+/**
+ * Панели черновика переоценки (макет RevalueDoc 02-add, 05-row-panel; ТЗ 9.4; ADR-0021, ADR-0022):
+ * «Добавить товар» — поиск по складу и размеры кнопками (или скан), «Изменить товар» — товар целиком: все размеры
+ * с остатком (количество = остаток, без «−/+»), новая цена суммой или процентом (пересчёт — на сервере),
+ * «закупочная» и предупреждение «Ниже закупочной», причина, фото дефекта, комментарий.
+ */
+
+const FORMS: [string, string, string] = ["пара", "пары", "пар"];
+const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
+/** Порядок причин — как в ТЗ 7.6; свои причины магазина — после. */
+const ORDER = ["конец сезона", "залежался", "мелкий дефект", "новая закупочная цена", "ошибка в цене"];
+
+/** Товар в переоценке: цена, причина, комментарий и фото — общие для всех его размеров (ADR-0022 п. 2). */
+export interface RevalueGroup {
+  product_id: string;
+  name: string;
+  article: string;
+  sale_price: number;
+  new_price: number;
+  reason_id: string;
+  comment: string | null;
+  photo_file_ids: string[];
+  /** Размеры с остатком: sku → количество (остаток). */
+  qty: Record<string, number>;
+}
+
+export type RevaluePanelMode = { kind: "add"; scan?: { product: StockProduct } } | { kind: "edit"; group: RevalueGroup };
+
+/** Процент изменения для метки и поля: −2000 → «−20», 1250 → «+12,5». */
+export function bpText(bp: number): string {
+  const v = Math.abs(bp) / 100;
+  const n = Number.isInteger(v) ? String(v) : String(v).replace(".", ",");
+  return bp < 0 ? `−${n}` : bp > 0 ? `+${n}` : "0";
+}
+
+/** Сумма в поле цены: «28 000» (без «₸»). */
+function priceField(tiyn: number): string {
+  return formatMoney(tiyn).replace(/\u00a0₸$/, "").replace(/\u00a0/g, " ");
+}
+
+/** Ввод процента: «−20», «-20 %», «12,5» → сотые доли процента; не число — null. */
+export function parseBp(text: string): number | null {
+  const t = text.replace(/[\s%]/g, "").replace("−", "-").replace(",", ".");
+  if (!/^[+-]?\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Math.round(Number(t) * 100);
+}
+
+export function RevaluePanel({
+  session,
+  reasons,
+  mode,
+  scanned,
+  seeCost,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  session: string;
+  reasons: ReasonView[];
+  mode: RevaluePanelMode;
+  /** Скан, пока панель открыта. */
+  scanned?: { code: string; seq: number } | null;
+  /** Право «видеть себестоимость» — «закупочная» и предупреждение. */
+  seeCost: boolean;
+  onSave: (old: RevalueGroup | null, next: RevalueGroup) => void;
+  onRemove: (g: RevalueGroup) => void;
+  onClose: () => void;
+}) {
+  const edit = mode.kind === "edit" ? mode.group : null;
+  const [viewer, setViewer] = useState<number | null>(null);
+  const [product, setProduct] = useState<StockProduct | null>(mode.kind === "add" ? (mode.scan?.product ?? null) : null);
+  const [card, setCard] = useState<ProductCard | null>(null);
+  const [price, setPrice] = useState(edit ? priceField(edit.new_price) : "");
+  const [pct, setPct] = useState("");
+  /** Какое поле вводит продавец — второе пересчитывает сервер. */
+  const [typing, setTyping] = useState<"price" | "pct" | null>(edit ? "price" : null);
+  const [reason, setReason] = useState(edit?.reason_id ?? "");
+  const [comment, setComment] = useState(edit?.comment ?? "");
+  const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
+  const [uploading, setUploading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<StockProduct[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sizeView, setSizeView] = useState(() => prefs.listView("revalue.sizes") ?? { order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
+  const photos = usePhotos(session, photoIds);
+  const [cardPhoto] = usePhotos(session, card?.photo_ids.slice(0, 1) ?? []);
+
+  const choices = useMemo(() => {
+    const rank = (n: string) => (ORDER.indexOf(n) >= 0 ? ORDER.indexOf(n) : 50);
+    return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
+  }, [reasons]);
+
+  // Товар: остатки по размерам и «закупочная» — из поиска по складу, карточка — для сводки и характеристик.
+  const productId = edit?.product_id ?? product?.product_id ?? null;
+  useEffect(() => {
+    if (!productId) return;
+    let live = true;
+    void (async () => {
+      try {
+        const c = await api.product(session, productId);
+        if (!live) return;
+        setCard(c);
+        if (!product || product.product_id !== productId) {
+          const found = (await api.searchProducts(session, c.article)).find((x) => x.product_id === productId);
+          // Остатка уже нет — размеры из карточки с 0 (строка остаётся, ADR-0022 п. 2).
+          const p: StockProduct = found ?? {
+            product_id: c.id,
+            name: c.name,
+            article: c.article,
+            category: c.category,
+            product_type: c.product_type,
+            material: c.material,
+            brand: c.brand,
+            sale_price: c.sale_price,
+            unit_code: c.unit_code,
+            location_code: c.location_code,
+            avg_cost: null,
+            skus: c.skus.map((k) => ({
+              sku_id: k.id,
+              size_value_id: k.size_value_id,
+              size_label: k.size_label,
+              barcode: k.barcodes.find((b) => b.is_primary)?.code ?? k.barcodes[0]?.code ?? null,
+              qty: 0,
+            })),
+          };
+          if (live) setProduct(p);
+        }
+      } catch {
+        if (live) setError("Не удалось загрузить товар. Закройте панель и откройте снова");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // Загрузка — при выборе товара.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, productId]);
+
+  // Поиск по складу — с задержкой.
+  useEffect(() => {
+    if (product || query.trim().length < 2) {
+      setResults(null);
+      return;
+    }
+    let live = true;
+    const t = window.setTimeout(() => {
+      void api
+        .searchProducts(session, query.trim())
+        .then((r) => live && setResults(r))
+        .catch(() => live && setResults([]));
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [session, query, product]);
+
+  const oldPrice = edit?.sale_price ?? product?.sale_price ?? 0;
+  const newPrice = parseMoney(price);
+
+  // Сумма ↔ процент: второе поле пересчитывает сервер, сумма — до целых тенге (ADR-0022 п. 3).
+  const input = typing === "pct" ? pct : price;
+  const ready = Boolean(product || edit);
+  useEffect(() => {
+    if (!ready) return;
+    if (typing === "price" && newPrice === null) return setPct("");
+    const bp = typing === "pct" ? parseBp(pct) : null;
+    if (typing === "pct" && bp === null) return;
+    if (typing === null) return;
+    let live = true;
+    const t = window.setTimeout(() => {
+      void api
+        .revaluePrice(session, typing === "pct" ? { sale_price: oldPrice, new_price: null, change_bp: bp } : { sale_price: oldPrice, new_price: newPrice, change_bp: null })
+        .then((r) => {
+          if (!live) return;
+          setError(null);
+          if (typing === "pct") setPrice(priceField(r.new_price));
+          else setPct(r.change_bp === null ? "" : bpText(r.change_bp));
+        })
+        .catch((e) => live && setError(e instanceof Error ? e.message : "Не удалось пересчитать цену"));
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+    // Пересчёт — на ввод в одно из полей.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, typing, input, oldPrice, ready]);
+
+  // Скан в открытой панели: товар ещё не выбран — выбирается; другой товар — подсказка; неизвестный код — сообщение.
+  const scan = async (code: string) => {
+    setError(null);
+    let b;
+    try {
+      b = await api.barcode(session, code);
+    } catch {
+      return setError(`Штрихкод ${code} не найден — проверьте этикетку или найдите товар поиском`);
+    }
+    if (product) {
+      if (b.product_id !== product.product_id) setError("Это другой товар — сохраните этот и отсканируйте снова");
+      return;
+    }
+    const c = await api.product(session, b.product_id);
+    const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
+    if (!p || p.skus.every((s) => s.qty === 0)) return setError(`«${c.name}»: на складе 0 — переоценивать нечего`);
+    setProduct(p);
+    setQuery("");
+  };
+  // Скан, пришедший до открытия панели, уже обработан страницей.
+  const openedAt = useRef(Date.now());
+  useEffect(() => {
+    if (scanned && scanned.seq > openedAt.current) void scan(scanned.code);
+    // Только на новый скан.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanned?.seq]);
+
+  // Количество — остаток каждого размера (ADR-0022 п. 2); размеры без остатка, которые уже в документе, — с 0.
+  const qty: Record<string, number> = Object.fromEntries(
+    (product?.skus ?? []).filter((s) => s.qty > 0 || (edit && s.sku_id in edit.qty)).map((s) => [s.sku_id, Math.max(0, s.qty)]),
+  );
+  const total = Object.values(qty).reduce((a, b) => a + b, 0);
+  const cost = product?.avg_cost ?? null;
+  const below = seeCost && cost !== null && newPrice !== null && newPrice < cost;
+  const bp = parseBp(pct);
+
+  const addPhoto = async (f: File) => {
+    setUploading(true);
+    setError(null);
+    try {
+      const ref = await api.uploadFile(session, await compress(f));
+      setPhotoIds((p) => [...p, ref.id].slice(0, 4));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Фото не загрузилось");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const submit = () => {
+    setError(null);
+    if (!product) return;
+    if (newPrice === null) return setError("Укажите новую цену");
+    if (!reason) return setError("Выберите причину");
+    onSave(edit, {
+      product_id: product.product_id,
+      name: product.name,
+      article: product.article,
+      sale_price: oldPrice,
+      new_price: newPrice,
+      reason_id: reason,
+      comment: comment.trim() || null,
+      photo_file_ids: photoIds,
+      qty,
+    });
+  };
+
+  const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
+  const rows: SizeRow[] = (product?.skus ?? []).map((s) => ({
+    key: s.sku_id,
+    size: s.size_label ?? "—",
+    stock: `${s.qty} ${plural(s.qty, FORMS)}`,
+    barcode: s.barcode ?? "—",
+    ntin: "—",
+    qty: qty[s.sku_id] ?? 0,
+    off: (qty[s.sku_id] ?? 0) === 0,
+  }));
+  const shown = (k: string) => !sizeView.hidden.includes(k);
+
+  const title = edit ? "Изменить товар" : "Добавить товар";
+  const subtitle = edit ? `${edit.name} · в этой переоценке` : product ? `${product.name} · новая строка` : "Найдите товар на складе, отметьте размеры и причину";
+
+  return (
+    <SidePanel
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      footerStart={
+        edit ? (
+          <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(edit)}>
+            Убрать из документа
+          </button>
+        ) : (
+          <span>
+            Выбрано: <strong>{product ? total : 0}</strong>
+          </span>
+        )
+      }
+      footer={
+        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!product || uploading} onClick={submit}>
+          {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`}
+        </button>
+      }
+    >
+      {error && (
+        <span className="uk-cf__error" role="alert">
+          {error}
+        </span>
+      )}
+      {!product && !edit ? (
+        <PanelSection title="Найдите товар">
+          <input
+            className="wo-find"
+            type="search"
+            aria-label="Найдите товар"
+            placeholder="Артикул или название"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Сканер в поле поиска: цифры кода и Enter.
+              if (e.key === "Enter" && /^\d{8,14}$/.test(query.trim())) {
+                e.preventDefault();
+                void scan(query.trim());
+              }
+            }}
+          />
+          <div className="wo-scan">
+            <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
+          </div>
+          {results && results.length === 0 && <span className="uk-sp__note">Ничего не найдено на складе</span>}
+          {results && results.length > 0 && (
+            <div className="wo-results">
+              {results.map((p) => {
+                const left = p.skus.reduce((a, s) => a + s.qty, 0);
+                return (
+                  <div key={p.product_id} className="wo-result">
+                    <span className="wo-result__thumb" aria-hidden="true" />
+                    <span className="wo-result__text">
+                      <b>{p.name}</b>
+                      <small>
+                        арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
+                      </small>
+                      <span className="wo-result__sizes">
+                        {p.skus
+                          .filter((s) => s.qty > 0)
+                          .map((s) => (
+                            <button key={s.sku_id} type="button" className="wo-size" aria-label={`${p.name}, размер ${s.size_label ?? "—"}`} onClick={() => setProduct(p)}>
+                              {s.size_label ?? "—"}
+                            </button>
+                          ))}
+                      </span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {results && results.length > 0 && <span className="uk-sp__note">Нажмите размер — откроется окно переоценки этого размера.</span>}
+        </PanelSection>
+      ) : (
+        <>
+          {card && (
+            <>
+              <ProductSummary
+                name={card.name}
+                meta={[`арт. ${card.article}`, card.product_type, card.supplier].filter(Boolean).join(" · ")}
+                photo={cardPhoto}
+                hint="Появится с экраном «Товары»"
+              />
+              <DisclosureRow title="Характеристики и описание">
+                {(
+                  [
+                    ["Категория", card.category],
+                    ["Пол", label(GENDERS, card.gender)],
+                    ["Сезон", label(SEASONS, card.season)],
+                    ["Цвет", card.color],
+                    ["Материал", card.material],
+                    ["Бренд", card.brand],
+                    ["Страна", card.country],
+                    ...card.attributes.map((a): [string, string] => [a.name, a.value]),
+                    ["Описание", card.description],
+                  ] as [string, string | null][]
+                )
+                  .filter(([, v]) => v)
+                  .map(([k, v]) => (
+                    <div key={k} style={{ display: "contents" }}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+              </DisclosureRow>
+            </>
+          )}
+          <PanelSection
+            title="Размеры и количество"
+            tools={
+              <ColumnsMenu
+                columns={[
+                  { key: "size", title: "Размер", locked: true },
+                  { key: "stock", title: "На складе" },
+                  { key: "barcode", title: "Штрихкод" },
+                  { key: "ntin", title: "Код НКТ" },
+                  { key: "qty", title: "Количество", locked: true },
+                ]}
+                order={sizeView.order}
+                hidden={sizeView.hidden}
+                onChange={(n) => {
+                  const v = { ...sizeView, order: n.order, hidden: n.hidden };
+                  setSizeView(v);
+                  prefs.saveListView("revalue.sizes", v);
+                }}
+                onReset={() => {
+                  setSizeView({ order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
+                  prefs.saveListView("revalue.sizes", null);
+                }}
+              />
+            }
+          >
+            <SizeTable rows={rows} qtyHead="Количество" showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
+          </PanelSection>
+          <PanelSection title="Новая цена">
+            <div className="rv-price">
+              <span className="rv-price__old">
+                Сейчас <strong>{formatMoney(oldPrice)}</strong>
+              </span>
+              <span aria-hidden="true" className="rv-price__arrow">
+                →
+              </span>
+              <input
+                className="rv-price__new"
+                type="text"
+                inputMode="numeric"
+                aria-label="Новая цена"
+                value={price}
+                onChange={(e) => {
+                  setTyping("price");
+                  setPrice(e.target.value);
+                }}
+              />
+              <span className={`rv-pct${bp !== null && bp > 0 ? " rv-pct--up" : ""}`}>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label="Изменение, %"
+                  value={pct}
+                  placeholder="0"
+                  onChange={(e) => {
+                    setTyping("pct");
+                    setPct(e.target.value);
+                  }}
+                />
+                %
+              </span>
+              {seeCost && cost !== null && <span className="rv-price__cost">закупочная {formatMoney(cost)}</span>}
+            </div>
+            {below && (
+              <span className="uk-sp__warn" role="status">
+                Ниже закупочной на {formatMoney((cost ?? 0) - (newPrice ?? 0))}
+              </span>
+            )}
+          </PanelSection>
+          <PanelSection title="Причина">
+            <div className="wo-reasons" role="radiogroup" aria-label="Причина">
+              {choices.map((r) => (
+                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" onClick={() => setReason(r.id)}>
+                  {reasonTitle(r.name)}
+                </button>
+              ))}
+            </div>
+            <PhotoPicker
+              urls={photos}
+              busy={uploading}
+              caption="фото, если уценка из-за дефекта"
+              onAdd={(f) => void addPhoto(f)}
+              onRemove={(i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
+              onOpen={setViewer}
+            />
+            {viewer !== null && <PhotoViewer urls={photos} start={viewer} title="Фото дефекта" onClose={() => setViewer(null)} />}
+            <PanelRow label="Комментарий" wide>
+              {(id) => <input id={id} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />}
+            </PanelRow>
+          </PanelSection>
+        </>
+      )}
+    </SidePanel>
+  );
+}

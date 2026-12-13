@@ -130,3 +130,17 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .wo-qty { display: inline-flex; flex-direction: column; gap: 2px; }
 .wo-short { font-size: 12px; font-weight: 600; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 .wo-reason:disabled { cursor: default; }
+
+/* Черновик переоценки (макет RevalueDoc). */
+.rv-money { white-space: nowrap; }
+.rv-price { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 15px; }
+.rv-price__old { color: var(--muted); }
+.rv-price__old strong { color: var(--ink); }
+.rv-price__arrow { color: var(--muted); }
+.rv-price__new { width: 140px; min-height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; font-weight: 700; background: var(--surface); color: var(--ink); }
+/* Процент — поле в виде метки «−20 %» (ADR-0022 п. 3): уценка оранжевая, наценка зелёная. */
+.rv-pct { display: inline-flex; align-items: center; gap: 2px; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--warn-soft); color: var(--warn); }
+.rv-pct--up { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.rv-pct input { width: 4.5ch; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-align: right; }
+.rv-pct input:focus { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+.rv-price__cost { font-size: 13px; color: var(--muted); }

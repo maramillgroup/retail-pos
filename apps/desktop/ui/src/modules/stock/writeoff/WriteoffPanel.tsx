@@ -123,6 +123,7 @@ export function WriteoffPanel({
             sale_price: c.sale_price,
             unit_code: c.unit_code,
             location_code: c.location_code,
+            avg_cost: null,
             skus: c.skus.map((k) => ({
               sku_id: k.id,
               size_value_id: k.size_value_id,
