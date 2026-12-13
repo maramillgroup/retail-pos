@@ -180,6 +180,9 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-dh__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .uk-dh__saved { font-size: 13px; color: var(--muted); white-space: nowrap; margin-right: 4px; }
 .uk-done { padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-soft-ink); font-size: 14px; }
+/* Ссылка в плашке — цветом плашки, как в макете RevalueDone («Печать этикеток ›»). */
+.uk-done a { color: inherit; text-decoration: none; }
+.uk-done a:hover, .uk-done a:focus-visible { text-decoration: underline; }
 /* Без overflow: меню ⚙ раздела не должно обрезаться, когда строк мало; прокрутку по ширине даёт таблица внутри. */
 .uk-ds { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
 .uk-ds__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 4px 8px 16px; border-bottom: 1px solid var(--line-soft); }

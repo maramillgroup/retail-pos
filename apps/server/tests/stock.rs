@@ -1978,3 +1978,211 @@ async fn revalue_draft_takes_whole_product_follows_stock_and_prices_by_percent()
     assert_eq!(card.body["sale_price"].as_i64(), Some(1_760_000));
     t.drop().await;
 }
+
+#[tokio::test]
+async fn revalue_done_labels_old_price_and_unpost_rules() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let refs_body = get(&app, &owner, "/api/v1/catalog/references").await.body;
+    let reason = |name: &str| {
+        id(&refs_body["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["operation"] == "revalue" && x["name"] == name)
+            .unwrap()["id"])
+    };
+
+    // Приход: четыре товара по 2 пары размера 37, продажа 20 000 ₸.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let receipt = id(&d.body["id"]);
+    let mut version = d.body["version"].clone();
+    for (name, article) in [
+        ("Товар А", "RV-A"),
+        ("Товар Б", "RV-B"),
+        ("Товар В", "RV-C"),
+        ("Товар Г", "RV-D"),
+    ] {
+        let added = post(
+            &app,
+            &owner,
+            &format!("/api/v1/stock/receipts/{receipt}/products"),
+            json!({
+                "version": version, "name": name, "article": article, "category_id": r.shoes,
+                "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_000_000,
+                "sale_price": 2_000_000, "sizes": [{ "size_value_id": r.s37, "qty": 2 }]
+            }),
+        )
+        .await;
+        assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+        version = added.body["version"].clone();
+    }
+    let posted = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{receipt}/post"),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let line = |name: &str| {
+        posted.body["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let sku_of = |name: &str| id(&line(name)["sku_id"]);
+    let product_of = |name: &str| id(&line(name)["product_id"]);
+    let price = |p: Uuid| {
+        let t = &t;
+        let s = &s;
+        async move { scalar(t, s, "SELECT sale_price FROM products WHERE id = $1", p).await }
+    };
+
+    let revalue = |lines: Value| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            let d = post(
+                &app,
+                &owner,
+                "/api/v1/stock/revaluations",
+                json!({ "doc_date": DATE, "lines": [] }),
+            )
+            .await;
+            let doc = id(&d.body["id"]);
+            let saved = post(
+                &app,
+                &owner,
+                &format!("/api/v1/stock/revaluations/{doc}"),
+                json!({ "version": d.body["version"], "doc_date": DATE, "lines": lines }),
+            )
+            .await;
+            assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+            let p = post(
+                &app,
+                &owner,
+                &format!("/api/v1/stock/revaluations/{doc}/post"),
+                pin(PIN),
+            )
+            .await;
+            assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+            doc
+        }
+    };
+
+    // № 1: уценка «Конец сезона», наценка «Новая закупочная цена», уценка «Ошибка в цене».
+    let n1 = revalue(json!([
+        { "sku_id": sku_of("Товар А"), "new_price": 1_600_000, "reason_id": reason("конец сезона") },
+        { "sku_id": sku_of("Товар Б"), "new_price": 2_200_000, "reason_id": reason("новая закупочная цена") },
+        { "sku_id": sku_of("Товар В"), "new_price": 1_800_000, "reason_id": reason("ошибка в цене") }
+    ]))
+    .await;
+
+    // Этикетки: «было» только у уценки не по «Ошибке в цене» (ADR-0023 п. 3); количество — остаток.
+    let labels = get(&app, &owner, &format!("/api/v1/stock/documents/{n1}/labels"))
+        .await
+        .body;
+    let label = |name: &str| {
+        labels
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        (
+            label("Товар А")["price"].as_i64(),
+            label("Товар А")["old_price"].as_i64(),
+            label("Товар А")["qty"].as_i64()
+        ),
+        (Some(1_600_000), Some(2_000_000), Some(2))
+    );
+    assert_eq!(
+        (
+            label("Товар Б")["price"].as_i64(),
+            label("Товар Б")["old_price"].clone()
+        ),
+        (Some(2_200_000), Value::Null)
+    );
+    assert_eq!(
+        (
+            label("Товар В")["price"].as_i64(),
+            label("Товар В")["old_price"].clone()
+        ),
+        (Some(1_800_000), Value::Null)
+    );
+    // Печать отмечается в документе — плашка «Этикетки напечатаны» (ADR-0023 п. 4).
+    let printed = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/documents/{n1}/labels-printed"),
+        json!({ "count": 6 }),
+    )
+    .await;
+    assert!(printed.status.is_success(), "{:?}", printed.body);
+    let v1 = get(&app, &owner, &format!("/api/v1/stock/documents/{n1}")).await.body;
+    assert!(v1["labels_printed_at"].is_string());
+    let check = get(&app, &owner, &format!("/api/v1/stock/documents/{n1}/unpost-check")).await;
+    assert_eq!(check.body, json!({ "allowed": true, "reason": null }));
+
+    // № 2 — отдельный товар Г: отмена возвращает цене «Было» (запрос — в отчёте).
+    let g = product_of("Товар Г");
+    let n2 = revalue(json!([
+        { "sku_id": sku_of("Товар Г"), "new_price": 1_500_000, "reason_id": reason("залежался") }
+    ]))
+    .await;
+    assert_eq!(price(g).await, 1_500_000);
+    let un2 = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/documents/{n2}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка в количестве" }),
+    )
+    .await;
+    assert_eq!(un2.status, StatusCode::OK, "{:?}", un2.body);
+    assert_eq!(price(g).await, 2_000_000);
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM price_history WHERE product_id = $1 AND old_price = 1500000 AND new_price = 2000000",
+            g
+        )
+        .await,
+        1
+    );
+
+    // № 3 снова меняет цену товара А — отменить № 1 нельзя: окно говорит сразу, сервер не даёт отменить.
+    revalue(json!([
+        { "sku_id": sku_of("Товар А"), "new_price": 1_400_000, "reason_id": reason("залежался") }
+    ]))
+    .await;
+    let blocked = "Цену «Товар А» после этой переоценки уже меняли (Переоценка № 3) — отменить нельзя";
+    let check = get(&app, &owner, &format!("/api/v1/stock/documents/{n1}/unpost-check")).await;
+    assert_eq!(check.body, json!({ "allowed": false, "reason": blocked }));
+    let refused = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/documents/{n1}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка в количестве" }),
+    )
+    .await;
+    assert_eq!(refused.body["message"], blocked);
+    assert_eq!(price(product_of("Товар А")).await, 1_400_000);
+    t.drop().await;
+}

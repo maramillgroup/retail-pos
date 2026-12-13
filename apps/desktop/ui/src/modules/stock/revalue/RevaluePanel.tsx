@@ -46,7 +46,11 @@ export interface RevalueGroup {
   qty: Record<string, number>;
 }
 
-export type RevaluePanelMode = { kind: "add"; scan?: { product: StockProduct } } | { kind: "edit"; group: RevalueGroup };
+export type RevaluePanelMode =
+  | { kind: "add"; scan?: { product: StockProduct } }
+  | { kind: "edit"; group: RevalueGroup }
+  /** Проведённая переоценка — только просмотр (макет RevalueDone 04-row-panel). */
+  | { kind: "view"; group: RevalueGroup };
 
 /** Процент изменения для метки и поля: −2000 → «−20», 1250 → «+12,5». */
 export function bpText(bp: number): string {
@@ -88,7 +92,8 @@ export function RevaluePanel({
   onRemove: (g: RevalueGroup) => void;
   onClose: () => void;
 }) {
-  const edit = mode.kind === "edit" ? mode.group : null;
+  const edit = mode.kind === "edit" || mode.kind === "view" ? mode.group : null;
+  const view = mode.kind === "view";
   const [viewer, setViewer] = useState<number | null>(null);
   const [product, setProduct] = useState<StockProduct | null>(mode.kind === "add" ? (mode.scan?.product ?? null) : null);
   const [card, setCard] = useState<ProductCard | null>(null);
@@ -237,9 +242,11 @@ export function RevaluePanel({
   }, [scanned?.seq]);
 
   // Количество — остаток каждого размера (ADR-0022 п. 2); размеры без остатка, которые уже в документе, — с 0.
-  const qty: Record<string, number> = Object.fromEntries(
-    (product?.skus ?? []).filter((s) => s.qty > 0 || (edit && s.sku_id in edit.qty)).map((s) => [s.sku_id, Math.max(0, s.qty)]),
-  );
+  // Проведённая — количество, зафиксированное при проведении.
+  const qty: Record<string, number> =
+    view && edit
+      ? edit.qty
+      : Object.fromEntries((product?.skus ?? []).filter((s) => s.qty > 0 || (edit && s.sku_id in edit.qty)).map((s) => [s.sku_id, Math.max(0, s.qty)]));
   const total = Object.values(qty).reduce((a, b) => a + b, 0);
   const cost = product?.avg_cost ?? null;
   const below = seeCost && cost !== null && newPrice !== null && newPrice < cost;
@@ -277,7 +284,7 @@ export function RevaluePanel({
   };
 
   const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
-  const rows: SizeRow[] = (product?.skus ?? []).map((s) => ({
+  const rows: SizeRow[] = (product?.skus ?? []).filter((s) => !view || s.sku_id in qty).map((s) => ({
     key: s.sku_id,
     size: s.size_label ?? "—",
     stock: `${s.qty} ${plural(s.qty, FORMS)}`,
@@ -288,7 +295,7 @@ export function RevaluePanel({
   }));
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
-  const title = edit ? "Изменить товар" : "Добавить товар";
+  const title = view ? "Товар" : edit ? "Изменить товар" : "Добавить товар";
   const subtitle = edit ? `${edit.name} · в этой переоценке` : product ? `${product.name} · новая строка` : "Найдите товар на складе, отметьте размеры и причину";
 
   return (
@@ -297,7 +304,9 @@ export function RevaluePanel({
       subtitle={subtitle}
       onClose={onClose}
       footerStart={
-        edit ? (
+        view ? (
+          <span className="uk-sp__note">Документ проведён — только просмотр</span>
+        ) : edit ? (
           <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(edit)}>
             Убрать из документа
           </button>
@@ -308,9 +317,15 @@ export function RevaluePanel({
         )
       }
       footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!product || uploading} onClick={submit}>
-          {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`}
-        </button>
+        view ? (
+          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
+            Закрыть
+          </button>
+        ) : (
+          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!product || uploading} onClick={submit}>
+            {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`}
+          </button>
+        )
       }
     >
       {error && (
@@ -443,6 +458,7 @@ export function RevaluePanel({
                 inputMode="numeric"
                 aria-label="Новая цена"
                 value={price}
+                readOnly={view}
                 onChange={(e) => {
                   setTyping("price");
                   setPrice(e.target.value);
@@ -454,6 +470,7 @@ export function RevaluePanel({
                   inputMode="decimal"
                   aria-label="Изменение, %"
                   value={pct}
+                  readOnly={view}
                   onChange={(e) => {
                     setTyping("pct");
                     setPct(e.target.value);
@@ -463,7 +480,7 @@ export function RevaluePanel({
               </span>
               {seeCost && cost !== null && <span className="rv-price__cost">закупочная {formatMoney(cost)}</span>}
             </div>
-            {below && (
+            {below && !view && (
               <span className="uk-sp__warn" role="status">
                 Ниже закупочной на {formatMoney((cost ?? 0) - (newPrice ?? 0))}
               </span>
@@ -471,24 +488,30 @@ export function RevaluePanel({
           </PanelSection>
           <PanelSection title="Причина">
             <div className="wo-reasons" role="radiogroup" aria-label="Причина">
-              {choices.map((r) => (
-                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" onClick={() => setReason(r.id)}>
+              {/* Проведённая — только выбранная причина (макет RevalueDone). */}
+              {choices.filter((r) => !view || r.id === reason).map((r) => (
+                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" disabled={view} onClick={() => setReason(r.id)}>
                   {reasonTitle(r.name)}
                 </button>
               ))}
             </div>
-            <PhotoPicker
-              urls={photos}
-              busy={uploading}
-              caption="фото, если уценка из-за дефекта"
-              onAdd={(f) => void addPhoto(f)}
-              onRemove={(i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
-              onOpen={setViewer}
-            />
+            {/* Проведённая без фото и без комментария — этих блоков нет (как проведённое списание). */}
+            {(!view || photos.length > 0) && (
+              <PhotoPicker
+                urls={photos}
+                busy={uploading}
+                caption="фото, если уценка из-за дефекта"
+                onAdd={view ? undefined : (f) => void addPhoto(f)}
+                onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
+                onOpen={setViewer}
+              />
+            )}
             {viewer !== null && <PhotoViewer urls={photos} start={viewer} title="Фото дефекта" onClose={() => setViewer(null)} />}
-            <PanelRow label="Комментарий" wide>
-              {(id) => <input id={id} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />}
-            </PanelRow>
+            {(!view || comment !== "") && (
+              <PanelRow label="Комментарий" wide>
+                {(id) => <input id={id} maxLength={500} value={comment} readOnly={view} onChange={(e) => setComment(e.target.value)} />}
+              </PanelRow>
+            )}
           </PanelSection>
         </>
       )}

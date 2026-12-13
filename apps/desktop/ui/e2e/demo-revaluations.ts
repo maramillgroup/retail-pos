@@ -83,8 +83,8 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
   };
   await receipt("Обувь Опт", [
     ["Кроссовки кожа, белые", "3791", "Кроссовки", 1_000_000, 2_000_000, [["36", 1], ["37", 1], ["38", 1], ["39", 1]]],
-    ["Ботильоны лак, бордо", "3725", "Ботильоны", 1_200_000, 2_400_000, [["36", 1], ["37", 2]]],
-    ["Ботильоны челси, коричн.", "3740", "Ботильоны", 1_050_000, 2_100_000, [["38", 1], ["39", 1], ["40", 1]]],
+    ["Ботильоны лак, бордо", "3725", "Ботильоны", 1_200_000, 2_400_000, [["36", 1], ["37", 2]], place("A4", 2)],
+    ["Ботильоны челси, коричн.", "3740", "Ботильоны", 1_050_000, 2_100_000, [["38", 1], ["39", 1], ["40", 1]], place("A3", 3)],
   ]);
   await receipt("Сапоги Плюс", [
     ["Сапоги замша, серые", "3802", "Сапоги", 1_750_000, 3_500_000, [["38", 1], ["40", 1]], place("B3", 0)],
@@ -145,6 +145,22 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
   const writeoffReason = (refs.reasons as Json[]).find((r) => r.operation === "writeoff" && r.name === "порча")?.id as string;
   return {
     barcode,
+    /**
+     * Смешанная переоценка (ADR-0023 п. 3): челси — уценка «Конец сезона» 16 800 → 15 120 ₸ (на этикетке «было»),
+     * кроссовки — наценка «Новая закупочная цена» 22 000 → 23 100 ₸ (только новая цена). Проведена; номер документа.
+     */
+    mixed: async () => {
+      await revalue(
+        daria,
+        [
+          ...["38", "39", "40"].map((z): [string, number, string] => [`Ботильоны челси, коричн. ${z}`, 1_512_000, "конец сезона"]),
+          ...["36", "37", "38", "39"].map((z): [string, number, string] => [`Кроссовки кожа, белые ${z}`, 2_310_000, "новая закупочная цена"]),
+        ],
+        true,
+      );
+      const list = (await call(req, "GET", "/stock/revaluations", { session: daria })).rows as Json[];
+      return Math.max(...list.map((r) => r.number as number));
+    },
     writeoff: async (key: string, qty: number) => {
       const w = await call(req, "POST", "/stock/writeoffs", { session: daria }, { doc_date: today, lines: [{ sku_id: skus[key], qty, reason_id: writeoffReason }] });
       await call(req, "POST", `/stock/writeoffs/${w.id as string}/post`, { session: daria }, { confirmation: { by: "pin", pin: PIN, user_id: null } });

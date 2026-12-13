@@ -967,8 +967,131 @@ test.describe.serial("склад: приход, этикетки, списани
     await confirm.getByLabel("PIN-код").fill("4821");
     await confirm.getByRole("button", { name: "Подтвердить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    // Проведённая — прежней страницей документа до экрана RevalueDone.
-    await expect(page.getByText("Проведён", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Количество: 2")).toBeVisible();
+    // Проведённая — экран RevalueDone: количество зафиксировано при проведении.
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 2");
+  });
+
+  test("переоценка: проведённая по макету RevalueDone — этикетки «Акция» и «Классика», запрет отмены, отмена с ценами «Было»", async () => {
+    const open = async (n: number) => {
+      await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+      await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Переоценка" }).click();
+      await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: `Переоценка № ${n}`, exact: true }).click();
+      await expect(page.getByRole("heading", { name: `Переоценка № ${n}`, level: 1 })).toBeVisible();
+    };
+    // № 2 — как в макете: лак 36 и 37 × 2, челси 38–40, «Залежался», −27 000 ₸.
+    await open(2);
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    const banner = page.getByRole("status").filter({ hasText: "Новые цены действуют в РМК" });
+    await expect(banner).toHaveText(
+      /^Проведено \d\d\.\d\d в \d\d:\d\d\. Новые цены действуют в РМК, количество товара не изменилось\. Не забудьте напечатать этикетки с новой ценой: Печать этикеток ›$/,
+    );
+    await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −27 000 ₸");
+    await pair(page, "RevalueDone", "01-default");
+    await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "RevalueDone", "02-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    await pair(page, "RevalueDone", "03-share");
+    await page.getByRole("dialog", { name: "Переоценка № 2" }).getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "RevalueDone", "06-share-save");
+    await page.keyboard.press("Escape");
+    // Панель «Товар» — только просмотр: размеры с количеством, цена и процент без правки, только выбранная причина.
+    await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны лак, бордо, размер 36, залежался", exact: true }).click();
+    const view = page.getByRole("dialog", { name: "Товар" });
+    await expect(view.getByText("Документ проведён — только просмотр")).toBeVisible();
+    await expect(view.getByLabel("Новая цена")).toHaveValue("19 200");
+    await expect(view.getByLabel("Новая цена")).toHaveAttribute("readonly", "");
+    await expect(view.getByLabel("Изменение, %")).toHaveValue("−20");
+    await expect(view.getByRole("radio")).toHaveText(["Залежался"]);
+    await expect(view.getByRole("button", { name: "Добавить фото" })).toHaveCount(0);
+    await expect(view.getByText("Комментарий")).toHaveCount(0);
+    await pair(page, "RevalueDone", "04-row-panel");
+    await view.getByRole("button", { name: "Закрыть" }).last().click();
+    // Окно отмены — текст ADR-0023 п. 1; отменить можно (цену после № 2 не меняли).
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
+    await expect(unpostDlg).toContainText("Цены товаров вернутся к прежним, документ станет черновиком. Этикетки с новой ценой нужно будет заменить.");
+    await expect(unpostDlg.getByLabel("PIN-код")).toBeVisible();
+    await pair(page, "RevalueDone", "05-confirm-unpost");
+    await unpostDlg.getByRole("button", { name: "Отмена" }).click();
+    await shots(page, "16a-revalue-done");
+
+    // «Печать этикеток ›» — экран этикеток с товарами переоценки и новыми ценами; уценка — «Акция».
+    await page.evaluate(() => {
+      window.print = () => undefined;
+    });
+    await banner.getByRole("link", { name: "Печать этикеток ›" }).click();
+    await expect(page.getByRole("heading", { name: "Печать этикеток" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Этикетки к печати" }).getByRole("row")).toHaveCount(6);
+    await expect(page.getByText("К печати: 6")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByLabel("Превью этикетки")).toContainText("24 000 ₸");
+    await expect(page.getByLabel("Превью этикетки")).toContainText("19 200 ₸");
+    await shots(page, "16b-labels-promo");
+    await page.getByRole("button", { name: "Печать · 6" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 6" })).toBeVisible();
+    // После печати — «Этикетки напечатаны …» (ADR-0023 п. 4); ссылка остаётся.
+    await open(2);
+    await expect(banner).toHaveText(/Этикетки напечатаны \d\d\.\d\d в \d\d:\d\d: Печать этикеток ›$/);
+    await expect(page.getByRole("table", { name: "История документа" })).toContainText("Печать этикеток");
+    await shots(page, "16c-revalue-labels-printed");
+
+    // № 1 — наценка «Новая закупочная цена»: «Классика», без старой цены.
+    await open(1);
+    await page.getByRole("button", { name: "Печать этикеток" }).click();
+    await expect(page.getByText("К печати: 4")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Классика/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByLabel("Превью этикетки")).toContainText("22 000 ₸");
+    await expect(page.getByLabel("Превью этикетки")).not.toContainText("20 000 ₸");
+    await shots(page, "16d-labels-classic");
+
+    // Смешанная пачка: уценка (челси) и наценка (кроссовки) — один шаблон «Акция»; «было» только у уценки.
+    const mixed = await revalueDemo.mixed();
+    await open(mixed);
+    await page.getByRole("button", { name: "Печать этикеток" }).click();
+    await expect(page.getByText("К печати: 7")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
+    const labelRows = page.getByRole("table", { name: "Этикетки к печати" });
+    await labelRows.getByRole("button", { name: /^Ботильоны челси/ }).first().click();
+    await expect(page.getByLabel("Превью этикетки")).toContainText("16 800 ₸");
+    await expect(page.getByLabel("Превью этикетки")).toContainText("15 120 ₸");
+    await shots(page, "16e-labels-mixed-markdown");
+    await labelRows.getByRole("button", { name: /^Кроссовки/ }).first().click();
+    await expect(page.getByLabel("Превью этикетки")).toContainText("23 100 ₸");
+    await expect(page.getByLabel("Превью этикетки")).not.toContainText("22 000 ₸");
+    await shots(page, "16f-labels-mixed-markup");
+    // Вся пачка, как уйдёт в печать: одна этикетка со старой зачёркнутой ценой, одна — только с новой.
+    await page.emulateMedia({ media: "print" });
+    await page.screenshot({ path: "e2e/screenshots/16g-labels-mixed-print.png", fullPage: true });
+    await page.emulateMedia({ media: "screen" });
+
+    // № 2 теперь отменить нельзя: цену челси после неё меняли — причина сразу, без PIN (ADR-0023 п. 2).
+    await open(2);
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const blocked = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
+    await expect(blocked.getByRole("alert")).toHaveText(`Цену «Ботильоны челси, коричн.» после этой переоценки уже меняли (Переоценка № ${mixed}) — отменить нельзя`);
+    await expect(blocked.getByLabel("PIN-код")).toHaveCount(0);
+    await expect(blocked.getByRole("button")).toHaveText(["Закрыть"]);
+    await shots(page, "16h-revalue-unpost-blocked");
+    await blocked.getByRole("button", { name: "Закрыть" }).click();
+
+    // № 3 отменить можно: цены сапог и полусапожек снова «Было» — черновик с жёлтой плашкой.
+    await open(3);
+    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    const undo = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
+    await undo.getByLabel(/^Причина отмены/).selectOption("ошибка в цене");
+    await undo.getByLabel("PIN-код").fill("4821");
+    await undo.getByRole("button", { name: "Отменить проведение" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
+    await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d в \d\d:\d\d: ошибка в цене$/);
+    await expect(page.getByRole("table", { name: "История документа" }).getByRole("row").last()).toContainText("ошибка в цене");
+    // «Было» — цена товара сейчас: после отмены снова 35 000 и 22 000 ₸.
+    const lines = page.getByRole("table", { name: "Позиции документа" });
+    await expect(lines.getByRole("row").filter({ hasText: "Сапоги замша, серые" }).first()).toContainText("35 000 ₸");
+    await expect(lines.getByRole("row").filter({ hasText: "Полусапожки" })).toContainText("22 000 ₸");
+    await shots(page, "16i-revalue-unposted");
   });
 });

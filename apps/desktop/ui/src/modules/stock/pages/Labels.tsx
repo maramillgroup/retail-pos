@@ -67,7 +67,8 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
       const kind = KIND_BY_TYPE[doc.doc_type];
       setSource(kind ? `Из документа «${KINDS[kind].title} № ${doc.number}»` : null);
       setRows(items.map((i) => ({ ...i, key: i.sku_id })));
-      if (doc.doc_type === "revalue") setTemplate("promo");
+      // Переоценка: есть строка со старой ценой (уценка) — «Акция», иначе «Классика» (ADR-0023 п. 3).
+      if (doc.doc_type === "revalue") setTemplate(items.some((i) => i.old_price !== null) ? "promo" : "classic");
     } catch (e) {
       const t = errorText(envRef.current, e, "Не удалось загрузить этикетки документа");
       if (t) setError(t);
