@@ -12,6 +12,7 @@ const seed = readSeed();
  */
 test.describe.serial("склад: приход, этикетки, списание", () => {
   let page: Page;
+  let revalueDemo: Awaited<ReturnType<typeof addDemoRevaluations>>;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
@@ -737,7 +738,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "14a-revaluations-empty");
 
     // Демо-переоценки № 1–3 по образцу макета — через API (приходы № 3 и № 4 с товарами переоценок).
-    await addDemoRevaluations(page, seed);
+    revalueDemo = await addDemoRevaluations(page, seed);
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Переоценка" }).click();
     await expect(page.getByText("Изменение цены продажи товара в наличии: уценка, конец сезона, новая закупочная цена. Количество товара не меняется")).toBeVisible();
@@ -821,5 +822,153 @@ test.describe.serial("склад: приход, этикетки, списани
     // Строка открывает документ.
     await list.getByRole("link", { name: "Переоценка № 2", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Переоценка № 2", level: 1 })).toBeVisible();
+  });
+
+  test("переоценка: черновик по макету RevalueDoc — товар целиком, цена суммой и %, причины, фото, проведение с PIN", async () => {
+    const toList = async () => {
+      await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+      await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Переоценка" }).click();
+    };
+    // Новая переоценка — пустой черновик: «Позиций пока нет», «Провести» неактивна; удаляется без PIN.
+    await toList();
+    await page.getByRole("button", { name: "Новая переоценка" }).click();
+    await expect(page.getByRole("heading", { name: "Переоценка № 4", level: 1 })).toBeVisible();
+    await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
+    await shots(page, "15a-revalue-empty");
+    await page.getByRole("button", { name: "Удалить черновик" }).click();
+    await page.getByRole("dialog", { name: "Удалить черновик переоценки № 4?" }).getByRole("button", { name: "Удалить" }).click();
+    await expect(page.getByRole("table", { name: "Переоценки" })).toBeVisible();
+
+    // Черновик № 3 (Марина): сапоги 38 и 40 — «Конец сезона», полусапожки 36 — «Мелкий дефект» с фото и комментарием.
+    await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: "Переоценка № 3", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Переоценка № 3", level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Переоценка›Переоценка № 3");
+    const lines = page.getByRole("table", { name: "Позиции документа" });
+    const row = (name: string) => lines.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
+    await expect(lines.getByRole("row")).toHaveCount(4);
+    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("35 000 ₸");
+    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("28 000 ₸");
+    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("−20 %");
+    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("−7 000 ₸");
+    await expect(row("Полусапожки замша, чёрные, размер 36, мелкий дефект")).toContainText("−4 400 ₸");
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Было в ценах продажи: 92 000 ₸");
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Стало: 73 600 ₸");
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −18 400 ₸");
+    await expect(page.locator(".uk-ds__toast")).toHaveCount(0);
+    await pair(page, "RevalueDoc", "01-default");
+    await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "RevalueDoc", "03-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    const share = page.getByRole("dialog", { name: "Переоценка № 3" });
+    await expect(share.getByRole("checkbox", { name: "Акт переоценки" })).toBeChecked();
+    await pair(page, "RevalueDoc", "04-share");
+    await share.getByRole("radio", { name: "Сохранить как" }).click();
+    await expect(share.getByLabel("Имя файла")).toHaveValue("Переоценка_3.pdf");
+    await pair(page, "RevalueDoc", "07-share-save");
+    await page.keyboard.press("Escape");
+
+    // «Изменить товар»: товар целиком — размеры с остатком без «−/+», цена суммой и %, «закупочная».
+    await row("Сапоги замша, серые, размер 38, конец сезона").getByRole("button", { name: "Сапоги замша, серые, размер 38, конец сезона", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "Изменить товар" });
+    await expect(edit.getByRole("button", { name: "Больше" })).toHaveCount(0);
+    await expect(edit.getByLabel("Новая цена")).toHaveValue("28 000");
+    await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
+    await expect(edit).toContainText("закупочная 17 500 ₸");
+    await expect(edit.getByRole("radio", { name: "Конец сезона" })).toHaveAttribute("aria-checked", "true");
+    await expect(edit.getByRole("button", { name: "Сохранить · 2 пары" })).toBeVisible();
+    await pair(page, "RevalueDoc", "05-row-panel");
+    // Процент → сумма до целых тенге (сервер): −15 % от 35 000 = 29 750.
+    await edit.getByLabel("Изменение, %").fill("−15");
+    await expect(edit.getByLabel("Новая цена")).toHaveValue("29 750");
+    // Сумма → процент; ниже закупочной — предупреждение, сохранить можно (ADR-0015 п. 3).
+    await edit.getByLabel("Новая цена").fill("15000");
+    await expect(edit.getByLabel("Изменение, %")).toHaveValue("−57,14");
+    await expect(edit.getByRole("status")).toHaveText("Ниже закупочной на 2 500 ₸");
+    await shots(page, "15b-revalue-below-cost");
+    await edit.getByLabel("Новая цена").fill("28000");
+    await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
+    await edit.getByRole("button", { name: "Закрыть" }).first().click();
+    // Фото дефекта и комментарий у полусапожек.
+    await row("Полусапожки замша, чёрные, размер 36, мелкий дефект").getByRole("button", { name: "Полусапожки замша, чёрные, размер 36, мелкий дефект", exact: true }).click();
+    await expect(edit.getByRole("img", { name: "фото, если уценка из-за дефекта 1" })).toBeVisible();
+    await expect(edit.getByLabel("Комментарий")).toHaveValue("Потёртость на носке");
+    await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
+    await expect(edit.getByRole("radio", { name: "Мелкий дефект" })).toHaveAttribute("aria-checked", "true");
+    await shots(page, "15c-revalue-defect-photo");
+    await edit.getByRole("button", { name: "Закрыть" }).first().click();
+
+    // «Добавить товар»: поиск по складу, размер — товар целиком, +10 % (наценка — зелёная).
+    await page.getByRole("button", { name: "Добавить товар" }).click();
+    const add = page.getByRole("dialog", { name: "Добавить товар" });
+    await add.getByLabel("Найдите товар").fill("ботил");
+    await expect(add.getByRole("button", { name: "Ботильоны лак, бордо, размер 36", exact: true })).toBeVisible();
+    await pair(page, "RevalueDoc", "02-add");
+    await add.getByRole("button", { name: "Ботильоны лак, бордо, размер 36", exact: true }).click();
+    await expect(add.getByRole("button", { name: "Добавить в переоценку · 3" })).toBeVisible();
+    await expect(add).toContainText("Сейчас 19 200 ₸");
+    await add.getByLabel("Изменение, %").fill("10");
+    await expect(add.getByLabel("Новая цена")).toHaveValue("21 120");
+    await add.getByRole("button", { name: "Добавить в переоценку · 3" }).click();
+    await expect(add.getByRole("alert")).toHaveText("Выберите причину");
+    await add.getByRole("radio", { name: "Новая закупочная цена" }).click();
+    await add.getByRole("button", { name: "Добавить в переоценку · 3" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".uk-ds__toast")).toHaveText("Добавлено: Ботильоны лак, бордо · 3 пары");
+    await expect(lines.getByRole("row")).toHaveCount(6);
+    const saved = async () => {
+      await expect(page.getByRole("region", { name: "Позиции" })).not.toContainText("…");
+      await expect(page.getByRole("region", { name: "Итоги" })).not.toContainText("…");
+      await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+    };
+    await saved();
+    await expect(row("Ботильоны лак, бордо, размер 37, новая закупочная цена")).toContainText("+10 %");
+    await expect(row("Ботильоны лак, бордо, размер 37, новая закупочная цена")).toContainText("+3 840 ₸");
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −12 640 ₸");
+    await expect(page.locator(".uk-ds__toast")).toHaveCount(0, { timeout: 6000 });
+    await shots(page, "15d-revalue-markup");
+    // «×» убирает товар целиком.
+    await row("Ботильоны лак, бордо, размер 36, новая закупочная цена").getByRole("button", { name: "Убрать из документа: Ботильоны лак, бордо" }).click();
+    await expect(lines.getByRole("row")).toHaveCount(4);
+    await saved();
+
+    // Сканер: товар в документе — открывается он; неизвестный код и товар без остатка — сообщение.
+    const scan = async (code: string) => {
+      await page.getByRole("heading", { name: "Переоценка № 3", level: 1 }).click();
+      await page.keyboard.type(code, { delay: 5 });
+      await page.keyboard.press("Enter");
+    };
+    await scan(await revalueDemo.barcode("3802", "40"));
+    await expect(page.getByRole("dialog", { name: "Изменить товар" })).toContainText("Сапоги замша, серые · в этой переоценке");
+    await page.getByRole("dialog", { name: "Изменить товар" }).getByRole("button", { name: "Закрыть" }).first().click();
+    await scan("2999999999992");
+    await expect(page.locator(".uk-ds__toast")).toHaveText("Штрихкод 2999999999992 не найден — проверьте этикетку или найдите товар поиском");
+    await scan(await revalueDemo.barcode("3809", "37"));
+    await expect(page.locator(".uk-ds__toast")).toHaveText("«Дутики зимние, чёрные»: на складе 0 — переоценивать нечего");
+
+    // Остаток изменился, пока черновик лежит: списали сапоги 40 — строка с 0, суммы пересчитаны сервером.
+    await revalueDemo.writeoff("Сапоги замша, серые 40", 1);
+    // Открываем черновик заново — сервер отдаёт его по текущему остатку.
+    await toList();
+    await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: "Переоценка № 3", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Переоценка № 3", level: 1 })).toBeVisible();
+    // Строка 40 остаётся с 0 (ADR-0022 п. 2): количество 2 = сапоги 38 + полусапожки 36.
+    await expect(row("Сапоги замша, серые, размер 40, конец сезона")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 2");
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −11 400 ₸");
+    await shots(page, "15e-revalue-stock-changed");
+
+    // Проведение — окно с бейджем или PIN (ТЗ 5.2, ADR-0022 п. 1).
+    await page.getByRole("button", { name: "Провести" }).click();
+    const confirm = page.getByRole("dialog", { name: "Провести переоценку" });
+    await expect(confirm.getByLabel("PIN-код")).toBeVisible();
+    await pair(page, "RevalueDoc", "06-confirm-post");
+    await confirm.getByLabel("PIN-код").fill("4821");
+    await confirm.getByRole("button", { name: "Подтвердить" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Проведённая — прежней страницей документа до экрана RevalueDone.
+    await expect(page.getByText("Проведён", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Количество: 2")).toBeVisible();
   });
 });

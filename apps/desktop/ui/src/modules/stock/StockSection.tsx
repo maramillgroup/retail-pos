@@ -7,6 +7,7 @@ import { ReceiptList } from "./pages/ReceiptList";
 import { RevalueList } from "./pages/RevalueList";
 import { WriteoffList } from "./pages/WriteoffList";
 import { WriteoffDoc } from "./writeoff/WriteoffDoc";
+import { RevalueDoc } from "./revalue/RevalueDoc";
 import { ReceiptDoc } from "./receipt/ReceiptDoc";
 import { Suppliers } from "./suppliers/Suppliers";
 import { Places } from "./places/Places";
@@ -58,6 +59,8 @@ export function StockSection(env: StockEnv) {
         <ReceiptDoc key={route.id} env={env} id={route.id} />
       ) : route.id && open === "writeoffs" ? (
         <WriteoffDoc key={route.id} env={env} id={route.id} />
+      ) : route.id && open === "revaluations" ? (
+        <RevalueDoc key={route.id} env={env} id={route.id} />
       ) : route.id ? (
         <DocPage key={route.id} env={env} kind={open} id={route.id} />
       ) : open === "receipts" ? (

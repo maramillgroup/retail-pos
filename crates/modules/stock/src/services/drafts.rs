@@ -7,9 +7,10 @@ use chrono::Utc;
 use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentSummary, DocumentView, LineInput, LineView, NewProductInput,
-    PersonRef, QtyByUnit, SizeRange,
+    PersonRef, QtyByUnit, RevaluePrice, RevaluePriceInput, SizeRange,
 };
-use domain::Money;
+use domain::pricing;
+use domain::{Currency, Money};
 use module_catalog::{NewProduct, NewSku, SkuInfo};
 use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
@@ -20,6 +21,8 @@ use super::{DocType, max_len, opt, parse_date, record};
 use crate::repo::{documents as r, ledger};
 
 const MAX_LINES: usize = 2000;
+/// Шаг округления цены — целый тенге (ТЗ 7.3, KZ).
+const PRICE_STEP: i64 = 100;
 
 pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> AppResult<DocumentView> {
     let store = ctx.device()?.store_id;
@@ -291,6 +294,10 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
         },
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    // Черновики переоценки — по текущему остатку (ADR-0022 п. 2).
+    if t == DocType::Revalue {
+        r::revalue_sync(&mut tx, store, None).await?;
+    }
     let rows = r::list(&mut tx, &filter).await?;
     let totals = r::list_totals(&mut tx, &filter).await?;
     let qty = r::list_qty(&mut tx, &filter).await?;
@@ -545,6 +552,10 @@ async fn write_draft(
         )
         .await?;
     }
+    // Переоценка — на весь товар: остальные размеры с остатком добавляются строками (ADR-0022 п. 2).
+    if t == DocType::Revalue {
+        r::revalue_sync(conn, store, Some(id)).await?;
+    }
     r::recalc_totals(conn, id).await
 }
 
@@ -613,17 +624,7 @@ async fn line_for(
                 .filter(|r| r.operation == "writeoff")
                 .ok_or_else(|| AppError::Validation("Причина не подходит для этого документа".into()))?
                 .is_other;
-            if l.photo_file_ids.len() > 4 {
-                return Err(AppError::Validation(format!(
-                    "«{}»: фото брака — не больше 4",
-                    info.name
-                )));
-            }
-            for f in &l.photo_file_ids {
-                if !module_core::files::exists(conn, *f).await? {
-                    return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
-                }
-            }
+            check_photos(conn, info, &l.photo_file_ids, "фото брака").await?;
             // «Другое» — причина своими словами, обязательно (ТЗ 7.6, ADR-0019 п. 2).
             let reason_text = if is_other { opt(l.reason_text.as_deref()) } else { None };
             if is_other && reason_text.is_none() {
@@ -656,6 +657,8 @@ async fn line_for(
             if let Some(rid) = reason_id {
                 check_reason(conn, rid, "revalue").await?;
             }
+            // Фото, если уценка из-за дефекта (макет RevalueDoc, ADR-0022 п. 4).
+            check_photos(conn, info, &l.photo_file_ids, "фото").await?;
             Ok(LineData {
                 sku_id: l.sku_id,
                 // Переоценка показывает изменение в ценах продажи по текущему остатку.
@@ -667,9 +670,45 @@ async fn line_for(
                 reason_id,
                 reason_text: None,
                 comment,
-                photo_file_ids: Vec::new(),
+                photo_file_ids: l.photo_file_ids.clone(),
             })
         }
+    }
+}
+
+/// До 4 фото на строку; каждое — загруженный файл (ADR-0019 п. 5).
+async fn check_photos(conn: &mut PgConnection, info: &SkuInfo, ids: &[Uuid], what: &str) -> AppResult<()> {
+    if ids.len() > 4 {
+        return Err(AppError::Validation(format!("«{}»: {what} — не больше 4", info.name)));
+    }
+    for f in ids {
+        if !module_core::files::exists(conn, *f).await? {
+            return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+        }
+    }
+    Ok(())
+}
+
+/// Новая цена переоценки по проценту или процент по цене — для полей «сумма» и «%» панели (ADR-0022 п. 3).
+pub fn revalue_price(p: &RevaluePriceInput) -> AppResult<RevaluePrice> {
+    if p.sale_price < 0 {
+        return Err(AppError::Validation("Цена не может быть отрицательной".into()));
+    }
+    match (p.change_bp, p.new_price) {
+        (Some(bp), _) => {
+            let new = pricing::price_by_percent(Money::new(p.sale_price, Currency::KZT), bp, PRICE_STEP)
+                .map_err(|e| AppError::Validation(e.to_string()))?;
+            Ok(RevaluePrice {
+                new_price: new.amount(),
+                change_bp: Some(bp),
+            })
+        }
+        (None, Some(new)) if new >= 0 => Ok(RevaluePrice {
+            new_price: new,
+            change_bp: pricing::price_change_bp(p.sale_price, new),
+        }),
+        (None, Some(_)) => Err(AppError::Validation("Цена не может быть отрицательной".into())),
+        (None, None) => Err(AppError::Validation("Укажите новую цену или процент".into())),
     }
 }
 
@@ -702,6 +741,8 @@ pub(crate) fn author(first: Option<String>, last: Option<String>) -> String {
 
 pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<DocumentView> {
     let store = ctx.device()?.store_id;
+    // Черновик переоценки — по текущему остатку; для других документов ничего не меняет (ADR-0022 п. 2).
+    r::revalue_sync(conn, store, Some(id)).await?;
     let d = r::view(conn, id)
         .await?
         .filter(|d| d.store_id == store)
@@ -741,6 +782,12 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         HashMap::new()
     };
     let product_ids: Vec<Uuid> = infos.values().map(|i| i.product_id).collect();
+    // Переоценка: «закупочная» — средняя себестоимость остатка товара (ADR-0022 п. 4).
+    let avg_costs: HashMap<Uuid, i64> = if d.doc_type == DocType::Revalue.code() && see_cost {
+        ledger::avg_costs(conn, store, &product_ids).await?
+    } else {
+        HashMap::new()
+    };
     let photos: HashMap<Uuid, Uuid> = module_catalog::main_photos(conn, &product_ids)
         .await?
         .into_iter()
@@ -773,7 +820,10 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     size_label: info.and_then(|i| i.size_label.clone()),
                     unit_code: info.map(|i| i.unit_code.clone()).unwrap_or_default(),
                     qty: l.qty,
-                    unit_cost: l.unit_cost.filter(|_| see_cost),
+                    unit_cost: l
+                        .unit_cost
+                        .or_else(|| info.and_then(|i| avg_costs.get(&i.product_id).copied()))
+                        .filter(|_| see_cost),
                     sale_price: l.sale_price,
                     new_price: l.new_price,
                     location_id: l.location_id,
@@ -863,7 +913,7 @@ fn line_amount(
 
 /// Изменение цены в сотых долях процента: 35 000 → 28 000 = −2000 (−20 %).
 fn change_bp(old: i64, new: i64) -> Option<i64> {
-    markup_bp(new, old)
+    pricing::price_change_bp(old, new)
 }
 
 /// Наценка в сотых долях процента с округлением половины от нуля; без закупа — нет.

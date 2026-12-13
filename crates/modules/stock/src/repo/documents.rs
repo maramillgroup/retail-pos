@@ -130,6 +130,17 @@ pub async fn recalc_totals(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
+/// Черновики переоценки — по текущему остатку (ADR-0022 п. 2): новые размеры товаров с остатком — строками,
+/// количество — остаток, «Было» — цена товара сейчас; итоги пересчитываются, версия документа не меняется.
+/// `doc` — один документ, иначе все черновики магазина. Возвращает число изменённых строк.
+pub async fn revalue_sync(conn: &mut PgConnection, store_id: Uuid, doc: Option<Uuid>) -> AppResult<i32> {
+    Ok(
+        sqlx::query_scalar!(r#"SELECT stock_revalue_sync($1, $2) AS "n!""#, store_id, doc)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
 pub async fn set_posted(conn: &mut PgConnection, id: Uuid, by: Uuid, at: DateTime<Utc>) -> AppResult<()> {
     sqlx::query!(
         r#"UPDATE documents SET status = 'posted', posted_at = $3, posted_by = $2,

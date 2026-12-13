@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.product_id, COALESCE(sum(b.qty), 0)::bigint AS \"qty!\", COALESCE(sum(b.cost_amount), 0)::bigint AS \"cost!\"\n           FROM stock_balances b JOIN skus k ON k.id = b.sku_id\n           WHERE b.store_id = $1 AND k.product_id = ANY($2) AND b.qty > 0\n           GROUP BY k.product_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "qty!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "cost!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "39e34e4e91bfa99c18b86520e19b86b2a3e70bce240849e75c85dc999b9a585e"
+}

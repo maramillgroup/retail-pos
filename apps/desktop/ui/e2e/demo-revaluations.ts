@@ -1,17 +1,20 @@
-import type { Page } from "@playwright/test";
-import { call, type Json } from "./demo-writeoffs";
+import { expect, type Page } from "@playwright/test";
+import { PNG, call, type Json } from "./demo-writeoffs";
 import type { Seed } from "./seed";
 
 /**
  * Демо-переоценки для пар «макет | программа» экрана RevalueList — по образцу макета, через API сервера.
  *
  * Приход № 3 («Обувь Опт»: кроссовки 36–39, ботильоны лак 36 и 37 × 2, челси 38–40) и приход № 4
- * («Сапоги Плюс»: сапоги 38–40, полусапожки 36) — товары переоценок; их нет в других документах сценария.
+ * («Сапоги Плюс»: сапоги 38 и 40, полусапожки 36) — товары переоценок; их нет в других документах сценария.
+ * Переоценка — на весь товар (ADR-0022 п. 2), поэтому у товаров только те размеры, что в переоценках.
  * № 1 — Дарья, «Новая закупочная цена», +8 000 ₸, проведена; № 2 — Дарья, «Залежался», −27 000 ₸, проведена;
- * № 3 — Марина, две причины («Разные»), −18 400 ₸, черновик. Цены — как в макете.
+ * № 3 — Марина, две причины («Разные»), −18 400 ₸, черновик; у полусапожек — фото дефекта и комментарий
+ * (макет RevalueDoc). Цены — как в макете.
  */
 
 const PIN = "4821";
+const API = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
 
 export async function addDemoRevaluations(page: Page, seed: Seed) {
   const req = page.request;
@@ -36,13 +39,22 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
   const reason = (name: string) => (refs.reasons as Json[]).find((r) => r.operation === "revalue" && r.name === name)?.id as string;
   const suppliers = (await call(req, "GET", "/catalog/suppliers", { session: daria })) as unknown as Json[];
   const supplier = (name: string) => suppliers.find((s) => s.name === name)?.id as string;
+  const photo = async () => {
+    const r = await req.fetch(`${API}/core/files`, { method: "POST", headers: { authorization: `Bearer ${daria}`, "content-type": "image/png" }, data: PNG });
+    expect(r.ok(), await r.text()).toBe(true);
+    return ((await r.json()) as Json).id as string;
+  };
 
-  // Приход от поставщика: товары [название, артикул, тип, закупка, продажа, размеры]; проведён.
+  // Места хранения — как в макете RevalueDoc (B3, A2), если такие есть; иначе первые свободные места магазина.
+  const places = ((await call(req, "GET", "/stock/places", { session: daria })).rows as Json[]).map((r) => r.place as Json).filter((p) => !p.disabled);
+  const place = (code: string, i: number) => ((places.find((p) => p.code === code) ?? places[i % Math.max(places.length, 1)])?.id as string | undefined) ?? null;
+
+  // Приход от поставщика: товары [название, артикул, тип, закупка, продажа, размеры, место]; проведён.
   const skus: Record<string, string> = {};
-  const receipt = async (from: string, goods: [string, string, string, number, number, [string, number][]][]) => {
+  const receipt = async (from: string, goods: [string, string, string, number, number, [string, number][], (string | null)?][]) => {
     let doc = await call(req, "POST", "/stock/receipts", { session: daria }, { doc_date: today, supplier_id: supplier(from), lines: [] });
     const id = doc.id as string;
-    for (const [name, article, type, cost, sale, sizes] of goods) {
+    for (const [name, article, type, cost, sale, sizes, at] of goods) {
       doc = await call(req, "POST", `/stock/receipts/${id}/products`, { session: daria }, {
         version: doc.version,
         name,
@@ -60,7 +72,7 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
         photo_file_ids: [],
         unit_cost: cost,
         sale_price: sale,
-        location_id: null,
+        location_id: at ?? null,
         sizes: sizes.map(([l, qty]) => ({ size_value_id: size(l), qty, factory_barcode: null, ntin: null, gtin: null })),
       });
     }
@@ -75,17 +87,23 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
     ["Ботильоны челси, коричн.", "3740", "Ботильоны", 1_050_000, 2_100_000, [["38", 1], ["39", 1], ["40", 1]]],
   ]);
   await receipt("Сапоги Плюс", [
-    ["Сапоги замша, серые", "3802", "Сапоги", 1_750_000, 3_500_000, [["38", 1], ["39", 1], ["40", 1]]],
-    ["Полусапожки замша, чёрные", "3712", "Полусапожки", 1_100_000, 2_200_000, [["36", 1], ["37", 1]]],
+    ["Сапоги замша, серые", "3802", "Сапоги", 1_750_000, 3_500_000, [["38", 1], ["40", 1]], place("B3", 0)],
+    ["Полусапожки замша, чёрные", "3712", "Полусапожки", 1_100_000, 2_200_000, [["36", 1]], place("A2", 1)],
   ]);
 
-  // Переоценка: строки [товар и размер, новая цена, причина]; количество — остаток размера (считает сервер).
-  const revalue = async (session: string, lines: [string, number, string][], post: boolean) => {
+  // Переоценка: строки [товар и размер, новая цена, причина, комментарий, фото]; количество — остаток (считает сервер).
+  const revalue = async (session: string, lines: [string, number, string, string?, string[]?][], post: boolean) => {
     const d = await call(req, "POST", "/stock/revaluations", { session }, { doc_date: today, lines: [] });
     await call(req, "POST", `/stock/revaluations/${d.id as string}`, { session }, {
       version: d.version,
       doc_date: today,
-      lines: lines.map(([k, price, why]) => ({ sku_id: skus[k], new_price: price, reason_id: reason(why) })),
+      lines: lines.map(([k, price, why, comment, photos]) => ({
+        sku_id: skus[k],
+        new_price: price,
+        reason_id: reason(why),
+        comment: comment ?? null,
+        photo_file_ids: photos ?? [],
+      })),
     });
     if (post) await call(req, "POST", `/stock/revaluations/${d.id as string}/post`, { session: daria }, { confirmation: { by: "pin", pin: PIN, user_id: null } });
   };
@@ -113,8 +131,23 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
     [
       ["Сапоги замша, серые 38", 2_800_000, "конец сезона"],
       ["Сапоги замша, серые 40", 2_800_000, "конец сезона"],
-      ["Полусапожки замша, чёрные 36", 1_760_000, "мелкий дефект"],
+      ["Полусапожки замша, чёрные 36", 1_760_000, "мелкий дефект", "Потёртость на носке", [await photo()]],
     ],
     false,
   );
+
+  // Для черновика RevalueDoc: штрихкоды размеров и списание через API (остаток меняется, пока черновик лежит).
+  const barcode = async (article: string, label: string) => {
+    const found = (await call(req, "GET", `/stock/products?q=${encodeURIComponent(article)}`, { session: daria })) as unknown as Json[];
+    const p = found.find((x) => x.article === article) as Json;
+    return ((p.skus as Json[]).find((k) => k.size_label === label)?.barcode ?? "") as string;
+  };
+  const writeoffReason = (refs.reasons as Json[]).find((r) => r.operation === "writeoff" && r.name === "порча")?.id as string;
+  return {
+    barcode,
+    writeoff: async (key: string, qty: number) => {
+      const w = await call(req, "POST", "/stock/writeoffs", { session: daria }, { doc_date: today, lines: [{ sku_id: skus[key], qty, reason_id: writeoffReason }] });
+      await call(req, "POST", `/stock/writeoffs/${w.id as string}/post`, { session: daria }, { confirmation: { by: "pin", pin: PIN, user_id: null } });
+    },
+  };
 }

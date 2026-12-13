@@ -17,6 +17,34 @@ pub enum PricingError {
     DiscountExceedsAmount,
     #[error("количество должно быть больше нуля")]
     QtyNotPositive,
+    #[error("цену можно снизить не больше чем на 100 % и поднять не больше чем на 1000 %")]
+    ChangeOutOfRange,
+}
+
+/// Наибольшее повышение цены в переоценке — +1000 %.
+pub const CHANGE_MAX: i64 = 10 * PERCENT_100;
+
+/// Новая цена переоценки по проценту изменения: 35 000 ₸ и −20 % — 28 000 ₸; до шага округления страны
+/// (KZ: целый тенге, шаг 100 тиын) — ТЗ 7.3, 9.4, ADR-0022 п. 3.
+pub fn price_by_percent(old: Money, change_bp: i64, step: i64) -> Result<Money, PricingError> {
+    if !(-PERCENT_100..=CHANGE_MAX).contains(&change_bp) {
+        return Err(PricingError::ChangeOutOfRange);
+    }
+    Ok(old
+        .mul_div_round(PERCENT_100 + change_bp, PERCENT_100)?
+        .round_to_step(step)?)
+}
+
+/// Изменение цены в сотых долях процента, половина — от нуля: 35 000 → 28 000 — −2000 (−20 %).
+/// Старой цены нет (0) — процента нет.
+pub fn price_change_bp(old: i64, new: i64) -> Option<i64> {
+    if old <= 0 {
+        return None;
+    }
+    let num = i128::from(new - old) * i128::from(PERCENT_100);
+    let den = i128::from(old);
+    let q = (num.abs() * 2 + den) / (den * 2);
+    i64::try_from(if num < 0 { -q } else { q }).ok()
 }
 
 /// Скидка в процентах на строку: от суммы строки, до шага округления страны (KZ: целый тенге, шаг 100 тиын).
@@ -74,6 +102,42 @@ mod tests {
 
     fn t(tenge: i64) -> Money {
         Money::new(tenge * 100, Currency::KZT)
+    }
+
+    #[test]
+    fn revalue_price_by_percent_is_rounded_to_whole_tenge() {
+        assert_eq!(price_by_percent(t(35_000), -2000, 100), Ok(t(28_000)));
+        assert_eq!(price_by_percent(t(22_000), -2000, 100), Ok(t(17_600)));
+        assert_eq!(price_by_percent(t(20_000), 1000, 100), Ok(t(22_000)));
+        // 19 990 × 0,85 = 16 991,5 → 16 992 (половина — от нуля).
+        assert_eq!(price_by_percent(t(19_990), -1500, 100), Ok(t(16_992)));
+        // 24 999 ₸ −12,5 % = 21 874,125 → 21 874.
+        assert_eq!(price_by_percent(t(24_999), -1250, 100), Ok(t(21_874)));
+        assert_eq!(price_by_percent(t(24_000), -PERCENT_100, 100), Ok(t(0)));
+        assert_eq!(
+            price_by_percent(t(24_000), -PERCENT_100 - 1, 100),
+            Err(PricingError::ChangeOutOfRange)
+        );
+        assert_eq!(
+            price_by_percent(t(24_000), CHANGE_MAX + 1, 100),
+            Err(PricingError::ChangeOutOfRange)
+        );
+        assert_eq!(price_by_percent(t(24_000), CHANGE_MAX, 100), Ok(t(264_000)));
+    }
+
+    #[test]
+    fn revalue_change_percent_from_prices() {
+        assert_eq!(price_change_bp(3_500_000, 2_800_000), Some(-2000));
+        assert_eq!(price_change_bp(2_000_000, 2_200_000), Some(1000));
+        assert_eq!(price_change_bp(300, 200), Some(-3333));
+        assert_eq!(price_change_bp(300, 400), Some(3333));
+        // −0,005 % → −1 сотая (половина — от нуля); меньше половины сотой — 0.
+        assert_eq!(price_change_bp(200_000, 199_990), Some(-1));
+        assert_eq!(price_change_bp(2_000_000, 1_999_900), Some(-1));
+        assert_eq!(price_change_bp(2_000_000, 2_000_100), Some(1));
+        assert_eq!(price_change_bp(4_000_000, 3_999_980), Some(0));
+        assert_eq!(price_change_bp(0, 100), None);
+        assert_eq!(price_change_bp(100, 100), Some(0));
     }
 
     #[test]

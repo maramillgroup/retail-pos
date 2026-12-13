@@ -28,6 +28,10 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     if h.status != "draft" {
         return Err(AppError::Validation("Документ уже проведён".into()));
     }
+    // Переоценка: количество и суммы — по остатку на момент проведения (ADR-0022 п. 2).
+    if t == DocType::Revalue {
+        docs::revalue_sync(&mut tx, h.store_id, Some(id)).await?;
+    }
     let lines = docs::lines(&mut tx, id).await?;
     if lines.is_empty() {
         return Err(AppError::Validation("В документе нет строк".into()));

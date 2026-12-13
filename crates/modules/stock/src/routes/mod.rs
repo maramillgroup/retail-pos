@@ -7,8 +7,8 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput,
-    PlaceFilter, PlaceGoods, PlaceList, PostRequest, SizeRange, StockProduct, SupplierFilter, SupplierList,
-    UnpostCheck, UnpostRequest,
+    PlaceFilter, PlaceGoods, PlaceList, PostRequest, RevaluePrice, RevaluePriceInput, SizeRange, StockProduct,
+    SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -50,6 +50,11 @@ pub fn routes() -> Routes {
             "/documents/{id}/unpost",
             Access::Permission(Permission::StockUnpost),
             unpost,
+        )
+        .post(
+            "/revaluations/price",
+            Access::Permission(Permission::StockRevalueDraft),
+            revalue_price,
         )
         .post(
             "/receipts/{id}/products",
@@ -96,6 +101,11 @@ pub fn routes() -> Routes {
             );
     }
     r
+}
+
+/// Новая цена по проценту или процент по цене — расчёт и округление на сервере (ADR-0022 п. 3).
+async fn revalue_price(Json(p): Json<RevaluePriceInput>) -> AppResult<Json<RevaluePrice>> {
+    Ok(Json(drafts::revalue_price(&p)?))
 }
 
 async fn list(

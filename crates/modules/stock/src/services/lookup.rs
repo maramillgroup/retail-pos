@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use contracts::Permission;
 use contracts::stock::{HistoryEntry, LabelItem, StockProduct, StockSku};
 use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
@@ -24,6 +25,13 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
         .into_iter()
         .map(|b| (b.sku_id, b.qty))
         .collect();
+    // «Закупочная» в переоценке — средняя себестоимость остатка, по праву (ADR-0022 п. 4).
+    let costs: HashMap<Uuid, i64> = if ctx.granted.has(Permission::StockProductsViewCost) {
+        let ids: Vec<Uuid> = found.iter().map(|p| p.product_id).collect();
+        ledger::avg_costs(&mut tx, store, &ids).await?
+    } else {
+        HashMap::new()
+    };
     tx.commit().await?;
     Ok(found
         .into_iter()
@@ -49,6 +57,7 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
             sale_price: p.sale_price,
             unit_code: p.unit_code,
             location_code: p.location_code,
+            avg_cost: costs.get(&p.product_id).copied(),
         })
         .collect())
 }

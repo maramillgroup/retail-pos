@@ -33,6 +33,8 @@ import type { NewProductInput } from "./generated/NewProductInput";
 import type { NewProductSize } from "./generated/NewProductSize";
 import type { References } from "./generated/References";
 import type { ReasonView } from "./generated/ReasonView";
+import type { RevaluePrice } from "./generated/RevaluePrice";
+import type { RevaluePriceInput } from "./generated/RevaluePriceInput";
 import type { StockProduct } from "./generated/StockProduct";
 import type { StockSku } from "./generated/StockSku";
 import type { SupplierView } from "./generated/SupplierView";
@@ -68,6 +70,8 @@ export type {
   NewProductSize,
   ReasonView,
   References,
+  RevaluePrice,
+  RevaluePriceInput,
   StockProduct,
   StockSku,
   ProductCard,
@@ -187,6 +191,8 @@ export const api = {
     request<undefined>("POST", `/stock/${kind}/${id}/delete`, { session }, {}),
   postDocument: (session: string, kind: DocKind, id: string, confirmation: Confirmation | null) =>
     request<DocumentView>("POST", `/stock/${kind}/${id}/post`, { session }, { confirmation }),
+  /** Новая цена переоценки по проценту или процент по цене — считает сервер (ADR-0022 п. 3). */
+  revaluePrice: (session: string, input: RevaluePriceInput) => request<RevaluePrice>("POST", "/stock/revaluations/price", { session }, input),
   unpostCheck: (session: string, id: string) => request<UnpostCheck>("GET", `/stock/documents/${id}/unpost-check`, { session }),
   unpostDocument: (session: string, id: string, confirmation: Confirmation | null, reason: string) =>
     request<DocumentView>("POST", `/stock/documents/${id}/unpost`, { session }, { confirmation, reason }),
