@@ -103,7 +103,9 @@ export async function printShot(page: Page, selector: string, path: string, dots
   // 1 мм = 96 / 25,4 px CSS; плотность точек задаёт масштаб устройства.
   const tmp = await browser.newPage({ deviceScaleFactor: dotsPerMm / (96 / 25.4) });
   await tmp.emulateMedia({ media: "print" });
-  await tmp.setContent(`<html><head><style>${css}</style></head><body style="margin:0;background:#fff"><div class="print-area print-area--thermal" style="display:block;position:static">${html}</div></body></html>`);
+  // Адрес страницы приложения — чтобы шрифты (Inter) загрузились, как в программе.
+  const base = new URL(page.url()).origin;
+  await tmp.setContent(`<html><head><base href="${base}/"><style>${css}</style></head><body style="margin:0;background:#fff"><div class="print-area print-area--thermal" style="display:block;position:static">${html}</div></body></html>`);
   await tmp.evaluate(() => document.fonts.ready);
   const shot = await tmp.locator(".print-area > *").first().screenshot({ path, animations: "disabled" });
   await tmp.close();
