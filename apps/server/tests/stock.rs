@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::collections::HashMap;
+
 use axum::Router;
 use axum::http::StatusCode;
 use common::{TestDb, call, sign_in};
@@ -1486,5 +1488,206 @@ async fn writeoff_unpost_restores_batches_and_balances_exactly() {
         .await,
         0
     );
+    t.drop().await;
+}
+
+#[tokio::test]
+async fn revalue_list_line_reasons_suppliers_and_size_ranges() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let refs_body = get(&app, &owner, "/api/v1/catalog/references").await.body;
+    let reason = |name: &str| {
+        id(&refs_body["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["operation"] == "revalue" && x["name"] == name)
+            .unwrap()["id"])
+    };
+    let size = |label: &str| {
+        id(&refs_body["size_scales"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "Обувь RU")
+            .unwrap()["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["label"] == label)
+            .unwrap()["id"])
+    };
+    let supplier = |name: &str| {
+        json!({ "name": name, "tax_id": "000000000000", "contact_name": null, "phone": "+7 701 111 22 33",
+        "whatsapp": null, "city": "Алматы", "address": null, "payment_delay_days": null, "delivery_terms": null })
+    };
+    let shoes = r.shoes;
+    let a = id(&post(&app, &owner, "/api/v1/catalog/suppliers", supplier("Обувь Опт"))
+        .await
+        .body["id"]);
+    let b = id(
+        &post(&app, &owner, "/api/v1/catalog/suppliers", supplier("Сапоги Плюс"))
+            .await
+            .body["id"],
+    );
+
+    // Два прихода от разных поставщиков: кроссовки 36–39 и 41 по одной паре, ботильоны 36 и 37 × 2.
+    let receipt = |sup: Uuid, name: &'static str, article: &'static str, sizes: Vec<(&'static str, i32)>| {
+        let app = app.clone();
+        let owner = owner.clone();
+        let sizes: Vec<Value> = sizes
+            .into_iter()
+            .map(|(l, q)| json!({ "size_value_id": size(l), "qty": q }))
+            .collect();
+        async move {
+            let d = post(
+                &app,
+                &owner,
+                "/api/v1/stock/receipts",
+                json!({ "doc_date": DATE, "supplier_id": sup, "lines": [] }),
+            )
+            .await;
+            let doc = id(&d.body["id"]);
+            let added = post(
+                &app,
+                &owner,
+                &format!("/api/v1/stock/receipts/{doc}/products"),
+                json!({
+                    "version": d.body["version"], "name": name, "article": article, "category_id": shoes,
+                    "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_000_000,
+                    "sale_price": 2_000_000, "sizes": sizes
+                }),
+            )
+            .await;
+            assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+            let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+            assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+            posted.body["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|l| (l["size_label"].as_str().unwrap().to_string(), id(&l["sku_id"])))
+                .collect::<HashMap<String, Uuid>>()
+        }
+    };
+    let sneakers = receipt(
+        a,
+        "Кроссовки",
+        "RV-1",
+        vec![("36", 1), ("37", 1), ("38", 1), ("39", 1), ("41", 1)],
+    )
+    .await;
+    let boots = receipt(b, "Ботильоны лак", "RV-2", vec![("36", 1), ("37", 2)]).await;
+
+    let revalue = |lines: Value| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            let d = post(
+                &app,
+                &owner,
+                "/api/v1/stock/revaluations",
+                json!({ "doc_date": DATE, "lines": [] }),
+            )
+            .await;
+            let doc = id(&d.body["id"]);
+            let saved = post(
+                &app,
+                &owner,
+                &format!("/api/v1/stock/revaluations/{doc}"),
+                json!({ "version": d.body["version"], "doc_date": DATE, "lines": lines }),
+            )
+            .await;
+            assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+            (doc, saved.body)
+        }
+    };
+    // № 1 — кроссовки, одна причина у всех строк.
+    let new_cost = reason("новая закупочная цена");
+    let (n1, _) = revalue(json!(
+        ["36", "37", "38", "39", "41"]
+            .iter()
+            .map(|l| json!({ "sku_id": sneakers[*l], "new_price": 2_200_000, "reason_id": new_cost }))
+            .collect::<Vec<_>>()
+    ))
+    .await;
+    // № 2 — ботильоны, у строк разные причины; строка без причины не проводится.
+    let (n2, saved) = revalue(json!([
+        { "sku_id": boots["36"], "new_price": 1_600_000, "reason_id": reason("конец сезона") },
+        { "sku_id": boots["37"], "new_price": 1_600_000, "reason_id": reason("мелкий дефект") }
+    ]))
+    .await;
+    assert_eq!(saved["lines"][1]["reason_id"], json!(reason("мелкий дефект")));
+    let wrong = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{n2}"),
+        json!({ "version": saved["version"], "doc_date": DATE, "lines": [
+            { "sku_id": boots["36"], "new_price": 1_600_000, "reason_id": r.writeoff_reason }
+        ] }),
+    )
+    .await;
+    assert_eq!(wrong.body["message"], "Причина не подходит для этого документа");
+    let (n3, saved3) = revalue(json!([{ "sku_id": boots["36"], "new_price": 1_500_000 }])).await;
+    let no_reason = post(&app, &owner, &format!("/api/v1/stock/revaluations/{n3}/post"), pin(PIN)).await;
+    assert_eq!(no_reason.body["message"], "«Ботильоны лак»: укажите причину переоценки");
+    // Причина из шапки (прежняя страница документа) переходит в строки без своей причины.
+    let header = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{n3}"),
+        json!({ "version": saved3["version"], "doc_date": DATE, "reason_id": reason("залежался"),
+                "lines": [{ "sku_id": boots["36"], "new_price": 1_500_000 }] }),
+    )
+    .await;
+    assert_eq!(header.body["lines"][0]["reason_id"], json!(reason("залежался")));
+    let posted = post(&app, &owner, &format!("/api/v1/stock/revaluations/{n1}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+
+    // Список: «Разные» по строкам, размеры диапазоном, изменение в ценах продажи.
+    let list = get(&app, &owner, "/api/v1/stock/revaluations").await.body;
+    assert_eq!(list["count"].as_i64(), Some(3));
+    let row = |doc: Uuid| {
+        list["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == json!(doc))
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row(n1)["items"], json!(["Кроссовки · 36–39, 41"]));
+    assert_eq!(
+        (row(n1)["reason_count"].as_i64(), row(n1)["reasons"].as_str()),
+        (Some(1), Some("новая закупочная цена"))
+    );
+    assert_eq!(row(n2)["items"], json!(["Ботильоны лак · 36, 37 × 2"]));
+    assert_eq!(row(n2)["reason_count"].as_i64(), Some(2));
+    // +2 000 × 5 пар; −4 000 × 3 пары; −5 000 × 1 пара.
+    assert_eq!(list["total_change"].as_i64(), Some(1_000_000 - 1_200_000 - 500_000));
+
+    // Фильтр «Причина» — по строкам; «Поставщик» — по партиям товаров переоценки.
+    let numbers = |path: String| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            let mut n: Vec<i64> = get(&app, &owner, &path).await.body["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x["number"].as_i64().unwrap())
+                .collect();
+            n.sort_unstable();
+            n
+        }
+    };
+    let q = |k: &str, v: Uuid| format!("/api/v1/stock/revaluations?{k}={v}");
+    assert_eq!(numbers(q("reason_id", reason("мелкий дефект"))).await, vec![2]);
+    assert_eq!(numbers(q("reason_id", reason("залежался"))).await, vec![3]);
+    assert_eq!(numbers(q("supplier_id", a)).await, vec![1]);
+    assert_eq!(numbers(q("supplier_id", b)).await, vec![2, 3]);
     t.drop().await;
 }

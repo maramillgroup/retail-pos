@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { SectionTabs, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
-import { DocList } from "./pages/DocList";
 import { DocPage } from "./pages/DocPage";
 import { Labels } from "./pages/Labels";
 import { ReceiptList } from "./pages/ReceiptList";
+import { RevalueList } from "./pages/RevalueList";
 import { WriteoffList } from "./pages/WriteoffList";
 import { WriteoffDoc } from "./writeoff/WriteoffDoc";
 import { ReceiptDoc } from "./receipt/ReceiptDoc";
@@ -65,7 +65,7 @@ export function StockSection(env: StockEnv) {
       ) : open === "writeoffs" ? (
         <WriteoffList env={env} />
       ) : (
-        <DocList key={open} env={env} kind={open} />
+        <RevalueList env={env} />
       )}
     </section>
   );

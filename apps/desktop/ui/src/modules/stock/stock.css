@@ -109,6 +109,9 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .wo-items { display: flex; flex-direction: column; gap: 2px; }
 .wo-items > span { white-space: nowrap; }
 .wo-sum { color: var(--warn); white-space: nowrap; }
+/* Изменение в ценах продажи (макет RevalueList): уценка — тёмно-оранжевым, наценка — зелёным. */
+.rv-down { color: var(--warn); white-space: nowrap; }
+.rv-up { color: var(--accent-soft-ink); white-space: nowrap; }
 /* Черновик списания (макет WriteoffDoc): поиск по складу и размеры кнопками, причины, нехватка остатка. */
 .wo-find { width: 100%; min-height: 50px; box-sizing: border-box; border-radius: 12px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 16px; background: var(--surface); color: var(--ink); }
 .wo-scan { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 10px; background: var(--row-hover); color: var(--accent-ink); font-size: 14px; }
