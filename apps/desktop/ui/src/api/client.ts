@@ -26,6 +26,7 @@ import type { DocumentList } from "./generated/DocumentList";
 import type { DocumentSummary } from "./generated/DocumentSummary";
 import type { DocumentView } from "./generated/DocumentView";
 import type { HistoryEntry } from "./generated/HistoryEntry";
+import type { LabelFields } from "./generated/LabelFields";
 import type { LabelItem } from "./generated/LabelItem";
 import type { LineInput } from "./generated/LineInput";
 import type { LineView } from "./generated/LineView";
@@ -63,6 +64,7 @@ export type {
   DocumentSummary,
   DocumentView,
   HistoryEntry,
+  LabelFields,
   LabelItem,
   LineInput,
   LineView,
@@ -200,6 +202,11 @@ export const api = {
     request<DocumentView>("POST", `/stock/documents/${id}/unpost`, { session }, { confirmation, reason }),
   history: (session: string, id: string) => request<HistoryEntry[]>("GET", `/stock/documents/${id}/history`, { session }),
   labels: (session: string, id: string) => request<LabelItem[]>("GET", `/stock/documents/${id}/labels`, { session }),
+  /** Этикетки выбранных размеров без документа (макет LabelsFree). */
+  labelsOf: (session: string, skuIds: string[]) => request<LabelItem[]>("GET", `/stock/labels?skus=${skuIds.join(",")}`, { session }),
+  /** Поля видов этикеток, запомненные для магазина (ADR-0025 п. 5). */
+  labelFields: (session: string) => request<LabelFields[]>("GET", "/stock/label-settings", { session }),
+  saveLabelFields: (session: string, f: LabelFields) => request<LabelFields[]>("POST", "/stock/label-settings", { session }, f),
   labelsPrinted: (session: string, id: string, count: number) =>
     request<undefined>("POST", `/stock/documents/${id}/labels-printed`, { session }, { count }),
 

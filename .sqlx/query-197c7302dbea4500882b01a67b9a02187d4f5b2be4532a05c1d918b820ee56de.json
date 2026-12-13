@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.product_id, v.label, COALESCE(b.qty, 0) > 0 AS \"in_stock!\"\n           FROM skus k\n           JOIN size_values v ON v.id = k.size_value_id\n           LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $1\n           WHERE k.product_id = ANY($2)\n           ORDER BY k.product_id, v.sort_order",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "label",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "in_stock!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "197c7302dbea4500882b01a67b9a02187d4f5b2be4532a05c1d918b820ee56de"
+}

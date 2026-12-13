@@ -1,0 +1,444 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Button,
+  ColumnsMenu,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  Icon,
+  IconButton,
+  Skeleton,
+  Toast,
+  formatMoney,
+  plural,
+  useScanner,
+  type Column,
+} from "@retail/ui-kit";
+import { api, type LabelItem, type StockProduct } from "../../../api/client";
+import { useCrumbs } from "../../../app/crumbs";
+import { prefs, type ListView } from "../../../app/prefs";
+import { Stepper } from "../AddPanel";
+import { errorText, type StockEnv } from "../env";
+import { KIND_BY_TYPE, stockHref } from "../kinds";
+import { LABEL_FIELDS, LABEL_KINDS, PRICE_MODES, kindOf, sheetFor, type LabelField, type LabelKindKey, type PriceMode } from "./kinds";
+import { LabelView } from "./LabelView";
+
+/**
+ * Печать этикеток (макеты Labels, LabelsPromo, LabelsFree; ТЗ 10.4; ADR-0023, ADR-0025): «1. Что печатаем» — пачка
+ * из проведённого прихода или переоценки или поштучно сканером (повторный скан +1); «2. Вид и размер» — восемь видов;
+ * «3. Что на этикетке» — цена, поля (запоминаются для магазина), принтер и превью. Печать — окно печати системы:
+ * термопринтер этикеток (этикетка на страницу) или обычный принтер на листе A4 наклеек.
+ */
+
+interface Row extends LabelItem {
+  key: string;
+}
+
+const FORMS: [string, string, string] = ["этикетка", "этикетки", "этикеток"];
+const COLS = ["name", "size", "code", "place", "price", "qty"];
+const SOURCE_FORMS: Record<string, [string, string]> = { receipt: ["прихода", "Приход"], revalue: ["переоценки", "Переоценка"] };
+
+/** «Цена»: у строки с «было» — «19 200 ₸ · было 24 000 ₸» (ADR-0025 п. 6). */
+export function priceText(r: Pick<LabelItem, "price" | "old_price">): string {
+  return r.old_price !== null && r.old_price !== r.price ? `${formatMoney(r.price)} · было ${formatMoney(r.old_price)}` : formatMoney(r.price);
+}
+
+export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [doc, setDoc] = useState<{ type: string; number: number } | null>(null);
+  const [loading, setLoading] = useState(docId !== null);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<StockProduct[] | null>(null);
+  const [kindKey, setKindKey] = useState<LabelKindKey>("classic");
+  const [mode, setMode] = useState<PriceMode | null>(null);
+  const [saved, setSaved] = useState<Partial<Record<LabelKindKey, LabelField[]>>>({});
+  const [printer, setPrinter] = useState<"thermal" | "a4">("thermal");
+  const [preview, setPreview] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [view, setView] = useState<ListView>(() => prefs.listView("labels.rows") ?? { order: COLS, hidden: [], perPage: 50 });
+  const clearToast = useCallback(() => setToast(null), []);
+  // Окружение раздела пересоздаётся при каждой перерисовке: загрузка зависит только от сессии и документа — иначе
+  // список перезагружался бы и сбрасывал добавленные вручную этикетки.
+  const envRef = useRef(env);
+  envRef.current = env;
+  const session = env.session;
+
+  const kind = kindOf(kindKey);
+  const fields = saved[kindKey] ?? kind.fields;
+  const priceMode = mode ?? kind.mode;
+  const src = doc ? SOURCE_FORMS[doc.type] : null;
+
+  useCrumbs(
+    src && doc
+      ? [{ label: "Склад", href: "#/stock" }, { label: src[1], href: stockHref(KIND_BY_TYPE[doc.type]) }, { label: "Печать этикеток" }]
+      : [{ label: "Склад", href: "#/stock" }, { label: "Печать этикеток" }],
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const settings = await api.labelFields(session);
+      setSaved(Object.fromEntries(settings.map((s) => [s.kind, s.fields as LabelField[]])));
+      if (docId) {
+        const [d, items] = await Promise.all([api.document(session, docId), api.labels(session, docId)]);
+        setDoc({ type: d.doc_type, number: d.number });
+        setRows(items.map((i) => ({ ...i, key: i.sku_id })));
+        // Переоценка: есть строка со старой ценой (уценка) — «Акция», иначе «Классика» (ADR-0023 п. 3).
+        if (d.doc_type === "revalue") setKindKey(items.some((i) => i.old_price !== null) ? "promo" : "classic");
+      }
+    } catch (e) {
+      const t = errorText(envRef.current, e, "Не удалось загрузить этикетки");
+      if (t) setError(t);
+    } finally {
+      setLoading(false);
+    }
+  }, [session, docId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Одна этикетка размера: уже в списке — +1, иначе данные этикетки с сервера (цена, размеры в наличии).
+  const addOne = async (skuId: string, label: string) => {
+    if (rows.some((r) => r.sku_id === skuId)) {
+      setRows((rs) => rs.map((r) => (r.sku_id === skuId ? { ...r, qty: r.qty + 1 } : r)));
+      setOff((o) => new Set([...o].filter((k) => k !== skuId)));
+      setToast(`Ещё одна этикетка: ${label}`);
+      return;
+    }
+    try {
+      const [item] = await api.labelsOf(session, [skuId]);
+      if (!item) return;
+      setRows((rs) => [...rs, { ...item, key: item.sku_id }]);
+      setPreview(item.sku_id);
+      setToast(`Добавлена 1 этикетка: ${label}`);
+    } catch (e) {
+      const t = errorText(env, e, "Не удалось добавить этикетку");
+      if (t) setToast(t);
+    }
+  };
+
+  const find = async (q: string, scanned: boolean) => {
+    if (q.trim().length < 2) return;
+    try {
+      const r = await api.searchProducts(session, q.trim());
+      const byCode = r.flatMap((p) => p.skus.filter((s) => s.barcode === q.trim()).map((s) => [p, s] as const));
+      if (byCode.length === 1) {
+        const [p, s] = byCode[0];
+        await addOne(s.sku_id, `${p.name}${s.size_label ? ` · ${s.size_label}` : ""}`);
+        setFound(null);
+        setQuery("");
+      } else if (scanned && r.length === 0) {
+        setToast(`Штрихкод ${q.trim()} не найден — проверьте этикетку или найдите товар поиском`);
+      } else {
+        setFound(r);
+      }
+    } catch (e) {
+      const t = errorText(env, e, "Не удалось найти товар");
+      if (t) setToast(t);
+    }
+  };
+
+  useScanner((code) => void find(code, true));
+
+  const printing = rows.filter((r) => !off.has(r.key));
+  const total = printing.reduce((n, r) => n + r.qty, 0);
+  const shown = rows.find((r) => r.key === preview) ?? rows[0] ?? null;
+  const sheet = sheetFor(kind);
+
+  // Поля вида запоминаются для магазина, на сервере (ADR-0025 п. 5).
+  const toggleField = async (f: LabelField) => {
+    const next = fields.includes(f) ? fields.filter((x) => x !== f) : [...fields, f];
+    setSaved((s) => ({ ...s, [kindKey]: next }));
+    try {
+      await api.saveLabelFields(session, { kind: kindKey, fields: next });
+    } catch (e) {
+      const t = errorText(env, e, "Не удалось запомнить поля");
+      if (t) setToast(t);
+    }
+  };
+
+  const print = async () => {
+    const style = document.createElement("style");
+    style.textContent = printer === "thermal" ? `@page { size: ${kind.w}mm ${kind.h}mm; margin: 0; }` : "@page { size: A4; margin: 0; }";
+    document.head.appendChild(style);
+    try {
+      window.print();
+    } finally {
+      style.remove();
+    }
+    if (docId) {
+      try {
+        await api.labelsPrinted(session, docId, total);
+      } catch (e) {
+        const msg = errorText(env, e, "Не удалось отметить печать в документе");
+        if (msg) setToast(msg);
+      }
+    }
+    setToast(`Отправлено на печать: ${total} ${plural(total, FORMS)} · ${kind.title}`);
+  };
+
+  const columns: Column<Row>[] = useMemo(
+    () => [
+      {
+        key: "name",
+        title: "Товар",
+        wrap: true,
+        render: (r) => (
+          <button type="button" className="lbls__name" onClick={() => setPreview(r.key)}>
+            {r.name}
+          </button>
+        ),
+      },
+      { key: "size", title: "Размер", render: (r) => <b>{r.size_label ?? "—"}</b> },
+      { key: "code", title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
+      { key: "place", title: "Место", render: (r) => r.location_code ?? "—" },
+      { key: "price", title: "Цена", render: (r) => priceText(r) },
+      {
+        key: "qty",
+        title: "Сколько этикеток",
+        render: (r) => (
+          <Stepper
+            label={`Этикеток: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`}
+            value={r.qty}
+            onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: Math.max(1, v) } : x)))}
+          />
+        ),
+      },
+      {
+        key: "remove",
+        title: "",
+        width: 52,
+        render: (r) => (
+          <IconButton label={`Убрать: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+            <Icon name="close" size={16} />
+          </IconButton>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const lead =
+    src && doc
+      ? `Из ${src[0]} № ${doc.number}. Можно убрать лишнее, поменять количество или добавить товары сканером`
+      : "Без прихода: сканируйте товары, у которых отклеилась или стёрлась этикетка";
+  const sourceLine = src && doc ? `Из ${src[0]} № ${doc.number} — по количеству штук` : rows.length ? "Отдельные товары" : null;
+
+  return (
+    <div className="lbls">
+      <header>
+        <h1 className="doc__h1">Печать этикеток</h1>
+        <p className="page__lead">{lead}</p>
+      </header>
+
+      <input
+        className="lbls__find"
+        type="search"
+        aria-label="Сканер или поиск"
+        placeholder="Отсканируйте товар или найдите: название, артикул — добавится одна этикетка"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void find(query, false);
+        }}
+      />
+      {found && (
+        <div className="uk-card found-card">
+          {found.length === 0 ? (
+            <EmptyState text="Ничего не найдено" />
+          ) : (
+            <ul className="found" aria-label="Найденные товары">
+              {found.map((p) => (
+                <li key={p.product_id} className="found__row">
+                  <span className="found__name">
+                    {p.name} <span className="line-sub">арт. {p.article}</span>
+                  </span>
+                  <span className="found__sizes">
+                    {p.skus.map((s) => (
+                      <Button key={s.sku_id} variant="secondary" onClick={() => void addOne(s.sku_id, `${p.name}${s.size_label ? ` · ${s.size_label}` : ""}`)}>
+                        {s.size_label ?? "без размера"}
+                      </Button>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <section aria-label="Что печатаем" className="lbls__step">
+        <h2 className="lbls__h2">1. Что печатаем</h2>
+        {error ? (
+          <ErrorBanner message={error} onRetry={() => void load()} />
+        ) : loading ? (
+          <Skeleton />
+        ) : rows.length === 0 ? (
+          <div className="uk-card lbls__empty">
+            <b>Список пуст</b>
+            <span>Отсканируйте товар — добавится одна этикетка. Повторное сканирование добавит ещё одну.</span>
+          </div>
+        ) : (
+          <>
+            <div className="lbls__srcline">
+              <span>{sourceLine}</span>
+              <span className="lbls__tools">
+                <button
+                  type="button"
+                  className="lbls__clear"
+                  onClick={() => {
+                    setRows([]);
+                    setOff(new Set());
+                  }}
+                >
+                  Очистить список
+                </button>
+                <ColumnsMenu
+                  columns={[
+                    { key: "name", title: "Товар", locked: true },
+                    { key: "size", title: "Размер" },
+                    { key: "code", title: "Штрихкод" },
+                    { key: "place", title: "Место" },
+                    { key: "price", title: "Цена" },
+                    { key: "qty", title: "Сколько этикеток" },
+                  ]}
+                  order={view.order}
+                  hidden={view.hidden}
+                  onChange={(n) => {
+                    const v = { ...view, order: n.order, hidden: n.hidden };
+                    setView(v);
+                    prefs.saveListView("labels.rows", v);
+                  }}
+                  onReset={() => {
+                    setView({ order: COLS, hidden: [], perPage: 50 });
+                    prefs.saveListView("labels.rows", null);
+                  }}
+                />
+              </span>
+            </div>
+            <DataTable
+              caption="Этикетки к печати"
+              columns={columns}
+              rows={rows}
+              rowKey={(r) => r.key}
+              selected={new Set(printing.map((r) => r.key))}
+              onSelect={(s) => setOff(new Set(rows.filter((r) => !s.has(r.key)).map((r) => r.key)))}
+              order={[...view.order, "remove"]}
+              hidden={view.hidden}
+              minWidth={900}
+            />
+          </>
+        )}
+      </section>
+
+      <section aria-label="Вид и размер" className="lbls__step">
+        <h2 className="lbls__h2">2. Вид и размер</h2>
+        <div className="lbls__kinds" role="radiogroup" aria-label="Вид этикетки">
+          {LABEL_KINDS.map((k) => (
+            <button
+              key={k.key}
+              type="button"
+              role="radio"
+              aria-checked={kindKey === k.key}
+              className="lbls__kind"
+              onClick={() => {
+                setKindKey(k.key);
+                setMode(null);
+              }}
+            >
+              <span className="lbls__kind-title">{k.title}</span>
+              <span className="lbls__kind-size">
+                {k.w} × {k.h} мм
+              </span>
+              <span className="lbls__kind-desc">{k.desc}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section aria-label="Что на этикетке" className="lbls__step">
+        <h2 className="lbls__h2">3. Что на этикетке</h2>
+        <div className="uk-card lbls__setup">
+          <div className="lbls__opts">
+            <span className="lbls__label">Цена</span>
+            <div className="lbls__modes" role="radiogroup" aria-label="Цена">
+              {PRICE_MODES.map(([m, t]) => (
+                <button key={m} type="button" role="radio" aria-checked={priceMode === m} className="lbls__mode" onClick={() => setMode(m)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <span className="lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>
+            <span className="lbls__label">Поля</span>
+            <div className="lbls__fields">
+              {LABEL_FIELDS.map(([f, t]) => (
+                <label key={f} className="lbls__field">
+                  <input type="checkbox" checked={fields.includes(f)} onChange={() => void toggleField(f)} />
+                  {t}
+                </label>
+              ))}
+            </div>
+            <span className="lbls__hint">Выбор полей запоминается для этого вида этикетки.</span>
+            <label className="lbls__printer">
+              <span>Принтер</span>
+              <select value={printer} onChange={(e) => setPrinter(e.target.value as "thermal" | "a4")}>
+                <option value="thermal">Термопринтер этикеток (USB)</option>
+                <option value="a4">Обычный принтер — лист A4 (наклейки)</option>
+              </select>
+            </label>
+            {printer === "a4" && <span className="lbls__hint">Нужен {sheet.title}; этикетка печатается по центру каждой наклейки.</span>}
+          </div>
+          {shown && (
+            <div className="lbls__preview">
+              <div aria-label="Превью этикетки">
+                <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />
+              </div>
+              <span className="lbls__hint">
+                Превью: {shown.name}
+                {shown.size_label ? ` · ${shown.size_label}` : ""}
+                <br />
+                нажмите на товар в списке, чтобы посмотреть другой
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="uk-card lbls__bar">
+        <span>
+          К печати:{" "}
+          <b>
+            {total} {plural(total, FORMS)}
+          </b>{" "}
+          · {kind.title} {kind.w} × {kind.h} мм
+        </span>
+        <Button variant="primary" disabled={total === 0} onClick={() => void print()}>
+          Печать · {total}
+        </Button>
+      </div>
+
+      <div className={`print-area print-area--${printer}`} aria-hidden="true">
+        {printer === "a4" ? (
+          <div className="lbls-sheet" style={{ gridTemplateColumns: `repeat(${sheet.cols}, ${sheet.w}mm)`, gridAutoRows: `${sheet.h}mm` }}>
+            {printing.flatMap((r) =>
+              Array.from({ length: r.qty }, (_, i) => (
+                <span key={`${r.key}-${i}`} className="lbls-sheet__cell">
+                  <LabelView item={r} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} />
+                </span>
+              )),
+            )}
+          </div>
+        ) : (
+          printing.flatMap((r) =>
+            Array.from({ length: r.qty }, (_, i) => <LabelView key={`${r.key}-${i}`} item={r} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} />),
+          )
+        )}
+      </div>
+      {toast && <Toast message={toast} onDone={clearToast} />}
+    </div>
+  );
+}

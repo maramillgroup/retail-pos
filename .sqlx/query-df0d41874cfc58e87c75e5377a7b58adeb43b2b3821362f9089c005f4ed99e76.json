@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO settings (tenant_id, key, value, created_by, updated_by)\n           VALUES ($1, $2, $3, $4, $4)\n           ON CONFLICT (tenant_id, key) DO UPDATE\n           SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by, version = settings.version + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df0d41874cfc58e87c75e5377a7b58adeb43b2b3821362f9089c005f4ed99e76"
+}
