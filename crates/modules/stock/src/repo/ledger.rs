@@ -1,5 +1,7 @@
 //! Регистры: партии, движения, остатки, история цен (ТЗ 6.5).
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use platform::AppResult;
 use sqlx::PgConnection;
@@ -182,6 +184,37 @@ pub async fn balances(conn: &mut PgConnection, store_id: Uuid, skus: &[Uuid]) ->
     )
     .fetch_all(conn)
     .await?)
+}
+
+pub struct ProductCost {
+    pub product_id: Uuid,
+    pub qty: i64,
+    pub cost: i64,
+}
+
+/// Остаток и его себестоимость по товарам (все размеры вместе).
+pub async fn product_costs(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid]) -> AppResult<Vec<ProductCost>> {
+    Ok(sqlx::query_as!(
+        ProductCost,
+        r#"SELECT k.product_id, COALESCE(sum(b.qty), 0)::bigint AS "qty!", COALESCE(sum(b.cost_amount), 0)::bigint AS "cost!"
+           FROM stock_balances b JOIN skus k ON k.id = b.sku_id
+           WHERE b.store_id = $1 AND k.product_id = ANY($2) AND b.qty > 0
+           GROUP BY k.product_id"#,
+        store_id,
+        products
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Средняя себестоимость единицы остатка товара, до тиына (половина — от нуля); без остатка — нет.
+pub async fn avg_costs(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid]) -> AppResult<HashMap<Uuid, i64>> {
+    Ok(product_costs(conn, store_id, products)
+        .await?
+        .into_iter()
+        .filter(|c| c.qty > 0)
+        .map(|c| (c.product_id, (c.cost * 2 + c.qty) / (c.qty * 2)))
+        .collect())
 }
 
 pub struct PriceChange {

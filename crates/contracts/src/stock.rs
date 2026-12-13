@@ -268,6 +268,34 @@ pub struct StockProduct {
     pub unit_code: String,
     pub location_code: Option<String>,
     pub skus: Vec<StockSku>,
+    /// Средняя себестоимость остатка товара по партиям («закупочная» в переоценке, ADR-0022); без права
+    /// «видеть себестоимость» или без остатка — пусто.
+    #[ts(type = "number | null")]
+    pub avg_cost: Option<i64>,
+}
+
+/// Новая цена переоценки: по проценту (`change_bp`) или по сумме (`new_price`) — одно из двух (ADR-0022 п. 3).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RevaluePriceInput {
+    /// Цена сейчас, тиын.
+    #[ts(type = "number")]
+    pub sale_price: i64,
+    #[ts(type = "number | null")]
+    pub new_price: Option<i64>,
+    /// Изменение в сотых долях процента: −2000 = −20 %.
+    #[ts(type = "number | null")]
+    pub change_bp: Option<i64>,
+}
+
+/// Пересчёт сервера: сумма до целых тенге и процент изменения.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RevaluePrice {
+    #[ts(type = "number")]
+    pub new_price: i64,
+    #[ts(type = "number | null")]
+    pub change_bp: Option<i64>,
 }
 
 /// Строка «Истории» документа (журнал аудита без автосохранений).
