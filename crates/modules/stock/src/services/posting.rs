@@ -529,7 +529,6 @@ mod tests {
     #[test]
     fn revalue_unpost_block_names_first_three_and_more() {
         let p = |name: &str, n: Option<i32>| reg::LaterPrice {
-            product_id: Uuid::now_v7(),
             name: name.into(),
             doc_type: n.map(|_| "revalue".into()),
             number: n,

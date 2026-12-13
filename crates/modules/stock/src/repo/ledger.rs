@@ -218,7 +218,6 @@ pub async fn avg_costs(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid
 }
 
 pub struct LaterPrice {
-    pub product_id: Uuid,
     pub name: String,
     pub doc_type: Option<String>,
     pub number: Option<i32>,
@@ -234,7 +233,7 @@ pub async fn later_prices(
 ) -> AppResult<Vec<LaterPrice>> {
     Ok(sqlx::query_as!(
         LaterPrice,
-        r#"SELECT x.product_id AS "product_id!", x.name AS "name!", x.doc_type AS "doc_type?", x.number AS "number?"
+        r#"SELECT x.name AS "name!", x.doc_type AS "doc_type?", x.number AS "number?"
            FROM (SELECT DISTINCT ON (h.product_id) h.product_id, p.name, d.doc_type, d.number, h.at
                  FROM price_history h
                  JOIN products p ON p.id = h.product_id

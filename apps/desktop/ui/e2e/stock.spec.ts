@@ -967,9 +967,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await confirm.getByLabel("PIN-код").fill("4821");
     await confirm.getByRole("button", { name: "Подтвердить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    // Проведённая — прежней страницей документа до экрана RevalueDone.
-    await expect(page.getByText("Проведён", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Количество: 2")).toBeVisible();
+    // Проведённая — экран RevalueDone: количество зафиксировано при проведении.
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 2");
   });
 
   test("переоценка: проведённая по макету RevalueDone — этикетки «Акция» и «Классика», запрет отмены, отмена с ценами «Было»", async () => {
