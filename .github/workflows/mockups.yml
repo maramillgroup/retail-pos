@@ -8,6 +8,8 @@ on:
       - "docs/mockups/src/**"
       - "apps/desktop/ui/mockups/**"
       - "apps/desktop/ui/playwright.mockups.config.ts"
+      # новая версия браузера (Playwright) — снимки перерисовываются и сверяются с закоммиченными
+      - "pnpm-lock.yaml"
       - ".github/workflows/mockups.yml"
 
 permissions:

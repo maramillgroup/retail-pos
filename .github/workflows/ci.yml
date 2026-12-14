@@ -51,10 +51,17 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-llvm-cov
+          tool: cargo-llvm-cov,cargo-audit
 
       - name: Форматирование
         run: cargo fmt --all -- --check
+
+      # Новые уязвимости ловятся сразу, без страницы Dependabot: критичные, высокие и без уровня (.cargo/audit.toml).
+      - name: Уязвимости Rust (cargo audit — сервер и приложение ПК)
+        if: success() || failure()
+        run: |
+          cargo audit
+          cargo audit -f apps/desktop/src-tauri/Cargo.lock
 
       - name: Clippy (-D warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -88,6 +95,9 @@ jobs:
       - name: Unit-тесты (vitest)
         if: success() || failure()
         run: pnpm test
+      - name: Уязвимости пакетов интерфейса (pnpm audit — критичные и высокие)
+        if: success() || failure()
+        run: pnpm audit --audit-level high
 
   e2e:
     name: Сквозные тесты интерфейса и скриншоты (Playwright)

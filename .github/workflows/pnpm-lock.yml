@@ -1,0 +1,32 @@
+name: Lock-файл pnpm
+
+# Lock-файл pnpm после правки package.json готовится здесь, а не на сервере разработки (там нет node; условие
+# заказчика — установки и сборки только в Actions). Результат — артефакт pnpm-lock; исполнитель кладёт его в ветку
+# отдельным коммитом. Скрипты пакетов не запускаются: только разрешение версий.
+on:
+  pull_request:
+    paths:
+      - "**/package.json"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/pnpm-lock.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lock:
+    name: pnpm install --lockfile-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --lockfile-only --ignore-scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lock
+          path: pnpm-lock.yaml
+          retention-days: 7

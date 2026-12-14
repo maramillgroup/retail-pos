@@ -5,6 +5,7 @@ pub mod seed;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::middleware;
 use platform::http::{BoxFuture, inject_state};
 use platform::migrate::ModuleMigrations;
@@ -94,6 +95,10 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
     app(state).layer(cors)
 }
 
+/// Наибольший размер тела запроса — как у загружаемого фото; больше — ответ 413. Задан явно, а не по умолчанию
+/// axum, чтобы не измениться незаметно при обновлении библиотеки.
+pub const BODY_LIMIT: usize = module_core::files::MAX_BYTES;
+
 /// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`.
 pub fn app(state: AppState) -> Router {
     let mut router = Router::new();
@@ -102,6 +107,7 @@ pub fn app(state: AppState) -> Router {
     router = module_catalog::routes().nest_into(router, "catalog");
     router = module_stock::routes().nest_into(router, "stock");
     router
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn_with_state(state.clone(), inject_state))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http())
