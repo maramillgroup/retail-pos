@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
 import { labelPair, pair, printShot, scanCode, shots, typePin } from "./helpers";
@@ -30,8 +31,12 @@ test.describe.serial("склад: приход, этикетки, списани
   test("приход: новый товар из формы, размеры диапазоном, итоги от сервера", async () => {
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    await expect(tabs.getByRole("link")).toHaveText(["Приход", "Списание", "Места хранения", "Переоценка", "Поставщики"]);
-    await expect(tabs).toContainText("Товарыскоро");
+    await expect(tabs.getByRole("link")).toHaveText(["Товары", "Приход", "Списание", "Места хранения", "Переоценка", "Поставщики"]);
+    // «Склад» открывается на «Товарах» (ADR-0026); товаров ещё нет — «Товаров пока нет», без «+» (товар создаётся в приходе).
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Товары");
+    await expect(page.getByText("Товаров пока нет — они появятся после первого прихода")).toBeVisible();
+    await shots(page, "06p-products-empty");
+    await tabs.getByRole("link", { name: "Приход" }).click();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход");
     await expect(page.getByRole("button", { name: "Фильтры" })).toHaveText("1");
     // Приходов нет совсем — «Приходов пока нет» и кнопка создания (ТЗ 8.6).
@@ -235,7 +240,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(view.getByRole("button", { name: "Больше" })).toHaveCount(0);
     const cardLink = view.getByText("Карточка товара ›");
     await expect(cardLink).toHaveAttribute("aria-disabled", "true");
-    await expect(cardLink).toHaveAttribute("data-tip", "Появится с экраном «Товары»");
+    await expect(cardLink).toHaveAttribute("data-tip", "Появится с карточкой товара");
     await pair(page, "ReceiptDone", "04-row-panel");
     // Неактивная ссылка серая; при наведении — подсказка (ADR-0017 п. 2).
     for (const theme of ["light", "dark"] as const) {
@@ -327,6 +332,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 5" })).toBeVisible();
 
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     const list = page.getByRole("table", { name: "Приходы" });
     await expect(list).toContainText("Ботильоны 5 пар");
     await expect(list).toContainText("1 товар · 5 пар");
@@ -1206,5 +1212,127 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByText("К печати: 2 этикетки · Классика 58 × 40 мм")).toBeVisible();
     await expect(page.getByText("Отдельные товары")).toBeVisible();
     await shots(page, "17d-labels-free-scanned");
+  });
+
+  test("товары: список по макету Products — фильтры, размеры в наличии, «Место», выбор, «Поделиться», этикетки выбранных", async () => {
+    const demo = await addDemoProducts(page, seed);
+    const tabs = page.getByRole("navigation", { name: "Разделы склада" });
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Товары");
+    await expect(tabs.getByRole("link", { name: "Товары" })).toHaveAttribute("aria-current", "page");
+    const table = page.getByRole("table", { name: "Товары" });
+    const found = page.getByRole("status").filter({ hasText: "Найдено:" });
+
+    await expect(page.getByRole("button", { name: "Убрать фильтр «В наличии»" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Фильтры" })).toHaveText("1");
+    await expect(found).toContainText(/^Найдено: \d+ товар(а|ов)? · \d+ па(ра|ры|р) · на [\d\u00a0 ]+₸$/);
+    // Строки не нажимаются, «›» нет (карточка товара — следующим PR, ADR-0026 п. 7).
+    await expect(table.getByRole("link")).toHaveCount(0);
+    await expect(page.getByText("1–50 из")).toBeVisible();
+    await pair(page, "Products", "01-default");
+    await shots(page, "18a-products");
+
+    // Зачёркнутые размеры: у товара с проданным размером есть «нет в наличии».
+    await expect(table.locator(".prod-size--off").first()).toBeVisible();
+
+    // Фильтры: панель, «Показать N товаров»; «Заканчивается» — у всех строк 1–2 пары.
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await expect(page.getByRole("button", { name: /^Показать \d+ товар/ })).toBeVisible();
+    await pair(page, "Products", "02-filters");
+    await page.getByLabel("Наличие").selectOption({ label: "Заканчивается" });
+    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+    await expect(page.getByRole("button", { name: "Убрать фильтр «Заканчивается»" })).toBeVisible();
+    for (const q of await table.locator("tbody tr td:nth-child(6)").allInnerTexts()) expect(["1", "2"]).toContain(q.trim());
+    await page.getByRole("button", { name: "Убрать фильтр «Заканчивается»" }).click();
+    // «Нет в наличии» — три товара, списанные целиком, среди них.
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await page.getByLabel("Наличие").selectOption({ label: "Нет в наличии" });
+    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+    for (const name of demo.soldOut) await expect(table).toContainText(name);
+    // «Без продаж 90+»: приход 100 дней назад, продаж нет.
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await page.getByRole("button", { name: "Сбросить" }).click();
+    await page.getByLabel("Без продаж").selectOption({ label: "90+ дней" });
+    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+    await expect(page.getByRole("button", { name: "Убрать фильтр «Без продаж 90+ дней»" })).toBeVisible();
+    for (const a of demo.idle90.slice(0, 3)) await expect(table).toContainText(a);
+    await shots(page, "18b-products-idle90");
+    // Категория → тип «Лоферы», размер, цена.
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await page.getByRole("button", { name: "Сбросить" }).click();
+    await page.getByLabel("Категория").selectOption({ label: "Лоферы" });
+    await page.getByLabel("Размер").selectOption({ label: "38" });
+    await page.getByLabel("Цена от").fill("20 000");
+    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+    await expect(page.getByRole("button", { name: "Убрать фильтр «Лоферы»" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Убрать фильтр «от 20.000.₸»$/ })).toBeVisible();
+    await expect(table).toContainText(demo.twoPlaces);
+    await shots(page, "18c-products-filtered");
+    await page.getByRole("button", { name: "Убрать фильтр «Лоферы»" }).click();
+    await page.getByRole("button", { name: "Убрать фильтр «Размер 38»" }).click();
+    await page.getByRole("button", { name: /^Убрать фильтр «от 20.000.₸»$/ }).click();
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await page.getByLabel("Наличие").selectOption({ label: "В наличии" });
+    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+
+    // Поиск по артикулу и скан штрихкода размера.
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("4190");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table).toContainText(demo.twoPlaces);
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
+    await expect(page.getByText("1–50 из")).toBeVisible();
+
+    // ⚙: столбцы, «Место» выключен по умолчанию; включили — у лоферов «A1, A2».
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "Products", "03-columns");
+    await page.getByRole("checkbox", { name: "Место" }).check();
+    await page.keyboard.press("Escape");
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("Лоферы нубук");
+    await expect(table.getByRole("row").filter({ hasText: demo.twoPlaces })).toContainText("A1, A2");
+    await shots(page, "18d-products-place-column");
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await page.getByRole("button", { name: "По умолчанию" }).click();
+    await page.keyboard.press("Escape");
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
+    await expect(page.getByText("1–50 из")).toBeVisible();
+
+    // Вторая страница.
+    await page.getByRole("button", { name: "Следующие" }).click();
+    await expect(page.getByText(/^51–\d+ из \d+ товар/)).toBeVisible();
+    await page.getByRole("button", { name: "Предыдущие" }).click();
+
+    // Выбор строки — «Выбрано: 1 · N пар · на …», «Поделиться» с числом.
+    const first = table.getByRole("row").nth(1);
+    await first.getByRole("checkbox").check();
+    await expect(page.getByRole("status").filter({ hasText: "Выбрано:" })).toContainText(/Выбрано: 1 · \d+ па(ра|ры|р) · на /);
+    await pair(page, "Products", "05-selected");
+    await first.getByRole("checkbox").uncheck();
+
+    // «Поделиться»: печать и «Сохранить как»; «Также: Этикетки ›».
+    await page.getByRole("button", { name: "Поделиться" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Этикетки ›" })).toBeVisible();
+    await pair(page, "Products", "04-share");
+    await dialog.getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "Products", "06-share-save");
+    // Ничего не выбрано — пустой список этикеток, путь «Склад › Товары › Печать этикеток» (макет LabelsFree).
+    await dialog.getByRole("radio", { name: "Печать", exact: true }).click();
+    await dialog.getByRole("button", { name: "Этикетки ›" }).click();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Товары›Печать этикеток");
+    await expect(page.getByText("Список пуст")).toBeVisible();
+    await page.getByRole("radio", { name: /^Классика/ }).click();
+    await pair(page, "LabelsFree", "01-default");
+
+    // Выбраны лоферы — по одной этикетке на размер в наличии (37 и 38).
+    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Товары" }).click();
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("Лоферы нубук, синие");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await table.getByRole("row").nth(1).getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Поделиться" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Этикетки ›" }).click();
+    const labels = page.getByRole("table", { name: "Этикетки к печати" });
+    await expect(labels.getByRole("row")).toHaveCount(3);
+    await expect(page.getByText("К печати: 2 этикетки · Классика 58 × 40 мм")).toBeVisible();
+    await shots(page, "18e-products-labels-selected");
   });
 });

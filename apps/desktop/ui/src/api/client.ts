@@ -9,6 +9,10 @@ import type { PlaceGoods } from "./generated/PlaceGoods";
 import type { PlaceList } from "./generated/PlaceList";
 import type { UnpostCheck } from "./generated/UnpostCheck";
 import type { PlaceRow } from "./generated/PlaceRow";
+import type { ProductFilter } from "./generated/ProductFilter";
+import type { ProductList } from "./generated/ProductList";
+import type { ProductRow } from "./generated/ProductRow";
+import type { ProductSizeQty } from "./generated/ProductSizeQty";
 import type { BarcodeLookup } from "./generated/BarcodeLookup";
 import type { FileRef } from "./generated/FileRef";
 import type { ProductCard } from "./generated/ProductCard";
@@ -32,6 +36,7 @@ import type { LineInput } from "./generated/LineInput";
 import type { LineView } from "./generated/LineView";
 import type { NewProductInput } from "./generated/NewProductInput";
 import type { NewProductSize } from "./generated/NewProductSize";
+import type { CategoryView } from "./generated/CategoryView";
 import type { References } from "./generated/References";
 import type { ReasonView } from "./generated/ReasonView";
 import type { RevaluePrice } from "./generated/RevaluePrice";
@@ -60,6 +65,10 @@ export type {
   PlaceList,
   UnpostCheck,
   PlaceRow,
+  ProductFilter,
+  ProductList,
+  ProductRow,
+  ProductSizeQty,
   DocumentList,
   DocumentSummary,
   DocumentView,
@@ -70,6 +79,7 @@ export type {
   LineView,
   NewProductInput,
   NewProductSize,
+  CategoryView,
   ReasonView,
   References,
   RevaluePrice,
@@ -167,6 +177,14 @@ export const api = {
       .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
       .join("&");
     return request<PlaceList>("GET", `/stock/places${q ? `?${q}` : ""}`, { session });
+  },
+  /** Список товаров магазина: фильтры, «Заканчивается», «Без продаж» и итоги — на сервере (ADR-0026). */
+  productList: (session: string, f: Partial<ProductFilter> = {}) => {
+    const q = Object.entries(f)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return request<ProductList>("GET", `/stock/catalog${q ? `?${q}` : ""}`, { session });
   },
   placeGoods: (session: string, id: string) => request<PlaceGoods[]>("GET", `/stock/places/${id}/goods`, { session }),
   createZone: (session: string, body: NewZone) => request<ZoneView>("POST", "/catalog/locations/zones", { session }, body),

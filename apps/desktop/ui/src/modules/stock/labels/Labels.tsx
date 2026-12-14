@@ -66,11 +66,15 @@ export function priceText(r: Pick<LabelItem, "price" | "old_price">): string {
   return r.old_price !== null && r.old_price !== r.price ? `${formatMoney(r.price)} · было ${formatMoney(r.old_price)}` : formatMoney(r.price);
 }
 
-export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) {
+/**
+ * `fromProducts` — открыт из «Товаров» («Поделиться» → «Этикетки», ADR-0026 п. 6): путь «Склад › Товары › Печать
+ * этикеток»; `skus` — размеры выбранных товаров в наличии, по одной этикетке.
+ */
+export function Labels({ env, docId, fromProducts = false, skus = [] }: { env: StockEnv; docId: string | null; fromProducts?: boolean; skus?: string[] }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [doc, setDoc] = useState<{ type: string; number: number } | null>(null);
-  const [loading, setLoading] = useState(docId !== null);
+  const [loading, setLoading] = useState(docId !== null || skus.length > 0);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<StockProduct[] | null>(null);
@@ -96,8 +100,11 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
   useCrumbs(
     src && doc
       ? [{ label: "Склад", href: "#/stock" }, { label: src[1], href: stockHref(KIND_BY_TYPE[doc.type]) }, { label: "Печать этикеток" }]
-      : [{ label: "Склад", href: "#/stock" }, { label: "Печать этикеток" }],
+      : fromProducts
+        ? [{ label: "Склад", href: "#/stock" }, { label: "Товары", href: stockHref("products") }, { label: "Печать этикеток" }]
+        : [{ label: "Склад", href: "#/stock" }, { label: "Печать этикеток" }],
   );
+  const skuKey = skus.join(",");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -111,6 +118,10 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
         setRows(items.map((i) => ({ ...i, key: i.sku_id })));
         // Переоценка: есть строка со старой ценой (уценка) — «Акция», иначе «Классика» (ADR-0023 п. 3).
         if (d.doc_type === "revalue") setKindKey(items.some((i) => i.old_price !== null) ? "promo" : "classic");
+      } else if (skuKey) {
+        // Выбранные товары из «Товаров»: по одной этикетке на размер в наличии (ADR-0026 п. 6).
+        const items = await api.labelsOf(session, skuKey.split(","));
+        setRows(items.map((i) => ({ ...i, key: i.sku_id })));
       }
     } catch (e) {
       const t = errorText(envRef.current, e, "Не удалось загрузить этикетки");
@@ -118,7 +129,7 @@ export function Labels({ env, docId }: { env: StockEnv; docId: string | null }) 
     } finally {
       setLoading(false);
     }
-  }, [session, docId]);
+  }, [session, docId, skuKey]);
 
   useEffect(() => {
     void load();

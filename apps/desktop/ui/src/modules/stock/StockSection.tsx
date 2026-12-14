@@ -11,8 +11,9 @@ import { RevalueDoc } from "./revalue/RevalueDoc";
 import { ReceiptDoc } from "./receipt/ReceiptDoc";
 import { Suppliers } from "./suppliers/Suppliers";
 import { Places } from "./places/Places";
+import { Products } from "./products/Products";
 import { can, type StockEnv } from "./env";
-import { KINDS, stockHref, stockRoute } from "./kinds";
+import { KINDS, hashParam, stockHref, stockRoute } from "./kinds";
 import "./stock.css";
 
 /**
@@ -30,7 +31,7 @@ export function StockSection(env: StockEnv) {
 
   const doc = (k: keyof typeof KINDS) => can(env, KINDS[k].draft) || can(env, KINDS[k].post);
   const tabs: SectionTab[] = [
-    { key: "products", label: "Товары" },
+    ...(can(env, "stock.products.view") ? [{ key: "products", label: "Товары", href: stockHref("products") }] : []),
     ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
     ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
     ...(doc("receipts") ? [{ key: "inventory", label: "Инвентаризация" }, { key: "places", label: "Места хранения", href: stockHref("places") }] : []),
@@ -38,7 +39,8 @@ export function StockSection(env: StockEnv) {
     ...(doc("receipts") ? [{ key: "suppliers", label: "Поставщики", href: stockHref("suppliers") }] : []),
   ];
   const open = route.tab === "labels" || tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
-  const title = open === "labels" ? "Этикетки" : open === "suppliers" ? "Поставщики" : open === "places" ? "Места хранения" : open ? KINDS[open].tab : null;
+  const title =
+    open === "labels" ? "Этикетки" : open === "products" ? "Товары" : open === "suppliers" ? "Поставщики" : open === "places" ? "Места хранения" : open ? KINDS[open].tab : null;
   // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
   // Печать этикеток — тоже сама: «Склад › Переоценка › Печать этикеток».
   const ownDoc = (open === "receipts" && Boolean(route.id)) || open === "labels";
@@ -51,11 +53,19 @@ export function StockSection(env: StockEnv) {
     <section className="page">
       {!route.id && open !== "labels" && <SectionTabs label="Разделы склада" tabs={tabs} current={open ?? ""} />}
       {open === "labels" ? (
-        <Labels key={route.id ?? "free"} env={env} docId={route.id} />
+        <Labels
+          key={route.id ?? window.location.hash}
+          env={env}
+          docId={route.id}
+          fromProducts={hashParam(window.location.hash, "from") === "products"}
+          skus={hashParam(window.location.hash, "skus")?.split(",").filter(Boolean) ?? []}
+        />
       ) : open === null ? null : open === "suppliers" ? (
         <Suppliers env={env} />
       ) : open === "places" ? (
         <Places env={env} />
+      ) : open === "products" ? (
+        <Products env={env} />
       ) : route.id && open === "receipts" ? (
         <ReceiptDoc key={route.id} env={env} id={route.id} />
       ) : route.id && open === "writeoffs" ? (

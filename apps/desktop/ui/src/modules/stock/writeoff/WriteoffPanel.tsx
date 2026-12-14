@@ -360,7 +360,7 @@ export function WriteoffPanel({
                 name={card.name}
                 meta={[`арт. ${card.article}`, card.product_type, card.supplier].filter(Boolean).join(" · ")}
                 photo={cardPhoto}
-                hint="Появится с экраном «Товары»"
+                hint="Появится с карточкой товара"
               />
               <DisclosureRow title="Характеристики и описание">
                 {(
