@@ -108,6 +108,8 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 
 .uk-fp { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 .uk-fp__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* Четыре поля в ряд — макет Products. */
+.uk-fp__grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @container (max-width: 760px) { .uk-fp__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 520px) { .uk-fp__grid { grid-template-columns: minmax(0, 1fr); } }
 .uk-fp__field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

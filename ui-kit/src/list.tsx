@@ -283,10 +283,23 @@ export function ListToolbar({
 }
 
 /** Панель фильтров под воронкой (макет ReceiptList, 02-filters): поля по три в ряд, «Сбросить», «Показать N». */
-export function FilterPanel({ children, onReset, onShow, showLabel }: { children: ReactNode; onReset: () => void; onShow: () => void; showLabel: string }) {
+export function FilterPanel({
+  children,
+  onReset,
+  onShow,
+  showLabel,
+  columns = 3,
+}: {
+  children: ReactNode;
+  onReset: () => void;
+  onShow: () => void;
+  showLabel: string;
+  /** Полей в ряд на широком экране: 3 (по умолчанию) или 4 (макет Products). */
+  columns?: 3 | 4;
+}) {
   return (
     <div className="uk-fp" id="filters">
-      <div className="uk-fp__grid">{children}</div>
+      <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>
       <div className="uk-fp__actions">
         <button type="button" className="uk-fp__reset" onClick={onReset}>
           Сбросить

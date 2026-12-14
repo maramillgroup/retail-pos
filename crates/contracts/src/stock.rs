@@ -517,3 +517,74 @@ pub struct PlaceGoods {
     pub sizes: Vec<String>,
     pub qty: i32,
 }
+
+/// Фильтры списка товаров (макет Products, ADR-0026). Пусто — без фильтра.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductFilter {
+    /// Название, артикул или штрихкод любого размера.
+    pub q: Option<String>,
+    /// `in` — в наличии (по умолчанию в интерфейсе), `low` — заканчивается (1–2), `out` — нет в наличии.
+    pub stock: Option<String>,
+    /// Категория — все её типы; тип — только он (ADR-0026 п. 1).
+    pub category_id: Option<Uuid>,
+    pub type_id: Option<Uuid>,
+    /// `winter` / `demi` / `summer` / `all`.
+    pub season: Option<String>,
+    /// Размер, например «38».
+    pub size: Option<String>,
+    pub supplier_id: Option<Uuid>,
+    /// Цена продажи от и до, в тиынах.
+    #[ts(type = "number | null")]
+    pub price_from: Option<i64>,
+    #[ts(type = "number | null")]
+    pub price_to: Option<i64>,
+    /// Без продаж не меньше N дней: 30, 60, 90 (ADR-0026 п. 5).
+    pub idle_days: Option<i32>,
+}
+
+/// Размер товара в списке: «36 ×2»; `qty` = 0 — нет в наличии (серым, зачёркнуто).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductSizeQty {
+    pub sku_id: Uuid,
+    /// Пусто — товар без размера.
+    pub label: Option<String>,
+    pub qty: i32,
+}
+
+/// Строка списка товаров: «Ботильоны замша, чёрные · Ботильоны · 3712 · О/В · 36 37 38 39 · 1 · 22 000 ₸».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductRow {
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub category: String,
+    pub product_type: String,
+    pub season: String,
+    pub unit_code: String,
+    pub photo_file_id: Option<Uuid>,
+    pub sizes: Vec<ProductSizeQty>,
+    pub qty: i32,
+    #[ts(type = "number")]
+    pub price: i64,
+    /// Остаток в ценах продажи: `qty × price`.
+    #[ts(type = "number")]
+    pub amount: i64,
+    /// Места размеров в наличии, а без остатка — место из карточки (ADR-0026 п. 2).
+    pub places: Vec<String>,
+}
+
+/// Список товаров с итогами: «Найдено: 248 товаров · 612 пар · на 12 240 000 ₸».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductList {
+    pub rows: Vec<ProductRow>,
+    pub count: i32,
+    pub qty: Vec<QtyByUnit>,
+    #[ts(type = "number")]
+    pub amount: i64,
+    /// Размеры для фильтра «Размер» — у товаров магазина, по порядку сетки.
+    pub sizes: Vec<String>,
+}

@@ -1,0 +1,545 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  ColumnsMenu,
+  DataTable,
+  EmptyState,
+  ErrorBanner,
+  FilterChips,
+  FilterField,
+  FilterPanel,
+  FoundLine,
+  ListToolbar,
+  PageLead,
+  Pager,
+  ShareDialog,
+  ShareSheet,
+  Skeleton,
+  XLSX_MIME,
+  buildXlsx,
+  downloadFile,
+  formatMoney,
+  parseMoney,
+  plural,
+  todayIso,
+  useScanner,
+  type Cell,
+  type Column,
+  type ShareSettings,
+} from "@retail/ui-kit";
+import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView } from "../../../api/client";
+import { prefs, type ListView } from "../../../app/prefs";
+import { can, errorText, type StockEnv } from "../env";
+import { stockHref } from "../kinds";
+import { Choice, dmy } from "../pages/ReceiptList";
+import { usePhotos } from "../receipt/photos";
+
+/**
+ * Список товаров (макет Products, ТЗ 9.4, ADR-0026): поиск и скан штрихкода, фильтры «Наличие · Категория ·
+ * Сезон · Размер · Поставщик · Цена · Без продаж», «Найдено · пар · на сумму» и «Выбрано», таблица с размерами
+ * в наличии, ⚙ (столбец «Место» выключен), «Поделиться» — также «Этикетки» (LabelsFree). Фильтры и итоги
+ * считает сервер. Строки не нажимаются, пока нет карточки товара (ADR-0026 п. 7).
+ */
+
+const LIST = "products";
+const FORMS: [string, string, string] = ["товар", "товара", "товаров"];
+const STOCK: [string, string][] = [
+  ["in", "В наличии"],
+  ["low", "Заканчивается"],
+  ["out", "Нет в наличии"],
+];
+const IDLE: [string, string][] = [
+  ["30", "30+ дней"],
+  ["60", "60+ дней"],
+  ["90", "90+ дней"],
+];
+/** Сезон в фильтре — полностью, в таблице — коротко, как в макете («О/В»). */
+const SEASONS: [string, string, string][] = [
+  ["winter", "Зима", "Зима"],
+  ["demi", "Осень/весна", "О/В"],
+  ["summer", "Лето", "Лето"],
+  ["all", "Всесезон", "Всесезон"],
+];
+
+interface Filters {
+  stock: string;
+  /** `c:<id>` — категория со всеми типами, `t:<id>` — тип (ADR-0026 п. 1). */
+  category: string;
+  season: string;
+  size: string;
+  supplier: string;
+  priceFrom: string;
+  priceTo: string;
+  idle: string;
+}
+
+const EMPTY: Filters = { stock: "", category: "", season: "", size: "", supplier: "", priceFrom: "", priceTo: "", idle: "" };
+/** По умолчанию — «В наличии», как в макете. */
+const DEFAULT: Filters = { ...EMPTY, stock: "in" };
+
+function toQuery(f: Filters, q: string): Partial<ProductFilter> {
+  return {
+    q: q.trim() || null,
+    stock: f.stock || null,
+    category_id: f.category.startsWith("c:") ? f.category.slice(2) : null,
+    type_id: f.category.startsWith("t:") ? f.category.slice(2) : null,
+    season: f.season || null,
+    size: f.size || null,
+    supplier_id: f.supplier || null,
+    price_from: parseMoney(f.priceFrom),
+    price_to: parseMoney(f.priceTo),
+    idle_days: f.idle ? Number(f.idle) : null,
+  };
+}
+
+/** Цена «от» и «до» — числа или пусто. */
+function pricesOk(f: Filters): boolean {
+  return [f.priceFrom, f.priceTo].every((t) => t.trim() === "" || parseMoney(t) !== null);
+}
+
+type Units = Map<string, UnitView>;
+
+function qtyText(units: Units, qty: number, unit: string): string {
+  const u = units.get(unit);
+  return u && u.plural_forms.length === 3 ? `${qty} ${plural(qty, u.plural_forms as [string, string, string])}` : `${qty} ${u?.name_short ?? unit}`;
+}
+
+/** «36 ×2» — размер в наличии; нет в наличии — серым и зачёркнуто (как на этикетке, ADR-0025). */
+function sizeText(label: string | null, qty: number): string {
+  return `${label ?? "б/р"}${qty > 1 ? ` ×${qty}` : ""}`;
+}
+
+/** Места: до трёх через запятую, дальше — «и ещё N» (ADR-0026 п. 2). */
+export function placesText(places: string[]): string {
+  if (places.length === 0) return "—";
+  return places.length > 3 ? `${places.slice(0, 3).join(", ")} и ещё ${places.length - 3}` : places.join(", ");
+}
+
+function ProductCellView({ session, row }: { session: string; row: ProductRow }) {
+  const [photo] = usePhotos(session, [row.photo_file_id]);
+  return (
+    <span className="uk-pc">
+      <span className="uk-pc__thumb prod-thumb" aria-hidden="true">
+        {photo && <img src={photo} alt="" />}
+      </span>
+      <span className="uk-pc__text">
+        <span className="uk-pc__name">{row.name}</span>
+        <span className="uk-pc__art">{row.product_type}</span>
+      </span>
+    </span>
+  );
+}
+
+export function Products({ env }: { env: StockEnv }) {
+  const today = todayIso();
+  const [filters, setFilters] = useState<Filters>(DEFAULT);
+  const [draft, setDraft] = useState<Filters>(DEFAULT);
+  const [draftCount, setDraftCount] = useState<number | null>(null);
+  const [panel, setPanel] = useState(false);
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  const [data, setData] = useState<ProductList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(0);
+  const [share, setShare] = useState(false);
+  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  const [units, setUnits] = useState<Units>(new Map());
+  const [categories, setCategories] = useState<CategoryView[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
+  // Товаров нет совсем (а не только по фильтру) — «Товаров пока нет» (ТЗ 8.6).
+  const [none, setNone] = useState(false);
+  const envRef = useRef(env);
+  envRef.current = env;
+  const session = env.session;
+  const tableTop = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const [refs, sup] = await Promise.all([api.references(session), api.suppliers(session)]);
+        if (!live) return;
+        setUnits(new Map(refs.units.map((u) => [u.code, u])));
+        setCategories(refs.categories);
+        setSuppliers(sup);
+      } catch (e) {
+        errorText(envRef.current, e, "");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [session]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setQ(search), 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  // Скан штрихкода — поиск товара по коду размера (макет: «скан штрихкода»).
+  useScanner((code) => {
+    setSearch(code);
+    setQ(code);
+  });
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const d = await api.productList(session, toQuery(filters, q));
+      setNone(d.count === 0 && (await api.productList(session, {})).count === 0);
+      setData(d);
+      setSelected((s) => new Set(d.rows.filter((r) => s.has(r.product_id)).map((r) => r.product_id)));
+      setPage(0);
+    } catch (e) {
+      const t = errorText(envRef.current, e, "Не удалось загрузить товары");
+      if (t) setError(t);
+    }
+  }, [session, filters, q]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // «Показать N товаров»: число по фильтрам панели, пока их не применили.
+  useEffect(() => {
+    if (!panel || !pricesOk(draft)) return;
+    let live = true;
+    const t = window.setTimeout(() => {
+      void api
+        .productList(session, toQuery(draft, q))
+        .then((d) => live && setDraftCount(d.count))
+        .catch(() => live && setDraftCount(null));
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [panel, draft, session, q]);
+
+  const openPanel = () => {
+    if (!panel) {
+      setDraft(filters);
+      setDraftCount(data?.count ?? null);
+    }
+    setPanel(!panel);
+  };
+
+  const columns: Column<ProductRow>[] = useMemo(
+    () => [
+      { key: "name", title: "Товар", wrap: true, minWidth: 220, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
+      { key: "article", title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="prod-muted">{r.article}</span> },
+      { key: "season", title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
+      {
+        key: "sizes",
+        title: "Размеры в наличии",
+        wrap: true,
+        minWidth: 200,
+        render: (r) => (
+          <span className="prod-sizes">
+            {r.sizes.map((z) => (
+              <span key={z.sku_id} className={z.qty > 0 ? "prod-size" : "prod-size prod-size--off"}>
+                {sizeText(z.label, z.qty)}
+              </span>
+            ))}
+          </span>
+        ),
+      },
+      { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <span style={{ fontWeight: 600 }}>{r.qty}</span> },
+      { key: "price", title: "Цена", sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
+      { key: "place", title: "Место", sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
+    ],
+    [session],
+  );
+  const defaultView = (): ListView => ({ order: columns.map((c) => c.key), hidden: ["place"], perPage: 50 });
+  const [view, setView] = useState<ListView>(() => {
+    const saved = prefs.listView(LIST);
+    const all = defaultView();
+    if (!saved) return all;
+    const order = [...saved.order.filter((k) => all.order.includes(k)), ...all.order.filter((k) => !saved.order.includes(k))];
+    return { order, hidden: saved.hidden.filter((k) => all.order.includes(k)), perPage: saved.perPage };
+  });
+  const saveView = (v: ListView | null) => {
+    setView(v ?? defaultView());
+    prefs.saveListView(LIST, v);
+    setPage(0);
+  };
+
+  const rows = data?.rows ?? [];
+  const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
+  const chosen = rows.filter((r) => selected.has(r.product_id));
+  const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
+  const categoryName = (v: string) => {
+    const id = v.slice(2);
+    if (v.startsWith("c:")) return categories.find((c) => c.id === id)?.name ?? "Категория";
+    return categories.flatMap((c) => c.types).find((t) => t.id === id)?.name ?? "Тип";
+  };
+  const priceChip = () => {
+    const from = parseMoney(filters.priceFrom);
+    const to = parseMoney(filters.priceTo);
+    return from !== null && to !== null ? `${formatMoney(from)} – ${formatMoney(to)}` : from !== null ? `от ${formatMoney(from)}` : `до ${formatMoney(to ?? 0)}`;
+  };
+  const chips = [
+    ...(filters.stock ? [{ key: "stock", label: name(STOCK, filters.stock), onRemove: () => setFilters({ ...filters, stock: "" }) }] : []),
+    ...(filters.category ? [{ key: "category", label: categoryName(filters.category), onRemove: () => setFilters({ ...filters, category: "" }) }] : []),
+    ...(filters.season ? [{ key: "season", label: SEASONS.find(([k]) => k === filters.season)?.[1] ?? "", onRemove: () => setFilters({ ...filters, season: "" }) }] : []),
+    ...(filters.size ? [{ key: "size", label: `Размер ${filters.size}`, onRemove: () => setFilters({ ...filters, size: "" }) }] : []),
+    ...(filters.supplier
+      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? "Поставщик", onRemove: () => setFilters({ ...filters, supplier: "" }) }]
+      : []),
+    ...(parseMoney(filters.priceFrom) !== null || parseMoney(filters.priceTo) !== null
+      ? [{ key: "price", label: priceChip(), onRemove: () => setFilters({ ...filters, priceFrom: "", priceTo: "" }) }]
+      : []),
+    ...(filters.idle ? [{ key: "idle", label: `Без продаж ${name(IDLE, filters.idle)}`, onRemove: () => setFilters({ ...filters, idle: "" }) }] : []),
+  ];
+  const filtered = chips.length > 0 || q.trim() !== "";
+
+  const unitsText = (list: { unit_code: string; qty: number }[]) => list.map((u) => qtyText(units, u.qty, u.unit_code)).join(" · ");
+  const sumUnits = (list: ProductRow[]) =>
+    Object.entries(list.reduce<Record<string, number>>((a, r) => ({ ...a, [r.unit_code]: (a[r.unit_code] ?? 0) + r.qty }), {}))
+      .filter(([, qty]) => qty > 0)
+      .map(([unit_code, qty]) => ({ unit_code, qty }));
+  const foundRest = data ? [unitsText(data.qty), `на ${formatMoney(data.amount)}`].filter(Boolean) : [];
+  const selectedLine = chosen.length
+    ? [String(chosen.length), unitsText(sumUnits(chosen)), `на ${formatMoney(chosen.reduce((a, r) => a + r.amount, 0))}`].filter(Boolean)
+    : null;
+
+  // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
+  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<ProductRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
+  const sheetRows = chosen.length ? chosen : rows;
+  const cellText = (c: Column<ProductRow>, r: ProductRow): string =>
+    c.key === "name"
+      ? `${r.name} · ${r.product_type}`
+      : c.key === "article"
+        ? r.article
+        : c.key === "sizes"
+          ? r.sizes
+              .filter((z) => z.qty > 0)
+              .map((z) => sizeText(z.label, z.qty))
+              .join(" · ")
+          : c.key === "qty"
+            ? String(r.qty)
+            : c.key === "price"
+              ? formatMoney(r.price)
+              : String(c.render(r) ?? "");
+  const cellValue = (c: Column<ProductRow>, r: ProductRow): Cell => (c.key === "qty" ? r.qty : c.key === "price" ? r.price / 100 : cellText(c, r));
+  const subtitle = chosen.length ? `Выбрано: ${chosen.length}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}${filters.stock ? ` · ${name(STOCK, filters.stock)}` : ""}`;
+
+  const done = (s: ShareSettings) => {
+    setShare(false);
+    if (s.output === "save" && s.file === "xlsx") {
+      downloadFile(s.fileName, buildXlsx("Товары", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Товары · ${subtitle}`), XLSX_MIME);
+      return;
+    }
+    // Печать и PDF — окно печати системы (PDF файлом — веха В8).
+    setPrinting(s);
+  };
+  useEffect(() => {
+    if (!printing) return;
+    const t = window.setTimeout(() => {
+      window.print();
+      setPrinting(null);
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [printing]);
+
+  // «Этикетки ›»: ничего не выбрано — пустой список; выбраны товары — по одной этикетке на размер в наличии (ADR-0026 п. 6).
+  const openLabels = () => {
+    setShare(false);
+    const skus = chosen.flatMap((r) => r.sizes.filter((z) => z.qty > 0).map((z) => z.sku_id));
+    window.location.hash = `${stockHref("labels")}?from=products${skus.length ? `&skus=${skus.join(",")}` : ""}`;
+  };
+
+  const sheet = (s: ShareSettings) => (
+    <ShareSheet
+      settings={s}
+      storeName={env.me.store_name}
+      storeLine=""
+      title="Товары"
+      subtitle={subtitle}
+      head={shown.map((c) => c.title)}
+      rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
+      date={dmy(today)}
+      sheetName="Товары"
+    />
+  );
+
+  return (
+    <>
+      <PageLead>Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения</PageLead>
+      <ListToolbar
+        search={search}
+        onSearch={setSearch}
+        placeholder="Поиск: название, артикул или скан штрихкода"
+        filterCount={chips.length}
+        filtersOpen={panel}
+        onToggleFilters={openPanel}
+        columns={
+          <ColumnsMenu
+            columns={view.order
+              .map((k) => columns.find((c) => c.key === k))
+              .filter((c): c is Column<ProductRow> => Boolean(c))
+              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "name" }))}
+            order={view.order}
+            hidden={view.hidden}
+            perPage={view.perPage}
+            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
+            onReset={() => saveView(null)}
+          />
+        }
+        onShare={() => setShare(true)}
+        shareCount={chosen.length || undefined}
+      />
+      {panel && (
+        <FilterPanel
+          columns={4}
+          onReset={() => setDraft(EMPTY)}
+          onShow={() => {
+            if (!pricesOk(draft)) return;
+            setFilters(draft);
+            setPanel(false);
+          }}
+          showLabel={pricesOk(draft) ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}` : "Проверьте цену"}
+        >
+          <Choice label="Наличие" all="Все" value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
+          <FilterField label="Категория">
+            {(id) => (
+              <select id={id} className="uk-fp__input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+                <option value="">Все</option>
+                {categories
+                  .filter((c) => c.types.length > 0)
+                  .map((c) => (
+                    <optgroup key={c.id} label={c.name}>
+                      <option value={`c:${c.id}`}>{c.name} — все</option>
+                      {c.types.map((t) => (
+                        <option key={t.id} value={`t:${t.id}`}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+              </select>
+            )}
+          </FilterField>
+          <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
+          <Choice label="Размер" all="Любой" value={draft.size} options={(data?.sizes ?? []).map((z) => [z, z])} onChange={(v) => setDraft({ ...draft, size: v })} />
+          <Choice label="Поставщик" all="Все" value={draft.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setDraft({ ...draft, supplier: v })} />
+          <FilterField label="Цена, ₸">
+            {(id) => (
+              <div className="uk-fp__pair">
+                <input
+                  id={id}
+                  className="uk-fp__input"
+                  inputMode="numeric"
+                  placeholder="от"
+                  aria-label="Цена от"
+                  aria-invalid={draft.priceFrom.trim() !== "" && parseMoney(draft.priceFrom) === null}
+                  value={draft.priceFrom}
+                  onChange={(e) => setDraft({ ...draft, priceFrom: e.target.value })}
+                />
+                <input
+                  className="uk-fp__input"
+                  inputMode="numeric"
+                  placeholder="до"
+                  aria-label="Цена до"
+                  aria-invalid={draft.priceTo.trim() !== "" && parseMoney(draft.priceTo) === null}
+                  value={draft.priceTo}
+                  onChange={(e) => setDraft({ ...draft, priceTo: e.target.value })}
+                />
+              </div>
+            )}
+          </FilterField>
+          <Choice label="Без продаж" all="Не важно" value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
+        </FilterPanel>
+      )}
+      <FilterChips chips={chips} />
+      {data && !error && <FoundLine count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      <div ref={tableTop}>
+        {error ? (
+          <ErrorBanner message={error} onRetry={() => void load()} />
+        ) : data === null ? (
+          <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка товаров">
+            <Skeleton />
+            <Skeleton />
+            <Skeleton />
+            <Skeleton />
+          </div>
+        ) : rows.length === 0 && none ? (
+          <div className="uk-table-wrap">
+            <EmptyState text="Товаров пока нет — они появятся после первого прихода" />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="uk-table-wrap">
+            <EmptyState
+              text="Ничего не найдено. Измените поиск или фильтры"
+              action={
+                filtered ? (
+                  <button
+                    type="button"
+                    className="uk-fp__reset"
+                    onClick={() => {
+                      setSearch("");
+                      setQ("");
+                      setFilters(EMPTY);
+                    }}
+                  >
+                    Сбросить фильтры
+                  </button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <DataTable
+            caption="Товары"
+            columns={columns}
+            rows={pageRows}
+            rowKey={(r) => r.product_id}
+            rowLabel={(r) => r.name}
+            selected={selected}
+            onSelect={(s) => {
+              // «Выбрать все» на странице не снимает выбор на других страницах.
+              const others = [...selected].filter((id) => !pageRows.some((r) => r.product_id === id));
+              setSelected(new Set([...others, ...s]));
+            }}
+            order={view.order}
+            hidden={view.hidden}
+            minWidth={900}
+            footer={
+              <Pager
+                page={page}
+                pageSize={view.perPage}
+                total={rows.length}
+                unit={plural(rows.length, FORMS)}
+                onPage={(p) => {
+                  setPage(p);
+                  tableTop.current?.scrollIntoView({ block: "start" });
+                }}
+              />
+            }
+          />
+        )}
+      </div>
+      {share && (
+        <ShareDialog
+          title="Товары"
+          subtitle={subtitle}
+          defaultFileName={`Товары_${dmy(today)}`}
+          canExcel
+          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: openLabels }] : undefined}
+          preview={sheet}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing &&
+        createPortal(
+          <div className="print-area print-area--sheet" aria-hidden="true">
+            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
+            {sheet(printing)}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
