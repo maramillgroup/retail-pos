@@ -137,3 +137,18 @@ export async function labelPair(page: Page, kind: string, title: string, w: numb
   await tmp.screenshot({ path: `e2e/screenshots/pairs/Labels/${kind}.png`, fullPage: true });
   await tmp.close();
 }
+
+/**
+ * Скан штрихкода — как его шлёт сканер в режиме клавиатуры: все цифры и Enter подряд, без пауз (ТЗ 3.5).
+ * Набор `keyboard.type` по одной клавише на загруженной машине CI давал паузы больше 50 мс — программа
+ * справедливо считала это ручным вводом и отбрасывала начало кода, и тест падал случайно.
+ */
+export async function scanCode(page: Page, code: string) {
+  await page.evaluate((c) => {
+    const target = document.activeElement instanceof HTMLElement && document.activeElement.tagName !== "INPUT" ? document.activeElement : document.body;
+    for (const key of [...c.split(""), "Enter"]) {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      target.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }));
+    }
+  }, code);
+}

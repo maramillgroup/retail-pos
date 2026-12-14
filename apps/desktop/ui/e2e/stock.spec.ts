@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { labelPair, pair, printShot, shots, typePin } from "./helpers";
+import { labelPair, pair, printShot, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -616,8 +616,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Сканер — ввод с клавиатуры: цифры кода и Enter, фокус не в поле ввода.
     const scan = async (code: string) => {
       await page.getByRole("heading", { name: "Списание № 8", level: 1 }).click();
-      await page.keyboard.type(code, { delay: 5 });
-      await page.keyboard.press("Enter");
+      await scanCode(page, code);
     };
     const toast = page.locator(".uk-ds__toast");
     // 1) Размера нет в черновике: панель с этим размером, 1 пара; причину выбирают сами (по умолчанию не выбрана).
@@ -937,8 +936,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Сканер: товар в документе — открывается он; неизвестный код и товар без остатка — сообщение.
     const scan = async (code: string) => {
       await page.getByRole("heading", { name: "Переоценка № 3", level: 1 }).click();
-      await page.keyboard.type(code, { delay: 5 });
-      await page.keyboard.press("Enter");
+      await scanCode(page, code);
     };
     await scan(await revalueDemo.barcode("3802", "40"));
     await expect(page.getByRole("dialog", { name: "Изменить товар" })).toContainText("Сапоги замша, серые · в этой переоценке");
@@ -1200,8 +1198,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "LabelsFree", "01-default");
     const scan = async (c: string) => {
       await page.getByRole("heading", { name: "Печать этикеток", level: 1 }).click();
-      await page.keyboard.type(c, { delay: 5 });
-      await page.keyboard.press("Enter");
+      await scanCode(page, c);
     };
     await scan(code);
     await expect(page.getByRole("table", { name: "Этикетки к печати" }).getByRole("row")).toHaveCount(2);
