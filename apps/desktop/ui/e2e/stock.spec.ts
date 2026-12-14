@@ -1242,7 +1242,10 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByLabel("Наличие").selectOption({ label: "Заканчивается" });
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
     await expect(page.getByRole("button", { name: "Убрать фильтр «Заканчивается»" })).toBeVisible();
-    for (const q of await table.locator("tbody tr td:nth-child(6)").allInnerTexts()) expect(["1", "2"]).toContain(q.trim());
+    // Таблица обновляется после ответа сервера — ждём, пока во всех строках останется 1–2 пары.
+    await expect
+      .poll(async () => (await table.locator("tbody tr td:nth-child(6)").allInnerTexts()).every((q) => ["1", "2"].includes(q.trim())))
+      .toBe(true);
     await page.getByRole("button", { name: "Убрать фильтр «Заканчивается»" }).click();
     // «Нет в наличии» — три товара, списанные целиком, среди них.
     await page.getByRole("button", { name: "Фильтры" }).click();
