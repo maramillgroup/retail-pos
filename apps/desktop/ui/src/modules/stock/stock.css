@@ -54,33 +54,79 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .stepper__btn:disabled { opacity: 0.4; cursor: default; }
 .stepper__value { min-width: 28px; text-align: center; font-weight: 600; }
 
-.labels__setup { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
-.labels__setup > .section-title { padding: 0; }
-.templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); }
-.template { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.template[aria-checked="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
-.template__title { font-weight: 700; }
-.labels__preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
-.labels__bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+/* Печать этикеток (макеты Labels, LabelsPromo, LabelsFree; ADR-0025). */
+.lbls { display: flex; flex-direction: column; gap: var(--space-4); }
+.lbls__find { width: 100%; min-height: 52px; box-sizing: border-box; border-radius: 12px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 16px; background: var(--surface); color: var(--ink); }
+.lbls__step { display: flex; flex-direction: column; gap: 12px; }
+.lbls__h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.lbls__srcline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink-2); font-size: 14px; }
+.lbls__tools { display: inline-flex; align-items: center; gap: 12px; }
+.lbls__clear { border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; min-height: 44px; padding: 0 8px; }
+.lbls__name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer; }
+.lbls__code { font-family: ui-monospace, monospace; }
+.lbls__empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--ink-2); }
+.lbls__empty b { color: var(--ink); font-size: 16px; }
+.lbls__kinds { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.lbls__kind { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.lbls__kind[aria-checked="true"] { border: 2px solid var(--accent); padding: 11px 13px; }
+.lbls__kind:nth-child(7), .lbls__kind:nth-child(8) { grid-column: span 3; }
+.lbls__kind-title { font-size: 15px; font-weight: 700; }
+.lbls__kind-size { font-size: 13px; font-weight: 600; color: var(--accent-ink); }
+.lbls__kind-desc { font-size: 13px; color: var(--muted); }
+.lbls__setup { display: flex; flex-wrap: wrap; gap: 24px; padding: 20px; align-items: flex-start; }
+.lbls__opts { flex: 1 1 420px; display: flex; flex-direction: column; gap: 10px; }
+.lbls__label { font-size: 14px; font-weight: 600; }
+.lbls__modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.lbls__mode { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 0; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--key); color: var(--ink-2); }
+.lbls__mode[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.lbls__hint { font-size: 13px; color: var(--muted); }
+.lbls__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+.lbls__field { display: flex; align-items: center; gap: 10px; font-size: 15px; cursor: pointer; }
+.lbls__field input { width: 22px; height: 22px; accent-color: var(--accent); }
+.lbls__printer { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 12px; font-size: 15px; color: var(--ink-2); }
+.lbls__printer select { min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; background: var(--surface); color: var(--ink); }
+/* Превью — в масштабе макета: 5 px на мм (1 мм = 3,78 px CSS). */
+.lbls__zoom { zoom: 1.3229; }
+.lbls__preview { flex: 0 1 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px; border-radius: 12px; background: var(--neutral-soft); text-align: center; }
+.lbls__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: 16px; }
+@media (max-width: 1100px) { .lbls__kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lbls__kind:nth-child(7), .lbls__kind:nth-child(8) { grid-column: auto; } }
+@media (max-width: 700px) { .lbls__kinds, .lbls__fields { grid-template-columns: minmax(0, 1fr); } .lbls__printer { grid-template-columns: minmax(0, 1fr); } }
 
-/* Этикетка: размеры в мм — как при печати. Чёрное на белом в любой теме. */
-.label { box-sizing: border-box; padding: 1.5mm 2mm; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5mm; overflow: hidden; background: #fff; color: #000; border: 1px dashed #c9c9c2; font-family: Inter, system-ui, sans-serif; }
-.label__name { font-size: 9pt; font-weight: 700; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
-.label__meta { font-size: 7.5pt; }
-.label__price { font-size: 12pt; font-weight: 800; }
-.label__price--big { font-size: 20pt; }
-.label__big { font-size: 18pt; font-weight: 800; }
-.label__old { font-size: 9pt; }
-.label .uk-barcode { max-height: 14mm; }
+/* Этикетка — как превью в макете Labels, в мм (превью макета — 5 px на мм). Чёрное на белом в любой теме. */
+.lbl { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.8mm; padding: 2mm 2.4mm; overflow: hidden; background: #ffffff; color: #1b1b19; font-family: Inter, system-ui, sans-serif; line-height: 1.2; flex: 0 0 auto; text-align: left; }
+.lbl--frame { border: 0.2mm solid #1b1b19; border-radius: 1.2mm; }
+.lbl__shop { font-size: 2.2mm; font-weight: 800; letter-spacing: 0.14em; text-align: center; border-bottom: 0.2mm solid #1b1b19; padding-bottom: 0.6mm; }
+.lbl__name { font-size: 2.6mm; font-weight: 700; }
+.lbl__meta { font-size: 2.2mm; color: #3f3f3a; }
+.lbl__mat { font-size: 2.4mm; }
+.lbl__mid { display: flex; justify-content: space-between; align-items: baseline; gap: 1.6mm; }
+.lbl--vertical .lbl__mid { flex-direction: column; align-items: flex-start; gap: 1.2mm; }
+.lbl__size { font-size: 4.8mm; font-weight: 800; line-height: 1; }
+.lbl__size--big { font-size: 6.8mm; }
+.lbl__place { font-size: 4.8mm; font-weight: 800; line-height: 1.1; border: 0.4mm solid #1b1b19; border-radius: 1.2mm; padding: 0 1.6mm; }
+.lbl__prices { display: flex; flex-direction: column; align-items: flex-end; }
+.lbl__old { font-size: 2.6mm; color: #5e5e58; }
+.lbl__price { font-size: 4mm; font-weight: 800; line-height: 1.05; white-space: nowrap; }
+.lbl__price--big { font-size: 6mm; }
+.lbl__range { display: flex; flex-direction: column; gap: 0.6mm; }
+.lbl__chips { display: flex; flex-wrap: wrap; gap: 0.8mm; }
+.lbl__chip { display: inline-flex; align-items: center; justify-content: center; min-width: 5.6mm; height: 5.2mm; padding: 0 0.8mm; box-sizing: border-box; border-radius: 0.8mm; font-size: 2.8mm; font-weight: 700; border: 0.3mm solid #1b1b19; }
+.lbl__chip--off { border: 0.2mm dashed #b9b9b2; color: #b9b9b2; text-decoration: line-through; }
+.lbl__bars { flex: 1 1 auto; min-height: 4.4mm; display: flex; color: #000000; }
+.lbl__bars .uk-barcode--bare { width: 100%; height: 100%; display: block; }
+.lbl__digits { font-size: 2mm; text-align: center; font-family: ui-monospace, monospace; letter-spacing: 0.1em; }
+
+/* Лист A4 наклеек (ADR-0025 п. 4): сетка без полей, этикетка по центру ячейки. */
+.lbls-sheet { display: grid; width: 210mm; }
+.lbls-sheet__cell { display: flex; align-items: center; justify-content: center; overflow: hidden; break-inside: avoid; }
 
 .print-area { display: none; }
 @media print {
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
   .print-area { display: block; position: absolute; left: 0; top: 0; }
-  .print-area .label { border: 0; break-inside: avoid; }
-  .print-area--thermal .label { break-after: page; }
-  .print-area--a4 { display: flex; flex-wrap: wrap; gap: 2mm; width: 194mm; }
+  .print-area .lbl { break-inside: avoid; }
+  .print-area--thermal .lbl { break-after: page; }
 }
 
 /* Список: загрузка (ТЗ 8.6) — строки-заглушки в карточке таблицы. */

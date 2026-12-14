@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.color, p.season, p.name, p.article, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,\n                  l.code AS \"location_code?\", p.material, p.brand, p.sale_price\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE s.id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "color",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "season",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "article",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "size_label?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "barcode",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "location_code?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "material",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "brand",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "sale_price",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      null,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "b764dd17c36f8808a80ea421d89c620aaa4af410ce2a978dbd919eb9cead2950"
+}

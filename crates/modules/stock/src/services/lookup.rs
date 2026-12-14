@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use contracts::Permission;
-use contracts::stock::{HistoryEntry, LabelItem, StockProduct, StockSku};
+use contracts::stock::{HistoryEntry, LabelFields, LabelItem, LabelSize, StockProduct, StockSku};
 use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use uuid::Uuid;
@@ -116,41 +116,138 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
         }
     }
     let ids: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
-    let rows: HashMap<Uuid, module_catalog::LabelRow> = module_catalog::label_rows(&mut tx, &ids)
-        .await?
-        .into_iter()
-        .map(|r| (r.sku_id, r))
-        .collect();
+    let rows = label_rows(&mut tx, store, &ids).await?;
     tx.commit().await?;
     Ok(lines
         .into_iter()
         .filter(|l| l.qty > 0)
         .filter_map(|l| {
             let r = rows.get(&l.sku_id)?;
+            let price = if revalue {
+                l.new_price.unwrap_or(r.price)
+            } else {
+                l.sale_price
+            };
+            let old_price = (revalue
+                && l.new_price.is_some_and(|n| n < l.sale_price)
+                && !l
+                    .reason_id
+                    .is_some_and(|r| price_error.get(&r).copied().unwrap_or(false)))
+            .then_some(l.sale_price);
             Some(LabelItem {
-                sku_id: l.sku_id,
-                name: r.name.clone(),
-                article: r.article.clone(),
-                size_label: r.size_label.clone(),
-                barcode: r.barcode.clone(),
-                location_code: r.location_code.clone(),
-                material: r.material.clone(),
-                brand: r.brand.clone(),
-                price: if revalue {
-                    l.new_price.unwrap_or(r.sale_price)
-                } else {
-                    l.sale_price
-                },
-                old_price: (revalue
-                    && l.new_price.is_some_and(|n| n < l.sale_price)
-                    && !l
-                        .reason_id
-                        .is_some_and(|r| price_error.get(&r).copied().unwrap_or(false)))
-                .then_some(l.sale_price),
+                price,
+                old_price,
                 qty: l.qty,
+                ..r.clone()
             })
         })
         .collect())
+}
+
+/// Этикетки выбранных размеров без документа (поштучно, сканером — макет LabelsFree): текущая цена, одна штука.
+pub async fn labels_of(db: &Db, ctx: &Ctx, sku_ids: &[Uuid]) -> AppResult<Vec<LabelItem>> {
+    if sku_ids.len() > 500 {
+        return Err(AppError::Validation("Не больше 500 размеров за раз".into()));
+    }
+    let store = ctx.device()?.store_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows = label_rows(&mut tx, store, sku_ids).await?;
+    tx.commit().await?;
+    Ok(sku_ids.iter().filter_map(|id| rows.get(id).cloned()).collect())
+}
+
+/// Данные этикеток по размерам: товар, штрихкод, место, текущая цена, размеры товара в наличии (ADR-0025).
+async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) -> AppResult<HashMap<Uuid, LabelItem>> {
+    let rows = module_catalog::label_rows(conn, ids).await?;
+    let products: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
+    let mut sizes: HashMap<Uuid, Vec<LabelSize>> = HashMap::new();
+    for z in ledger::product_sizes(conn, store, &products).await? {
+        sizes.entry(z.product_id).or_default().push(LabelSize {
+            label: z.label,
+            in_stock: z.in_stock,
+        });
+    }
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                r.sku_id,
+                LabelItem {
+                    sku_id: r.sku_id,
+                    product_id: r.product_id,
+                    color: r.color,
+                    season: r.season,
+                    sizes: sizes.get(&r.product_id).cloned().unwrap_or_default(),
+                    name: r.name,
+                    article: r.article,
+                    size_label: r.size_label,
+                    barcode: r.barcode,
+                    location_code: r.location_code,
+                    material: r.material,
+                    brand: r.brand,
+                    price: r.sale_price,
+                    old_price: None,
+                    qty: 1,
+                },
+            )
+        })
+        .collect())
+}
+
+/// Виды этикеток и поля (ADR-0025); ключ настроек магазина — по магазину.
+const LABEL_KINDS: [&str; 8] = [
+    "classic", "bigPrice", "box", "promo", "showcase", "shop", "compact", "mini",
+];
+const LABEL_FIELDS: [&str; 11] = [
+    "shop", "name", "sku", "color", "mat", "maker", "season", "size", "range", "place", "code",
+];
+
+fn settings_key(store: Uuid) -> String {
+    format!("labels.fields:{store}")
+}
+
+/// Поля этикеток, запомненные для магазина: только виды, у которых их меняли; остальные — по умолчанию вида.
+pub async fn label_fields(db: &Db, ctx: &Ctx) -> AppResult<Vec<LabelFields>> {
+    let store = ctx.device()?.store_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let v = module_core::settings::get(&mut tx, &settings_key(store)).await?;
+    tx.commit().await?;
+    Ok(v.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+}
+
+/// Запомнить поля вида для магазина (ADR-0025 п. 5).
+pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult<Vec<LabelFields>> {
+    if !LABEL_KINDS.contains(&f.kind.as_str()) {
+        return Err(AppError::Validation("Нет такого вида этикетки".into()));
+    }
+    if let Some(bad) = f.fields.iter().find(|x| !LABEL_FIELDS.contains(&x.as_str())) {
+        return Err(AppError::Validation(format!("Нет такого поля этикетки: {bad}")));
+    }
+    let store = ctx.device()?.store_id;
+    let by = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let key = settings_key(store);
+    let mut all: Vec<LabelFields> = module_core::settings::get(&mut tx, &key)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let mut fields: Vec<String> = LABEL_FIELDS
+        .iter()
+        .filter(|x| f.fields.iter().any(|y| y == *x))
+        .map(|x| (*x).to_owned())
+        .collect();
+    fields.dedup();
+    match all.iter_mut().find(|x| x.kind == f.kind) {
+        Some(x) => x.fields = fields,
+        None => all.push(LabelFields {
+            kind: f.kind.clone(),
+            fields,
+        }),
+    }
+    let value = serde_json::to_value(&all).map_err(|e| AppError::Internal(e.to_string()))?;
+    module_core::settings::put(&mut tx, ctx.tenant_id, &key, &value, by).await?;
+    tx.commit().await?;
+    Ok(all)
 }
 
 /// «Этикетки напечатаны» у прихода или переоценки; печать пишется в аудит.

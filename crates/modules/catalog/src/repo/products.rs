@@ -541,6 +541,10 @@ pub async fn skus_of(conn: &mut PgConnection, product_ids: &[Uuid]) -> AppResult
 
 pub struct LabelRow {
     pub sku_id: Uuid,
+    pub product_id: Uuid,
+    pub color: Option<String>,
+    /// `winter` / `demi` / `summer` / `all`.
+    pub season: String,
     pub name: String,
     pub article: String,
     pub size_label: Option<String>,
@@ -554,7 +558,7 @@ pub struct LabelRow {
 pub async fn label_rows(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<LabelRow>> {
     Ok(sqlx::query_as!(
         LabelRow,
-        r#"SELECT s.id AS sku_id, p.name, p.article, v.label AS "size_label?",
+        r#"SELECT s.id AS sku_id, p.id AS product_id, p.color, p.season, p.name, p.article, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,
                   l.code AS "location_code?", p.material, p.brand, p.sale_price
            FROM skus s

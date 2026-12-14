@@ -217,6 +217,29 @@ pub async fn avg_costs(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid
         .collect())
 }
 
+pub struct ProductSize {
+    pub product_id: Uuid,
+    pub label: String,
+    pub in_stock: bool,
+}
+
+/// Размеры товаров по сетке и есть ли каждый на складе магазина («Размеры в наличии», ADR-0025).
+pub async fn product_sizes(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid]) -> AppResult<Vec<ProductSize>> {
+    Ok(sqlx::query_as!(
+        ProductSize,
+        r#"SELECT k.product_id, v.label, COALESCE(b.qty, 0) > 0 AS "in_stock!"
+           FROM skus k
+           JOIN size_values v ON v.id = k.size_value_id
+           LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $1
+           WHERE k.product_id = ANY($2)
+           ORDER BY k.product_id, v.sort_order"#,
+        store_id,
+        products
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct LaterPrice {
     pub name: String,
     pub doc_type: Option<String>,

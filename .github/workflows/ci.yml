@@ -143,6 +143,11 @@ jobs:
         env:
           SEED_FILE: ${{ runner.temp }}/seed.txt
         run: pnpm --filter @retail/desktop-ui exec playwright test --trace off
+      - name: Штрихкоды этикеток читаются (zxing)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zxing"
+          "$RUNNER_TEMP/zxing/bin/pip" install --quiet zxing-cpp pillow
+          "$RUNNER_TEMP/zxing/bin/python" apps/desktop/ui/e2e/check-barcodes.py
 
       - name: Скриншоты экранов
         if: always()

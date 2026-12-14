@@ -51,10 +51,11 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
 
   // Приход от поставщика: товары [название, артикул, тип, закупка, продажа, размеры, место]; проведён.
   const skus: Record<string, string> = {};
-  const receipt = async (from: string, goods: [string, string, string, number, number, [string, number][], (string | null)?][]) => {
+  type Extra = { color: string; material: string; brand: string };
+  const receipt = async (from: string, goods: [string, string, string, number, number, [string, number][], (string | null)?, Extra?][]) => {
     let doc = await call(req, "POST", "/stock/receipts", { session: daria }, { doc_date: today, supplier_id: supplier(from), lines: [] });
     const id = doc.id as string;
-    for (const [name, article, type, cost, sale, sizes, at] of goods) {
+    for (const [name, article, type, cost, sale, sizes, at, extra] of goods) {
       doc = await call(req, "POST", `/stock/receipts/${id}/products`, { session: daria }, {
         version: doc.version,
         name,
@@ -63,9 +64,9 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
         type_name: type,
         gender: "female",
         season: "demi",
-        color: null,
-        material: null,
-        brand: null,
+        color: extra?.color ?? null,
+        material: extra?.material ?? null,
+        brand: extra?.brand ?? null,
         country: null,
         description: null,
         attributes: [],
@@ -84,7 +85,7 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
   await receipt("Обувь Опт", [
     ["Кроссовки кожа, белые", "3791", "Кроссовки", 1_000_000, 2_000_000, [["36", 1], ["37", 1], ["38", 1], ["39", 1]]],
     ["Ботильоны лак, бордо", "3725", "Ботильоны", 1_200_000, 2_400_000, [["36", 1], ["37", 2]], place("A4", 2)],
-    ["Ботильоны челси, коричн.", "3740", "Ботильоны", 1_050_000, 2_100_000, [["38", 1], ["39", 1], ["40", 1]], place("A3", 3)],
+    ["Ботильоны челси, коричн.", "3740", "Ботильоны", 1_050_000, 2_100_000, [["38", 1], ["39", 1], ["40", 1]], place("A3", 3), { color: "коричневый", material: "Верх: натуральная кожа · подкладка: байка", brand: "Обувь Опт" }],
   ]);
   await receipt("Сапоги Плюс", [
     ["Сапоги замша, серые", "3802", "Сапоги", 1_750_000, 3_500_000, [["38", 1], ["40", 1]], place("B3", 0)],

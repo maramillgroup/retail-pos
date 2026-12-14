@@ -313,11 +313,17 @@ pub struct HistoryEntry {
     pub labels: Option<i32>,
 }
 
-/// Этикетка варианта (ТЗ 10.4). `old_price` — у переоценки («Было»).
+/// Этикетка варианта (ТЗ 10.4, ADR-0025). `old_price` — «было» переоценки (только уценка, ADR-0023).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LabelItem {
     pub sku_id: Uuid,
+    pub product_id: Uuid,
+    pub color: Option<String>,
+    /// `winter` / `demi` / `summer` / `all`.
+    pub season: String,
+    /// Размеры товара по сетке; `in_stock` — есть ли на складе («Размеры в наличии»).
+    pub sizes: Vec<LabelSize>,
     pub name: String,
     pub article: String,
     pub size_label: Option<String>,
@@ -330,6 +336,23 @@ pub struct LabelItem {
     #[ts(type = "number | null")]
     pub old_price: Option<i64>,
     pub qty: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LabelSize {
+    pub label: String,
+    pub in_stock: bool,
+}
+
+/// Поля этикетки вида, запомненные для магазина (ADR-0025 п. 5): `kind` — `classic`, `bigPrice`, `box`, `promo`,
+/// `showcase`, `shop`, `compact`, `mini`; `fields` — `shop`, `name`, `sku`, `color`, `mat`, `maker`, `season`,
+/// `size`, `range`, `place`, `code`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LabelFields {
+    pub kind: String,
+    pub fields: Vec<String>,
 }
 
 /// Отметка «этикетки напечатаны» и сколько напечатано.

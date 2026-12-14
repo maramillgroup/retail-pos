@@ -76,3 +76,79 @@ export async function pair(page: Page, screen: string, file: string, as?: string
   await tmp.close();
   await page.setViewportSize({ width: 1440, height: 900 });
 }
+
+/** Стили страницы — чтобы отрисовать этикетку отдельно (в своей вкладке с нужной плотностью точек). */
+async function pageCss(page: Page): Promise<string> {
+  return page.evaluate(() =>
+    Array.from(document.styleSheets)
+      .map((s) => {
+        try {
+          return Array.from(s.cssRules)
+            .map((r) => r.cssText)
+            .join("\n");
+        } catch {
+          return "";
+        }
+      })
+      .join("\n"),
+  );
+}
+
+/** Снимок того, что уходит в печать: элемент `.print-area` в режиме печати, `dotsPerMm` точек на мм. */
+export async function printShot(page: Page, selector: string, path: string, dotsPerMm: number): Promise<Buffer> {
+  const html = await page.locator(selector).first().evaluate((el) => el.outerHTML);
+  const css = await pageCss(page);
+  const browser = page.context().browser();
+  if (!browser) throw new Error("нет браузера для снимка печати");
+  // 1 мм = 96 / 25,4 px CSS; плотность точек задаёт масштаб устройства.
+  const tmp = await browser.newPage({ deviceScaleFactor: dotsPerMm / (96 / 25.4) });
+  await tmp.emulateMedia({ media: "print" });
+  // Адрес страницы приложения — чтобы шрифты (Inter) загрузились, как в программе.
+  const base = new URL(page.url()).origin;
+  await tmp.setContent(`<html><head><base href="${base}/"><style>${css}</style></head><body style="margin:0;background:#fff"><div class="print-area print-area--thermal" style="display:block;position:static">${html}</div></body></html>`);
+  await tmp.evaluate(() => document.fonts.ready);
+  const shot = await tmp.locator(".print-area > *").first().screenshot({ path, animations: "disabled" });
+  await tmp.close();
+  return shot;
+}
+
+/**
+ * Пара этикетки «превью в макете | то, что уходит в печать» (ADR-0025): превью макета — 5 px на мм
+ * (`docs/mockups/Labels/preview-<вид>.png`), печать — в том же масштабе. Нет снимка макета — только печать.
+ */
+export async function labelPair(page: Page, kind: string, title: string, w: number, h: number, print: Buffer) {
+  const { readFileSync, existsSync, mkdirSync } = await import("node:fs");
+  const file = `../../../docs/mockups/Labels/preview-${kind}.png`;
+  if (!existsSync(file)) return;
+  const mock = readFileSync(file);
+  const browser = page.context().browser();
+  if (!browser) throw new Error("нет браузера для пары снимков");
+  mkdirSync("e2e/screenshots/pairs/Labels", { recursive: true });
+  const img = (b: Buffer) => `data:image/png;base64,${b.toString("base64")}`;
+  const mw = mock.readUInt32BE(16);
+  const mh = mock.readUInt32BE(20);
+  const tmp = await browser.newPage();
+  await tmp.setContent(
+    `<body style="margin:0;background:#3a3a36;font:600 15px system-ui;color:#fff">
+      <div style="padding:10px 16px">${title} · ${w} × ${h} мм · слева превью в макете, справа печать (5 px на мм)</div>
+      <div style="display:flex;gap:24px;align-items:flex-start;padding:0 16px 16px"><img src="${img(mock)}" width="${mw}" height="${mh}" style="background:#fff"><img src="${img(print)}" width="${w * 5}" height="${h * 5}" style="background:#fff;outline:1px dashed #999"></div>
+    </body>`,
+  );
+  await tmp.screenshot({ path: `e2e/screenshots/pairs/Labels/${kind}.png`, fullPage: true });
+  await tmp.close();
+}
+
+/**
+ * Скан штрихкода — как его шлёт сканер в режиме клавиатуры: все цифры и Enter подряд, без пауз (ТЗ 3.5).
+ * Набор `keyboard.type` по одной клавише на загруженной машине CI давал паузы больше 50 мс — программа
+ * справедливо считала это ручным вводом и отбрасывала начало кода, и тест падал случайно.
+ */
+export async function scanCode(page: Page, code: string) {
+  await page.evaluate((c) => {
+    const target = document.activeElement instanceof HTMLElement && document.activeElement.tagName !== "INPUT" ? document.activeElement : document.body;
+    for (const key of [...c.split(""), "Enter"]) {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      target.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }));
+    }
+  }, code);
+}

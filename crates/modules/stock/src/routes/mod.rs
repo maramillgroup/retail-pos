@@ -6,11 +6,11 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
-    DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelItem, LabelsPrinted, NewProductInput,
-    PlaceFilter, PlaceGoods, PlaceList, PostRequest, RevaluePrice, RevaluePriceInput, SizeRange, StockProduct,
-    SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
+    DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelFields, LabelItem, LabelsPrinted,
+    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, RevaluePrice, RevaluePriceInput, SizeRange,
+    StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
 };
-use platform::{Access, AppResult, AppState, Ctx, Routes};
+use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -40,6 +40,17 @@ pub fn routes() -> Routes {
             "/documents/{id}/labels-printed",
             Access::Permission(Permission::StockLabelsPrint),
             labels_printed,
+        )
+        .get("/labels", Access::Permission(Permission::StockLabelsPrint), labels_of)
+        .get(
+            "/label-settings",
+            Access::Permission(Permission::StockLabelsPrint),
+            label_fields,
+        )
+        .post(
+            "/label-settings",
+            Access::Permission(Permission::StockLabelsPrint),
+            save_label_fields,
         )
         .get(
             "/documents/{id}/unpost-check",
@@ -235,6 +246,39 @@ async fn unpost_check(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>)
 
 async fn get_history(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<Vec<HistoryEntry>>> {
     Ok(Json(lookup::history(&s.db, &ctx, id).await?))
+}
+
+#[derive(Deserialize)]
+struct LabelsQuery {
+    /// Размеры через запятую.
+    skus: String,
+}
+
+/// Этикетки выбранных размеров без документа (макет LabelsFree).
+async fn labels_of(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Query(q): Query<LabelsQuery>,
+) -> AppResult<Json<Vec<LabelItem>>> {
+    let ids = q
+        .skus
+        .split(',')
+        .filter(|x| !x.trim().is_empty())
+        .map(|x| Uuid::parse_str(x.trim()).map_err(|_| AppError::Validation("Неверный размер".into())))
+        .collect::<AppResult<Vec<Uuid>>>()?;
+    Ok(Json(lookup::labels_of(&s.db, &ctx, &ids).await?))
+}
+
+async fn label_fields(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<LabelFields>>> {
+    Ok(Json(lookup::label_fields(&s.db, &ctx).await?))
+}
+
+async fn save_label_fields(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<LabelFields>,
+) -> AppResult<Json<Vec<LabelFields>>> {
+    Ok(Json(lookup::save_label_fields(&s.db, &ctx, &b).await?))
 }
 
 async fn get_labels(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<Vec<LabelItem>>> {

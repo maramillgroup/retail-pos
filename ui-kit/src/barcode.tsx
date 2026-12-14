@@ -25,7 +25,7 @@ export function ean13Modules(code: string): string | null {
 }
 
 /** EAN-13 с цифрами под штрихами; другой код — только текстом. Ширина — по контейнеру. */
-export function Ean13({ code, height = 36 }: { code: string; height?: number }) {
+export function Ean13({ code, height = 36, bare = false }: { code: string; height?: number; bare?: boolean }) {
   const bits = ean13Modules(code);
   if (!bits) return <span className="uk-barcode-text">{code}</span>;
   const bars: { x: number; w: number }[] = [];
@@ -34,6 +34,17 @@ export function Ean13({ code, height = 36 }: { code: string; height?: number }) 
     const last = bars[bars.length - 1];
     if (last && last.x + last.w === i) last.w += 1;
     else bars.push({ x: i, w: 1 });
+  }
+  // Только штрихи, с полями тишины по стандарту (11 модулей слева, 7 справа); цифры — отдельной строкой у вызывающего
+  // (этикетки, ADR-0025). Растягивается по ширине и высоте блока.
+  if (bare) {
+    return (
+      <svg className="uk-barcode uk-barcode--bare" viewBox="0 0 113 50" role="img" aria-label={`Штрихкод ${code}`} preserveAspectRatio="none">
+        {bars.map((b) => (
+          <rect key={b.x} x={b.x + 11} y={0} width={b.w} height={50} fill="currentColor" />
+        ))}
+      </svg>
+    );
   }
   const w = 95 + 14;
   return (

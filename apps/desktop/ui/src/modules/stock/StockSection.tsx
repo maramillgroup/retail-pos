@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { SectionTabs, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
 import { DocPage } from "./pages/DocPage";
-import { Labels } from "./pages/Labels";
+import { Labels } from "./labels/Labels";
 import { ReceiptList } from "./pages/ReceiptList";
 import { RevalueList } from "./pages/RevalueList";
 import { WriteoffList } from "./pages/WriteoffList";
@@ -40,7 +40,8 @@ export function StockSection(env: StockEnv) {
   const open = route.tab === "labels" || tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
   const title = open === "labels" ? "Этикетки" : open === "suppliers" ? "Поставщики" : open === "places" ? "Места хранения" : open ? KINDS[open].tab : null;
   // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
-  const ownDoc = open === "receipts" && Boolean(route.id);
+  // Печать этикеток — тоже сама: «Склад › Переоценка › Печать этикеток».
+  const ownDoc = (open === "receipts" && Boolean(route.id)) || open === "labels";
   useCrumbs(
     title ? [{ label: "Склад", href: "#/stock" }, ...(route.id ? [{ label: title, href: stockHref(open ?? "receipts") }] : [{ label: title }])] : [{ label: "Склад" }],
     !ownDoc,
@@ -50,7 +51,7 @@ export function StockSection(env: StockEnv) {
     <section className="page">
       {!route.id && open !== "labels" && <SectionTabs label="Разделы склада" tabs={tabs} current={open ?? ""} />}
       {open === "labels" ? (
-        <Labels env={env} docId={route.id} />
+        <Labels key={route.id ?? "free"} env={env} docId={route.id} />
       ) : open === null ? null : open === "suppliers" ? (
         <Suppliers env={env} />
       ) : open === "places" ? (
