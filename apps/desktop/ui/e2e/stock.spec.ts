@@ -1307,7 +1307,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Выбор строки — «Выбрано: 1 · N пар · на …», «Поделиться» с числом.
     const first = table.getByRole("row").nth(1);
     await first.getByRole("checkbox").check();
-    await expect(page.getByRole("status").filter({ hasText: "Выбрано:" })).toContainText(/Выбрано: 1 · \d+ па(ра|ры|р) · на /);
+    await expect(page.getByText(/^Выбрано: 1 · \d+ па(ра|ры|р) · на \d/)).toBeVisible();
     await pair(page, "Products", "05-selected");
     await first.getByRole("checkbox").uncheck();
 
