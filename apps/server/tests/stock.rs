@@ -2269,3 +2269,209 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
     assert_eq!(wrong_field.body["message"], "Нет такого поля этикетки: price");
     t.drop().await;
 }
+
+/// Проведённый приход с новым товаром; возвращает (товар, варианты по размерам в порядке `sizes`).
+async fn receipt_of(app: &Router, auth: &str, date: &str, product: Value) -> (Uuid, Vec<Uuid>) {
+    let d = post(
+        app,
+        auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": date, "lines": [] }),
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    let doc = id(&d.body["id"]);
+    let mut body = product;
+    body["version"] = d.body["version"].clone();
+    let added = post(app, auth, &format!("/api/v1/stock/receipts/{doc}/products"), body).await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let lines = added.body["lines"].as_array().unwrap();
+    let product_id = id(&lines[0]["product_id"]);
+    let skus = lines.iter().map(|l| id(&l["sku_id"])).collect();
+    let posted = post(app, auth, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    (product_id, skus)
+}
+
+#[tokio::test]
+async fn product_list_filters_low_stock_idle_days_places_and_totals() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let zone = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations/zones",
+        json!({ "letter": "A", "name": "Торговый зал" }),
+    )
+    .await;
+    let place = |rack: i32| json!({ "zone_id": zone.body["id"], "rack": rack, "shelf": null, "description": null });
+    let a1 = id(&post(&app, &owner, "/api/v1/catalog/locations", place(1)).await.body["id"]);
+    let a2 = id(&post(&app, &owner, "/api/v1/catalog/locations", place(2)).await.body["id"]);
+    let today = chrono::Utc::now().date_naive();
+    let ago = |days: i64| (today - chrono::Duration::days(days)).to_string();
+
+    // Ботильоны: пришли сегодня, 37 × 2 и 38 × 3 на A1; 37 списываем целиком.
+    let (boots, boots_skus) = receipt_of(
+        &app,
+        &owner,
+        &ago(0),
+        json!({ "name": "Ботильоны замша", "article": "BT-1", "category_id": r.shoes, "type_name": "Ботильоны",
+                "gender": "female", "season": "demi", "unit_cost": 1_000_000, "sale_price": 2_200_000, "location_id": a1,
+                "sizes": [{ "size_value_id": r.s37, "qty": 2 }, { "size_value_id": r.s38, "qty": 3 }] }),
+    )
+    .await;
+    let w = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": ago(0), "lines": [{ "sku_id": boots_skus[0], "qty": 2, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    let wp = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/writeoffs/{}/post", id(&w.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(wp.status, StatusCode::OK, "{:?}", wp.body);
+    // Кроссовки: первый приход 100 дней назад (37 и 38 на A1), продаж нет; 38 списали, позже 38 пришли на A2.
+    let (sneakers, sn_skus) = receipt_of(
+        &app,
+        &owner,
+        &ago(100),
+        json!({ "name": "Кроссовки текстиль", "article": "KR-1", "category_id": r.shoes, "type_name": "Кроссовки",
+                "gender": "female", "season": "summer", "unit_cost": 700_000, "sale_price": 1_500_000, "location_id": a1,
+                "sizes": [{ "size_value_id": r.s37, "qty": 1 }, { "size_value_id": r.s38, "qty": 1 }] }),
+    )
+    .await;
+    let w2 = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": ago(20), "lines": [{ "sku_id": sn_skus[1], "qty": 1, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    let wp2 = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/writeoffs/{}/post", id(&w2.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(wp2.status, StatusCode::OK, "{:?}", wp2.body);
+    let d2 = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": ago(10), "lines": [{ "sku_id": sn_skus[1], "qty": 1, "unit_cost": 700_000, "location_id": a2 }] }),
+    )
+    .await;
+    assert_eq!(d2.status, StatusCode::OK, "{:?}", d2.body);
+    let p2 = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{}/post", id(&d2.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(p2.status, StatusCode::OK, "{:?}", p2.body);
+
+    let list = |q: &str| {
+        let app = app.clone();
+        let seller = seller.clone();
+        let q = q.to_owned();
+        async move {
+            let r = get(&app, &seller, &format!("/api/v1/stock/catalog{q}")).await;
+            assert_eq!(r.status, StatusCode::OK, "{q}: {:?}", r.body);
+            r.body
+        }
+    };
+    let names = |b: &Value| -> Vec<String> {
+        b["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Весь список (продавцу тоже — право «товары и остатки»): по названию, итоги в ценах продажи.
+    let all = list("").await;
+    assert_eq!(names(&all), ["Ботильоны замша", "Кроссовки текстиль"]);
+    assert_eq!(
+        (all["count"].as_i64(), all["amount"].as_i64()),
+        (Some(2), Some(3 * 2_200_000 + 2 * 1_500_000))
+    );
+    assert_eq!(all["qty"], json!([{ "unit_code": "pair", "qty": 5 }]));
+    assert_eq!(all["sizes"], json!(["37", "38"]));
+    let b = &all["rows"][0];
+    assert_eq!(id(&b["product_id"]), boots);
+    assert_eq!(
+        (b["product_type"].as_str(), b["category"].as_str(), b["season"].as_str()),
+        (Some("Ботильоны"), Some("Обувь"), Some("demi"))
+    );
+    assert_eq!(
+        b["sizes"],
+        json!([{ "sku_id": boots_skus[0], "label": "37", "qty": 0 }, { "sku_id": boots_skus[1], "label": "38", "qty": 3 }])
+    );
+    assert_eq!((b["qty"].as_i64(), b["amount"].as_i64()), (Some(3), Some(6_600_000)));
+    assert_eq!(b["places"], json!(["A1"]));
+    // Места размеров в наличии: 37 — с первого прихода (A1), 38 — со второго (A2).
+    let sn = &all["rows"][1];
+    assert_eq!(id(&sn["product_id"]), sneakers);
+    assert_eq!(sn["places"], json!(["A1", "A2"]));
+
+    // «Заканчивается» — 1–2 пары; «Нет в наличии»; «В наличии».
+    assert_eq!(names(&list("?stock=low").await), ["Кроссовки текстиль"]);
+    assert_eq!(names(&list("?stock=out").await), Vec::<String>::new());
+    assert_eq!(names(&list("?stock=in").await).len(), 2);
+    // «Размер»: 37 в наличии только у кроссовок; при «Все» — у обоих товаров есть 37.
+    assert_eq!(names(&list("?stock=in&size=37").await), ["Кроссовки текстиль"]);
+    assert_eq!(names(&list("?size=37").await).len(), 2);
+    // «Без продаж 90+»: продаж нет — считается от первого прихода (100 дней назад).
+    assert_eq!(names(&list("?idle_days=90").await), ["Кроссовки текстиль"]);
+    assert_eq!(names(&list("?idle_days=30").await), ["Кроссовки текстиль"]);
+    // Сезон, цена, категория и тип.
+    assert_eq!(names(&list("?season=summer").await), ["Кроссовки текстиль"]);
+    assert_eq!(
+        names(&list("?price_from=2000000&price_to=2500000").await),
+        ["Ботильоны замша"]
+    );
+    assert_eq!(names(&list(&format!("?category_id={}", r.shoes)).await).len(), 2);
+    let types = get(&app, &owner, "/api/v1/catalog/references").await.body["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "Обувь")
+        .unwrap()["types"]
+        .clone();
+    let boots_type = types
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "Ботильоны")
+        .unwrap()["id"]
+        .clone();
+    assert_eq!(
+        names(&list(&format!("?type_id={}", boots_type.as_str().unwrap())).await),
+        ["Ботильоны замша"]
+    );
+    // Поиск: артикул и штрихкод размера.
+    assert_eq!(names(&list("?q=kr-1").await), ["Кроссовки текстиль"]);
+    let code = get(&app, &seller, &format!("/api/v1/stock/labels?skus={}", boots_skus[1]))
+        .await
+        .body[0]["barcode"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(names(&list(&format!("?q={code}")).await), ["Ботильоны замша"]);
+    // Неверный фильтр — ошибка запроса.
+    let bad = get(&app, &seller, "/api/v1/stock/catalog?idle_days=0").await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    t.drop().await;
+}

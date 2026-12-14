@@ -2,6 +2,7 @@ pub mod drafts;
 pub mod lookup;
 pub mod places;
 pub mod posting;
+pub mod products;
 pub mod suppliers;
 
 use chrono::NaiveDate;

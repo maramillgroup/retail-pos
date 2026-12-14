@@ -360,7 +360,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
 }
 
 /// Шаблон ILIKE: «%текст%» с экранированием `%`, `_` и `\`.
-fn like_pattern(q: &str) -> String {
+pub(crate) fn like_pattern(q: &str) -> String {
     let escaped: String = q
         .chars()
         .flat_map(|c| match c {

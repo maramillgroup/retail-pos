@@ -7,14 +7,14 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelFields, LabelItem, LabelsPrinted,
-    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, RevaluePrice, RevaluePriceInput, SizeRange,
-    StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
+    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductFilter, ProductList, RevaluePrice,
+    RevaluePriceInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, lookup, places, posting, suppliers};
+use crate::services::{DocType, drafts, lookup, places, posting, products, suppliers};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
@@ -22,6 +22,7 @@ pub fn routes() -> Routes {
     let mut r = Routes::new()
         .get("/documents/{id}", VIEW, get_document)
         .get("/products", VIEW, search_products)
+        .get("/catalog", VIEW, list_products)
         .get(
             "/size-range",
             Access::Permission(Permission::StockReceiptDraft),
@@ -150,6 +151,15 @@ async fn list_suppliers(
     Query(f): Query<SupplierFilter>,
 ) -> AppResult<Json<SupplierList>> {
     Ok(Json(suppliers::list(&s.db, &ctx, &f).await?))
+}
+
+/// Список товаров магазина с фильтрами и итогами (макет Products, ADR-0026).
+async fn list_products(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Query(f): Query<ProductFilter>,
+) -> AppResult<Json<ProductList>> {
+    Ok(Json(products::list(&s.db, &ctx, &f).await?))
 }
 
 async fn list_places(State(s): State<AppState>, ctx: Ctx, Query(f): Query<PlaceFilter>) -> AppResult<Json<PlaceList>> {
