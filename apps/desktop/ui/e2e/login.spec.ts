@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { shots, typePin } from "./helpers";
+import { scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -98,8 +98,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
-    await page.keyboard.type(seed.users["Татьяна"].badge, { delay: 5 });
-    await page.keyboard.press("Enter");
+    await scanCode(page, seed.users["Татьяна"].badge);
     await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
     await page.getByLabel("Временный PIN-код").fill(seed.users["Татьяна"].pin);
     await page.getByLabel("Новый PIN-код", { exact: true }).fill("5937");
