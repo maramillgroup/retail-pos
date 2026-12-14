@@ -39,6 +39,10 @@ const RECIPES: Recipe[] = [
   { name: "share-save", selector: ["button[data-share]", 'button:has-text("Сохранить как")'] },
   { name: "share-whatsapp", selector: ["button[data-share]", 'button:has-text("WhatsApp")'] },
   { name: "store-menu", selector: 'header button[aria-haspopup="menu"]', only: ["TopBar"], height: 420 },
+  // Карточка товара: панель «Изменить товар», «История товара», сохранение.
+  { name: "edit", selector: 'button[aria-label="Изменить"]', only: ["Product"] },
+  { name: "history", selector: 'text="Показать всю историю · 37 ›"', only: ["Product"] },
+  { name: "edit-saved", selector: ['button[aria-label="Изменить"]', 'button:has-text("Сохранить")'], only: ["Product"] },
 ];
 
 async function open(page: Page, file: string, b: Board) {
