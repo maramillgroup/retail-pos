@@ -392,6 +392,7 @@ export function Products({ env }: { env: StockEnv }) {
       />
       {panel && (
         <FilterPanel
+          columns={4}
           onReset={() => setDraft(EMPTY)}
           onShow={() => {
             if (!pricesOk(draft)) return;

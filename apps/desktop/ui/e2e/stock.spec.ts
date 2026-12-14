@@ -1291,6 +1291,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("checkbox", { name: "Место" }).check();
     await page.keyboard.press("Escape");
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("Лоферы нубук");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 2 товара");
     await expect(table.getByRole("row").filter({ hasText: demo.twoPlaces })).toContainText("A1, A2");
     await shots(page, "18d-products-place-column");
     await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
