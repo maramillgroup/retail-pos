@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO import_card_fills (tenant_id, document_id, product_id, fields) VALUES ($1, $2, $3, $4)\n           ON CONFLICT (document_id, product_id) DO UPDATE SET fields = import_card_fills.fields || EXCLUDED.fields",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "195e97326006a3a0326f0a62345a0d563e4e3ad714f255bab18453dbac68215f"
+}
