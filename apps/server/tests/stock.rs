@@ -2722,3 +2722,226 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
     assert_eq!(all.body[all.body.as_array().unwrap().len() - 1]["kind"], "created");
     t.drop().await;
 }
+
+/// Файл прихода на 500 строк (выдуманные данные): ошибки ввода, пустые обязательные поля, оба способа записи пар,
+/// половинные размеры, пустая закупка, неузнанный заголовок «Розница», артикул из каталога с другим названием.
+fn import_csv() -> String {
+    let mut s =
+        String::from("Артикул;Название;Категория;Тип;Пол;Сезон;Цвет;Бренд;Размеры;Закупочная цена;Розница;Штрихкод\n");
+    for i in 0..500 {
+        let mut article = format!("T-{i:04}");
+        let mut name = format!("Тестовая модель {i}");
+        let mut category = "Обувь".to_owned();
+        let mut sizes = "36, 36,5, 37×2".to_owned();
+        let mut cost = "12 000".to_owned();
+        let mut price = "24000".to_owned();
+        match i % 50 {
+            7 => price.clear(),
+            13 => sizes = "36, 52".into(),
+            21 => name.clear(),
+            29 => article = format!("T-{:04}", i - 1),
+            33 => sizes = "37x2; 38; 38".into(),
+            41 => cost.clear(),
+            45 => category = "Шляпы".into(),
+            _ => {}
+        }
+        if i == 499 {
+            // Артикул из каталога, название в файле другое — предупреждение, товар берётся существующий.
+            article = "BT-001".into();
+            name = "Ботильоны другие".into();
+        }
+        s.push_str(&format!(
+            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;{sizes};{cost};{price};\n"
+        ));
+    }
+    s
+}
+
+#[tokio::test]
+async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    first_receipt(&app, &owner, &r).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+
+    // Файл: «Розница» не узнана — столбец без поля, остальные узнаны.
+    let started = std::time::Instant::now();
+    let f = common::call_raw(
+        &app,
+        "POST",
+        &format!("/api/v1/stock/receipts/{doc}/import/file?name=prihod.csv"),
+        &owner,
+        "text/csv",
+        import_csv().into_bytes(),
+    )
+    .await;
+    assert_eq!(f.status, StatusCode::OK, "{:?}", f.body);
+    let columns: Vec<Option<String>> = serde_json::from_value(f.body["columns"].clone()).unwrap();
+    assert_eq!(columns[10], None);
+    assert_eq!(columns[8].as_deref(), Some("sizes"));
+    assert_eq!(f.body["rows"].as_array().unwrap().len(), 500);
+    // «Розница» → цена продажи (как в окне сопоставления).
+    let field = |i: usize| {
+        if i == 10 {
+            Some("price".to_owned())
+        } else {
+            columns[i].clone()
+        }
+    };
+    let key = |f: &str| match f {
+        "type" => "product_type",
+        other => other,
+    };
+    let rows: Vec<Value> = f.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(n, cells)| {
+            let mut row = json!({ "line": n + 2, "article": "", "name": "", "category": "", "product_type": "", "gender": "",
+                "season": "", "color": "", "brand": "", "sizes": "", "cost": "", "price": "", "barcode": "" });
+            for (i, c) in cells.as_array().unwrap().iter().enumerate() {
+                if let Some(fl) = field(i) {
+                    row[key(&fl)] = c.clone();
+                }
+            }
+            row
+        })
+        .collect();
+    let check = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import/check"),
+        json!({ "rows": rows }),
+    )
+    .await;
+    assert_eq!(check.status, StatusCode::OK, "{:?}", check.body);
+    let c = &check.body;
+    // 10 строк на 50: 5 ошибок (цена, размер 52, название, дубль, категория) → 50 ошибок, 450 готовы.
+    assert_eq!((c["ready"].as_i64(), c["errors"].as_i64()), (Some(450), Some(50)));
+    assert_eq!(
+        (c["new_count"].as_i64(), c["found_count"].as_i64()),
+        (Some(449), Some(1))
+    );
+    let row = |line: i64| {
+        c["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["line"] == line)
+            .unwrap()
+            .clone()
+    };
+    // Строка 2 (i = 0): «36, 36,5, 37×2» — половинный и множитель.
+    assert_eq!(row(2)["sizes_text"], "36 · 36,5 · 37 ×2");
+    assert_eq!(row(2)["qty"].as_i64(), Some(4));
+    assert_eq!(
+        (row(9)["error"].as_str(), row(9)["error_field"].as_str()),
+        (Some("Нет цены продажи"), Some("price"))
+    );
+    assert_eq!(row(15)["error"], "Размера «52» нет в сетке «Обувь RU»");
+    assert_eq!(row(23)["error"], "Нет названия");
+    assert_eq!(
+        (row(31)["error"].as_str(), row(31)["duplicate_of"].as_i64()),
+        (Some("Дубль строки 30 — объединить?"), Some(30))
+    );
+    // Повтор и множитель вместе: «37x2; 38; 38» — 37 ×2 и 38 ×2.
+    assert_eq!(row(35)["sizes_text"], "37 ×2 · 38 ×2");
+    // Пустая закупка — строка готова, «закупка не указана».
+    assert_eq!(
+        (row(43)["status"].as_str(), row(43)["cost"].clone()),
+        (Some("new"), Value::Null)
+    );
+    assert_eq!(row(47)["error"], "Нет такой категории: «Шляпы»");
+    assert_eq!(row(501)["status"], "found");
+    assert!(
+        row(501)["warning"]
+            .as_str()
+            .unwrap()
+            .starts_with("В каталоге — «Ботильоны замша»")
+    );
+
+    let version = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}")).await.body["version"].clone();
+    let applied = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import"),
+        json!({ "version": version, "file_name": "prihod.csv", "rows": rows }),
+    )
+    .await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    let elapsed = started.elapsed();
+    eprintln!(
+        "ИМПОРТ: 500 строк — файл, проверка и добавление за {} мс",
+        elapsed.as_millis()
+    );
+    assert!(elapsed.as_secs() < 30, "загрузка 500 строк — {elapsed:?}");
+    let b = &applied.body;
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM documents WHERE id = $1 AND source = 'excel'",
+            doc
+        )
+        .await,
+        1
+    );
+    // 449 новых товаров по 3 размера (36, 36,5, 37) + «37x2; 38; 38» у 10 строк по 2 размера; найденный — 3 размера.
+    let lines = b["lines"].as_array().unwrap();
+    assert!(lines.iter().any(|l| l["size_label"] == "36,5"));
+    assert!(lines.iter().any(|l| l["cost_unknown"] == true));
+    let history = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
+    assert!(
+        history
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["comment"] == "Загружено из Excel: 450 строк"),
+        "{:?}",
+        history.body
+    );
+
+    // Проведение: партии без закупки — «закупка не указана»; в карточке — не указана, наценки нет.
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let unknown = scalar(
+        &t,
+        &s,
+        "SELECT count(*) FROM batches WHERE receipt_doc_id = $1 AND NOT cost_known",
+        doc,
+    )
+    .await;
+    assert!(unknown > 0);
+    let no_cost = lines.iter().find(|l| l["cost_unknown"] == true).unwrap()["product_id"].clone();
+    let card = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/products/{}/card", no_cost.as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(
+        (
+            card.body["cost_unknown"].as_bool(),
+            card.body["last_cost"].clone(),
+            card.body["markup"].clone()
+        ),
+        (Some(true), Value::Null, Value::Null)
+    );
+    // Половинный размер в остатках и в списке товаров.
+    let list = get(&app, &owner, "/api/v1/stock/catalog?q=T-0000").await;
+    assert_eq!(list.body["rows"][0]["sizes"][1]["label"], "36,5");
+    assert_eq!(list.body["rows"][0]["sizes"][1]["qty"].as_i64(), Some(1));
+    t.drop().await;
+}

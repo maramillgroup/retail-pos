@@ -615,7 +615,7 @@ pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<History
         HistoryRow,
         r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels, u.first_name AS "first_name?", u.last_name AS "last_name?"
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-           WHERE a.entity = 'documents' AND a.entity_id = $1 AND a.action <> 'update'
+           WHERE a.entity = 'documents' AND a.entity_id = $1 AND (a.action <> 'update' OR a.comment IS NOT NULL)
            ORDER BY a.at DESC"#,
         id
     )
