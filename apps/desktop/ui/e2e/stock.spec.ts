@@ -1537,6 +1537,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение.
     for (const h of ["Подошва", "Подкладка", "Каблук"]) await map.getByLabel(`Поле для столбца «${h}»`).selectOption({ label: "Своя характеристика" });
     await expect(map.getByLabel("Поле для столбца «Артикул»").locator("option", { hasText: "Своя характеристика" })).toHaveCount(0);
+    await map.getByLabel("Поле для столбца «Каблук»").scrollIntoViewIfNeeded();
     await shots(page, "20b2-import-column-map-attrs");
     await map.getByRole("button", { name: "Проверить строки" }).click();
     const steps = page.getByText(/^\d+ готов/);
@@ -1578,6 +1579,8 @@ test.describe.serial("склад: приход, этикетки, списани
     const appliedMs = Date.now() - applyAt;
     const lines = page.getByRole("table", { name: "Позиции" });
     await expect(lines).toContainText("закупка не указана");
+    // Первая строка без закупки — в середине экрана: «закупка не указана» на снимке.
+    await lines.getByText("закупка не указана").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shots(page, "20e-import-receipt", { fullPage: false });
     await page.getByRole("button", { name: "Провести" }).click();
     const post = page.getByRole("dialog", { name: "Провести приход" });
@@ -1656,6 +1659,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(again).toContainText("все столбцы узнаны");
     await expect(again.getByLabel("Поле для столбца «Розница»")).toHaveValue("price");
     await expect(again.getByLabel("Поле для столбца «Подошва»")).toHaveValue("attr");
+    await again.getByLabel("Поле для столбца «Каблук»").scrollIntoViewIfNeeded();
     await shots(page, "20i-import-second-file-columns");
     await again.getByRole("button", { name: "Отмена" }).click();
   });
