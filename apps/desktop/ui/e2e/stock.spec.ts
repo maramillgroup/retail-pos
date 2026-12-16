@@ -1478,6 +1478,13 @@ test.describe.serial("склад: приход, этикетки, списани
     const { mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
     mkdirSync("e2e/screenshots/import", { recursive: true });
     const crumbs = page.getByRole("navigation", { name: "Где вы" });
+    // Прошлый тест закончился под продавцом — загружает и проводит приход владелец.
+    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+    await typePin(page, "4821");
+    await page.getByRole("button", { name: "Войти" }).click();
+    await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";
     });
