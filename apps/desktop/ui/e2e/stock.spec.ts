@@ -1497,7 +1497,9 @@ test.describe.serial("склад: приход, этикетки, списани
     expect(sheets[0][0]).toEqual(["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Материал", "Страна", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"]);
     writeFileSync("e2e/screenshots/import/template.json", JSON.stringify(sheets, null, 1));
     // Снимок шаблона для отчёта: оба листа таблицами.
-    const tmp = await page.context().newPage();
+    const browser = page.context().browser();
+    if (!browser) throw new Error("нет браузера");
+    const tmp = await browser.newPage();
     const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     await tmp.setContent(
       `<body style="font:14px system-ui;padding:16px">${sheets
