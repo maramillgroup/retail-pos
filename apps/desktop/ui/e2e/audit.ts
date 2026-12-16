@@ -112,7 +112,7 @@ export async function rowClicks(page: Page, where: string): Promise<void> {
     const dialogs = await page.locator('[role="dialog"]').count();
     const target = cells.nth(cellCount - 1);
     await target.scrollIntoViewIfNeeded();
-    await target.click({ position: { x: 6, y: 6 }, force: true });
+    await target.click({ position: { x: 6, y: 6 }, force: true, timeout: 4000 }).catch(() => undefined);
     await page.waitForTimeout(400);
     const after = await page.evaluate(() => window.location.hash);
     const opened = (await page.locator('[role="dialog"]').count()) > dialogs;
@@ -123,14 +123,17 @@ export async function rowClicks(page: Page, where: string): Promise<void> {
     }
     if (after !== before) {
       await check(page, `${where} → строка «${caption}»`);
-      // Назад / вперёд.
-      await page.goBack();
+      // Назад / вперёд — кнопками верхней полосы (в приложении нет кнопок браузера).
+      await page.getByRole("button", { name: "Назад", exact: true }).first().click();
       await page.waitForTimeout(400);
-      if ((await page.evaluate(() => window.location.hash)) !== before) report(page, { where, kind: "назад", what: `после строки «${caption}» «назад» не вернул ${before}` });
-      await page.goForward();
+      if ((await page.evaluate(() => window.location.hash)) !== before) report(page, { where, kind: "назад", what: `после строки «${caption}» «Назад» не вернул ${before}` });
+      // В узком окне «Вперёд» в полосе нет (как в макете) — там вперёд только браузером.
+      const fwd = page.getByRole("button", { name: "Вперёд", exact: true }).first();
+      if (await fwd.isVisible()) await fwd.click();
+      else await page.goForward();
       await page.waitForTimeout(400);
-      if ((await page.evaluate(() => window.location.hash)) !== after) report(page, { where, kind: "вперёд", what: `«вперёд» не вернул ${after}` });
-      await page.goBack();
+      if ((await page.evaluate(() => window.location.hash)) !== after) report(page, { where, kind: "вперёд", what: `«Вперёд» не вернул ${after}` });
+      await page.getByRole("button", { name: "Назад", exact: true }).first().click();
       await page.waitForTimeout(400);
     } else {
       await check(page, `${where} → окно строки «${caption}»`);
@@ -147,7 +150,10 @@ export async function rowClicks(page: Page, where: string): Promise<void> {
 
 /** Меню и окна по кнопкам: открыть, проверить, закрыть Esc и щелчком мимо. */
 export async function popups(page: Page, where: string): Promise<void> {
-  const triggers = page.locator('main button[aria-haspopup], main button[aria-expanded], [role="toolbar"] button[aria-haspopup]');
+  // Открыто окно или панель — проверяем только кнопки внутри него (остальное закрыто затемнением).
+  const modal = page.locator('[aria-modal="true"]').last();
+  const scope = (await modal.count()) ? modal : page.locator("main");
+  const triggers = scope.locator("button[aria-haspopup], button[aria-expanded]");
   const n = await triggers.count();
   const seen = new Set<string>();
   for (let i = 0; i < n; i++) {
@@ -157,7 +163,10 @@ export async function popups(page: Page, where: string): Promise<void> {
     if (seen.has(name)) continue;
     seen.add(name);
     const dialogs = await page.locator('[role="dialog"]').count();
-    await t.click();
+    if (!(await t.click({ timeout: 4000 }).then(() => true).catch(() => false))) {
+      report(page, { where, kind: "не нажимается", what: `«${name}»: кнопку закрывает другой элемент`, shot: await shot(page, `${where}-${name}-закрыта`) });
+      continue;
+    }
     await page.waitForTimeout(300);
     const expanded = await t.getAttribute("aria-expanded");
     const opened = expanded === "true" || (await page.locator('[role="dialog"]').count()) > dialogs || (await page.locator(".uk-pop").count()) > 0;
@@ -205,7 +214,7 @@ export async function sorting(page: Page, where: string): Promise<void> {
       const title = (await btn.innerText()).trim();
       const read = () => rows.evaluateAll((rs) => rs.map((r) => (r as HTMLElement).innerText).join("|"));
       const before = await read();
-      await btn.click();
+      if (!(await btn.click({ timeout: 4000 }).then(() => true).catch(() => false))) continue;
       await page.waitForTimeout(250);
       const once = await read();
       await btn.click();

@@ -9,7 +9,7 @@ import { readSeed } from "./seed";
  * тестов) и на пустом магазине. Найденное — e2e/screenshots/audit/issues.jsonl. Только при AUDIT=1.
  */
 test.skip(!process.env.AUDIT, "аудит — только в прогоне «Аудит»");
-test.setTimeout(45 * 60_000);
+test.setTimeout(25 * 60_000);
 
 const TABS: [string, string][] = [
   ["products", "Товары"],
@@ -71,6 +71,7 @@ async function walk(page: Page, label: string) {
 
   for (const [tab, title] of TABS) {
     const where = `${label} · ${title}`;
+    try {
     await go(page, `#/stock/${tab}`);
     await screen(page, where);
     // Фильтры — панель над списком.
@@ -103,6 +104,11 @@ async function walk(page: Page, label: string) {
       }
     }
     note(page, where, "экран пройден");
+    } catch (e) {
+      report(page, { where, kind: "аудит прерван", what: String(e).split("\n")[0].slice(0, 200), shot: await shot(page, `${where}-сбой`).catch(() => "") });
+      await page.keyboard.press("Escape").catch(() => undefined);
+      await page.keyboard.press("Escape").catch(() => undefined);
+    }
   }
 }
 
@@ -112,6 +118,8 @@ test.describe.serial("аудит экранов склада «как прода
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    // Нажатие, которое не проходит за 6 с, — находка аудита, а не повод ждать до конца теста.
+    page.setDefaultTimeout(6000);
     await register(page, seed.email, seed.password);
     await signIn(page, ...PINS["Дарья"]);
   });
@@ -137,6 +145,7 @@ test.describe.serial("аудит экранов склада «как прода
     process.env.SEED_FILE = file;
     const empty = readSeed();
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    p.setDefaultTimeout(6000);
     await register(p, empty.email, empty.password);
     // Временный PIN меняется при первом входе (Chromium); в WebKit — уже свой.
     const first = p.context().browser()?.browserType().name() === "chromium";
