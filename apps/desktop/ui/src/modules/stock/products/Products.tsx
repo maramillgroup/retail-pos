@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   ColumnsMenu,
   DataTable,
@@ -32,6 +31,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { stockHref } from "../kinds";
 import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
+import { PrintArea } from "../../../app/PrintArea";
 
 /**
  * Список товаров (макет Products, ТЗ 9.4, ADR-0026): поиск и скан штрихкода, фильтры «Наличие · Категория ·
@@ -529,13 +529,10 @@ export function Products({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        createPortal(
-          <div className="print-area print-area--sheet" aria-hidden="true">
+        <PrintArea className="print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
-          </div>,
-          document.body,
-        )}
+          </PrintArea>}
     </>
   );
 }

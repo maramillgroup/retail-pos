@@ -22,6 +22,7 @@ import { errorText, type StockEnv } from "../env";
 import { KIND_BY_TYPE, stockHref } from "../kinds";
 import { LABEL_FIELDS, LABEL_KINDS, PRICE_MODES, kindOf, sheetFor, type LabelField, type LabelKindKey, type PriceMode } from "./kinds";
 import { LabelView } from "./LabelView";
+import { PrintArea } from "../../../app/PrintArea";
 
 /**
  * Печать этикеток (макеты Labels, LabelsPromo, LabelsFree; ТЗ 10.4; ADR-0023, ADR-0025): «1. Что печатаем» — пачка
@@ -479,7 +480,7 @@ export function Labels({
         </Button>
       </div>
 
-      <div className={`print-area print-area--${printer}`} aria-hidden="true">
+      <PrintArea className={`print-area--${printer}`}>
         {printer === "a4" ? (
           <div className="lbls-sheet" style={{ gridTemplateColumns: `repeat(${sheet.cols}, ${sheet.w}mm)`, gridAutoRows: `${sheet.h}mm`, paddingTop: `${sheet.top}mm` }}>
             {printing.flatMap((r) =>
@@ -495,7 +496,7 @@ export function Labels({
             Array.from({ length: r.qty }, (_, i) => <LabelView key={`${r.key}-${i}`} item={r} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} />),
           )
         )}
-      </div>
+      </PrintArea>
       {toast && <Toast message={toast} onDone={clearToast} />}
     </div>
   );

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Button,
   ColumnsMenu,
@@ -33,6 +32,7 @@ import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { SupplierPanel } from "./SupplierPanel";
+import { PrintArea } from "../../../app/PrintArea";
 
 /**
  * Поставщики (макет Suppliers, ТЗ 9.4, ADR-0016): поиск, фильтры «Город» и «Приходы», «Найдено · закуп за
@@ -316,13 +316,10 @@ export function Suppliers({ env }: { env: StockEnv }) {
         <ShareDialog title="Поставщики" subtitle={subtitle} defaultFileName={`Поставщики_${dmy(today)}`} canExcel preview={sheet} onDone={done} onClose={() => setShare(false)} />
       )}
       {printing &&
-        createPortal(
-          <div className="print-area print-area--sheet" aria-hidden="true">
+        <PrintArea className="print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
-          </div>,
-          document.body,
-        )}
+          </PrintArea>}
     </>
   );
 }

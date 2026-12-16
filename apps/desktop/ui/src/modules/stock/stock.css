@@ -122,9 +122,20 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 
 .print-area { display: none; }
 @media print {
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { display: block; position: absolute; left: 0; top: 0; }
+  /* Печатается только блок печати (он прямо в body, app/PrintArea.tsx); остальное окно убирается совсем — невидимый
+     экран не должен занимать место на странице (иначе лишние пустые этикетки на принтере этикеток). */
+  body:has(> .print-area) > :not(.print-area) { display: none !important; }
+  .print-area { display: block; }
+}
+/* WebKit без :has (macOS 12.0–12.2) — прежний способ: остальное только прячется. */
+@supports not selector(:has(a)) {
+  @media print {
+    body * { visibility: hidden; }
+    .print-area, .print-area * { visibility: visible; }
+    .print-area { position: absolute; left: 0; top: 0; }
+  }
+}
+@media print {
   .print-area .lbl { break-inside: avoid; }
   .print-area--thermal .lbl { break-after: page; }
 }

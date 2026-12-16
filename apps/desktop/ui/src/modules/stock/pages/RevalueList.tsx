@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Button,
   ColumnsMenu,
@@ -34,6 +33,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { KINDS, stockHref } from "../kinds";
 import { Choice, dmy, parseDmy, periodLabel, shortDateTime } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
+import { PrintArea } from "../../../app/PrintArea";
 
 /**
  * Список переоценок (макет RevalueList, ТЗ 9.4, ADR-0021): строка инструментов, фильтры «Период · Причина ·
@@ -522,8 +522,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        createPortal(
-          <div className="print-area print-area--sheet" aria-hidden="true">
+        <PrintArea className="print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             <ShareSheet
               settings={printing}
@@ -535,9 +534,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
               date={dmy(today)}
             />
-          </div>,
-          document.body,
-        )}
+          </PrintArea>}
     </>
   );
 }
