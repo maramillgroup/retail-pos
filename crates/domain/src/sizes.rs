@@ -1,0 +1,201 @@
+//! Ячейка «Размеры» при загрузке прихода из Excel (ADR-0028 п. 5): «36, 36,5, 37×2» — 36, 36,5, 37, 37.
+//!
+//! - разделитель размеров — запятая с пробелом после неё или точка с запятой;
+//! - запятая или точка без пробела между цифрами — половинный размер («36,5» и «36.5» = 36,5);
+//! - несколько пар — повтором «37, 37» или множителем «37×2» (знаки «×», «x», «х», «*»).
+
+use std::fmt;
+
+/// Размер и сколько пар: «37» × 2. Подпись — как в сетке: половинный через запятую («36,5»).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SizeQty {
+    pub label: String,
+    pub qty: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SizesError {
+    Empty,
+    /// Часть ячейки не похожа на размер: «4а».
+    Bad(String),
+    /// Множитель «×0» или не число.
+    BadCount(String),
+}
+
+impl fmt::Display for SizesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SizesError::Empty => write!(f, "Нет размеров"),
+            SizesError::Bad(s) => write!(f, "Не понятен размер «{s}»"),
+            SizesError::BadCount(s) => write!(f, "Не понятно количество в «{s}»"),
+        }
+    }
+}
+
+/// Знаки множителя-буквы: латинские и русские «x», «х» — их можно спутать с буквенным размером («XL»).
+const TIMES_LETTERS: [char; 4] = ['x', 'X', 'х', 'Х'];
+
+/// Где в части ячейки знак множителя: «×» и «*» — всегда; буква «x» / «х» — если после неё число
+/// («37x2»), или если перед ней цифра («37xдва» — ошибка количества). В «XL» буква — часть размера.
+fn times_at(part: &str) -> Option<usize> {
+    if let Some(i) = part.rfind(['×', '*']) {
+        return Some(i);
+    }
+    let (i, c) = part.char_indices().rev().find(|(_, c)| TIMES_LETTERS.contains(c))?;
+    let rest = part[i + c.len_utf8()..].trim();
+    let before = part[..i].trim_end().chars().last();
+    let digits = !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit());
+    (digits || before.is_some_and(|b| b.is_ascii_digit())).then_some(i)
+}
+
+/// Размеры по порядку первого появления; повторы складываются.
+pub fn parse(cell: &str) -> Result<Vec<SizeQty>, SizesError> {
+    let mut out: Vec<SizeQty> = Vec::new();
+    for part in split(cell) {
+        let (size, count) = match times_at(&part) {
+            Some(i) => {
+                let (a, b) = part.split_at(i);
+                let n = b.chars().skip(1).collect::<String>();
+                let n: u32 = n
+                    .trim()
+                    .parse()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| SizesError::BadCount(part.clone()))?;
+                (a.trim().to_owned(), n)
+            }
+            None => (part.clone(), 1),
+        };
+        let label = label(&size).ok_or_else(|| SizesError::Bad(size.clone()))?;
+        match out.iter_mut().find(|s| s.label == label) {
+            Some(s) => s.qty += count,
+            None => out.push(SizeQty { label, qty: count }),
+        }
+    }
+    if out.is_empty() {
+        return Err(SizesError::Empty);
+    }
+    Ok(out)
+}
+
+/// Как программа поняла ячейку: «36 · 36,5 · 37 ×2».
+pub fn describe(sizes: &[SizeQty]) -> String {
+    sizes
+        .iter()
+        .map(|s| {
+            if s.qty > 1 {
+                format!("{} ×{}", s.label, s.qty)
+            } else {
+                s.label.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Части ячейки: «;» — всегда разделитель; «,» — разделитель, только если после неё пробел (или конец).
+fn split(cell: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut cur = String::new();
+    let chars: Vec<char> = cell.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        let sep = *c == ';' || (*c == ',' && chars.get(i + 1).is_none_or(|n| n.is_whitespace()));
+        if sep {
+            parts.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(*c);
+        }
+    }
+    parts.push(cur);
+    parts
+        .into_iter()
+        .map(|p| p.trim().to_owned())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// «36.5» → «36,5»; только числа с половиной («36», «36,5») или буквенные размеры одежды («M», «XL»).
+fn label(s: &str) -> Option<String> {
+    let s = s.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let num = s.replace('.', ",");
+    let mut it = num.splitn(2, ',');
+    let whole = it.next().unwrap_or_default();
+    let frac = it.next();
+    if !whole.is_empty() && whole.chars().all(|c| c.is_ascii_digit()) {
+        return match frac {
+            None => Some(whole.trim_start_matches('0').to_owned()).filter(|w| !w.is_empty()),
+            Some("5") => Some(format!("{},5", whole.trim_start_matches('0'))),
+            Some(_) => None,
+        };
+    }
+    let up = s.to_uppercase();
+    (up.len() <= 4 && up.chars().all(|c| c.is_ascii_alphanumeric())).then_some(up)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(cell: &str) -> Vec<(String, u32)> {
+        parse(cell)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| (s.label, s.qty))
+            .collect()
+    }
+
+    #[test]
+    fn example_from_adr() {
+        assert_eq!(
+            p("36, 36,5, 37×2"),
+            vec![("36".into(), 1), ("36,5".into(), 1), ("37".into(), 2)]
+        );
+        assert_eq!(
+            describe(&parse("36, 36,5, 37×2").unwrap_or_default()),
+            "36 · 36,5 · 37 ×2"
+        );
+    }
+
+    #[test]
+    fn separators_and_repeats() {
+        assert_eq!(p("36;37;37"), vec![("36".into(), 1), ("37".into(), 2)]);
+        assert_eq!(
+            p("36; 37 ; 38"),
+            vec![("36".into(), 1), ("37".into(), 1), ("38".into(), 1)]
+        );
+        assert_eq!(p("37, 37"), vec![("37".into(), 2)]);
+        assert_eq!(p("36.5, 36,5"), vec![("36,5".into(), 2)]);
+        assert_eq!(p("38,"), vec![("38".into(), 1)]);
+    }
+
+    #[test]
+    fn multipliers_with_all_signs() {
+        for c in ["37×2", "37x2", "37х2", "37*2", "37 × 2", "37X2", "37Х2"] {
+            assert_eq!(p(c), vec![("37".into(), 2)], "{c}");
+        }
+        assert_eq!(p("36×2, 36"), vec![("36".into(), 3)]);
+    }
+
+    #[test]
+    fn letters_for_clothes() {
+        assert_eq!(
+            p("s, M, xl×2"),
+            vec![("S".into(), 1), ("M".into(), 1), ("XL".into(), 2)]
+        );
+    }
+
+    #[test]
+    fn errors() {
+        assert_eq!(parse(""), Err(SizesError::Empty));
+        assert_eq!(parse(" ; "), Err(SizesError::Empty));
+        assert_eq!(parse("37×0"), Err(SizesError::BadCount("37×0".into())));
+        assert_eq!(parse("37×два"), Err(SizesError::BadCount("37×два".into())));
+        assert_eq!(parse("36,7"), Err(SizesError::Bad("36,7".into())));
+        assert_eq!(parse("сорок"), Err(SizesError::Bad("сорок".into())));
+        // «36,37» без пробела — не два размера, а неверный половинный.
+        assert_eq!(parse("36,37"), Err(SizesError::Bad("36,37".into())));
+    }
+}

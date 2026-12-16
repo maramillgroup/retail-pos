@@ -12,7 +12,7 @@ pub struct ProductListRow {
     pub article: String,
     pub category_id: Uuid,
     pub category: String,
-    pub type_id: Uuid,
+    pub type_id: Option<Uuid>,
     pub product_type: String,
     pub season: String,
     pub unit_code: String,
@@ -37,8 +37,8 @@ pub async fn list(
 ) -> AppResult<Vec<ProductListRow>> {
     Ok(sqlx::query_as!(
         ProductListRow,
-        r#"SELECT p.id, p.name, p.article, c.id AS category_id, c.name AS category, t.id AS type_id,
-                  t.name AS product_type, p.season, p.unit_code, p.sale_price, p.supplier_id,
+        r#"SELECT p.id, p.name, p.article, c.id AS category_id, c.name AS category, t.id AS "type_id?",
+                  COALESCE(t.name, '') AS "product_type!", COALESCE(p.season, '') AS "season!", p.unit_code, p.sale_price, p.supplier_id,
                   l.code AS "location_code?",
                   (SELECT ph.file_id FROM product_photos ph WHERE ph.product_id = p.id
                    ORDER BY ph.position LIMIT 1) AS "photo_file_id?",
@@ -66,7 +66,7 @@ pub async fn list(
                      AND NOT m.is_reversal) AS "last_sale?"
            FROM products p
            JOIN categories c ON c.id = p.category_id
-           JOIN product_types t ON t.id = p.type_id
+           LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND ($2::text IS NULL
@@ -123,18 +123,20 @@ pub struct BatchSum {
     pub number: i32,
     pub unit_cost: i64,
     pub qty: i32,
+    /// Закупочная цена указана (ADR-0028 п. 4).
+    pub cost_known: bool,
 }
 
 /// Партии закупа товара в магазине по приходам — новые сверху (для «Закупочная, последняя»).
 pub async fn batches_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<BatchSum>> {
     Ok(sqlx::query_as!(
         BatchSum,
-        r#"SELECT d.id AS doc_id, d.number, b.unit_cost, sum(b.qty_in)::int AS "qty!"
+        r#"SELECT d.id AS doc_id, d.number, b.unit_cost, sum(b.qty_in)::int AS "qty!", b.cost_known
            FROM batches b
            JOIN skus k ON k.id = b.sku_id
            JOIN documents d ON d.id = b.receipt_doc_id
            WHERE b.store_id = $1 AND k.product_id = $2
-           GROUP BY d.id, d.number, b.unit_cost
+           GROUP BY d.id, d.number, b.unit_cost, b.cost_known
            ORDER BY max(b.received_at) DESC, d.number DESC"#,
         store_id,
         product_id

@@ -50,7 +50,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
         let idle_since = p.last_sale.map(|t| t.date_naive()).or(p.first_receipt);
         let keep = stock_ok(f.stock.as_deref(), qty)
             && f.category_id.is_none_or(|c| p.category_id == c)
-            && f.type_id.is_none_or(|t| p.type_id == t)
+            && f.type_id.is_none_or(|t| p.type_id == Some(t))
             && f.season.as_deref().is_none_or(|s| p.season == s)
             && f.supplier_id.is_none_or(|s| p.supplier_id == Some(s))
             && f.price_from.is_none_or(|v| p.sale_price >= v)

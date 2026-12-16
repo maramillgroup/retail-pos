@@ -33,7 +33,9 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
     tx.commit().await?;
 
     let qty: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
-    let last_cost = batches.first().map(|b| b.unit_cost);
+    // Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
+    let cost_unknown = batches.first().is_some_and(|b| !b.cost_known);
+    let last_cost = batches.first().filter(|b| b.cost_known).map(|b| b.unit_cost);
     let labels: Vec<&str> = sizes.iter().filter_map(|s| s.label.as_deref()).collect();
     let sizes_text = match labels.as_slice() {
         [] => String::new(),
@@ -51,6 +53,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
         markup: last_cost.map(|c| card.sale_price - c),
         markup_bp: last_cost.and_then(|c| markup_bp(card.sale_price, c)),
         last_cost,
+        cost_unknown,
         in_stock: qty > 0,
         qty,
         sizes_text,
@@ -74,6 +77,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
                 number: b.number,
                 unit_cost: b.unit_cost,
                 qty: b.qty,
+                cost_known: b.cost_known,
             })
             .collect(),
         history: events.into_iter().take(LAST_EVENTS).collect(),

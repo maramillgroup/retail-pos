@@ -594,10 +594,14 @@ async fn line_for(
     };
     match t {
         DocType::Receipt => {
-            let unit_cost = l
-                .unit_cost
-                .filter(|c| *c > 0)
-                .ok_or_else(|| AppError::Validation(format!("«{}»: закупочная цена — больше нуля", info.name)))?;
+            // Без закупочной цены — «закупка не указана» (приход из Excel, ADR-0028 п. 4); указана — больше нуля.
+            if l.unit_cost.is_some_and(|c| c <= 0) {
+                return Err(AppError::Validation(format!(
+                    "«{}»: закупочная цена — больше нуля",
+                    info.name
+                )));
+            }
+            let unit_cost = l.unit_cost;
             let sale_price = l.sale_price.unwrap_or(info.sale_price);
             if sale_price < 0 {
                 return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
@@ -605,7 +609,7 @@ async fn line_for(
             Ok(LineData {
                 sku_id: l.sku_id,
                 qty: positive_qty()?,
-                unit_cost: Some(unit_cost),
+                unit_cost,
                 sale_price,
                 new_price: None,
                 location_id: l.location_id,

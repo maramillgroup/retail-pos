@@ -56,13 +56,15 @@ pub struct BatchInsert {
     pub received_at: DateTime<Utc>,
     pub qty: i32,
     pub unit_cost: i64,
+    /// Закупочная цена указана; нет — «закупка не указана» (ADR-0028 п. 4).
+    pub cost_known: bool,
 }
 
 pub async fn insert_batch(conn: &mut PgConnection, b: BatchInsert) -> AppResult<()> {
     sqlx::query!(
         r#"INSERT INTO batches (id, tenant_id, store_id, sku_id, receipt_doc_id, receipt_line_id, received_at,
-                                qty_in, qty_left, unit_cost)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)"#,
+                                qty_in, qty_left, unit_cost, cost_known)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10)"#,
         b.id,
         b.tenant_id,
         b.store_id,
@@ -71,7 +73,8 @@ pub async fn insert_batch(conn: &mut PgConnection, b: BatchInsert) -> AppResult<
         b.receipt_line_id,
         b.received_at,
         b.qty,
-        b.unit_cost
+        b.unit_cost,
+        b.cost_known
     )
     .execute(conn)
     .await?;

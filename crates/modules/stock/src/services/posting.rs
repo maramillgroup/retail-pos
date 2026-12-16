@@ -358,6 +358,7 @@ impl Posting<'_> {
                     received_at: self.at,
                     qty: l.qty,
                     unit_cost: l.unit_cost.unwrap_or(0),
+                    cost_known: l.unit_cost.is_some(),
                 },
             )
             .await?;

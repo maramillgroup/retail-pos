@@ -17,6 +17,44 @@ use crate::repo::{self, products as r};
 const GENDERS: [&str; 4] = ["female", "male", "unisex", "kids"];
 const SEASONS: [&str; 4] = ["winter", "demi", "summer", "all"];
 
+/// Пол и сезон: пусто — не указаны (ADR-0028 п. 2), иначе — из списка.
+fn gender_season(gender: &str, season: &str) -> AppResult<(Option<String>, Option<String>)> {
+    let gender = opt(Some(gender));
+    let season = opt(Some(season));
+    if gender.as_deref().is_some_and(|g| !GENDERS.contains(&g)) {
+        return Err(AppError::Validation(
+            "Пол: женское, мужское, унисекс или детское".into(),
+        ));
+    }
+    if season.as_deref().is_some_and(|x| !SEASONS.contains(&x)) {
+        return Err(AppError::Validation(
+            "Сезон: зима, осень-весна, лето или всесезон".into(),
+        ));
+    }
+    Ok((gender, season))
+}
+
+/// Тип по названию в категории: пусто — не указан; нового нет — создаётся (ТЗ 9.4).
+async fn type_of(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    category_id: Uuid,
+    name: &str,
+    by: Uuid,
+) -> AppResult<Option<r::TypeInfo>> {
+    let Some(name) = opt(Some(name)) else { return Ok(None) };
+    if name.chars().count() > 60 {
+        return Err(AppError::Validation("Тип — до 60 символов".into()));
+    }
+    Ok(Some(match r::find_type(conn, category_id, &name).await? {
+        Some(t) => t,
+        None => r::TypeInfo {
+            id: r::insert_type(conn, tenant_id, category_id, &name, by).await?,
+            unit_code: None,
+        },
+    }))
+}
+
 /// Размер нового товара. Без `size_value_id` — товар без размера (один вариант).
 #[derive(Clone, Debug, Default)]
 pub struct NewSku {
@@ -73,17 +111,7 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
     let tenant_id = ctx.tenant_id;
     let name = required(&p.name, 120, "Название")?;
     let article = required(&p.article, 40, "Артикул")?;
-    let type_name = required(&p.type_name, 60, "Тип")?;
-    if !GENDERS.contains(&p.gender.as_str()) {
-        return Err(AppError::Validation(
-            "Пол: женское, мужское, унисекс или детское".into(),
-        ));
-    }
-    if !SEASONS.contains(&p.season.as_str()) {
-        return Err(AppError::Validation(
-            "Сезон: зима, осень-весна, лето или всесезон".into(),
-        ));
-    }
+    let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
         return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
     }
@@ -107,14 +135,11 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
         .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
     let size_labels = check_sizes(conn, category.size_scale_id, &p.sizes).await?;
 
-    let ptype = match r::find_type(conn, p.category_id, &type_name).await? {
-        Some(t) => t,
-        None => r::TypeInfo {
-            id: r::insert_type(conn, tenant_id, p.category_id, &type_name, by).await?,
-            unit_code: None,
-        },
-    };
-    let unit_code = ptype.unit_code.clone().unwrap_or(category.unit_code.clone());
+    let ptype = type_of(conn, tenant_id, p.category_id, &p.type_name, by).await?;
+    let unit_code = ptype
+        .as_ref()
+        .and_then(|t| t.unit_code.clone())
+        .unwrap_or(category.unit_code.clone());
     let attributes = serde_json::Value::Array(
         p.attributes
             .iter()
@@ -132,9 +157,9 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
             name: &name,
             article: &article,
             category_id: p.category_id,
-            type_id: ptype.id,
-            gender: &p.gender,
-            season: &p.season,
+            type_id: ptype.as_ref().map(|t| t.id),
+            gender: gender.as_deref(),
+            season: season.as_deref(),
             color: opt(p.color.as_deref()).as_deref(),
             material: opt(p.material.as_deref()).as_deref(),
             brand: opt(p.brand.as_deref()).as_deref(),
@@ -638,17 +663,7 @@ pub async fn update_product(
     }
     let name = required(&p.name, 120, "Название")?;
     let article = required(&p.article, 40, "Артикул")?;
-    let type_name = required(&p.type_name, 60, "Тип")?;
-    if !GENDERS.contains(&p.gender.as_str()) {
-        return Err(AppError::Validation(
-            "Пол: женское, мужское, унисекс или детское".into(),
-        ));
-    }
-    if !SEASONS.contains(&p.season.as_str()) {
-        return Err(AppError::Validation(
-            "Сезон: зима, осень-весна, лето или всесезон".into(),
-        ));
-    }
+    let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
         return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
     }
@@ -666,17 +681,14 @@ pub async fn update_product(
     let category = r::category(conn, p.category_id)
         .await?
         .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
-    let ptype = match r::find_type(conn, p.category_id, &type_name).await? {
-        Some(t) => t,
-        None => r::TypeInfo {
-            id: r::insert_type(conn, tenant_id, p.category_id, &type_name, by).await?,
-            unit_code: None,
-        },
-    };
+    let ptype = type_of(conn, tenant_id, p.category_id, &p.type_name, by).await?;
     // Единица: по умолчанию прежняя; при смене категории — по типу или категории (ТЗ 6.3).
     let unit_code = match p.unit_code {
         Some(u) => u,
-        None if lock.category_id != p.category_id => ptype.unit_code.clone().unwrap_or(category.unit_code.clone()),
+        None if lock.category_id != p.category_id => ptype
+            .as_ref()
+            .and_then(|t| t.unit_code.clone())
+            .unwrap_or(category.unit_code.clone()),
         None => lock.unit_code.clone(),
     };
     let attributes = serde_json::Value::Array(
@@ -694,9 +706,9 @@ pub async fn update_product(
             name: &name,
             article: &article,
             category_id: p.category_id,
-            type_id: ptype.id,
-            gender: &p.gender,
-            season: &p.season,
+            type_id: ptype.as_ref().map(|t| t.id),
+            gender: gender.as_deref(),
+            season: season.as_deref(),
             color: opt(p.color.as_deref()).as_deref(),
             material: opt(p.material.as_deref()).as_deref(),
             brand: opt(p.brand.as_deref()).as_deref(),

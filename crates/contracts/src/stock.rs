@@ -612,6 +612,8 @@ pub struct ProductBatchView {
     #[ts(type = "number")]
     pub unit_cost: i64,
     pub qty: i32,
+    /// `false` — «закупка не указана» (приход из Excel, ADR-0028 п. 4).
+    pub cost_known: bool,
 }
 
 /// Событие истории товара (макет Product): `kind` — `receipt`, `writeoff`, `revalue`, `price`, `created`,
@@ -662,6 +664,8 @@ pub struct ProductScreen {
     pub markup: Option<i64>,
     #[ts(type = "number | null")]
     pub markup_bp: Option<i64>,
+    /// Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
+    pub cost_unknown: bool,
     pub batches: Vec<ProductBatchView>,
     pub history: Vec<ProductEvent>,
     pub history_count: i32,
