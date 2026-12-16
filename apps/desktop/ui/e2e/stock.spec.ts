@@ -1500,7 +1500,15 @@ test.describe.serial("склад: приход, этикетки, списани
     expect(download.suggestedFilename()).toBe("шаблон_прихода.xlsx");
     await download.saveAs("e2e/screenshots/import/шаблон_прихода.xlsx");
     const zip = readFileSync("e2e/screenshots/import/шаблон_прихода.xlsx").toString("utf8");
-    const sheets = [...zip.matchAll(/<sheetData>(.*?)<\/sheetData>/g)].map((m) => [...m[1].matchAll(/<row[^>]*>(.*?)<\/row>/g)].map((r) => [...r[1].matchAll(/<c [^>]*?(?:t="inlineStr"[^>]*><is><t[^>]*>(.*?)<\/t><\/is>|><v>(.*?)<\/v>)<\/c>/g)].map((c) => c[1] ?? c[2] ?? "")));
+    // Ячейки — по адресу (A1, K3): пустые в файле пропущены, столбец берётся из адреса.
+    const col = (ref: string) => [...ref.replace(/\d+/g, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    const sheets = [...zip.matchAll(/<sheetData>(.*?)<\/sheetData>/g)].map((m) =>
+      [...m[1].matchAll(/<row[^>]*>(.*?)<\/row>/g)].map((r) => {
+        const cells: string[] = [];
+        for (const c of r[1].matchAll(/<c r="([A-Z]+\d+)"[^>]*?(?:t="inlineStr"[^>]*><is><t[^>]*>(.*?)<\/t><\/is>|><v>(.*?)<\/v>)<\/c>/g)) cells[col(c[1])] = c[2] ?? c[3] ?? "";
+        return Array.from(cells, (v) => v ?? "");
+      }),
+    );
     expect(sheets[0][0]).toEqual(["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Материал", "Страна", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"]);
     writeFileSync("e2e/screenshots/import/template.json", JSON.stringify(sheets, null, 1));
     // Снимок шаблона для отчёта: оба листа таблицами.
@@ -1510,7 +1518,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     await tmp.setContent(
       `<body style="font:14px system-ui;padding:16px">${sheets
-        .map((rows, i) => `<h3>Лист «${i === 0 ? "Приход" : "Подсказки"}»</h3><table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse">${rows.map((r, k) => `<tr>${r.map((c) => (k === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join("")}</tr>`).join("")}</table>`)
+        .map((rows, i) => `<h3>Лист «${i === 0 ? "Приход" : "Подсказки"}»</h3><table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse">${rows.map((r, k) => `<tr>${Array.from({ length: rows[0].length }, (_, j) => r[j] ?? "").map((c) => (k === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join("")}</tr>`).join("")}</table>`)
         .join("")}</body>`,
     );
     await tmp.setViewportSize({ width: 1440, height: 900 });
@@ -1570,7 +1578,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const appliedMs = Date.now() - applyAt;
     const lines = page.getByRole("table", { name: "Позиции" });
     await expect(lines).toContainText("закупка не указана");
-    await shots(page, "20e-import-receipt");
+    await shots(page, "20e-import-receipt", { fullPage: false });
     await page.getByRole("button", { name: "Провести" }).click();
     const post = page.getByRole("dialog", { name: "Провести приход" });
     await post.getByLabel("PIN-код").fill("4821");
