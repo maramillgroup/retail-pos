@@ -334,7 +334,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           <b>Проверьте и добавьте</b>
           <span>
             {check
-              ? `${check.ready} ${plural(check.ready, ["готова", "готовы", "готовы"])}${check.ready ? ` (${check.new_count} ${plural(check.new_count, ["новый", "новых", "новых"])}, ${check.found_count} из базы)` : ""} · ${check.errors} с ${check.errors === 1 ? "ошибкой" : "ошибками"}`
+              ? `${check.ready} ${plural(check.ready, ["готова", "готовы", "готовы"])} · ${check.errors} с ${check.errors === 1 ? "ошибкой" : "ошибками"}`
               : "после загрузки файла"}
           </span>
         </div>

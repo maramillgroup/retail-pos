@@ -1438,6 +1438,24 @@ test.describe.serial("склад: приход, этикетки, списани
     }, cardUrl);
     await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
 
+    // Управляющий (Марина, «Старший продавец»): в «Изменить товар» единица — текстом, как в макете 05-edit.
+    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByLabel("Сотрудник").selectOption({ label: "Марина — Старший продавец" });
+    await typePin(page, "7395");
+    await page.getByRole("button", { name: "Войти" }).click();
+    await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+    await page.evaluate((h) => {
+      window.location.hash = h;
+    }, cardUrl);
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const managerPanel = page.getByRole("dialog", { name: "Изменить товар" });
+    await expect(managerPanel).toContainText("Единицапара — по категории «Обувь»Подставляется по типу или категории. Менять может владелец");
+    await expect(managerPanel.getByLabel("Единица")).toHaveCount(0);
+    await pair(page, "Product", "05-edit", "05-edit-manager");
+    await managerPanel.getByRole("button", { name: "Отмена" }).click();
+
     // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Уценить» нет, «Печать этикеток» есть.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
@@ -1541,7 +1559,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "20b2-import-column-map-attrs");
     await map.getByRole("button", { name: "Проверить строки" }).click();
     const steps = page.getByText(/^\d+ готов/);
-    await expect(steps).toHaveText("457 готовы (457 новых, 0 из базы) · 43 с ошибками");
+    await expect(steps).toHaveText("457 готовы · 43 с ошибками");
     const checkedMs = Date.now() - started;
     const table = page.getByRole("table", { name: "Строки файла" });
     const row = (n: number) => table.locator("tbody tr").filter({ has: page.locator("td:first-child", { hasText: new RegExp(`^${n}$`) }) });
@@ -1557,12 +1575,12 @@ test.describe.serial("склад: приход, этикетки, списани
     // Исправления в строке: цена (строка 14), размер (строка 87), объединение дубля (строка 203).
     await page.getByLabel("Цена, строка 14").fill("35 000");
     await page.getByLabel("Цена, строка 14").press("Enter");
-    await expect(steps).toHaveText("458 готовы (458 новых, 0 из базы) · 42 с ошибками");
+    await expect(steps).toHaveText("458 готовы · 42 с ошибками");
     await page.getByLabel("Размер, строка 87").fill("34");
     await page.getByLabel("Размер, строка 87").press("Enter");
-    await expect(steps).toHaveText("459 готовы (459 новых, 0 из базы) · 41 с ошибками");
+    await expect(steps).toHaveText("459 готовы · 41 с ошибками");
     await table.getByRole("button", { name: "Дубль строки 201 — объединить?" }).click();
-    await expect(steps).toHaveText("459 готовы (459 новых, 0 из базы) · 40 с ошибками");
+    await expect(steps).toHaveText("459 готовы · 40 с ошибками");
     await shots(page, "20c-import-fixed");
     // «Все»: как программа разобрала размеры, статус готовых строк, пустая закупка.
     await page.getByRole("radio", { name: /^Все · / }).click();
@@ -1650,7 +1668,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("menuitem", { name: "Из Excel" }).click();
     await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+›Из Excel$/);
     await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_21-40.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });
-    await expect(page.getByText(/^\d+ готов/)).toHaveText("457 готовы (0 новых, 457 из базы) · 43 с ошибками");
+    await expect(page.getByText(/^\d+ готов/)).toHaveText("457 готовы · 43 с ошибками");
     await expect(page.getByRole("dialog", { name: "Сопоставьте столбцы" })).toHaveCount(0);
     await shots(page, "20h-import-second-file");
     // Править — в том же окне: запомненный выбор показан.
