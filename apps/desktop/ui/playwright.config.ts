@@ -18,7 +18,8 @@ export default defineConfig({
   },
   // Слои и нажатия — ещё и в WebKit (WKWebView в macOS), после всех тестов в Chromium (WebView2 в Windows).
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testIgnore: /zz-(layers|race)/ },
+    { name: "chromium-proof", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testMatch: /zz-(layers|race)/, dependencies: ["chromium"] },
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } }, testMatch: /zz-layers/, dependencies: ["chromium"] },
   ],
   webServer: {
