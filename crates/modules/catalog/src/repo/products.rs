@@ -704,14 +704,3 @@ pub async fn delete_sku(conn: &mut PgConnection, product_id: Uuid, sku_id: Uuid)
         .await?;
     Ok(done.rows_affected() == 1)
 }
-
-/// Шкала размеров товара по его категории.
-pub async fn product_scale(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar!(
-        "SELECT c.size_scale_id FROM products p JOIN categories c ON c.id = p.category_id WHERE p.id = $1",
-        product_id
-    )
-    .fetch_optional(conn)
-    .await?
-    .flatten())
-}

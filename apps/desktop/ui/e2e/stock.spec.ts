@@ -239,9 +239,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(view.getByText("Документ проведён — только просмотр")).toBeVisible();
     await expect(view.getByRole("group", { name: "Количество, размер 37", exact: true })).toHaveText("2");
     await expect(view.getByRole("button", { name: "Больше" })).toHaveCount(0);
-    const cardLink = view.getByText("Карточка товара ›");
-    await expect(cardLink).toHaveAttribute("aria-disabled", "true");
-    await expect(cardLink).toHaveAttribute("data-tip", "Появится с карточкой товара");
+    // «Карточка товара ›» ведёт в карточку товара (ADR-0027).
+    await expect(view.getByRole("link", { name: "Карточка товара ›" })).toHaveAttribute("href", /^#\/stock\/products\/[0-9a-f-]+$/);
     await pair(page, "ReceiptDone", "04-row-panel");
     // Неактивная ссылка серая; при наведении — подсказка (ADR-0017 п. 2).
     for (const theme of ["light", "dark"] as const) {
