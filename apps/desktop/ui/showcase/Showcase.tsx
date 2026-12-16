@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import {
   AppFrame,
+  ColumnMapDialog,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
@@ -47,7 +48,7 @@ import {
 
 /**
  * Витрина ui-kit (ТЗ 12.7, шаг 4): компоненты, собранные в экраны склада на данных макетов. Экран
- * выбирается параметром `?s=`: TopBar, Sidebar, ReceiptList, Receipt, ReceiptDone, WriteoffDoc.
+ * выбирается параметром `?s=`: TopBar, Sidebar, ReceiptList, Receipt, ReceiptDone, WriteoffDoc, ColumnMap.
  * Состояния открываются нажатием — так же, как на холсте; автотест снимает их и кладёт рядом с макетом.
  */
 export function Showcase() {
@@ -74,6 +75,8 @@ export function Showcase() {
       return <ReceiptDone />;
     case "WriteoffDoc":
       return <WriteoffDoc />;
+    case "ColumnMap":
+      return <ColumnMap />;
     default:
       return <Index />;
   }
@@ -83,7 +86,7 @@ function Index() {
   return (
     <main style={{ padding: 32, display: "flex", flexDirection: "column", gap: 8 }}>
       <h1>Витрина ui-kit</h1>
-      {["TopBar", "Sidebar", "ReceiptList", "Receipt", "ReceiptDone", "WriteoffDoc"].map((s) => (
+      {["TopBar", "Sidebar", "ReceiptList", "Receipt", "ReceiptDone", "WriteoffDoc", "ColumnMap"].map((s) => (
         <a key={s} href={`?s=${s}`}>
           {s}
         </a>
@@ -597,5 +600,39 @@ function WriteoffDoc() {
       <History rows={WRITEOFF_HISTORY} />
       {post && <ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={async () => setPost(false)} onClose={() => setPost(false)} />}
     </Frame>
+  );
+}
+
+/**
+ * Окно «ваш столбец → поле программы» (ADR-0028 п. 6): в макете ImportExcel его нет — сначала показывается здесь.
+ * Файл с непривычными заголовками: «Кат.», «Опт», «Розница», «Примечание» программа не узнала.
+ */
+const MAP_FIELDS = [
+  { key: "article", title: "Артикул", required: true },
+  { key: "name", title: "Название", required: true },
+  { key: "category", title: "Категория", required: true },
+  { key: "type", title: "Тип" },
+  { key: "gender", title: "Пол" },
+  { key: "season", title: "Сезон" },
+  { key: "color", title: "Цвет" },
+  { key: "brand", title: "Бренд" },
+  { key: "material", title: "Материал" },
+  { key: "country", title: "Страна" },
+  { key: "sizes", title: "Размеры", required: true },
+  { key: "cost", title: "Закупочная цена" },
+  { key: "price", title: "Цена продажи", required: true },
+  { key: "barcode", title: "Штрихкод" },
+];
+
+function ColumnMap() {
+  const headers = ["Артикул", "Название", "Кат.", "Тип", "Цвет", "Материал", "Размеры", "Опт", "Розница", "Подошва", "Подкладка", "Примечание"];
+  const samples = ["4102", "Ботильоны лак, бордо", "Обувь", "Ботильоны", "бордо", "лак", "36, 36,5, 37×2", "11 500", "23 000", "резина", "байка", "новая коллекция"];
+  const initial: (string | null)[] = ["article", "name", null, "type", "color", "material", "sizes", null, null, null, null, null];
+  const [value, setValue] = useState(initial);
+  const [open, setOpen] = useState(true);
+  return (
+    <div style={{ height: "100vh", background: "#F6F6F3" }}>
+      {open && <ColumnMapDialog fileName="ИТ_1-20.xlsx" headers={headers} samples={samples} fields={MAP_FIELDS} value={value} unknown={initial.filter((v) => v === null).length} custom={{ key: "attr", title: "Своя характеристика" }} customFor={initial.map((v) => v === null)} onChange={setValue} onApply={() => setOpen(false)} onClose={() => setOpen(false)} />}
+    </div>
   );
 }

@@ -65,6 +65,8 @@
   --danger-soft: #fbebeb;
   --warn: #8a4208;
   --warn-soft: #fdf1e4;
+  /* Строка таблицы с ошибкой (макет ImportExcel). */
+  --row-error: #fff8f0;
   --info: #24418a;
   --info-soft: #e8eef9;
   --neutral-soft: #f1f1ec;
@@ -134,6 +136,7 @@
     --danger-soft: #3a1d1b;
     --warn: #f0b27a;
     --warn-soft: #3a2614;
+  --row-error: #2a1f17;
     --info: #a9c0f5;
     --info-soft: #1b2643;
     --neutral-soft: #2a2a27;
@@ -171,6 +174,7 @@
   --danger-soft: #3a1d1b;
   --warn: #f0b27a;
   --warn-soft: #3a2614;
+  --row-error: #2a1f17;
   --info: #a9c0f5;
   --info-soft: #1b2643;
   --neutral-soft: #2a2a27;

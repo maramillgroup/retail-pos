@@ -142,6 +142,7 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-table { width: 100%; border-collapse: collapse; overflow: clip; }
 /* Ширины столбцов — без внутренних отступов, как у таблиц макетов. */
 .uk-table th, .uk-table td { box-sizing: content-box; }
+.uk-table tr[data-tone="error"] > td { background: var(--row-error); }
 .uk-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-weight: 600; font-size: 13px; color: var(--muted); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; line-height: 1.25; }
 .uk-table td { font-size: 14px; padding: 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; background: var(--surface); }
 .uk-table tbody tr:last-child td { border-bottom: 0; }
@@ -445,3 +446,14 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-pv__img { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 360px; max-height: 70vh; border-radius: 12px; background: var(--key); overflow: hidden; }
 .uk-pv__img img { max-width: 100%; max-height: 70vh; object-fit: contain; }
 .uk-pv__nav { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--seg); color: var(--ink); font-size: 26px; cursor: pointer; }
+
+/* Окно «ваш столбец → поле программы» (ADR-0028 п. 6). */
+.uk-cm__sub { margin: 0; color: var(--muted); font-size: 14px; }
+.uk-cm__list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; max-height: 52vh; overflow-y: auto; }
+.uk-cm__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line-soft); }
+.uk-cm__row--head { border-top: 0; background: var(--soft); font-size: 13px; font-weight: 600; color: var(--muted); }
+.uk-cm__row[data-unknown="true"] { background: var(--warn-soft); }
+.uk-cm__col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.uk-cm__col small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uk-cm__warn { margin: 0; color: var(--warn); font-size: 14px; font-weight: 600; }
+.uk-dialog:has(.uk-cm__list) { width: 640px; }

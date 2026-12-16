@@ -316,7 +316,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       : []),
   ];
 
-  const create = async () => {
+  const create = async (excel = false) => {
     setCreating(true);
     setError(null);
     try {
@@ -330,7 +330,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         comment: null,
         lines: [],
       });
-      window.location.hash = stockHref("receipts", d.id);
+      window.location.hash = excel ? `${stockHref("receipts", d.id)}/excel` : stockHref("receipts", d.id);
     } catch (e) {
       const t = errorText(env, e, "Не удалось создать приход");
       if (t) setError(t);
@@ -421,7 +421,18 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         }
         onShare={() => setShare(true)}
         shareCount={chosen.length || undefined}
-        plus={can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined}
+        plus={
+          can(env, INFO.draft) && !creating ? (
+            <PlusButton
+              label={INFO.newLabel}
+              items={[
+                { label: INFO.newLabel, onClick: () => void create() },
+                // «Из Excel» — черновик прихода и экран загрузки в него (ADR-0028 п. 7).
+                { label: "Из Excel", onClick: () => void create(true) },
+              ]}
+            />
+          ) : undefined
+        }
       />
       {panel && (
         <FilterPanel

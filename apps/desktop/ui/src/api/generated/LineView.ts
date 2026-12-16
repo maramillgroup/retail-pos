@@ -37,4 +37,8 @@ product_photo_id: string | null,
 /**
  * Переоценка: изменение цены в сотых долях процента: −2000 = −20 %.
  */
-change_bp: number | null, };
+change_bp: number | null, 
+/**
+ * Приход: закупочная цена не указана (загрузка из Excel, ADR-0028 п. 4).
+ */
+cost_unknown: boolean, };

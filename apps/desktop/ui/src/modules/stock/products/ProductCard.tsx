@@ -189,19 +189,19 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
   const gender = GENDERS.find(([k]) => k === card.gender)?.[1] ?? card.gender;
   const season = SEASONS.find(([k]) => k === card.season)?.[1] ?? card.season;
-  const meta = `арт. ${card.article} · ${card.category} › ${card.product_type} · ${gender} · ${season}`;
+  const meta = [`арт. ${card.article}`, card.product_type ? `${card.category} › ${card.product_type}` : card.category, gender, season].filter(Boolean).join(" · ");
   const fields: [string, string][] = [
     ["Цена продажи", formatMoney(card.sale_price)],
     ...(seeCost
       ? ([
-          ["Закупочная цена, последняя", data.last_cost === null ? "—" : formatMoney(data.last_cost)],
+          ["Закупочная цена, последняя", data.cost_unknown ? "не указана" : data.last_cost === null ? "—" : formatMoney(data.last_cost)],
           ["Наценка", data.markup === null || data.markup_bp === null ? "—" : `${formatMoney(data.markup)} · ${Math.round(data.markup_bp / 100)} %`],
         ] as [string, string][])
       : []),
     ["Категория", card.category],
-    ["Тип", card.product_type],
-    ["Пол", gender],
-    ["Сезон", season],
+    ["Тип", card.product_type || "—"],
+    ["Пол", gender || "—"],
+    ["Сезон", season || "—"],
     ["Цвет", card.color ?? "—"],
     ["Материал", card.material ?? "—"],
     ["Бренд", card.brand ?? "—"],

@@ -404,8 +404,8 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
     Ok(sqlx::query_as!(
         SummaryRow,
         r#"SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS "supplier_name?",
-                  COALESCE((SELECT string_agg(DISTINCT t.name, ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
-                            JOIN products p ON p.id = k.product_id JOIN product_types t ON t.id = p.type_id
+                  COALESCE((SELECT string_agg(DISTINCT COALESCE(t.name, 'Без типа'), ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                            JOIN products p ON p.id = k.product_id LEFT JOIN product_types t ON t.id = p.type_id
                             WHERE l.document_id = d.id), '') AS "types!",
                   COALESCE((SELECT string_agg(DISTINCT p.name, ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
                             JOIN products p ON p.id = k.product_id WHERE l.document_id = d.id), '') AS "products!",
@@ -419,10 +419,10 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                    WHERE l.document_id = d.id) AS "product_count!",
                   COALESCE((SELECT jsonb_agg(jsonb_build_object('name', x.name, 'unit_code', x.unit_code, 'qty', x.qty)
                                              ORDER BY x.qty DESC, x.name)
-                            FROM (SELECT t.name, p.unit_code, sum(l.qty)::int AS qty
+                            FROM (SELECT COALESCE(t.name, 'Без типа') AS name, p.unit_code, sum(l.qty)::int AS qty
                                   FROM document_lines l JOIN skus k ON k.id = l.sku_id
-                                  JOIN products p ON p.id = k.product_id JOIN product_types t ON t.id = p.type_id
-                                  WHERE l.document_id = d.id GROUP BY t.name, p.unit_code) x), '[]'::jsonb) AS "type_qty!",
+                                  JOIN products p ON p.id = k.product_id LEFT JOIN product_types t ON t.id = p.type_id
+                                  WHERE l.document_id = d.id GROUP BY COALESCE(t.name, 'Без типа'), p.unit_code) x), '[]'::jsonb) AS "type_qty!",
                   COALESCE((SELECT jsonb_agg(jsonb_build_object('unit_code', x.unit_code, 'qty', x.qty) ORDER BY x.unit_code)
                             FROM (SELECT p.unit_code, sum(l.qty)::int AS qty
                                   FROM document_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
@@ -615,7 +615,7 @@ pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<History
         HistoryRow,
         r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels, u.first_name AS "first_name?", u.last_name AS "last_name?"
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-           WHERE a.entity = 'documents' AND a.entity_id = $1 AND a.action <> 'update'
+           WHERE a.entity = 'documents' AND a.entity_id = $1 AND (a.action <> 'update' OR a.comment IS NOT NULL)
            ORDER BY a.at DESC"#,
         id
     )

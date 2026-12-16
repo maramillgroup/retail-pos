@@ -73,9 +73,10 @@ pub struct ProductInsert<'a> {
     pub name: &'a str,
     pub article: &'a str,
     pub category_id: Uuid,
-    pub type_id: Uuid,
-    pub gender: &'a str,
-    pub season: &'a str,
+    /// Тип, пол и сезон могут быть не указаны (ADR-0028 п. 2).
+    pub type_id: Option<Uuid>,
+    pub gender: Option<&'a str>,
+    pub season: Option<&'a str>,
     pub color: Option<&'a str>,
     pub material: Option<&'a str>,
     pub brand: Option<&'a str>,
@@ -248,13 +249,13 @@ pub struct CardRow {
 pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow>> {
     Ok(sqlx::query_as!(
         CardRow,
-        r#"SELECT p.id, p.name, p.article, p.category_id, c.name AS category, t.name AS product_type, p.gender,
-                  p.season, p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,
+        r#"SELECT p.id, p.name, p.article, p.category_id, c.name AS category, COALESCE(t.name, '') AS "product_type!",
+                  COALESCE(p.gender, '') AS "gender!", COALESCE(p.season, '') AS "season!", p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,
                   p.sale_price, p.location_id, l.code AS "location_code?", s.name AS "supplier?", p.show_online,
                   p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS "archived!"
            FROM products p
            JOIN categories c ON c.id = p.category_id
-           JOIN product_types t ON t.id = p.type_id
+           LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
            LEFT JOIN suppliers s ON s.id = p.supplier_id
            WHERE p.id = $1"#,
@@ -495,21 +496,25 @@ pub struct FoundRow {
     pub location_code: Option<String>,
 }
 
-/// Действующие товары по части названия или артикула (индекс trgm) либо по точному штрихкоду.
+/// Действующие товары по части названия или артикула (индекс trgm) либо по точному штрихкоду. Точное совпадение
+/// артикула или штрихкода — первым (и не отрезается лимитом), частичные — ниже, по названию.
 pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i64) -> AppResult<Vec<FoundRow>> {
     Ok(sqlx::query_as!(
         FoundRow,
-        r#"SELECT p.id, p.name, p.article, c.name AS category, t.name AS product_type, p.material, p.brand,
+        r#"SELECT p.id, p.name, p.article, c.name AS category, COALESCE(t.name, '') AS "product_type!", p.material, p.brand,
                   p.sale_price, p.unit_code, l.code AS "location_code?"
            FROM products p
            JOIN categories c ON c.id = p.category_id
-           JOIN product_types t ON t.id = p.type_id
+           LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND ((p.name || ' ' || p.article) ILIKE $1 ESCAPE '\'
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                              WHERE s.product_id = p.id AND b.code = $2))
-           ORDER BY p.name, p.article
+           ORDER BY (lower(p.article) = lower($2)
+                     OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
+                                WHERE s.product_id = p.id AND b.code = $2)) DESC,
+                    p.name, p.article
            LIMIT $3"#,
         pattern,
         code,
@@ -561,7 +566,7 @@ pub struct LabelRow {
 pub async fn label_rows(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<LabelRow>> {
     Ok(sqlx::query_as!(
         LabelRow,
-        r#"SELECT s.id AS sku_id, p.id AS product_id, p.color, p.season, p.name, p.article, v.label AS "size_label?",
+        r#"SELECT s.id AS sku_id, p.id AS product_id, p.color, COALESCE(p.season, '') AS "season!", p.name, p.article, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,
                   l.code AS "location_code?", p.material, p.brand, p.sale_price
            FROM skus s
@@ -621,9 +626,10 @@ pub struct ProductUpdate<'a> {
     pub name: &'a str,
     pub article: &'a str,
     pub category_id: Uuid,
-    pub type_id: Uuid,
-    pub gender: &'a str,
-    pub season: &'a str,
+    /// Тип, пол и сезон могут быть не указаны (ADR-0028 п. 2).
+    pub type_id: Option<Uuid>,
+    pub gender: Option<&'a str>,
+    pub season: Option<&'a str>,
     pub color: Option<&'a str>,
     pub material: Option<&'a str>,
     pub brand: Option<&'a str>,
@@ -653,6 +659,43 @@ pub async fn lock_product(conn: &mut PgConnection, id: Uuid) -> AppResult<Option
     )
     .fetch_optional(conn)
     .await?)
+}
+
+pub struct ProductFill<'a> {
+    pub id: Uuid,
+    pub type_id: Option<Uuid>,
+    pub gender: Option<&'a str>,
+    pub season: Option<&'a str>,
+    pub color: Option<&'a str>,
+    pub material: Option<&'a str>,
+    pub brand: Option<&'a str>,
+    pub country: Option<&'a str>,
+    pub attributes: serde_json::Value,
+    pub by: Uuid,
+}
+
+/// Дописывает в карточку заполненные поля: `None` — поле не меняется (ADR-0028 п. 12).
+pub async fn fill_product(conn: &mut PgConnection, p: ProductFill<'_>) -> AppResult<()> {
+    sqlx::query!(
+        r#"UPDATE products SET type_id = COALESCE($2, type_id), gender = COALESCE($3, gender),
+                  season = COALESCE($4, season), color = COALESCE($5, color), material = COALESCE($6, material),
+                  brand = COALESCE($7, brand), country = COALESCE($8, country), attributes = $9,
+                  version = version + 1, updated_at = now(), updated_by = $10
+           WHERE id = $1"#,
+        p.id,
+        p.type_id,
+        p.gender,
+        p.season,
+        p.color,
+        p.material,
+        p.brand,
+        p.country,
+        p.attributes,
+        p.by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Сохраняет карточку, если версия совпала; возвращает новую версию (`None` — товар уже изменили).

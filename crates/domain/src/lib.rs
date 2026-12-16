@@ -5,6 +5,7 @@ pub mod barcode;
 pub mod money;
 pub mod pnl;
 pub mod pricing;
+pub mod sizes;
 pub mod stock;
 
 pub use money::{Currency, Money, MoneyError};

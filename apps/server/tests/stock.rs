@@ -2722,3 +2722,336 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
     assert_eq!(all.body[all.body.as_array().unwrap().len() - 1]["kind"], "created");
     t.drop().await;
 }
+
+/// Файл прихода на 500 строк (выдуманные данные): ошибки ввода, пустые обязательные поля, оба способа записи пар,
+/// половинные размеры, пустая закупка, неузнанный заголовок «Розница», артикул из каталога с другим названием.
+fn import_csv() -> String {
+    let mut s = String::from(
+        "Артикул;Название;Категория;Тип;Пол;Сезон;Цвет;Бренд;Размеры;Закупочная цена;Розница;Штрихкод;Подошва;Подкладка;Материал\n",
+    );
+    for i in 0..500 {
+        let mut article = format!("T-{i:04}");
+        let mut name = format!("Тестовая модель {i}");
+        let mut category = "Обувь".to_owned();
+        let mut sizes = "36, 36,5, 37×2".to_owned();
+        let mut cost = "12 000".to_owned();
+        let mut price = "24000".to_owned();
+        match i % 50 {
+            7 => price.clear(),
+            13 => sizes = "36, 52".into(),
+            21 => name.clear(),
+            29 => article = format!("T-{:04}", i - 1),
+            33 => sizes = "37x2; 38; 38".into(),
+            41 => cost.clear(),
+            45 => category = "Шляпы".into(),
+            _ => {}
+        }
+        if i == 498 {
+            // Артикул содержит «T-0001», название по алфавиту раньше — для проверки «точное совпадение первым».
+            article = "T-0001-2".into();
+            name = "Ботильоны тестовые 498".into();
+        }
+        if i == 499 {
+            // Артикул из каталога, название в файле другое — предупреждение, товар берётся существующий.
+            article = "BT-001".into();
+            name = "Ботильоны другие".into();
+        }
+        s.push_str(&format!(
+            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;\"{sizes}\";{cost};{price};;резина;{};кожа\n",
+            if i % 2 == 0 { "байка" } else { "" }
+        ));
+    }
+    s
+}
+
+#[tokio::test]
+async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    first_receipt(&app, &owner, &r).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+
+    // Файл: «Розница» не узнана — столбец без поля, остальные узнаны.
+    let started = std::time::Instant::now();
+    let f = common::call_raw(
+        &app,
+        "POST",
+        &format!("/api/v1/stock/receipts/{doc}/import/file?name=prihod.csv"),
+        &owner,
+        "text/csv",
+        import_csv().into_bytes(),
+    )
+    .await;
+    assert_eq!(f.status, StatusCode::OK, "{:?}", f.body);
+    let columns: Vec<Option<String>> = serde_json::from_value(f.body["columns"].clone()).unwrap();
+    assert_eq!(columns[10], None);
+    assert_eq!(columns[8].as_deref(), Some("sizes"));
+    // «Подошва», «Подкладка» — не поля шаблона; «Материал» — базовое поле товара (ADR-0028 п. 10).
+    assert_eq!((columns[12].as_deref(), columns[13].as_deref()), (None, None));
+    assert_eq!(columns[14].as_deref(), Some("material"));
+    let headers: Vec<String> = serde_json::from_value(f.body["headers"].clone()).unwrap();
+    assert_eq!(f.body["rows"].as_array().unwrap().len(), 500);
+    // «Розница» → цена продажи, «Подошва» и «Подкладка» → своя характеристика (как в окне сопоставления).
+    let field = |i: usize| match i {
+        10 => Some("price".to_owned()),
+        12 | 13 => Some("attr".to_owned()),
+        _ => columns[i].clone(),
+    };
+    fn key(f: &str) -> &str {
+        match f {
+            "type" => "product_type",
+            other => other,
+        }
+    }
+    let rows: Vec<Value> = f.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(n, cells)| {
+            let mut row = json!({ "line": n + 2, "article": "", "name": "", "category": "", "product_type": "", "gender": "",
+                "season": "", "color": "", "brand": "", "material": "", "country": "", "attributes": [], "sizes": "",
+                "cost": "", "price": "", "barcode": "" });
+            for (i, c) in cells.as_array().unwrap().iter().enumerate() {
+                match field(i).as_deref() {
+                    Some("attr") => row["attributes"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!({ "name": headers[i], "value": c })),
+                    Some(fl) => row[key(fl)] = c.clone(),
+                    None => {}
+                }
+            }
+            row
+        })
+        .collect();
+    let check = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import/check"),
+        json!({ "rows": rows }),
+    )
+    .await;
+    assert_eq!(check.status, StatusCode::OK, "{:?}", check.body);
+    let c = &check.body;
+    // 10 строк на 50: 5 ошибок (цена, размер 52, название, дубль, категория) → 50 ошибок, 450 готовы.
+    let errors: Vec<String> = c["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["status"] == "error")
+        .map(|x| format!("{}: {}", x["line"], x["error"]))
+        .collect();
+    assert_eq!(
+        (c["ready"].as_i64(), c["errors"].as_i64()),
+        (Some(450), Some(50)),
+        "{errors:#?}"
+    );
+    assert_eq!(
+        (c["new_count"].as_i64(), c["found_count"].as_i64()),
+        (Some(449), Some(1))
+    );
+    let row = |line: i64| {
+        c["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["line"] == line)
+            .unwrap()
+            .clone()
+    };
+    // Строка 2 (i = 0): «36, 36,5, 37×2» — половинный и множитель.
+    assert_eq!(row(2)["sizes_text"], "36 · 36,5 · 37 ×2");
+    assert_eq!(row(2)["qty"].as_i64(), Some(4));
+    assert_eq!(
+        (row(9)["error"].as_str(), row(9)["error_field"].as_str()),
+        (Some("Нет цены продажи"), Some("price"))
+    );
+    assert_eq!(row(15)["error"], "Размера «52» нет в сетке «Обувь RU»");
+    assert_eq!(row(23)["error"], "Нет названия");
+    assert_eq!(
+        (row(31)["error"].as_str(), row(31)["duplicate_of"].as_i64()),
+        (Some("Дубль строки 30 — объединить?"), Some(30))
+    );
+    // Повтор и множитель вместе: «37x2; 38; 38» — 37 ×2 и 38 ×2.
+    assert_eq!(row(35)["sizes_text"], "37 ×2 · 38 ×2");
+    // Пустая закупка — строка готова, «закупка не указана».
+    assert_eq!(
+        (row(43)["status"].as_str(), row(43)["cost"].clone()),
+        (Some("new"), Value::Null)
+    );
+    assert_eq!(row(47)["error"], "Нет такой категории: «Шляпы»");
+    assert_eq!(row(501)["status"], "found");
+    assert!(
+        row(501)["warning"]
+            .as_str()
+            .unwrap()
+            .starts_with("В каталоге — «Ботильоны замша»")
+    );
+
+    let version = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}")).await.body["version"].clone();
+    let applied = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import"),
+        json!({ "version": version, "file_name": "prihod.csv", "rows": rows, "columns": [
+            { "header": "Розница", "field": "price" },
+            { "header": "Подошва", "field": "attr" },
+            { "header": "Подкладка", "field": "attr" },
+            { "header": "Материал", "field": "material" },
+        ] }),
+    )
+    .await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    let elapsed = started.elapsed();
+    eprintln!(
+        "ИМПОРТ: 500 строк — файл, проверка и добавление за {} мс",
+        elapsed.as_millis()
+    );
+    assert!(elapsed.as_secs() < 30, "загрузка 500 строк — {elapsed:?}");
+    let b = &applied.body;
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM documents WHERE id = $1 AND source = 'excel'",
+            doc
+        )
+        .await,
+        1
+    );
+    // 449 новых товаров по 3 размера (36, 36,5, 37) + «37x2; 38; 38» у 10 строк по 2 размера; найденный — 3 размера.
+    let lines = b["lines"].as_array().unwrap();
+    assert!(lines.iter().any(|l| l["size_label"] == "36,5"));
+    assert!(lines.iter().any(|l| l["cost_unknown"] == true));
+    let history = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
+    assert!(
+        history
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["comment"] == "Загружено из Excel: 450 строк"),
+        "{:?}",
+        history.body
+    );
+
+    // Свои характеристики и материал — в карточке товара; пустая «Подкладка» — без характеристики.
+    for (article, attrs) in [
+        (
+            "T-0000",
+            r#"[{"name":"Подошва","value":"резина"},{"name":"Подкладка","value":"байка"}]"#,
+        ),
+        ("T-0001", r#"[{"name":"Подошва","value":"резина"}]"#),
+    ] {
+        let sql = format!(
+            "SELECT count(*) FROM products WHERE draft_doc_id = $1 AND article = '{article}' AND material = 'кожа' \
+             AND attributes = '{attrs}'::jsonb"
+        );
+        assert_eq!(scalar(&t, &s, &sql, doc).await, 1, "{article}");
+    }
+    // Второй файл: «Розница» и свои столбцы узнаются сами — сопоставление запомнено (ADR-0028 п. 11).
+    let again = common::call_raw(
+        &app,
+        "POST",
+        &format!("/api/v1/stock/receipts/{doc}/import/file?name=prihod.csv"),
+        &owner,
+        "text/csv",
+        import_csv().into_bytes(),
+    )
+    .await;
+    let columns: Vec<Option<String>> = serde_json::from_value(again.body["columns"].clone()).unwrap();
+    assert_eq!(
+        (
+            columns[10].as_deref(),
+            columns[12].as_deref(),
+            columns[13].as_deref(),
+            columns[14].as_deref()
+        ),
+        (Some("price"), Some("attr"), Some("attr"), Some("material"))
+    );
+    assert!(columns.iter().all(Option::is_some), "{columns:?}");
+
+    // Найденный по артикулу BT-001: карточка до проведения не меняется (ADR-0028 п. 12).
+    let bt = "SELECT count(*) FROM products WHERE article = 'BT-001' AND name = 'Ботильоны замша' AND sale_price = 2400000 \
+              AND material = 'кожа' AND color = 'чёрный' AND attributes = '[{\"name\":\"Подошва\",\"value\":\"резина\"}]'::jsonb \
+              AND $1 IS NOT NULL";
+    assert_eq!(scalar(&t, &s, bt, doc).await, 0);
+
+    // Проведение: партии без закупки — «закупка не указана»; в карточке — не указана, наценки нет.
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let unknown = scalar(
+        &t,
+        &s,
+        "SELECT count(*) FROM batches WHERE receipt_doc_id = $1 AND NOT cost_known",
+        doc,
+    )
+    .await;
+    assert!(unknown > 0);
+    // При проведении: заполненные ячейки — в карточку BT-001 (материал, цвет, «Подошва»), пустая «Подкладка» ничего
+    // не добавила; название и цена — прежние; изменение — в аудите.
+    assert_eq!(scalar(&t, &s, bt, doc).await, 1);
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log a JOIN products p ON p.id = a.entity_id WHERE p.article = 'BT-001' \
+             AND a.entity = 'products' AND a.action = 'update' AND a.comment LIKE 'Дополнено из Excel при проведении прихода №%' \
+             AND a.diff ? 'material' AND a.diff ? 'Подошва' AND $1 IS NOT NULL",
+            doc
+        )
+        .await,
+        1
+    );
+    let no_cost = lines.iter().find(|l| l["cost_unknown"] == true).unwrap()["product_id"].clone();
+    let card = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/products/{}/card", no_cost.as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(
+        (
+            card.body["cost_unknown"].as_bool(),
+            card.body["last_cost"].clone(),
+            card.body["markup"].clone()
+        ),
+        (Some(true), Value::Null, Value::Null)
+    );
+    // Поиск: точное совпадение артикула — первым, частичное («T-0001-2», по названию раньше) — ниже; в списке
+    // товаров и в поиске товара для документов.
+    let list = get(&app, &owner, "/api/v1/stock/catalog?q=t-0001").await;
+    let articles: Vec<&str> = list.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["article"].as_str().unwrap())
+        .collect();
+    assert_eq!(articles, ["T-0001", "T-0001-2"]);
+    let found = get(&app, &owner, "/api/v1/stock/products?q=T-0001").await;
+    let articles: Vec<&str> = found
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["article"].as_str().unwrap())
+        .collect();
+    assert_eq!(articles, ["T-0001", "T-0001-2"]);
+
+    // Половинный размер в остатках и в списке товаров.
+    let list = get(&app, &owner, "/api/v1/stock/catalog?q=T-0000").await;
+    assert_eq!(list.body["rows"][0]["sizes"][1]["label"], "36,5");
+    assert_eq!(list.body["rows"][0]["sizes"][1]["qty"].as_i64(), Some(1));
+    t.drop().await;
+}

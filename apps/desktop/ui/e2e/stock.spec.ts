@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addDemoProductCard } from "./demo-product-card";
+import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
@@ -1471,5 +1472,195 @@ test.describe.serial("склад: приход, этикетки, списани
     // Неизвестный штрихкод — сообщение, карточка не меняется.
     await scanCode(page, "2999999999990");
     await expect(page.getByRole("status").filter({ hasText: "Штрихкод 2999999999990 не найден" })).toBeVisible();
+  });
+
+  test("приход из Excel: по макету ImportExcel — 500 строк, сопоставление столбцов, исправления, дубль, половинные размеры, время", async () => {
+    const { mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
+    mkdirSync("e2e/screenshots/import", { recursive: true });
+    const crumbs = page.getByRole("navigation", { name: "Где вы" });
+    // Прошлый тест закончился под продавцом — загружает и проводит приход владелец.
+    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+    await typePin(page, "4821");
+    await page.getByRole("button", { name: "Войти" }).click();
+    await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/receipts";
+    });
+    await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Из Excel" }).click();
+    await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+›Из Excel$/);
+    await expect(page.getByRole("heading", { name: /^Из Excel в приход № \d+$/ })).toBeVisible();
+    await expect(page.getByText("Загрузите файл — здесь появятся строки")).toBeVisible();
+    await shots(page, "20a-import-empty");
+
+    // Шаг 1 — шаблон: лист «Приход» (заголовки по ADR-0028 п. 1 и два примера) и «Подсказки».
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Скачайте шаблон/ }).click()]);
+    expect(download.suggestedFilename()).toBe("шаблон_прихода.xlsx");
+    await download.saveAs("e2e/screenshots/import/шаблон_прихода.xlsx");
+    const zip = readFileSync("e2e/screenshots/import/шаблон_прихода.xlsx").toString("utf8");
+    // Ячейки — по адресу (A1, K3): пустые в файле пропущены, столбец берётся из адреса.
+    const col = (ref: string) => [...ref.replace(/\d+/g, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    const sheets = [...zip.matchAll(/<sheetData>(.*?)<\/sheetData>/g)].map((m) =>
+      [...m[1].matchAll(/<row[^>]*>(.*?)<\/row>/g)].map((r) => {
+        const cells: string[] = [];
+        for (const c of r[1].matchAll(/<c r="([A-Z]+\d+)"[^>]*?(?:t="inlineStr"[^>]*><is><t[^>]*>(.*?)<\/t><\/is>|><v>(.*?)<\/v>)<\/c>/g)) cells[col(c[1])] = c[2] ?? c[3] ?? "";
+        return Array.from(cells, (v) => v ?? "");
+      }),
+    );
+    expect(sheets[0][0]).toEqual(["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Материал", "Страна", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"]);
+    writeFileSync("e2e/screenshots/import/template.json", JSON.stringify(sheets, null, 1));
+    // Снимок шаблона для отчёта: оба листа таблицами.
+    const browser = page.context().browser();
+    if (!browser) throw new Error("нет браузера");
+    const tmp = await browser.newPage();
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    await tmp.setContent(
+      `<body style="font:14px system-ui;padding:16px">${sheets
+        .map((rows, i) => `<h3>Лист «${i === 0 ? "Приход" : "Подсказки"}»</h3><table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse">${rows.map((r, k) => `<tr>${Array.from({ length: rows[0].length }, (_, j) => r[j] ?? "").map((c) => (k === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join("")}</tr>`).join("")}</table>`)
+        .join("")}</body>`,
+    );
+    await tmp.setViewportSize({ width: 1440, height: 900 });
+    await tmp.screenshot({ path: "e2e/screenshots/import/template.png", fullPage: true });
+    await tmp.close();
+
+    // Шаг 2 — файл на 500 строк; «Розница» не узнана — окно «ваш столбец → поле программы».
+    const started = Date.now();
+    await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_1-20.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });
+    const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
+    await expect(map).toContainText("программа не узнала 4 столбца");
+    await expect(map.getByLabel("Поле для столбца «Материал»")).toHaveValue("material");
+    await expect(map.getByRole("button", { name: "Проверить строки" })).toBeDisabled();
+    await shots(page, "20b-import-column-map");
+    await map.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+    // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение.
+    for (const h of ["Подошва", "Подкладка", "Каблук"]) await map.getByLabel(`Поле для столбца «${h}»`).selectOption({ label: "Своя характеристика" });
+    await expect(map.getByLabel("Поле для столбца «Артикул»").locator("option", { hasText: "Своя характеристика" })).toHaveCount(0);
+    await map.getByLabel("Поле для столбца «Каблук»").scrollIntoViewIfNeeded();
+    await shots(page, "20b2-import-column-map-attrs");
+    await map.getByRole("button", { name: "Проверить строки" }).click();
+    const steps = page.getByText(/^\d+ готов/);
+    await expect(steps).toHaveText("457 готовы (457 новых, 0 из базы) · 43 с ошибками");
+    const checkedMs = Date.now() - started;
+    const table = page.getByRole("table", { name: "Строки файла" });
+    const row = (n: number) => table.locator("tbody tr").filter({ has: page.locator("td:first-child", { hasText: new RegExp(`^${n}$`) }) });
+    await expect(page.getByRole("radio", { name: "С ошибками · 43" })).toHaveAttribute("aria-checked", "true");
+    await expect(row(14)).toContainText("Нет цены продажи");
+    await expect(row(87)).toContainText("Размера «4» нет в сетке «Обувь RU»");
+    await expect(row(203)).toContainText("Дубль строки 201 — объединить?");
+    await pair(page, "ImportExcel", "01-default");
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "ImportExcel", "02-columns");
+    await page.keyboard.press("Escape");
+
+    // Исправления в строке: цена (строка 14), размер (строка 87), объединение дубля (строка 203).
+    await page.getByLabel("Цена, строка 14").fill("35 000");
+    await page.getByLabel("Цена, строка 14").press("Enter");
+    await expect(steps).toHaveText("458 готовы (458 новых, 0 из базы) · 42 с ошибками");
+    await page.getByLabel("Размер, строка 87").fill("34");
+    await page.getByLabel("Размер, строка 87").press("Enter");
+    await expect(steps).toHaveText("459 готовы (459 новых, 0 из базы) · 41 с ошибками");
+    await table.getByRole("button", { name: "Дубль строки 201 — объединить?" }).click();
+    await expect(steps).toHaveText("459 готовы (459 новых, 0 из базы) · 40 с ошибками");
+    await shots(page, "20c-import-fixed");
+    // «Все»: как программа разобрала размеры, статус готовых строк, пустая закупка.
+    await page.getByRole("radio", { name: /^Все · / }).click();
+    await expect(row(2)).toContainText("36 · 36,5 · 37 ×2");
+    await expect(row(3)).toContainText("37 ×2 · 38,5");
+    await expect(row(6)).toContainText("не указана");
+    await expect(row(2)).toContainText("новый товар");
+    await shots(page, "20d-import-all");
+
+    // «Добавить 459 строк в приход» — в черновик, затем проведение с PIN.
+    const applyAt = Date.now();
+    await page.getByRole("button", { name: "Добавить 459 строк в приход" }).click();
+    await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    const appliedMs = Date.now() - applyAt;
+    const lines = page.getByRole("table", { name: "Позиции" });
+    await expect(lines).toContainText("закупка не указана");
+    // Первая строка без закупки — в середине экрана: «закупка не указана» на снимке.
+    await lines.getByText("закупка не указана").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await shots(page, "20e-import-receipt", { fullPage: false });
+    await page.getByRole("button", { name: "Провести" }).click();
+    const post = page.getByRole("dialog", { name: "Провести приход" });
+    await post.getByLabel("PIN-код").fill("4821");
+    await post.getByRole("button", { name: "Подтвердить" }).click();
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён", { timeout: 30000 });
+    writeFileSync("e2e/screenshots/import/timing.json", JSON.stringify({ rows: 500, upload_and_check_ms: checkedMs, add_to_receipt_ms: appliedMs }));
+
+    // Половинные размеры: список товаров, карточка, этикетка и скан.
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("X-0000");
+    const products = page.getByRole("table", { name: "Товары" });
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
+    await expect(products).toContainText("36,5");
+    await products.getByRole("link").first().click();
+    await expect(crumbs).toHaveText("Склад›Товары›Ботильоны тестовые 0");
+    const sizes = page.getByRole("table", { name: "Размеры" });
+    const half = sizes.getByRole("row").filter({ hasText: /^36,5/ });
+    await expect(half).toContainText("1");
+    // Карточка после загрузки: материал и свои характеристики из файла; «Каблук» у строки 2 заполнен.
+    const card = page.getByRole("region", { name: "Фото и данные" });
+    await expect(card).toContainText("Материалкожа");
+    await expect(card).toContainText("Подошварезина");
+    await expect(card).toContainText("Подкладкабайка");
+    await expect(card).toContainText("Каблук6 см");
+    const code = (await half.locator(".prod-code").innerText()).trim();
+    await shots(page, "20f-import-half-size-card");
+    await page.getByRole("button", { name: "Печать этикеток", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Этикетки к печати" })).toContainText("36,5");
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    await expect(crumbs).toHaveText("Склад›Товары");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await scanCode(page, code);
+    await expect(crumbs).toHaveText(/^Склад›Товары›Ботильоны тестовые 0$/);
+    // Товар с пустой закупкой: в карточке «не указана», наценки нет.
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    // Поиск по артикулу: точное совпадение «X-0004» — первым, частичное «X-0004-2» (по названию раньше) — ниже.
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("X-0004");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 2 товара");
+    const found = page.getByRole("table", { name: "Товары" });
+    await expect(found.locator("tbody tr").nth(0)).toContainText("Сапоги тестовые 4");
+    await expect(found.locator("tbody tr").nth(0)).toContainText("X-0004");
+    await expect(found.locator("tbody tr").nth(1)).toContainText("Ботильоны тестовые 498");
+    await expect(found.locator("tbody tr").nth(1)).toContainText("X-0004-2");
+    await shots(page, "20j-import-search-exact-first");
+    await found.getByRole("link").first().click();
+    await expect(crumbs).toHaveText("Склад›Товары›Сапоги тестовые 4");
+    const data = page.getByRole("region", { name: "Фото и данные" });
+    await expect(data).toContainText("Закупочная цена, последняяне указана");
+    await expect(data).toContainText("Наценка—");
+    // «Каблук» пустой — характеристика не создаётся.
+    await expect(data).toContainText("Подошварезина");
+    await expect(data).not.toContainText("Каблук");
+    await shots(page, "20g-import-cost-unknown-card");
+
+    // Вторая загрузка того же файла: «Розница» и свои столбцы узнаны сами — окна сопоставления нет (ADR-0028 п. 11).
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/receipts";
+    });
+    await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Из Excel" }).click();
+    await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+›Из Excel$/);
+    await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_21-40.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });
+    await expect(page.getByText(/^\d+ готов/)).toHaveText("457 готовы (0 новых, 457 из базы) · 43 с ошибками");
+    await expect(page.getByRole("dialog", { name: "Сопоставьте столбцы" })).toHaveCount(0);
+    await shots(page, "20h-import-second-file");
+    // Править — в том же окне: запомненный выбор показан.
+    await page.getByRole("button", { name: "Сопоставление столбцов" }).click();
+    const again = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
+    await expect(again).toContainText("все столбцы узнаны");
+    await expect(again.getByLabel("Поле для столбца «Розница»")).toHaveValue("price");
+    await expect(again.getByLabel("Поле для столбца «Подошва»")).toHaveValue("attr");
+    await again.getByLabel("Поле для столбца «Каблук»").scrollIntoViewIfNeeded();
+    await shots(page, "20i-import-second-file-columns");
+    await again.getByRole("button", { name: "Отмена" }).click();
   });
 });

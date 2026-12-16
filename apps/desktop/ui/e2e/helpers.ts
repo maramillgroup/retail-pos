@@ -24,7 +24,8 @@ async function settleMenu(page: Page, shot: string) {
 }
 
 /** Скриншоты для отчёта о проверке (ТЗ 12.6, шаг 6): 3 ширины × 2 темы. */
-export async function shots(page: Page, name: string) {
+/** `fullPage: false` — только первый экран (длинный документ на сотни строк). */
+export async function shots(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
   for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme });
     for (const w of WIDTHS) {
@@ -33,7 +34,7 @@ export async function shots(page: Page, name: string) {
       await settleMenu(page, `${name}-${w}-${theme}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(overflow, `${name} ${w}px ${theme}: горизонтальное переполнение`).toBe(false);
-      await page.screenshot({ path: `e2e/screenshots/${name}-${w}-${theme}.png`, fullPage: true, animations: "disabled" });
+      await page.screenshot({ path: `e2e/screenshots/${name}-${w}-${theme}.png`, fullPage: opts.fullPage ?? true, animations: "disabled" });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });

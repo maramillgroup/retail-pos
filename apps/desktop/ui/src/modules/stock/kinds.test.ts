@@ -7,6 +7,7 @@ describe("адреса раздела «Склад»", () => {
     expect(stockRoute("#/stock/writeoffs")).toEqual({ tab: "writeoffs", id: null });
     expect(stockRoute("#/stock/receipts/abc")).toEqual({ tab: "receipts", id: "abc" });
     expect(stockRoute("#/stock/labels/doc1")).toEqual({ tab: "labels", id: "doc1" });
+    expect(stockRoute("#/stock/receipts/abc/excel")).toEqual({ tab: "receipts", id: "abc", sub: "excel" });
     expect(stockRoute("#/stock/unknown")).toEqual({ tab: "products", id: null });
     expect(stockHref("revaluations", "x")).toBe("#/stock/revaluations/x");
   });

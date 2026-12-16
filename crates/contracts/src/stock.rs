@@ -152,6 +152,8 @@ pub struct LineView {
     /// Переоценка: изменение цены в сотых долях процента: −2000 = −20 %.
     #[ts(type = "number | null")]
     pub change_bp: Option<i64>,
+    /// Приход: закупочная цена не указана (загрузка из Excel, ADR-0028 п. 4).
+    pub cost_unknown: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -612,6 +614,8 @@ pub struct ProductBatchView {
     #[ts(type = "number")]
     pub unit_cost: i64,
     pub qty: i32,
+    /// `false` — «закупка не указана» (приход из Excel, ADR-0028 п. 4).
+    pub cost_known: bool,
 }
 
 /// Событие истории товара (макет Product): `kind` — `receipt`, `writeoff`, `revalue`, `price`, `created`,
@@ -662,6 +666,8 @@ pub struct ProductScreen {
     pub markup: Option<i64>,
     #[ts(type = "number | null")]
     pub markup_bp: Option<i64>,
+    /// Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
+    pub cost_unknown: bool,
     pub batches: Vec<ProductBatchView>,
     pub history: Vec<ProductEvent>,
     pub history_count: i32,
@@ -695,4 +701,109 @@ pub struct ProductEditInput {
     pub sale_price: i64,
     pub location_id: Option<Uuid>,
     pub confirmation: Option<Confirmation>,
+}
+
+/// Файл для загрузки прихода из Excel (ADR-0028): заголовки, поле программы для каждого столбца (узнано по
+/// заголовку; `None` — не узнан) и строки как в файле. `first_line` — номер первой строки данных в файле.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportFile {
+    pub file_name: String,
+    pub headers: Vec<String>,
+    /// Поле программы: `article`, `name`, `category`, `type`, `gender`, `season`, `color`, `brand`, `material`,
+    /// `country`, `sizes`, `cost`, `price`, `barcode`; `attr` — своя характеристика (заголовок — название),
+    /// `skip` — пропустить; `None` — не узнан. Сопоставление, запомненное магазином, учтено (ADR-0028 п. 11).
+    pub columns: Vec<Option<String>>,
+    pub rows: Vec<Vec<String>>,
+    pub first_line: i32,
+}
+
+/// Строка файла по полям программы; пусто — `""`. `line` — номер строки в файле.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportRowInput {
+    pub line: i32,
+    pub article: String,
+    pub name: String,
+    pub category: String,
+    pub product_type: String,
+    pub gender: String,
+    pub season: String,
+    pub color: String,
+    pub brand: String,
+    #[serde(default)]
+    pub material: String,
+    #[serde(default)]
+    pub country: String,
+    /// Свои характеристики: заголовок столбца → значение ячейки (ADR-0028 п. 10).
+    #[serde(default)]
+    pub attributes: Vec<AttributeInput>,
+    pub sizes: String,
+    pub cost: String,
+    pub price: String,
+    pub barcode: String,
+}
+
+/// Выбор в окне сопоставления: заголовок файла → поле программы, `attr` или `skip` (ADR-0028 п. 11).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportColumn {
+    pub header: String,
+    pub field: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportCheckInput {
+    pub rows: Vec<ImportRowInput>,
+}
+
+/// Проверенная строка: как программа её поняла, статус и первая ошибка (поле для исправления на экране).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportRowView {
+    pub line: i32,
+    pub article: String,
+    pub name: String,
+    /// «36 · 36,5 · 37 ×2»; не разобралось — как в файле.
+    pub sizes_text: String,
+    pub qty: i32,
+    #[ts(type = "number | null")]
+    pub cost: Option<i64>,
+    #[ts(type = "number | null")]
+    pub price: Option<i64>,
+    /// `new` — новый товар, `found` — найден по артикулу, `error` — не загрузится.
+    pub status: String,
+    pub error: Option<String>,
+    /// Поле, которое исправить: `article`, `name`, `category`, `sizes`, `cost`, `price`, `barcode`.
+    pub error_field: Option<String>,
+    /// Жёлтое предупреждение: другое название в каталоге, цена ниже закупочной.
+    pub warning: Option<String>,
+    /// Дубль артикула: номер строки, с которой объединить.
+    pub duplicate_of: Option<i32>,
+}
+
+/// Итог проверки: «258 готовы (200 новых, 58 из базы) · 3 с ошибками».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportCheck {
+    pub rows: Vec<ImportRowView>,
+    pub ready: i32,
+    pub errors: i32,
+    pub new_count: i32,
+    pub found_count: i32,
+    /// Пар (штук) в готовых строках.
+    pub qty: i32,
+}
+
+/// «Добавить N строк в приход»: строки с ошибками пропускаются.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportApplyInput {
+    pub version: i32,
+    pub file_name: String,
+    pub rows: Vec<ImportRowInput>,
+    /// Сопоставление столбцов этого файла — магазин его запоминает.
+    #[serde(default)]
+    pub columns: Vec<ImportColumn>,
 }

@@ -16,4 +16,8 @@ sizes_text: string, qty: number, amount: number, in_stock: boolean, places: Arra
 /**
  * Последняя закупочная цена и наценка — только с правом видеть закупочную.
  */
-last_cost: number | null, markup: number | null, markup_bp: number | null, batches: Array<ProductBatchView>, history: Array<ProductEvent>, history_count: number, };
+last_cost: number | null, markup: number | null, markup_bp: number | null, 
+/**
+ * Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
+ */
+cost_unknown: boolean, batches: Array<ProductBatchView>, history: Array<ProductEvent>, history_count: number, };

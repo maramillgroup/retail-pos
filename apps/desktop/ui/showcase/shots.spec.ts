@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from "node:fs";
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Снимки витрины ui-kit в размерах артбордов холста и пары «макет | программа» (ТЗ 12.7, шаги 4 и 6).
@@ -86,3 +86,25 @@ for (const [scene, shots] of Object.entries(SCENES)) {
     }
   });
 }
+
+/**
+ * Окно сопоставления столбцов (ADR-0028 п. 6): в макете его нет — снимки витрины без пары. До выбора — «Кат.», «Опт»,
+ * «Розница» и «Примечание» не узнаны, «Проверить строки» недоступна; после выбора полей — доступна.
+ */
+test("витрина: ColumnMap — окно «ваш столбец → поле программы»", async ({ page }) => {
+  mkdirSync(`${OUT}/app/ColumnMap`, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?s=ColumnMap");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: `${OUT}/app/ColumnMap/01-unknown.png` });
+  await page.getByLabel("Поле для столбца «Кат.»").selectOption({ label: "Категория *" });
+  await page.getByLabel("Поле для столбца «Опт»").selectOption({ label: "Закупочная цена" });
+  await page.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+  // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение; лишний столбец — пропустить.
+  await page.getByLabel("Поле для столбца «Подошва»").selectOption({ label: "Своя характеристика" });
+  await page.getByLabel("Поле для столбца «Подкладка»").selectOption({ label: "Своя характеристика" });
+  await page.getByLabel("Поле для столбца «Примечание»").selectOption({ label: "— пропустить —" });
+  await expect(page.getByLabel("Поле для столбца «Артикул»").locator("option", { hasText: "Своя характеристика" })).toHaveCount(0);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/app/ColumnMap/02-mapped.png` });
+});

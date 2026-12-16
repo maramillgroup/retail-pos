@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.name, p.article, p.category_id, c.name AS category, t.name AS product_type, p.gender,\n                  p.season, p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,\n                  p.sale_price, p.location_id, l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online,\n                  p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS \"archived!\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
+  "query": "SELECT p.id, p.name, p.article, p.category_id, c.name AS category, COALESCE(t.name, '') AS \"product_type!\",\n                  COALESCE(p.gender, '') AS \"gender!\", COALESCE(p.season, '') AS \"season!\", p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,\n                  p.sale_price, p.location_id, l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online,\n                  p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS \"archived!\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           LEFT JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -30,17 +30,17 @@
       },
       {
         "ordinal": 5,
-        "name": "product_type",
+        "name": "product_type!",
         "type_info": "Text"
       },
       {
         "ordinal": 6,
-        "name": "gender",
+        "name": "gender!",
         "type_info": "Text"
       },
       {
         "ordinal": 7,
-        "name": "season",
+        "name": "season!",
         "type_info": "Text"
       },
       {
@@ -135,9 +135,9 @@
       false,
       false,
       false,
-      false,
-      false,
-      false,
+      null,
+      null,
+      null,
       true,
       true,
       true,
@@ -156,5 +156,5 @@
       null
     ]
   },
-  "hash": "4f42f295c0d3ffbc06ce94b6e750b89221f1dcc47966da4bbfa4aed0bd46b0da"
+  "hash": "4eea2f44a193ec4266bff7a25751177a78c3787e5069652b86da6ff424922299"
 }

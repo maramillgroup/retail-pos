@@ -17,6 +17,44 @@ use crate::repo::{self, products as r};
 const GENDERS: [&str; 4] = ["female", "male", "unisex", "kids"];
 const SEASONS: [&str; 4] = ["winter", "demi", "summer", "all"];
 
+/// Пол и сезон: пусто — не указаны (ADR-0028 п. 2), иначе — из списка.
+fn gender_season(gender: &str, season: &str) -> AppResult<(Option<String>, Option<String>)> {
+    let gender = opt(Some(gender));
+    let season = opt(Some(season));
+    if gender.as_deref().is_some_and(|g| !GENDERS.contains(&g)) {
+        return Err(AppError::Validation(
+            "Пол: женское, мужское, унисекс или детское".into(),
+        ));
+    }
+    if season.as_deref().is_some_and(|x| !SEASONS.contains(&x)) {
+        return Err(AppError::Validation(
+            "Сезон: зима, осень-весна, лето или всесезон".into(),
+        ));
+    }
+    Ok((gender, season))
+}
+
+/// Тип по названию в категории: пусто — не указан; нового нет — создаётся (ТЗ 9.4).
+async fn type_of(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    category_id: Uuid,
+    name: &str,
+    by: Uuid,
+) -> AppResult<Option<r::TypeInfo>> {
+    let Some(name) = opt(Some(name)) else { return Ok(None) };
+    if name.chars().count() > 60 {
+        return Err(AppError::Validation("Тип — до 60 символов".into()));
+    }
+    Ok(Some(match r::find_type(conn, category_id, &name).await? {
+        Some(t) => t,
+        None => r::TypeInfo {
+            id: r::insert_type(conn, tenant_id, category_id, &name, by).await?,
+            unit_code: None,
+        },
+    }))
+}
+
 /// Размер нового товара. Без `size_value_id` — товар без размера (один вариант).
 #[derive(Clone, Debug, Default)]
 pub struct NewSku {
@@ -73,17 +111,7 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
     let tenant_id = ctx.tenant_id;
     let name = required(&p.name, 120, "Название")?;
     let article = required(&p.article, 40, "Артикул")?;
-    let type_name = required(&p.type_name, 60, "Тип")?;
-    if !GENDERS.contains(&p.gender.as_str()) {
-        return Err(AppError::Validation(
-            "Пол: женское, мужское, унисекс или детское".into(),
-        ));
-    }
-    if !SEASONS.contains(&p.season.as_str()) {
-        return Err(AppError::Validation(
-            "Сезон: зима, осень-весна, лето или всесезон".into(),
-        ));
-    }
+    let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
         return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
     }
@@ -107,14 +135,11 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
         .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
     let size_labels = check_sizes(conn, category.size_scale_id, &p.sizes).await?;
 
-    let ptype = match r::find_type(conn, p.category_id, &type_name).await? {
-        Some(t) => t,
-        None => r::TypeInfo {
-            id: r::insert_type(conn, tenant_id, p.category_id, &type_name, by).await?,
-            unit_code: None,
-        },
-    };
-    let unit_code = ptype.unit_code.clone().unwrap_or(category.unit_code.clone());
+    let ptype = type_of(conn, tenant_id, p.category_id, &p.type_name, by).await?;
+    let unit_code = ptype
+        .as_ref()
+        .and_then(|t| t.unit_code.clone())
+        .unwrap_or(category.unit_code.clone());
     let attributes = serde_json::Value::Array(
         p.attributes
             .iter()
@@ -132,9 +157,9 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
             name: &name,
             article: &article,
             category_id: p.category_id,
-            type_id: ptype.id,
-            gender: &p.gender,
-            season: &p.season,
+            type_id: ptype.as_ref().map(|t| t.id),
+            gender: gender.as_deref(),
+            season: season.as_deref(),
             color: opt(p.color.as_deref()).as_deref(),
             material: opt(p.material.as_deref()).as_deref(),
             brand: opt(p.brand.as_deref()).as_deref(),
@@ -638,17 +663,7 @@ pub async fn update_product(
     }
     let name = required(&p.name, 120, "Название")?;
     let article = required(&p.article, 40, "Артикул")?;
-    let type_name = required(&p.type_name, 60, "Тип")?;
-    if !GENDERS.contains(&p.gender.as_str()) {
-        return Err(AppError::Validation(
-            "Пол: женское, мужское, унисекс или детское".into(),
-        ));
-    }
-    if !SEASONS.contains(&p.season.as_str()) {
-        return Err(AppError::Validation(
-            "Сезон: зима, осень-весна, лето или всесезон".into(),
-        ));
-    }
+    let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
         return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
     }
@@ -666,17 +681,14 @@ pub async fn update_product(
     let category = r::category(conn, p.category_id)
         .await?
         .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
-    let ptype = match r::find_type(conn, p.category_id, &type_name).await? {
-        Some(t) => t,
-        None => r::TypeInfo {
-            id: r::insert_type(conn, tenant_id, p.category_id, &type_name, by).await?,
-            unit_code: None,
-        },
-    };
+    let ptype = type_of(conn, tenant_id, p.category_id, &p.type_name, by).await?;
     // Единица: по умолчанию прежняя; при смене категории — по типу или категории (ТЗ 6.3).
     let unit_code = match p.unit_code {
         Some(u) => u,
-        None if lock.category_id != p.category_id => ptype.unit_code.clone().unwrap_or(category.unit_code.clone()),
+        None if lock.category_id != p.category_id => ptype
+            .as_ref()
+            .and_then(|t| t.unit_code.clone())
+            .unwrap_or(category.unit_code.clone()),
         None => lock.unit_code.clone(),
     };
     let attributes = serde_json::Value::Array(
@@ -694,9 +706,9 @@ pub async fn update_product(
             name: &name,
             article: &article,
             category_id: p.category_id,
-            type_id: ptype.id,
-            gender: &p.gender,
-            season: &p.season,
+            type_id: ptype.as_ref().map(|t| t.id),
+            gender: gender.as_deref(),
+            season: season.as_deref(),
             color: opt(p.color.as_deref()).as_deref(),
             material: opt(p.material.as_deref()).as_deref(),
             brand: opt(p.brand.as_deref()).as_deref(),
@@ -803,4 +815,166 @@ pub async fn update_product(
         unit_code_before: lock.unit_code,
         added,
     })
+}
+
+/// Что дописать в карточку товара из файла прихода (ADR-0028 п. 12): `None` и пустое — не трогать.
+/// Пол и сезон — коды (`female`, `demi`…); характеристики — «название → значение».
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProductFillIn {
+    pub type_name: Option<String>,
+    pub gender: Option<String>,
+    pub season: Option<String>,
+    pub color: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub country: Option<String>,
+    pub attributes: Vec<(String, String)>,
+}
+
+/// Дописывает в карточку найденного товара заполненные ячейки файла: пустое ничего не стирает, название и цена
+/// не меняются; характеристика с тем же названием получает новое значение, новая — добавляется. Изменение — в аудит
+/// с комментарием `comment`; не изменилось ничего — записи нет.
+pub async fn fill_product(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    id: Uuid,
+    f: &ProductFillIn,
+    comment: &str,
+) -> AppResult<()> {
+    let by = ctx.user()?;
+    if r::lock_product(conn, id).await?.is_none() {
+        return Ok(());
+    }
+    let c = r::card(conn, id).await?.ok_or(AppError::NotFound)?;
+    let filled = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
+    let mut diff = serde_json::Map::new();
+    let mut text = |key: &str, old: &str, new: Option<String>| -> Option<String> {
+        let new = new.filter(|n| n.chars().count() <= 60 && n.to_lowercase() != old.to_lowercase())?;
+        diff.insert(key.to_owned(), serde_json::json!([old, new]));
+        Some(new)
+    };
+    let type_name = text("type", &c.product_type, filled(&f.type_name));
+    let (gender, season) = gender_season(
+        filled(&f.gender).as_deref().unwrap_or(""),
+        filled(&f.season).as_deref().unwrap_or(""),
+    )?;
+    let gender = text("gender", &c.gender, gender);
+    let season = text("season", &c.season, season);
+    let color = text("color", c.color.as_deref().unwrap_or(""), filled(&f.color));
+    let material = text("material", c.material.as_deref().unwrap_or(""), filled(&f.material));
+    let brand = text("brand", c.brand.as_deref().unwrap_or(""), filled(&f.brand));
+    let country = text("country", c.country.as_deref().unwrap_or(""), filled(&f.country));
+
+    let mut attrs: Vec<(String, String)> = c
+        .attributes
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|x| {
+                    (
+                        x["name"].as_str().unwrap_or_default().to_owned(),
+                        x["value"].as_str().unwrap_or_default().to_owned(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    for (name, value) in &f.attributes {
+        let (name, value) = (name.trim(), value.trim());
+        if name.is_empty() || value.is_empty() {
+            continue;
+        }
+        match attrs.iter_mut().find(|(n, _)| n.to_lowercase() == name.to_lowercase()) {
+            Some((_, v)) if v == value => {}
+            Some((_, v)) => {
+                diff.insert(name.to_owned(), serde_json::json!([v.clone(), value]));
+                *v = value.to_owned();
+            }
+            None => {
+                diff.insert(name.to_owned(), serde_json::json!([serde_json::Value::Null, value]));
+                attrs.push((name.to_owned(), value.to_owned()));
+            }
+        }
+    }
+    if diff.is_empty() {
+        return Ok(());
+    }
+    let type_id = match &type_name {
+        Some(t) => type_of(conn, ctx.tenant_id, c.category_id, t, by).await?.map(|t| t.id),
+        None => None,
+    };
+    r::fill_product(
+        conn,
+        r::ProductFill {
+            id,
+            type_id,
+            gender: gender.as_deref(),
+            season: season.as_deref(),
+            color: color.as_deref(),
+            material: material.as_deref(),
+            brand: brand.as_deref(),
+            country: country.as_deref(),
+            attributes: serde_json::Value::Array(
+                attrs
+                    .iter()
+                    .map(|(n, v)| serde_json::json!({ "name": n, "value": v }))
+                    .collect(),
+            ),
+            by,
+        },
+    )
+    .await?;
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(by),
+            device_id: ctx.device_id,
+            entity: "products",
+            entity_id: id,
+            action: Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::Value::Object(diff)),
+            comment: Some(comment),
+        },
+    )
+    .await
+}
+
+/// Новые размеры товара из базы при загрузке прихода из Excel (ADR-0028 п. 8): штрихкод выдаётся сам.
+pub async fn add_sizes(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    product_id: Uuid,
+    size_value_ids: &[Uuid],
+) -> AppResult<Vec<CreatedSku>> {
+    let by = ctx.user()?;
+    let c = r::card(conn, product_id).await?.ok_or(AppError::NotFound)?;
+    let category = r::category(conn, c.category_id)
+        .await?
+        .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+    let sizes: Vec<NewSku> = size_value_ids
+        .iter()
+        .map(|v| NewSku {
+            size_value_id: Some(*v),
+            ..NewSku::default()
+        })
+        .collect();
+    let labels = check_sizes(conn, category.size_scale_id, &sizes).await?;
+    let mut out = Vec::with_capacity(sizes.len());
+    for (s, label) in sizes.iter().zip(labels) {
+        let sku_id = Uuid::now_v7();
+        r::insert_sku(conn, sku_id, ctx.tenant_id, product_id, s.size_value_id, None, None, by)
+            .await
+            .map_err(sku_error)?;
+        let code = next_internal_barcode(conn, ctx.tenant_id).await?;
+        r::insert_barcode(conn, ctx.tenant_id, &code, sku_id, "internal", true, by).await?;
+        out.push(CreatedSku {
+            sku_id,
+            size_value_id: s.size_value_id,
+            size_label: label,
+            barcode: code,
+        });
+    }
+    Ok(out)
 }

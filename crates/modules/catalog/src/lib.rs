@@ -14,9 +14,10 @@ pub use services::defaults::setup_defaults;
 pub use services::locations::list_in as places_list;
 pub use services::products::{
     ChangedProduct, CreatedProduct, CreatedSku, FoundProduct, FoundSkuView, LabelRow, NewProduct, NewSku,
-    ProductChange, ReasonInfo, SkuInfo, activate_draft_products, card as product_card, check_location, create_product,
-    delete_draft_product, delete_draft_products, label_rows, location_codes, lookup_barcode, main_photos,
-    price_and_version, reason_info, search_products, set_sale_price, sku_infos, update_product,
+    ProductChange, ProductFillIn, ReasonInfo, SkuInfo, activate_draft_products, add_sizes as add_product_sizes,
+    card as product_card, check_location, create_product, delete_draft_product, delete_draft_products, fill_product,
+    label_rows, location_codes, lookup_barcode, main_photos, price_and_version, reason_info, search_products,
+    set_sale_price, sku_infos, update_product,
 };
 pub use services::suppliers::list_in as suppliers_list;
 

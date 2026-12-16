@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE products SET type_id = COALESCE($2, type_id), gender = COALESCE($3, gender),\n                  season = COALESCE($4, season), color = COALESCE($5, color), material = COALESCE($6, material),\n                  brand = COALESCE($7, brand), country = COALESCE($8, country), attributes = $9,\n                  version = version + 1, updated_at = now(), updated_by = $10\n           WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c499e67ddfa20c36a7d5548421aa69fa24c1a33e98a1019ed8a68147f8ad7d61"
+}
