@@ -1586,7 +1586,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const products = page.getByRole("table", { name: "Товары" });
     await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
     await expect(products).toContainText("36,5");
-    await products.getByRole("link").first().click();
+    await products.getByRole("link", { name: "Ботильоны тестовые 0", exact: true }).click();
     const sizes = page.getByRole("table", { name: "Размеры" });
     const half = sizes.getByRole("row").filter({ hasText: /^36,5/ });
     await expect(half).toContainText("1");
@@ -1612,7 +1612,8 @@ test.describe.serial("склад: приход, этикетки, списани
       window.location.hash = "#/stock/products";
     });
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("X-0004");
-    await page.getByRole("table", { name: "Товары" }).getByRole("link").first().click();
+    await page.getByRole("table", { name: "Товары" }).getByRole("link", { name: "Сапоги тестовые 4", exact: true }).click();
+    await expect(crumbs).toHaveText("Склад›Товары›Сапоги тестовые 4");
     const data = page.getByRole("region", { name: "Фото и данные" });
     await expect(data).toContainText("Закупочная цена, последняяне указана");
     await expect(data).toContainText("Наценка—");
