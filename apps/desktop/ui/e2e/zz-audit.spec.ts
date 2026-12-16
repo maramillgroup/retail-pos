@@ -1,0 +1,149 @@
+import { expect, test, type Page } from "@playwright/test";
+import { check, note, popups, report, screen, shot } from "./audit";
+import { typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/**
+ * Аудит «как продавец» (перед приёмкой В1): каждый экран склада под тремя ролями — нажать каждое меню, ⚙, строку,
+ * сортировку, Esc, назад/вперёд; на 1440 и в узком окне 640; на магазине с данными (после остальных сквозных
+ * тестов) и на пустом магазине. Найденное — e2e/screenshots/audit/issues.jsonl. Только при AUDIT=1.
+ */
+test.skip(!process.env.AUDIT, "аудит — только в прогоне «Аудит»");
+test.setTimeout(45 * 60_000);
+
+const TABS: [string, string][] = [
+  ["products", "Товары"],
+  ["receipts", "Приход"],
+  ["writeoffs", "Списание"],
+  ["revaluations", "Переоценка"],
+  ["places", "Места хранения"],
+  ["suppliers", "Поставщики"],
+  ["labels", "Печать этикеток"],
+];
+const PINS: Record<string, [string, string]> = {
+  Дарья: ["Дарья С. — Владелец", "4821"],
+  Марина: ["Марина — Старший продавец", "7395"],
+  Татьяна: ["Татьяна — Продавец", "5937"],
+};
+
+async function register(page: Page, email: string, password: string) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(email);
+  await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await expect(page.getByLabel("Сотрудник")).toBeVisible();
+}
+
+async function signIn(page: Page, who: string, pin: string, temporary?: string) {
+  if (await page.getByRole("navigation", { name: "Главное меню" }).isVisible().catch(() => false)) {
+    await page.getByRole("button", { name: /Демо-магазин|Демо/ }).first().click();
+    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  }
+  await page.getByLabel("Сотрудник").selectOption({ label: who });
+  await typePin(page, temporary ?? pin);
+  await page.getByRole("button", { name: "Войти" }).click();
+  if (temporary) {
+    await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
+    await page.getByLabel("Новый PIN-код", { exact: true }).fill(pin);
+    await page.getByLabel("Новый PIN-код ещё раз").fill(pin);
+    await page.getByRole("button", { name: /Сохранить|Готово|Продолжить/ }).first().click();
+  }
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+async function go(page: Page, hash: string) {
+  await page.evaluate((h) => {
+    window.location.hash = h;
+  }, hash);
+  await page.waitForTimeout(700);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 }).catch(() => undefined);
+}
+
+/** Все экраны склада и по одному документу каждого вида из списков. */
+async function walk(page: Page, label: string) {
+  // Меню магазина в верхней полосе.
+  const store = page.getByRole("button", { name: /Демо/ }).first();
+  await store.click();
+  await check(page, `${label} · меню магазина`);
+  await page.keyboard.press("Escape");
+  if (await page.getByRole("menu").count()) report(page, { where: `${label} · меню магазина`, kind: "Esc", what: "меню магазина не закрылось по Esc" });
+  await page.keyboard.press("Escape");
+
+  for (const [tab, title] of TABS) {
+    const where = `${label} · ${title}`;
+    await go(page, `#/stock/${tab}`);
+    await screen(page, where);
+    // Фильтры — панель над списком.
+    const filters = page.getByRole("button", { name: "Фильтры" });
+    if (await filters.isVisible().catch(() => false)) {
+      await filters.click();
+      await check(page, `${where} · фильтры открыты`);
+      await filters.click();
+    }
+    // Документ из списка: первая ссылка строки.
+    const link = page.locator("table.uk-table tbody a.uk-rowlink").first();
+    if (await link.count()) {
+      const href = await link.getAttribute("href");
+      if (href) {
+        await go(page, href.replace(/^.*#/, "#"));
+        await screen(page, `${where} › документ`, { rows: true });
+        // Строка документа — окно «Изменить товар» / позиция: Esc.
+        const rowBtn = page.locator("table.uk-table tbody button.uk-rowlink").first();
+        if (await rowBtn.count()) {
+          await rowBtn.click();
+          await page.waitForTimeout(400);
+          await check(page, `${where} › документ › позиция`);
+          await popups(page, `${where} › документ › позиция`);
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(300);
+          if ((await page.locator('[role="dialog"]').count()) > 0)
+            report(page, { where: `${where} › документ › позиция`, kind: "Esc", what: "панель позиции не закрылась по Esc", shot: await shot(page, `${where}-позиция-esc`) });
+          await page.keyboard.press("Escape");
+        }
+      }
+    }
+    note(page, where, "экран пройден");
+  }
+}
+
+test.describe.serial("аудит экранов склада «как продавец»", () => {
+  let page: Page;
+  const seed = readSeed();
+
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await register(page, seed.email, seed.password);
+    await signIn(page, ...PINS["Дарья"]);
+  });
+
+  for (const who of ["Дарья", "Марина", "Татьяна"] as const) {
+    test(`с данными, 1440: ${who}`, async () => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await signIn(page, ...PINS[who]);
+      await walk(page, `${who} · 1440`);
+    });
+  }
+
+  test("с данными, узкое окно 640: Дарья", async () => {
+    await signIn(page, ...PINS["Дарья"]);
+    await page.setViewportSize({ width: 640, height: 900 });
+    await walk(page, "Дарья · 640");
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test("пустой магазин, 1440 и 640: владелец", async ({ browser }) => {
+    const file = process.env.SEED_FILE_EMPTY;
+    test.skip(!file, "нет второго магазина");
+    process.env.SEED_FILE = file;
+    const empty = readSeed();
+    const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await register(p, empty.email, empty.password);
+    // Временный PIN меняется при первом входе (Chromium); в WebKit — уже свой.
+    const first = p.context().browser()?.browserType().name() === "chromium";
+    await signIn(p, "Дарья С. — Владелец", "4739", first ? empty.users["Дарья"].pin : undefined);
+    await walk(p, "пустой · 1440");
+    await p.setViewportSize({ width: 640, height: 900 });
+    await walk(p, "пустой · 640");
+    await p.close();
+  });
+});
