@@ -13,9 +13,10 @@ pub use module::MANIFEST;
 pub use services::defaults::setup_defaults;
 pub use services::locations::list_in as places_list;
 pub use services::products::{
-    CreatedProduct, CreatedSku, FoundProduct, FoundSkuView, LabelRow, NewProduct, NewSku, ReasonInfo, SkuInfo,
-    activate_draft_products, check_location, create_product, delete_draft_product, delete_draft_products, label_rows,
-    location_codes, lookup_barcode, main_photos, reason_info, search_products, set_sale_price, sku_infos,
+    ChangedProduct, CreatedProduct, CreatedSku, FoundProduct, FoundSkuView, LabelRow, NewProduct, NewSku,
+    ProductChange, ReasonInfo, SkuInfo, activate_draft_products, card as product_card, check_location, create_product,
+    delete_draft_product, delete_draft_products, label_rows, location_codes, lookup_barcode, main_photos,
+    price_and_version, reason_info, search_products, set_sale_price, sku_infos, update_product,
 };
 pub use services::suppliers::list_in as suppliers_list;
 

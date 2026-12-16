@@ -22,7 +22,6 @@ import {
   parseMoney,
   plural,
   todayIso,
-  useScanner,
   type Cell,
   type Column,
   type ShareSettings,
@@ -38,7 +37,7 @@ import { usePhotos } from "../receipt/photos";
  * Список товаров (макет Products, ТЗ 9.4, ADR-0026): поиск и скан штрихкода, фильтры «Наличие · Категория ·
  * Сезон · Размер · Поставщик · Цена · Без продаж», «Найдено · пар · на сумму» и «Выбрано», таблица с размерами
  * в наличии, ⚙ (столбец «Место» выключен), «Поделиться» — также «Этикетки» (LabelsFree). Фильтры и итоги
- * считает сервер. Строки не нажимаются, пока нет карточки товара (ADR-0026 п. 7).
+ * считает сервер. Строка открывает карточку товара (ADR-0027).
  */
 
 const LIST = "products";
@@ -177,11 +176,7 @@ export function Products({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [search]);
 
-  // Скан штрихкода — поиск товара по коду размера (макет: «скан штрихкода»).
-  useScanner((code) => {
-    setSearch(code);
-    setQ(code);
-  });
+  // Скан штрихкода открывает карточку товара — общий сканер окна (Shell, ADR-0027 п. 6).
 
   const load = useCallback(async () => {
     setError(null);
@@ -495,6 +490,7 @@ export function Products({ env }: { env: StockEnv }) {
             columns={columns}
             rows={pageRows}
             rowKey={(r) => r.product_id}
+            rowHref={(r) => stockHref("products", r.product_id)}
             rowLabel={(r) => r.name}
             selected={selected}
             onSelect={(s) => {

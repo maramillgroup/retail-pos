@@ -13,7 +13,7 @@ const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
 /**
  * Товар проведённого прихода — только просмотр (макет ReceiptDone 04-row-panel, ADR-0017): сводка товара,
  * «Характеристики и описание», размеры этого прихода с остатком на складе, цены и место.
- * «Карточка товара ›» — неактивна до экрана карточки товара (ADR-0026 п. 7).
+ * «Карточка товара ›» — карточка товара (ADR-0027); у чернового товара — после проведения прихода.
  */
 export function ProductView({
   session,
@@ -107,7 +107,8 @@ export function ProductView({
             name={card.name}
             meta={[`арт. ${card.article}`, card.product_type, card.supplier].filter(Boolean).join(" · ")}
             photo={photo}
-            hint="Появится с карточкой товара"
+            href={card.is_draft ? undefined : `#/stock/products/${card.id}`}
+                hint={card.is_draft ? "Карточка появится после проведения прихода" : undefined}
           />
           <DisclosureRow title="Характеристики и описание">
             {traits

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.name, p.article, p.category_id, c.name AS category, t.name AS product_type, p.gender,\n                  p.season, p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,\n                  p.sale_price, p.location_id, l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online,\n                  p.draft_doc_id\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
+  "query": "SELECT p.id, p.name, p.article, p.category_id, c.name AS category, t.name AS product_type, p.gender,\n                  p.season, p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,\n                  p.sale_price, p.location_id, l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online,\n                  p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS \"archived!\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -107,6 +107,21 @@
         "ordinal": 20,
         "name": "draft_doc_id",
         "type_info": "Uuid"
+      },
+      {
+        "ordinal": 21,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 22,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 23,
+        "name": "archived!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -135,8 +150,11 @@
       false,
       false,
       false,
-      true
+      true,
+      false,
+      false,
+      null
     ]
   },
-  "hash": "ae4070e72940c5d734f6dc05b1bff37bffd208833999ba51f302a3a6ce9fc8f0"
+  "hash": "4f42f295c0d3ffbc06ce94b6e750b89221f1dcc47966da4bbfa4aed0bd46b0da"
 }

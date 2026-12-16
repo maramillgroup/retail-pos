@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE products SET name = $3, article = $4, category_id = $5, type_id = $6, gender = $7, season = $8,\n                  color = $9, material = $10, brand = $11, country = $12, attributes = $13, description = $14,\n                  unit_code = $15, sale_price = $16, location_id = $17, updated_at = now(), updated_by = $18,\n                  version = version + 1\n           WHERE id = $1 AND version = $2\n           RETURNING version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Int8",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ca3ae0373ccfc410b5ff98863f308d76243b6cefa579163446f95b9b2087eb2a"
+}

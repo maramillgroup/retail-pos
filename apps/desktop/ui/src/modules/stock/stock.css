@@ -197,3 +197,36 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .prod-sizes { display: flex; flex-wrap: wrap; gap: 4px; }
 .prod-size { display: inline-flex; align-items: center; min-height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--accent-soft); color: var(--accent-soft-ink); }
 .prod-size--off { background: var(--neutral-soft); color: var(--faint); text-decoration: line-through; }
+
+/* Карточка товара (макет Product, ADR-0027): фото слева (ТЗ 8.5: 280 / 220 / 180, над данными на узком экране),
+   данные в 4 колонки, описание под ними. */
+.prod-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px 24px; container-type: inline-size; }
+.prod-card__photos { display: flex; flex-direction: column; gap: 10px; }
+.prod-card__main { width: 100%; aspect-ratio: 1; border-radius: 12px; background: var(--key); display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 14px; overflow: hidden; }
+.prod-card__main img { width: 100%; height: 100%; object-fit: cover; }
+.prod-card__thumbs { display: flex; gap: 8px; }
+.prod-card__thumb { width: 68px; height: 68px; border-radius: 8px; border: 2px solid transparent; background: var(--key); padding: 0; overflow: hidden; cursor: pointer; }
+.prod-card__thumb--on { border-color: var(--accent); }
+.prod-card__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.prod-card__fields { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 16px; align-content: start; }
+.prod-card__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prod-card__field dt { font-size: 13px; color: var(--muted); }
+.prod-card__field dd { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.prod-card__desc { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: 16px; display: flex; flex-direction: column; gap: 4px; }
+.prod-card__desc span { font-size: 13px; color: var(--muted); }
+.prod-card__desc p { margin: 0; font-size: 15px; }
+@container (max-width: 1000px) { .prod-card { grid-template-columns: 220px minmax(0, 1fr); } .prod-card__fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 720px) { .prod-card { grid-template-columns: 180px minmax(0, 1fr); } .prod-card__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 520px) { .prod-card { grid-template-columns: minmax(0, 1fr); } .prod-card__main { max-width: 280px; } }
+.prod-code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 13px; }
+.prod-none { color: var(--warn); font-weight: 600; }
+.prod-plus { color: var(--accent-ink); font-weight: 600; }
+.prod-minus { color: var(--danger); font-weight: 600; }
+.prod-more { display: block; width: 100%; min-height: 48px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.prod-more:hover { background: var(--hover); }
+.prod-kept { color: var(--warn); font-size: 13px; }
+.prod-toast a { color: inherit; font-weight: 700; }
+/* Шапка карточки товара — в рамке, как в макете Product. */
+.prod-head { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+.prod-card__add { border: 2px dashed var(--line-strong); background: var(--surface); color: var(--muted); font: inherit; font-size: 22px; }
+.uk-photos [draggable="true"] { cursor: grab; }

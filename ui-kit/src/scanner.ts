@@ -27,8 +27,13 @@ export class ScanBuffer {
   }
 }
 
-/** Слушает сканер на всём окне; поля ввода не перехватываются. */
-export function useScanner(onScan: (code: string) => void, enabled = true) {
+/**
+ * Слушает сканер на всём окне; поля ввода не перехватываются. `accept` — берёт ли этот обработчик код: если нет, скан не перехватывается и достаётся другим (общий сканер окна
+ * уступает сканерам документов, этикеток и окон подтверждения).
+ */
+export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean) {
+  const take = useRef(accept);
+  take.current = accept;
   const cb = useRef(onScan);
   useEffect(() => {
     cb.current = onScan;
@@ -38,9 +43,10 @@ export function useScanner(onScan: (code: string) => void, enabled = true) {
     const buf = new ScanBuffer();
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      // Набор в поле (поиск, фильтры, панель правки) — не скан (ADR-0027 п. 6).
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       const code = buf.push(e.key, e.timeStamp || performance.now());
-      if (code) {
+      if (code && (!take.current || take.current(code))) {
         // Enter сканера не должен дойти до других обработчиков (например, «Войти» на клавиатуре PIN).
         e.preventDefault();
         e.stopImmediatePropagation();

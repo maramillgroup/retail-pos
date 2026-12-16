@@ -71,8 +71,8 @@ export function DataTable<T>({
   rowKey: (row: T) => string;
   sort?: SortState | null;
   onSortChange?: (s: SortState | null) => void;
-  /** Вся строка — ссылка; в конце «›». */
-  rowHref?: (row: T) => string;
+  /** Вся строка — ссылка; в конце «›». `null` — эта строка не ссылка (событие без документа). */
+  rowHref?: (row: T) => string | null;
   /** Вся строка — действие на экране (окно позиции); в конце «›». */
   onRowClick?: (row: T) => void;
   /** Подпись ссылки строки для чтения с экрана: «Приход № 13». */
@@ -145,8 +145,10 @@ export function DataTable<T>({
           {shown.map((r) => {
             const k = rowKey(r);
             const on = selected?.has(k) ?? false;
+            const href = rowHref ? rowHref(r) : null;
+            const link = Boolean(href || onRowClick);
             return (
-              <tr key={k} className={clickable ? "uk-row" : undefined} data-selected={on ? "true" : undefined}>
+              <tr key={k} className={link ? "uk-row" : undefined} data-selected={on ? "true" : undefined}>
                 {selected && (
                   <td className="uk-table__sel">
                     <input type="checkbox" aria-label="Выбрать строку" checked={on} onChange={() => toggle(k)} />
@@ -154,8 +156,8 @@ export function DataTable<T>({
                 )}
                 {cols.map((c, i) => (
                   <td key={c.key} data-align={c.align ?? "left"} data-wrap={c.wrap ? "true" : undefined} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
-                    {i === 0 && rowHref ? (
-                      <a className="uk-rowlink" href={rowHref(r)} aria-label={rowLabel?.(r)}>
+                    {i === 0 && href ? (
+                      <a className="uk-rowlink" href={href} aria-label={rowLabel?.(r)}>
                         {c.render(r)}
                       </a>
                     ) : i === 0 && onRowClick ? (
@@ -169,7 +171,7 @@ export function DataTable<T>({
                 ))}
                 {clickable && (
                   <td className="uk-table__chev" aria-hidden="true">
-                    ›
+                    {link ? "›" : ""}
                   </td>
                 )}
               </tr>

@@ -9,7 +9,11 @@ import type { PlaceGoods } from "./generated/PlaceGoods";
 import type { PlaceList } from "./generated/PlaceList";
 import type { UnpostCheck } from "./generated/UnpostCheck";
 import type { PlaceRow } from "./generated/PlaceRow";
+import type { ProductEditInput } from "./generated/ProductEditInput";
+import type { ProductEvent } from "./generated/ProductEvent";
 import type { ProductFilter } from "./generated/ProductFilter";
+import type { ProductScreen } from "./generated/ProductScreen";
+import type { ProductSizeView } from "./generated/ProductSizeView";
 import type { ProductList } from "./generated/ProductList";
 import type { ProductRow } from "./generated/ProductRow";
 import type { ProductSizeQty } from "./generated/ProductSizeQty";
@@ -65,8 +69,12 @@ export type {
   PlaceList,
   UnpostCheck,
   PlaceRow,
+  ProductEditInput,
+  ProductEvent,
   ProductFilter,
   ProductList,
+  ProductScreen,
+  ProductSizeView,
   ProductRow,
   ProductSizeQty,
   DocumentList,
@@ -186,6 +194,10 @@ export const api = {
       .join("&");
     return request<ProductList>("GET", `/stock/catalog${q ? `?${q}` : ""}`, { session });
   },
+  /** Карточка товара для экрана: остатки, закупочная по праву, история (ADR-0027). */
+  productScreen: (session: string, id: string) => request<ProductScreen>("GET", `/stock/products/${id}/card`, { session }),
+  productHistory: (session: string, id: string) => request<ProductEvent[]>("GET", `/stock/products/${id}/history`, { session }),
+  editProduct: (session: string, id: string, body: ProductEditInput) => request<ProductScreen>("POST", `/stock/products/${id}`, { session }, body),
   placeGoods: (session: string, id: string) => request<PlaceGoods[]>("GET", `/stock/places/${id}/goods`, { session }),
   createZone: (session: string, body: NewZone) => request<ZoneView>("POST", "/catalog/locations/zones", { session }, body),
   createRack: (session: string, body: NewRack) => request<LocationView[]>("POST", "/catalog/locations/racks", { session }, body),

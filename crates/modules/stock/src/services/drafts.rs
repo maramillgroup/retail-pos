@@ -917,7 +917,7 @@ fn change_bp(old: i64, new: i64) -> Option<i64> {
 }
 
 /// Наценка в сотых долях процента с округлением половины от нуля; без закупа — нет.
-fn markup_bp(sale: i64, cost: i64) -> Option<i64> {
+pub(crate) fn markup_bp(sale: i64, cost: i64) -> Option<i64> {
     if cost <= 0 {
         return None;
     }

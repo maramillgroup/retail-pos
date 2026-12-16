@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDemoProductCard } from "./demo-product-card";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
@@ -238,17 +239,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(view.getByText("Документ проведён — только просмотр")).toBeVisible();
     await expect(view.getByRole("group", { name: "Количество, размер 37", exact: true })).toHaveText("2");
     await expect(view.getByRole("button", { name: "Больше" })).toHaveCount(0);
-    const cardLink = view.getByText("Карточка товара ›");
-    await expect(cardLink).toHaveAttribute("aria-disabled", "true");
-    await expect(cardLink).toHaveAttribute("data-tip", "Появится с карточкой товара");
+    // «Карточка товара ›» ведёт в карточку товара (ADR-0027).
+    await expect(view.getByRole("link", { name: "Карточка товара ›" })).toHaveAttribute("href", /^#\/stock\/products\/[0-9a-f-]+$/);
     await pair(page, "ReceiptDone", "04-row-panel");
-    // Неактивная ссылка серая; при наведении — подсказка (ADR-0017 п. 2).
-    for (const theme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: theme });
-      await cardLink.hover();
-      await page.screenshot({ path: `e2e/screenshots/08e-card-link-hint-1440-${theme}.png`, animations: "disabled" });
-    }
-    await page.emulateMedia({ colorScheme: "light" });
     await view.getByRole("button", { name: "Характеристики и описание" }).click();
     await expect(view.getByText("Высота каблука")).toBeVisible();
     await shots(page, "08d-receipt-posted-product");
@@ -1226,8 +1219,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("button", { name: "Убрать фильтр «В наличии»" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Фильтры" })).toHaveText("1");
     await expect(found).toContainText(/^Найдено: \d+ товар(а|ов)? · \d+ па(ра|ры|р) · на [\d\u00a0 ]+₸$/);
-    // Строки не нажимаются, «›» нет (карточка товара — следующим PR, ADR-0026 п. 7).
-    await expect(table.getByRole("link")).toHaveCount(0);
+    // Строка открывает карточку товара (ADR-0027).
+    await expect(table.getByRole("link").first()).toHaveAttribute("href", /^#\/stock\/products\/[0-9a-f-]+$/);
     await expect(page.getByText("1–50 из")).toBeVisible();
     await pair(page, "Products", "01-default");
     await shots(page, "18a-products");
@@ -1338,5 +1331,145 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(labels.getByRole("row")).toHaveCount(3);
     await expect(page.getByText("К печати: 2 этикетки · Классика 58 × 40 мм")).toBeVisible();
     await shots(page, "18e-products-labels-selected");
+  });
+
+  test("карточка товара: по макету Product — владелец и продавец, цена с PIN, размеры, история, этикетки, скан", async () => {
+    const demo = await addDemoProductCard(page, seed);
+    const crumbs = page.getByRole("navigation", { name: "Где вы" });
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    const search = page.getByPlaceholder("Поиск: название, артикул или скан штрихкода");
+    const table = page.getByRole("table", { name: "Товары" });
+    await search.fill(demo.article);
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
+    await table.getByRole("link", { name: demo.name }).click();
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
+    const cardUrl = new URL(page.url()).hash;
+
+    // Владелец: закупочная и наценка, все значки; размеры 37 и 40 — «нет».
+    const data = page.getByRole("region", { name: "Фото и данные" });
+    await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
+    await expect(data).toContainText("Закупочная цена, последняя12 500 ₸");
+    await expect(data).toContainText("Наценка11 500 ₸ · 92 %");
+    await expect(data).toContainText("Остаток3 пары на 72 000 ₸");
+    await expect(data).toContainText("Высота каблука6 см");
+    await expect(data).toContainText("Размеры36–40");
+    const sizes = page.getByRole("table", { name: "Размеры" });
+    await expect(sizes.getByRole("row").filter({ hasText: /^37/ })).toContainText("нет");
+    for (const b of ["Изменить", "Уценить", "Печать этикеток"]) await expect(page.getByRole("button", { name: b, exact: true })).toBeVisible();
+    await pair(page, "Product", "01-default");
+    await shots(page, "19a-product-owner");
+    await page.getByRole("region", { name: "Размеры" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    await pair(page, "Product", "02-columns");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+    const share = page.getByRole("dialog");
+    await expect(share.getByRole("checkbox", { name: "Размеры и остатки" })).toBeChecked();
+    await pair(page, "Product", "03-share");
+    await share.getByRole("radio", { name: "Сохранить как" }).click();
+    await pair(page, "Product", "04-share-save");
+    await share.getByRole("button", { name: "Отмена" }).click();
+
+    // Правка: ввод в поле панели — не скан (ADR-0027 п. 6); цена 24 000 → 22 000 ₸ с PIN, размер 41 добавлен.
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Изменить товар" });
+    await expect(panel.getByRole("textbox", { name: /^Название\s*\*?$/ })).toHaveValue(demo.name);
+    await expect(panel.getByLabel("Описание")).toHaveValue("Маломерят на полразмера. Замшу чистить сухой щёткой.");
+    await pair(page, "Product", "05-edit");
+    const fast = async (selector: string, code: string) =>
+      page.evaluate(
+        ([sel, c]) => {
+          const el = document.querySelector(sel) as HTMLElement;
+          el.focus();
+          for (const key of [...c.split(""), "Enter"]) el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        },
+        [selector, code] as const,
+      );
+    await fast('[role="dialog"] input[type="text"]', demo.barcode);
+    await expect(panel).toBeVisible();
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
+    await panel.getByLabel("Цена продажи").fill("22 000");
+    await panel.getByLabel("Размеры до").selectOption({ label: "41" });
+    await expect(panel.getByRole("table", { name: "Размеры товара" })).toContainText("создастся сам");
+    await panel.getByRole("button", { name: "Сохранить" }).click();
+    const confirm = page.getByRole("dialog", { name: "Изменить цену продажи" });
+    await confirm.getByLabel("PIN-код").fill("4821");
+    await confirm.getByRole("button", { name: "Подтвердить" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Сохранено. Новая цена действует в РМК" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Печать этикеток ›" })).toBeVisible();
+    await expect(data).toContainText("Цена продажи22 000 ₸");
+    await expect(sizes.getByRole("row").filter({ hasText: /^41/ })).toContainText("нет");
+    const history = page.getByRole("table", { name: "История товара" });
+    await expect(history.getByRole("row").filter({ hasText: "Изменена цена" })).toContainText("24 000 → 22 000 ₸");
+    await expect(history.getByRole("row").filter({ hasText: "Изменена цена" })).toContainText("Дарья С.");
+    await pair(page, "Product", "07-edit-saved");
+    await shots(page, "19b-product-price-changed");
+
+    // Вся история — панель.
+    await page.getByRole("button", { name: /^Показать всю историю · \d+ ›$/ }).click();
+    const all = page.getByRole("dialog", { name: "История товара" });
+    await expect(all.getByRole("table", { name: "Все события товара" })).toContainText("Создан товар");
+    await pair(page, "Product", "06-history");
+    await all.getByRole("button", { name: "Закрыть" }).last().click();
+
+    // Печать этикеток из карточки — по одной на размер в наличии (36, 38, 39).
+    await page.getByRole("button", { name: "Печать этикеток", exact: true }).click();
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}›Печать этикеток`);
+    await expect(page.getByRole("table", { name: "Этикетки к печати" }).getByRole("row")).toHaveCount(4);
+    await shots(page, "19c-product-labels");
+    await crumbs.getByRole("link", { name: demo.name }).click();
+    await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
+
+    // «Уценить» — новый черновик переоценки сразу с панелью этого товара (ADR-0022, ADR-0027); черновик потом удаляем.
+    await page.getByRole("button", { name: "Уценить", exact: true }).click();
+    await expect(crumbs).toHaveText(/^Склад›Переоценка›Переоценка № \d+$/);
+    const add = page.getByRole("dialog", { name: "Добавить товар" });
+    await expect(add).toContainText(demo.name);
+    await shots(page, "19e-product-discount");
+    await add.getByRole("button", { name: "Закрыть" }).first().click();
+    await page.getByRole("button", { name: "Удалить черновик" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+    // Удалённый черновик уводит в список переоценок — дождаться, потом вернуться в карточку.
+    await expect(crumbs).toHaveText("Склад›Переоценка");
+    await page.evaluate((h) => {
+      window.location.hash = h;
+    }, cardUrl);
+    await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
+
+    // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Уценить» нет, «Печать этикеток» есть.
+    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await scanCode(page, seed.users["Татьяна"].badge);
+    await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+    await page.evaluate((h) => {
+      window.location.hash = h;
+    }, cardUrl);
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
+    await expect(data).toContainText("Цена продажи22 000 ₸");
+    await expect(data).not.toContainText("Закупочная");
+    await expect(data).not.toContainText("Наценка");
+    await expect(page.getByRole("button", { name: "Изменить", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Уценить", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Печать этикеток", exact: true })).toBeVisible();
+    await pair(page, "Product", "01-default", "01-default-seller");
+    await shots(page, "19d-product-seller");
+
+    // Скан на «Товарах» открывает карточку (ТЗ 8.8); быстрый набор в поиске и в фильтре — не скан.
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    await expect(crumbs).toHaveText("Склад›Товары");
+    await fast('input[placeholder="Поиск: название, артикул или скан штрихкода"]', demo.barcode);
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await fast("#filters select", demo.barcode);
+    await page.waitForTimeout(500);
+    await expect(crumbs).toHaveText("Склад›Товары");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await scanCode(page, demo.barcode);
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
+    // Неизвестный штрихкод — сообщение, карточка не меняется.
+    await scanCode(page, "2999999999990");
+    await expect(page.getByRole("status").filter({ hasText: "Штрихкод 2999999999990 не найден" })).toBeVisible();
   });
 });

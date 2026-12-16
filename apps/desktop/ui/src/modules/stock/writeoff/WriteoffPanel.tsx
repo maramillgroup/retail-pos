@@ -360,7 +360,8 @@ export function WriteoffPanel({
                 name={card.name}
                 meta={[`арт. ${card.article}`, card.product_type, card.supplier].filter(Boolean).join(" · ")}
                 photo={cardPhoto}
-                hint="Появится с карточкой товара"
+                href={card.is_draft ? undefined : `#/stock/products/${card.id}`}
+                hint={card.is_draft ? "Карточка появится после проведения прихода" : undefined}
               />
               <DisclosureRow title="Характеристики и описание">
                 {(

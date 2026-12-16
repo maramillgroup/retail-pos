@@ -26,3 +26,15 @@ pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid) -> AppResult<Grant
     permissions.sort();
     Ok(Granted { permissions })
 }
+
+/// Сотрудник — владелец магазина (встроенная роль `owner`): то, что ТЗ разрешает только владельцу без отдельного
+/// права, например единица товара (ТЗ 6.3).
+pub async fn is_owner(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT r.code = 'owner' AS "owner!" FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1"#,
+        user_id
+    )
+    .fetch_optional(conn)
+    .await?
+    .unwrap_or(false))
+}

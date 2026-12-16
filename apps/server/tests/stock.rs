@@ -2475,3 +2475,250 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
     t.drop().await;
 }
+
+#[tokio::test]
+async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let manager = login(&app, &s, RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    // Ботильоны 37 × 2 и 38 × 3, закуп 12 000 ₸, продажа 24 000 ₸.
+    let (_, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    let card = format!("/api/v1/stock/products/{product}/card");
+    let edit = format!("/api/v1/stock/products/{product}");
+
+    // Владелец видит закупочную и наценку; история — приход и создание товара.
+    let o = get(&app, &owner, &card).await;
+    assert_eq!(o.status, StatusCode::OK, "{:?}", o.body);
+    let b = &o.body;
+    assert_eq!(
+        (b["qty"].as_i64(), b["amount"].as_i64(), b["in_stock"].as_bool()),
+        (Some(5), Some(12_000_000), Some(true))
+    );
+    assert_eq!(
+        (b["last_cost"].as_i64(), b["markup"].as_i64(), b["markup_bp"].as_i64()),
+        (Some(1_200_000), Some(1_200_000), Some(10_000))
+    );
+    assert_eq!(b["sizes_text"], "37–38");
+    assert_eq!(b["batches"][0]["qty"].as_i64(), Some(5));
+    let kinds: Vec<&str> = b["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert!(kinds.contains(&"receipt") && kinds.contains(&"created"), "{kinds:?}");
+    let receipt = b["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "receipt")
+        .unwrap();
+    assert_eq!(
+        (
+            receipt["document"].as_str(),
+            receipt["sizes"].as_str(),
+            receipt["qty"].as_i64()
+        ),
+        (Some("Приход № 1"), Some("37, 38"), Some(5))
+    );
+    assert_eq!(b["sizes"][0]["removable"], false);
+    let version = b["card"]["version"].as_i64().unwrap();
+
+    // Продавец: карточку видит без закупочной и наценки, править не может (ТЗ 5.2).
+    let sv = get(&app, &seller, &card).await;
+    assert_eq!(sv.status, StatusCode::OK);
+    assert_eq!(
+        (
+            sv.body["last_cost"].clone(),
+            sv.body["markup"].clone(),
+            sv.body["batches"].clone()
+        ),
+        (Value::Null, Value::Null, json!([]))
+    );
+    let body = |version: i64, price: i64, extra: Value| {
+        let mut v = json!({
+            "version": version, "name": "Ботильоны замша", "article": "BT-001", "category_id": r.shoes,
+            "type_name": "Ботильоны", "unit_code": null, "gender": "female", "season": "demi", "color": "чёрный",
+            "material": null, "brand": null, "country": null, "attributes": [{ "name": "Высота каблука", "value": "6 см" }],
+            "description": "Маломерят на полразмера", "photo_file_ids": [], "add_sizes": [], "remove_skus": [],
+            "sale_price": price, "location_id": null, "confirmation": null
+        });
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    let denied = post(&app, &seller, &edit, body(version, 2_400_000, json!({}))).await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+
+    // Управляющий меняет данные без цены — без PIN; единицу — только владелец.
+    let saved = post(&app, &manager, &edit, body(version, 2_400_000, json!({}))).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["card"]["color"], "чёрный");
+    let version = saved.body["card"]["version"].as_i64().unwrap();
+    let unit = post(
+        &app,
+        &manager,
+        &edit,
+        body(version, 2_400_000, json!({ "unit_code": "pcs" })),
+    )
+    .await;
+    assert_eq!(unit.body["message"], "Единицу измерения меняет только владелец");
+    // Старая версия — товар уже изменили (§8.6).
+    let stale = post(&app, &owner, &edit, body(version - 1, 2_400_000, json!({}))).await;
+    assert_eq!(stale.status, StatusCode::CONFLICT, "{:?}", stale.body);
+
+    // Переоценка № 1 до правки цены: 24 000 → 22 000 ₸.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let rev = id(&d.body["id"]);
+    let rs = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{rev}"),
+        json!({ "version": d.body["version"], "doc_date": DATE,
+                "lines": [{ "sku_id": sku37, "new_price": 2_200_000, "reason_id": r.revalue_reason }] }),
+    )
+    .await;
+    assert_eq!(rs.status, StatusCode::OK, "{:?}", rs.body);
+    let rp = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{rev}/post"),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(rp.status, StatusCode::OK, "{:?}", rp.body);
+    let check = format!("/api/v1/stock/documents/{rev}/unpost-check");
+    assert_eq!(get(&app, &owner, &check).await.body["allowed"], true);
+
+    // Цена в карточке — с PIN (ADR-0027 п. 1): без подтверждения — просьба подтвердить; с PIN — сохранено.
+    let version = get(&app, &owner, &card).await.body["card"]["version"].as_i64().unwrap();
+    let no_pin = post(&app, &manager, &edit, body(version, 2_000_000, json!({}))).await;
+    assert_eq!(
+        (no_pin.status, no_pin.body["code"].as_str()),
+        (StatusCode::PRECONDITION_REQUIRED, Some("confirm_required"))
+    );
+    let priced = post(
+        &app,
+        &manager,
+        &edit,
+        body(
+            version,
+            2_000_000,
+            json!({ "confirmation": { "by": "pin", "pin": "5937" } }),
+        ),
+    )
+    .await;
+    assert_eq!(priced.status, StatusCode::OK, "{:?}", priced.body);
+    assert_eq!(priced.body["card"]["sale_price"].as_i64(), Some(2_000_000));
+    let ev = priced.body["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "price")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (ev["title"].as_str(), ev["old_price"].as_i64(), ev["new_price"].as_i64()),
+        (Some("Изменена цена"), Some(2_200_000), Some(2_000_000))
+    );
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM price_history WHERE product_id = $1 AND source_type = 'product_edit'",
+            product
+        )
+        .await,
+        1
+    );
+    // Цену уже меняли в карточке — переоценку № 1 отменить нельзя (ADR-0023 п. 2, ADR-0027 п. 1).
+    let blocked = get(&app, &owner, &check).await.body;
+    assert_eq!(blocked["allowed"], false);
+    assert_eq!(
+        blocked["reason"],
+        "Цену «Ботильоны замша» после этой переоценки уже меняли (правка цены) — отменить нельзя"
+    );
+
+    // Размеры: новый 39 получает штрихкод; 39 без движений — убрать можно; 37 с приходом — нельзя.
+    let version = priced.body["card"]["version"].as_i64().unwrap();
+    let s39 = get(&app, &owner, "/api/v1/catalog/references").await.body["size_scales"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Обувь RU")
+        .unwrap()["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["label"] == "39")
+        .unwrap()["id"]
+        .clone();
+    let added = post(
+        &app,
+        &owner,
+        &edit,
+        body(version, 2_000_000, json!({ "add_sizes": [s39] })),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let new39 = added.body["sizes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["label"] == "39")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (new39["removable"].as_bool(), new39["qty"].as_i64()),
+        (Some(true), Some(0))
+    );
+    assert_eq!(new39["barcode"].as_str().map(str::len), Some(13));
+    let version = added.body["card"]["version"].as_i64().unwrap();
+    let keep37 = post(
+        &app,
+        &owner,
+        &edit,
+        body(version, 2_000_000, json!({ "remove_skus": [sku37] })),
+    )
+    .await;
+    assert_eq!(
+        keep37.body["message"],
+        "Размер 37 не убрать: по нему уже были приходы или продажи"
+    );
+    let removed = post(
+        &app,
+        &owner,
+        &edit,
+        body(version, 2_000_000, json!({ "remove_skus": [new39["sku_id"]] })),
+    )
+    .await;
+    assert_eq!(removed.status, StatusCode::OK, "{:?}", removed.body);
+    assert_eq!(removed.body["sizes"].as_array().unwrap().len(), 2);
+    // Владелец меняет единицу.
+    let version = removed.body["card"]["version"].as_i64().unwrap();
+    let own = post(
+        &app,
+        &owner,
+        &edit,
+        body(version, 2_000_000, json!({ "unit_code": "pcs" })),
+    )
+    .await;
+    assert_eq!(own.body["card"]["unit_code"], "pcs", "{:?}", own.body);
+    // Вся история — новые сверху.
+    let all = get(&app, &seller, &format!("/api/v1/stock/products/{product}/history")).await;
+    assert_eq!(all.status, StatusCode::OK);
+    assert_eq!(all.body[all.body.as_array().unwrap().len() - 1]["kind"], "created");
+    t.drop().await;
+}

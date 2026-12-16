@@ -287,7 +287,10 @@ pub async fn lookup_barcode(conn: &mut PgConnection, code: &str) -> AppResult<Op
 
 pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let c = r::card(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    let c = r::card(&mut tx, id)
+        .await?
+        .filter(|c| !c.archived)
+        .ok_or(AppError::NotFound)?;
     let skus = r::skus(&mut tx, id).await?;
     let ids: Vec<Uuid> = skus.iter().map(|s| s.id).collect();
     let codes = r::barcodes(&mut tx, &ids).await?;
@@ -330,6 +333,8 @@ pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
         supplier: c.supplier,
         show_online: c.show_online,
         is_draft: c.draft_doc_id.is_some(),
+        version: c.version,
+        created_at: c.created_at.to_rfc3339(),
         skus: skus
             .into_iter()
             .map(|s| SkuView {
@@ -568,4 +573,234 @@ pub async fn location_codes(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<
 /// Главные фото товаров: `(товар, файл)`.
 pub async fn main_photos(conn: &mut PgConnection, product_ids: &[Uuid]) -> AppResult<Vec<(Uuid, Uuid)>> {
     r::main_photos(conn, product_ids).await
+}
+
+/// Правка карточки товара (макет Product, ADR-0027). `add_sizes` — новые размеры шкалы (штрихкод выдаётся сам),
+/// `remove_skus` — размеры, которые убирают; что у них нет движений, проверяет модуль stock до вызова.
+#[derive(Clone, Debug)]
+pub struct ProductChange {
+    pub version: i32,
+    pub name: String,
+    pub article: String,
+    pub category_id: Uuid,
+    pub type_name: String,
+    /// Единица; `None` — оставить как есть. Менять может только владелец (вызывающий проверяет).
+    pub unit_code: Option<String>,
+    pub gender: String,
+    pub season: String,
+    pub color: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub country: Option<String>,
+    pub attributes: Vec<(String, String)>,
+    pub description: Option<String>,
+    pub photo_file_ids: Vec<Uuid>,
+    pub add_sizes: Vec<Uuid>,
+    pub remove_skus: Vec<Uuid>,
+    pub sale_price: Money,
+    pub location_id: Option<Uuid>,
+}
+
+/// Что изменилось: цена до и после, новые размеры.
+#[derive(Clone, Debug)]
+pub struct ChangedProduct {
+    pub old_price: i64,
+    pub new_price: i64,
+    pub unit_code_before: String,
+    pub added: Vec<CreatedSku>,
+}
+
+/// Цена и версия товара до правки (для подтверждения смены цены — до транзакции правки).
+pub async fn price_and_version(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<(i64, i32)>> {
+    Ok(r::card(conn, id).await?.map(|c| (c.sale_price, c.version)))
+}
+
+/// `confirmed` — чем подтверждена смена цены (PIN, бейдж), для аудита.
+pub async fn update_product(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    id: Uuid,
+    p: ProductChange,
+    confirmed: Confirmed,
+) -> AppResult<ChangedProduct> {
+    let by = ctx.user()?;
+    let tenant_id = ctx.tenant_id;
+    let lock = r::lock_product(conn, id).await?.ok_or(AppError::NotFound)?;
+    if lock.draft_doc_id.is_some() {
+        return Err(AppError::Validation(
+            "Товар ещё в черновике прихода — его меняют в приходе".into(),
+        ));
+    }
+    if lock.version != p.version {
+        return Err(AppError::Conflict(
+            "Товар уже изменили на другом компьютере — обновите карточку".into(),
+        ));
+    }
+    let name = required(&p.name, 120, "Название")?;
+    let article = required(&p.article, 40, "Артикул")?;
+    let type_name = required(&p.type_name, 60, "Тип")?;
+    if !GENDERS.contains(&p.gender.as_str()) {
+        return Err(AppError::Validation(
+            "Пол: женское, мужское, унисекс или детское".into(),
+        ));
+    }
+    if !SEASONS.contains(&p.season.as_str()) {
+        return Err(AppError::Validation(
+            "Сезон: зима, осень-весна, лето или всесезон".into(),
+        ));
+    }
+    if p.sale_price.amount() < 0 {
+        return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+    }
+    if p.description.as_deref().is_some_and(|d| d.chars().count() > 4000) {
+        return Err(AppError::Validation("Описание — до 4000 символов".into()));
+    }
+    if p.photo_file_ids.len() > 4 {
+        return Err(AppError::Validation("Фото — не больше 4".into()));
+    }
+    for f in &p.photo_file_ids {
+        if !module_core::files::exists(conn, *f).await? {
+            return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+        }
+    }
+    let category = r::category(conn, p.category_id)
+        .await?
+        .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+    let ptype = match r::find_type(conn, p.category_id, &type_name).await? {
+        Some(t) => t,
+        None => r::TypeInfo {
+            id: r::insert_type(conn, tenant_id, p.category_id, &type_name, by).await?,
+            unit_code: None,
+        },
+    };
+    // Единица: по умолчанию прежняя; при смене категории — по типу или категории (ТЗ 6.3).
+    let unit_code = match p.unit_code {
+        Some(u) => u,
+        None if lock.category_id != p.category_id => ptype.unit_code.clone().unwrap_or(category.unit_code.clone()),
+        None => lock.unit_code.clone(),
+    };
+    let attributes = serde_json::Value::Array(
+        p.attributes
+            .iter()
+            .filter(|(k, v)| !k.trim().is_empty() && !v.trim().is_empty())
+            .map(|(k, v)| serde_json::json!({ "name": k.trim(), "value": v.trim() }))
+            .collect(),
+    );
+    let version = r::update_product(
+        conn,
+        r::ProductUpdate {
+            id,
+            version: p.version,
+            name: &name,
+            article: &article,
+            category_id: p.category_id,
+            type_id: ptype.id,
+            gender: &p.gender,
+            season: &p.season,
+            color: opt(p.color.as_deref()).as_deref(),
+            material: opt(p.material.as_deref()).as_deref(),
+            brand: opt(p.brand.as_deref()).as_deref(),
+            country: opt(p.country.as_deref()).as_deref(),
+            attributes,
+            description: opt(p.description.as_deref()).as_deref(),
+            unit_code: &unit_code,
+            sale_price: p.sale_price.amount(),
+            location_id: p.location_id,
+            by,
+        },
+    )
+    .await
+    .map_err(|e| match repo::unique_violation(&e) {
+        Some(_) => AppError::Validation(format!("Товар с артикулом «{article}» уже есть")),
+        None => match &e {
+            sqlx::Error::Database(d) if d.code().as_deref() == Some("23503") => {
+                AppError::Validation("Такой единицы измерения нет".into())
+            }
+            _ => AppError::Db(e),
+        },
+    })?;
+    if version.is_none() {
+        return Err(AppError::Conflict(
+            "Товар уже изменили на другом компьютере — обновите карточку".into(),
+        ));
+    }
+
+    r::delete_photos(conn, id).await?;
+    for (i, f) in p.photo_file_ids.iter().enumerate() {
+        r::insert_photo(conn, tenant_id, id, i16::try_from(i + 1).unwrap_or(4), *f, by).await?;
+    }
+
+    for sku in &p.remove_skus {
+        if !r::delete_sku(conn, id, *sku).await? {
+            return Err(AppError::Validation("Размер не найден у этого товара".into()));
+        }
+    }
+    let existing = r::skus(conn, id).await?;
+    if existing.is_empty() && p.add_sizes.is_empty() {
+        return Err(AppError::Validation("Добавьте хотя бы один размер".into()));
+    }
+    let new_sizes: Vec<NewSku> = p
+        .add_sizes
+        .iter()
+        .map(|v| NewSku {
+            size_value_id: Some(*v),
+            ..NewSku::default()
+        })
+        .collect();
+    if new_sizes
+        .iter()
+        .any(|n| existing.iter().any(|e| e.size_value_id == n.size_value_id))
+    {
+        return Err(AppError::Validation("Такой размер у товара уже есть".into()));
+    }
+    // Все размеры товара — из шкалы его категории (при смене категории — тоже).
+    let all: Vec<NewSku> = existing
+        .iter()
+        .map(|e| NewSku {
+            size_value_id: e.size_value_id,
+            ..NewSku::default()
+        })
+        .chain(new_sizes.iter().cloned())
+        .collect();
+    let labels = check_sizes(conn, category.size_scale_id, &all).await?;
+    let mut added = Vec::with_capacity(new_sizes.len());
+    for (s, label) in new_sizes.iter().zip(labels.into_iter().skip(existing.len())) {
+        let sku_id = Uuid::now_v7();
+        r::insert_sku(conn, sku_id, tenant_id, id, s.size_value_id, None, None, by)
+            .await
+            .map_err(sku_error)?;
+        let code = next_internal_barcode(conn, tenant_id).await?;
+        r::insert_barcode(conn, tenant_id, &code, sku_id, "internal", true, by).await?;
+        added.push(CreatedSku {
+            sku_id,
+            size_value_id: s.size_value_id,
+            size_label: label,
+            barcode: code,
+        });
+    }
+
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id,
+            user_id: Some(by),
+            device_id: ctx.device_id,
+            entity: "products",
+            entity_id: id,
+            action: Action::Update,
+            confirmed_by: confirmed,
+            diff: Some(serde_json::json!({
+                "article": article, "name": name, "added_sizes": added.len(), "removed_sizes": p.remove_skus.len(),
+                "sale_price": [lock.sale_price, p.sale_price.amount()], "unit_code": [lock.unit_code, unit_code]
+            })),
+            comment: None,
+        },
+    )
+    .await?;
+    Ok(ChangedProduct {
+        old_price: lock.sale_price,
+        new_price: p.sale_price.amount(),
+        unit_code_before: lock.unit_code,
+        added,
+    })
 }

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
-import type { Me } from "../api/client";
+import { AppFrame, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
+import { RequestError, api, type Me } from "../api/client";
 import { RolesPage } from "../modules/settings/Roles";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
 import { CrumbsProvider } from "./crumbs";
 import { defaultMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
 /**
@@ -47,6 +48,24 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     setMenuMode(m);
     prefs.saveMenuMode(m);
   };
+
+  // Скан штрихкода товара открывает его карточку (ТЗ 8.8, ADR-0027 п. 6). Пока открыто окно (подтверждение PIN
+  // или бейджем, панель) — скан ему, а не карточке. Ввод в поля сканом не считается (useScanner).
+  useScanner(
+    (code) => {
+      void api
+      .barcode(session, code)
+      .then((b) => {
+        window.location.hash = `#/stock/products/${b.product_id}`;
+      })
+      .catch((e: unknown) => {
+        if (e instanceof RequestError && e.status === 401) onLock(null);
+        else setToast(e instanceof RequestError && e.status === 404 ? `Штрихкод ${code} не найден — проверьте этикетку` : "Не удалось найти товар по штрихкоду");
+      });
+    },
+    true,
+    (code) => scanOpensCard(window.location.hash, code) && me.permissions.includes("stock.products.view") && !document.querySelector('[aria-modal="true"]'),
+  );
 
   const closePin = useCallback(() => setPinDialog(false), []);
   const clearToast = useCallback(() => setToast(null), []);

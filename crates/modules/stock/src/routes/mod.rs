@@ -7,14 +7,15 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelFields, LabelItem, LabelsPrinted,
-    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductFilter, ProductList, RevaluePrice,
-    RevaluePriceInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
+    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter,
+    ProductList, ProductScreen, RevaluePrice, RevaluePriceInput, SizeRange, StockProduct, SupplierFilter, SupplierList,
+    UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, lookup, places, posting, products, suppliers};
+use crate::services::{DocType, drafts, lookup, places, posting, product_card, products, suppliers};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
@@ -23,6 +24,13 @@ pub fn routes() -> Routes {
         .get("/documents/{id}", VIEW, get_document)
         .get("/products", VIEW, search_products)
         .get("/catalog", VIEW, list_products)
+        .get("/products/{id}/card", VIEW, product_screen)
+        .get("/products/{id}/history", VIEW, product_history)
+        .post(
+            "/products/{id}",
+            Access::Permission(Permission::StockProductsEdit),
+            product_edit,
+        )
         .get(
             "/size-range",
             Access::Permission(Permission::StockReceiptDraft),
@@ -160,6 +168,29 @@ async fn list_products(
     Query(f): Query<ProductFilter>,
 ) -> AppResult<Json<ProductList>> {
     Ok(Json(products::list(&s.db, &ctx, &f).await?))
+}
+
+/// Карточка товара для экрана (макет Product, ADR-0027).
+async fn product_screen(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<ProductScreen>> {
+    Ok(Json(product_card::screen(&s.db, &ctx, id).await?))
+}
+
+async fn product_history(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<Vec<ProductEvent>>> {
+    Ok(Json(product_card::history(&s.db, &ctx, id).await?))
+}
+
+/// Правка карточки; смена цены — с PIN или бейджем (ADR-0027 п. 1).
+async fn product_edit(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<ProductEditInput>,
+) -> AppResult<Json<ProductScreen>> {
+    Ok(Json(product_card::edit(&s.db, &ctx, id, &b).await?))
 }
 
 async fn list_places(State(s): State<AppState>, ctx: Ctx, Query(f): Query<PlaceFilter>) -> AppResult<Json<PlaceList>> {

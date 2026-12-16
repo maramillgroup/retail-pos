@@ -240,6 +240,9 @@ pub struct CardRow {
     pub supplier: Option<String>,
     pub show_online: bool,
     pub draft_doc_id: Option<Uuid>,
+    pub version: i32,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub archived: bool,
 }
 
 pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow>> {
@@ -248,7 +251,7 @@ pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow
         r#"SELECT p.id, p.name, p.article, p.category_id, c.name AS category, t.name AS product_type, p.gender,
                   p.season, p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,
                   p.sale_price, p.location_id, l.code AS "location_code?", s.name AS "supplier?", p.show_online,
-                  p.draft_doc_id
+                  p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS "archived!"
            FROM products p
            JOIN categories c ON c.id = p.category_id
            JOIN product_types t ON t.id = p.type_id
@@ -609,4 +612,95 @@ pub async fn main_photos(conn: &mut PgConnection, product_ids: &[Uuid]) -> AppRe
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(|r| (r.product_id, r.file_id)).collect())
+}
+
+/// Изменённые данные карточки товара (правка в карточке, ADR-0027).
+pub struct ProductUpdate<'a> {
+    pub id: Uuid,
+    pub version: i32,
+    pub name: &'a str,
+    pub article: &'a str,
+    pub category_id: Uuid,
+    pub type_id: Uuid,
+    pub gender: &'a str,
+    pub season: &'a str,
+    pub color: Option<&'a str>,
+    pub material: Option<&'a str>,
+    pub brand: Option<&'a str>,
+    pub country: Option<&'a str>,
+    pub attributes: serde_json::Value,
+    pub description: Option<&'a str>,
+    pub unit_code: &'a str,
+    pub sale_price: i64,
+    pub location_id: Option<Uuid>,
+    pub by: Uuid,
+}
+
+/// Строка товара для правки: версия, цена и категория до изменения; `None` — товара нет.
+pub struct ProductLock {
+    pub version: i32,
+    pub sale_price: i64,
+    pub category_id: Uuid,
+    pub unit_code: String,
+    pub draft_doc_id: Option<Uuid>,
+}
+
+pub async fn lock_product(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ProductLock>> {
+    Ok(sqlx::query_as!(
+        ProductLock,
+        "SELECT version, sale_price, category_id, unit_code, draft_doc_id FROM products WHERE id = $1 AND archived_at IS NULL FOR UPDATE",
+        id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Сохраняет карточку, если версия совпала; возвращает новую версию (`None` — товар уже изменили).
+pub async fn update_product(conn: &mut PgConnection, p: ProductUpdate<'_>) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"UPDATE products SET name = $3, article = $4, category_id = $5, type_id = $6, gender = $7, season = $8,
+                  color = $9, material = $10, brand = $11, country = $12, attributes = $13, description = $14,
+                  unit_code = $15, sale_price = $16, location_id = $17, updated_at = now(), updated_by = $18,
+                  version = version + 1
+           WHERE id = $1 AND version = $2
+           RETURNING version"#,
+        p.id,
+        p.version,
+        p.name,
+        p.article,
+        p.category_id,
+        p.type_id,
+        p.gender,
+        p.season,
+        p.color,
+        p.material,
+        p.brand,
+        p.country,
+        p.attributes,
+        p.description,
+        p.unit_code,
+        p.sale_price,
+        p.location_id,
+        p.by
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+pub async fn delete_photos(conn: &mut PgConnection, product_id: Uuid) -> AppResult<()> {
+    sqlx::query!("DELETE FROM product_photos WHERE product_id = $1", product_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Убирает размер товара вместе со штрихкодами; движения проверяет модуль stock до вызова.
+pub async fn delete_sku(conn: &mut PgConnection, product_id: Uuid, sku_id: Uuid) -> AppResult<bool> {
+    sqlx::query!("DELETE FROM barcodes WHERE sku_id = $1", sku_id)
+        .execute(&mut *conn)
+        .await?;
+    let done = sqlx::query!("DELETE FROM skus WHERE id = $1 AND product_id = $2", sku_id, product_id)
+        .execute(conn)
+        .await?;
+    Ok(done.rows_affected() == 1)
 }
