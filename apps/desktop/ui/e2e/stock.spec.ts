@@ -1421,11 +1421,13 @@ test.describe.serial("склад: приход, этикетки, списани
     await crumbs.getByRole("link", { name: demo.name }).click();
     await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
 
-    // «Уценить» — черновик переоценки с этим товаром целиком (ADR-0022); черновик потом удаляем.
+    // «Уценить» — новый черновик переоценки сразу с панелью этого товара (ADR-0022, ADR-0027); черновик потом удаляем.
     await page.getByRole("button", { name: "Уценить", exact: true }).click();
     await expect(crumbs).toHaveText(/^Склад›Переоценка›Переоценка № \d+$/);
-    await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText(demo.name);
+    const add = page.getByRole("dialog", { name: "Добавить товар" });
+    await expect(add).toContainText(demo.name);
     await shots(page, "19e-product-discount");
+    await add.getByRole("button", { name: "Закрыть" }).first().click();
     await page.getByRole("button", { name: "Удалить черновик" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await page.evaluate((h) => {

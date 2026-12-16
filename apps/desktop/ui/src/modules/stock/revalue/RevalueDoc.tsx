@@ -27,7 +27,7 @@ import {
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, stockHref } from "../kinds";
+import { KINDS, hashParam, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
@@ -255,6 +255,25 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       qty: Object.fromEntries(same.map((x) => [x.sku_id, x.qty])),
     };
   };
+
+  // «Уценить» из карточки товара (ADR-0027): черновик открывается сразу с панелью этого товара — цену вводит
+  // сотрудник, пустую строку переоценки сервер не принимает.
+  const preset = useRef(hashParam(window.location.hash, "product"));
+  useEffect(() => {
+    const pid = preset.current;
+    if (!pid || !doc || doc.status !== "draft") return;
+    preset.current = null;
+    void (async () => {
+      try {
+        const c = await api.product(session, pid);
+        const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === pid);
+        if (!p || p.skus.every((s) => s.qty === 0)) return setNote(`«${c.name}»: на складе 0 — переоценивать нечего`);
+        setPanel({ kind: "add", scan: { product: p } });
+      } catch {
+        setNote("Не удалось открыть товар — добавьте его поиском");
+      }
+    })();
+  }, [doc, session]);
 
   // Сканер (ввод с клавиатуры и Enter, ADR-0022 п. 4): товар уже в переоценке — открывается он; нет — «Добавить
   // товар» с этим товаром; остатка нет совсем — сообщение. Панель открыта — скан уходит в неё.

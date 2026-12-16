@@ -154,10 +154,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     return `${stockHref("labels")}?from=product&product=${d.card.id}${skus.length ? `&skus=${skus.join(",")}` : ""}`;
   };
 
-  // «Уценить» — черновик переоценки с этим товаром целиком (ADR-0022, ADR-0027).
+  // «Уценить» — новый черновик переоценки, сразу с панелью этого товара (товар целиком, ADR-0022, ADR-0027).
   const discount = async (d: ProductScreen) => {
-    const first = d.sizes[0];
-    if (!first) return;
     try {
       const doc = await api.createDocument(session, "revaluations", {
         version: null,
@@ -167,9 +165,9 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         supplier_doc_date: null,
         reason_id: null,
         comment: null,
-        lines: [{ sku_id: first.sku_id, qty: null, unit_cost: null, sale_price: null, new_price: null, location_id: null, reason_id: null, reason_text: null, comment: null, photo_file_ids: [] }],
+        lines: [],
       });
-      window.location.hash = stockHref("revaluations", doc.id);
+      window.location.hash = `${stockHref("revaluations", doc.id)}?product=${d.card.id}`;
     } catch (e) {
       const t = errorText(env, e, "Не удалось создать переоценку");
       if (t) setToast({ text: t, labels: false });
