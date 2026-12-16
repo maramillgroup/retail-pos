@@ -100,3 +100,41 @@ pub async fn set_source(conn: &mut PgConnection, id: Uuid, source: &str) -> AppR
         .await?;
     Ok(())
 }
+
+/// Что дописать в карточку найденного товара при проведении (ADR-0028 п. 12): новая загрузка в тот же черновик
+/// дополняет прежнюю (поле из нового файла заменяет поле из прежнего).
+pub async fn add_fill(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    doc: Uuid,
+    product: Uuid,
+    fields: &serde_json::Value,
+) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO import_card_fills (tenant_id, document_id, product_id, fields) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (document_id, product_id) DO UPDATE SET fields = import_card_fills.fields || EXCLUDED.fields"#,
+        tenant_id,
+        doc,
+        product,
+        fields
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub struct FillRow {
+    pub product_id: Uuid,
+    pub fields: serde_json::Value,
+}
+
+/// Дополнения карточек по приходу — забираются (удаляются) при проведении.
+pub async fn take_fills(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<FillRow>> {
+    Ok(sqlx::query_as!(
+        FillRow,
+        "DELETE FROM import_card_fills WHERE document_id = $1 RETURNING product_id, fields",
+        doc
+    )
+    .fetch_all(conn)
+    .await?)
+}

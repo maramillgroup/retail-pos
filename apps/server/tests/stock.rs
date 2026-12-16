@@ -2752,7 +2752,7 @@ fn import_csv() -> String {
             name = "Ботильоны другие".into();
         }
         s.push_str(&format!(
-            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;{sizes};{cost};{price};;резина;{};кожа\n",
+            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;\"{sizes}\";{cost};{price};;резина;{};кожа\n",
             if i % 2 == 0 { "байка" } else { "" }
         ));
     }
@@ -2840,7 +2840,18 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
     assert_eq!(check.status, StatusCode::OK, "{:?}", check.body);
     let c = &check.body;
     // 10 строк на 50: 5 ошибок (цена, размер 52, название, дубль, категория) → 50 ошибок, 450 готовы.
-    assert_eq!((c["ready"].as_i64(), c["errors"].as_i64()), (Some(450), Some(50)));
+    let errors: Vec<String> = c["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["status"] == "error")
+        .map(|x| format!("{}: {}", x["line"], x["error"]))
+        .collect();
+    assert_eq!(
+        (c["ready"].as_i64(), c["errors"].as_i64()),
+        (Some(450), Some(50)),
+        "{errors:#?}"
+    );
     assert_eq!(
         (c["new_count"].as_i64(), c["found_count"].as_i64()),
         (Some(449), Some(1))
@@ -2966,6 +2977,12 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
     );
     assert!(columns.iter().all(Option::is_some), "{columns:?}");
 
+    // Найденный по артикулу BT-001: карточка до проведения не меняется (ADR-0028 п. 12).
+    let bt = "SELECT count(*) FROM products WHERE article = 'BT-001' AND name = 'Ботильоны замша' AND sale_price = 2400000 \
+              AND material = 'кожа' AND color = 'чёрный' AND attributes = '[{\"name\":\"Подошва\",\"value\":\"резина\"}]'::jsonb \
+              AND $1 IS NOT NULL";
+    assert_eq!(scalar(&t, &s, bt, doc).await, 0);
+
     // Проведение: партии без закупки — «закупка не указана»; в карточке — не указана, наценки нет.
     let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
@@ -2977,6 +2994,21 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
     )
     .await;
     assert!(unknown > 0);
+    // При проведении: заполненные ячейки — в карточку BT-001 (материал, цвет, «Подошва»), пустая «Подкладка» ничего
+    // не добавила; название и цена — прежние; изменение — в аудите.
+    assert_eq!(scalar(&t, &s, bt, doc).await, 1);
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log a JOIN products p ON p.id = a.entity_id WHERE p.article = 'BT-001' \
+             AND a.entity = 'products' AND a.action = 'update' AND a.comment LIKE 'Дополнено из Excel при проведении прихода №%' \
+             AND a.diff ? 'material' AND a.diff ? 'Подошва' AND $1 IS NOT NULL",
+            doc
+        )
+        .await,
+        1
+    );
     let no_cost = lines.iter().find(|l| l["cost_unknown"] == true).unwrap()["product_id"].clone();
     let card = get(
         &app,

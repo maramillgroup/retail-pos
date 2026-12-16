@@ -46,7 +46,10 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
         by,
     };
     match t {
-        DocType::Receipt => p.receipt(&mut tx, &lines).await?,
+        DocType::Receipt => {
+            p.receipt(&mut tx, &lines).await?;
+            super::import::fill_cards(&mut tx, ctx, id, h.number).await?;
+        }
         DocType::Writeoff => p.writeoff(&mut tx, &lines).await?,
         DocType::Revalue => {
             // Причина — у каждой строки (ADR-0021 п. 1).

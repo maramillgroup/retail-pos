@@ -11,9 +11,10 @@ use contracts::stock::{
 };
 use domain::sizes::{self, SizeQty};
 use domain::{Currency, Money};
-use module_catalog::{NewProduct, NewSku};
+use module_catalog::{NewProduct, NewSku, ProductFillIn};
 use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -127,10 +128,15 @@ pub fn field_of(header: &str) -> Option<&'static str> {
 
 /// Чтение файла: первая непустая строка — заголовки, пустые строки пропускаются.
 pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
-    let table = if file_name.to_lowercase().ends_with(".csv") {
+    let lower = file_name.trim().to_lowercase();
+    // Только .xlsx и .csv: старые форматы (.xls, .xlsb, .ods) не читаем — их разбор небезопасен (ADR-0028 п. 9).
+    let old = [0xD0, 0xCF, 0x11, 0xE0];
+    if !(lower.ends_with(".xlsx") || lower.ends_with(".csv")) || bytes.starts_with(&old) {
+        return Err(AppError::Validation("Сохраните файл в формате .xlsx".into()));
+    }
+    let table = if lower.ends_with(".csv") {
         csv(&String::from_utf8_lossy(bytes))
     } else {
-        // Только .xlsx: старые форматы (.xls, .xlsb, .ods) не читаем (RUSTSEC-2026-0628).
         let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes.to_vec()))
             .map_err(|_| AppError::Validation("Файл не похож на .xlsx или .csv — сохраните его как .xlsx".into()))?;
         let range = wb
@@ -280,6 +286,89 @@ fn season(s: &str) -> Option<Option<&'static str>> {
     }
 }
 
+/// Что дописать в карточку найденного товара (ADR-0028 п. 12) — хранится в черновике до проведения.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Fill {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    type_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gender: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    season: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    material: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    brand: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    country: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attributes: Vec<(String, String)>,
+}
+
+impl Fill {
+    /// Только заполненные ячейки: пустая ничего не стирает.
+    fn of(r: &Ready) -> Self {
+        let cell = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+        Fill {
+            type_name: cell(&r.row.product_type),
+            gender: r.gender.map(str::to_owned),
+            season: r.season.map(str::to_owned),
+            color: cell(&r.row.color),
+            material: cell(&r.row.material),
+            brand: cell(&r.row.brand),
+            country: cell(&r.row.country),
+            attributes: r
+                .row
+                .attributes
+                .iter()
+                .filter(|a| !a.name.trim().is_empty() && !a.value.trim().is_empty())
+                .map(|a| (a.name.trim().to_owned(), a.value.trim().to_owned()))
+                .collect(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.type_name.is_none()
+            && self.gender.is_none()
+            && self.season.is_none()
+            && self.color.is_none()
+            && self.material.is_none()
+            && self.brand.is_none()
+            && self.country.is_none()
+            && self.attributes.is_empty()
+    }
+}
+
+/// При проведении прихода: дописать в карточки найденных товаров заполненные ячейки файла (ADR-0028 п. 12).
+pub(crate) async fn fill_cards(conn: &mut PgConnection, ctx: &Ctx, doc: Uuid, number: i32) -> AppResult<()> {
+    let comment = format!("Дополнено из Excel при проведении прихода № {number}");
+    for f in r::take_fills(conn, doc).await? {
+        let Ok(fill) = serde_json::from_value::<Fill>(f.fields) else {
+            continue;
+        };
+        module_catalog::fill_product(
+            conn,
+            ctx,
+            f.product_id,
+            &ProductFillIn {
+                type_name: fill.type_name,
+                gender: fill.gender,
+                season: fill.season,
+                color: fill.color,
+                material: fill.material,
+                brand: fill.brand,
+                country: fill.country,
+                attributes: fill.attributes,
+            },
+            &comment,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// Готовая строка: что создать или найти и какие строки прихода добавить.
 struct Ready {
     line: i32,
@@ -399,26 +488,27 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         {
             v.warning = Some(format!("В каталоге — «{}»: товар берётся из каталога", p.name));
         }
+        // Пол и сезон проверяются и у найденного товара: заполненная ячейка дописывается в карточку (п. 12).
         let g = gender(&row.gender);
         let s = season(&row.season);
-        if product.is_none() {
-            if g.is_none() {
-                fail(
-                    &mut v,
-                    "gender",
-                    format!("Пол «{}» — женское, мужское, унисекс или детское", row.gender.trim()),
-                );
-            }
-            if s.is_none() {
-                fail(
-                    &mut v,
-                    "season",
-                    format!("Сезон «{}» — зима, осень-весна, лето или всесезон", row.season.trim()),
-                );
-            }
+        if g.is_none() {
+            fail(
+                &mut v,
+                "gender",
+                format!("Пол «{}» — женское, мужское, унисекс или детское", row.gender.trim()),
+            );
+        }
+        if s.is_none() {
+            fail(
+                &mut v,
+                "season",
+                format!("Сезон «{}» — зима, осень-весна, лето или всесезон", row.season.trim()),
+            );
         }
 
         for (field, title, value) in [
+            ("color", "Цвет", &row.color),
+            ("brand", "Бренд", &row.brand),
             ("material", "Материал", &row.material),
             ("country", "Страна", &row.country),
         ] {
@@ -640,6 +730,12 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
                     .collect()
             }
             Some(pid) => {
+                // Заполненные ячейки — в карточку при проведении; название и цена товара не меняются (п. 12).
+                let fill = Fill::of(r);
+                if !fill.is_empty() {
+                    let fields = serde_json::to_value(&fill).map_err(|e| AppError::Internal(e.to_string()))?;
+                    r::add_fill(&mut tx, ctx.tenant_id, id, pid, &fields).await?;
+                }
                 let have: Vec<&r::ProductSku> = existing.iter().filter(|s| s.product_id == pid).collect();
                 let missing: Vec<Uuid> = r
                     .sizes
@@ -736,6 +832,22 @@ fn plural(n: usize) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_formats_are_refused() {
+        let msg = |r: AppResult<ImportFile>| match r {
+            Err(AppError::Validation(m)) => m,
+            _ => String::new(),
+        };
+        for name in ["приход.xls", "приход.xlsb", "приход.ods", "приход"] {
+            assert_eq!(msg(read(name, b"PK")), "Сохраните файл в формате .xlsx", "{name}");
+        }
+        // Старый Excel, переименованный в .xlsx, — тоже.
+        assert_eq!(
+            msg(read("приход.xlsx", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1])),
+            "Сохраните файл в формате .xlsx"
+        );
+    }
 
     #[test]
     fn headers_are_recognized_loosely() {

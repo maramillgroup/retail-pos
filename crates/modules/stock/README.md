@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| Таблицы | doc_counters, documents, document_lines, batches, stock_moves, stock_balances, price_history (миграции `13xxxx`); inventory_* — веха В4 |
+| Таблицы | doc_counters, documents, document_lines, batches, stock_moves, stock_balances, price_history, import_card_fills (миграции `13xxxx`); inventory_* — веха В4 |
 | Права | объявляет `stock.receipt.*`, `stock.writeoff.*`, `stock.revalue.*`, `stock.unpost`, `stock.labels.print`; инвентаризация — В4 |
 | Зависит от | `core` (аудит, валюта), `auth` (подтверждение PIN), `catalog` (товары, цены, места, причины) |
 | События | `stock.document.posted` — вместе с outbox и первым подписчиком (ADR-0012) |

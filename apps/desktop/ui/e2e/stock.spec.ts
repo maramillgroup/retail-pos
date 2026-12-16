@@ -125,7 +125,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("status").filter({ hasText: "Мест:" })).toHaveText("Мест: 2 · с товаром 0 · пустых 2");
     await tabs.getByRole("link", { name: "Приход" }).click();
     await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Новый приход" }).click();
     await expect(page.getByRole("heading", { name: "Приход № 1", level: 1 })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход›Приход № 1");
 
@@ -1482,7 +1481,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";
     });
-    await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
+    await page.getByRole("button", { name: "Новый приход", exact: true }).click();
     await page.getByRole("menuitem", { name: "Из Excel" }).click();
     await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+›Из Excel$/);
     await expect(page.getByRole("heading", { name: /^Из Excel в приход № \d+$/ })).toBeVisible();
@@ -1617,7 +1616,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";
     });
-    await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
+    await page.getByRole("button", { name: "Новый приход", exact: true }).click();
     await page.getByRole("menuitem", { name: "Из Excel" }).click();
     await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+›Из Excel$/);
     await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_21-40.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });

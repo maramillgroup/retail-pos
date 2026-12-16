@@ -657,6 +657,43 @@ pub async fn lock_product(conn: &mut PgConnection, id: Uuid) -> AppResult<Option
     .await?)
 }
 
+pub struct ProductFill<'a> {
+    pub id: Uuid,
+    pub type_id: Option<Uuid>,
+    pub gender: Option<&'a str>,
+    pub season: Option<&'a str>,
+    pub color: Option<&'a str>,
+    pub material: Option<&'a str>,
+    pub brand: Option<&'a str>,
+    pub country: Option<&'a str>,
+    pub attributes: serde_json::Value,
+    pub by: Uuid,
+}
+
+/// Дописывает в карточку заполненные поля: `None` — поле не меняется (ADR-0028 п. 12).
+pub async fn fill_product(conn: &mut PgConnection, p: ProductFill<'_>) -> AppResult<()> {
+    sqlx::query!(
+        r#"UPDATE products SET type_id = COALESCE($2, type_id), gender = COALESCE($3, gender),
+                  season = COALESCE($4, season), color = COALESCE($5, color), material = COALESCE($6, material),
+                  brand = COALESCE($7, brand), country = COALESCE($8, country), attributes = $9,
+                  version = version + 1, updated_at = now(), updated_by = $10
+           WHERE id = $1"#,
+        p.id,
+        p.type_id,
+        p.gender,
+        p.season,
+        p.color,
+        p.material,
+        p.brand,
+        p.country,
+        p.attributes,
+        p.by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Сохраняет карточку, если версия совпала; возвращает новую версию (`None` — товар уже изменили).
 pub async fn update_product(conn: &mut PgConnection, p: ProductUpdate<'_>) -> Result<Option<i32>, sqlx::Error> {
     sqlx::query_scalar!(
