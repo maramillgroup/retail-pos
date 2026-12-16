@@ -170,9 +170,12 @@ test.describe.serial("аудит экранов склада «как прода
       const csv = ["Артикул;Название;Категория;Размеры;Розница", "AU-1;Аудит туфли;Обувь;37, 38;20000", "AU-2;;Обувь;99;"].join("\n");
       await page.getByLabel("Файл прихода").setInputFiles({ name: "аудит.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
       await page.waitForTimeout(800);
+      // Магазин помнит «Розница → Цена продажи» (ADR-0028 п. 11) — окно открывается кнопкой «Сопоставление столбцов».
+      const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
+      if (!(await map.isVisible().catch(() => false))) await page.getByRole("button", { name: "Сопоставление столбцов" }).click();
       await check(page, `Дарья · ${w} · Из Excel · окно сопоставления`);
-      await page.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
-      await page.getByRole("button", { name: "Проверить строки" }).click();
+      await map.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+      await map.getByRole("button", { name: "Проверить строки" }).click();
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });
       // Черновик удаляем, чтобы не копились.
