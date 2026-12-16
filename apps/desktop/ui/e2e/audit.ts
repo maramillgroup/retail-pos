@@ -288,7 +288,7 @@ export async function sidebar(page: Page, where: string): Promise<void> {
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => window.location.hash);
     note(page, where, `меню «${name}»`);
-    if (after === before && !/Склад/.test(name)) report(page, { where, kind: "меню", what: `пункт «${name}» не открыл раздел` });
+    if (after === before && i > 0) report(page, { where, kind: "меню", what: `пункт «${name}» не открыл раздел` });
     await check(page, `${where} · раздел «${name}»`);
   }
 }
