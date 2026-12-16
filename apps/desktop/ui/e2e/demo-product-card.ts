@@ -3,7 +3,8 @@ import { PNG, call, type Json } from "./demo-writeoffs";
 import type { Seed } from "./seed";
 
 /**
- * Товар для карточки (макет Product, ADR-0027) — через API сервера, как в макете: «Ботильоны замша, чёрные», арт. 3712,
+ * Товар для карточки (макет Product, ADR-0027) — через API сервера, как в макете: «Ботильоны замша, чёрные», арт. 3713
+ * (3712 из макета уже занят товаром сценария переоценок),
  * 3 фото, цвет, материал, бренд, страна, «Высота каблука 6 см», описание, место A2; приход 36–40 по 12 500 ₸ с ценой
  * 24 000 ₸ (36, 38, 39 — по одной паре, 37 и 40 — по паре), затем 37 и 40 списаны («брак», «порча») — «нет» в размерах.
  * Цену 24 000 → 22 000 ₸ сценарий меняет уже в карточке (с PIN).
@@ -35,7 +36,7 @@ export async function addDemoProductCard(page: Page, seed: Seed): Promise<{ name
   };
 
   const name = "Ботильоны замша, чёрные";
-  const article = "3712";
+  const article = "3713";
   let doc = await call(req, "POST", "/stock/receipts", { session: daria }, { doc_date: day(33), supplier_id: suppliers[0]?.id ?? null, lines: [] });
   const id = doc.id as string;
   doc = await call(req, "POST", `/stock/receipts/${id}/products`, { session: daria }, {
