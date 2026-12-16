@@ -236,6 +236,7 @@ export function Places({ env }: { env: StockEnv }) {
       />
       {filtersOpen && (
         <FilterPanel
+          onClose={() => setFiltersOpen(false)}
           onReset={() => setDraft(NONE)}
           onShow={() => {
             setFilters(draft);

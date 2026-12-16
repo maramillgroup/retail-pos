@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 
 // Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
@@ -63,7 +64,12 @@ export function ToolButton({
   );
 }
 
-/** Всплывающее окно у кнопки: закрывается по Esc и щелчку мимо. */
+/**
+ * Всплывающее окно у кнопки: закрывается по Esc и щелчку мимо. Открытое окно рисуется прямо в `body` с
+ * `position: fixed` по координатам кнопки: его не перекрывают закреплённая шапка таблицы, прокрутка и обрезка
+ * карточек ни в одном движке (WebView2, WKWebView). Положение — как в макетах: правый край у правого края кнопки,
+ * `left` — сдвиг левого края от левого края кнопки (меню ⚙ — −236 px), над кнопкой — если снизу не помещается.
+ */
 export function Popover({
   open,
   onClose,
@@ -72,6 +78,8 @@ export function Popover({
   role = "dialog",
   label,
   className,
+  left,
+  gap = 6,
 }: {
   open: boolean;
   onClose: () => void;
@@ -80,12 +88,18 @@ export function Popover({
   role?: "menu" | "dialog";
   label?: string;
   className?: string;
+  left?: number;
+  gap?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) onClose();
+      const t = e.target as Node;
+      if (box.current?.contains(t) || pop.current?.contains(t)) return;
+      onClose();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -97,14 +111,49 @@ export function Popover({
       window.removeEventListener("keydown", onKey);
     };
   }, [open, onClose]);
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const place = () => {
+      const a = box.current?.getBoundingClientRect();
+      const p = pop.current;
+      if (!a || !p) return;
+      const w = p.offsetWidth;
+      const h = p.offsetHeight;
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      let x = left === undefined ? a.right - w : a.left + left;
+      x = Math.max(8, Math.min(x, vw - w - 8));
+      let y = a.bottom + gap;
+      if (y + h > vh - 8 && a.top - gap - h >= 8) y = a.top - gap - h;
+      setPos({ top: Math.round(y), left: Math.round(x) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, left, gap]);
   return (
     <div className="uk-pop-box" ref={box}>
       {anchor}
-      {open && (
-        <div className={`uk-pop ${className ?? ""}`} role={role} aria-label={label}>
-          {children}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={pop}
+            className={`uk-pop ${className ?? ""}`}
+            role={role}
+            aria-label={label}
+            style={{ position: "fixed", top: pos?.top ?? 0, left: pos?.left ?? 0, right: "auto", visibility: pos ? "visible" : "hidden" }}
+          >
+            {children}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -150,6 +199,8 @@ export function ColumnsMenu({
       onClose={() => setOpen(false)}
       label="Столбцы"
       className="uk-cols"
+      left={-236}
+      gap={7}
       anchor={<ToolButton icon="gear" label="Столбцы: показать, скрыть, порядок" expanded={open} popup="dialog" onClick={() => setOpen(!open)} />}
     >
       <span className="uk-pop__title">Столбцы</span>
@@ -289,14 +340,27 @@ export function FilterPanel({
   onShow,
   showLabel,
   columns = 3,
+  onClose,
 }: {
   children: ReactNode;
   onReset: () => void;
   onShow: () => void;
+  /** Esc закрывает панель (ТЗ 8.8), если не открыто окно поверх и фокус не в раскрытом списке. */
+  onClose?: () => void;
   showLabel: string;
   /** Полей в ряд на широком экране: 3 (по умолчанию) или 4 (макет Products). */
   columns?: 3 | 4;
 }) {
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"], .uk-pop')) return;
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="uk-fp" id="filters">
       <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>

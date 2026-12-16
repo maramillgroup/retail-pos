@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog } from "./confirm";
-import { ColumnsMenu, FilterChips, FoundLine, ListToolbar, PlusButton } from "./list";
+import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
 import { DataTable, type Column } from "./table";
 import { ShareDialog, ShareSheet } from "./share";
 import { TopBar } from "./frame";
@@ -61,6 +61,17 @@ describe("строка инструментов списка (макет Receipt
     expect(screen.getByText("Выбрано: 1 · 10 пар")).toBeTruthy();
   });
 
+  it("панель фильтров закрывается по Esc (ТЗ 8.8)", () => {
+    const close = vi.fn();
+    render(
+      <FilterPanel onReset={() => {}} onShow={() => {}} showLabel="Показать" onClose={close}>
+        <span>поля</span>
+      </FilterPanel>,
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("меню столбцов: первый столбец не скрывается, остальные скрываются", () => {
     const change = vi.fn();
     render(
@@ -84,6 +95,26 @@ describe("строка инструментов списка (макет Receipt
     fireEvent.click(screen.getByRole("radio", { name: "100" }));
     expect(change).toHaveBeenLastCalledWith({ order: ["no", "d"], hidden: [], perPage: 100 });
   });
+
+  it("меню ⚙ — в body поверх страницы (не внутри карточки с таблицей), закрывается по Esc и щелчку мимо", () => {
+    const { container } = render(
+      <div className="uk-ds">
+        <ColumnsMenu columns={[{ key: "no", title: "№", locked: true }]} order={["no"]} hidden={[]} onChange={() => {}} onReset={() => {}} />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }));
+    const menu = screen.getByRole("dialog", { name: "Столбцы" });
+    expect(container.contains(menu)).toBe(false);
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu.style.position).toBe("fixed");
+    fireEvent.mouseDown(menu);
+    expect(screen.queryByRole("dialog", { name: "Столбцы" })).not.toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Столбцы" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }));
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("dialog", { name: "Столбцы" })).toBeNull();
+  });
 });
 
 describe("таблица (макеты списков)", () => {
@@ -91,6 +122,37 @@ describe("таблица (макеты списков)", () => {
     const { container } = render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приход ${r.no}`} />);
     expect(screen.getByRole("link", { name: "Приход № 13" }).getAttribute("href")).toBe("#/receipts/1");
     expect(container.querySelectorAll("td.uk-table__chev").length).toBe(2);
+  });
+
+  it("строка нажимается по любой ячейке, а не только по названию; флажок выбора строку не открывает", () => {
+    type R2 = { id: string; no: string; sum: string };
+    const two: Column<R2>[] = [
+      { key: "no", title: "№", render: (r) => r.no },
+      { key: "sum", title: "Сумма", render: (r) => r.sum },
+    ];
+    const click = vi.fn();
+    const sel = vi.fn();
+    render(<DataTable caption="Приходы" columns={two} rows={[{ id: "1", no: "№ 13", sum: "48 000 ₸" }]} rowKey={(r) => r.id} onRowClick={click} selected={new Set()} onSelect={sel} />);
+    fireEvent.click(screen.getByText("48 000 ₸"));
+    expect(click).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать строку" }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(sel).toHaveBeenCalled();
+    window.location.hash = "";
+    render(<DataTable caption="Списания" columns={two} rows={[{ id: "7", no: "№ 7", sum: "12 000 ₸" }]} rowKey={(r) => r.id} rowHref={(r) => `#/stock/writeoffs/${r.id}`} />);
+    fireEvent.click(screen.getByText("12 000 ₸"));
+    expect(window.location.hash).toBe("#/stock/writeoffs/7");
+  });
+
+  it("↑ ↓ переходят по строкам списка, Enter открывает строку (ТЗ 8.8)", () => {
+    render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приход ${r.no}`} />);
+    const first = screen.getByRole("link", { name: "Приход № 13" });
+    const second = screen.getByRole("link", { name: "Приход № 12" });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
   });
 
   it("«выбрать все» выбирает и снимает выбор", () => {
