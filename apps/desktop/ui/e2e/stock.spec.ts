@@ -1430,6 +1430,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await add.getByRole("button", { name: "Закрыть" }).first().click();
     await page.getByRole("button", { name: "Удалить черновик" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+    // Удалённый черновик уводит в список переоценок — дождаться, потом вернуться в карточку.
+    await expect(crumbs).toHaveText("Склад›Переоценка");
     await page.evaluate((h) => {
       window.location.hash = h;
     }, cardUrl);
