@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.color, p.season, p.name, p.article, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,\n                  l.code AS \"location_code?\", p.material, p.brand, p.sale_price\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE s.id = ANY($1)",
+  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.color, COALESCE(p.season, '') AS \"season!\", p.name, p.article, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,\n                  l.code AS \"location_code?\", p.material, p.brand, p.sale_price\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE s.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "ordinal": 3,
-        "name": "season",
+        "name": "season!",
         "type_info": "Text"
       },
       {
@@ -73,7 +73,7 @@
       false,
       false,
       true,
-      false,
+      null,
       false,
       false,
       true,
@@ -84,5 +84,5 @@
       false
     ]
   },
-  "hash": "b764dd17c36f8808a80ea421d89c620aaa4af410ce2a978dbd919eb9cead2950"
+  "hash": "918525c50343764dd2cdb835dd01f897e674d6a4ad1e5cac99e99d2666c62241"
 }

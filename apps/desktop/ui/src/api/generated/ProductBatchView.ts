@@ -3,4 +3,8 @@
 /**
  * Партия закупа товара (по праву): «приход № 11 — 12 500 ₸ × 8 пар».
  */
-export type ProductBatchView = { doc_id: string, number: number, unit_cost: number, qty: number, };
+export type ProductBatchView = { doc_id: string, number: number, unit_cost: number, qty: number, 
+/**
+ * `false` — «закупка не указана» (приход из Excel, ADR-0028 п. 4).
+ */
+cost_known: boolean, };
