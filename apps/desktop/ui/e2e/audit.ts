@@ -235,3 +235,54 @@ export async function screen(page: Page, where: string, opts: { rows?: boolean; 
   if (opts.sort !== false) await sorting(page, where);
   if (opts.rows !== false) await rowClicks(page, where);
 }
+
+/** Ошибки скриптов и консоли — в находки (продавец увидит «ничего не происходит»). */
+export function watchErrors(page: Page, where: () => string): void {
+  page.on("pageerror", (e) => report(page, { where: where(), kind: "ошибка скрипта", what: String(e.message).slice(0, 200) }));
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const text = m.text();
+    // Ответы сервера с отказом (403 продавцу и т. п.) браузер пишет в консоль — это не ошибка экрана.
+    if (/status of (401|403|404|409|412|422|428)/.test(text)) return;
+    report(page, { where: where(), kind: "ошибка в консоли", what: text.slice(0, 200) });
+  });
+}
+
+/** Страницы списка: «следующая» меняет строки, «предыдущая» возвращает. */
+export async function paging(page: Page, where: string): Promise<void> {
+  const next = page.getByRole("button", { name: /Следующая|Вперёд по страницам|›/ }).filter({ has: page.locator(":scope") });
+  const pager = page.locator(".uk-pager, [aria-label*='Страниц'], nav[aria-label*='страниц']").first();
+  if (!(await pager.count())) return;
+  const buttons = pager.locator("button:not([disabled])");
+  if ((await buttons.count()) < 2) return;
+  const rows = () => page.locator("table.uk-table tbody tr").first().innerText().catch(() => "");
+  const before = await rows();
+  await buttons.last().click({ timeout: 4000 }).catch(() => undefined);
+  await page.waitForTimeout(500);
+  note(page, where, "страницы списка");
+  if ((await rows()) === before) report(page, { where, kind: "страницы", what: "переход на следующую страницу не поменял строки", shot: await shot(page, `${where}-страницы`) });
+  void next;
+}
+
+/** Главное меню слева: каждый пункт открывает свой раздел. */
+export async function sidebar(page: Page, where: string): Promise<void> {
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  const links = nav.locator("a, button").filter({ hasNotText: /^$/ });
+  const n = await links.count();
+  for (let i = 0; i < n; i++) {
+    const l = links.nth(i);
+    if (!(await l.isVisible())) continue;
+    const name = ((await l.getAttribute("aria-label")) || (await l.innerText())).trim().split("\n")[0];
+    if (!name || name === "РМК") continue;
+    const before = await page.evaluate(() => window.location.hash);
+    if (!(await l.click({ timeout: 4000 }).then(() => true).catch(() => false))) {
+      report(page, { where, kind: "не нажимается", what: `пункт меню «${name}»`, shot: await shot(page, `${where}-меню-${name}`) });
+      continue;
+    }
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => window.location.hash);
+    note(page, where, `меню «${name}»`);
+    if (after === before && !/Склад/.test(name)) report(page, { where, kind: "меню", what: `пункт «${name}» не открыл раздел` });
+    await check(page, `${where} · раздел «${name}»`);
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { check, note, popups, report, screen, shot } from "./audit";
+import { check, note, paging, popups, report, screen, shot, sidebar, watchErrors } from "./audit";
 import { typePin } from "./helpers";
 import { readSeed } from "./seed";
 
@@ -60,7 +60,17 @@ async function go(page: Page, hash: string) {
 }
 
 /** Все экраны склада и по одному документу каждого вида из списков. */
+let current = "";
 async function walk(page: Page, label: string) {
+  current = label;
+  await sidebar(page, `${label} · главное меню`).catch((e) => report(page, { where: `${label} · главное меню`, kind: "аудит прерван", what: String(e).slice(0, 200) }));
+  // Узкое окно: кнопка меню слева в полосе.
+  const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
+  if (await toggle.isVisible().catch(() => false)) {
+    await toggle.click();
+    await check(page, `${label} · меню слева после кнопки`);
+    await toggle.click();
+  }
   // Меню магазина в верхней полосе.
   const store = page.getByRole("button", { name: /Демо/ }).first();
   await store.click();
@@ -73,7 +83,9 @@ async function walk(page: Page, label: string) {
     const where = `${label} · ${title}`;
     try {
     await go(page, `#/stock/${tab}`);
+    current = where;
     await screen(page, where);
+    await paging(page, where);
     // Фильтры — панель над списком.
     const filters = page.getByRole("button", { name: "Фильтры" });
     if (await filters.isVisible().catch(() => false)) {
@@ -120,6 +132,7 @@ test.describe.serial("аудит экранов склада «как прода
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     // Нажатие, которое не проходит за 6 с, — находка аудита, а не повод ждать до конца теста.
     page.setDefaultTimeout(6000);
+    watchErrors(page, () => current);
     await register(page, seed.email, seed.password);
     await signIn(page, ...PINS["Дарья"]);
   });
@@ -146,6 +159,7 @@ test.describe.serial("аудит экранов склада «как прода
     const empty = readSeed();
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     p.setDefaultTimeout(6000);
+    watchErrors(p, () => current);
     await register(p, empty.email, empty.password);
     // Временный PIN меняется при первом входе (Chromium); в WebKit — уже свой.
     const first = p.context().browser()?.browserType().name() === "chromium";
