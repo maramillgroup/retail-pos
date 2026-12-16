@@ -235,7 +235,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
           d.items.length ? (
             <span className="wo-items">
               {itemsCell(d.items).map((t, i) => (
-                <span key={i}>{t}</span>
+                // Строка переносится между размерами, а «38 × 3» не разрывается.
+                <span key={i}>{t.replace(/ × /g, "\u00a0×\u00a0")}</span>
               ))}
             </span>
           ) : (
