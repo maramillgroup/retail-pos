@@ -2798,10 +2798,12 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
             columns[i].clone()
         }
     };
-    let key = |f: &str| match f {
-        "type" => "product_type",
-        other => other,
-    };
+    fn key(f: &str) -> &str {
+        match f {
+            "type" => "product_type",
+            other => other,
+        }
+    }
     let rows: Vec<Value> = f.body["rows"]
         .as_array()
         .unwrap()
