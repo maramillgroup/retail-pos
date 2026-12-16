@@ -1374,7 +1374,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Правка: ввод в поле панели — не скан (ADR-0027 п. 6); цена 24 000 → 22 000 ₸ с PIN, размер 41 добавлен.
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
     const panel = page.getByRole("dialog", { name: "Изменить товар" });
-    await expect(panel.getByLabel("Название", { exact: true })).toHaveValue(demo.name);
+    await expect(panel.getByRole("textbox", { name: /^Название\s*\*?$/ })).toHaveValue(demo.name);
     await expect(panel.getByLabel("Описание")).toHaveValue("Маломерят на полразмера. Замшу чистить сухой щёткой.");
     await pair(page, "Product", "05-edit");
     const fast = async (selector: string, code: string) =>
