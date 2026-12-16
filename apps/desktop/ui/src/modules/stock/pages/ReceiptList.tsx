@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Button,
   ColumnsMenu,
@@ -32,6 +31,7 @@ import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, hashParam, stockHref } from "../kinds";
+import { PrintArea } from "../../../app/PrintArea";
 
 /**
  * Список приходов (макет ReceiptList, ТЗ 9.4): строка инструментов, панель фильтров, таблетки, «Найдено ·
@@ -594,8 +594,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        createPortal(
-          <div className="print-area print-area--sheet" aria-hidden="true">
+        <PrintArea className="print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             <ShareSheet
               settings={printing}
@@ -607,9 +606,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
               date={dmy(today)}
             />
-          </div>,
-          document.body,
-        )}
+          </PrintArea>}
     </>
   );
 }

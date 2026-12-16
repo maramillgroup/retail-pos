@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
-const WIDTHS = [1440, 960, 640] as const;
+// Обычный прогон — ширины задачи (§12.2: 1440, 960, 640); приёмка вехи — все контрольные ширины §8.5 (E2E_WIDTHS=all).
+const WIDTHS = process.env.E2E_WIDTHS === "all" ? [1920, 1440, 1366, 1280, 960, 760, 640] : [1440, 960, 640];
 const THEMES = ["light", "dark"] as const;
 
 /**
@@ -23,7 +24,7 @@ async function settleMenu(page: Page, shot: string) {
   appendFileSync("e2e/screenshots/menu-widths.jsonl", `${JSON.stringify({ shot, viewport: vw, mode, menu: want, icon: 20 })}\n`);
 }
 
-/** Скриншоты для отчёта о проверке (ТЗ 12.6, шаг 6): 3 ширины × 2 темы. */
+/** Скриншоты для отчёта о проверке (ТЗ 12.6, шаг 6): ширины × 2 темы. */
 /** `fullPage: false` — только первый экран (длинный документ на сотни строк). */
 export async function shots(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
   for (const theme of THEMES) {

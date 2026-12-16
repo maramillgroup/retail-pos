@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Button,
   Code128,
@@ -32,6 +31,7 @@ import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { PlacePanel, PrintPanel, RackPanel, type LabelPrinter, type LabelSize } from "./PlacePanels";
+import { PrintArea } from "../../../app/PrintArea";
 
 /**
  * Места хранения (макет Places, ТЗ 9.4, ADR-0016): поиск, фильтры «Зона», «Товар», «Инвентаризация»,
@@ -405,16 +405,12 @@ export function Places({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        createPortal(
-          <div className="print-area print-area--sheet" aria-hidden="true">
+        <PrintArea className="print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
-          </div>,
-          document.body,
-        )}
+          </PrintArea>}
       {labels &&
-        createPortal(
-          <div className={`print-area print-area--places print-area--${labels.printer}`} aria-hidden="true">
+        <PrintArea className={`print-area--places print-area--${labels.printer}`}>
             <style>
               {labels.printer === "label" ? `@page { size: ${labels.size === "58x40" ? "58mm 40mm" : "100mm 50mm"}; margin: 0; }` : "@page { size: A4 portrait; margin: 10mm; }"}
             </style>
@@ -424,9 +420,7 @@ export function Places({ env }: { env: StockEnv }) {
                 <Code128 value={r.place.label_code} width={labels.size === "58x40" ? 180 : 300} height={labels.size === "58x40" ? 50 : 70} />
               </div>
             ))}
-          </div>,
-          document.body,
-        )}
+          </PrintArea>}
     </>
   );
 }

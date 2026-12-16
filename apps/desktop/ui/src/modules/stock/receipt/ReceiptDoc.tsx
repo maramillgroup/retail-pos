@@ -49,6 +49,7 @@ import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
 import { ProductPanel, type ExistingLine, type PanelMode } from "./ProductPanel";
 import { ProductView } from "./ProductView";
+import { PrintArea } from "../../../app/PrintArea";
 
 /**
  * Приход (макеты Receipt и ReceiptDone; ТЗ 7.1, 9.4; ADR-0013, ADR-0015): шапка со строкой «дата · поставщик ·
@@ -725,10 +726,10 @@ export function PrintSheet({ settings, sheet, onDone }: { settings: ShareSetting
     return () => window.clearTimeout(t);
   }, [onDone]);
   return (
-    <div className="print-area print-area--sheet" aria-hidden="true">
+    <PrintArea className="print-area--sheet">
       <style>{`@page { size: ${settings.format} ${settings.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[settings.margins]}; }`}</style>
       {sheet}
-    </div>
+    </PrintArea>
   );
 }
 
