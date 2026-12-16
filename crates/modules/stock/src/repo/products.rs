@@ -81,3 +81,171 @@ pub async fn list(
     .fetch_all(conn)
     .await?)
 }
+
+pub struct SizeRow {
+    pub sku_id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub label: Option<String>,
+    pub barcode: Option<String>,
+    pub qty: i32,
+    pub sold_30: i32,
+    /// Были приходы, списания, продажи или строки документов — размер не убрать (ADR-0027 п. 2).
+    pub used: bool,
+}
+
+/// Размеры товара по порядку сетки: основной штрихкод, остаток в магазине, продано за 30 дней.
+pub async fn sizes_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<SizeRow>> {
+    Ok(sqlx::query_as!(
+        SizeRow,
+        r#"SELECT k.id AS sku_id, k.size_value_id, v.label AS "label?",
+                  (SELECT bc.code FROM barcodes bc WHERE bc.sku_id = k.id AND bc.is_primary) AS "barcode?",
+                  COALESCE(b.qty, 0) AS "qty!",
+                  COALESCE((SELECT -sum(m.qty) FROM stock_moves m
+                            WHERE m.sku_id = k.id AND m.store_id = $1 AND m.source_type = 'pos_sale'
+                              AND m.at > now() - interval '30 days'), 0)::int AS "sold_30!",
+                  (EXISTS (SELECT 1 FROM stock_moves m WHERE m.sku_id = k.id)
+                   OR EXISTS (SELECT 1 FROM document_lines l WHERE l.sku_id = k.id)
+                   OR EXISTS (SELECT 1 FROM batches bt WHERE bt.sku_id = k.id)) AS "used!"
+           FROM skus k
+           LEFT JOIN size_values v ON v.id = k.size_value_id
+           LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $1
+           WHERE k.product_id = $2
+           ORDER BY v.sort_order NULLS FIRST, k.id"#,
+        store_id,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct BatchSum {
+    pub doc_id: Uuid,
+    pub number: i32,
+    pub unit_cost: i64,
+    pub qty: i32,
+}
+
+/// Партии закупа товара в магазине по приходам — новые сверху (для «Закупочная, последняя»).
+pub async fn batches_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<BatchSum>> {
+    Ok(sqlx::query_as!(
+        BatchSum,
+        r#"SELECT d.id AS doc_id, d.number, b.unit_cost, sum(b.qty_in)::int AS "qty!"
+           FROM batches b
+           JOIN skus k ON k.id = b.sku_id
+           JOIN documents d ON d.id = b.receipt_doc_id
+           WHERE b.store_id = $1 AND k.product_id = $2
+           GROUP BY d.id, d.number, b.unit_cost
+           ORDER BY max(b.received_at) DESC, d.number DESC"#,
+        store_id,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Места размеров в наличии — по последнему поступлению размера с местом (как в списке, ADR-0026 п. 2).
+pub async fn places_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT pl.code AS "code!"
+           FROM (SELECT DISTINCT ON (m.sku_id) m.location_id
+                 FROM stock_moves m
+                 JOIN skus k ON k.id = m.sku_id
+                 JOIN stock_balances b ON b.sku_id = m.sku_id AND b.store_id = $1 AND b.qty > 0
+                 WHERE m.store_id = $1 AND k.product_id = $2 AND m.qty > 0
+                   AND m.location_id IS NOT NULL AND NOT m.is_reversal
+                 ORDER BY m.sku_id, m.at DESC) x
+           JOIN locations pl ON pl.id = x.location_id
+           GROUP BY pl.code
+           ORDER BY pl.code"#,
+        store_id,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct MoveEvent {
+    pub doc_id: Uuid,
+    pub doc_type: String,
+    pub number: i32,
+    pub is_reversal: bool,
+    pub at: DateTime<Utc>,
+    pub qty: i32,
+    pub label: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub reasons: Option<String>,
+}
+
+/// Движения товара по документам — по размеру; отмена проведения — отдельно (сторно).
+pub async fn move_events(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<MoveEvent>> {
+    Ok(sqlx::query_as!(
+        MoveEvent,
+        r#"SELECT d.id AS doc_id, d.doc_type, d.number, m.is_reversal, min(m.at) AS "at!", sum(m.qty)::int AS "qty!",
+                  v.label AS "label?", u.first_name AS "first_name?", u.last_name AS "last_name?",
+                  (SELECT string_agg(DISTINCT COALESCE(l.reason_text, r.name), ', ')
+                   FROM document_lines l LEFT JOIN reasons r ON r.id = l.reason_id
+                   WHERE l.document_id = d.id AND l.sku_id = m.sku_id) AS reasons
+           FROM stock_moves m
+           JOIN skus k ON k.id = m.sku_id
+           LEFT JOIN size_values v ON v.id = k.size_value_id
+           JOIN documents d ON d.id = m.source_id
+           LEFT JOIN users u ON u.id = CASE WHEN m.is_reversal THEN d.unposted_by ELSE d.created_by END
+           WHERE k.product_id = $2 AND m.store_id = $1 AND m.source_type = 'document'
+           GROUP BY d.id, d.doc_type, d.number, m.is_reversal, m.sku_id, v.label, v.sort_order, u.first_name, u.last_name
+           ORDER BY v.sort_order NULLS FIRST"#,
+        store_id,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct PriceEvent {
+    pub at: DateTime<Utc>,
+    pub old_price: i64,
+    pub new_price: i64,
+    pub source_type: String,
+    pub doc_id: Option<Uuid>,
+    pub doc_type: Option<String>,
+    pub number: Option<i32>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+}
+
+/// Изменения цены товара: приходом, переоценкой, в карточке.
+pub async fn price_events(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<PriceEvent>> {
+    Ok(sqlx::query_as!(
+        PriceEvent,
+        r#"SELECT h.at, h.old_price, h.new_price, h.source_type, d.id AS "doc_id?", d.doc_type AS "doc_type?",
+                  d.number AS "number?", u.first_name AS "first_name?", u.last_name AS "last_name?"
+           FROM price_history h
+           LEFT JOIN documents d ON d.id = h.source_id
+           LEFT JOIN users u ON u.id = h.user_id
+           WHERE h.product_id = $1 AND h.old_price <> h.new_price"#,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct CardEvent {
+    pub at: DateTime<Utc>,
+    pub action: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub diff: Option<serde_json::Value>,
+}
+
+/// Создание и правка карточки — из журнала аудита.
+pub async fn card_events(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<CardEvent>> {
+    Ok(sqlx::query_as!(
+        CardEvent,
+        r#"SELECT a.at, a.action, u.first_name AS "first_name?", u.last_name AS "last_name?", a.diff
+           FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+           WHERE a.entity = 'products' AND a.entity_id = $1 AND a.action IN ('create', 'update')"#,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}

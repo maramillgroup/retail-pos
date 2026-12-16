@@ -1,0 +1,357 @@
+//! Карточка товара (макет Product, ТЗ 9.4, ADR-0027): данные каталога, остатки и продажи по размерам, закупочная
+//! и наценка по праву, история товара; правка карточки — с PIN при смене цены продажи.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Utc};
+use contracts::Permission;
+use contracts::stock::{ProductBatchView, ProductEditInput, ProductEvent, ProductScreen, ProductSizeView};
+use domain::{Currency, Money};
+use module_core::audit::Confirmed;
+use platform::{AppError, AppResult, Ctx, Db};
+use uuid::Uuid;
+
+use super::drafts::{author, markup_bp};
+use crate::repo::{ledger, products as r};
+
+/// Событий в карточке; остальные — в панели «История товара».
+const LAST_EVENTS: usize = 5;
+
+pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
+    let store = ctx.device()?.store_id;
+    let card = module_catalog::product_card(db, ctx, id).await?;
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let sizes = r::sizes_of(&mut tx, store, id).await?;
+    let batches = if see_cost {
+        r::batches_of(&mut tx, store, id).await?
+    } else {
+        Vec::new()
+    };
+    let places = r::places_of(&mut tx, store, id).await?;
+    let events = events(&mut tx, store, id, &sizes).await?;
+    tx.commit().await?;
+
+    let qty: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
+    let last_cost = batches.first().map(|b| b.unit_cost);
+    let labels: Vec<&str> = sizes.iter().filter_map(|s| s.label.as_deref()).collect();
+    let sizes_text = match labels.as_slice() {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [first, .., last] => format!("{first}–{last}"),
+    };
+    let places = if places.is_empty() {
+        card.location_code.clone().into_iter().collect()
+    } else {
+        places
+    };
+    let history_count = i32::try_from(events.len()).unwrap_or(i32::MAX);
+    Ok(ProductScreen {
+        amount: card.sale_price * i64::from(qty),
+        markup: last_cost.map(|c| card.sale_price - c),
+        markup_bp: last_cost.and_then(|c| markup_bp(card.sale_price, c)),
+        last_cost,
+        in_stock: qty > 0,
+        qty,
+        sizes_text,
+        places,
+        sizes: sizes
+            .into_iter()
+            .map(|s| ProductSizeView {
+                sku_id: s.sku_id,
+                size_value_id: s.size_value_id,
+                label: s.label,
+                barcode: s.barcode,
+                qty: s.qty.max(0),
+                sold_30: s.sold_30.max(0),
+                removable: !s.used,
+            })
+            .collect(),
+        batches: batches
+            .into_iter()
+            .map(|b| ProductBatchView {
+                doc_id: b.doc_id,
+                number: b.number,
+                unit_cost: b.unit_cost,
+                qty: b.qty,
+            })
+            .collect(),
+        history: events.into_iter().take(LAST_EVENTS).collect(),
+        history_count,
+        card,
+    })
+}
+
+/// Вся история товара — новые сверху.
+pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<ProductEvent>> {
+    let store = ctx.device()?.store_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let sizes = r::sizes_of(&mut tx, store, id).await?;
+    if sizes.is_empty() {
+        return Err(AppError::NotFound);
+    }
+    let events = events(&mut tx, store, id, &sizes).await?;
+    tx.commit().await?;
+    Ok(events)
+}
+
+/// Правка карточки (ADR-0027): цена продажи меняется с подтверждением PIN или бейджем, как проведение
+/// переоценки; размер убирается только без движений; единицу меняет только владелец.
+pub async fn edit(db: &Db, ctx: &Ctx, id: Uuid, input: &ProductEditInput) -> AppResult<ProductScreen> {
+    let store = ctx.device()?.store_id;
+    let by = ctx.user()?;
+    let now = Utc::now();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let (old_price, _) = module_catalog::price_and_version(&mut tx, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let card_unit = module_catalog::product_card(db, ctx, id).await?.unit_code;
+    let owner = module_auth::is_owner(&mut tx, by).await?;
+    let sizes = r::sizes_of(&mut tx, store, id).await?;
+    tx.commit().await?;
+
+    let unit_code = input.unit_code.clone().filter(|u| *u != card_unit);
+    if unit_code.is_some() && !owner {
+        return Err(AppError::Validation("Единицу измерения меняет только владелец".into()));
+    }
+    for sku in &input.remove_skus {
+        let s = sizes
+            .iter()
+            .find(|s| s.sku_id == *sku)
+            .ok_or_else(|| AppError::Validation("Размер не найден у этого товара".into()))?;
+        if s.used {
+            return Err(AppError::Validation(format!(
+                "Размер {} не убрать: по нему уже были приходы или продажи",
+                s.label.as_deref().unwrap_or("")
+            )));
+        }
+    }
+    // Смена цены — с подтверждением, как проведение переоценки (ADR-0027 п. 1); до транзакции правки,
+    // чтобы счётчик неверных PIN сохранился.
+    let price_changed = input.sale_price != old_price;
+    let confirmed = if price_changed {
+        module_auth::confirm(db, ctx, Permission::StockRevaluePost, input.confirmation.as_ref(), now).await?
+    } else {
+        Confirmed::None
+    };
+
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if let Some(loc) = input.location_id {
+        module_catalog::check_location(&mut tx, store, loc).await?;
+    }
+    let code = module_core::tenants::currency(&mut tx, ctx.tenant_id).await?;
+    let currency = Currency::new(&code).map_err(|e| AppError::Internal(e.to_string()))?;
+    let changed = module_catalog::update_product(
+        &mut tx,
+        ctx,
+        id,
+        module_catalog::ProductChange {
+            version: input.version,
+            name: input.name.clone(),
+            article: input.article.clone(),
+            category_id: input.category_id,
+            type_name: input.type_name.clone(),
+            unit_code,
+            gender: input.gender.clone(),
+            season: input.season.clone(),
+            color: input.color.clone(),
+            material: input.material.clone(),
+            brand: input.brand.clone(),
+            country: input.country.clone(),
+            attributes: input
+                .attributes
+                .iter()
+                .map(|a| (a.name.clone(), a.value.clone()))
+                .collect(),
+            description: input.description.clone(),
+            photo_file_ids: input.photo_file_ids.clone(),
+            add_sizes: input.add_sizes.clone(),
+            remove_skus: input.remove_skus.clone(),
+            sale_price: Money::new(input.sale_price, currency),
+            location_id: input.location_id,
+        },
+        confirmed,
+    )
+    .await?;
+    if changed.old_price != changed.new_price {
+        ledger::insert_price_history(
+            &mut tx,
+            ledger::PriceChange {
+                tenant_id: ctx.tenant_id,
+                product_id: id,
+                at: now,
+                old_price: changed.old_price,
+                new_price: changed.new_price,
+                source_type: "product_edit",
+                source_id: id,
+                user_id: by,
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    screen(db, ctx, id).await
+}
+
+/// События истории товара — новые сверху: движения по документам, изменения цены, создание и правка карточки.
+async fn events(
+    conn: &mut sqlx::PgConnection,
+    store: Uuid,
+    id: Uuid,
+    sizes: &[r::SizeRow],
+) -> AppResult<Vec<ProductEvent>> {
+    let order: Vec<&str> = sizes.iter().filter_map(|s| s.label.as_deref()).collect();
+    let mut out: Vec<(DateTime<Utc>, ProductEvent)> = Vec::new();
+
+    // Документ и сторно — одно событие на документ: размеры диапазоном, количество суммой.
+    let mut docs: BTreeMap<(Uuid, bool), Vec<r::MoveEvent>> = BTreeMap::new();
+    for m in r::move_events(conn, store, id).await? {
+        docs.entry((m.doc_id, m.is_reversal)).or_default().push(m);
+    }
+    for ((doc_id, reversal), list) in docs {
+        let Some(first) = list.first() else { continue };
+        let at = list.iter().map(|m| m.at).min().unwrap_or(first.at);
+        let labels: Vec<&str> = list.iter().filter_map(|m| m.label.as_deref()).collect();
+        let mut reasons: Vec<String> = list
+            .iter()
+            .filter_map(|m| m.reasons.clone())
+            .flat_map(|r| r.split(", ").map(str::to_owned).collect::<Vec<_>>())
+            .collect();
+        reasons.sort();
+        reasons.dedup();
+        let title = doc_title(&first.doc_type);
+        out.push((
+            at,
+            ProductEvent {
+                at: at.to_rfc3339(),
+                kind: if reversal {
+                    "unpost".into()
+                } else {
+                    first.doc_type.clone()
+                },
+                title: if reversal {
+                    "Отмена проведения".into()
+                } else {
+                    title.into()
+                },
+                doc_id: Some(doc_id),
+                doc_type: Some(first.doc_type.clone()),
+                document: Some(format!("{title} № {}", first.number)),
+                sizes: size_range(&order, &labels),
+                qty: Some(list.iter().map(|m| m.qty).sum()),
+                author: author(first.first_name.clone(), first.last_name.clone()),
+                comment: (!reversal && !reasons.is_empty()).then(|| reasons.join(", ")),
+                old_price: None,
+                new_price: None,
+            },
+        ));
+    }
+
+    for p in r::price_events(conn, id).await? {
+        let revalue = p.source_type == "revalue";
+        out.push((
+            p.at,
+            ProductEvent {
+                at: p.at.to_rfc3339(),
+                kind: if revalue { "revalue".into() } else { "price".into() },
+                title: if revalue {
+                    "Переоценка".into()
+                } else {
+                    "Изменена цена".into()
+                },
+                doc_id: p.doc_id,
+                document: match (p.doc_type.as_deref(), p.number) {
+                    (Some(t), Some(n)) => Some(format!("{} № {n}", doc_title(t))),
+                    _ => None,
+                },
+                doc_type: p.doc_type,
+                sizes: String::new(),
+                qty: None,
+                author: author(p.first_name, p.last_name),
+                comment: None,
+                old_price: Some(p.old_price),
+                new_price: Some(p.new_price),
+            },
+        ));
+    }
+
+    for c in r::card_events(conn, id).await? {
+        let created = c.action == "create";
+        let comment = c.diff.as_ref().and_then(|d| {
+            let added = d.get("added_sizes").and_then(serde_json::Value::as_i64).unwrap_or(0);
+            let removed = d.get("removed_sizes").and_then(serde_json::Value::as_i64).unwrap_or(0);
+            let parts: Vec<String> = [(added, "добавлено размеров"), (removed, "убрано размеров")]
+                .iter()
+                .filter(|(n, _)| *n > 0)
+                .map(|(n, t)| format!("{t}: {n}"))
+                .collect();
+            (!created && !parts.is_empty()).then(|| parts.join(", "))
+        });
+        out.push((
+            c.at,
+            ProductEvent {
+                at: c.at.to_rfc3339(),
+                kind: if created { "created".into() } else { "edited".into() },
+                title: if created {
+                    "Создан товар".into()
+                } else {
+                    "Изменён товар".into()
+                },
+                doc_id: None,
+                doc_type: None,
+                document: None,
+                sizes: String::new(),
+                qty: None,
+                author: author(c.first_name, c.last_name),
+                comment,
+                old_price: None,
+                new_price: None,
+            },
+        ));
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(out.into_iter().map(|(_, e)| e).collect())
+}
+
+fn doc_title(doc_type: &str) -> &'static str {
+    match doc_type {
+        "receipt" => "Приход",
+        "writeoff" => "Списание",
+        "revalue" => "Переоценка",
+        "inventory" => "Инвентаризация",
+        _ => "Документ",
+    }
+}
+
+/// Размеры события: подряд идущие (по сетке товара) три и больше — «36–39», иначе через запятую.
+fn size_range(order: &[&str], labels: &[&str]) -> String {
+    let mut pos: Vec<usize> = labels
+        .iter()
+        .filter_map(|l| order.iter().position(|o| o == l))
+        .collect();
+    pos.sort_unstable();
+    pos.dedup();
+    let names: Vec<&str> = pos.iter().filter_map(|p| order.get(*p).copied()).collect();
+    let consecutive = pos.windows(2).all(|w| w[1] == w[0] + 1);
+    match names.as_slice() {
+        [] => String::new(),
+        [first, .., last] if names.len() >= 3 && consecutive => format!("{first}–{last}"),
+        _ => names.join(", "),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_three_in_a_row_become_a_range() {
+        let order = ["36", "37", "38", "39", "40"];
+        assert_eq!(size_range(&order, &["37", "36", "38", "39"]), "36–39");
+        assert_eq!(size_range(&order, &["36", "38"]), "36, 38");
+        assert_eq!(size_range(&order, &["36", "37"]), "36, 37");
+        assert_eq!(size_range(&order, &["36", "38", "39"]), "36, 38, 39");
+        assert_eq!(size_range(&order, &["38"]), "38");
+        assert_eq!(size_range(&order, &[]), "");
+    }
+}

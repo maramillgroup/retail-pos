@@ -588,3 +588,111 @@ pub struct ProductList {
     /// Размеры для фильтра «Размер» — у товаров магазина, по порядку сетки.
     pub sizes: Vec<String>,
 }
+
+/// Размер в карточке товара: штрихкод, остаток, «Продано за 30 дн.», можно ли убрать (ADR-0027 п. 2).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductSizeView {
+    pub sku_id: Uuid,
+    pub size_value_id: Option<Uuid>,
+    pub label: Option<String>,
+    pub barcode: Option<String>,
+    pub qty: i32,
+    pub sold_30: i32,
+    /// Без движений — размер можно убрать в правке.
+    pub removable: bool,
+}
+
+/// Партия закупа товара (по праву): «приход № 11 — 12 500 ₸ × 8 пар».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductBatchView {
+    pub doc_id: Uuid,
+    pub number: i32,
+    #[ts(type = "number")]
+    pub unit_cost: i64,
+    pub qty: i32,
+}
+
+/// Событие истории товара (макет Product): `kind` — `receipt`, `writeoff`, `revalue`, `price`, `created`,
+/// `edited`, `unpost`; документ — со ссылкой.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductEvent {
+    pub at: String,
+    pub kind: String,
+    /// «Приход», «Списание», «Изменена цена», «Создан товар» …
+    pub title: String,
+    pub doc_id: Option<Uuid>,
+    /// `receipt` / `writeoff` / `revalue`.
+    pub doc_type: Option<String>,
+    /// «Приход № 11».
+    pub document: Option<String>,
+    /// «38», «36–39»; пусто — «—».
+    pub sizes: String,
+    pub qty: Option<i32>,
+    pub author: String,
+    /// «брак», «добавлен размер».
+    pub comment: Option<String>,
+    /// Изменение цены: «24 000 → 22 000 ₸».
+    #[ts(type = "number | null")]
+    pub old_price: Option<i64>,
+    #[ts(type = "number | null")]
+    pub new_price: Option<i64>,
+}
+
+/// Карточка товара для экрана (макет Product, ADR-0027): данные каталога, остатки по размерам, закупочная
+/// и наценка (по праву), последние события истории.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductScreen {
+    pub card: crate::catalog::ProductCard,
+    pub sizes: Vec<ProductSizeView>,
+    /// «36–40».
+    pub sizes_text: String,
+    pub qty: i32,
+    #[ts(type = "number")]
+    pub amount: i64,
+    pub in_stock: bool,
+    pub places: Vec<String>,
+    /// Последняя закупочная цена и наценка — только с правом видеть закупочную.
+    #[ts(type = "number | null")]
+    pub last_cost: Option<i64>,
+    #[ts(type = "number | null")]
+    pub markup: Option<i64>,
+    #[ts(type = "number | null")]
+    pub markup_bp: Option<i64>,
+    pub batches: Vec<ProductBatchView>,
+    pub history: Vec<ProductEvent>,
+    pub history_count: i32,
+}
+
+/// Правка карточки товара (ADR-0027). Смена цены продажи — с подтверждением PIN или бейджем.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductEditInput {
+    pub version: i32,
+    pub name: String,
+    pub article: String,
+    pub category_id: Uuid,
+    pub type_name: String,
+    /// Единица — меняет только владелец; пусто — как есть.
+    pub unit_code: Option<String>,
+    pub gender: String,
+    pub season: String,
+    pub color: Option<String>,
+    pub material: Option<String>,
+    pub brand: Option<String>,
+    pub country: Option<String>,
+    pub attributes: Vec<crate::catalog::ProductAttribute>,
+    pub description: Option<String>,
+    pub photo_file_ids: Vec<Uuid>,
+    /// Новые размеры (значения шкалы).
+    pub add_sizes: Vec<Uuid>,
+    /// Размеры, которые убирают (только без движений).
+    pub remove_skus: Vec<Uuid>,
+    #[ts(type = "number")]
+    pub sale_price: i64,
+    pub location_id: Option<Uuid>,
+    pub confirmation: Option<Confirmation>,
+}

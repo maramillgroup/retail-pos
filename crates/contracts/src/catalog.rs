@@ -126,6 +126,10 @@ pub struct ProductCard {
     pub show_online: bool,
     /// Заведён в черновике прихода и ещё не проведён: в поиске и продаже не участвует.
     pub is_draft: bool,
+    /// Версия для правки: сохранение со старой версией — «товар уже изменили» (§8.6).
+    pub version: i32,
+    /// «В базе с».
+    pub created_at: String,
     pub skus: Vec<SkuView>,
 }
 
