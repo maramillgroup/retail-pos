@@ -26,7 +26,6 @@ export default defineConfig({
       dependencies: ["chromium"],
     },
   ],
-  ],
   webServer: {
     command: "pnpm preview",
     url: "http://127.0.0.1:4173",
