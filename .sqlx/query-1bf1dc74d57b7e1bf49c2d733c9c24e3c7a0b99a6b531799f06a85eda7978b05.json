@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.name, p.article, c.name AS category, COALESCE(t.name, '') AS \"product_type!\", p.material, p.brand,\n                  p.sale_price, p.unit_code, l.code AS \"location_code?\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           LEFT JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL\n             AND ((p.name || ' ' || p.article) ILIKE $1 ESCAPE '\\'\n                  OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id\n                             WHERE s.product_id = p.id AND b.code = $2))\n           ORDER BY p.name, p.article\n           LIMIT $3",
+  "query": "SELECT p.id, p.name, p.article, c.name AS category, COALESCE(t.name, '') AS \"product_type!\", p.material, p.brand,\n                  p.sale_price, p.unit_code, l.code AS \"location_code?\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           LEFT JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL\n             AND ((p.name || ' ' || p.article) ILIKE $1 ESCAPE '\\'\n                  OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id\n                             WHERE s.product_id = p.id AND b.code = $2))\n           ORDER BY (lower(p.article) = lower($2)\n                     OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id\n                                WHERE s.product_id = p.id AND b.code = $2)) DESC,\n                    p.name, p.article\n           LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -74,5 +74,5 @@
       false
     ]
   },
-  "hash": "854a7c09c7495ab527f5ce55c0ec35097d26abe225fb0407e718ec74a676c911"
+  "hash": "1bf1dc74d57b7e1bf49c2d733c9c24e3c7a0b99a6b531799f06a85eda7978b05"
 }
