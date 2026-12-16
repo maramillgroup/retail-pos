@@ -1586,7 +1586,8 @@ test.describe.serial("склад: приход, этикетки, списани
     const products = page.getByRole("table", { name: "Товары" });
     await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
     await expect(products).toContainText("36,5");
-    await products.getByRole("link", { name: "Ботильоны тестовые 0", exact: true }).click();
+    await products.getByRole("link").first().click();
+    await expect(crumbs).toHaveText("Склад›Товары›Ботильоны тестовые 0");
     const sizes = page.getByRole("table", { name: "Размеры" });
     const half = sizes.getByRole("row").filter({ hasText: /^36,5/ });
     await expect(half).toContainText("1");
@@ -1611,8 +1612,16 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.evaluate(() => {
       window.location.hash = "#/stock/products";
     });
+    // Поиск по артикулу: точное совпадение «X-0004» — первым, частичное «X-0004-2» (по названию раньше) — ниже.
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("X-0004");
-    await page.getByRole("table", { name: "Товары" }).getByRole("link", { name: "Сапоги тестовые 4", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 2 товара");
+    const found = page.getByRole("table", { name: "Товары" });
+    await expect(found.locator("tbody tr").nth(0)).toContainText("Сапоги тестовые 4");
+    await expect(found.locator("tbody tr").nth(0)).toContainText("X-0004");
+    await expect(found.locator("tbody tr").nth(1)).toContainText("Ботильоны тестовые 498");
+    await expect(found.locator("tbody tr").nth(1)).toContainText("X-0004-2");
+    await shots(page, "20j-import-search-exact-first");
+    await found.getByRole("link").first().click();
     await expect(crumbs).toHaveText("Склад›Товары›Сапоги тестовые 4");
     const data = page.getByRole("region", { name: "Фото и данные" });
     await expect(data).toContainText("Закупочная цена, последняяне указана");

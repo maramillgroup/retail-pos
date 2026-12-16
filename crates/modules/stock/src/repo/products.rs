@@ -29,6 +29,7 @@ pub struct ProductListRow {
 }
 
 /// Действующие товары (не черновые, не архивные) по тексту: название, артикул (шаблон ILIKE) или штрихкод.
+/// Точное совпадение артикула или штрихкода — первым, частичные — ниже, по названию.
 pub async fn list(
     conn: &mut PgConnection,
     store_id: Uuid,
@@ -73,7 +74,10 @@ pub async fn list(
                   OR (p.name || ' ' || p.article) ILIKE $2 ESCAPE '\'
                   OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                              WHERE k.product_id = p.id AND bc.code = $3))
-           ORDER BY p.name, p.article"#,
+           ORDER BY (lower(p.article) = lower($3)
+                     OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
+                                WHERE k.product_id = p.id AND bc.code = $3)) DESC,
+                    p.name, p.article"#,
         store_id,
         pattern,
         code

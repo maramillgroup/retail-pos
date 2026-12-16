@@ -2746,6 +2746,11 @@ fn import_csv() -> String {
             45 => category = "Шляпы".into(),
             _ => {}
         }
+        if i == 498 {
+            // Артикул содержит «T-0001», название по алфавиту раньше — для проверки «точное совпадение первым».
+            article = "T-0001-2".into();
+            name = "Ботильоны тестовые 498".into();
+        }
         if i == 499 {
             // Артикул из каталога, название в файле другое — предупреждение, товар берётся существующий.
             article = "BT-001".into();
@@ -3024,6 +3029,26 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
         ),
         (Some(true), Value::Null, Value::Null)
     );
+    // Поиск: точное совпадение артикула — первым, частичное («T-0001-2», по названию раньше) — ниже; в списке
+    // товаров и в поиске товара для документов.
+    let list = get(&app, &owner, "/api/v1/stock/catalog?q=t-0001").await;
+    let articles: Vec<&str> = list.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["article"].as_str().unwrap())
+        .collect();
+    assert_eq!(articles, ["T-0001", "T-0001-2"]);
+    let found = get(&app, &owner, "/api/v1/stock/products?q=T-0001").await;
+    let articles: Vec<&str> = found
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["article"].as_str().unwrap())
+        .collect();
+    assert_eq!(articles, ["T-0001", "T-0001-2"]);
+
     // Половинный размер в остатках и в списке товаров.
     let list = get(&app, &owner, "/api/v1/stock/catalog?q=T-0000").await;
     assert_eq!(list.body["rows"][0]["sizes"][1]["label"], "36,5");

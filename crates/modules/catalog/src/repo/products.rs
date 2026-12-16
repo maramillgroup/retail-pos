@@ -496,7 +496,8 @@ pub struct FoundRow {
     pub location_code: Option<String>,
 }
 
-/// Действующие товары по части названия или артикула (индекс trgm) либо по точному штрихкоду.
+/// Действующие товары по части названия или артикула (индекс trgm) либо по точному штрихкоду. Точное совпадение
+/// артикула или штрихкода — первым (и не отрезается лимитом), частичные — ниже, по названию.
 pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i64) -> AppResult<Vec<FoundRow>> {
     Ok(sqlx::query_as!(
         FoundRow,
@@ -510,7 +511,10 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
              AND ((p.name || ' ' || p.article) ILIKE $1 ESCAPE '\'
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                              WHERE s.product_id = p.id AND b.code = $2))
-           ORDER BY p.name, p.article
+           ORDER BY (lower(p.article) = lower($2)
+                     OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
+                                WHERE s.product_id = p.id AND b.code = $2)) DESC,
+                    p.name, p.article
            LIMIT $3"#,
         pattern,
         code,

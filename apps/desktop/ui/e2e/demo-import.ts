@@ -48,6 +48,9 @@ export function importRows(): Cell[][] {
       sizes = "37";
       cost = 13000;
       price = 22000;
+    } else if (line === 500) {
+      // Артикул содержит «X-0004», название по алфавиту раньше «Сапог тестовых 4» — точное совпадение должно быть первым.
+      article = "X-0004-2";
     } else if (i % 50 === 17) name = "";
     else if (i % 50 === 23) category = "Шляпы";
     else if (i % 50 === 31) sizes = "36, 55";
