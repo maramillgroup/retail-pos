@@ -67,10 +67,13 @@ async function walk(page: Page, label: string) {
   await sidebar(page, `${label} · главное меню`).catch((e) => report(page, { where: `${label} · главное меню`, kind: "аудит прерван", what: String(e).slice(0, 200) }));
   // Узкое окно: кнопка меню слева в полосе.
   const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
+  // Три режима по кругу (полное → значки → скрытое → полное): снимок каждого, в конце — как было.
   if (await toggle.isVisible().catch(() => false)) {
-    await toggle.click();
-    await check(page, `${label} · меню слева после кнопки`);
-    await toggle.click();
+    for (const mode of ["1", "2", "3"]) {
+      await toggle.click();
+      await page.mouse.move(700, 450);
+      await check(page, `${label} · меню слева, режим ${mode}`);
+    }
   }
   // Меню магазина в верхней полосе.
   const store = page.locator(".uk-store__btn").first();
