@@ -194,7 +194,7 @@ export async function popups(page: Page, where: string): Promise<void> {
       continue;
     }
     // Щелчок мимо закрывает меню (окна с затемнением закрываются кнопкой — их не проверяем).
-    if (expanded === "true") {
+    if (expanded === "true" && (await t.getAttribute("aria-haspopup").catch(() => null))) {
       await t.click({ timeout: 3000 }).catch(() => undefined);
       await page.waitForTimeout(200);
       // Пустой угол рабочей области (отступ 28 px) — не строка и не кнопка.

@@ -159,8 +159,8 @@ test.describe.serial("аудит экранов склада «как прода
   test("пустой магазин, 1440 и 640: владелец", async ({ browser }) => {
     const file = process.env.SEED_FILE_EMPTY;
     test.skip(!file, "нет второго магазина");
-    process.env.SEED_FILE = file;
-    const empty = readSeed();
+    // Файл второго магазина читается напрямую: SEED_FILE не меняется (по нему входят следующие тесты).
+    const empty = readSeed(file);
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     p.setDefaultTimeout(6000);
     watchErrors(p, () => current);
