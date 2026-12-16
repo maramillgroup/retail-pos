@@ -5,8 +5,10 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
-use calamine::{Reader, open_workbook_auto_from_rs};
-use contracts::stock::{DocumentView, ImportApplyInput, ImportCheck, ImportFile, ImportRowInput, ImportRowView};
+use calamine::{Reader, Xlsx};
+use contracts::stock::{
+    DocumentView, ImportApplyInput, ImportCheck, ImportColumn, ImportFile, ImportRowInput, ImportRowView,
+};
 use domain::sizes::{self, SizeQty};
 use domain::{Currency, Money};
 use module_catalog::{NewProduct, NewSku};
@@ -23,7 +25,7 @@ use crate::repo::{documents as docs, import as r};
 pub const MAX_ROWS: usize = 5_000;
 
 /// Поля программы и заголовки, по которым они узнаются (без учёта регистра, пробелов и «ё»).
-const FIELDS: [(&str, &[&str]); 12] = [
+const FIELDS: [(&str, &[&str]); 14] = [
     ("article", &["артикул", "арт", "код товара"]),
     ("name", &["название", "наименование", "товар", "модель"]),
     ("category", &["категория"]),
@@ -32,6 +34,8 @@ const FIELDS: [(&str, &[&str]); 12] = [
     ("season", &["сезон"]),
     ("color", &["цвет"]),
     ("brand", &["бренд", "производитель", "марка"]),
+    ("material", &["материал", "материал верха"]),
+    ("country", &["страна", "страна производства"]),
     ("sizes", &["размеры", "размер", "размерный ряд"]),
     (
         "cost",
@@ -46,6 +50,59 @@ const FIELDS: [(&str, &[&str]); 12] = [
     ("price", &["цена продажи", "цена", "розничная цена", "продажная цена"]),
     ("barcode", &["штрихкод", "штрих-код", "штрих код", "ean", "баркод"]),
 ];
+
+/// Ключ настроек магазина: запомненное сопоставление «заголовок → поле» (ADR-0028 п. 11).
+const COLUMNS_KEY: &str = "stock.import.columns";
+
+/// Запомненных заголовков — не больше.
+const MAX_SAVED: usize = 300;
+
+/// Поле можно выбрать в окне: поле шаблона, своя характеристика или «пропустить».
+fn known_field(f: &str) -> bool {
+    f == "attr" || f == "skip" || FIELDS.iter().any(|(k, _)| *k == f)
+}
+
+/// Файл и сопоставление столбцов, запомненное магазином: оно важнее узнавания по заголовку.
+pub async fn read_file(db: &Db, ctx: &Ctx, file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
+    let mut f = read(file_name, bytes)?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let saved = module_core::settings::get(&mut tx, COLUMNS_KEY).await?;
+    tx.commit().await?;
+    if let Some(serde_json::Value::Object(m)) = saved {
+        for (h, c) in f.headers.iter().zip(f.columns.iter_mut()) {
+            if let Some(field) = m.get(&norm(h)).and_then(|v| v.as_str()).filter(|v| known_field(v)) {
+                *c = Some(field.to_owned());
+            }
+        }
+    }
+    Ok(f)
+}
+
+/// Запоминает выбор: заголовок, который программа узнаёт сама так же, из списка убирается.
+async fn remember(conn: &mut PgConnection, ctx: &Ctx, by: Uuid, columns: &[ImportColumn]) -> AppResult<()> {
+    if columns.is_empty() {
+        return Ok(());
+    }
+    let mut m = match module_core::settings::get(conn, COLUMNS_KEY).await? {
+        Some(serde_json::Value::Object(m)) => m,
+        _ => serde_json::Map::new(),
+    };
+    for c in columns {
+        let h = norm(&c.header);
+        if h.is_empty() || h.chars().count() > 60 || !known_field(&c.field) {
+            continue;
+        }
+        if field_of(&c.header) == Some(c.field.as_str()) {
+            m.remove(&h);
+        } else {
+            m.insert(h, serde_json::Value::String(c.field.clone()));
+        }
+    }
+    if m.len() > MAX_SAVED {
+        return Ok(());
+    }
+    module_core::settings::put(conn, ctx.tenant_id, COLUMNS_KEY, &serde_json::Value::Object(m), by).await
+}
 
 /// Обязательные поля строки (ADR-0028 п. 2).
 pub const REQUIRED: [&str; 5] = ["article", "name", "category", "sizes", "price"];
@@ -73,8 +130,9 @@ pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
     let table = if file_name.to_lowercase().ends_with(".csv") {
         csv(&String::from_utf8_lossy(bytes))
     } else {
-        let mut wb = open_workbook_auto_from_rs(Cursor::new(bytes.to_vec()))
-            .map_err(|_| AppError::Validation("Файл не похож на Excel или CSV — сохраните его как .xlsx".into()))?;
+        // Только .xlsx: старые форматы (.xls, .xlsb, .ods) не читаем (RUSTSEC-2026-0628).
+        let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes.to_vec()))
+            .map_err(|_| AppError::Validation("Файл не похож на .xlsx или .csv — сохраните его как .xlsx".into()))?;
         let range = wb
             .worksheet_range_at(0)
             .ok_or_else(|| AppError::Validation("В файле нет листов".into()))?
@@ -360,6 +418,29 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             }
         }
 
+        for (field, title, value) in [
+            ("material", "Материал", &row.material),
+            ("country", "Страна", &row.country),
+        ] {
+            if value.trim().chars().count() > 60 {
+                fail(&mut v, field, format!("{title} — не длиннее 60 знаков"));
+            }
+        }
+        if let Some(a) = row
+            .attributes
+            .iter()
+            .find(|a| a.name.trim().chars().count() > 60 || a.value.trim().chars().count() > 200)
+        {
+            fail(
+                &mut v,
+                "attr",
+                format!(
+                    "Характеристика «{}» — название до 60 знаков, значение до 200",
+                    a.name.trim()
+                ),
+            );
+        }
+
         // Размеры: по сетке категории; у категории без сетки — количество («3»).
         let mut parsed: Vec<(Option<Uuid>, i32)> = Vec::new();
         if row.sizes.trim().is_empty() {
@@ -520,10 +601,17 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
                         gender: r.gender.unwrap_or_default().to_owned(),
                         season: r.season.unwrap_or_default().to_owned(),
                         color: Some(r.row.color.trim().to_owned()).filter(|c| !c.is_empty()),
-                        material: None,
+                        material: Some(r.row.material.trim().to_owned()).filter(|c| !c.is_empty()),
                         brand: Some(r.row.brand.trim().to_owned()).filter(|c| !c.is_empty()),
-                        country: None,
-                        attributes: Vec::new(),
+                        country: Some(r.row.country.trim().to_owned()).filter(|c| !c.is_empty()),
+                        // Пустая ячейка — характеристика не создаётся (ADR-0028 п. 10).
+                        attributes: r
+                            .row
+                            .attributes
+                            .iter()
+                            .filter(|a| !a.value.trim().is_empty())
+                            .map(|a| (a.name.trim().to_owned(), a.value.trim().to_owned()))
+                            .collect(),
                         description: None,
                         sale_price: Money::new(r.price, currency),
                         location_id: None,
@@ -605,6 +693,7 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
             .await?;
         }
     }
+    remember(&mut tx, ctx, by, &input.columns).await?;
     r::set_source(&mut tx, id, "excel").await?;
     docs::recalc_totals(&mut tx, id).await?;
     docs::touch(&mut tx, id, by).await?;
@@ -654,6 +743,10 @@ mod tests {
         assert_eq!(field_of("Цена  продажи"), Some("price"));
         assert_eq!(field_of("Штрих-код"), Some("barcode"));
         assert_eq!(field_of("Размеры"), Some("sizes"));
+        assert_eq!(field_of("Материал"), Some("material"));
+        assert_eq!(field_of("Страна производства"), Some("country"));
+        assert_eq!(field_of("Подошва"), None);
+        assert!(known_field("attr") && known_field("skip") && known_field("price") && !known_field("photo"));
         assert_eq!(field_of("Примечание"), None);
     }
 

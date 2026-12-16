@@ -1495,7 +1495,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await download.saveAs("e2e/screenshots/import/шаблон_прихода.xlsx");
     const zip = readFileSync("e2e/screenshots/import/шаблон_прихода.xlsx").toString("utf8");
     const sheets = [...zip.matchAll(/<sheetData>(.*?)<\/sheetData>/g)].map((m) => [...m[1].matchAll(/<row[^>]*>(.*?)<\/row>/g)].map((r) => [...r[1].matchAll(/<c [^>]*?(?:t="inlineStr"[^>]*><is><t[^>]*>(.*?)<\/t><\/is>|><v>(.*?)<\/v>)<\/c>/g)].map((c) => c[1] ?? c[2] ?? "")));
-    expect(sheets[0][0]).toEqual(["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"]);
+    expect(sheets[0][0]).toEqual(["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Материал", "Страна", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"]);
     writeFileSync("e2e/screenshots/import/template.json", JSON.stringify(sheets, null, 1));
     // Снимок шаблона для отчёта: оба листа таблицами.
     const tmp = await page.context().newPage();
@@ -1513,10 +1513,15 @@ test.describe.serial("склад: приход, этикетки, списани
     const started = Date.now();
     await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_1-20.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });
     const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
-    await expect(map).toContainText("программа не узнала 1 столбец");
+    await expect(map).toContainText("программа не узнала 4 столбца");
+    await expect(map.getByLabel("Поле для столбца «Материал»")).toHaveValue("material");
     await expect(map.getByRole("button", { name: "Проверить строки" })).toBeDisabled();
     await shots(page, "20b-import-column-map");
     await map.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+    // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение.
+    for (const h of ["Подошва", "Подкладка", "Каблук"]) await map.getByLabel(`Поле для столбца «${h}»`).selectOption({ label: "Своя характеристика" });
+    await expect(map.getByLabel("Поле для столбца «Артикул»").locator("option", { hasText: "Своя характеристика" })).toHaveCount(0);
+    await shots(page, "20b2-import-column-map-attrs");
     await map.getByRole("button", { name: "Проверить строки" }).click();
     const steps = page.getByText(/^\d+ готов/);
     await expect(steps).toHaveText("457 готовы (457 новых, 0 из базы) · 43 с ошибками");
@@ -1577,6 +1582,12 @@ test.describe.serial("склад: приход, этикетки, списани
     const sizes = page.getByRole("table", { name: "Размеры" });
     const half = sizes.getByRole("row").filter({ hasText: /^36,5/ });
     await expect(half).toContainText("1");
+    // Карточка после загрузки: материал и свои характеристики из файла; «Каблук» у строки 2 заполнен.
+    const card = page.getByRole("region", { name: "Фото и данные" });
+    await expect(card).toContainText("Материалкожа");
+    await expect(card).toContainText("Подошварезина");
+    await expect(card).toContainText("Подкладкабайка");
+    await expect(card).toContainText("Каблук6 см");
     const code = (await half.locator(".prod-code").innerText()).trim();
     await shots(page, "20f-import-half-size-card");
     await page.getByRole("button", { name: "Печать этикеток", exact: true }).click();
@@ -1597,6 +1608,29 @@ test.describe.serial("склад: приход, этикетки, списани
     const data = page.getByRole("region", { name: "Фото и данные" });
     await expect(data).toContainText("Закупочная цена, последняяне указана");
     await expect(data).toContainText("Наценка—");
+    // «Каблук» пустой — характеристика не создаётся.
+    await expect(data).toContainText("Подошварезина");
+    await expect(data).not.toContainText("Каблук");
     await shots(page, "20g-import-cost-unknown-card");
+
+    // Вторая загрузка того же файла: «Розница» и свои столбцы узнаны сами — окна сопоставления нет (ADR-0028 п. 11).
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/receipts";
+    });
+    await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Из Excel" }).click();
+    await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+›Из Excel$/);
+    await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_21-40.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });
+    await expect(page.getByText(/^\d+ готов/)).toHaveText("457 готовы (0 новых, 457 из базы) · 43 с ошибками");
+    await expect(page.getByRole("dialog", { name: "Сопоставьте столбцы" })).toHaveCount(0);
+    await shots(page, "20h-import-second-file");
+    // Править — в том же окне: запомненный выбор показан.
+    await page.getByRole("button", { name: "Сопоставление столбцов" }).click();
+    const again = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
+    await expect(again).toContainText("все столбцы узнаны");
+    await expect(again.getByLabel("Поле для столбца «Розница»")).toHaveValue("price");
+    await expect(again.getByLabel("Поле для столбца «Подошва»")).toHaveValue("attr");
+    await shots(page, "20i-import-second-file-columns");
+    await again.getByRole("button", { name: "Отмена" }).click();
   });
 });

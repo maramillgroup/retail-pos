@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  COLUMN_SKIP,
   ColumnMapDialog,
   ColumnsMenu,
   DataTable,
@@ -36,11 +37,15 @@ const FIELDS: ColumnMapField[] = [
   { key: "season", title: "Сезон" },
   { key: "color", title: "Цвет" },
   { key: "brand", title: "Бренд" },
+  { key: "material", title: "Материал" },
+  { key: "country", title: "Страна" },
   { key: "sizes", title: "Размеры", required: true },
   { key: "cost", title: "Закупочная цена" },
   { key: "price", title: "Цена продажи", required: true },
   { key: "barcode", title: "Штрихкод" },
 ];
+/** Своя характеристика: заголовок столбца — название, ячейка — значение (ADR-0028 п. 10). */
+const ATTR: ColumnMapField = { key: "attr", title: "Своя характеристика" };
 /** Поле программы → поле строки запроса. */
 const ROW_KEY: Record<string, keyof ImportRowInput> = {
   article: "article",
@@ -51,6 +56,8 @@ const ROW_KEY: Record<string, keyof ImportRowInput> = {
   season: "season",
   color: "color",
   brand: "brand",
+  material: "material",
+  country: "country",
   sizes: "sizes",
   cost: "cost",
   price: "price",
@@ -61,9 +68,10 @@ const LINES: [string, string, string] = ["строка", "строки", "стр
 
 function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
   return file.rows.map((cells, i) => {
-    const r: ImportRowInput = { line: file.first_line + i, article: "", name: "", category: "", product_type: "", gender: "", season: "", color: "", brand: "", sizes: "", cost: "", price: "", barcode: "" };
+    const r: ImportRowInput = { line: file.first_line + i, article: "", name: "", category: "", product_type: "", gender: "", season: "", color: "", brand: "", material: "", country: "", attributes: [], sizes: "", cost: "", price: "", barcode: "" };
     map.forEach((f, c) => {
-      if (f && ROW_KEY[f]) (r as unknown as Record<string, string | number>)[ROW_KEY[f]] = cells[c] ?? "";
+      if (f === ATTR.key && file.headers[c]?.trim() && cells[c]?.trim()) r.attributes.push({ name: file.headers[c].trim(), value: cells[c] });
+      else if (f && ROW_KEY[f]) (r as unknown as Record<string, string | number>)[ROW_KEY[f]] = cells[c] ?? "";
     });
     return r;
   });
@@ -73,10 +81,10 @@ function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
 function template(refs: References): Uint8Array {
   const shoes = refs.categories.find((c) => c.size_scale_id) ?? refs.categories[0];
   const scale = refs.size_scales.find((s) => s.id === shoes?.size_scale_id);
-  const head = ["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"];
+  const head = ["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Материал", "Страна", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"];
   const rows = [
-    ["А-101", "Ботильоны замша", shoes?.name ?? "Обувь", "Ботильоны", "Женское", "Осень-весна", "чёрный", "", "36, 36,5, 37×2, 38", 12500, 24000, ""],
-    ["А-102", "Кеды текстиль", shoes?.name ?? "Обувь", "", "", "", "", "", "37; 38; 38; 39", "", 15000, ""],
+    ["А-101", "Ботильоны замша", shoes?.name ?? "Обувь", "Ботильоны", "Женское", "Осень-весна", "чёрный", "", "замша", "Турция", "36, 36,5, 37×2, 38", 12500, 24000, ""],
+    ["А-102", "Кеды текстиль", shoes?.name ?? "Обувь", "", "", "", "", "", "", "", "37; 38; 38; 39", "", 15000, ""],
   ];
   const hints = [
     ["Артикул", "обязательно", "как у поставщика; уже есть в каталоге — товар берётся оттуда"],
@@ -85,12 +93,13 @@ function template(refs: References): Uint8Array {
     ["Тип", "можно пусто", "новый тип заведётся сам"],
     ["Пол", "можно пусто", GENDERS.map(([, t]) => t).join(", ")],
     ["Сезон", "можно пусто", SEASONS.map(([, t]) => t).join(", ")],
-    ["Цвет, Бренд", "можно пусто", "дописываются потом в карточке товара"],
+    ["Цвет, Бренд, Материал, Страна", "можно пусто", "дописываются потом в карточке товара"],
     ["Размеры", "обязательно", "через запятую с пробелом или «;»: «36, 36,5, 37×2» — 36, 36,5 и две пары 37; половинный — «36,5» или «36.5»"],
     ["", "", `размеры «${scale?.name ?? ""}»: ${scale?.values.map((v) => v.label).join(", ") ?? ""}`],
     ["Закупочная цена", "можно пусто", "в тенге за пару; пусто — «закупка не указана»"],
     ["Цена продажи", "обязательно", "в тенге"],
     ["Штрихкод", "можно пусто", "заводской, только если размер один; иначе программа выдаст свои"],
+    ["Свои столбцы", "можно добавить", "«Подошва», «Подкладка», «Каблук»…: при загрузке выберите «Своя характеристика» — заголовок станет названием, ячейка значением; пустая ячейка — без характеристики"],
   ];
   return buildXlsxBook([
     { name: "Приход", header: head, rows },
@@ -203,7 +212,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
     setBusy("Добавляем строки в приход…");
     setError(null);
     try {
-      await api.importApply(session, id, { version: doc.version, file_name: file.file_name, rows });
+      // Выбор в окне сопоставления запоминается для магазина (ADR-0028 п. 11).
+      const columns = file.headers.flatMap((h, i) => (map[i] ? [{ header: h, field: map[i] as string }] : []));
+      await api.importApply(session, id, { version: doc.version, file_name: file.file_name, rows, columns });
       window.location.hash = stockHref("receipts", id);
     } catch (e) {
       const t = errorText(env, e, "Не удалось добавить строки");
@@ -266,7 +277,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           ) : r.error ? (
             <span className="imp-cell">
               <span className="imp-error">{r.error}</span>
-              {r.error_field && ["category", "gender", "season", "barcode"].includes(r.error_field) && fix(r, r.error_field, FIELDS.find((f) => f.key === r.error_field)?.title ?? "", String(raw(r.line)?.[ROW_KEY[r.error_field]] ?? ""))}
+              {r.error_field && ["category", "gender", "season", "barcode", "material", "country"].includes(r.error_field) && fix(r, r.error_field, FIELDS.find((f) => f.key === r.error_field)?.title ?? "", String(raw(r.line)?.[ROW_KEY[r.error_field]] ?? ""))}
             </span>
           ) : r.warning ? (
             <span className="imp-warn">{r.warning}</span>
@@ -335,7 +346,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           type="file"
           hidden
           aria-label="Файл прихода"
-          accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) void pick(f);
@@ -370,14 +381,19 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
                 Все · {check.rows.length}
               </button>
             </div>
-            <ColumnsMenu
-              columns={view.order.map((k) => ({ key: k, title: columns.find((c) => c.key === k)?.title ?? k, locked: k === "line" }))}
-              order={view.order}
-              hidden={view.hidden}
-              perPage={view.perPage}
-              onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
-              onReset={() => saveView(null)}
-            />
+            <div className="imp-tabs__tools">
+              <button type="button" className="imp-link" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
+                Сопоставление столбцов
+              </button>
+              <ColumnsMenu
+                columns={view.order.map((k) => ({ key: k, title: columns.find((c) => c.key === k)?.title ?? k, locked: k === "line" }))}
+                order={view.order}
+                hidden={view.hidden}
+                perPage={view.perPage}
+                onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
+                onReset={() => saveView(null)}
+              />
+            </div>
           </div>
           {shown.length === 0 ? (
             <div className="uk-table-wrap">
@@ -410,6 +426,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           samples={file.rows[0] ?? []}
           fields={FIELDS}
           value={map}
+          unknown={file.columns.filter((c) => c === null).length}
+          custom={ATTR}
+          customFor={file.columns.map((c) => c === null || c === ATTR.key || c === COLUMN_SKIP)}
           onChange={setMap}
           onApply={() => {
             setMapOpen(false);

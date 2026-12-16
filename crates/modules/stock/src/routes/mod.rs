@@ -193,8 +193,13 @@ struct FileName {
 }
 
 /// Файл .xlsx или .csv телом запроса; имя — в адресе.
-async fn import_file(Query(f): Query<FileName>, body: Bytes) -> AppResult<Json<ImportFile>> {
-    Ok(Json(import::read(&f.name, &body)?))
+async fn import_file(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Query(f): Query<FileName>,
+    body: Bytes,
+) -> AppResult<Json<ImportFile>> {
+    Ok(Json(import::read_file(&s.db, &ctx, &f.name, &body).await?))
 }
 
 async fn import_check(

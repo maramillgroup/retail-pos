@@ -246,6 +246,7 @@ div.imp-step { cursor: default; }
 .imp-step[aria-disabled="true"] { opacity: 0.6; }
 .imp-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .imp-tabs__list { display: flex; gap: 8px; flex-wrap: wrap; }
+.imp-tabs__tools { display: flex; align-items: center; gap: 16px; }
 .imp-tab { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--key); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .imp-tab[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
 .imp-input { width: 100%; max-width: 150px; min-height: 40px; box-sizing: border-box; border-radius: 10px; border: 1.5px solid var(--danger); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); }

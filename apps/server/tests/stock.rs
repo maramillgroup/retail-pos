@@ -2726,8 +2726,9 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
 /// Файл прихода на 500 строк (выдуманные данные): ошибки ввода, пустые обязательные поля, оба способа записи пар,
 /// половинные размеры, пустая закупка, неузнанный заголовок «Розница», артикул из каталога с другим названием.
 fn import_csv() -> String {
-    let mut s =
-        String::from("Артикул;Название;Категория;Тип;Пол;Сезон;Цвет;Бренд;Размеры;Закупочная цена;Розница;Штрихкод\n");
+    let mut s = String::from(
+        "Артикул;Название;Категория;Тип;Пол;Сезон;Цвет;Бренд;Размеры;Закупочная цена;Розница;Штрихкод;Подошва;Подкладка;Материал\n",
+    );
     for i in 0..500 {
         let mut article = format!("T-{i:04}");
         let mut name = format!("Тестовая модель {i}");
@@ -2751,7 +2752,8 @@ fn import_csv() -> String {
             name = "Ботильоны другие".into();
         }
         s.push_str(&format!(
-            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;{sizes};{cost};{price};\n"
+            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;{sizes};{cost};{price};;резина;{};кожа\n",
+            if i % 2 == 0 { "байка" } else { "" }
         ));
     }
     s
@@ -2789,14 +2791,16 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
     let columns: Vec<Option<String>> = serde_json::from_value(f.body["columns"].clone()).unwrap();
     assert_eq!(columns[10], None);
     assert_eq!(columns[8].as_deref(), Some("sizes"));
+    // «Подошва», «Подкладка» — не поля шаблона; «Материал» — базовое поле товара (ADR-0028 п. 10).
+    assert_eq!((columns[12].as_deref(), columns[13].as_deref()), (None, None));
+    assert_eq!(columns[14].as_deref(), Some("material"));
+    let headers: Vec<String> = serde_json::from_value(f.body["headers"].clone()).unwrap();
     assert_eq!(f.body["rows"].as_array().unwrap().len(), 500);
-    // «Розница» → цена продажи (как в окне сопоставления).
-    let field = |i: usize| {
-        if i == 10 {
-            Some("price".to_owned())
-        } else {
-            columns[i].clone()
-        }
+    // «Розница» → цена продажи, «Подошва» и «Подкладка» → своя характеристика (как в окне сопоставления).
+    let field = |i: usize| match i {
+        10 => Some("price".to_owned()),
+        12 | 13 => Some("attr".to_owned()),
+        _ => columns[i].clone(),
     };
     fn key(f: &str) -> &str {
         match f {
@@ -2811,10 +2815,16 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
         .enumerate()
         .map(|(n, cells)| {
             let mut row = json!({ "line": n + 2, "article": "", "name": "", "category": "", "product_type": "", "gender": "",
-                "season": "", "color": "", "brand": "", "sizes": "", "cost": "", "price": "", "barcode": "" });
+                "season": "", "color": "", "brand": "", "material": "", "country": "", "attributes": [], "sizes": "",
+                "cost": "", "price": "", "barcode": "" });
             for (i, c) in cells.as_array().unwrap().iter().enumerate() {
-                if let Some(fl) = field(i) {
-                    row[key(&fl)] = c.clone();
+                match field(i).as_deref() {
+                    Some("attr") => row["attributes"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!({ "name": headers[i], "value": c })),
+                    Some(fl) => row[key(fl)] = c.clone(),
+                    None => {}
                 }
             }
             row
@@ -2878,7 +2888,12 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
         &app,
         &owner,
         &format!("/api/v1/stock/receipts/{doc}/import"),
-        json!({ "version": version, "file_name": "prihod.csv", "rows": rows }),
+        json!({ "version": version, "file_name": "prihod.csv", "rows": rows, "columns": [
+            { "header": "Розница", "field": "price" },
+            { "header": "Подошва", "field": "attr" },
+            { "header": "Подкладка", "field": "attr" },
+            { "header": "Материал", "field": "material" },
+        ] }),
     )
     .await;
     assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
@@ -2914,6 +2929,42 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
         "{:?}",
         history.body
     );
+
+    // Свои характеристики и материал — в карточке товара; пустая «Подкладка» — без характеристики.
+    for (article, attrs) in [
+        (
+            "T-0000",
+            r#"[{"name":"Подошва","value":"резина"},{"name":"Подкладка","value":"байка"}]"#,
+        ),
+        ("T-0001", r#"[{"name":"Подошва","value":"резина"}]"#),
+    ] {
+        let sql = format!(
+            "SELECT count(*) FROM products WHERE draft_doc_id = $1 AND article = '{article}' AND material = 'кожа' \
+             AND attributes = '{attrs}'::jsonb"
+        );
+        assert_eq!(scalar(&t, &s, &sql, doc).await, 1, "{article}");
+    }
+    // Второй файл: «Розница» и свои столбцы узнаются сами — сопоставление запомнено (ADR-0028 п. 11).
+    let again = common::call_raw(
+        &app,
+        "POST",
+        &format!("/api/v1/stock/receipts/{doc}/import/file?name=prihod.csv"),
+        &owner,
+        "text/csv",
+        import_csv().into_bytes(),
+    )
+    .await;
+    let columns: Vec<Option<String>> = serde_json::from_value(again.body["columns"].clone()).unwrap();
+    assert_eq!(
+        (
+            columns[10].as_deref(),
+            columns[12].as_deref(),
+            columns[13].as_deref(),
+            columns[14].as_deref()
+        ),
+        (Some("price"), Some("attr"), Some("attr"), Some("material"))
+    );
+    assert!(columns.iter().all(Option::is_some), "{columns:?}");
 
     // Проведение: партии без закупки — «закупка не указана»; в карточке — не указана, наценки нет.
     let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;

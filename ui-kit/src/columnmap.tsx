@@ -7,10 +7,15 @@ export interface ColumnMapField {
   required?: boolean;
 }
 
+/** Значение «пропустить»: столбец не загружается. */
+export const COLUMN_SKIP = "skip";
+
 /**
- * Окно «ваш столбец → поле программы» (загрузка прихода из Excel, ADR-0028 п. 6; в макете ImportExcel его нет —
- * показано на витрине ui-kit). Строка — столбец файла: заголовок, пример значения из первой строки и выбор поля;
- * «— пропустить —» — столбец не загружается. Одно поле — одному столбцу. Без обязательных полей проверка недоступна.
+ * Окно «ваш столбец → поле программы» (загрузка прихода из Excel, ADR-0028 п. 6, 10, 11; в макете ImportExcel его
+ * нет — показано на витрине ui-kit). Строка — столбец файла: заголовок, пример значения из первой строки и выбор поля;
+ * «— пропустить —» — столбец не загружается. Одно поле — одному столбцу; `custom` («Своя характеристика») — любому
+ * числу столбцов, кроме узнанных полей шаблона (`customFor`). Без обязательных полей проверка недоступна.
+ * `unknown` — сколько столбцов программа не узнала; 0 — окно открыто, чтобы поправить запомненный выбор.
  */
 export function ColumnMapDialog({
   fileName,
@@ -18,6 +23,9 @@ export function ColumnMapDialog({
   samples,
   fields,
   value,
+  unknown,
+  custom,
+  customFor,
   onChange,
   onApply,
   onClose,
@@ -27,18 +35,25 @@ export function ColumnMapDialog({
   /** Значения первой строки данных — «например: 3712». */
   samples: string[];
   fields: ColumnMapField[];
-  /** Поле для каждого столбца файла; `null` — пропустить. */
+  /** Поле для каждого столбца файла; `null` — не выбрано (не загружается), `skip` — пропустить. */
   value: (string | null)[];
+  unknown: number;
+  custom?: ColumnMapField;
+  /** Каким столбцам можно выбрать `custom`. */
+  customFor?: boolean[];
   onChange: (value: (string | null)[]) => void;
   onApply: () => void;
   onClose: () => void;
 }) {
-  const unknown = headers.filter((_, i) => value[i] === null).length;
   const missing = fields.filter((f) => f.required && !value.includes(f.key));
   return (
     <Dialog title="Сопоставьте столбцы" onClose={onClose}>
       <p className="uk-cm__sub">
-        {fileName} · программа не узнала {unknown} {unknown === 1 ? "столбец" : unknown < 5 ? "столбца" : "столбцов"}. Выберите, что в каждом из них, или пропустите лишние.
+        {fileName} ·{" "}
+        {unknown > 0
+          ? `программа не узнала ${unknown} ${unknown === 1 ? "столбец" : unknown < 5 ? "столбца" : "столбцов"}. Выберите, что в каждом из них, или пропустите лишние.`
+          : "все столбцы узнаны. Поменяйте, если программа поняла столбец неверно."}{" "}
+        Выбор запоминается для следующих файлов.
       </p>
       <div className="uk-cm__list" role="table" aria-label="Столбцы файла">
         <div className="uk-cm__row uk-cm__row--head" role="row">
@@ -55,10 +70,15 @@ export function ColumnMapDialog({
               <select
                 className="uk-fp__input"
                 aria-label={`Поле для столбца «${h || i + 1}»`}
-                value={value[i] ?? ""}
-                onChange={(e) => onChange(value.map((v, k) => (k === i ? e.target.value || null : v === e.target.value ? null : v)))}
+                value={value[i] === COLUMN_SKIP ? "" : (value[i] ?? "")}
+                onChange={(e) => {
+                  const f = e.target.value || COLUMN_SKIP;
+                  // Поле шаблона — одному столбцу: у прежнего столбца выбор снимается.
+                  onChange(value.map((v, k) => (k === i ? f : v === f && f !== custom?.key && f !== COLUMN_SKIP ? null : v)));
+                }}
               >
                 <option value="">— пропустить —</option>
+                {custom && (customFor?.[i] ?? true) && <option value={custom.key}>{custom.title}</option>}
                 {fields.map((f) => (
                   <option key={f.key} value={f.key}>
                     {f.title}

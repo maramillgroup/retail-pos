@@ -616,6 +616,8 @@ const MAP_FIELDS = [
   { key: "season", title: "Сезон" },
   { key: "color", title: "Цвет" },
   { key: "brand", title: "Бренд" },
+  { key: "material", title: "Материал" },
+  { key: "country", title: "Страна" },
   { key: "sizes", title: "Размеры", required: true },
   { key: "cost", title: "Закупочная цена" },
   { key: "price", title: "Цена продажи", required: true },
@@ -623,13 +625,14 @@ const MAP_FIELDS = [
 ];
 
 function ColumnMap() {
-  const headers = ["Артикул", "Название", "Кат.", "Тип", "Цвет", "Размеры", "Опт", "Розница", "Примечание"];
-  const samples = ["4102", "Ботильоны лак, бордо", "Обувь", "Ботильоны", "бордо", "36, 36,5, 37×2", "11 500", "23 000", "новая коллекция"];
-  const [value, setValue] = useState<(string | null)[]>(["article", "name", null, "type", "color", "sizes", null, null, null]);
+  const headers = ["Артикул", "Название", "Кат.", "Тип", "Цвет", "Материал", "Размеры", "Опт", "Розница", "Подошва", "Подкладка", "Примечание"];
+  const samples = ["4102", "Ботильоны лак, бордо", "Обувь", "Ботильоны", "бордо", "лак", "36, 36,5, 37×2", "11 500", "23 000", "резина", "байка", "новая коллекция"];
+  const initial: (string | null)[] = ["article", "name", null, "type", "color", "material", "sizes", null, null, null, null, null];
+  const [value, setValue] = useState(initial);
   const [open, setOpen] = useState(true);
   return (
     <div style={{ height: "100vh", background: "#F6F6F3" }}>
-      {open && <ColumnMapDialog fileName="ИТ_1-20.xlsx" headers={headers} samples={samples} fields={MAP_FIELDS} value={value} onChange={setValue} onApply={() => setOpen(false)} onClose={() => setOpen(false)} />}
+      {open && <ColumnMapDialog fileName="ИТ_1-20.xlsx" headers={headers} samples={samples} fields={MAP_FIELDS} value={value} unknown={initial.filter((v) => v === null).length} custom={{ key: "attr", title: "Своя характеристика" }} customFor={initial.map((v) => v === null)} onChange={setValue} onApply={() => setOpen(false)} onClose={() => setOpen(false)} />}
     </div>
   );
 }

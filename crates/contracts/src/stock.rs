@@ -710,8 +710,9 @@ pub struct ProductEditInput {
 pub struct ImportFile {
     pub file_name: String,
     pub headers: Vec<String>,
-    /// Поле программы: `article`, `name`, `category`, `type`, `gender`, `season`, `color`, `brand`, `sizes`,
-    /// `cost`, `price`, `barcode`.
+    /// Поле программы: `article`, `name`, `category`, `type`, `gender`, `season`, `color`, `brand`, `material`,
+    /// `country`, `sizes`, `cost`, `price`, `barcode`; `attr` — своя характеристика (заголовок — название),
+    /// `skip` — пропустить; `None` — не узнан. Сопоставление, запомненное магазином, учтено (ADR-0028 п. 11).
     pub columns: Vec<Option<String>>,
     pub rows: Vec<Vec<String>>,
     pub first_line: i32,
@@ -730,10 +731,25 @@ pub struct ImportRowInput {
     pub season: String,
     pub color: String,
     pub brand: String,
+    #[serde(default)]
+    pub material: String,
+    #[serde(default)]
+    pub country: String,
+    /// Свои характеристики: заголовок столбца → значение ячейки (ADR-0028 п. 10).
+    #[serde(default)]
+    pub attributes: Vec<AttributeInput>,
     pub sizes: String,
     pub cost: String,
     pub price: String,
     pub barcode: String,
+}
+
+/// Выбор в окне сопоставления: заголовок файла → поле программы, `attr` или `skip` (ADR-0028 п. 11).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportColumn {
+    pub header: String,
+    pub field: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -787,4 +803,7 @@ pub struct ImportApplyInput {
     pub version: i32,
     pub file_name: String,
     pub rows: Vec<ImportRowInput>,
+    /// Сопоставление столбцов этого файла — магазин его запоминает.
+    #[serde(default)]
+    pub columns: Vec<ImportColumn>,
 }
