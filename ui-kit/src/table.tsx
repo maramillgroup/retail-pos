@@ -64,6 +64,7 @@ export function DataTable<T>({
   order,
   minWidth,
   footer,
+  rowTone,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -84,6 +85,8 @@ export function DataTable<T>({
   minWidth?: number;
   /** Под таблицей внутри карточки: страницы (макет Pager). */
   footer?: ReactNode;
+  /** Подсветка строки: `error` — строка с ошибкой (макет ImportExcel). */
+  rowTone?: (row: T) => "error" | undefined;
 }) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
   const sort = onSortChange ? (controlledSort ?? null) : localSort;
@@ -148,7 +151,7 @@ export function DataTable<T>({
             const href = rowHref ? rowHref(r) : null;
             const link = Boolean(href || onRowClick);
             return (
-              <tr key={k} className={link ? "uk-row" : undefined} data-selected={on ? "true" : undefined}>
+              <tr key={k} className={link ? "uk-row" : undefined} data-selected={on ? "true" : undefined} data-tone={rowTone?.(r)}>
                 {selected && (
                   <td className="uk-table__sel">
                     <input type="checkbox" aria-label="Выбрать строку" checked={on} onChange={() => toggle(k)} />

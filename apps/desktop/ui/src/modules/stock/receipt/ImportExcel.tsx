@@ -254,10 +254,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           ) : r.error_field === "article" && !r.duplicate_of ? (
             fix(r, "article", "Артикул", raw(r.line)?.article ?? "")
           ) : (
-            <span className="imp-product">
-              <strong>{r.name || "—"}</strong>
-              <small>арт. {r.article || "—"}</small>
-            </span>
+            <strong>{r.name || "—"}</strong>
           ),
       },
       { key: "sizes", title: "Размер", wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", "Размер", raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
@@ -405,6 +402,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
               columns={columns}
               rows={pageRows}
               rowKey={(r) => String(r.line)}
+              rowTone={(r) => (r.status === "error" ? "error" : undefined)}
               order={view.order}
               hidden={view.hidden}
               minWidth={980}
