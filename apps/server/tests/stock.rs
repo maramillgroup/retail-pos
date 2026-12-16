@@ -3055,3 +3055,194 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
     assert_eq!(list.body["rows"][0]["sizes"][1]["qty"].as_i64(), Some(1));
     t.drop().await;
 }
+
+/// Приёмка В1 — эталонный набор §12.4, шаги склада (1, 3, 6, 8; продажи, расходы и инвентаризация — вехи В2, В5,
+/// В4), плюс переоценка и отмена прихода; три роли. В конце — сквозные правила из `docs/acceptance/b1-reconcile.sql`.
+#[tokio::test]
+async fn reference_set_12_4_b1() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let manager = login(&app, &s, RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+
+    // Шаг 1. Приход № 1: Ботильоны 37 × 2, 38 × 2, закуп 12 000 ₸, цена 24 000 ₸ → 4 пары, себестоимость 48 000 ₸.
+    let d1 = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let receipt1 = id(&d1.body["id"]);
+    let p1 = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{receipt1}/products"),
+        json!({
+            "version": d1.body["version"], "name": "Ботильоны эталон", "article": "A-124", "category_id": r.shoes,
+            "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_200_000, "sale_price": 2_400_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 2 }, { "size_value_id": r.s38, "qty": 2 }]
+        }),
+    )
+    .await;
+    assert_eq!(p1.status, StatusCode::OK, "{:?}", p1.body);
+    let (sku37, sku38) = (id(&p1.body["lines"][0]["sku_id"]), id(&p1.body["lines"][1]["sku_id"]));
+    let product = id(&p1.body["lines"][0]["product_id"]);
+    let posted = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{receipt1}/post"),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    assert_eq!(balance(&t, &s, sku37).await, (2, 2_400_000));
+    assert_eq!(balance(&t, &s, sku38).await, (2, 2_400_000));
+    let stock = |sql: &'static str| {
+        let (t, s) = (&t, &s);
+        async move { scalar(t, s, sql, product).await }
+    };
+    let total_qty = "SELECT coalesce(sum(b.qty), 0)::bigint FROM stock_balances b JOIN skus k ON k.id = b.sku_id WHERE k.product_id = $1";
+    let total_cost = "SELECT coalesce(sum(b.cost_amount), 0)::bigint FROM stock_balances b JOIN skus k ON k.id = b.sku_id WHERE k.product_id = $1";
+    assert_eq!((stock(total_qty).await, stock(total_cost).await), (4, 4_800_000));
+
+    // Шаг 3. Приход № 2 (управляющий): 37 × 1 по 14 000 ₸ → две партии размера 37.
+    let d2 = post(
+        &app,
+        &manager,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "unit_cost": 1_400_000, "sale_price": 2_400_000 }] }),
+    )
+    .await;
+    let receipt2 = id(&d2.body["id"]);
+    let p2 = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/receipts/{receipt2}/post"),
+        pin("5937"),
+    )
+    .await;
+    assert_eq!(p2.status, StatusCode::OK, "{:?}", p2.body);
+    assert_eq!(
+        scalar(&t, &s, "SELECT count(*) FROM batches WHERE sku_id = $1", sku37).await,
+        2
+    );
+    assert_eq!(balance(&t, &s, sku37).await, (3, 3_800_000));
+
+    // Шаг 6. Списание 1 пары 38 (брак, управляющий) → себестоимость по партии 12 000 ₸ (доставка 1 000 ₸ — В5).
+    let w = post(
+        &app,
+        &manager,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku38, "qty": 1, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    let writeoff = id(&w.body["id"]);
+    let wp = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/writeoffs/{writeoff}/post"),
+        pin("5937"),
+    )
+    .await;
+    assert_eq!(wp.status, StatusCode::OK, "{:?}", wp.body);
+    assert_eq!(wp.body["total_cost"].as_i64(), Some(1_200_000));
+    assert_eq!(balance(&t, &s, sku38).await, (1, 1_200_000));
+
+    // Продавец: списание и переоценку не проводит, закупочной не видит.
+    let sw = post(
+        &app,
+        &seller,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert_eq!(sw.status, StatusCode::FORBIDDEN);
+    let seller_card = get(&app, &seller, &format!("/api/v1/stock/products/{product}/card")).await;
+    assert_eq!(seller_card.status, StatusCode::OK, "{:?}", seller_card.body);
+    assert_eq!(seller_card.body["last_cost"], Value::Null);
+
+    // Переоценка (управляющий): 24 000 → 22 000 ₸ на весь товар; себестоимость не меняется.
+    let rv = post(
+        &app,
+        &manager,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let rv_id = id(&rv.body["id"]);
+    let saved = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/revaluations/{rv_id}"),
+        json!({ "version": rv.body["version"], "doc_date": DATE, "reason_id": r.revalue_reason, "lines": [
+            { "sku_id": sku37, "new_price": 2_200_000 }, { "sku_id": sku38, "new_price": 2_200_000 }
+        ] }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let rp = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/revaluations/{rv_id}/post"),
+        pin("5937"),
+    )
+    .await;
+    assert_eq!(rp.status, StatusCode::OK, "{:?}", rp.body);
+    assert_eq!(
+        get(&app, &owner, &format!("/api/v1/catalog/products/{product}"))
+            .await
+            .body["sale_price"]
+            .as_i64(),
+        Some(2_200_000)
+    );
+    assert_eq!((stock(total_qty).await, stock(total_cost).await), (4, 5_000_000));
+
+    // Шаг 8. Отмена проведения прихода № 1 — отказ: партия уже расходовалась.
+    let unpost = |doc: Uuid| format!("/api/v1/stock/documents/{doc}/unpost");
+    let refused = post(
+        &app,
+        &owner,
+        &unpost(receipt1),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "проверка" }),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        refused.body["message"],
+        "Товар из этого прихода уже продан или списан — отменить проведение нельзя"
+    );
+    // Приход № 2 не расходовался — отменяется; его пара 37 уходит со склада.
+    let undone = post(
+        &app,
+        &owner,
+        &unpost(receipt2),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "пришёл не тот размер" }),
+    )
+    .await;
+    assert_eq!(undone.status, StatusCode::OK, "{:?}", undone.body);
+    assert_eq!(balance(&t, &s, sku37).await, (2, 2_400_000));
+    assert_eq!((stock(total_qty).await, stock(total_cost).await), (3, 3_600_000));
+
+    // Сквозные правила учёта (docs/acceptance/b1-reconcile.sql, блоки «@check»): везде 0.
+    let sql = include_str!("../../../docs/acceptance/b1-reconcile.sql");
+    let checks: Vec<(&str, &str)> = sql
+        .split("-- @check ")
+        .skip(1)
+        .map(|b| {
+            let (title, rest) = b.split_once('\n').unwrap();
+            (title, rest.split_once(';').unwrap().0)
+        })
+        .collect();
+    assert_eq!(checks.len(), 4);
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    for (title, q) in checks {
+        let (n,): (i64,) = sqlx::query_as(q).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(n, 0, "{title}");
+    }
+    tx.commit().await.unwrap();
+    t.drop().await;
+}
