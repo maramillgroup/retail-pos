@@ -242,13 +242,6 @@ test.describe.serial("склад: приход, этикетки, списани
     // «Карточка товара ›» ведёт в карточку товара (ADR-0027).
     await expect(view.getByRole("link", { name: "Карточка товара ›" })).toHaveAttribute("href", /^#\/stock\/products\/[0-9a-f-]+$/);
     await pair(page, "ReceiptDone", "04-row-panel");
-    // Неактивная ссылка серая; при наведении — подсказка (ADR-0017 п. 2).
-    for (const theme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: theme });
-      await cardLink.hover();
-      await page.screenshot({ path: `e2e/screenshots/08e-card-link-hint-1440-${theme}.png`, animations: "disabled" });
-    }
-    await page.emulateMedia({ colorScheme: "light" });
     await view.getByRole("button", { name: "Характеристики и описание" }).click();
     await expect(view.getByText("Высота каблука")).toBeVisible();
     await shots(page, "08d-receipt-posted-product");
