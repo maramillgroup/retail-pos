@@ -156,6 +156,43 @@ test.describe.serial("аудит экранов склада «как прода
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  test("приход из Excel, печать этикеток без документа, экран входа: владелец, 1440 и 640", async () => {
+    for (const w of [1440, 640]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await signIn(page, ...PINS["Дарья"]);
+      // «+» → «Из Excel»: шаги, вкладки, ⚙, «Сопоставление столбцов».
+      await go(page, "#/stock/receipts");
+      current = `Дарья · ${w} · Из Excel`;
+      await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Из Excel" }).click();
+      await page.waitForTimeout(800);
+      await screen(page, `Дарья · ${w} · Из Excel (пусто)`, { rows: false, sort: false });
+      const csv = ["Артикул;Название;Категория;Размеры;Розница", "AU-1;Аудит туфли;Обувь;37, 38;20000", "AU-2;;Обувь;99;"].join("\n");
+      await page.getByLabel("Файл прихода").setInputFiles({ name: "аудит.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+      await page.waitForTimeout(800);
+      await check(page, `Дарья · ${w} · Из Excel · окно сопоставления`);
+      await page.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+      await page.getByRole("button", { name: "Проверить строки" }).click();
+      await page.waitForTimeout(800);
+      await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });
+      // Черновик удаляем, чтобы не копились.
+      await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: /^Приход № / }).click();
+      await page.getByRole("button", { name: "Удалить черновик" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+      // Печать этикеток без документа (LabelsFree).
+      await go(page, "#/stock/labels");
+      await screen(page, `Дарья · ${w} · Печать этикеток без документа`, { rows: false });
+      // Экран входа: меню магазина → «Сменить пользователя».
+      await page.locator(".uk-store__btn").first().click();
+      await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+      await page.waitForTimeout(400);
+      current = `экран входа · ${w}`;
+      await check(page, `экран входа · ${w}`);
+      await signIn(page, ...PINS["Дарья"]);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
   test("пустой магазин, 1440 и 640: владелец", async ({ browser }) => {
     const file = process.env.SEED_FILE_EMPTY;
     test.skip(!file, "нет второго магазина");
