@@ -387,6 +387,7 @@ export function Products({ env }: { env: StockEnv }) {
       />
       {panel && (
         <FilterPanel
+          onClose={openPanel}
           columns={4}
           onReset={() => setDraft(EMPTY)}
           onShow={() => {

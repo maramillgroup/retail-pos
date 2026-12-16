@@ -340,14 +340,27 @@ export function FilterPanel({
   onShow,
   showLabel,
   columns = 3,
+  onClose,
 }: {
   children: ReactNode;
   onReset: () => void;
   onShow: () => void;
+  /** Esc закрывает панель (ТЗ 8.8), если не открыто окно поверх и фокус не в раскрытом списке. */
+  onClose?: () => void;
   showLabel: string;
   /** Полей в ряд на широком экране: 3 (по умолчанию) или 4 (макет Products). */
   columns?: 3 | 4;
 }) {
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"], .uk-pop')) return;
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="uk-fp" id="filters">
       <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>

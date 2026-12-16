@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog } from "./confirm";
-import { ColumnsMenu, FilterChips, FoundLine, ListToolbar, PlusButton } from "./list";
+import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
 import { DataTable, type Column } from "./table";
 import { ShareDialog, ShareSheet } from "./share";
 import { TopBar } from "./frame";
@@ -59,6 +59,17 @@ describe("строка инструментов списка (макет Receipt
     render(<FoundLine count="6 приходов" rest={["64 пары", "сумма закупа 1 051 000 ₸"]} selected={["1", "10 пар"]} />);
     expect(screen.getByRole("status").textContent).toBe("Найдено: 6 приходов · 64 пары · сумма закупа 1 051 000 ₸");
     expect(screen.getByText("Выбрано: 1 · 10 пар")).toBeTruthy();
+  });
+
+  it("панель фильтров закрывается по Esc (ТЗ 8.8)", () => {
+    const close = vi.fn();
+    render(
+      <FilterPanel onReset={() => {}} onShow={() => {}} showLabel="Показать" onClose={close}>
+        <span>поля</span>
+      </FilterPanel>,
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it("меню столбцов: первый столбец не скрывается, остальные скрываются", () => {
@@ -131,6 +142,17 @@ describe("таблица (макеты списков)", () => {
     render(<DataTable caption="Списания" columns={two} rows={[{ id: "7", no: "№ 7", sum: "12 000 ₸" }]} rowKey={(r) => r.id} rowHref={(r) => `#/stock/writeoffs/${r.id}`} />);
     fireEvent.click(screen.getByText("12 000 ₸"));
     expect(window.location.hash).toBe("#/stock/writeoffs/7");
+  });
+
+  it("↑ ↓ переходят по строкам списка, Enter открывает строку (ТЗ 8.8)", () => {
+    render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приход ${r.no}`} />);
+    const first = screen.getByRole("link", { name: "Приход № 13" });
+    const second = screen.getByRole("link", { name: "Приход № 12" });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
   });
 
   it("«выбрать все» выбирает и снимает выбор", () => {

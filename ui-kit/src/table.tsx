@@ -144,7 +144,21 @@ export function DataTable<T>({
             {clickable && <th scope="col" className="uk-table__chev" aria-label="Открыть" />}
           </tr>
         </thead>
-        <tbody>
+        <tbody
+          // ↑ ↓ — по строкам списка, Enter — открыть строку (ТЗ 8.8): фокус переходит между ссылками строк.
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            const t = e.target as Element;
+            if (!t.classList.contains("uk-rowlink")) return;
+            const links = [...e.currentTarget.querySelectorAll<HTMLElement>(".uk-rowlink")];
+            const next = links[links.indexOf(t as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1)];
+            if (next) {
+              e.preventDefault();
+              next.focus();
+              next.scrollIntoView?.({ block: "nearest" });
+            }
+          }}
+        >
           {shown.map((r) => {
             const k = rowKey(r);
             const on = selected?.has(k) ?? false;

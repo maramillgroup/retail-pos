@@ -202,6 +202,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
       />
       {panelOpen && (
         <FilterPanel
+          onClose={() => setPanelOpen(false)}
           onReset={() => setDraft({ city: "", receipts: "" })}
           onShow={() => {
             setFilters(draft);
