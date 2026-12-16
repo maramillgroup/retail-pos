@@ -36,7 +36,8 @@ async function register(page: Page, email: string, password: string) {
 
 async function signIn(page: Page, who: string, pin: string, temporary?: string) {
   if (await page.getByRole("navigation", { name: "Главное меню" }).isVisible().catch(() => false)) {
-    await page.getByRole("button", { name: /Демо-магазин|Демо/ }).first().click();
+    // Кнопка магазина в полосе: в узком окне видна только буква — ищем по классу.
+    await page.locator(".uk-store__btn").first().click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
   }
   await page.getByLabel("Сотрудник").selectOption({ label: who });
@@ -72,7 +73,7 @@ async function walk(page: Page, label: string) {
     await toggle.click();
   }
   // Меню магазина в верхней полосе.
-  const store = page.getByRole("button", { name: /Демо/ }).first();
+  const store = page.locator(".uk-store__btn").first();
   await store.click();
   await check(page, `${label} · меню магазина`);
   await page.keyboard.press("Escape");

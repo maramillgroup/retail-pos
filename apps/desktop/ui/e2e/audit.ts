@@ -94,6 +94,13 @@ export async function check(page: Page, where: string): Promise<void> {
   await page.waitForTimeout(250);
   const file = await shot(page, where);
   for (const o of await overlaps(page)) report(page, { where, kind: "перекрыт", what: o.el, by: o.by, shot: file });
+  // На широком окне (от 1280) таблица не должна прокручиваться вбок: в макетах все столбцы видны.
+  if ((page.viewportSize()?.width ?? 0) >= 1280) {
+    const wide = await page.locator(".uk-table-wrap").evaluateAll((ws) =>
+      ws.filter((w) => w.scrollWidth > w.clientWidth + 1).map((w) => `«${w.querySelector("caption")?.textContent ?? "таблица"}»: шире на ${w.scrollWidth - w.clientWidth} px`),
+    );
+    for (const w of wide) report(page, { where, kind: "таблица шире экрана", what: w, shot: file });
+  }
   note(page, where, "снимок и перекрытия");
 }
 
@@ -168,7 +175,7 @@ export async function popups(page: Page, where: string): Promise<void> {
       continue;
     }
     await page.waitForTimeout(300);
-    const expanded = await t.getAttribute("aria-expanded");
+    const expanded = await t.getAttribute("aria-expanded", { timeout: 1000 }).catch(() => null);
     const opened = expanded === "true" || (await page.locator('[role="dialog"]').count()) > dialogs || (await page.locator(".uk-pop").count()) > 0;
     note(page, where, `меню «${name}»`);
     if (!opened) {
@@ -178,7 +185,7 @@ export async function popups(page: Page, where: string): Promise<void> {
     await check(page, `${where} · ${name}`);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
-    const still = (await t.getAttribute("aria-expanded")) === "true" || (await page.locator('[role="dialog"]').count()) > dialogs || (await page.locator(".uk-pop").count()) > 0;
+    const still = (await t.getAttribute("aria-expanded", { timeout: 1000 }).catch(() => null)) === "true" || (await page.locator('[role="dialog"]').count()) > dialogs || (await page.locator(".uk-pop").count()) > 0;
     if (still) {
       report(page, { where, kind: "Esc", what: `«${name}» не закрылось по Esc`, shot: await shot(page, `${where}-${name}-esc`) });
       await page.keyboard.press("Escape");
@@ -188,12 +195,13 @@ export async function popups(page: Page, where: string): Promise<void> {
     }
     // Щелчок мимо закрывает меню (окна с затемнением закрываются кнопкой — их не проверяем).
     if (expanded === "true") {
-      await t.click();
+      await t.click({ timeout: 3000 }).catch(() => undefined);
       await page.waitForTimeout(200);
+      // Пустой угол рабочей области (отступ 28 px) — не строка и не кнопка.
       const box = await page.locator(".uk-frame__main, main").first().boundingBox();
-      await page.mouse.click((box?.x ?? 300) + 8, (box?.y ?? 300) + (box?.height ?? 600) - 8);
+      await page.mouse.click((box?.x ?? 300) + 6, (box?.y ?? 60) + 6);
       await page.waitForTimeout(300);
-      if ((await t.getAttribute("aria-expanded")) === "true") {
+      if ((await t.getAttribute("aria-expanded", { timeout: 1000 }).catch(() => null)) === "true") {
         report(page, { where, kind: "щелчок мимо", what: `«${name}» не закрылось щелчком мимо`, shot: await shot(page, `${where}-${name}-мимо`) });
         await page.keyboard.press("Escape");
       }
