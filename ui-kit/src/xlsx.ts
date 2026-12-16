@@ -1,4 +1,4 @@
-// Выгрузка таблицы в Excel (.xlsx, ТЗ 10.5) без сторонних библиотек: книга из одного листа,
+// Выгрузка таблицы в Excel (.xlsx, ТЗ 10.5) без сторонних библиотек: книга из одного или нескольких листов,
 // ZIP без сжатия. Числа — числами (суммы — в тенге), остальное — строками.
 
 export type Cell = string | number | null;
@@ -69,34 +69,49 @@ function col(i: number): string {
   return s;
 }
 
+export interface XlsxSheet {
+  name: string;
+  header: string[];
+  rows: Cell[][];
+  /** Строка заголовка листа над названиями столбцов: «Приходы · Весь список». */
+  title?: string;
+}
+
 /**
  * Книга .xlsx: строка заголовка листа (если задана — как в просмотре «Поделиться»: «Приходы · Весь список»),
  * затем названия столбцов (жирным), дальше — данные.
  */
 export function buildXlsx(sheet: string, header: string[], rows: Cell[][], title?: string): Uint8Array {
+  return buildXlsxBook([{ name: sheet, header, rows, title }]);
+}
+
+/** Книга из нескольких листов: шаблон прихода — «Приход» и «Подсказки» (ADR-0028). */
+export function buildXlsxBook(sheets: XlsxSheet[]): Uint8Array {
   const cell = (v: Cell, r: number, c: number, style = 0) => {
     const ref = `${col(c)}${r + 1}`;
     if (v === null || v === "") return "";
     if (typeof v === "number") return `<c r="${ref}"${style ? ` s="${style}"` : ""}><v>${v}</v></c>`;
     return `<c r="${ref}" t="inlineStr"${style ? ` s="${style}"` : ""}><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
   };
-  const all: Cell[][] = title ? [[title], header, ...rows] : [header, ...rows];
-  const headRow = title ? 1 : 0;
-  const data = all
-    .map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, r, c, r <= headRow ? 1 : 0)).join("")}</row>`)
-    .join("");
+  const sheetXml = (sh: XlsxSheet) => {
+    const all: Cell[][] = sh.title ? [[sh.title], sh.header, ...sh.rows] : [sh.header, ...sh.rows];
+    const headRow = sh.title ? 1 : 0;
+    const data = all.map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, r, c, r <= headRow ? 1 : 0)).join("")}</row>`).join("");
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${data}</sheetData></worksheet>`;
+  };
+  const n = sheets.map((_, i) => i + 1);
   const files: Record<string, string> = {
-    "[Content_Types].xml":
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${n.map((i) => `<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
     "_rels/.rels":
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xml(sheet.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels":
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${xml(sh.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${n.map((i) => `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     "xl/styles.xml":
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>',
-    "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${data}</sheetData></worksheet>`,
   };
+  sheets.forEach((sh, i) => {
+    files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(sh);
+  });
   return zipStore(Object.entries(files).map(([name, text]) => ({ name, data: enc.encode(text) })));
 }
 

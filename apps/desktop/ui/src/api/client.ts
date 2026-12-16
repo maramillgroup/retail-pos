@@ -34,6 +34,11 @@ import type { DocumentList } from "./generated/DocumentList";
 import type { DocumentSummary } from "./generated/DocumentSummary";
 import type { DocumentView } from "./generated/DocumentView";
 import type { HistoryEntry } from "./generated/HistoryEntry";
+import type { ImportApplyInput } from "./generated/ImportApplyInput";
+import type { ImportCheck } from "./generated/ImportCheck";
+import type { ImportFile } from "./generated/ImportFile";
+import type { ImportRowInput } from "./generated/ImportRowInput";
+import type { ImportRowView } from "./generated/ImportRowView";
 import type { LabelFields } from "./generated/LabelFields";
 import type { LabelItem } from "./generated/LabelItem";
 import type { LineInput } from "./generated/LineInput";
@@ -81,6 +86,11 @@ export type {
   DocumentSummary,
   DocumentView,
   HistoryEntry,
+  ImportApplyInput,
+  ImportCheck,
+  ImportFile,
+  ImportRowInput,
+  ImportRowView,
   LabelFields,
   LabelItem,
   LineInput,
@@ -272,6 +282,30 @@ export const api = {
     }
     return data as FileRef;
   },
+  /** Загрузка прихода из Excel (ADR-0028): файл телом запроса — заголовки, поля по ним и строки как в файле. */
+  importFile: async (session: string, receiptId: string, file: File): Promise<ImportFile> => {
+    let resp: Response;
+    try {
+      resp = await fetch(`${API_BASE}/api/v1/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${session}`, "content-type": "application/octet-stream" },
+        body: file,
+      });
+    } catch {
+      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+    }
+    const text = await resp.text();
+    const data: unknown = text ? JSON.parse(text) : null;
+    if (!resp.ok) {
+      const e = (data ?? {}) as Partial<ApiError>;
+      throw new RequestError(resp.status, e.code ?? "error", resp.status === 413 ? "Файл больше 2 МБ — разделите его на части" : (e.message ?? `Ошибка сервера (${resp.status})`));
+    }
+    return data as ImportFile;
+  },
+  importCheck: (session: string, receiptId: string, rows: ImportRowInput[]) =>
+    request<ImportCheck>("POST", `/stock/receipts/${receiptId}/import/check`, { session }, { rows }),
+  importApply: (session: string, receiptId: string, body: ImportApplyInput) =>
+    request<DocumentView>("POST", `/stock/receipts/${receiptId}/import`, { session }, body),
   /** Фото для показа: файл просят с токеном сессии, поэтому — через адрес Blob. */
   fileUrl: async (session: string, id: string): Promise<string> => {
     const resp = await fetch(`${API_BASE}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });

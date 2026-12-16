@@ -9,6 +9,7 @@ import { WriteoffList } from "./pages/WriteoffList";
 import { WriteoffDoc } from "./writeoff/WriteoffDoc";
 import { RevalueDoc } from "./revalue/RevalueDoc";
 import { ReceiptDoc } from "./receipt/ReceiptDoc";
+import { ImportExcel } from "./receipt/ImportExcel";
 import { Suppliers } from "./suppliers/Suppliers";
 import { Places } from "./places/Places";
 import { ProductCard } from "./products/ProductCard";
@@ -71,6 +72,8 @@ export function StockSection(env: StockEnv) {
         <ProductCard key={route.id} env={env} id={route.id} />
       ) : open === "products" ? (
         <Products env={env} />
+      ) : route.id && open === "receipts" && route.sub === "excel" ? (
+        <ImportExcel key={route.id} env={env} id={route.id} />
       ) : route.id && open === "receipts" ? (
         <ReceiptDoc key={route.id} env={env} id={route.id} />
       ) : route.id && open === "writeoffs" ? (

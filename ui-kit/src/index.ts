@@ -4,6 +4,7 @@ import "./ui-kit.css";
 import "./screens.css";
 
 export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, Skeleton, TextField, Toast } from "./components";
+export { ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinDots, PinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
@@ -30,5 +31,5 @@ export {
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DoneBanner, ProductCell } from "./document";
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
-export { XLSX_MIME, buildXlsx, downloadFile, type Cell } from "./xlsx";
+export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizeTable, Stepper, type SizeRow } from "./sizes";

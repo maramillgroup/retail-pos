@@ -2,20 +2,21 @@
 //! документов раздельные, чтобы право было видно в объявлении маршрута.
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
-    DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, LabelFields, LabelItem, LabelsPrinted,
-    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter,
-    ProductList, ProductScreen, RevaluePrice, RevaluePriceInput, SizeRange, StockProduct, SupplierFilter, SupplierList,
-    UnpostCheck, UnpostRequest,
+    DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, ImportApplyInput, ImportCheck,
+    ImportCheckInput, ImportFile, LabelFields, LabelItem, LabelsPrinted, NewProductInput, PlaceFilter, PlaceGoods,
+    PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter, ProductList, ProductScreen, RevaluePrice,
+    RevaluePriceInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, lookup, places, posting, product_card, products, suppliers};
+use crate::services::{DocType, drafts, import, lookup, places, posting, product_card, products, suppliers};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
@@ -75,6 +76,22 @@ pub fn routes() -> Routes {
             "/revaluations/price",
             Access::Permission(Permission::StockRevalueDraft),
             revalue_price,
+        )
+        // Загрузка прихода из Excel (ADR-0028): файл → проверка строк → строки в черновик.
+        .post(
+            "/receipts/{id}/import/file",
+            Access::Permission(Permission::StockReceiptDraft),
+            import_file,
+        )
+        .post(
+            "/receipts/{id}/import/check",
+            Access::Permission(Permission::StockReceiptDraft),
+            import_check,
+        )
+        .post(
+            "/receipts/{id}/import",
+            Access::Permission(Permission::StockReceiptDraft),
+            import_apply,
         )
         .post(
             "/receipts/{id}/products",
@@ -168,6 +185,33 @@ async fn list_products(
     Query(f): Query<ProductFilter>,
 ) -> AppResult<Json<ProductList>> {
     Ok(Json(products::list(&s.db, &ctx, &f).await?))
+}
+
+#[derive(Deserialize)]
+struct FileName {
+    name: String,
+}
+
+/// Файл .xlsx или .csv телом запроса; имя — в адресе.
+async fn import_file(Query(f): Query<FileName>, body: Bytes) -> AppResult<Json<ImportFile>> {
+    Ok(Json(import::read(&f.name, &body)?))
+}
+
+async fn import_check(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<ImportCheckInput>,
+) -> AppResult<Json<ImportCheck>> {
+    Ok(Json(import::check(&s.db, &ctx, &b.rows).await?))
+}
+
+async fn import_apply(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<ImportApplyInput>,
+) -> AppResult<Json<DocumentView>> {
+    Ok(Json(import::apply(&s.db, &ctx, id, &b).await?))
 }
 
 /// Карточка товара для экрана (макет Product, ADR-0027).

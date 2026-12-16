@@ -59,6 +59,8 @@ export interface StockRoute {
   tab: StockTab;
   /** Документ: id или «new». */
   id: string | null;
+  /** Экран внутри документа: `excel` — «Из Excel в приход № N» (ADR-0028). */
+  sub?: string;
 }
 
 /** `#/stock/receipts/<id>` → вкладка и документ. */
@@ -67,7 +69,7 @@ export function stockRoute(hash: string): StockRoute {
   const parts = hash.replace(/^#\/?/, "").split("?")[0].split("/");
   // «Склад» без вкладки — «Товары», первая вкладка раздела (макет SectionTabs).
   const tab = (["products", "receipts", "writeoffs", "revaluations", "labels", "suppliers", "places"] as const).find((t) => t === parts[1]) ?? "products";
-  return { tab, id: parts[2] || null };
+  return { tab, id: parts[2] || null, sub: parts[3] || undefined };
 }
 
 export function stockHref(tab: StockTab, id?: string): string {

@@ -66,6 +66,8 @@ interface Line extends ExistingLine {
   size_label: string | null;
   photo: string | null;
   amount: number | null;
+  /** Закупочная цена не указана (загрузка из Excel, ADR-0028 п. 4). */
+  cost_unknown?: boolean;
 }
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -84,6 +86,7 @@ function linesFrom(d: DocumentView): Line[] {
     sale_price: l.sale_price,
     location_id: l.location_id,
     amount: l.amount,
+    cost_unknown: l.cost_unknown,
   }));
 }
 
@@ -396,7 +399,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "size", title: "Размер", render: (l) => <b>{l.size_label ?? "—"}</b> },
     { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
     { key: "place", title: "Место", render: (l) => locationCode(l.location_id) },
-    { key: "cost", title: "Закупочная цена", render: (l) => (l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
+    { key: "cost", title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
     { key: "price", title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
     { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
     {
@@ -451,7 +454,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const savedText =
     saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
-  const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
+  const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.cost_unknown ? "закупка не указана" : l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
   const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];

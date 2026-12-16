@@ -816,3 +816,41 @@ pub async fn update_product(
         added,
     })
 }
+
+/// Новые размеры товара из базы при загрузке прихода из Excel (ADR-0028 п. 8): штрихкод выдаётся сам.
+pub async fn add_sizes(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    product_id: Uuid,
+    size_value_ids: &[Uuid],
+) -> AppResult<Vec<CreatedSku>> {
+    let by = ctx.user()?;
+    let c = r::card(conn, product_id).await?.ok_or(AppError::NotFound)?;
+    let category = r::category(conn, c.category_id)
+        .await?
+        .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+    let sizes: Vec<NewSku> = size_value_ids
+        .iter()
+        .map(|v| NewSku {
+            size_value_id: Some(*v),
+            ..NewSku::default()
+        })
+        .collect();
+    let labels = check_sizes(conn, category.size_scale_id, &sizes).await?;
+    let mut out = Vec::with_capacity(sizes.len());
+    for (s, label) in sizes.iter().zip(labels) {
+        let sku_id = Uuid::now_v7();
+        r::insert_sku(conn, sku_id, ctx.tenant_id, product_id, s.size_value_id, None, None, by)
+            .await
+            .map_err(sku_error)?;
+        let code = next_internal_barcode(conn, ctx.tenant_id).await?;
+        r::insert_barcode(conn, ctx.tenant_id, &code, sku_id, "internal", true, by).await?;
+        out.push(CreatedSku {
+            sku_id,
+            size_value_id: s.size_value_id,
+            size_label: label,
+            barcode: code,
+        });
+    }
+    Ok(out)
+}

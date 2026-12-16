@@ -62,6 +62,8 @@ subtle = "2"
 http-body-util = "0.1"
 ts-rs = { version = "10", features = ["uuid-impl"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
+# Чтение .xlsx при загрузке прихода из Excel (ADR-0028).
+calamine = { version = "=0.38.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

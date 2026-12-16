@@ -138,7 +138,6 @@ export function ProductEdit({
   const check = (): string | null => {
     if (!card.name.trim()) return "Введите название";
     if (!card.article.trim()) return "Введите артикул";
-    if (!card.type_name.trim()) return "Введите тип товара";
     if (priceT === null) return "Введите цену продажи";
     if (place.trim() && locations.length && !placeId(place)) return `Места «${place.trim()}» нет. Выберите из списка`;
     if (rows.length === 0) return "Выберите размеры «от — до»";
@@ -200,9 +199,10 @@ export function ProductEdit({
     </PanelRow>
   );
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
-    <PanelRow label={label} required>
+    <PanelRow label={label}>
       {(id) => (
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">не указан</option>
           {options.map(([v, t]) => (
             <option key={v} value={v}>
               {t}
@@ -219,7 +219,7 @@ export function ProductEdit({
       ))}
     </datalist>
   );
-  const batches = data.batches.map((b) => `приход № ${b.number} — ${formatMoney(b.unit_cost)} × ${b.qty} ${plural(b.qty, forms)}`).join(", ");
+  const batches = data.batches.map((b) => `приход № ${b.number} — ${b.cost_known ? formatMoney(b.unit_cost) : "закупка не указана"} × ${b.qty} ${plural(b.qty, forms)}`).join(", ");
 
   return (
     <SidePanel
@@ -273,20 +273,24 @@ export function ProductEdit({
             </select>
           )}
         </PanelRow>
-        {text("Тип", card.type_name, (v) => set({ type_name: v }), { required: true, list: `${ids}-types` })}
+        {text("Тип", card.type_name, (v) => set({ type_name: v }), { list: `${ids}-types` })}
         {list("types", category?.types.map((t) => t.name) ?? [])}
         {owner ? (
-          <PanelRow label="Единица">
-            {(id) => (
-              <select id={id} value={card.unit_code} onChange={(e) => set({ unit_code: e.target.value })}>
-                {refs.units.map((u) => (
-                  <option key={u.code} value={u.code}>
-                    {u.name_short}
-                  </option>
-                ))}
-              </select>
-            )}
-          </PanelRow>
+          <>
+            <PanelRow label="Единица">
+              {(id) => (
+                <select id={id} value={card.unit_code} onChange={(e) => set({ unit_code: e.target.value })}>
+                  {refs.units.map((u) => (
+                    <option key={u.code} value={u.code}>
+                      {u.name_short}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </PanelRow>
+            {/* Подсказка из макета Product 05-edit — и у владельца (замечание заказчика к PR #33). */}
+            <span className="uk-sp__note prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
+          </>
         ) : (
           <div className="uk-sp__row">
             <span className="uk-sp__label">Единица</span>
@@ -394,11 +398,11 @@ export function ProductEdit({
         <PanelRow label="Цена продажи">
           {(id) => <input id={id} type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />}
         </PanelRow>
-        {seeCost && data.last_cost !== null && (
+        {seeCost && (data.last_cost !== null || data.cost_unknown) && (
           <div className="uk-sp__row">
             <span className="uk-sp__label">Закупочная цена</span>
             <span className="uk-sp__value">
-              <b>последний {formatMoney(data.last_cost)}</b>
+              <b>{data.last_cost !== null ? `последний ${formatMoney(data.last_cost)}` : "закупка не указана"}</b>
               <span>Берётся из приходов, по партиям: {batches}. Ошибка в закупочной цене — исправьте приход.</span>
             </span>
           </div>

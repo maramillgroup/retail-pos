@@ -86,3 +86,20 @@ for (const [scene, shots] of Object.entries(SCENES)) {
     }
   });
 }
+
+/**
+ * Окно сопоставления столбцов (ADR-0028 п. 6): в макете его нет — снимки витрины без пары. До выбора — «Кат.», «Опт»,
+ * «Розница» и «Примечание» не узнаны, «Проверить строки» недоступна; после выбора полей — доступна.
+ */
+test("витрина: ColumnMap — окно «ваш столбец → поле программы»", async ({ page }) => {
+  mkdirSync(`${OUT}/app/ColumnMap`, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?s=ColumnMap");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: `${OUT}/app/ColumnMap/01-unknown.png` });
+  await page.getByLabel("Поле для столбца «Кат.»").selectOption({ label: "Категория *" });
+  await page.getByLabel("Поле для столбца «Опт»").selectOption({ label: "Закупочная цена" });
+  await page.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/app/ColumnMap/02-mapped.png` });
+});

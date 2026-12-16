@@ -230,3 +230,32 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .prod-head { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
 .prod-card__add { border: 2px dashed var(--line-strong); background: var(--surface); color: var(--muted); font: inherit; font-size: 22px; }
 .uk-photos [draggable="true"] { cursor: grab; }
+
+/* «Из Excel в приход № N» (макет ImportExcel, ADR-0028). */
+.imp-title { margin: 0; font-size: var(--text-title); font-weight: 700; }
+.imp-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .imp-steps { grid-template-columns: minmax(0, 1fr); } }
+.imp-step { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+div.imp-step { cursor: default; }
+.imp-step b { font-size: 16px; }
+.imp-step > span:last-child { font-size: 14px; color: var(--muted); }
+.imp-step__no { font-size: 13px; font-weight: 700; color: var(--muted); }
+.imp-step[data-done="true"] .imp-step__no { color: var(--accent-ink); }
+.imp-step[data-active="true"] { border: 2px solid var(--accent); }
+.imp-step[data-active="true"] .imp-step__no { color: var(--accent-ink); }
+.imp-step[aria-disabled="true"] { opacity: 0.6; }
+.imp-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.imp-tabs__list { display: flex; gap: 8px; flex-wrap: wrap; }
+.imp-tab { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--key); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.imp-tab[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.imp-input { width: 100%; max-width: 150px; min-height: 40px; box-sizing: border-box; border-radius: 10px; border: 1.5px solid var(--danger); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); }
+.imp-product { display: flex; flex-direction: column; }
+.imp-product small { color: var(--muted); font-size: 13px; }
+.imp-cell { display: flex; flex-direction: column; gap: 6px; }
+.imp-error { color: var(--warn); font-size: 14px; }
+.imp-link { border: 0; background: none; padding: 0; font: inherit; font-size: 14px; text-align: left; cursor: pointer; text-decoration: underline dotted; }
+.imp-warn { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
+.imp-muted { color: var(--faint); font-size: 14px; }
+.imp-busy { color: var(--muted); font-size: 14px; }
+.imp-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; color: var(--muted); }
+.prod-unit-hint { margin: -6px 0 0 176px; }
