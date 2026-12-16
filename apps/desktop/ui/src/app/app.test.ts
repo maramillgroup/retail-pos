@@ -1,5 +1,6 @@
 import { validateNewPin } from "./ChangePin";
 import { defaultMenuMode, detectPlatform, nextMenuMode } from "./prefs";
+import { scanOpensCard } from "./scan";
 import { defaultSection, sectionFromHash } from "./sections";
 
 describe("меню (8.1, 8.5)", () => {
@@ -39,4 +40,21 @@ describe("смена PIN", () => {
 it("платформа компьютера", () => {
   expect(detectPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("macos");
   expect(detectPlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
+});
+
+describe("скан штрихкода открывает карточку товара (ADR-0027 п. 6)", () => {
+  it("везде, кроме РМК, документов склада, печати этикеток; бейдж — не товар", () => {
+    expect(scanOpensCard("#/stock", "2000000000015")).toBe(true);
+    expect(scanOpensCard("#/stock/products", "2000000000015")).toBe(true);
+    expect(scanOpensCard("#/stock/places", "2000000000015")).toBe(true);
+    expect(scanOpensCard("#/home", "2000000000015")).toBe(true);
+    expect(scanOpensCard("#/stock/receipts", "2000000000015")).toBe(true);
+    expect(scanOpensCard("#/stock/receipts/abc", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/stock/writeoffs/abc", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/stock/revaluations/abc", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/stock/labels?from=products", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/stock/labels/doc1", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/pos", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/stock/products", "B1234567890A")).toBe(false);
+  });
 });

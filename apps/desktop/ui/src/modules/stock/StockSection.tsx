@@ -11,6 +11,7 @@ import { RevalueDoc } from "./revalue/RevalueDoc";
 import { ReceiptDoc } from "./receipt/ReceiptDoc";
 import { Suppliers } from "./suppliers/Suppliers";
 import { Places } from "./places/Places";
+import { ProductCard } from "./products/ProductCard";
 import { Products } from "./products/Products";
 import { can, type StockEnv } from "./env";
 import { KINDS, hashParam, stockHref, stockRoute } from "./kinds";
@@ -43,7 +44,8 @@ export function StockSection(env: StockEnv) {
     open === "labels" ? "Этикетки" : open === "products" ? "Товары" : open === "suppliers" ? "Поставщики" : open === "places" ? "Места хранения" : open ? KINDS[open].tab : null;
   // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
   // Печать этикеток — тоже сама: «Склад › Переоценка › Печать этикеток».
-  const ownDoc = (open === "receipts" && Boolean(route.id)) || open === "labels";
+  // Карточка товара — тоже сама: «Склад › Товары › Ботильоны замша, чёрные».
+  const ownDoc = (open === "receipts" && Boolean(route.id)) || open === "labels" || (open === "products" && Boolean(route.id));
   useCrumbs(
     title ? [{ label: "Склад", href: "#/stock" }, ...(route.id ? [{ label: title, href: stockHref(open ?? "receipts") }] : [{ label: title }])] : [{ label: "Склад" }],
     !ownDoc,
@@ -57,13 +59,16 @@ export function StockSection(env: StockEnv) {
           key={route.id ?? window.location.hash}
           env={env}
           docId={route.id}
-          fromProducts={hashParam(window.location.hash, "from") === "products"}
+          from={hashParam(window.location.hash, "from")}
+          productId={hashParam(window.location.hash, "product")}
           skus={hashParam(window.location.hash, "skus")?.split(",").filter(Boolean) ?? []}
         />
       ) : open === null ? null : open === "suppliers" ? (
         <Suppliers env={env} />
       ) : open === "places" ? (
         <Places env={env} />
+      ) : open === "products" && route.id ? (
+        <ProductCard key={route.id} env={env} id={route.id} />
       ) : open === "products" ? (
         <Products env={env} />
       ) : route.id && open === "receipts" ? (

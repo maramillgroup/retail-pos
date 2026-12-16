@@ -67,10 +67,24 @@ export function priceText(r: Pick<LabelItem, "price" | "old_price">): string {
 }
 
 /**
- * `fromProducts` — открыт из «Товаров» («Поделиться» → «Этикетки», ADR-0026 п. 6): путь «Склад › Товары › Печать
- * этикеток»; `skus` — размеры выбранных товаров в наличии, по одной этикетке.
+ * `from` — открыт из «Товаров» («Поделиться» → «Этикетки», ADR-0026 п. 6) или из карточки товара (ADR-0027 п. 5):
+ * путь «Склад › Товары › [товар ›] Печать этикеток»; `skus` — размеры в наличии, по одной этикетке.
  */
-export function Labels({ env, docId, fromProducts = false, skus = [] }: { env: StockEnv; docId: string | null; fromProducts?: boolean; skus?: string[] }) {
+export function Labels({
+  env,
+  docId,
+  from = null,
+  productId = null,
+  skus = [],
+}: {
+  env: StockEnv;
+  docId: string | null;
+  /** `products` — из списка товаров, `product` — из карточки товара (ADR-0027 п. 5). */
+  from?: string | null;
+  productId?: string | null;
+  skus?: string[];
+}) {
+  const fromProducts = from === "products" || from === "product";
   const [rows, setRows] = useState<Row[]>([]);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [doc, setDoc] = useState<{ type: string; number: number } | null>(null);
@@ -101,7 +115,12 @@ export function Labels({ env, docId, fromProducts = false, skus = [] }: { env: S
     src && doc
       ? [{ label: "Склад", href: "#/stock" }, { label: src[1], href: stockHref(KIND_BY_TYPE[doc.type]) }, { label: "Печать этикеток" }]
       : fromProducts
-        ? [{ label: "Склад", href: "#/stock" }, { label: "Товары", href: stockHref("products") }, { label: "Печать этикеток" }]
+        ? [
+            { label: "Склад", href: "#/stock" },
+            { label: "Товары", href: stockHref("products") },
+            ...(from === "product" && productId && rows[0] ? [{ label: rows[0].name, href: stockHref("products", productId) }] : []),
+            { label: "Печать этикеток" },
+          ]
         : [{ label: "Склад", href: "#/stock" }, { label: "Печать этикеток" }],
   );
   const skuKey = skus.join(",");

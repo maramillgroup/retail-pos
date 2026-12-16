@@ -1,0 +1,402 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  ColumnsMenu,
+  DataTable,
+  DocHeader,
+  DocSection,
+  ErrorBanner,
+  ShareDialog,
+  ShareSheet,
+  SidePanel,
+  Skeleton,
+  StatusPill,
+  ToolButton,
+  XLSX_MIME,
+  buildXlsx,
+  downloadFile,
+  formatMoney,
+  plural,
+  todayIso,
+  type Column,
+  type ShareSettings,
+} from "@retail/ui-kit";
+import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References } from "../../../api/client";
+import { useCrumbs } from "../../../app/crumbs";
+import { can, errorText, type StockEnv } from "../env";
+import { GENDERS, KIND_BY_TYPE, SEASONS, stockHref } from "../kinds";
+import { PrintSheet, useStoredView } from "../receipt/ReceiptDoc";
+import { usePhotos } from "../receipt/photos";
+import { dmy } from "../pages/ReceiptList";
+import { ProductEdit } from "./ProductEdit";
+
+/**
+ * Карточка товара (макет Product, ТЗ 9.4, ADR-0027): шапка с плашкой «В продаже» / «Нет в наличии» и значками
+ * «Изменить», «Уценить», «Печать этикеток», «Поделиться» (по правам); фото, данные, закупочная и наценка (по праву),
+ * «Размеры» и «История» с ⚙, панели «Изменить товар» и «История товара».
+ */
+
+/** «24.11.2026, 15:40». */
+function dateTime(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** «24.11, 15:40» — в панели «История товара». */
+function shortDate(iso: string): string {
+  return dateTime(iso).replace(/\.\d{4},/, ",");
+}
+
+/** «+8», «−1». */
+export function qtySigned(q: number | null): string {
+  if (q === null) return "—";
+  return q > 0 ? `+${q}` : q < 0 ? `−${Math.abs(q)}` : "0";
+}
+
+/** Комментарий события: причина или «24 000 → 22 000 ₸». */
+export function eventComment(e: ProductEvent): string {
+  if (e.old_price !== null && e.new_price !== null) return `${formatMoney(e.old_price).replace(/\s₸$/, "")} → ${formatMoney(e.new_price)}`;
+  return e.comment ?? "—";
+}
+
+const docHref = (e: ProductEvent) => (e.doc_id && e.doc_type && KIND_BY_TYPE[e.doc_type] ? stockHref(KIND_BY_TYPE[e.doc_type], e.doc_id) : null);
+
+export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
+  const [data, setData] = useState<ProductScreen | null>(null);
+  const [refs, setRefs] = useState<References | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [panel, setPanel] = useState<"edit" | "history" | null>(null);
+  const [history, setHistory] = useState<ProductEvent[] | null>(null);
+  const [toast, setToast] = useState<{ text: string; labels: boolean } | null>(null);
+  const [share, setShare] = useState(false);
+  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  const [photo, setPhoto] = useState(0);
+  const envRef = useRef(env);
+  envRef.current = env;
+  const session = env.session;
+  const seeCost = can(env, "stock.products.view_cost");
+
+  const card = data?.card;
+  useCrumbs([{ label: "Склад", href: "#/stock" }, { label: "Товары", href: stockHref("products") }, { label: card?.name ?? "Товар" }]);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [d, r] = await Promise.all([api.productScreen(session, id), api.references(session)]);
+      setData(d);
+      setRefs(r);
+    } catch (e) {
+      const t = e instanceof RequestError && e.status === 404 ? "Товар не найден — возможно, его удалили вместе с черновиком прихода" : errorText(envRef.current, e, "Не удалось загрузить товар");
+      if (t) setError(t);
+    }
+  }, [session, id]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const photos = usePhotos(session, card?.photo_ids ?? []);
+  const sizeColumns: Column<ProductSizeView>[] = useMemo(
+    () => [
+      { key: "size", title: "Размер", render: (z) => <strong>{z.label ?? "—"}</strong> },
+      { key: "barcode", title: "Штрихкод", render: (z) => <span className="prod-code">{z.barcode ?? "—"}</span> },
+      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="prod-none">нет</span>) },
+      { key: "sold", title: "Продано за 30 дн.", render: (z) => z.sold_30 },
+    ],
+    [],
+  );
+  const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
+  const eventColumns: Column<ProductEvent>[] = useMemo(
+    () => [
+      { key: "at", title: "Дата и время", width: 160, render: (e) => dateTime(e.at) },
+      { key: "event", title: "Событие", render: (e) => <strong>{e.title}</strong> },
+      { key: "doc", title: "Документ", render: (e) => (e.document ? <strong>{e.document}</strong> : "—") },
+      { key: "size", title: "Размер", render: (e) => e.sizes || "—" },
+      { key: "qty", title: "Кол-во", render: (e) => <span className={e.qty !== null && e.qty > 0 ? "prod-plus" : e.qty !== null && e.qty < 0 ? "prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
+      { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
+      { key: "comment", title: "Комментарий", wrap: true, render: (e) => eventComment(e) },
+    ],
+    [],
+  );
+  const [eventView, saveEventView] = useStoredView("product.history", eventColumns);
+  const allColumns: Column<ProductEvent>[] = useMemo(
+    () => [
+      { key: "at", title: "Дата", render: (e) => shortDate(e.at) },
+      { key: "event", title: "Событие", wrap: true, render: (e) => (e.document && e.kind !== "price" ? e.document : e.old_price !== null && e.new_price !== null ? `${e.title} ${eventComment(e).replace(/\s₸$/, "")}` : e.title) },
+      { key: "size", title: "Размер", render: (e) => e.sizes || "—" },
+      { key: "qty", title: "Кол-во", render: (e) => qtySigned(e.qty) },
+      { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
+    ],
+    [],
+  );
+  const [allView, saveAllView] = useStoredView("product.history.all", allColumns);
+
+  const openHistory = async () => {
+    setPanel("history");
+    try {
+      setHistory(await api.productHistory(session, id));
+    } catch (e) {
+      const t = errorText(env, e, "Не удалось загрузить историю");
+      if (t) setToast({ text: t, labels: false });
+    }
+  };
+
+  const labelsHref = (d: ProductScreen) => {
+    const skus = d.sizes.filter((z) => z.qty > 0).map((z) => z.sku_id);
+    return `${stockHref("labels")}?from=product&product=${d.card.id}${skus.length ? `&skus=${skus.join(",")}` : ""}`;
+  };
+
+  // «Уценить» — черновик переоценки с этим товаром целиком (ADR-0022, ADR-0027).
+  const discount = async (d: ProductScreen) => {
+    const first = d.sizes[0];
+    if (!first) return;
+    try {
+      const doc = await api.createDocument(session, "revaluations", {
+        version: null,
+        doc_date: todayIso(),
+        supplier_id: null,
+        supplier_doc_no: null,
+        supplier_doc_date: null,
+        reason_id: null,
+        comment: null,
+        lines: [{ sku_id: first.sku_id, qty: null, unit_cost: null, sale_price: null, new_price: null, location_id: null, reason_id: null, reason_text: null, comment: null, photo_file_ids: [] }],
+      });
+      window.location.hash = stockHref("revaluations", doc.id);
+    } catch (e) {
+      const t = errorText(env, e, "Не удалось создать переоценку");
+      if (t) setToast({ text: t, labels: false });
+    }
+  };
+
+  if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
+  if (!data || !card || !refs) {
+    return (
+      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка товара">
+        <Skeleton />
+        <Skeleton />
+        <Skeleton />
+      </div>
+    );
+  }
+
+  const unit = refs.units.find((u) => u.code === card.unit_code);
+  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
+  const gender = GENDERS.find(([k]) => k === card.gender)?.[1] ?? card.gender;
+  const season = SEASONS.find(([k]) => k === card.season)?.[1] ?? card.season;
+  const meta = `арт. ${card.article} · ${card.category} › ${card.product_type} · ${gender} · ${season}`;
+  const fields: [string, string][] = [
+    ["Цена продажи", formatMoney(card.sale_price)],
+    ...(seeCost
+      ? ([
+          ["Закупочная цена, последняя", data.last_cost === null ? "—" : formatMoney(data.last_cost)],
+          ["Наценка", data.markup === null || data.markup_bp === null ? "—" : `${formatMoney(data.markup)} · ${Math.round(data.markup_bp / 100)} %`],
+        ] as [string, string][])
+      : []),
+    ["Категория", card.category],
+    ["Тип", card.product_type],
+    ["Пол", gender],
+    ["Сезон", season],
+    ["Цвет", card.color ?? "—"],
+    ["Материал", card.material ?? "—"],
+    ["Бренд", card.brand ?? "—"],
+    ["Страна", card.country ?? "—"],
+    ...card.attributes.map((a): [string, string] => [a.name, a.value]),
+    ["Размеры", data.sizes_text || "—"],
+    ["Остаток", data.qty > 0 ? `${data.qty} ${plural(data.qty, forms)} на ${formatMoney(data.amount)}` : "нет"],
+    ["Место", data.places.length ? data.places.join(", ") : "—"],
+    ["В базе с", dmy(card.created_at.slice(0, 10))],
+  ];
+
+  const shownSizes = sizeView.order.map((k) => sizeColumns.find((c) => c.key === k)).filter((c): c is Column<ProductSizeView> => Boolean(c) && !sizeView.hidden.includes(c?.key ?? ""));
+  const shownEvents = eventView.order.map((k) => eventColumns.find((c) => c.key === k)).filter((c): c is Column<ProductEvent> => Boolean(c) && !eventView.hidden.includes(c?.key ?? ""));
+  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? (z.qty > 0 ? String(z.qty) : "нет") : String(z.sold_30));
+  const eventText = (c: Column<ProductEvent>, e: ProductEvent) =>
+    c.key === "at" ? dateTime(e.at) : c.key === "event" ? e.title : c.key === "doc" ? (e.document ?? "—") : c.key === "size" ? e.sizes || "—" : c.key === "qty" ? qtySigned(e.qty) : c.key === "author" ? e.author || "—" : eventComment(e);
+  const cardRows = fields.map(([k, v]) => [k, v]);
+  const extra = (s: ShareSettings) => [
+    ...(s.parts.includes("sizes") ? [{ title: "Размеры и остатки", head: shownSizes.map((c) => c.title), rows: data.sizes.map((z) => shownSizes.map((c) => sizeText(c, z))) }] : []),
+    ...(s.parts.includes("hist") ? [{ title: "История товара", head: shownEvents.map((c) => c.title), rows: data.history.map((e) => shownEvents.map((c) => eventText(c, e))) }] : []),
+  ];
+  const sheet = (s: ShareSettings) => (
+    <ShareSheet settings={s} storeName={env.me.store_name} storeLine="" title={card.name} subtitle={meta} head={["", ""]} rows={cardRows} extra={extra(s)} date={dmy(todayIso())} sheetName="Товар" />
+  );
+  const done = (s: ShareSettings) => {
+    setShare(false);
+    if (s.output === "save" && s.file === "xlsx") {
+      const rows = [...cardRows, ...extra(s).flatMap((x) => [[], [x.title], x.head, ...x.rows])];
+      downloadFile(s.fileName, buildXlsx("Товар", ["", ""], rows, `${card.name} · ${meta}`), XLSX_MIME);
+      return;
+    }
+    setPrinting(s);
+  };
+
+  return (
+    <>
+      <DocHeader
+        title={card.name}
+        status={data.in_stock ? <StatusPill kind="ok">В продаже</StatusPill> : <StatusPill kind="mute">Нет в наличии</StatusPill>}
+        meta={meta}
+        actions={
+          <>
+            {can(env, "stock.products.edit") && <ToolButton icon="pencil" label="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
+            {can(env, "stock.revalue.draft") && <ToolButton icon="percent" label="Уценить" onClick={() => void discount(data)} />}
+            {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" onClick={() => (window.location.hash = labelsHref(data))} />}
+            <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+          </>
+        }
+      />
+      <section className="prod-card" aria-label="Фото и данные">
+        <div className="prod-card__photos">
+          <div className="prod-card__main" aria-label="Главное фото">
+            {photos[photo] ? <img src={photos[photo] ?? ""} alt={card.name} /> : <span>фото товара</span>}
+          </div>
+          {card.photo_ids.length > 1 && (
+            <div className="prod-card__thumbs">
+              {card.photo_ids.map((p, i) => (
+                <button key={p} type="button" className={i === photo ? "prod-card__thumb prod-card__thumb--on" : "prod-card__thumb"} aria-label={`Фото ${i + 1}`} onClick={() => setPhoto(i)}>
+                  {photos[i] && <img src={photos[i] ?? ""} alt="" />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <dl className="prod-card__fields">
+          {fields.map(([k, v]) => (
+            <div key={k} className="prod-card__field">
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {card.description && (
+          <div className="prod-card__desc">
+            <span>Описание</span>
+            <p>{card.description}</p>
+          </div>
+        )}
+      </section>
+      <DocSection
+        title="Размеры"
+        label="Размеры"
+        tools={
+          <ColumnsMenu
+            columns={sizeView.order.map((k) => ({ key: k, title: sizeColumns.find((c) => c.key === k)?.title ?? k, locked: k === "size" }))}
+            order={sizeView.order}
+            hidden={sizeView.hidden}
+            onChange={(n) => saveSizeView({ order: n.order, hidden: n.hidden, perPage: sizeView.perPage })}
+            onReset={() => saveSizeView(null)}
+          />
+        }
+      >
+        <DataTable caption="Размеры" columns={sizeColumns} rows={data.sizes} rowKey={(z) => z.sku_id} order={sizeView.order} hidden={sizeView.hidden} minWidth={600} />
+      </DocSection>
+      <DocSection
+        title="История"
+        label="История"
+        tools={
+          <ColumnsMenu
+            columns={eventView.order.map((k) => ({ key: k, title: eventColumns.find((c) => c.key === k)?.title ?? k, locked: k === "at" }))}
+            order={eventView.order}
+            hidden={eventView.hidden}
+            onChange={(n) => saveEventView({ order: n.order, hidden: n.hidden, perPage: eventView.perPage })}
+            onReset={() => saveEventView(null)}
+          />
+        }
+      >
+        <DataTable
+          caption="История товара"
+          columns={eventColumns}
+          rows={data.history}
+          rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`}
+          rowHref={docHref}
+          rowLabel={(e) => e.document ?? e.title}
+          order={eventView.order}
+          hidden={eventView.hidden}
+          minWidth={900}
+          footer={
+            data.history_count > data.history.length ? (
+              <button type="button" className="prod-more" onClick={() => void openHistory()}>
+                Показать всю историю · {data.history_count} ›
+              </button>
+            ) : undefined
+          }
+        />
+      </DocSection>
+      {toast && (
+        <div className="uk-toast prod-toast" role="status">
+          {toast.text}
+          {toast.labels && can(env, "stock.labels.print") && (
+            <>
+              {" "}
+              <a href={labelsHref(data)}>Печать этикеток ›</a>
+            </>
+          )}
+        </div>
+      )}
+      {panel === "edit" && (
+        <ProductEdit
+          env={env}
+          refs={refs}
+          data={data}
+          onSaved={(d, priceChanged) => {
+            setData(d);
+            setPanel(null);
+            setToast({ text: priceChanged ? "Сохранено. Новая цена действует в РМК — напечатайте этикетки:" : "Сохранено. Изменение записано в историю товара.", labels: priceChanged });
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === "history" && (
+        <SidePanel
+          title="История товара"
+          subtitle={`все события · ${data.history_count}`}
+          onClose={() => setPanel(null)}
+          footer={
+            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => setPanel(null)}>
+              Закрыть
+            </button>
+          }
+        >
+          <div className="prod-hist-tools">
+            <ColumnsMenu
+              columns={allView.order.map((k) => ({ key: k, title: allColumns.find((c) => c.key === k)?.title ?? k, locked: k === "at" }))}
+              order={allView.order}
+              hidden={allView.hidden}
+              onChange={(n) => saveAllView({ order: n.order, hidden: n.hidden, perPage: allView.perPage })}
+              onReset={() => saveAllView(null)}
+            />
+          </div>
+          {history === null ? (
+            <Skeleton />
+          ) : (
+            <DataTable caption="Все события товара" columns={allColumns} rows={history} rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`} order={allView.order} hidden={allView.hidden} minWidth={560} />
+          )}
+        </SidePanel>
+      )}
+      {share && (
+        <ShareDialog
+          title={card.name}
+          subtitle={meta}
+          defaultFileName={`Товар_${card.article}`}
+          canExcel
+          parts={[
+            { key: "card", label: "Карточка — основные данные", on: true, form: true },
+            { key: "sizes", label: "Размеры и остатки", on: true },
+            { key: "hist", label: "История товара" },
+          ]}
+          excelHint="Каждая отмеченная часть — ниже, на том же листе."
+          preview={sheet}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing && createPortal(<PrintSheet settings={printing} onDone={() => setPrinting(null)} sheet={sheet(printing)} />, document.body)}
+    </>
+  );
+}
