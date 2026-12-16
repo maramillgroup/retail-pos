@@ -88,12 +88,13 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-tb:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .uk-tb__badge { position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; border: 2px solid var(--ground); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 1; }
 .uk-pop-box { position: relative; flex: 0 0 auto; }
-.uk-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16); }
+/* Положение задаёт Popover (fixed по координатам кнопки, в body); слой — над панелями и окнами-листами. */
+.uk-pop { position: fixed; z-index: 80; box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16); }
 .uk-pop__title { display: block; margin: 6px 8px 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .uk-plusmenu { min-width: 220px; padding: 6px; display: flex; flex-direction: column; }
 .uk-plusmenu__item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; white-space: nowrap; }
 .uk-plusmenu__item:hover { background: var(--neutral-soft); }
-.uk-cols { left: -236px; right: auto; top: calc(100% + 7px); width: 280px; box-sizing: content-box; padding: 8px; max-height: 70vh; overflow: auto; display: flex; flex-direction: column; font-size: 14px; }
+.uk-cols { width: 280px; box-sizing: content-box; padding: 8px; max-height: 70vh; overflow: auto; display: flex; flex-direction: column; font-size: 14px; }
 .uk-cols__row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: 8px; }
 .uk-cols__row:hover { background: var(--ground); }
 .uk-cols__row[data-over="true"] { box-shadow: inset 0 2px 0 var(--accent-ink); }
@@ -149,7 +150,7 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-table td[data-wrap="true"] { white-space: normal; min-width: 120px; }
 .uk-table [data-align="right"] { text-align: right; }
 .uk-table [data-align="center"] { text-align: center; }
-.uk-table tr.uk-row { position: relative; }
+.uk-table tr.uk-row { position: relative; cursor: pointer; }
 /* Первый столбец закреплён при прокрутке вбок (макеты); в списке с флажками — флажок и столбец за ним. */
 .uk-table tbody td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--line-soft); }
 .uk-table thead th:first-child { left: 0; z-index: 3; box-shadow: 1px 0 0 var(--line); }

@@ -67,7 +67,7 @@ jobs:
       - name: Сборка интерфейса
         run: pnpm --filter @retail/desktop-ui build
       - name: Браузер для Playwright
-        run: pnpm --filter @retail/desktop-ui exec playwright install --with-deps chromium
+        run: pnpm --filter @retail/desktop-ui exec playwright install --with-deps chromium webkit
       - name: Сквозные тесты
         env:
           SEED_FILE: ${{ runner.temp }}/seed.txt

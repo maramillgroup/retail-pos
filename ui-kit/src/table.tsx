@@ -151,7 +151,24 @@ export function DataTable<T>({
             const href = rowHref ? rowHref(r) : null;
             const link = Boolean(href || onRowClick);
             return (
-              <tr key={k} className={link ? "uk-row" : undefined} data-selected={on ? "true" : undefined} data-tone={rowTone?.(r)}>
+              <tr
+                key={k}
+                className={link ? "uk-row" : undefined}
+                data-selected={on ? "true" : undefined}
+                data-tone={rowTone?.(r)}
+                // Вся строка — ссылка: щелчок по любой ячейке, кроме выбора, кнопок и полей внутри строки.
+                onClick={
+                  link
+                    ? (e) => {
+                        const t = e.target as Element;
+                        if (t.closest("a, button, input, select, textarea, label, .uk-table__sel")) return;
+                        if (window.getSelection()?.toString()) return;
+                        if (href) window.location.hash = href.replace(/^.*#/, "");
+                        else onRowClick?.(r);
+                      }
+                    : undefined
+                }
+              >
                 {selected && (
                   <td className="uk-table__sel">
                     <input type="checkbox" aria-label="Выбрать строку" checked={on} onChange={() => toggle(k)} />
