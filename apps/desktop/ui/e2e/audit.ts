@@ -250,18 +250,16 @@ export function watchErrors(page: Page, where: () => string): void {
 
 /** Страницы списка: «следующая» меняет строки, «предыдущая» возвращает. */
 export async function paging(page: Page, where: string): Promise<void> {
-  const next = page.getByRole("button", { name: /Следующая|Вперёд по страницам|›/ }).filter({ has: page.locator(":scope") });
-  const pager = page.locator(".uk-pager, [aria-label*='Страниц'], nav[aria-label*='страниц']").first();
-  if (!(await pager.count())) return;
-  const buttons = pager.locator("button:not([disabled])");
-  if ((await buttons.count()) < 2) return;
-  const rows = () => page.locator("table.uk-table tbody tr").first().innerText().catch(() => "");
-  const before = await rows();
-  await buttons.last().click({ timeout: 4000 }).catch(() => undefined);
+  const next = page.locator('.uk-pager button[aria-label="Следующие"]:not([disabled])').first();
+  if (!(await next.count())) return;
+  const first = () => page.locator("table.uk-table tbody tr").first().innerText().catch(() => "");
+  const before = await first();
+  await next.click({ timeout: 4000 }).catch(() => undefined);
   await page.waitForTimeout(500);
   note(page, where, "страницы списка");
-  if ((await rows()) === before) report(page, { where, kind: "страницы", what: "переход на следующую страницу не поменял строки", shot: await shot(page, `${where}-страницы`) });
-  void next;
+  if ((await first()) === before) report(page, { where, kind: "страницы", what: "«Следующие» не поменяли строки", shot: await shot(page, `${where}-страницы`) });
+  else await check(page, `${where} · страница 2`);
+  await page.locator('.uk-pager button[aria-label="Предыдущие"]').first().click({ timeout: 4000 }).catch(() => undefined);
 }
 
 /** Главное меню слева: каждый пункт открывает свой раздел. */
