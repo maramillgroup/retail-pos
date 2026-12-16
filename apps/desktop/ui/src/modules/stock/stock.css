@@ -224,6 +224,9 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .prod-minus { color: var(--danger); font-weight: 600; }
 .prod-more { display: block; width: 100%; min-height: 48px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .prod-more:hover { background: var(--hover); }
-.prod-hist-tools { display: flex; justify-content: flex-end; margin-top: -8px; }
 .prod-kept { color: var(--warn); font-size: 13px; }
 .prod-toast a { color: inherit; font-weight: 700; }
+/* Шапка карточки товара — в рамке, как в макете Product. */
+.prod-head { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+.prod-card__add { border: 2px dashed var(--line-strong); background: var(--surface); color: var(--muted); font: inherit; font-size: 22px; }
+.uk-photos [draggable="true"] { cursor: grab; }

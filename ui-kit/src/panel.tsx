@@ -10,11 +10,14 @@ export function SidePanel({
   onClose,
   footer,
   footerStart,
+  tools,
   children,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** Кнопки в шапке слева от «×»: ⚙ столбцов (макет Product, «История товара»). */
+  tools?: ReactNode;
   /** Кнопки справа внизу. */
   footer?: ReactNode;
   /** Слева внизу: «Убрать из документа», «Выбрано: 4 пары». */
@@ -39,6 +42,7 @@ export function SidePanel({
             </h2>
             {subtitle && <span className="uk-sp__sub">{subtitle}</span>}
           </div>
+          {tools && <div className="uk-sp__tools">{tools}</div>}
           <button type="button" className="uk-sp__close" aria-label="Закрыть" onClick={onClose}>
             ×
           </button>

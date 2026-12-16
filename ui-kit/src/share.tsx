@@ -28,6 +28,8 @@ export interface SharePart {
   on?: boolean;
   /** Печатная форма: хотя бы одна остаётся отмеченной. */
   form?: boolean;
+  /** Всегда в составе, флажок серый (макет Product: «Карточка — основные данные»). */
+  locked?: boolean;
 }
 
 /** Поля листа, мм: сверху, справа, снизу, слева. */
@@ -146,7 +148,7 @@ export function ShareDialog({
                 <span className="uk-sh__lbl">Состав</span>
                 {parts.map((p) => (
                   <label key={p.key} className="uk-sh__check uk-sh__check--two">
-                    <input type="checkbox" checked={s.parts.includes(p.key)} onChange={(e) => togglePart(p, e.target.checked)} />
+                    <input type="checkbox" checked={s.parts.includes(p.key)} disabled={p.locked} onChange={(e) => togglePart(p, e.target.checked)} />
                     <span>
                       <b>{p.label}</b>
                       {p.desc && <small>{p.desc}</small>}

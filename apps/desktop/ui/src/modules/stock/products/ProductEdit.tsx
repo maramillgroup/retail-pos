@@ -243,8 +243,21 @@ export function ProductEdit({
         </span>
       )}
       <PanelSection title="Фото">
-        <PhotoPicker urls={photos} busy={uploading} onAdd={(f) => void addPhoto(f)} onRemove={(i) => setPhotoIds((p) => p.filter((_, k) => k !== i))} />
-        <span className="uk-sp__note">Первое фото — главное: оно в списке товаров и в чеке.</span>
+        <PhotoPicker
+          urls={photos}
+          busy={uploading}
+          onAdd={(f) => void addPhoto(f)}
+          onRemove={(i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
+          onMove={(from, to) =>
+            setPhotoIds((p) => {
+              const next = [...p];
+              const [x] = next.splice(from, 1);
+              next.splice(to, 0, x);
+              return next;
+            })
+          }
+        />
+        <span className="uk-sp__note">Первое фото — главное: оно в списке товаров и в чеке. Перетащите, чтобы поменять порядок.</span>
       </PanelSection>
       <PanelSection title="Товар">
         {text("Название", card.name, (v) => set({ name: v }), { required: true })}

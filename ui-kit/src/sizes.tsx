@@ -93,6 +93,7 @@ export function PhotoPicker({
   busy,
   caption,
   onOpen,
+  onMove,
 }: {
   /** Адреса для показа; `null` — фото ещё грузится. */
   urls: (string | null)[];
@@ -104,14 +105,33 @@ export function PhotoPicker({
   caption?: string;
   /** Нажатие на фото — открыть крупно (`PhotoViewer`, ADR-0020 п. 3). */
   onOpen?: (index: number) => void;
+  /** Порядок перетаскиванием (макет Product 05-edit): фото `from` встаёт на место `to`; первое — главное. */
+  onMove?: (from: number, to: number) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const dragged = useRef<number | null>(null);
   const row = caption !== undefined;
   return (
     <div className={row ? "uk-photos uk-photos--row" : "uk-photos"}>
       {!row && urls.length === 0 && <span role="img" aria-label="Фото товара" className="uk-photos__main" />}
       {urls.map((u, i) => (
-        <span key={i} className={i === 0 && !row ? "uk-photos__main" : "uk-photos__thumb"}>
+        <span
+          key={i}
+          className={i === 0 && !row ? "uk-photos__main" : "uk-photos__thumb"}
+          draggable={Boolean(onMove)}
+          data-photo={i + 1}
+          onDragStart={() => {
+            dragged.current = i;
+          }}
+          onDragOver={(e) => {
+            if (onMove) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (onMove && dragged.current !== null && dragged.current !== i) onMove(dragged.current, i);
+            dragged.current = null;
+          }}
+        >
           {u && onOpen ? (
             <button type="button" className="uk-photos__open" aria-label={`Открыть ${row ? caption : "фото"} ${i + 1} крупно`} onClick={() => onOpen(i)}>
               <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? "Фото товара" : `Фото ${i + 1}`} />

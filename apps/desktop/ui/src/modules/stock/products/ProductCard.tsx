@@ -76,6 +76,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   envRef.current = env;
   const session = env.session;
   const seeCost = can(env, "stock.products.view_cost");
+  const canEdit = can(env, "stock.products.edit");
 
   const card = data?.card;
   useCrumbs([{ label: "Склад", href: "#/stock" }, { label: "Товары", href: stockHref("products") }, { label: card?.name ?? "Товар" }]);
@@ -138,6 +139,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [allView, saveAllView] = useStoredView("product.history.all", allColumns);
 
   const openHistory = async () => {
+    setToast(null);
     setPanel("history");
     try {
       setHistory(await api.productHistory(session, id));
@@ -238,31 +240,39 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   return (
     <>
+      <div className="prod-head">
       <DocHeader
         title={card.name}
         status={data.in_stock ? <StatusPill kind="ok">В продаже</StatusPill> : <StatusPill kind="mute">Нет в наличии</StatusPill>}
         meta={meta}
         actions={
           <>
-            {can(env, "stock.products.edit") && <ToolButton icon="pencil" label="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
+            {canEdit && <ToolButton icon="pencil" label="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
             {can(env, "stock.revalue.draft") && <ToolButton icon="percent" label="Уценить" onClick={() => void discount(data)} />}
             {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" onClick={() => (window.location.hash = labelsHref(data))} />}
             <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
           </>
         }
       />
+      </div>
       <section className="prod-card" aria-label="Фото и данные">
         <div className="prod-card__photos">
           <div className="prod-card__main" aria-label="Главное фото">
             {photos[photo] ? <img src={photos[photo] ?? ""} alt={card.name} /> : <span>фото товара</span>}
           </div>
-          {card.photo_ids.length > 1 && (
+          {(card.photo_ids.length > 1 || canEdit) && (
             <div className="prod-card__thumbs">
               {card.photo_ids.map((p, i) => (
                 <button key={p} type="button" className={i === photo ? "prod-card__thumb prod-card__thumb--on" : "prod-card__thumb"} aria-label={`Фото ${i + 1}`} onClick={() => setPhoto(i)}>
                   {photos[i] && <img src={photos[i] ?? ""} alt="" />}
                 </button>
               ))}
+              {/* «+» — фото добавляются в панели «Изменить товар» (до 4). */}
+              {canEdit && card.photo_ids.length < 4 && (
+                <button type="button" className="prod-card__thumb prod-card__add" aria-label="Добавить фото" onClick={() => setPanel("edit")}>
+                  +
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -357,13 +367,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           title="История товара"
           subtitle={`все события · ${data.history_count}`}
           onClose={() => setPanel(null)}
-          footer={
-            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => setPanel(null)}>
-              Закрыть
-            </button>
-          }
-        >
-          <div className="prod-hist-tools">
+          tools={
             <ColumnsMenu
               columns={allView.order.map((k) => ({ key: k, title: allColumns.find((c) => c.key === k)?.title ?? k, locked: k === "at" }))}
               order={allView.order}
@@ -371,7 +375,13 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
               onChange={(n) => saveAllView({ order: n.order, hidden: n.hidden, perPage: allView.perPage })}
               onReset={() => saveAllView(null)}
             />
-          </div>
+          }
+          footer={
+            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => setPanel(null)}>
+              Закрыть
+            </button>
+          }
+        >
           {history === null ? (
             <Skeleton />
           ) : (
@@ -386,7 +396,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           defaultFileName={`Товар_${card.article}`}
           canExcel
           parts={[
-            { key: "card", label: "Карточка — основные данные", on: true, form: true },
+            { key: "card", label: "Карточка — основные данные", on: true, form: true, locked: true },
             { key: "sizes", label: "Размеры и остатки", on: true },
             { key: "hist", label: "История товара" },
           ]}
