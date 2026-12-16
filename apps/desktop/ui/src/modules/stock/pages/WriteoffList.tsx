@@ -168,15 +168,20 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [search]);
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    // Поздний ответ на прежний запрос (например, на список без поиска) не затирает свежий.
+    const my = ++loadSeq.current;
     setError(null);
     try {
       const d = await api.documents(session, LIST, toQuery(filters, q));
       setNone(d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0);
+      if (my !== loadSeq.current) return;
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);
     } catch (e) {
+      if (my !== loadSeq.current) return;
       const t = errorText(envRef.current, e, "Не удалось загрузить списания");
       if (t) setError(t);
     }
