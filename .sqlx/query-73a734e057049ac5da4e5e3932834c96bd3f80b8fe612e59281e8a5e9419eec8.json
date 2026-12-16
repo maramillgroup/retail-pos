@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.code = 'owner' AS \"owner!\" FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "73a734e057049ac5da4e5e3932834c96bd3f80b8fe612e59281e8a5e9419eec8"
+}

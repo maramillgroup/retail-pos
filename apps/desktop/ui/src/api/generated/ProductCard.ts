@@ -18,4 +18,12 @@ sale_price: number, location_id: string | null, location_code: string | null, su
 /**
  * Заведён в черновике прихода и ещё не проведён: в поиске и продаже не участвует.
  */
-is_draft: boolean, skus: Array<SkuView>, };
+is_draft: boolean, 
+/**
+ * Версия для правки: сохранение со старой версией — «товар уже изменили» (§8.6).
+ */
+version: number, 
+/**
+ * «В базе с».
+ */
+created_at: string, skus: Array<SkuView>, };
