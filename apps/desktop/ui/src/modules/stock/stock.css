@@ -164,7 +164,7 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 }
 /* Список списаний (макет Writeoff): товары — по строке на товар; сумма — себестоимость со знаком минус. */
 .wo-items { display: flex; flex-direction: column; gap: 2px; }
-.wo-items > span { white-space: nowrap; }
+.wo-items > span { white-space: normal; }
 .wo-sum { color: var(--warn); white-space: nowrap; }
 /* Изменение в ценах продажи (макет RevalueList): уценка — тёмно-оранжевым, наценка — зелёным. */
 .rv-down { color: var(--warn); white-space: nowrap; }

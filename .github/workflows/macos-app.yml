@@ -1,0 +1,60 @@
+name: Приложение на macOS
+
+# Настоящее приложение (Tauri, WKWebView) на машине macOS: сборка и самопроверка печати и сохранения файлов
+# с видеозаписью экрана (RETAIL_SELFTEST, src-tauri/src/main.rs). Видно, открывается ли окно печати и окно
+# «Сохранить как» системы при каждом способе. Артефакт macos-selftest. Запуск: PR с изменениями приложения или
+# ui-kit, либо вручную.
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["apps/desktop/**", "ui-kit/**", ".github/workflows/macos-app.yml"]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: Сборка и самопроверка на macOS
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Иконки из app-icon.svg
+        run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
+
+      - name: Сборка приложения (debug, без установщика)
+        run: pnpm --filter @retail/desktop tauri build --debug --no-bundle
+
+      - name: Самопроверка с записью экрана
+        run: |
+          mkdir -p selftest
+          BIN=apps/desktop/src-tauri/target/debug/retail-desktop
+          for c in print-js print-native save-blob save-native; do
+            RETAIL_SELFTEST=$c "$BIN" > "selftest/$c.log" 2>&1 &
+            pid=$!
+            sleep 3
+            # 12 с видео: страница загружается, через 3 с вызывается печать или сохранение.
+            screencapture -v -V 12 -x "selftest/$c.mov" || echo "нет доступа к записи экрана" >> "selftest/$c.log"
+            screencapture -x "selftest/$c.png" || true
+            kill "$pid" || true
+            sleep 2
+          done
+          ls -la selftest
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-selftest
+          path: selftest/
+          if-no-files-found: ignore

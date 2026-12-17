@@ -26,6 +26,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
+  printPage,
 } from "@retail/ui-kit";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -76,14 +77,19 @@ export function Suppliers({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [search]);
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    // Поздний ответ на прежний запрос (например, на список без поиска) не затирает свежий.
+    const my = ++loadSeq.current;
     setError(null);
     try {
       const d = await api.supplierList(session, { q: q.trim() || null, city: filters.city || null, receipts: filters.receipts || null });
+      if (my !== loadSeq.current) return;
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.supplier.id)).map((r) => r.supplier.id)));
       setPage(0);
     } catch (e) {
+      if (my !== loadSeq.current) return;
       const t = errorText(envRef.current, e, "Не удалось загрузить поставщиков");
       if (t) setError(t);
     }
@@ -148,8 +154,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   useEffect(() => {
     if (!printing) return;
     const t = window.setTimeout(() => {
-      window.print();
-      setPrinting(null);
+      printPage(() => setPrinting(null));
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing]);
@@ -202,6 +207,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
       />
       {panelOpen && (
         <FilterPanel
+          onClose={() => setPanelOpen(false)}
           onReset={() => setDraft({ city: "", receipts: "" })}
           onShow={() => {
             setFilters(draft);

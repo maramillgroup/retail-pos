@@ -1,3 +1,4 @@
+import { saveBytes } from "./native";
 // Выгрузка таблицы в Excel (.xlsx, ТЗ 10.5) без сторонних библиотек: книга из одного или нескольких листов,
 // ZIP без сжатия. Числа — числами (суммы — в тенге), остальное — строками.
 
@@ -115,16 +116,9 @@ export function buildXlsxBook(sheets: XlsxSheet[]): Uint8Array {
   return zipStore(Object.entries(files).map(([name, text]) => ({ name, data: enc.encode(text) })));
 }
 
-/** Сохранить файл через браузер окна приложения. */
+/** Сохранить файл: в программе — окно «Сохранить как» системы, в браузере — загрузка (native.ts). */
 export function downloadFile(name: string, bytes: Uint8Array, mime: string) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBytes(name, bytes, mime);
 }
 
 export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

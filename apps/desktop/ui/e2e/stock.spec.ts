@@ -1359,6 +1359,9 @@ test.describe.serial("склад: приход, этикетки, списани
     const sizes = page.getByRole("table", { name: "Размеры" });
     await expect(sizes.getByRole("row").filter({ hasText: /^37/ })).toContainText("нет");
     for (const b of ["Изменить", "Уценить", "Печать этикеток"]) await expect(page.getByRole("button", { name: b, exact: true })).toBeVisible();
+    // Фото загружены и показаны под политикой безопасности окна приложения (CSP из tauri.conf.json, img-src blob:).
+    const photo = page.getByLabel("Главное фото").locator("img");
+    await expect.poll(() => photo.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await pair(page, "Product", "01-default");
     await shots(page, "19a-product-owner");
     await page.getByRole("region", { name: "Размеры" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
