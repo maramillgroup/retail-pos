@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+import { typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/**
+ * Слои и нажатия (замечания заказчика к сборке desktop-v0.1.0-b1.1), в Chromium (WebView2, Windows) и WebKit
+ * (WKWebView, macOS): меню ⚙ поверх шапки таблицы — каждый пункт сверху; строка таблицы открывается щелчком по любой
+ * ячейке, а не только по названию. Идёт после остальных сквозных тестов: в базе уже есть товары и документы.
+ */
+const seed = readSeed();
+
+async function topAt(page: Page, sel: string): Promise<string[]> {
+  return page.locator(sel).evaluateAll((els) =>
+    els
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit && (hit === el || el.contains(hit) || hit.contains(el)) ? "" : `${(el as HTMLElement).innerText.trim()} ← ${hit?.tagName ?? "—"}.${hit?.className ?? ""}`;
+      })
+      .filter(Boolean),
+  );
+}
+
+/** Настоящее перетаскивание мышью: нажать, вести с шагами, отпустить (не события HTML5 и не dispatchEvent). */
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 6, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 15 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+}
+
+const center = async (l: import("@playwright/test").Locator) => {
+  const b = await l.boundingBox();
+  if (!b) throw new Error("элемент не виден");
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+
+test.describe.serial("слои и нажатия", () => {
+  let page: Page;
+  const crumbs = () => page.getByRole("navigation", { name: "Где вы" });
+
+  test.beforeAll(async ({ browser }) => {
+    // Видеозапись: нажатия и перетаскивания доказываются записью, а не снимком.
+    page = await browser.newPage({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: "e2e/screenshots/videos/tmp", size: { width: 1440, height: 900 } } });
+    await page.goto("/");
+    await page.getByLabel("E-mail владельца").fill(seed.email);
+    await page.getByLabel("Пароль").fill(seed.password);
+    await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+    await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+    await typePin(page, "4821");
+    await page.getByRole("button", { name: "Войти" }).click();
+    await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+  });
+
+  test("меню ⚙ поверх шапки таблицы: в списке, в документе и после прокрутки", async () => {
+    for (const hash of ["#/stock/products", "#/stock/receipts"]) {
+      await page.evaluate((h) => {
+        window.location.hash = h;
+      }, hash);
+      await expect(page.locator("table.uk-table tbody tr").first()).toBeVisible();
+      // Страница прокручена: шапка таблицы закреплена у верхнего края — меню всё равно сверху.
+      await page.locator(".uk-frame__main").evaluate((m) => m.scrollTo(0, 200));
+      await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).first().click();
+      const menu = page.getByRole("dialog", { name: "Столбцы" });
+      await expect(menu).toBeVisible();
+      expect(await topAt(page, '[role="dialog"][aria-label="Столбцы"] .uk-cols__row')).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+    }
+    // Документ: ⚙ раздела «Позиции» прямо над шапкой таблицы позиций.
+    // Проведённый приход с позициями (черновик без позиций таблицы не имеет, у нового открыта панель шапки).
+    await page.getByRole("table", { name: "Приходы" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
+    await expect(crumbs()).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
+    expect(await topAt(page, '[role="dialog"][aria-label="Столбцы"] .uk-cols__row')).toEqual([]);
+    await page.keyboard.press("Escape");
+  });
+
+  test("столбцы в ⚙ перетаскиваются мышью — таблица меняет порядок колонок", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/receipts";
+    });
+    const table = page.getByRole("table", { name: "Приходы" });
+    await expect(table.locator("tbody tr").first()).toBeVisible();
+    const heads = () => table.locator("thead th").allInnerTexts().then((t) => t.map((x) => x.trim()).filter(Boolean));
+    const before = await heads();
+    expect(before.indexOf("Сумма закупа")).toBeGreaterThan(before.indexOf("Дата"));
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).first().click();
+    const menu = page.getByRole("dialog", { name: "Столбцы" });
+    const row = (t: string) => menu.locator(".uk-cols__row", { hasText: t });
+    await drag(page, await center(row("Сумма закупа").locator(".uk-cols__grip")), await center(row("Дата")));
+    await expect.poll(heads).toEqual(expect.arrayContaining(["Сумма закупа", "Дата"]));
+    const after = await heads();
+    expect(after.indexOf("Сумма закупа"), `порядок после перетаскивания: ${after.join(" | ")}`).toBeLessThan(after.indexOf("Дата"));
+    // Закреплённый «№» не двигается.
+    await drag(page, await center(row("Дата")), await center(row("№")));
+    expect((await heads())[0]).toBe("№");
+    await menu.getByRole("button", { name: "По умолчанию" }).click();
+    await expect.poll(heads).toEqual(before);
+    await page.keyboard.press("Escape");
+  });
+
+  test("фото в «Изменить товар» перетаскиваются мышью — главным становится перетащенное", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("3713");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
+    await page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first().click();
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Изменить товар" });
+    const photos = panel.locator(".uk-photos [data-photo] img");
+    await expect(photos).toHaveCount(3);
+    const srcs = await photos.evaluateAll((is) => is.map((i) => (i as HTMLImageElement).src));
+    await drag(page, await center(panel.locator('[data-photo="3"]')), await center(panel.locator('[data-photo="1"]')));
+    await expect.poll(() => photos.first().evaluate((i) => (i as HTMLImageElement).src)).toBe(srcs[2]);
+    await panel.getByRole("button", { name: "Отмена" }).click();
+  });
+
+  test("строка таблицы открывается щелчком по любой ячейке", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/receipts";
+    });
+    const row = page.getByRole("table", { name: "Приходы" }).locator("tbody tr.uk-row", { hasText: "Проведён" }).first();
+    const cells = row.locator("td:not(.uk-table__sel):not(.uk-table__chev)");
+    await cells.last().click();
+    await expect(crumbs()).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    await page.goBack();
+    await expect(crumbs()).toHaveText("Склад›Приход");
+    // Флажок выбора строку не открывает.
+    await row.getByRole("checkbox", { name: "Выбрать строку" }).click();
+    await expect(crumbs()).toHaveText("Склад›Приход");
+    await row.getByRole("checkbox", { name: "Выбрать строку" }).click();
+    // Товары: щелчок по цене открывает карточку.
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    const prow = page.getByRole("table", { name: "Товары" }).locator("tbody tr.uk-row").first();
+    await prow.locator("td").nth(-2).click();
+    await expect(crumbs()).toHaveText(/^Склад›Товары›.+/);
+  });
+
+  test.afterAll(async ({ browserName }) => {
+    const video = page.video();
+    await page.close();
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync("e2e/screenshots/videos", { recursive: true });
+    await video?.saveAs(`e2e/screenshots/videos/${browserName}-нажатия-и-перетаскивания.webm`);
+  });
+});

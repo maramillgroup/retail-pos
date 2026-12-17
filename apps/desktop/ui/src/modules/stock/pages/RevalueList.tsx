@@ -383,6 +383,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       />
       {panel && (
         <FilterPanel
+          onClose={openPanel}
           onReset={() => {
             const d = defaultFilters(today);
             setDraft({ from: dmy(d.from), to: dmy(d.to), rest: d });
