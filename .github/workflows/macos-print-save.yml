@@ -18,7 +18,7 @@ jobs:
   macos:
     name: Печать в PDF и сохранение файлов в приложении на macOS
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     env:
       MIGRATE_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/retail_flow
       DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_flow
@@ -81,7 +81,10 @@ jobs:
           for i in $(seq 1 200); do grep -qE "ГОТОВО|ОШИБКА" out/app.log && break; sleep 1; done
           sleep 3
           screencapture -x out/end.png || true
-          wait $rec || true
+          # Запись сама заканчивается через 170 с; если зависла — остановить (не ждать до тайм-аута задачи).
+          for i in $(seq 1 180); do kill -0 $rec 2>/dev/null || break; sleep 1; done
+          kill -INT $rec 2>/dev/null || true
+          sleep 3
           kill $app || true
           cat out/app.log out/save-clicks.log
           ls -la out/pdf ~/Documents

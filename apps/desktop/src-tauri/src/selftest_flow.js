@@ -10,7 +10,7 @@
   const log = (m) => window.__TAURI_INTERNALS__.invoke("selftest_log", { msg: String(m) });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (el) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
-  const name = (el) => el.getAttribute("aria-label") || text(el);
+  const name = (el) => el.getAttribute("aria-label") || text(el) || el.getAttribute("title") || "";
   const match = (s, n) => (n instanceof RegExp ? n.test(s) : s === n);
   async function until(fn, what, ms = 30000) {
     const t = Date.now();
@@ -26,7 +26,7 @@
     throw new Error(`не дождался: ${what}`);
   }
   const control = (n, root = document) =>
-    [...root.querySelectorAll("button, a, [role=radio]")].find((b) => !b.disabled && match(name(b), n));
+    [...root.querySelectorAll("button, a, [role=radio], [role=menuitem]")].find((b) => !b.disabled && match(name(b), n));
   const press = async (n, root) => (await until(() => control(n, root), `кнопка «${n}»`)).click();
   const field = (label) => {
     const l = [...document.querySelectorAll("label")].find((x) => text(x).startsWith(label));
@@ -40,10 +40,13 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
   const heading = (t) => [...document.querySelectorAll("h1, h2")].find((h) => text(h).startsWith(t));
-  const go = async (hash, what) => {
-    window.location.hash = hash;
+  // Раздел склада — как человек: «Склад» в главном меню, затем вкладка раздела.
+  const stock = async (tab) => {
+    await press("Склад", await until(() => document.querySelector('nav[aria-label="Главное меню"]'), "главное меню"));
+    await press(tab, await until(() => document.querySelector('nav[aria-label="Разделы склада"]'), "разделы склада"));
+    await until(() => document.querySelector("tbody tr"), `список «${tab}»`);
     await wait(1500);
-    log(`экран: ${what}`);
+    log(`экран: Склад › ${tab}`);
   };
 
   async function login() {
@@ -64,15 +67,6 @@
     log("вход: владелец, главное меню");
   }
 
-  // Ссылка на документ из списка приходов по статусу строки.
-  async function receiptHref(status) {
-    await go("#/stock/receipts", "Приход");
-    const row = await until(
-      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes(status) && r.querySelector("a.uk-rowlink")),
-      `приход со статусом «${status}»`,
-    );
-    return row.querySelector("a.uk-rowlink").getAttribute("href");
-  }
 
   async function printLabels(kind, printer, file) {
     await press(new RegExp(`^${kind}`));
@@ -92,7 +86,12 @@
     await login();
     window.__retailPrints = [];
     // Этикетки по проведённому приходу.
-    window.location.hash = await receiptHref("Проведён");
+    await stock("Приход");
+    const posted = await until(
+      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведён") && r.querySelector("a.uk-rowlink")),
+      "проведённый приход в списке",
+    );
+    posted.querySelector("a.uk-rowlink").click();
     await press("Печать этикеток");
     await until(() => heading("Печать этикеток"), "экран «Печать этикеток»");
     await wait(1500);
@@ -101,15 +100,18 @@
     await printLabels("Классика", "Обычный принтер — лист A4", "print-3.pdf");
     log(`ожидание печати: ${JSON.stringify(window.__retailPrints)}`);
 
-    // Шаблон прихода: черновик → «Из Excel» → «Скачайте шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.
-    const draft = await receiptHref("Черновик");
-    await go(`${draft}/excel`, "Из Excel в приход");
+    // Шаблон прихода: «+» → «Из Excel» → «Скачайте шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.
+    await stock("Приход");
+    await press("Новый приход");
+    await press("Из Excel");
+    await until(() => heading("Из Excel в приход"), "экран «Из Excel в приход»");
+    log("экран: Из Excel в приход");
     await press(/Скачайте шаблон/);
     log("файл: шаблон_прихода.xlsx — окно сохранения открыто");
     await wait(12000);
 
     // «Поделиться» → «Сохранить как» → Excel.
-    await go("#/stock/receipts", "Приход");
+    await stock("Приход");
     await press(/^Поделиться/);
     const dlg = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
     await press("Сохранить как", dlg);
@@ -124,6 +126,8 @@
   }
 
   window.addEventListener("load", () => {
-    run().catch((e) => log(`ОШИБКА ${e && e.message ? e.message : e}`));
+    run().catch((e) =>
+      log(`ОШИБКА ${e && e.message ? e.message : e} | адрес ${location.hash} | на экране: ${text(document.body).slice(0, 400)}`),
+    );
   });
 })();
