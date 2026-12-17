@@ -5,9 +5,16 @@ name: Аудит экранов
 # macOS), на магазине с данными и на пустом. Запуск: PR из ветки audit/* или вручную. Артефакт audit.
 
 on:
+  # Тяжёлая проверка — не на каждый коммит (решение заказчика 17.12.2026): вручную (Actions › Run workflow),
+  # перед сборкой установщиков и по метке на PR «полная-проверка».
   pull_request:
     branches: [main]
+    types: [labeled, synchronize]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -15,7 +22,7 @@ env:
 
 jobs:
   audit:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'audit/')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка')
     name: Аудит — три роли, 1440 и 640, Chromium и WebKit
     runs-on: ubuntu-24.04
     timeout-minutes: 120

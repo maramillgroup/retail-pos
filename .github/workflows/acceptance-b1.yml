@@ -6,9 +6,16 @@ name: Приёмка В1
 # Запуск: PR из ветки acceptance/* или вручную. Обычный CI снимает 3 ширины.
 
 on:
+  # Тяжёлая проверка — не на каждый коммит (решение заказчика 17.12.2026): вручную (Actions › Run workflow),
+  # перед сборкой установщиков и по метке на PR «полная-проверка».
   pull_request:
     branches: [main]
+    types: [labeled, synchronize]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -16,7 +23,7 @@ env:
 
 jobs:
   acceptance:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'acceptance/')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка')
     name: Приёмка В1 — сценарий, 7 ширин × 2 темы, сверка в базе
     runs-on: ubuntu-24.04
     timeout-minutes: 120

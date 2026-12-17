@@ -6,13 +6,20 @@ name: Приложение на macOS
 # ui-kit, либо вручную.
 
 on:
+  # Тяжёлая проверка — не на каждый коммит (решение заказчика 17.12.2026): вручную (Actions › Run workflow),
+  # перед сборкой установщиков и по метке на PR «полная-проверка» или «mac».
   pull_request:
     branches: [main]
-    paths: ["apps/desktop/**", "ui-kit/**", ".github/workflows/macos-app.yml"]
+    types: [labeled, synchronize]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   macos:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'mac')
     name: Сборка и самопроверка на macOS
     runs-on: macos-latest
     timeout-minutes: 60

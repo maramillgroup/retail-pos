@@ -26,6 +26,8 @@ import {
   type Column,
   type ShareSettings,
   printPage,
+  labelPaper,
+  sheetPaper,
 } from "@retail/ui-kit";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -174,10 +176,17 @@ export function Places({ env }: { env: StockEnv }) {
     if (!printing && !labels) return;
     const t = window.setTimeout(() => {
       if (labels) void api.placeLabelsPrinted(session, labels.rows.map((r) => r.place.id)).catch(() => undefined);
+      const paper = labels
+        ? labels.printer === "label"
+          ? labels.size === "58x40"
+            ? labelPaper(58, 40)
+            : labelPaper(100, 50)
+          : { widthMm: 210, heightMm: 297, marginsMm: [10, 10, 10, 10] as [number, number, number, number] }
+        : printing && sheetPaper(printing.format, printing.orientation, printing.margins);
       printPage(() => {
         setPrinting(null);
         setLabels(null);
-      });
+      }, paper || undefined);
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing, labels, session]);

@@ -32,7 +32,7 @@ export function LabelView({
   const showPrice = mode !== "none";
   const cls = ["lbl", `lbl--${kind.key}`, frame ? "lbl--frame" : "", kind.vertical ? "lbl--vertical" : ""].filter(Boolean).join(" ");
   return (
-    <div className={cls} style={{ width: `${kind.w}mm`, height: `${kind.h}mm` }} data-kind={kind.key}>
+    <div className={cls} style={{ width: `${kind.w}mm`, height: `${kind.h}mm`, ["--lbl-h" as string]: `${kind.h}mm` }} data-kind={kind.key}>
       {on("shop") && <span className="lbl__shop">{storeName}</span>}
       {on("name") && <span className="lbl__name">{item.name}</span>}
       {meta && <span className="lbl__meta">{meta}</span>}

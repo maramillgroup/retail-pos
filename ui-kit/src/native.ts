@@ -9,19 +9,45 @@ function app(): Internals | null {
   return (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__ ?? null;
 }
 
+/** Бумага печати, мм: размер листа и поля (сверху, справа, снизу, слева). */
+export interface PrintPaper {
+  widthMm: number;
+  heightMm: number;
+  marginsMm: [number, number, number, number];
+}
+
+const SHEET_MARGINS: Record<"normal" | "narrow" | "binding", [number, number, number, number]> = {
+  normal: [20, 20, 20, 20],
+  narrow: [10, 10, 10, 10],
+  binding: [20, 10, 20, 30],
+};
+
+/** Лист «Поделиться»: A4 или A5, книжный или альбомный, поля «Обычные», «Узкие», «Под переплёт». */
+export function sheetPaper(format: "A4" | "A5", orientation: "portrait" | "landscape", margins: "normal" | "narrow" | "binding"): PrintPaper {
+  const [w, h] = format === "A4" ? [210, 297] : [148, 210];
+  return orientation === "landscape" ? { widthMm: h, heightMm: w, marginsMm: SHEET_MARGINS[margins] } : { widthMm: w, heightMm: h, marginsMm: SHEET_MARGINS[margins] };
+}
+
+/** Этикетка или метка на принтере этикеток: страница по её размеру, без полей. */
+export function labelPaper(widthMm: number, heightMm: number): PrintPaper {
+  return { widthMm, heightMm, marginsMm: [0, 0, 0, 0] };
+}
+
 /**
  * Печать того, что сейчас в блоке печати. `done` — убрать блок печати: в браузере — сразу (окно печати ждёт),
  * в программе — после следующего действия в окне (окно печати системы открывается листом и не ждёт; лист печати
- * должен остаться на месте, пока система его не отрисует).
+ * должен остаться на месте, пока система его не отрисует). `paper` — размер листа и поля: в окне программы на macOS
+ * печать системы берёт их только отсюда (`@page` из CSS она не видит и печатает на бумаге по умолчанию, например
+ * Letter); в браузере и в Windows действует `@page`, поэтому он остаётся на странице тем же.
  */
-export function printPage(done?: () => void): void {
+export function printPage(done?: () => void, paper?: PrintPaper): void {
   const t = app();
   if (!t) {
     window.print();
     done?.();
     return;
   }
-  t.invoke("print_page")
+  t.invoke("print_page", { paper: paper ?? null })
     .then(() => {
       if (!done) return;
       const once = () => {

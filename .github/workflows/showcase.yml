@@ -3,20 +3,22 @@ name: Витрина ui-kit
 # Снимки витрины ui-kit в размерах артбордов и пары «макет | программа» (ТЗ 12.7, шаги 4 и 6).
 # Результат — артефакт showcase-pairs: showcase-out/pairs/<Экран>/<состояние>.png.
 on:
+  # Снимки — только вручную (Actions › Run workflow) или по метке на PR «полная-проверка»: решение заказчика
+  # 17.12.2026 — внешний вид он проверяет сам, снимки на каждый коммит не нужны.
   pull_request:
-    paths:
-      - "ui-kit/**"
-      - "apps/desktop/ui/showcase/**"
-      - "apps/desktop/ui/playwright.showcase.config.ts"
-      - "apps/desktop/ui/vite.showcase.config.ts"
-      - "docs/mockups/**"
-      - ".github/workflows/showcase.yml"
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   shots:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка')
     name: Пары «макет | программа»
     runs-on: ubuntu-latest
     timeout-minutes: 30

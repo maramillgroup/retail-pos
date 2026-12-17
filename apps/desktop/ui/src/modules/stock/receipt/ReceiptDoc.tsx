@@ -27,6 +27,7 @@ import {
   type ConfirmBy,
   type ShareSettings,
   printPage,
+  sheetPaper,
 } from "@retail/ui-kit";
 import {
   api,
@@ -721,10 +722,10 @@ export function LineProduct({ session, line }: { session: string; line: Pick<Lin
 export function PrintSheet({ settings, sheet, onDone }: { settings: ShareSettings; sheet: ReactNode; onDone: () => void }) {
   useEffect(() => {
     const t = window.setTimeout(() => {
-      printPage(onDone);
+      printPage(onDone, sheetPaper(settings.format, settings.orientation, settings.margins));
     }, 50);
     return () => window.clearTimeout(t);
-  }, [onDone]);
+  }, [onDone, settings]);
   return (
     <PrintArea className="print-area--sheet">
       <style>{`@page { size: ${settings.format} ${settings.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[settings.margins]}; }`}</style>
