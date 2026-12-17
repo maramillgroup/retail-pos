@@ -82,6 +82,12 @@ test("1–3, 9: цены в панели товара — ошибка у пол
   await cost.pressSequentially("12000.5");
   await expect(cost).toHaveValue("12 000,5");
   await expect(cost).not.toHaveAttribute("aria-invalid", "true");
+  // Esc с введённым — вопрос о несохранённом (замечание 9 к b1.3).
+  await page.keyboard.press("Escape");
+  const ask = page.getByRole("alertdialog", { name: "Изменения не сохранены" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+  await expect(panel).toHaveCount(0);
 });
 
 test("шаг 2: «Настройки › Компания › Числа и округление» — без тиынов цена с копейками — ошибка у поля", async ({ page }) => {
