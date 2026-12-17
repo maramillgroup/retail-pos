@@ -3330,6 +3330,8 @@ async fn new_product_unit_by_owner_only_and_repeat_add_keeps_sum() {
     let owner = login(&app, &s, RoleCode::Owner, PIN).await;
     let seller = login(&app, &s, RoleCode::Seller, "6048").await;
     let r = refs(&app, &owner).await;
+    // Приход № 1 с проведённым товаром — до остальных документов (first_receipt ждёт номер 1).
+    let (_, sku37, _, _) = first_receipt(&app, &owner, &r).await;
     let body = |version: &Value, article: &str, unit: Option<&str>| {
         let mut b = json!({
             "version": version, "name": "Сапоги", "article": article, "category_id": r.shoes, "type_name": "Сапоги",
@@ -3410,7 +3412,6 @@ async fn new_product_unit_by_owner_only_and_repeat_add_keeps_sum() {
     assert_eq!(allowed.status, StatusCode::OK, "{:?}", allowed.body);
 
     // Повторное добавление существующего товара: строки сохраняются с суммой 1 + 1 = 2.
-    let (_, sku37, _, _) = first_receipt(&app, &owner, &r).await;
     let rd = post(
         &app,
         &owner,
