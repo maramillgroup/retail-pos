@@ -33,13 +33,7 @@ jobs:
           safaridriver -p 4444 &
           (cd apps/desktop/ui && pnpm exec vite --config vite.showcase.config.ts > /tmp/vite.log 2>&1 &)
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4175 >/dev/null && break; sleep 1; done
-          mkdir -p apps/desktop/ui/e2e/screenshots/videos
-          screencapture -v -V 25 -x apps/desktop/ui/e2e/screenshots/videos/safari-перетаскивание.mov &
-          sleep 1
-          python3 infra/ci/safari_drag.py "http://127.0.0.1:4175/?s=Drag"; code=$?
-          sleep 20
-          cp safari-drag.json apps/desktop/ui/e2e/screenshots/videos/ || true
-          exit $code
+          python3 infra/ci/safari_drag.py "http://127.0.0.1:4175/?s=Drag" apps/desktop/ui/e2e/screenshots/videos
       - uses: actions/upload-artifact@v4
         if: always()
         with:
