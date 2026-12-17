@@ -27,6 +27,8 @@ import {
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
+import { useUndoRemove } from "../undo";
+import { useDropEmptyDraft } from "../drafts";
 import { KINDS, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
@@ -230,11 +232,13 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     edits.current += 1;
     setSaveState("dirty");
   };
+  const undoRm = useUndoRemove<Line>(setLines, touch);
   const flush = async () => {
     if (saveState === "dirty" || saveState === "error") await save();
   };
 
   const draft = doc?.status === "draft";
+  useDropEmptyDraft(env.session, "revaluations", id, draft && lines.length === 0);
   const editable = draft && can(env, INFO.draft);
   const seeCost = can(env, "stock.products.view_cost");
 
@@ -410,7 +414,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <button type="button" className="uk-rowx" aria-label={`Убрать из документа: ${l.name}`} onClick={() => removeProduct(l.product_id, l.name)}>
+          <button type="button" className="uk-rowx" aria-label={`Убрать из документа: ${l.name}`} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
             ×
           </button>
         ) : null,
@@ -531,6 +535,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             {note}
           </div>
         )}
+        {undoRm.bar}
         {noLines ? (
           <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
         ) : (

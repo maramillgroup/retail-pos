@@ -24,6 +24,7 @@ import {
 import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
+import { openDraftOf } from "../drafts";
 import { GENDERS, KIND_BY_TYPE, SEASONS, stockHref } from "../kinds";
 import { PrintSheet, useStoredView } from "../receipt/ReceiptDoc";
 import { usePhotos } from "../receipt/photos";
@@ -154,9 +155,15 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     return `${stockHref("labels")}?from=product&product=${d.card.id}${skus.length ? `&skus=${skus.join(",")}` : ""}`;
   };
 
-  // «Уценить» — новый черновик переоценки, сразу с панелью этого товара (товар целиком, ADR-0022, ADR-0027).
+  // «Уценить» — черновик переоценки сразу с панелью этого товара (товар целиком, ADR-0022, ADR-0027).
+  // Открытый черновик переоценки этого сотрудника есть — товар добавляется в него (ADR-0031 п. 6).
   const discount = async (d: ProductScreen) => {
     try {
+      const open = await openDraftOf(session, "revaluations", env.me.user_id);
+      if (open) {
+        window.location.hash = `${stockHref("revaluations", open)}?product=${d.card.id}`;
+        return;
+      }
       const doc = await api.createDocument(session, "revaluations", {
         version: null,
         doc_date: todayIso(),

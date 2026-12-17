@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { scanCode, shots, typePin } from "./helpers";
+import { clickPost, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -41,7 +41,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await expect(crumbs()).toHaveText(`Склад›Товары›${name}`);
   };
   const post = async (title: string, pin: string, done: string) => {
-    await page.getByRole("button", { name: "Провести" }).click();
+    await clickPost(page);
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.getByLabel("PIN-код").fill(pin);
     await dialog.getByRole("button", { name: "Подтвердить" }).click();

@@ -735,7 +735,24 @@ export function ProductPanel({
             <div className="uk-sp__range">
               <label>
                 от
-                <select aria-label="Размеры от" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value, to: range.to || e.target.value })}>
+                <select
+                  aria-label="Размеры от"
+                  value={range.from}
+                  // Пустой список «от» открывается не с самого малого размера, а на последнем выбранном в категории или
+                  // на середине сетки (ADR-0031 п. 3); набор цифр переходит к размеру сам.
+                  onMouseDown={() => {
+                    if (range.from) return;
+                    const saved = prefs.sizeFrom(card.category_id);
+                    const at = scaleValues.find((v) => v.id === saved)?.id ?? scaleValues[Math.floor(scaleValues.length / 2)]?.id;
+                    if (at) setRange({ ...range, from: at, to: range.to || at });
+                  }}
+                  onChange={(e) => {
+                    prefs.saveSizeFrom(card.category_id, e.target.value);
+                    const fromIdx = scaleValues.findIndex((v) => v.id === e.target.value);
+                    const toIdx = scaleValues.findIndex((v) => v.id === range.to);
+                    setRange({ ...range, from: e.target.value, to: range.to && toIdx >= fromIdx ? range.to : e.target.value });
+                  }}
+                >
                   <option value="">—</option>
                   {scaleValues.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -748,7 +765,8 @@ export function ProductPanel({
                 до
                 <select aria-label="Размеры до" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })}>
                   <option value="">—</option>
-                  {scaleValues.map((v) => (
+                  {/* «до» — не меньше «от»: список начинается с выбранного «от». */}
+                  {scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.label}
                     </option>

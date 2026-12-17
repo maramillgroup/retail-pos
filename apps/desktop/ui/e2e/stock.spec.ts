@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { labelPair, pair, printShot, scanCode, shots, typePin } from "./helpers";
+import { clickPost, labelPair, pair, printShot, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -50,16 +50,17 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Поставщики");
     await expect(page.getByText("Поставщиков пока нет")).toBeVisible();
     await shots(page, "05a-suppliers-empty");
-    for (const [name, city, contact] of [
-      ["Обувь Опт", "Алматы", "Ерлан"],
-      ["Сапоги Плюс", "Астана", "Марина"],
+    // БИН — разные: одинаковый БИН сервер считает тем же поставщиком (замечание 14).
+    for (const [name, city, contact, bin] of [
+      ["Обувь Опт", "Алматы", "Ерлан", "000000000001"],
+      ["Сапоги Плюс", "Астана", "Марина", "000000000002"],
     ]) {
       await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
       const card = page.getByRole("dialog", { name: "Новый поставщик" });
       await card.getByRole("button", { name: "Сохранить" }).click();
       await expect(card.getByRole("alert")).toContainText("Введите название поставщика");
       await card.getByLabel("Название").fill(name);
-      await card.getByLabel("БИН / ИИН").fill("000000000000");
+      await card.getByLabel("БИН / ИИН").fill(bin);
       await card.getByLabel("Контактное лицо").fill(contact);
       await card.getByLabel("Телефон").fill("+7 701 111 22 33");
       await card.getByLabel("Город").fill(city);
@@ -1603,7 +1604,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Первая строка без закупки — в середине экрана: «закупка не указана» на снимке.
     await lines.getByText("закупка не указана").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shots(page, "20e-import-receipt", { fullPage: false });
-    await page.getByRole("button", { name: "Провести" }).click();
+    await clickPost(page);
     const post = page.getByRole("dialog", { name: "Провести приход" });
     await post.getByLabel("PIN-код").fill("4821");
     await post.getByRole("button", { name: "Подтвердить" }).click();

@@ -181,3 +181,11 @@ export async function scanCode(page: Page, code: string) {
     }
   }, code);
 }
+
+/** «Провести»: приход без поставщика сначала спрашивает «Приход без поставщика» → «Провести всё равно» (ADR-0031 п. 7). */
+export async function clickPost(page: Page) {
+  await page.getByRole("button", { name: "Провести" }).click();
+  await page.getByRole("dialog").first().waitFor();
+  const warn = page.getByRole("dialog", { name: "Приход без поставщика" });
+  if (await warn.count()) await warn.getByRole("button", { name: "Провести всё равно" }).click();
+}

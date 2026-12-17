@@ -3434,3 +3434,53 @@ async fn new_product_unit_by_owner_only_and_repeat_add_keeps_sum() {
     assert_eq!(again.body["lines"][0]["qty"], 2);
     t.drop().await;
 }
+
+/// Замечание 14 к сборке b1.1: «Обувь Опт» и ««ОБУВЬ  ОПТ»» — один поставщик; тот же БИН — тоже. Предупреждение
+/// (409) и «Создать всё равно».
+#[tokio::test]
+async fn similar_supplier_warns_by_name_and_tax_id() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let body = |name: &str, bin: Option<&str>, anyway: bool| {
+        json!({ "name": name, "tax_id": bin, "contact_name": null, "phone": null, "whatsapp": null, "city": null,
+            "address": null, "payment_delay_days": null, "delivery_terms": null, "confirm_similar": anyway })
+    };
+    let first = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("Обувь Север", Some("123456789012"), false),
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+    let same_name = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("«ОБУВЬ  север»", None, false),
+    )
+    .await;
+    assert_eq!(same_name.status, StatusCode::CONFLICT, "{:?}", same_name.body);
+    assert!(same_name.body["message"].as_str().unwrap().contains("Обувь Север"));
+    let same_bin = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("Другая обувь", Some("123456789012"), false),
+    )
+    .await;
+    assert_eq!(same_bin.status, StatusCode::CONFLICT, "{:?}", same_bin.body);
+    let anyway = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("«ОБУВЬ  север»", None, true),
+    )
+    .await;
+    assert_eq!(anyway.status, StatusCode::OK, "{:?}", anyway.body);
+    let other = post(&app, &owner, "/api/v1/catalog/suppliers", body("Сумки Юг", None, false)).await;
+    assert_eq!(other.status, StatusCode::OK, "{:?}", other.body);
+    t.drop().await;
+}

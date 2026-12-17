@@ -45,6 +45,8 @@ import {
 import { useCrumbs } from "../../../app/crumbs";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
+import { useUndoRemove } from "../undo";
+import { useDropEmptyDraft } from "../drafts";
 import { KINDS, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
@@ -162,7 +164,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestions>({ colors: [], materials: [], brands: [], countries: [], attribute_names: [] });
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"post" | "no-supplier" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelMode | null>(null);
@@ -279,11 +281,13 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     edits.current += 1;
     setSaveState("dirty");
   };
+  const undoRm = useUndoRemove<Line>(setLines, touch);
   const flush = async () => {
     if (saveState === "dirty" || saveState === "error") await save();
   };
 
   const draft = doc?.status === "draft";
+  useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);
   const editable = draft && can(env, INFO.draft);
 
   // Сканер: товар из базы открывается в панели с размером 1 (ТЗ 9.4).
@@ -417,10 +421,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
             type="button"
             className="uk-rowx"
             aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
-            onClick={() => {
-              setLines((ls) => ls.filter((x) => x.key !== l.key));
-              touch();
-            }}
+            onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
           >
             ×
           </button>
@@ -503,7 +504,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                   label="Провести"
                   disabled={noLines}
                   title={noLines ? "Добавьте хотя бы один товар" : "Провести"}
-                  onClick={() => setDialog("post")}
+                  // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).
+                  onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
                 />
               )}
               <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
@@ -551,6 +553,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
             {note}
           </div>
         )}
+        {undoRm.bar}
         {noLines ? (
           <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
         ) : (
@@ -633,6 +636,17 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onClose={() => setPanel(null)}
           linesOf={productLines}
           canChooseUnit={can(env, "stock.unpost")}
+        />
+      )}
+      {dialog === "no-supplier" && (
+        <ConfirmDialog
+          title="Приход без поставщика"
+          text="Поставщик не указан: приход не попадёт в закуп у поставщиков. Указать его можно в шапке прихода."
+          okLabel="Провести всё равно"
+          danger={false}
+          pin={false}
+          onConfirm={async () => setDialog("post")}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog === "post" && (

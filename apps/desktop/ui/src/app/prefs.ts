@@ -46,6 +46,9 @@ export const prefs = {
     return m === "full" || m === "icons" || m === "hidden" ? m : null;
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
+  /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
+  sizeFrom: (category: string): string | null => get(`retail.size.from.${category}`),
+  saveSizeFrom: (category: string, id: string) => set(`retail.size.from.${category}`, id),
   /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
     // Раньше вид хранился на компьютер — берётся, пока у сотрудника своего нет.
@@ -102,7 +105,17 @@ export function nextMenuMode(m: MenuMode): MenuMode {
 
 /** Без выбора пользователя: на окне уже 1100 px — значки (ТЗ 8.5). */
 export function defaultMenuMode(windowWidth: number): MenuMode {
-  return windowWidth < 1100 ? "icons" : "full";
+  return windowWidth < 760 ? "hidden" : windowWidth < 1100 ? "icons" : "full";
+}
+
+/**
+ * Режим меню на этой ширине окна (ТЗ 8.5, ADR-0031 п. 5): выбор сотрудника, но уже 1100 px — не шире значков, уже
+ * 760 px — скрыто (выезжает при наведении). Иначе на узком окне меню съедает рабочую область.
+ */
+export function effectiveMenuMode(chosen: MenuMode, windowWidth: number): MenuMode {
+  if (windowWidth < 760) return "hidden";
+  if (windowWidth < 1100 && chosen === "full") return "icons";
+  return chosen;
 }
 
 /** Платформа компьютера для регистрации устройства. */
