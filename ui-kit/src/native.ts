@@ -33,35 +33,71 @@ export function labelPaper(widthMm: number, heightMm: number): PrintPaper {
   return { widthMm, heightMm, marginsMm: [0, 0, 0, 0] };
 }
 
+/** Принтер системы (Mac, Windows). */
+export interface SystemPrinter {
+  name: string;
+  isDefault: boolean;
+}
+
+/** Итог печати: задание принято системой, печать отменили, система не сообщила (окно печати Windows). */
+export type PrintResult = "printed" | "cancelled" | "unknown";
+
+/** Настоящие принтеры системы, принтер по умолчанию — первым (ADR-0031 п. 1). В браузере — `null`: списка нет. */
+export async function listPrinters(): Promise<SystemPrinter[] | null> {
+  const t = app();
+  if (!t) return null;
+  try {
+    return (await t.invoke("printers")) as SystemPrinter[];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Печать того, что сейчас в блоке печати. `done` — убрать блок печати: в браузере — сразу (окно печати ждёт),
- * в программе — после следующего действия в окне (окно печати системы открывается листом и не ждёт; лист печати
- * должен остаться на месте, пока система его не отрисует). `paper` — размер листа и поля: в окне программы на macOS
- * печать системы берёт их только отсюда (`@page` из CSS она не видит и печатает на бумаге по умолчанию, например
- * Letter); в браузере и в Windows действует `@page`, поэтому он остаётся на странице тем же.
+ * Печать того, что сейчас в блоке печати. `printer` — сразу на этот принтер, без окна; не указан — окно печати
+ * системы («Другой принтер…»). Ответ — когда система приняла задание или печать отменили; ошибка — исключением с
+ * понятным текстом. `done` — убрать блок печати после ответа. `paper` — размер листа и поля: в окне программы печать
+ * системы берёт их только отсюда (`@page` из CSS в macOS она не видит и печатает на бумаге по умолчанию, например
+ * Letter); в браузере действует `@page`, поэтому он остаётся на странице тем же. В браузере окно печати о результате
+ * не сообщает — «printed».
  */
-export function printPage(done?: () => void, paper?: PrintPaper): void {
+export async function printPage(done?: () => void, paper?: PrintPaper, printer?: string | null): Promise<PrintResult> {
   const t = app();
   if (!t) {
     window.print();
     done?.();
-    return;
+    return "printed";
   }
-  t.invoke("print_page", { paper: paper ?? null })
-    .then(() => {
-      if (!done) return;
-      const once = () => {
-        document.removeEventListener("pointerdown", once, true);
-        document.removeEventListener("keydown", once, true);
-        done();
-      };
-      document.addEventListener("pointerdown", once, true);
-      document.addEventListener("keydown", once, true);
-    })
-    .catch(() => {
-      window.print();
-      done?.();
-    });
+  try {
+    return (await t.invoke("print_page", { paper: paper ?? null, printer: printer ?? null })) as PrintResult;
+  } catch (e) {
+    throw new Error(typeof e === "string" ? e : "Печать не удалась — попробуйте ещё раз");
+  } finally {
+    done?.();
+  }
+}
+
+/**
+ * «Сохранить PDF» (ADR-0031 п. 2): в программе — окно «Сохранить как» и PDF-файл с листом печати; `false` —
+ * сохранение отменили. В браузере — окно печати (в нём «Сохранить как PDF»).
+ */
+export async function savePdf(name: string, paper?: PrintPaper): Promise<boolean> {
+  const t = app();
+  if (!t) {
+    window.print();
+    return true;
+  }
+  try {
+    return (await t.invoke("save_pdf", { name, paper: paper ?? null })) as boolean;
+  } catch (e) {
+    throw new Error(typeof e === "string" ? e : "PDF не сохранился — попробуйте ещё раз");
+  }
+}
+
+/** Лист «Поделиться»: «Печать» — окно печати системы, «Сохранить как» PDF — файл. `done` — убрать лист. */
+export function outputSheet(s: { output: string; file: string; fileName: string }, paper: PrintPaper, done: () => void, onError?: (message: string) => void): void {
+  const job = s.output === "save" && s.file === "pdf" ? savePdf(`${s.fileName}.pdf`, paper) : printPage(undefined, paper);
+  job.catch((e: unknown) => onError?.(e instanceof Error ? e.message : String(e))).finally(done);
 }
 
 /** Сохранить файл: в программе — окно «Сохранить как» системы, в браузере — загрузка. */

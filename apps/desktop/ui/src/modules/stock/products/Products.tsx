@@ -24,7 +24,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
-  printPage,
+  outputSheet,
   sheetPaper,
 } from "@retail/ui-kit";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView } from "../../../api/client";
@@ -339,7 +339,7 @@ export function Products({ env }: { env: StockEnv }) {
   useEffect(() => {
     if (!printing) return;
     const t = window.setTimeout(() => {
-      printPage(() => setPrinting(null), sheetPaper(printing.format, printing.orientation, printing.margins));
+      outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), () => setPrinting(null), setError);
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing]);

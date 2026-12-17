@@ -26,7 +26,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
-  printPage,
+  outputSheet,
   sheetPaper,
   PeriodField,
   periodError,
@@ -342,7 +342,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
   useEffect(() => {
     if (!printing) return;
     const t = window.setTimeout(() => {
-      printPage(() => setPrinting(null), sheetPaper(printing.format, printing.orientation, printing.margins));
+      outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), () => setPrinting(null), setError);
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing]);

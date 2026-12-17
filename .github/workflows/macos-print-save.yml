@@ -100,7 +100,7 @@ jobs:
           swiftc -O infra/ci/pdfcheck.swift -o "$RUNNER_TEMP/pdfcheck"
           mkdir -p out/pages out/files
           for f in out/pdf/*.pdf; do [ -e "$f" ] && "$RUNNER_TEMP/pdfcheck" "$f" out/pages > "out/$(basename "${f%.pdf}").json"; done
-          cp ~/Documents/*.xlsx out/files/ 2>/dev/null || true
+          cp ~/Documents/*.xlsx ~/Documents/*.pdf out/files/ 2>/dev/null || true
           python3 -m pip install --quiet --break-system-packages openpyxl
           python3 infra/ci/check_print_save.py out out/app.log "$HOME/Documents"
 

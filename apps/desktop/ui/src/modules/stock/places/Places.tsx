@@ -25,6 +25,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
+  outputSheet,
   printPage,
   labelPaper,
   sheetPaper,
@@ -183,10 +184,12 @@ export function Places({ env }: { env: StockEnv }) {
             : labelPaper(100, 50)
           : { widthMm: 210, heightMm: 297, marginsMm: [10, 10, 10, 10] as [number, number, number, number] }
         : printing && sheetPaper(printing.format, printing.orientation, printing.margins);
-      printPage(() => {
+      const done = () => {
         setPrinting(null);
         setLabels(null);
-      }, paper || undefined);
+      };
+      if (!labels && printing) outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), done, setError);
+      else void printPage(done, paper || undefined).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing, labels, session]);
