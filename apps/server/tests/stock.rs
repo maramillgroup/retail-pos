@@ -3880,3 +3880,65 @@ async fn list_views_are_stored_on_server_per_employee() {
     );
     t.drop().await;
 }
+
+/// «Числа и округление» (ADR-0033): без тиынов цена с тиынами — ошибка; цена по проценту — с шагом магазина.
+#[tokio::test]
+async fn number_settings_tiyn_and_revalue_step() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let n = get(&app, &owner, "/api/v1/core/settings/numbers").await;
+    assert_eq!(
+        n.body,
+        json!({ "tiyn": true, "percent_decimals": 2, "revalue_step": 100 })
+    );
+    // По умолчанию тиыны можно: 12 345,67 ₸.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let card = |version: &Value, article: &str, price: i64| {
+        json!({
+            "version": version, "name": "Туфли", "article": article, "category_id": r.shoes, "type_name": "Туфли",
+            "gender": "female", "season": "all", "unit_cost": null, "sale_price": price,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        })
+    };
+    let path = format!("/api/v1/stock/receipts/{}/products", id(&d.body["id"]));
+    let ok = post(&app, &owner, &path, card(&d.body["version"], "N-1", 1_234_567)).await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    let set = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/numbers",
+        json!({ "tiyn": false, "percent_decimals": 1, "revalue_step": 10000 }),
+    )
+    .await;
+    assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);
+    let bad = post(&app, &owner, &path, card(&ok.body["version"], "N-2", 1_234_567)).await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", bad.body);
+    assert!(bad.body.to_string().contains("в целых тенге"), "{:?}", bad.body);
+    // −15 % от 35 000 = 29 750 → шаг 100 ₸ → 29 800.
+    let p = post(
+        &app,
+        &owner,
+        "/api/v1/stock/revaluations/price",
+        json!({ "sale_price": 3_500_000, "change_bp": -1500 }),
+    )
+    .await;
+    assert_eq!(p.body["new_price"].as_i64(), Some(2_980_000), "{:?}", p.body);
+    let wrong = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/numbers",
+        json!({ "tiyn": true, "percent_decimals": 3, "revalue_step": 100 }),
+    )
+    .await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
+    t.drop().await;
+}
