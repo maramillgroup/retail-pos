@@ -26,6 +26,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
+  printPage,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView, type UnitView } from "../../../api/client";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -150,15 +151,20 @@ export function RevalueList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [search]);
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    // Поздний ответ на прежний запрос (например, на список без поиска) не затирает свежий.
+    const my = ++loadSeq.current;
     setError(null);
     try {
       const d = await api.documents(session, LIST, toQuery(filters, q));
       setNone(d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0);
+      if (my !== loadSeq.current) return;
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);
     } catch (e) {
+      if (my !== loadSeq.current) return;
       const t = errorText(envRef.current, e, "Не удалось загрузить переоценки");
       if (t) setError(t);
     }
@@ -332,8 +338,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
   useEffect(() => {
     if (!printing) return;
     const t = window.setTimeout(() => {
-      window.print();
-      setPrinting(null);
+      printPage(() => setPrinting(null));
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing]);
@@ -378,6 +383,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       />
       {panel && (
         <FilterPanel
+          onClose={openPanel}
           onReset={() => {
             const d = defaultFilters(today);
             setDraft({ from: dmy(d.from), to: dmy(d.to), rest: d });

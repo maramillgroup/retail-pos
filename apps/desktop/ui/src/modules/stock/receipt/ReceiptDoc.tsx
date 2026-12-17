@@ -26,6 +26,7 @@ import {
   type Column,
   type ConfirmBy,
   type ShareSettings,
+  printPage,
 } from "@retail/ui-kit";
 import {
   api,
@@ -720,8 +721,7 @@ export function LineProduct({ session, line }: { session: string; line: Pick<Lin
 export function PrintSheet({ settings, sheet, onDone }: { settings: ShareSettings; sheet: ReactNode; onDone: () => void }) {
   useEffect(() => {
     const t = window.setTimeout(() => {
-      window.print();
-      onDone();
+      printPage(onDone);
     }, 50);
     return () => window.clearTimeout(t);
   }, [onDone]);

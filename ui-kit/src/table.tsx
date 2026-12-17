@@ -144,14 +144,45 @@ export function DataTable<T>({
             {clickable && <th scope="col" className="uk-table__chev" aria-label="Открыть" />}
           </tr>
         </thead>
-        <tbody>
+        <tbody
+          // ↑ ↓ — по строкам списка, Enter — открыть строку (ТЗ 8.8): фокус переходит между ссылками строк.
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            const t = e.target as Element;
+            if (!t.classList.contains("uk-rowlink")) return;
+            const links = [...e.currentTarget.querySelectorAll<HTMLElement>(".uk-rowlink")];
+            const next = links[links.indexOf(t as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1)];
+            if (next) {
+              e.preventDefault();
+              next.focus();
+              next.scrollIntoView?.({ block: "nearest" });
+            }
+          }}
+        >
           {shown.map((r) => {
             const k = rowKey(r);
             const on = selected?.has(k) ?? false;
             const href = rowHref ? rowHref(r) : null;
             const link = Boolean(href || onRowClick);
             return (
-              <tr key={k} className={link ? "uk-row" : undefined} data-selected={on ? "true" : undefined} data-tone={rowTone?.(r)}>
+              <tr
+                key={k}
+                className={link ? "uk-row" : undefined}
+                data-selected={on ? "true" : undefined}
+                data-tone={rowTone?.(r)}
+                // Вся строка — ссылка: щелчок по любой ячейке, кроме выбора, кнопок и полей внутри строки.
+                onClick={
+                  link
+                    ? (e) => {
+                        const t = e.target as Element;
+                        if (t.closest("a, button, input, select, textarea, label, .uk-table__sel")) return;
+                        if (window.getSelection()?.toString()) return;
+                        if (href) window.location.hash = href.replace(/^.*#/, "");
+                        else onRowClick?.(r);
+                      }
+                    : undefined
+                }
+              >
                 {selected && (
                   <td className="uk-table__sel">
                     <input type="checkbox" aria-label="Выбрать строку" checked={on} onChange={() => toggle(k)} />

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
+  PhotoPicker,
   AppFrame,
   ColumnMapDialog,
   ColumnsMenu,
@@ -77,6 +78,8 @@ export function Showcase() {
       return <WriteoffDoc />;
     case "ColumnMap":
       return <ColumnMap />;
+    case "Drag":
+      return <Drag />;
     default:
       return <Index />;
   }
@@ -86,7 +89,7 @@ function Index() {
   return (
     <main style={{ padding: 32, display: "flex", flexDirection: "column", gap: 8 }}>
       <h1>Витрина ui-kit</h1>
-      {["TopBar", "Sidebar", "ReceiptList", "Receipt", "ReceiptDone", "WriteoffDoc", "ColumnMap"].map((s) => (
+      {["TopBar", "Sidebar", "ReceiptList", "Receipt", "ReceiptDone", "WriteoffDoc", "ColumnMap", "Drag"].map((s) => (
         <a key={s} href={`?s=${s}`}>
           {s}
         </a>
@@ -634,5 +637,56 @@ function ColumnMap() {
     <div style={{ height: "100vh", background: "#F6F6F3" }}>
       {open && <ColumnMapDialog fileName="ИТ_1-20.xlsx" headers={headers} samples={samples} fields={MAP_FIELDS} value={value} unknown={initial.filter((v) => v === null).length} custom={{ key: "attr", title: "Своя характеристика" }} customFor={initial.map((v) => v === null)} onChange={setValue} onApply={() => setOpen(false)} onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+/**
+ * Перетаскивание (проверка на macOS, workflow «Приложение на macOS»): ⚙ «Столбцы» над таблицей и фото товара.
+ * Сервер не нужен — проверяется сам компонент ui-kit в WebKit (как Safari и окно программы на Mac) и Chromium.
+ */
+function Drag() {
+  const cols = [
+    { key: "no", title: "№", locked: true },
+    { key: "date", title: "Дата" },
+    { key: "qty", title: "Кол-во" },
+    { key: "sum", title: "Сумма закупа" },
+  ];
+  const [order, setOrder] = useState(cols.map((c) => c.key));
+  const [hidden, setHidden] = useState<string[]>([]);
+  const dot = (c: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="${c}"/></svg>`)}`;
+  const [photos, setPhotos] = useState([dot("#c0392b"), dot("#27ae60"), dot("#2980b9")]);
+  const columns: Column<{ id: string }>[] = cols.map((c) => ({ key: c.key, title: c.title, render: () => c.title }));
+  return (
+    <main style={{ padding: 32, background: "#F6F6F3", minHeight: "100vh", display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <ColumnsMenu
+          columns={cols}
+          order={order}
+          hidden={hidden}
+          onChange={(n) => {
+            setOrder(n.order);
+            setHidden(n.hidden);
+          }}
+          onReset={() => {
+            setOrder(cols.map((c) => c.key));
+            setHidden([]);
+          }}
+        />
+      </div>
+      <DataTable caption="Порядок столбцов" columns={columns} rows={[{ id: "1" }]} rowKey={(r) => r.id} order={order} hidden={hidden} />
+      <div style={{ width: 420 }}>
+        <PhotoPicker
+          urls={photos}
+          onMove={(from, to) =>
+            setPhotos((p) => {
+              const next = [...p];
+              const [x] = next.splice(from, 1);
+              next.splice(to, 0, x);
+              return next;
+            })
+          }
+        />
+      </div>
+    </main>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useReorder } from "./reorder";
 
 // Панель товара по макету Receipt (02-add, 05-row-panel): таблица размеров со ступенькой «− N +», блок фото.
 
@@ -109,7 +110,7 @@ export function PhotoPicker({
   onMove?: (from: number, to: number) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const dragged = useRef<number | null>(null);
+  const reorder = useReorder((from, to) => onMove?.(Number(from), Number(to)));
   const row = caption !== undefined;
   return (
     <div className={row ? "uk-photos uk-photos--row" : "uk-photos"}>
@@ -118,19 +119,11 @@ export function PhotoPicker({
         <span
           key={i}
           className={i === 0 && !row ? "uk-photos__main" : "uk-photos__thumb"}
-          draggable={Boolean(onMove)}
           data-photo={i + 1}
-          onDragStart={() => {
-            dragged.current = i;
-          }}
-          onDragOver={(e) => {
-            if (onMove) e.preventDefault();
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (onMove && dragged.current !== null && dragged.current !== i) onMove(dragged.current, i);
-            dragged.current = null;
-          }}
+          data-reorder={onMove ? String(i) : undefined}
+          data-over={reorder.over === String(i) ? "true" : undefined}
+          data-dragging={reorder.drag === String(i) ? "true" : undefined}
+          onPointerDown={onMove ? reorder.start(String(i)) : undefined}
         >
           {u && onOpen ? (
             <button type="button" className="uk-photos__open" aria-label={`Открыть ${row ? caption : "фото"} ${i + 1} крупно`} onClick={() => onOpen(i)}>

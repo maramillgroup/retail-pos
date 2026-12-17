@@ -17,11 +17,12 @@
         "width": 1280,
         "height": 800,
         "minWidth": 640,
-        "minHeight": 560
+        "minHeight": 560,
+        "create": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:8080; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'"
+      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:8080; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'"
     }
   },
   "bundle": {
