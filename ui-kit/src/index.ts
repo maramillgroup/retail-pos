@@ -6,7 +6,7 @@ import "./screens.css";
 export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, Skeleton, TextField, Toast } from "./components";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_LENGTH, PinDots, PinPad, pinPush } from "./pin";
+export { PIN_LENGTH, PinDots, PinInput, PinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
 export { ProductSearch } from "./search";

@@ -43,6 +43,8 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByLabel("Новый PIN-код ещё раз").fill("1234");
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByRole("alert")).toContainText("Слишком простой PIN-код");
+    // После ошибки поля PIN пустые (замечание 23 к b1.2).
+    await expect(page.getByLabel("Новый PIN-код", { exact: true })).toHaveValue("");
     await page.getByLabel("Новый PIN-код", { exact: true }).fill("4821");
     await page.getByLabel("Новый PIN-код ещё раз").fill("4821");
     await page.getByRole("button", { name: "Сохранить" }).click();

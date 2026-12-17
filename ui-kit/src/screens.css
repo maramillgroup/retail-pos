@@ -543,3 +543,10 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 /* «Изменения не сохранены. Закрыть?» — полоса под шапкой панели (замечание 15 к b1.2). */
 .uk-sp__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: var(--warn-soft, var(--neutral-soft)); border-bottom: 1px solid var(--line); font-weight: 600; }
 .uk-sp__ask-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Поле PIN — четыре точки поверх невидимого поля (замечание 23 к b1.2). */
+.uk-pin-input { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 180px; min-height: 52px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); box-sizing: border-box; }
+.uk-pin-input--big { width: 200px; min-height: 56px; }
+.uk-pin-input:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.uk-pin-input__field { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: 16px; cursor: text; }
+.uk-pin-input .uk-pin-dots { pointer-events: none; }

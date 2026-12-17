@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
+import { PinInput } from "./pin";
 
 const OTHER = "Другое";
 
@@ -104,20 +105,7 @@ export function ConfirmDialog({
     void run({ by: "pin", pin: code, user_id: null });
   };
 
-  const pinInput = (
-    <input
-      ref={pinRef}
-      className={variant === "pin" ? "uk-cf__pin uk-cf__pin--big" : "uk-cf__pin"}
-      type="password"
-      inputMode="numeric"
-      autoComplete="off"
-      maxLength={4}
-      aria-label="PIN-код"
-      placeholder="• • • •"
-      value={code}
-      onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
-    />
-  );
+  const pinInput = <PinInput inputRef={pinRef} big={variant === "pin"} value={code} onChange={setCode} />;
 
   return (
     <div className="uk-cf-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

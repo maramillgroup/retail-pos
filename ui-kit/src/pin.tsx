@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type Ref } from "react";
 
 export const PIN_LENGTH = 4;
 
@@ -14,6 +14,56 @@ export function PinDots({ length }: { length: number }) {
         <span key={i} className="uk-pin-dot" data-on={i < length ? "true" : "false"} />
       ))}
     </div>
+  );
+}
+
+/**
+ * Поле PIN — одинаковое во всех окнах (замечание 23 к b1.2): четыре точки, цифры с клавиатуры. Не поле пароля:
+ * система и браузер не подставляют сохранённое; после ошибки окно очищает значение.
+ */
+export function PinInput({
+  value,
+  onChange,
+  label = "PIN-код",
+  id,
+  autoFocus,
+  inputRef,
+  big,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  id?: string;
+  autoFocus?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+  big?: boolean;
+}) {
+  return (
+    <span className={big ? "uk-pin-input uk-pin-input--big" : "uk-pin-input"}>
+      <input
+        ref={inputRef}
+        id={id}
+        className="uk-pin-input__field"
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        data-1p-ignore="true"
+        data-lpignore="true"
+        aria-label={id ? undefined : label}
+        maxLength={PIN_LENGTH}
+        autoFocus={autoFocus}
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH))}
+      />
+      <span className="uk-pin-dots" aria-hidden="true">
+        {Array.from({ length: PIN_LENGTH }, (_, i) => (
+          <span key={i} className="uk-pin-dot" data-on={i < value.length ? "true" : "false"} />
+        ))}
+      </span>
+    </span>
   );
 }
 
