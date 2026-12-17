@@ -1,0 +1,35 @@
+name: Перетаскивание на macOS
+
+# Перетаскивание мышью (столбцы в ⚙, фото товара) на машине macOS: WebKit для macOS — тот же движок, что Safari
+# и окно программы на Mac; плюс Chromium. Витрина ui-kit, сервер не нужен. Видео — артефакт macos-drag-video.
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["ui-kit/**", "apps/desktop/ui/showcase/**", "apps/desktop/ui/playwright.drag.config.ts", ".github/workflows/macos-drag.yml"]
+  workflow_dispatch:
+
+jobs:
+  drag:
+    name: Перетаскивание мышью — WebKit и Chromium на macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Браузеры для Playwright
+        run: pnpm --filter @retail/desktop-ui exec playwright install webkit chromium
+      - name: Перетаскивание
+        run: pnpm --filter @retail/desktop-ui exec playwright test -c playwright.drag.config.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-drag-video
+          path: |
+            apps/desktop/ui/e2e/screenshots/videos/
+            apps/desktop/ui/test-results/
+          if-no-files-found: ignore
