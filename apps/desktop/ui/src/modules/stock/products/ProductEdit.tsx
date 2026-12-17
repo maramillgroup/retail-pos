@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ConfirmDialog, PanelRow, PanelSection, PhotoPicker, SidePanel, formatMoney, parseMoney, plural, type ConfirmBy } from "@retail/ui-kit";
+import { ConfirmDialog, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, parseMoney, plural, type ConfirmBy } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -193,9 +193,19 @@ export function ProductEdit({
     else void save(null).catch(() => undefined);
   };
 
+  /** Подсказки полей (SuggestInput вместо datalist — замечание 11). */
+  const lists: Record<string, string[]> = {
+    [`${ids}-types`]: category?.types.map((t) => t.name) ?? [],
+    [`${ids}-colors`]: suggestions?.colors ?? [],
+    [`${ids}-materials`]: suggestions?.materials ?? [],
+    [`${ids}-brands`]: suggestions?.brands ?? [],
+    [`${ids}-countries`]: suggestions?.countries ?? [],
+    [`${ids}-attrs`]: suggestions?.attribute_names ?? [],
+    [`${ids}-places`]: locations.map((l) => l.code),
+  };
   const text = (label: string, value: string, onChange: (v: string) => void, opts: { required?: boolean; list?: string } = {}) => (
     <PanelRow label={label} required={opts.required}>
-      {(id) => <input id={id} type="text" value={value} list={opts.list} onChange={(e) => onChange(e.target.value)} />}
+      {(id) => (opts.list ? <SuggestInput id={id} value={value} options={lists[opts.list] ?? []} onChange={onChange} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />)}
     </PanelRow>
   );
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
@@ -211,13 +221,6 @@ export function ProductEdit({
         </select>
       )}
     </PanelRow>
-  );
-  const list = (name: string, items: string[]) => (
-    <datalist id={`${ids}-${name}`}>
-      {items.map((v) => (
-        <option key={v} value={v} />
-      ))}
-    </datalist>
   );
   const batches = data.batches.map((b) => `приход № ${b.number} — ${b.cost_known ? formatMoney(b.unit_cost) : "закупка не указана"} × ${b.qty} ${plural(b.qty, forms)}`).join(", ");
 
@@ -274,7 +277,6 @@ export function ProductEdit({
           )}
         </PanelRow>
         {text("Тип", card.type_name, (v) => set({ type_name: v }), { list: `${ids}-types` })}
-        {list("types", category?.types.map((t) => t.name) ?? [])}
         {owner ? (
           <>
             <PanelRow label="Единица">
@@ -310,14 +312,9 @@ export function ProductEdit({
         {text("Материал", card.material, (v) => set({ material: v }), { list: `${ids}-materials` })}
         {text("Бренд", card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
         {text("Страна", card.country, (v) => set({ country: v }), { list: `${ids}-countries` })}
-        {list("colors", suggestions?.colors ?? [])}
-        {list("materials", suggestions?.materials ?? [])}
-        {list("brands", suggestions?.brands ?? [])}
-        {list("countries", suggestions?.countries ?? [])}
-        {list("attrs", suggestions?.attribute_names ?? [])}
         {card.attributes.map((a, i) => (
           <div key={i} className="uk-sp__charrow">
-            <input type="text" aria-label="Название характеристики" list={`${ids}-attrs`} value={a.name} onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} />
+            <SuggestInput aria-label="Название характеристики" options={lists[`${ids}-attrs`]} value={a.name} onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })} />
             <input type="text" aria-label="Значение" value={a.value} onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })} />
             <button type="button" className="uk-rowx" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
               ×
@@ -408,7 +405,7 @@ export function ProductEdit({
           </div>
         )}
         <PanelRow label="Место">
-          {(id) => <input id={id} type="text" list={`${ids}-places`} placeholder="начните вводить: A2" value={place} onChange={(e) => setPlace(e.target.value)} />}
+          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2" value={place} onChange={setPlace} />}
         </PanelRow>
         {list(
           "places",

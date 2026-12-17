@@ -27,7 +27,7 @@ import {
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, stockHref } from "../kinds";
+import { KINDS, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
@@ -361,14 +361,15 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     });
     touch();
     setPanel(null);
-    setNote(old ? "Позиции обновлены" : `Добавлено в списание: ${nextIn.name}`);
+    const n = Object.values(nextIn.qty).reduce((a, b) => a + b, 0);
+    setNote(lineNote("writeoffs", old ? "changed" : "added", nextIn.name, `${n} ${plural(n, FORMS)}`));
   };
 
   const removeGroup = (g: Group) => {
     setLines((ls) => ls.filter((x) => groupKey(x) !== groupKey(g)));
     touch();
     setPanel(null);
-    setNote(`Убрано из документа: ${g.name}`);
+    setNote(lineNote("writeoffs", "removed", g.name));
   };
 
   const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });

@@ -1,4 +1,4 @@
-import { stockHref, stockRoute } from "./kinds";
+import { lineNote, stockHref, stockRoute } from "./kinds";
 
 describe("адреса раздела «Склад»", () => {
   it("вкладка и документ из адреса; без вкладки и неизвестное — «Товары» (ADR-0026)", () => {
@@ -10,5 +10,13 @@ describe("адреса раздела «Склад»", () => {
     expect(stockRoute("#/stock/receipts/abc/excel")).toEqual({ tab: "receipts", id: "abc", sub: "excel" });
     expect(stockRoute("#/stock/unknown")).toEqual({ tab: "products", id: null });
     expect(stockHref("revaluations", "x")).toBe("#/stock/revaluations/x");
+  });
+});
+
+describe("сообщение после правки позиций — одно для всех документов (замечание 9)", () => {
+  it("добавлено, изменено, убрано", () => {
+    expect(lineNote("receipts", "added", "Ботильоны замша", "2 пары")).toBe("Добавлено в приход: Ботильоны замша · 2 пары");
+    expect(lineNote("writeoffs", "changed", "Ботильоны замша", "1 пара")).toBe("Изменено в списании: Ботильоны замша · 1 пара");
+    expect(lineNote("revaluations", "removed", "Ботильоны замша")).toBe("Убрано из переоценки: Ботильоны замша");
   });
 });

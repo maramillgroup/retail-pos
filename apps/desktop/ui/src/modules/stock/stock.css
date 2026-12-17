@@ -192,7 +192,8 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .wo-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wo-reason { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: var(--seg); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .wo-reason[aria-checked="true"] { background: var(--accent); color: #ffffff; }
-.wo-qty { display: inline-flex; flex-direction: column; gap: 2px; }
+/* «Кол-во» при нехватке: число и «на складе N» в одну строку, по базовой линии других чисел строки (замечание 11). */
+.wo-qty { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .wo-short { font-size: 12px; font-weight: 600; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 .wo-reason:disabled { cursor: default; }
 

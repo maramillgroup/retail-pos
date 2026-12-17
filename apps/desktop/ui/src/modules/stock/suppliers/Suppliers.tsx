@@ -177,8 +177,6 @@ export function Suppliers({ env }: { env: StockEnv }) {
   return (
     <>
       <PageLead>Поставщики товара: реквизиты и контакты. Поставщик выбирается в приходе; по нему видны приходы и сумма закупа</PageLead>
-      {/* Отступ как в макете Suppliers: под пояснением ещё один промежуток рабочей области. */}
-      <div aria-hidden="true" />
       <ListToolbar
         search={search}
         onSearch={setSearch}
