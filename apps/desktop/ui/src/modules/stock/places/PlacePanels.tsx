@@ -22,13 +22,17 @@ function ZoneField({
   onChange,
   newZone,
   onNewZone,
+  canCreate = true,
 }: {
   zones: ZoneView[];
   value: string;
   onChange: (v: string) => void;
   newZone: { letter: string; name: string };
   onNewZone: (z: { letter: string; name: string }) => void;
+  /** Существующее место в новую зону не переносится — зона заводится отдельно (замечание 70 к b1.2). */
+  canCreate?: boolean;
 }) {
+  const [latinHint, setLatinHint] = useState(false);
   return (
     <>
       <PanelRow label="Зона" required>
@@ -39,13 +43,14 @@ function ZoneField({
                 {z.letter} — {z.name}
               </option>
             ))}
-            <option value="+">+ Новая зона…</option>
+            {canCreate && <option value="+">+ Новая зона…</option>}
           </select>
         )}
       </PanelRow>
       {value === "+" && (
         <>
-          <PanelRow label="Буква зоны" required>
+          {/* Русская буква молча не вводилась — теперь подсказка (замечание 70 к b1.2). */}
+          <PanelRow label="Буква зоны" required error={latinHint ? "Только латинская буква: A–Z" : null} hint="Латинская буква: A–Z">
             {(id) => (
               <input
                 id={id}
@@ -53,7 +58,12 @@ function ZoneField({
                 maxLength={1}
                 className="uk-sp__short"
                 value={newZone.letter}
-                onChange={(e) => onNewZone({ ...newZone, letter: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
+                onChange={(e) => {
+                  const raw = e.target.value.toUpperCase();
+                  const latin = raw.replace(/[^A-Z]/g, "");
+                  setLatinHint(raw !== "" && latin === "");
+                  onNewZone({ ...newZone, letter: latin });
+                }}
               />
             )}
           </PanelRow>
@@ -194,7 +204,7 @@ export function PlacePanel({
           {error}
         </span>
       )}
-      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
+      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!row} />
       <PanelRow label="Стеллаж" required>
         {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
       </PanelRow>
@@ -256,7 +266,11 @@ export function RackPanel({
   const [busy, setBusy] = useState(false);
   const letter = zone === "+" ? newZone.letter : (zones.find((z) => z.id === zone)?.letter ?? "");
   const n = Number(shelves) || 0;
-  const codes = Number(rack) >= 1 ? (n > 0 ? Array.from({ length: Math.min(n, 99) }, (_, i) => placeCode(letter, rack, String(i + 1))) : [placeCode(letter, rack, "")]) : [];
+  // «Полок 999» больше не становится молча 99 (замечание 69 к b1.2).
+  const shelvesError = n > 99 ? "Полок — не больше 99" : null;
+  const rackError = Number(rack) > 999 ? "Номер стеллажа — от 1 до 999" : null;
+  const existing = zone !== "+" && Number(rack) >= 1 ? (zones.find((z) => z.id === zone)?.locations.filter((l) => l.rack === Number(rack)) ?? []) : [];
+  const codes = Number(rack) >= 1 && !shelvesError && !rackError ? (n > 0 ? Array.from({ length: n }, (_, i) => placeCode(letter, rack, String(i + 1))) : [placeCode(letter, rack, "")]) : [];
 
   const save = async () => {
     setError(null);
@@ -289,11 +303,16 @@ export function RackPanel({
         </span>
       )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
-      <PanelRow label="Номер стеллажа" required>
-        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
+      <PanelRow
+        label="Номер стеллажа"
+        required
+        error={rackError}
+        hint={existing.length > 0 ? `Стеллаж ${placeCode(letter, rack, "")} уже есть (мест: ${existing.length}) — возьмите другой номер или добавьте полку через «Новое место»` : null}
+      >
+        {(id) => <input id={id} type="text" inputMode="numeric" maxLength={4} className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
       </PanelRow>
-      <PanelRow label="Полок">
-        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={shelves} onChange={(e) => setShelves(e.target.value.replace(/\D/g, ""))} />}
+      <PanelRow label="Полок" error={shelvesError}>
+        {(id) => <input id={id} type="text" inputMode="numeric" maxLength={3} className="uk-sp__short" value={shelves} onChange={(e) => setShelves(e.target.value.replace(/\D/g, ""))} />}
       </PanelRow>
       <span className="uk-sp__hint uk-sp__hint--wrap">0 — стеллаж без полок, будет одно место.</span>
       <PanelRow label="Описание">
