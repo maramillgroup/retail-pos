@@ -14,6 +14,7 @@ import {
   useScanner,
   type Column,
   printPage,
+  labelPaper,
 } from "@retail/ui-kit";
 import { api, type LabelItem, type StockProduct } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -222,7 +223,7 @@ export function Labels({
     const style = document.createElement("style");
     style.textContent = printer === "thermal" ? `@page { size: ${kind.w}mm ${kind.h}mm; margin: 0; }` : "@page { size: A4; margin: 0; }";
     document.head.appendChild(style);
-    printPage(() => style.remove());
+    printPage(() => style.remove(), printer === "thermal" ? labelPaper(kind.w, kind.h) : labelPaper(210, 297));
     if (docId) {
       try {
         await api.labelsPrinted(session, docId, total);

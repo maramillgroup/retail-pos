@@ -27,6 +27,7 @@ import {
   type Column,
   type ShareSettings,
   printPage,
+  sheetPaper,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView, type UnitView } from "../../../api/client";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -366,7 +367,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   useEffect(() => {
     if (!printing) return;
     const t = window.setTimeout(() => {
-      printPage(() => setPrinting(null));
+      printPage(() => setPrinting(null), sheetPaper(printing.format, printing.orientation, printing.margins));
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing]);

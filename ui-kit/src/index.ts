@@ -33,4 +33,4 @@ export { DocHeader, DocSection, DocTotals, DoneBanner, ProductCell } from "./doc
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { printPage, saveBytes } from "./native";
+export { labelPaper, printPage, saveBytes, sheetPaper, type PrintPaper } from "./native";
