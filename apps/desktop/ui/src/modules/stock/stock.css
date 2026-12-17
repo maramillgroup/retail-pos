@@ -280,3 +280,7 @@ div.imp-step { cursor: default; }
 .prod-unit-hint { margin: -6px 0 0 176px; }
 /* Панель товара: «артикул уже есть» — у поля, с кнопкой «Взять найденный товар». */
 .uk-sp__hit { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: -4px 0 8px; }
+/* «Удалено · Отменить» (undo.tsx). */
+.uk-undo { display: flex; align-items: center; gap: 12px; }
+.uk-undo button { border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.uk-undo button:hover { background: var(--accent-soft); }

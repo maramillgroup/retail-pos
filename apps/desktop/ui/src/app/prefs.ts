@@ -46,6 +46,9 @@ export const prefs = {
     return m === "full" || m === "icons" || m === "hidden" ? m : null;
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
+  /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
+  sizeFrom: (category: string): string | null => get(`retail.size.from.${category}`),
+  saveSizeFrom: (category: string, id: string) => set(`retail.size.from.${category}`, id),
   /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
     // Раньше вид хранился на компьютер — берётся, пока у сотрудника своего нет.

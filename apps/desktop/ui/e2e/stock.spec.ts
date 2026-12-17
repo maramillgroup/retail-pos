@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { labelPair, pair, printShot, scanCode, shots, typePin } from "./helpers";
+import { clickPost, labelPair, pair, printShot, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -1603,7 +1603,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Первая строка без закупки — в середине экрана: «закупка не указана» на снимке.
     await lines.getByText("закупка не указана").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shots(page, "20e-import-receipt", { fullPage: false });
-    await page.getByRole("button", { name: "Провести" }).click();
+    await clickPost(page);
     const post = page.getByRole("dialog", { name: "Провести приход" });
     await post.getByLabel("PIN-код").fill("4821");
     await post.getByRole("button", { name: "Подтвердить" }).click();
