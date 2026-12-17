@@ -86,7 +86,7 @@ mod platform {
 
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject};
-    use objc2::{AnyThread, define_class, msg_send, sel};
+    use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
     use objc2_app_kit::{
         NSPaperOrientation, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrinter,
     };
