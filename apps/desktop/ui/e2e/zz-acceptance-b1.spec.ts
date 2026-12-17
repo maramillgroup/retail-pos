@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickPost, pick, scanCode, shots, typePin } from "./helpers";
+import { clickPost, pick, resetViews, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -55,6 +55,9 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await page.getByLabel("E-mail владельца").fill(seed.email);
     await page.getByLabel("Пароль").fill(seed.password);
     await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+    // Виды списков — на сервере (замечание 73 к b1.2): фильтры прошлых тестов сбрасываются до входа.
+    await expect(page.getByLabel("Сотрудник")).toBeVisible();
+    for (const who of ["Дарья", "Марина"]) await resetViews(page, seed.users[who].badge);
     await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
     await typePin(page, "4821");
     await page.getByRole("button", { name: "Войти" }).click();

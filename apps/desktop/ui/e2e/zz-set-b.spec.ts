@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { typePin } from "./helpers";
+import { resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.1, набор Б (одинаковость): тесты действий, чтобы не вернулось. */
@@ -22,7 +22,17 @@ async function stockTab(page: Page, tab: string) {
 }
 
 test("10: убрали последнюю таблетку фильтра — таблица не прыгает вверх", async ({ page }) => {
-  await enter(page);
+  // Чистый список: виды Дарьи с сервера сброшены до входа (замечание 73 к b1.2).
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await expect(page.getByLabel("Сотрудник")).toBeVisible();
+  await resetViews(page, seed.users["Дарья"].badge);
+  await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   await stockTab(page, "Приход");
   const table = page.getByRole("table", { name: "Приходы" });
   await expect(table).toBeVisible();

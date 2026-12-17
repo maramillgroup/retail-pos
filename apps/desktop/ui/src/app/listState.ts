@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { quickPeriods, todayIso, type SortState } from "@retail/ui-kit";
 import { prefs } from "./prefs";
 
@@ -36,7 +36,12 @@ export function useListState<F extends object>(list: string, initial: () => F, o
   });
   const [search, setSearch] = useState<string>(() => (typeof saved?.search === "string" ? saved.search : ""));
   const [sort, setSort] = useState<SortState | null>(() => saved?.sort ?? null);
+  // Фильтр из ссылки («Приходы этого поставщика ›») — только на этот раз: сохранённый вид списка он не меняет,
+  // пока сотрудник сам не тронет фильтры.
+  const fromLink = useRef(override ? filters : null);
   useEffect(() => {
+    if (fromLink.current === filters) return;
+    fromLink.current = null;
     const period = periodKind(filters as Dated, todayIso()) ?? undefined;
     prefs.saveListState(list, { filters, search, sort, period } satisfies Saved<F>);
   }, [list, filters, search, sort]);

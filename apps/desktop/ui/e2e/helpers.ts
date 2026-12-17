@@ -195,3 +195,18 @@ export async function pick(scope: Locator | Page, label: string, option: string)
   await scope.getByRole("button", { name: label, exact: true }).click();
   await scope.getByRole("listbox", { name: label }).getByRole("option", { name: option, exact: true }).click();
 }
+
+/**
+ * Виды списков хранятся на сервере для сотрудника (замечание 73 к b1.2) и переходят между тестами. Тест, которому
+ * нужен чистый список, сбрасывает их: вход по бейджу через API и «Сбросить мои настройки таблиц».
+ */
+export async function resetViews(page: Page, badge: string) {
+  const api = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  if (!device) throw new Error("нет токена компьютера");
+  const login = await page.request.post(`${api}/auth/login/badge`, { headers: { "x-device-token": device }, data: { code: badge } });
+  expect(login.ok(), await login.text()).toBe(true);
+  const session = ((await login.json()) as { session_token: string }).session_token;
+  const reset = await page.request.post(`${api}/core/prefs/reset-tables`, { headers: { authorization: `Bearer ${session}` }, data: {} });
+  expect(reset.ok(), await reset.text()).toBe(true);
+}

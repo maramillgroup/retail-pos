@@ -1523,9 +1523,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await scanCode(page, demo.barcode);
     await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
-    // Неизвестный штрихкод — сообщение, карточка не меняется.
+    // Неизвестный штрихкод — окно «Создать товар с этим кодом» (замечание 50 к b1.2), карточка не меняется.
     await scanCode(page, "2999999999990");
-    await expect(page.getByRole("status").filter({ hasText: "Штрихкод 2999999999990 не найден" })).toBeVisible();
+    const unknown = page.getByRole("dialog", { name: "Штрихкод не найден" });
+    await expect(unknown).toContainText("2999999999990");
+    await unknown.getByRole("button", { name: "Закрыть" }).click();
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
   });
 
   test("приход из Excel: по макету ImportExcel — 500 строк, сопоставление столбцов, исправления, дубль, половинные размеры, время", async () => {
