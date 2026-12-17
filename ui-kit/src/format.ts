@@ -7,11 +7,12 @@ function groups(n: number): string {
   return String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 }
 
-/** 2 400 000 тиын → «24 000 ₸»; половина тенге округляется от нуля. */
+/** 2 400 000 тиын → «24 000 ₸»; с тиынами — «7 500,50 ₸» (цены с тиынами, ADR-0033). */
 export function formatMoney(tiyn: number, sign = false): string {
-  const tenge = Math.sign(tiyn) * Math.round(Math.abs(tiyn) / 100);
-  const prefix = tenge < 0 ? "−" : sign && tenge > 0 ? "+" : "";
-  return `${prefix}${groups(tenge)}${NBSP}₸`;
+  const abs = Math.abs(Math.round(tiyn));
+  const prefix = tiyn < 0 && abs > 0 ? "−" : sign && tiyn > 0 ? "+" : "";
+  const rest = abs % 100;
+  return `${prefix}${groups(Math.floor(abs / 100))}${rest ? `,${String(rest).padStart(2, "0")}` : ""}${NBSP}₸`;
 }
 
 /** Ввод суммы в тенге («24 000», «24000 ₸») → тиын; пусто или не число — null. */
@@ -68,6 +69,35 @@ export function formatPhone(phone: string | null | undefined): string {
   if (!phone) return "";
   const m = /^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/.exec(phone.replace(/[\s()-]/g, ""));
   return m ? `+7 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : phone;
+}
+
+/**
+ * Телефон при наборе (замечания 6 к b1.3): маска «+7 701 123 45 67» сразу, пока вводятся цифры; 8 701… и 701… — к +7.
+ * Лишние цифры не отрезаются — их видно, а ошибку показывает `phoneError`. Другие страны — «+» и цифры как есть.
+ */
+export function phoneText(raw: string): string {
+  const plus = raw.trim().startsWith("+");
+  const d = raw.replace(/\D/g, "");
+  if (!d) return plus ? "+" : "";
+  if (plus && !d.startsWith("7")) return `+${d}`;
+  // Одна «7» без «+» — ещё неясно: код страны (77…) или номер (701…); маска — со второй цифры.
+  if (!plus && d === "7") return "7";
+  const rest = plus ? d.slice(1) : d.startsWith("8") || d.startsWith("77") ? d.slice(1) : d === "7" ? "" : d;
+  const g = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6, 8), rest.slice(8)].filter(Boolean);
+  return ["+7", ...g].join(" ");
+}
+
+/** Ошибка телефона: пусто — можно; Казахстан — +7 и 10 цифр; другие — «+» и 7–15 цифр (как на сервере). */
+export function phoneError(v: string | null | undefined): string | null {
+  if (!v?.trim()) return null;
+  const n = phoneText(v).replace(/\s/g, "");
+  if (n.startsWith("+7")) {
+    const len = n.length - 2;
+    if (len < 10) return "Номер неполный: +7 и 10 цифр";
+    if (len > 10) return "Лишние цифры: +7 и 10 цифр";
+    return null;
+  }
+  return /^\+[1-9]\d{6,14}$/.test(n) ? null : "Номер в виде +7 701 123 45 67";
 }
 
 const LOOKALIKE: Record<string, string> = { a: "а", c: "с", e: "е", o: "о", p: "р", k: "к", m: "м", t: "т", x: "х", b: "в", h: "н" };

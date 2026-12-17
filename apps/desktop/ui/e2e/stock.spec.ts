@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, labelPair, pair, pick, printShot, scanCode, shots, typePin } from "./helpers";
+import { clickPost, closePanel, labelPair, pair, pick, printShot, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -52,8 +52,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "05a-suppliers-empty");
     // БИН — разные: одинаковый БИН сервер считает тем же поставщиком (замечание 14).
     for (const [name, city, contact, bin] of [
-      ["Обувь Опт", "Алматы", "Ерлан", "000000000001"],
-      ["Сапоги Плюс", "Астана", "Марина", "000000000002"],
+      ["Обувь Опт", "Алматы", "Ерлан", "100000000001"],
+      ["Сапоги Плюс", "Астана", "Марина", "200000000002"],
     ]) {
       await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
       const card = page.getByRole("dialog", { name: "Новый поставщик" });
@@ -124,7 +124,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await place.getByLabel("Описание").fill("у примерочной");
     await place.getByRole("button", { name: "Добавить место" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("status").filter({ hasText: "Мест:" })).toHaveText("Мест: 2 · с товаром 0 · пустых 2");
+    await expect(page.getByRole("status").filter({ hasText: "с товаром" })).toHaveText("Найдено: 2 места · с товаром 0 · пустых 2");
     await tabs.getByRole("link", { name: "Приход" }).click();
     await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
     // Номер выдаётся при первом сохранении с товаром (замечание 34 к b1.2): пока товаров нет — «Новый приход».
@@ -135,7 +135,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const head = page.getByRole("dialog", { name: "Новый приход" });
     await expect(head).toBeVisible();
     await pair(page, "Receipt", "01-default", "00-head");
-    await head.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
+    await pick(head, "Поставщик", "Обувь Опт");
     await head.getByLabel("№ накладной").fill("НК-17");
     // Правила дат (замечания 6 и 27 к b1.2): ошибка — у поля, понятным текстом; будущая дата — нельзя.
     await head.getByLabel("Дата прихода").fill("31.02.2026");
@@ -287,7 +287,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Места хранения" }).click();
     const places = page.getByRole("table", { name: "Места хранения" });
     await expect(places.getByRole("row")).toHaveCount(3);
-    await expect(page.getByRole("status").filter({ hasText: "Мест:" })).toHaveText("Мест: 2 · с товаром 1 · пустых 1");
+    await expect(page.getByRole("status").filter({ hasText: "с товаром" })).toHaveText("Найдено: 2 места · с товаром 1 · пустых 1");
     await pair(page, "Places", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Places", "02-filters");
@@ -447,8 +447,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await dialog.getByLabel("PIN-код").fill("4821");
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
     // Проведённое списание по макету WriteoffDone (ADR-0020): до В5 — без «Деньги › Расходы».
-    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
-    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены." })).toHaveText(/^Проведено \d\d\.\d\d в \d\d:\d\d\. Остатки уменьшены\.$/);
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
+    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены." })).toHaveText(/^Проведён \d\d\.\d\d в \d\d:\d\d\. Остатки уменьшены\.$/);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText("1 фото");
@@ -505,7 +505,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(1)).toContainText("Брак");
     await expect(row(1)).toContainText("Ботильоны замша, чёрные · 37");
     await expect(row(1)).toContainText("−12 000 ₸");
-    await expect(row(1)).toContainText("Проведено");
+    await expect(row(1)).toContainText("Проведён");
     await expect(row(2)).toContainText("Утеря или кража");
     await expect(row(2)).toContainText("Марина");
     await expect(row(3)).toContainText("Разные");
@@ -555,7 +555,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "11b-writeoffs");
     // Проведённое без фото и комментария: в панели «Товар» нет ни «фото брака», ни поля «Комментарий».
     await list.getByRole("link", { name: "Списание № 2", exact: true }).click();
-    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
     await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Туфли лодочки кожа, беж., размер 38, Утеря или кража", exact: true }).click();
     const bareView = page.getByRole("dialog", { name: "Товар" });
     await expect(bareView.getByText("Документ проведён — только просмотр")).toBeVisible();
@@ -654,7 +654,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(again.getByRole("radio", { checked: true })).toHaveCount(0);
     await quiet();
     await shots(page, "12e-scan-repeat-many-lines");
-    await again.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(again);
     await expect(draftLines.getByRole("row")).toHaveCount(5);
     // 2б) Размер в одной строке: +1 к ней, новой строки нет. Убираем строку «пятно на заднике» — 38 остаётся в одной.
     await dline("Ботильоны замша, чёрные, размер 38, пятно на заднике").getByRole("button", { name: /^Убрать из документа/ }).click();
@@ -773,7 +773,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(2)).toContainText("Ботильоны лак, бордо · 36, 37 × 2");
     await expect(row(2)).toContainText("Ботильоны челси, коричн. · 38–40");
     await expect(row(2)).toContainText("−27 000 ₸");
-    await expect(row(2)).toContainText("Проведено");
+    await expect(row(2)).toContainText("Проведён");
     await expect(row(2)).toContainText("Дарья С.");
     await expect(row(1)).toContainText("Новая закупочная цена");
     await expect(row(1)).toContainText("Кроссовки кожа, белые · 36–39");
@@ -880,7 +880,11 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(share.getByRole("checkbox", { name: "Акт переоценки" })).toBeChecked();
     await pair(page, "RevalueDoc", "04-share");
     await share.getByRole("radio", { name: "Сохранить как" }).click();
-    await expect(share.getByLabel("Имя файла")).toHaveValue("Переоценка_3.pdf");
+    // Расширение — рядом с полем, имя набирается без «.pdf» после каждой буквы (замечание 18 к b1.3).
+    await expect(share.getByLabel("Имя файла")).toHaveValue("Переоценка_3");
+    await share.getByLabel("Имя файла").fill("при/ход");
+    await expect(share.getByRole("alert").filter({ hasText: "Без знаков" })).toBeVisible();
+    await share.getByLabel("Имя файла").fill("Переоценка_3");
     await pair(page, "RevalueDoc", "07-share-save");
     await page.keyboard.press("Escape");
 
@@ -907,11 +911,15 @@ test.describe.serial("склад: приход, этикетки, списани
     await edit.getByLabel("Изменение, %").fill("−150");
     await expect(edit.getByRole("alert").filter({ hasText: "Снижение — меньше 100 %" })).toBeVisible();
     await expect(edit.getByLabel("Новая цена")).toHaveValue("");
+    // Лишние знаки не выбрасываются молча — поле красное (замечание 1 к b1.3); «−5» — верно.
     await edit.getByLabel("Изменение, %").fill("−5а:");
+    await expect(edit.getByLabel("Изменение, %")).toHaveAttribute("aria-invalid", "true");
+    await edit.getByLabel("Изменение, %").fill("−5");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−5");
+    await expect(edit.getByLabel("Изменение, %")).not.toHaveAttribute("aria-invalid", "true");
     await edit.getByLabel("Новая цена").fill("28000");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
-    await edit.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(edit);
     // Фото дефекта и комментарий у полусапожек.
     await row("Полусапожки замша, чёрные, размер 36, мелкий дефект").getByRole("button", { name: "Полусапожки замша, чёрные, размер 36, мелкий дефект", exact: true }).click();
     await expect(edit.getByRole("img", { name: "фото, если уценка из-за дефекта 1" })).toBeVisible();
@@ -919,7 +927,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
     await expect(edit.getByRole("radio", { name: "Мелкий дефект" })).toHaveAttribute("aria-checked", "true");
     await shots(page, "15c-revalue-defect-photo");
-    await edit.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(edit);
 
     // «Добавить товар»: поиск по складу, размер — товар целиком, +10 % (наценка — зелёная).
     await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -962,7 +970,7 @@ test.describe.serial("склад: приход, этикетки, списани
     };
     await scan(await revalueDemo.barcode("3802", "40"));
     await expect(page.getByRole("dialog", { name: "Изменить товар" })).toContainText("Сапоги замша, серые · в этой переоценке");
-    await page.getByRole("dialog", { name: "Изменить товар" }).getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(page.getByRole("dialog", { name: "Изменить товар" }));
     await scan("2999999999992");
     await expect(page.locator(".uk-ds__toast")).toHaveText("Штрихкод 2999999999992 не найден — проверьте этикетку или найдите товар поиском");
     await scan(await revalueDemo.barcode("3809", "37"));
@@ -989,7 +997,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await confirm.getByRole("button", { name: "Подтвердить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // Проведённая — экран RevalueDone: количество зафиксировано при проведении.
-    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 2");
   });
 
@@ -1002,10 +1010,10 @@ test.describe.serial("склад: приход, этикетки, списани
     };
     // № 2 — как в макете: лак 36 и 37 × 2, челси 38–40, «Залежался», −27 000 ₸.
     await open(2);
-    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведено");
+    await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
     const banner = page.getByRole("status").filter({ hasText: "Новые цены действуют в РМК" });
     await expect(banner).toHaveText(
-      /^Проведено \d\d\.\d\d в \d\d:\d\d\. Новые цены действуют в РМК, количество товара не изменилось\. Не забудьте напечатать этикетки с новой ценой: Печать этикеток ›$/,
+      /^Проведён \d\d\.\d\d в \d\d:\d\d\. Новые цены действуют в РМК, количество товара не изменилось\. Не забудьте напечатать этикетки с новой ценой: Печать этикеток ›$/,
     );
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −27 000 ₸");
@@ -1201,7 +1209,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("checkbox", { name: "Место хранения" }).uncheck();
 
     // Лист A4 наклеек (ADR-0025 п. 4): 7 этикеток на сетке 3 × 7, 70 × 42,3 мм; снимок в настоящем размере (5 px на мм).
-    await page.getByLabel("Бумага").selectOption({ label: "Лист A4 наклеек (обычный принтер)" });
+    await pick(page, "Бумага", "Лист A4 наклеек (обычный принтер)");
     await expect(page.getByText("Нужен лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7); этикетка печатается по центру каждой наклейки.")).toBeVisible();
     await printShot(page, ".print-area .lbls-sheet", "e2e/screenshots/17b-labels-a4-sheet-classic.png", 5);
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
@@ -1464,7 +1472,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const add = page.getByRole("dialog", { name: "Добавить товар" });
     await expect(add).toContainText(demo.name);
     await shots(page, "19e-product-discount");
-    await add.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(add);
     await page.getByRole("button", { name: "Удалить черновик" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     // Удалённый черновик уводит в список переоценок — дождаться, потом вернуться в карточку.
@@ -1488,7 +1496,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
     const managerPanel = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(managerPanel).toContainText("Единицапара — по категории «Обувь»Подставляется по типу или категории. Менять может владелец");
-    await expect(managerPanel.getByLabel("Единица")).toHaveCount(0);
+    await expect(managerPanel.getByRole("button", { name: "Единица", exact: true })).toHaveCount(0);
     await pair(page, "Product", "05-edit", "05-edit-manager");
     await managerPanel.getByRole("button", { name: "Отмена" }).click();
 

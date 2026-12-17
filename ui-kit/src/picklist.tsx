@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { fold } from "./format";
 
 /**
  * Список выбора ui-kit вместо системного (замечание 18 к b1.2): открывается на подсказанном значении (`anchor`),
  * но сам ничего не выбирает; ↑↓ и Enter, набор цифр — к значению, Esc и щелчок мимо — закрыть без изменений.
+ * Длинный справочник (больше 8 вариантов: поставщики, единицы, принтеры) — с полем поиска над списком
+ * (замечание 16 к b1.3); поиск — без учёта регистра и одинаковых русских/латинских букв.
  */
 export function PickList({
   label,
@@ -11,6 +14,8 @@ export function PickList({
   onChange,
   anchor,
   placeholder = "—",
+  search,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -19,24 +24,39 @@ export function PickList({
   /** Где открыть список, если значения нет: последний выбор, середина. */
   anchor?: string | null;
   placeholder?: string;
+  /** Поле поиска; по умолчанию — когда вариантов больше 8. */
+  search?: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [q, setQ] = useState("");
   const box = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const typed = useRef({ text: "", at: 0 });
   const current = options.find(([v]) => v === value);
+  const withSearch = search ?? options.length > 8;
+  const shown = useMemo(() => {
+    const f = fold(q.trim());
+    return f ? options.filter(([, t]) => fold(t).includes(f)) : options;
+  }, [options, q]);
 
   const show = () => {
     const at = options.findIndex(([v]) => v === (value || anchor));
+    setQ("");
     setActive(at >= 0 ? at : Math.floor(options.length / 2));
     setOpen(true);
   };
-  const pick = (i: number) => {
-    const o = options[i];
-    if (o) onChange(o[0]);
+  const close = () => {
     setOpen(false);
+    btn.current?.focus();
+  };
+  const pick = (i: number) => {
+    const o = shown[i];
+    if (o) onChange(o[0]);
+    close();
   };
 
   useEffect(() => {
@@ -64,21 +84,21 @@ export function PickList({
       // Только список: панель под ним не закрывается.
       e.preventDefault();
       e.stopPropagation();
-      setOpen(false);
+      close();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((a) => Math.min(a + 1, options.length - 1));
+      setActive((a) => Math.min(a + 1, shown.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
       pick(active);
-    } else if (e.key.length === 1) {
+    } else if (!withSearch && e.key.length === 1) {
       const now = Date.now();
       const text = (now - typed.current.at < 800 ? typed.current.text : "") + e.key;
       typed.current = { text, at: now };
-      const i = options.findIndex(([, t]) => t.toLowerCase().startsWith(text.toLowerCase()));
+      const i = shown.findIndex(([, t]) => t.toLowerCase().startsWith(text.toLowerCase()));
       if (i >= 0) setActive(i);
     }
   };
@@ -86,34 +106,58 @@ export function PickList({
   return (
     <span className="uk-pick" ref={box}>
       <button
+        ref={btn}
         type="button"
         className="uk-pick__btn"
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
-        onClick={() => (open ? setOpen(false) : show())}
+        disabled={disabled}
+        onClick={() => (open ? close() : show())}
         onKeyDown={onKey}
       >
         {current ? current[1] : placeholder}
       </button>
       {open && (
-        <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label}>
-          {options.map(([v, t], i) => (
-            <li
-              key={v}
-              data-i={i}
-              role="option"
-              aria-selected={v === value}
-              className={i === active ? "uk-pick__opt uk-pick__opt--active" : "uk-pick__opt"}
-              onMouseEnter={() => setActive(i)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(i)}
-            >
-              {t}
-            </li>
-          ))}
-        </ul>
+        <span className="uk-pick__pop">
+          {withSearch && (
+            <input
+              className="uk-pick__search"
+              type="search"
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Поиск"
+              aria-label={`${label}: поиск`}
+              aria-controls={`${id}-list`}
+              data-no-dirty
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onKey}
+            />
+          )}
+          <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label}>
+            {shown.length === 0 && <li className="uk-pick__none">Ничего не найдено</li>}
+            {shown.map(([v, t], i) => (
+              <li
+                key={v}
+                data-i={i}
+                role="option"
+                aria-selected={v === value}
+                className={i === active ? "uk-pick__opt uk-pick__opt--active" : "uk-pick__opt"}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(i)}
+              >
+                {t}
+              </li>
+            ))}
+          </ul>
+        </span>
       )}
     </span>
   );

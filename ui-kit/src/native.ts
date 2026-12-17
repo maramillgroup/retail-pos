@@ -154,3 +154,35 @@ export async function openSupportChat(phone: string): Promise<void> {
   if (t) await t.invoke("open_support_chat", { phone });
   else window.open(`https://wa.me/${phone}`, "_blank", "noopener");
 }
+
+/**
+ * Токен компьютера в хранилище ОС (Связка ключей macOS, Диспетчер учётных данных Windows; замечания 7, 38 к b1.3).
+ * В браузере и на системе без хранилища — `undefined`: окно хранит токен у себя.
+ */
+export async function osSecretGet(): Promise<string | null | undefined> {
+  const t = app();
+  if (!t) return undefined;
+  try {
+    return ((await t.invoke("device_token_get")) as string | null) ?? null;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Записать токен в хранилище ОС (`null` — удалить); `false` — хранилища нет или запись не удалась. */
+export async function osSecretSet(token: string | null): Promise<boolean> {
+  const t = app();
+  if (!t) return false;
+  try {
+    await t.invoke("device_token_set", { token });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** «Написать в поддержку» в меню macOS — только когда номер поддержки задан на сервере (замечание 36 к b1.3). */
+export async function setSupportMenu(show: boolean): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("support_menu", { show }).catch(() => undefined);
+}

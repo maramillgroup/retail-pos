@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, scanCode, typePin } from "./helpers";
+import { closePanel, pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.2: тесты действий. */
@@ -26,6 +26,10 @@ test("74: «Отправить журнал в поддержку» — журн
   await enter(page);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   await page.getByRole("menuitem", { name: "Отправить журнал в поддержку" }).click();
+  // Сначала — окно «что уходит» (замечание 35 к b1.3).
+  const ask = page.getByRole("dialog", { name: "Отправить журнал в поддержку?" });
+  await expect(ask).toContainText("без имён, телефонов, PIN-кодов и паролей");
+  await ask.getByRole("button", { name: "Отправить", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Журнал отправлен в поддержку" })).toBeVisible();
 });
 
@@ -61,7 +65,7 @@ test("50: неизвестный штрихкод — «Создать това�
   await expect(panel).toBeVisible();
   await pick(panel, "Размеры от", "37");
   await expect(panel.getByLabel("Заводской штрихкод, размер 37")).toHaveValue("4870000000017");
-  await panel.getByRole("button", { name: "Закрыть" }).first().click();
+  await closePanel(panel);
 });
 
 test("43: на узком окне меню открывается кнопкой поверх затемнения и закрывается после выбора", async ({ page }) => {

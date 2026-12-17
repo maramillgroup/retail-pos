@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use contracts::catalog::{BarcodeLookup, BarcodeView, ProductAttribute, ProductCard, SkuView, Suggestions};
 use domain::Money;
-use domain::barcode::{internal_counter, internal_ean13};
+use domain::barcode::{factory_code, internal_counter, internal_ean13};
 use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -206,7 +206,7 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
         .await
         .map_err(sku_error)?;
         let (code, kind) = match opt(s.factory_barcode.as_deref()) {
-            Some(c) => (c, "factory"),
+            Some(c) => (factory_code(&c).map_err(|e| AppError::Validation(e.into()))?, "factory"),
             None => (next_internal_barcode(conn, tenant_id).await?, "internal"),
         };
         r::insert_barcode(conn, tenant_id, &code, sku_id, kind, true, by)
@@ -304,15 +304,18 @@ async fn next_internal_barcode(conn: &mut PgConnection, tenant_id: Uuid) -> AppR
 
 /// Вариант по штрихкоду: сканер в документе, общий поиск (ТЗ 8.8, 9.10).
 pub async fn lookup_barcode(conn: &mut PgConnection, code: &str) -> AppResult<Option<BarcodeLookup>> {
-    Ok(r::lookup_barcode(conn, code.trim()).await?.map(|x| BarcodeLookup {
-        sku_id: x.sku_id,
-        product_id: x.product_id,
-        name: x.name,
-        article: x.article,
-        size_label: x.size_label,
-        sale_price: x.sale_price,
-        unit_code: x.unit_code,
-    }))
+    // Код с латиницей хранится заглавными — поиск без учёта регистра.
+    Ok(r::lookup_barcode(conn, &code.trim().to_ascii_uppercase())
+        .await?
+        .map(|x| BarcodeLookup {
+            sku_id: x.sku_id,
+            product_id: x.product_id,
+            name: x.name,
+            article: x.article,
+            size_label: x.size_label,
+            sale_price: x.sale_price,
+            unit_code: x.unit_code,
+        }))
 }
 
 pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {

@@ -102,6 +102,14 @@ pub(crate) fn doc_date(value: &str) -> AppResult<NaiveDate> {
 pub(crate) const MAX_PRICE: i64 = 10_000_000_000;
 
 /// Цена за единицу: не отрицательная и не больше [`MAX_PRICE`].
+/// Цены без тиынов (настройка «Числа и округление», ADR-0033): только целые тенге.
+pub(crate) fn check_tiyn(value: i64, tiyn: bool, what: &str) -> AppResult<()> {
+    if !tiyn && value % 100 != 0 {
+        return Err(AppError::Validation(format!("{what} — в целых тенге, без тиынов")));
+    }
+    Ok(())
+}
+
 pub(crate) fn check_price(value: i64, what: &str) -> AppResult<()> {
     if value < 0 {
         return Err(AppError::Validation(format!("{what} не может быть отрицательной")));

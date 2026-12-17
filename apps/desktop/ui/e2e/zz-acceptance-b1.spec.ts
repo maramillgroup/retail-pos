@@ -71,7 +71,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     // Номер — при первом сохранении с товаром (замечание 34 к b1.2).
     await expect(page.getByRole("heading", { level: 1, name: "Новый приход" })).toBeVisible();
     const head = page.getByRole("dialog", { name: "Новый приход" });
-    await head.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
+    await pick(head, "Поставщик", "Обувь Опт");
     await head.getByLabel("№ накладной").fill("ЭТ-124");
     await head.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -191,7 +191,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await panel.getByRole("button", { name: "Добавить в списание · 1" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
-    await post("Провести списание", "7395", "Проведено");
+    await post("Провести списание", "7395", "Проведён");
     await shots(page, "b1-06-writeoff-posted");
 
     // Уценка из карточки: новая цена на весь товар, количество — остаток.
@@ -204,7 +204,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await add.getByRole("button", { name: /^Добавить в переоценку · \d+$/ }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 4");
-    await post("Провести переоценку", "7395", "Проведено");
+    await post("Провести переоценку", "7395", "Проведён");
     await shots(page, "b1-07-revalue-posted");
   });
 

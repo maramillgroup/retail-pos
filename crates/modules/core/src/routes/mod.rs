@@ -3,11 +3,12 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
-use contracts::api::{FileRef, Health, SupportInfo, SupportLogInput, UserPref, UserPrefInput};
+use contracts::Permission;
+use contracts::api::{FileRef, Health, NumberSettings, SupportInfo, SupportLogInput, UserPref, UserPrefInput};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
-use crate::{files, prefs, support};
+use crate::{files, prefs, settings, support};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -21,8 +22,40 @@ pub fn routes() -> Routes {
         .post("/prefs", Access::Session, save_pref)
         .post("/prefs/reset-tables", Access::Session, reset_tables)
         // «Справка»: поддержка доступна и с экрана входа — журнал нужен, когда войти не получается.
+        // «Числа и округление» (ADR-0033): читают все — по ним работают поля ввода; меняет владелец.
+        .get("/settings/numbers", Access::Session, get_numbers)
+        .post(
+            "/settings/numbers",
+            Access::Permission(Permission::SettingsCompany),
+            save_numbers,
+        )
         .get("/support", Access::Device, support_info)
         .post("/support/logs", Access::Device, support_log)
+        .post("/devices/unlink", Access::Device, unlink_device)
+}
+
+async fn unlink_device(State(s): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
+    crate::devices::unlink(&s.db, ctx.device()?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn get_numbers(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<NumberSettings>> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let n = settings::numbers(&mut tx).await?;
+    tx.commit().await?;
+    Ok(Json(n))
+}
+
+async fn save_numbers(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(n): Json<NumberSettings>,
+) -> AppResult<Json<NumberSettings>> {
+    let by = ctx.user()?;
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    settings::save_numbers(&mut tx, ctx.tenant_id, &n, by).await?;
+    tx.commit().await?;
+    Ok(Json(n))
 }
 
 async fn support_info() -> Json<SupportInfo> {

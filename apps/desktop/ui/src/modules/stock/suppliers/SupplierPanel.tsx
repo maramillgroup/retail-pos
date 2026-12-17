@@ -1,21 +1,7 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, PanelRow, SidePanel, formatPhone, scrollToFirstError } from "@retail/ui-kit";
+import { ConfirmDialog, PanelCancel, CountedInput, PanelRow, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
-
-/** Телефон при вводе: цифры, «+», пробелы; 8 701… и 701… — к виду «+7 701 123 45 67» (замечание 11 к b1.2). */
-export function phoneText(raw: string): string {
-  const digits = raw.replace(/\D/g, "");
-  const kz = digits.length === 11 && (digits.startsWith("8") || digits.startsWith("7")) ? `7${digits.slice(1)}` : digits.length === 10 && digits.startsWith("7") ? `7${digits}` : null;
-  return kz ? formatPhone(`+${kz}`) : raw.replace(/[^\d+ ()-]/g, "").slice(0, 20);
-}
-
-/** Ошибка телефона: пусто — можно; иначе «+» и 7–15 цифр (как на сервере). */
-function phoneError(v: string | null): string | null {
-  if (!v?.trim()) return null;
-  const n = phoneText(v).replace(/[\s()-]/g, "");
-  return /^\+[1-9]\d{6,14}$/.test(n) ? null : "Номер в виде +7 701 123 45 67";
-}
 
 /** Название для сравнения: без кавычек, регистра, знаков и «ТОО», «ИП» (как на сервере, замечание 59). */
 export function supplierKey(name: string): string {
@@ -95,8 +81,8 @@ export function SupplierPanel({
         ...f,
         name: f.name.trim(),
         tax_id: bin || null,
-        phone: f.phone ? phoneText(f.phone) : null,
-        whatsapp: f.whatsapp ? phoneText(f.whatsapp) : null,
+        phone: f.phone && f.phone !== "+" ? phoneText(f.phone) : null,
+        whatsapp: f.whatsapp && f.whatsapp !== "+" ? phoneText(f.whatsapp) : null,
         ...(anyway ? { confirm_similar: true } : {}),
       };
       onSaved(supplier ? await api.updateSupplier(session, supplier.id, body) : await api.createSupplier(session, body));
@@ -122,10 +108,7 @@ export function SupplierPanel({
           disabled={!canEdit}
           inputMode={opts.mode}
           maxLength={opts.max ?? 160}
-          onChange={onChange}
-          onBlur={() => {
-            if (opts.type === "tel" && value) set({ [key]: phoneText(value) } as Partial<SupplierInput>);
-          }}
+          onChange={opts.type === "tel" ? (v) => onChange(phoneText(v)) : onChange}
         />
       )}
     </PanelRow>
@@ -146,9 +129,7 @@ export function SupplierPanel({
       footer={
         canEdit ? (
           <>
-            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-              Отмена
-            </button>
+            <PanelCancel />
             <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => void save()}>
               Сохранить
             </button>

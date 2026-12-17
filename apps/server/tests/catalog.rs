@@ -413,7 +413,7 @@ async fn suppliers_and_places_follow_permissions() {
     )
     .await;
 
-    let input = json!({"name": "  ТОО «Обувь Опт»  ", "tax_id": "123456789012", "contact_name": null, "phone": "+7 701 123-45-67",
+    let input = json!({"name": "  ТОО «Обувь Опт»  ", "tax_id": "123456789013", "contact_name": null, "phone": "+7 701 123-45-67",
                        "whatsapp": null, "city": "Алматы", "address": null, "payment_delay_days": 14, "delivery_terms": null});
     let denied = call(
         &app,

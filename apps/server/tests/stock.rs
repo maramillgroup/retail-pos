@@ -626,7 +626,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
         &app,
         &owner,
         &format!("/api/v1/stock/receipts/{doc1}/products"),
-        new_product(&d1.body["version"], "00000000001"),
+        new_product(&d1.body["version"], "00000000015"),
     )
     .await;
     assert_eq!(p1.status, StatusCode::OK, "{:?}", p1.body);
@@ -634,7 +634,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
     let sku1 = id(&p1.body["lines"][0]["sku_id"]);
     let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product1}")).await;
     assert_eq!(card.body["is_draft"], true);
-    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000001").await;
+    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000015").await;
     assert_eq!(scan.status, StatusCode::NOT_FOUND);
     // В другом документе черновой товар использовать нельзя.
     let w = post(
@@ -655,7 +655,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
     let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product1}")).await;
     assert_eq!(card.body["is_draft"], false);
-    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000001").await;
+    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000015").await;
     assert_eq!(scan.status, StatusCode::OK, "{:?}", scan.body);
 
     // Удалили черновик — его черновой товар удаляется; действующий товар из другого прихода остаётся.
@@ -671,7 +671,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
         &app,
         &owner,
         &format!("/api/v1/stock/receipts/{doc2}/products"),
-        new_product(&d2.body["version"], "00000000002"),
+        new_product(&d2.body["version"], "00000000022"),
     )
     .await;
     assert_eq!(p2.status, StatusCode::OK, "{:?}", p2.body);
@@ -1017,7 +1017,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     let owner = login(&app, &s, RoleCode::Owner, PIN).await;
     let r = refs(&app, &owner).await;
     let mk = |name: &str, city: &str| {
-        json!({ "name": name, "tax_id": "000000000000", "contact_name": null, "phone": "+7 701 111 22 33",
+        json!({ "name": name, "tax_id": null, "contact_name": null, "phone": "+7 701 111 22 33",
         "whatsapp": null, "city": city, "address": null, "payment_delay_days": null, "delivery_terms": null })
     };
     let a = post(&app, &owner, "/api/v1/catalog/suppliers", mk("Обувь Опт", "Алматы")).await;
@@ -1544,7 +1544,7 @@ async fn revalue_list_line_reasons_suppliers_and_size_ranges() {
             .unwrap()["id"])
     };
     let supplier = |name: &str| {
-        json!({ "name": name, "tax_id": "000000000000", "contact_name": null, "phone": "+7 701 111 22 33",
+        json!({ "name": name, "tax_id": null, "contact_name": null, "phone": "+7 701 111 22 33",
         "whatsapp": null, "city": "Алматы", "address": null, "payment_delay_days": null, "delivery_terms": null })
     };
     let shoes = r.shoes;
@@ -2255,6 +2255,19 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
         json!([{ "label": "37", "in_stock": false }, { "label": "38", "in_stock": true }])
     );
     assert_eq!(labels.body[1]["size_label"], "37");
+    // Из «Товаров» — по остатку размера (замечание 22 к b1.3): 38 — 3 пары, 37 — нет, но этикетка одна.
+    let by_stock = get(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/labels?skus={sku38},{sku37}&by_stock=true"),
+    )
+    .await;
+    assert_eq!(
+        (by_stock.body[0]["qty"].as_i64(), by_stock.body[1]["qty"].as_i64()),
+        (Some(3), Some(1)),
+        "{:?}",
+        by_stock.body
+    );
     let bad = get(&app, &owner, "/api/v1/stock/labels?skus=abc").await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
 
@@ -3495,7 +3508,7 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
         &app,
         &owner,
         "/api/v1/catalog/suppliers",
-        body("Обувь Север", Some("123456789012"), false),
+        body("Обувь Север", Some("123456789013"), false),
     )
     .await;
     assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
@@ -3512,7 +3525,7 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
         &app,
         &owner,
         "/api/v1/catalog/suppliers",
-        body("Другая обувь", Some("123456789012"), false),
+        body("Другая обувь", Some("123456789013"), false),
     )
     .await;
     assert_eq!(same_bin.status, StatusCode::CONFLICT, "{:?}", same_bin.body);
@@ -3555,12 +3568,12 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     .await;
     assert_eq!(short.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", short.body);
     assert!(short.body.to_string().contains("12 цифр"), "{:?}", short.body);
-    let mut b = body("Платья Запад", Some("9876 5432 1098"), false);
+    let mut b = body("Платья Запад", Some("9876 5432 1090"), false);
     b["phone"] = json!("8 701 123 45 67");
     b["whatsapp"] = json!("7011234567");
     let ok = post(&app, &owner, "/api/v1/catalog/suppliers", b).await;
     assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
-    assert_eq!(ok.body["tax_id"], json!("987654321098"));
+    assert_eq!(ok.body["tax_id"], json!("987654321090"));
     assert_eq!(ok.body["phone"], json!("+77011234567"));
     assert_eq!(ok.body["whatsapp"], json!("+77011234567"));
     t.drop().await;
@@ -3878,5 +3891,76 @@ async fn list_views_are_stored_on_server_per_employee() {
         by_device("/api/v1/core/support", None).await.body,
         json!({ "whatsapp": null })
     );
+    // Замечание 38 к b1.3: «Отвязать этот компьютер» — токен больше не действует.
+    assert_eq!(
+        by_device("/api/v1/core/devices/unlink", Some(json!({}))).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        by_device("/api/v1/core/support", None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    t.drop().await;
+}
+
+/// «Числа и округление» (ADR-0033): без тиынов цена с тиынами — ошибка; цена по проценту — с шагом магазина.
+#[tokio::test]
+async fn number_settings_tiyn_and_revalue_step() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let n = get(&app, &owner, "/api/v1/core/settings/numbers").await;
+    assert_eq!(
+        n.body,
+        json!({ "tiyn": true, "percent_decimals": 2, "revalue_step": 100 })
+    );
+    // По умолчанию тиыны можно: 12 345,67 ₸.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let card = |version: &Value, article: &str, price: i64| {
+        json!({
+            "version": version, "name": "Туфли", "article": article, "category_id": r.shoes, "type_name": "Туфли",
+            "gender": "female", "season": "all", "unit_cost": null, "sale_price": price,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        })
+    };
+    let path = format!("/api/v1/stock/receipts/{}/products", id(&d.body["id"]));
+    let ok = post(&app, &owner, &path, card(&d.body["version"], "N-1", 1_234_567)).await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    let set = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/numbers",
+        json!({ "tiyn": false, "percent_decimals": 1, "revalue_step": 10000 }),
+    )
+    .await;
+    assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);
+    let bad = post(&app, &owner, &path, card(&ok.body["version"], "N-2", 1_234_567)).await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", bad.body);
+    assert!(bad.body.to_string().contains("в целых тенге"), "{:?}", bad.body);
+    // −15 % от 35 000 = 29 750 → шаг 100 ₸ → 29 800.
+    let p = post(
+        &app,
+        &owner,
+        "/api/v1/stock/revaluations/price",
+        json!({ "sale_price": 3_500_000, "change_bp": -1500 }),
+    )
+    .await;
+    assert_eq!(p.body["new_price"].as_i64(), Some(2_980_000), "{:?}", p.body);
+    let wrong = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/numbers",
+        json!({ "tiyn": true, "percent_decimals": 3, "revalue_step": 100 }),
+    )
+    .await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
     t.drop().await;
 }

@@ -1,7 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame, Button, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, openSupportChat, todayIso, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
+import {
+  AppFrame,
+  Button,
+  ConfirmDialog,
+  DEFAULT_NUMBERS,
+  Dialog,
+  EmptyState,
+  NumbersContext,
+  Sidebar,
+  Toast,
+  TopBar,
+  TopBarSearch,
+  openSupportChat,
+  setSupportMenu,
+  todayIso,
+  useScanner,
+  type Crumb,
+  type NumberSettings,
+  type SidebarItem,
+  type StoreMenuItem,
+} from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
-import { RolesPage } from "../modules/settings/Roles";
+import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
@@ -16,11 +36,19 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * Каркас окна (ТЗ 8.1, макеты TopBar и Sidebar): верхняя полоса с путём, общим поиском и меню магазина,
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
-export function Shell({ me, session, onLock }: { me: Me; session: string; onLock: (reason: string | null) => void }) {
+export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: () => Promise<void> }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
   const [prefsReady, setPrefsReady] = useState(false);
+  // «Числа и округление» магазина — для общего числового поля на всех экранах (ADR-0033).
+  const [numbers, setNumbers] = useState<NumberSettings>(DEFAULT_NUMBERS);
+  useEffect(() => {
+    void api
+      .numbers(session)
+      .then(setNumbers)
+      .catch(() => undefined);
+  }, [session]);
   useEffect(() => {
     let live = true;
     const done = () => live && setPrefsReady(true);
@@ -132,9 +160,15 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     if (device)
       void api
         .supportInfo(device)
-        .then((i) => setSupportPhone(i.whatsapp))
+        .then((i) => {
+          setSupportPhone(i.whatsapp);
+          void setSupportMenu(Boolean(i.whatsapp));
+        })
         .catch(() => undefined);
   }, []);
+  // Перед отправкой — окно: что уходит и чего в журнале нет (замечание 35 к b1.3).
+  const [askJournal, setAskJournal] = useState(false);
+  const [askUnlink, setAskUnlink] = useState(false);
   const sendJournal = async () => {
     const device = prefs.deviceToken();
     if (!device) return;
@@ -150,7 +184,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   useEffect(() => {
     const w = window as unknown as { __retailMenu?: (id: string) => void };
     w.__retailMenu = (id) => {
-      if (id === "send-log") void sendJournal();
+      if (id === "send-log") setAskJournal(true);
       else if (id === "support") {
         if (supportPhone) void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`));
         else setToast("Номер поддержки пока не задан");
@@ -188,8 +222,10 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     { label: "Сменить свой PIN-код", icon: "key", onClick: () => setPinDialog(true) },
     ...(allowed.includes("settings") ? [{ label: "Настройки", icon: "settings" as const, onClick: () => void (window.location.hash = "#/settings") }] : []),
     { label: "Другие магазины — позже", later: true },
-    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => void sendJournal() },
+    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => setAskJournal(true) },
     ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
+    // Отвязать компьютер может владелец (замечание 38 к b1.3); с экрана входа — «Подключить другой магазин».
+    ...(me.permissions.includes("settings.company") ? [{ label: "Отвязать этот компьютер", icon: "xCircle" as const, onClick: () => setAskUnlink(true) }] : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
     { label: `Версия ${__APP_VERSION__}`, later: true },
   ];
@@ -225,13 +261,14 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
           />
         }
       >
+        <NumbersContext.Provider value={numbers}>
         <CrumbsProvider set={setScreenCrumbs}>
           {!prefsReady ? (
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
-          ) : section === "settings" && me.permissions.includes("settings.roles") ? (
-            <RolesPage session={session} onLock={onLock} />
+          ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
+            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : (
@@ -240,6 +277,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             </div>
           )}
         </CrumbsProvider>
+        </NumbersContext.Provider>
       </AppFrame>
 
       {pinDialog && (
@@ -255,6 +293,30 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             onCancel={closePin}
           />
         </Dialog>
+      )}
+      {askJournal && (
+        <ConfirmDialog
+          title="Отправить журнал в поддержку?"
+          text="Уйдут записи о работе программы за 30 дней — без имён, телефонов, PIN-кодов и паролей. Поддержка увидит, где была ошибка."
+          okLabel="Отправить"
+          pin={false}
+          danger={false}
+          onConfirm={async () => {
+            setAskJournal(false);
+            await sendJournal();
+          }}
+          onClose={() => setAskJournal(false)}
+        />
+      )}
+      {askUnlink && (
+        <ConfirmDialog
+          title="Отвязать этот компьютер?"
+          text={`Компьютер перестанет входить в магазин «${me.store_name}». Чтобы подключить его снова, понадобятся e-mail и пароль владельца.`}
+          okLabel="Отвязать"
+          pin={false}
+          onConfirm={onUnlink}
+          onClose={() => setAskUnlink(false)}
+        />
       )}
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (

@@ -210,3 +210,13 @@ export async function resetViews(page: Page, badge: string) {
   const reset = await page.request.post(`${api}/core/prefs/reset-tables`, { headers: { authorization: `Bearer ${session}` }, data: {} });
   expect(reset.ok(), await reset.text()).toBe(true);
 }
+
+/**
+ * Закрыть боковую панель «×». Если в ней что-то меняли — панель спрашивает «Изменения не сохранены. Закрыть?»
+ * (замечание 9 к b1.3); тест закрывает без сохранения.
+ */
+export async function closePanel(panel: Locator) {
+  await panel.getByRole("button", { name: "Закрыть", exact: true }).first().click();
+  const ask = panel.page().getByRole("alertdialog", { name: "Изменения не сохранены" });
+  if (await ask.isVisible()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+}

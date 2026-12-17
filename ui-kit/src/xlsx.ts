@@ -2,7 +2,7 @@ import { saveBytes } from "./native";
 // Выгрузка таблицы в Excel (.xlsx, ТЗ 10.5) без сторонних библиотек: книга из одного или нескольких листов,
 // ZIP без сжатия. Числа — числами (суммы — в тенге), остальное — строками.
 
-export type Cell = string | number | null;
+export type Cell = string | number | null | { readonly tenge: number };
 
 const enc = new TextEncoder();
 
@@ -83,7 +83,28 @@ export interface XlsxSheet {
  * затем названия столбцов (жирным), дальше — данные.
  */
 export function buildXlsx(sheet: string, header: string[], rows: Cell[][], title?: string): Uint8Array {
-  return buildXlsxBook([{ name: sheet, header, rows, title }]);
+  // Суммы «7 500 ₸» — числами с форматом денег, чтобы их можно было сложить; строка «Итого» по столбцам сумм
+  // (замечание 20 к b1.3). Таблица, где «Итого» уже есть, его не получает второй раз.
+  const data: Cell[][] = rows.map((row) => row.map((v) => (typeof v === "string" ? (moneyCell(v) ?? v) : v)));
+  const moneyCols = header.map((h, i) => /сумм|в ценах/i.test(h) && data.some((r) => r[i] instanceof MoneyValue));
+  const hasTotal = data.some((r) => typeof r[0] === "string" && r[0].startsWith("Итого"));
+  if (moneyCols.some(Boolean) && !hasTotal && data.length > 0) {
+    data.push(header.map((_, i) => (i === 0 ? "Итого" : moneyCols[i] ? new MoneyValue(data.reduce((a, r) => a + (r[i] instanceof MoneyValue ? (r[i] as MoneyValue).tenge : 0), 0)) : null)));
+  }
+  return buildXlsxBook([{ name: sheet, header, rows: data, title }]);
+}
+
+/** Сумма в книге: число тенге со своим форматом «# ##0,00 ₸». */
+export class MoneyValue {
+  constructor(readonly tenge: number) {}
+}
+
+/** «7 500,50 ₸» / «−12 000 ₸» → число тенге; не сумма — `null`. */
+function moneyCell(v: string): MoneyValue | null {
+  const m = /^([−+-]?)([\d\u00a0 ]+)(?:,(\d{1,2}))?\u00a0?₸$/.exec(v.trim());
+  if (!m) return null;
+  const n = Number(m[2].replace(/[\u00a0 ]/g, "")) + (m[3] ? Number(m[3].padEnd(2, "0")) / 100 : 0);
+  return new MoneyValue(m[1] === "−" || m[1] === "-" ? -n : n);
 }
 
 /** Книга из нескольких листов: шаблон прихода — «Приход» и «Подсказки» (ADR-0028). */
@@ -92,6 +113,7 @@ export function buildXlsxBook(sheets: XlsxSheet[]): Uint8Array {
     const ref = `${col(c)}${r + 1}`;
     if (v === null || v === "") return "";
     if (typeof v === "number") return `<c r="${ref}"${style ? ` s="${style}"` : ""}><v>${v}</v></c>`;
+    if (typeof v === "object") return `<c r="${ref}" s="2"><v>${v.tenge}</v></c>`;
     return `<c r="${ref}" t="inlineStr"${style ? ` s="${style}"` : ""}><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
   };
   const sheetXml = (sh: XlsxSheet) => {
@@ -108,7 +130,7 @@ export function buildXlsxBook(sheets: XlsxSheet[]): Uint8Array {
     "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${xml(sh.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`,
     "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${n.map((i) => `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     "xl/styles.xml":
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;₸&quot;"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>',
   };
   sheets.forEach((sh, i) => {
     files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(sh);

@@ -2,21 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   ColumnsMenu,
-  ProductSearch,
-  fold,
+  ConfirmDialog,
   DataTable,
   ErrorBanner,
+  fold,
+  formatMoney,
   Icon,
   IconButton,
-  Skeleton,
-  Toast,
-  formatMoney,
-  plural,
-  useScanner,
-  type Column,
-  printPage,
   labelPaper,
   listPrinters,
+  PickList,
+  plural,
+  printPage,
+  ProductSearch,
+  Skeleton,
+  Toast,
+  useScanner,
+  type Column,
   type PrintResult,
   type SystemPrinter,
 } from "@retail/ui-kit";
@@ -105,6 +107,8 @@ export function Labels({
   const [printers, setPrinters] = useState<SystemPrinter[] | null>(null);
   const [printerName, setPrinterName] = useState("");
   const [sending, setSending] = useState(false);
+  /** Больше 200 этикеток за раз — «Точно?» (замечание 22 к b1.3). */
+  const [askBig, setAskBig] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<ListView>(() => prefs.listView("labels.rows") ?? { order: COLS, hidden: [], perPage: 50 });
@@ -155,8 +159,8 @@ export function Labels({
         // Переоценка: есть строка со старой ценой (уценка) — «Акция», иначе «Классика» (ADR-0023 п. 3).
         if (d.doc_type === "revalue") setKindKey(items.some((i) => i.old_price !== null) ? "promo" : "classic");
       } else if (skuKey) {
-        // Выбранные товары из «Товаров»: по одной этикетке на размер в наличии (ADR-0026 п. 6).
-        const items = await api.labelsOf(session, skuKey.split(","));
+        // Выбранные товары из «Товаров»: этикеток — по остатку размера (замечание 22 к b1.3, вместо одной по ADR-0026 п. 6).
+        const items = await api.labelsOf(session, skuKey.split(","), true);
         setRows(items.map((i) => ({ ...i, key: i.sku_id })));
       }
     } catch (e) {
@@ -294,6 +298,7 @@ export function Labels({
         render: (r) => (
           <Stepper
             label={`Этикеток: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`}
+            min={1}
             value={r.qty}
             onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: Math.max(1, v) } : x)))}
           />
@@ -500,32 +505,31 @@ export function Labels({
             </span>
             {emptyFields.length > 0 && !sample && <span className="lbls__hint">{`У «${shown.name}» не заполнено: ${emptyFields.join(", ")} — на этикетке этих строк не будет.`}</span>}
             {printers && (
-              <label className="lbls__printer">
+              <span className="lbls__printer">
                 <span>Принтер</span>
-                <select
+                <PickList
+                  label="Принтер"
                   value={printerName}
-                  onChange={(e) => {
-                    setPrinterName(e.target.value);
-                    prefs.saveLabelPrinter(kindKey, e.target.value);
+                  options={[...printers.map((p): [string, string] => [p.name, `${p.name}${p.isDefault ? " — по умолчанию" : ""}`]), ["", "Другой принтер… (окно печати)"]]}
+                  onChange={(v) => {
+                    setPrinterName(v);
+                    prefs.saveLabelPrinter(kindKey, v);
                   }}
-                >
-                  {printers.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                      {p.isDefault ? " — по умолчанию" : ""}
-                    </option>
-                  ))}
-                  <option value="">Другой принтер… (окно печати)</option>
-                </select>
-              </label>
+                />
+              </span>
             )}
-            <label className="lbls__printer">
+            <span className="lbls__printer">
               <span>Бумага</span>
-              <select value={printer} onChange={(e) => setPrinter(e.target.value as "thermal" | "a4")}>
-                <option value="thermal">Этикетка на страницу (принтер этикеток)</option>
-                <option value="a4">Лист A4 наклеек (обычный принтер)</option>
-              </select>
-            </label>
+              <PickList
+                label="Бумага"
+                value={printer}
+                options={[
+                  ["thermal", "Этикетка на страницу (принтер этикеток)"],
+                  ["a4", "Лист A4 наклеек (обычный принтер)"],
+                ]}
+                onChange={(v) => setPrinter(v as "thermal" | "a4")}
+              />
+            </span>
             {printer === "a4" && <span className="lbls__hint">Нужен {sheet.title}; этикетка печатается по центру каждой наклейки.</span>}
           </div>
           {shown && (
@@ -555,7 +559,7 @@ export function Labels({
           </b>{" "}
           · {kind.title} {kind.w} × {kind.h} мм
         </span>
-        <Button variant="primary" disabled={total === 0 || sending} onClick={() => void print()}>
+        <Button variant="primary" disabled={total === 0 || sending} onClick={() => (total > 200 ? setAskBig(true) : void print())}>
           Печать · {total}
         </Button>
       </div>
@@ -577,6 +581,20 @@ export function Labels({
           )
         )}
       </PrintArea>
+      {askBig && (
+        <ConfirmDialog
+          title={`Напечатать ${total} ${plural(total, FORMS)}?`}
+          text="Это больше 200 этикеток. Проверьте «Сколько этикеток» в строках."
+          okLabel="Печатать"
+          pin={false}
+          danger={false}
+          onConfirm={async () => {
+            setAskBig(false);
+            await print();
+          }}
+          onClose={() => setAskBig(false)}
+        />
+      )}
       {toast && <Toast message={toast} onDone={clearToast} />}
     </div>
   );

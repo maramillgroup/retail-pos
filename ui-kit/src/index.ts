@@ -14,8 +14,8 @@ export { PeriodField, dateError, dmy, normalizeDate, parseDmy, periodError, quic
 export { DataTable, Pager, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
-export { fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, plural, todayIso } from "./format";
-export { DisclosureRow, PanelRow, PanelSection, ProductSummary, SidePanel } from "./panel";
+export { fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, todayIso } from "./format";
+export { DisclosureRow, PanelCancel, PanelRow, PanelSection, ProductSummary, SidePanel } from "./panel";
 export { AppFrame, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
@@ -28,6 +28,8 @@ export {
   PlusButton,
   Popover,
   StatusPill,
+  DocStatus,
+  DOC_STATUS,
   ToolButton,
   type ColumnChoice,
   type PlusItem,
@@ -36,6 +38,7 @@ export { DocHeader, DocSection, DocTotals, DoneBanner, ProductCell } from "./doc
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { labelPaper, listPrinters, logRead, logWrite, openSupportChat, outputSheet, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
-export { CountedInput, MoneyInput, PercentInput, QtyStepper, moneyText, percentText, scrollToFirstError } from "./fields";
+export { labelPaper, listPrinters, logRead, logWrite, openSupportChat, osSecretGet, osSecretSet, outputSheet, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
+export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
+export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";

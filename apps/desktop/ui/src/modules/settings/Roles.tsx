@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, SectionTabs, Select, Skeleton, TextField, Toast, type ConfirmBy } from "@retail/ui-kit";
+import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, Select, Skeleton, TextField, Toast, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
+import { SettingsTabs } from "./tabs";
 
 /** Блоки Главной (ТЗ 5.3): код на сервере → подпись. */
 export const HOME_BLOCKS: [string, string][] = [
@@ -99,7 +100,7 @@ export function menuOf(on: Set<string>): string[] {
  * пустые); у роли — название, разделы прав галочками (раздел: всё / ничего / частично, «N из M»), блоки Главной,
  * предпросмотр меню и Главной; «Сохранить роль» — с PIN. Права проверяет сервер при каждом запросе.
  */
-export function RolesPage({ session, onLock }: { session: string; onLock: (reason: string | null) => void }) {
+export function RolesPage({ session, onLock, canCompany = false }: { session: string; onLock: (reason: string | null) => void; canCompany?: boolean }) {
   const [roles, setRoles] = useState<RoleSummary[] | null>(null);
   const [roleId, setRoleId] = useState<string | null>(null);
   const [detail, setDetail] = useState<RoleDetail | null>(null);
@@ -214,6 +215,8 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
     if (dirty) setSaved(false);
   }, [dirty]);
   const [deleting, setDeleting] = useState(false);
+  // Галочки изменены — переход к другой роли с вопросом (замечание 9 к b1.3).
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
 
   // Название — крупно со ✎: Enter сохраняет сразу, Esc возвращает прежнее (решение заказчика к b1.2 п. 46).
   const saveName = async () => {
@@ -279,21 +282,7 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
 
   return (
     <section className="page">
-      <SectionTabs
-        label="Разделы настроек"
-        current="roles"
-        tabs={[
-          { key: "company", label: "Компания" },
-          { key: "roles", label: "Роли и права", href: "#/settings" },
-          { key: "security", label: "PIN и защита" },
-          { key: "print", label: "Печать" },
-          { key: "customers", label: "Клиенты" },
-          { key: "assist", label: "Помощник" },
-          { key: "sync", label: "Связь и копии" },
-          { key: "look", label: "Внешний вид" },
-          { key: "modules", label: "Модули" },
-        ]}
-      />
+      <SettingsTabs current="roles" company={canCompany} roles />
       <p className="page__lead">Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены</p>
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
       <div className="roles">
@@ -302,7 +291,7 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
             <Skeleton />
           ) : (
             roles.map((r) => (
-              <button key={r.role_id} type="button" className="roles__role" aria-current={r.role_id === roleId ? "true" : undefined} onClick={() => setRoleId(r.role_id)}>
+              <button key={r.role_id} type="button" className="roles__role" aria-current={r.role_id === roleId ? "true" : undefined} onClick={() => (dirty && r.role_id !== roleId ? setLeaveTo(r.role_id) : setRoleId(r.role_id))}>
                 <b>{r.name}</b>
                 <span>прав: {r.permissions}</span>
               </button>
@@ -347,7 +336,8 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
               {!editable && <p className="page__lead">У владельца все права — их не снять. Можно изменить название и блоки Главной.</p>}
               <div className="roles__bar">
                 <span>
-                  Включено <b>{on.size + blocks.size}</b> из {total + HOME_BLOCKS.length}
+                  {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечание 25 к b1.3). */}
+                  Включено прав: <b>{on.size}</b> из {total}
                 </span>
                 <button type="button" className="uk-fp__reset" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
                   Развернуть все
@@ -464,6 +454,19 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
           onClose={() => setSaving(false)}
         />
       )}
+      {leaveTo && (
+        <ConfirmDialog
+          title="Изменения не сохранены"
+          text="Перейти к другой роли без сохранения? Отмеченные галочки пропадут."
+          okLabel="Перейти без сохранения"
+          pin={false}
+          onConfirm={async () => {
+            setRoleId(leaveTo);
+            setLeaveTo(null);
+          }}
+          onClose={() => setLeaveTo(null)}
+        />
+      )}
       {deleting && detail && (
         <ConfirmDialog
           variant="pin"
@@ -521,7 +524,19 @@ function CreateForm({
   };
   return (
     <form className="pin-form" onSubmit={(e) => void submit(e)}>
-      <TextField label="Название роли" value={name} maxLength={40} autoFocus onChange={(e) => setName(e.target.value)} error={error ?? undefined} />
+      {/* Счётчик «12/40», ошибка «уже есть» уходит при изменении имени (замечание 28 к b1.3). */}
+      <TextField
+        label="Название роли"
+        value={name}
+        maxLength={40}
+        autoFocus
+        hint={`${name.length}/40`}
+        onChange={(e) => {
+          setName(e.target.value);
+          setError(null);
+        }}
+        error={error ?? undefined}
+      />
       <Select label="Взять права из" value={from} onChange={(e) => setFrom(e.target.value)}>
         {roles
           .filter((r) => r.code !== "owner")

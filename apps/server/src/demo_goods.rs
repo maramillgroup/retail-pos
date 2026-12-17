@@ -277,13 +277,16 @@ pub async fn fill(
     let revalue_reason = id(&find(&refs["reasons"], "operation", "revalue")?["id"])?;
 
     let mut suppliers = Vec::new();
-    for (name, city) in [("ТОО «Обувь Опт»", "Алматы"), ("ИП «Сапоги Плюс»", "Астана")]
-    {
+    // Выдуманные БИН с верной контрольной цифрой (пакет страны, замечание 7 к b1.3).
+    for (name, city, bin) in [
+        ("ТОО «Обувь Опт»", "Алматы", "100000000001"),
+        ("ИП «Сапоги Плюс»", "Астана", "200000000002"),
+    ] {
         let s = api
             .call(
                 "POST",
                 "catalog/suppliers",
-                Some(json!({ "name": name, "tax_id": "000000000000", "contact_name": null, "phone": "+7 701 000-00-00", "whatsapp": null,
+                Some(json!({ "name": name, "tax_id": bin, "contact_name": null, "phone": "+7 701 000-00-00", "whatsapp": null,
                              "city": city, "address": null, "payment_delay_days": 14, "delivery_terms": null })),
             )
             .await?;

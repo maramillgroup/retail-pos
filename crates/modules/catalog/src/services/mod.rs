@@ -30,11 +30,11 @@ pub(crate) fn phone(value: Option<&str>, what: &str) -> Result<Option<String>, p
                 .chars()
                 .filter(|c| !c.is_whitespace() && *c != '-' && *c != '(' && *c != ')')
                 .collect();
-            let local = digits.bytes().all(|b| b.is_ascii_digit());
-            if local && digits.len() == 11 && (digits.starts_with('8') || digits.starts_with('7')) {
-                digits = format!("+7{}", &digits[1..]);
-            } else if local && digits.len() == 10 && digits.starts_with('7') {
-                digits = format!("+7{digits}");
+            // Местный номер — к E.164 по правилам страны (пакет страны, ТЗ §3.9).
+            if digits.bytes().all(|b| b.is_ascii_digit())
+                && let Some(n) = module_core::country::pack().normalize_phone(&digits)
+            {
+                digits = n;
             }
             let ok = digits.starts_with('+')
                 && (8..=16).contains(&digits.len())

@@ -1,6 +1,7 @@
 //! Модуль `core` (ТЗ 3.7). Публичный интерфейс для других модулей: устройства, аудит, файлы, настройки, тенанты.
 
 pub mod audit;
+pub mod country;
 pub mod devices;
 pub mod files;
 mod module;

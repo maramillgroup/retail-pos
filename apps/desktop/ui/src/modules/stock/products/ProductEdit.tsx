@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ConfirmDialog, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, parseMoney, plural, type ConfirmBy } from "@retail/ui-kit";
+import { ConfirmDialog, PanelCancel, MoneyInput, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -55,7 +55,7 @@ export function ProductEdit({
   });
   const [photoIds, setPhotoIds] = useState<string[]>(c.photo_ids);
   const [uploading, setUploading] = useState(false);
-  const [price, setPrice] = useState(formatMoney(c.sale_price));
+  const [price, setPrice] = useState(numberField(c.sale_price / 100));
   const [place, setPlace] = useState(c.location_code ?? "");
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
@@ -117,7 +117,8 @@ export function ProductEdit({
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
   const locations = zones.flatMap((z) => z.locations.filter((l) => !l.disabled));
   const placeId = (code: string) => locations.find((l) => l.code.toLowerCase() === code.trim().toLowerCase())?.id ?? null;
-  const priceT = parseMoney(price);
+  const mr = moneyRules(useNumbers());
+  const priceT = parseMoneyField(price, mr);
   const priceChanged = priceT !== null && priceT !== c.sale_price;
   const seeCost = can(env, "stock.products.view_cost");
   const set = (p: Partial<typeof card>) => setCard((x) => ({ ...x, ...p }));
@@ -138,6 +139,7 @@ export function ProductEdit({
   const check = (): string | null => {
     if (!card.name.trim()) return "Введите название";
     if (!card.article.trim()) return "Введите артикул";
+    if (numberError(price, mr)) return `Цена продажи: ${numberError(price, mr)?.toLowerCase()}`;
     if (priceT === null) return "Введите цену продажи";
     if (place.trim() && locations.length && !placeId(place)) return `Места «${place.trim()}» нет. Выберите из списка`;
     if (rows.length === 0) return "Выберите размеры «от — до»";
@@ -231,9 +233,7 @@ export function ProductEdit({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-            Отмена
-          </button>
+          <PanelCancel />
           <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={submit}>
             Сохранить
           </button>
@@ -393,7 +393,7 @@ export function ProductEdit({
       </PanelSection>
       <PanelSection title="Цена и место">
         <PanelRow label="Цена продажи">
-          {(id) => <input id={id} type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />}
+          {(id) => <MoneyInput id={id} value={price} onChange={setPrice} />}
         </PanelRow>
         {seeCost && (data.last_cost !== null || data.cost_unknown) && (
           <div className="uk-sp__row">

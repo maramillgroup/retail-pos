@@ -127,6 +127,7 @@ pub fn russian_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::W
         true,
         &[&PredefinedMenuItem::fullscreen(app, Some("Во весь экран"))?],
     )?;
+    // «Окно» — меню окон системы: macOS сама добавляет «Заполнить», «По центру» и список окон (замечание 37 к b1.3).
     let window = Submenu::with_items(
         app,
         "Окно",
@@ -137,15 +138,43 @@ pub fn russian_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::W
             &PredefinedMenuItem::close_window(app, Some("Закрыть окно"))?,
         ],
     )?;
-    let help = Submenu::with_items(
+    window.set_as_windows_menu_for_nsapp()?;
+    // «Написать в поддержку» добавляет окно, когда номер поддержки задан на сервере (`support_menu`, замечание 36).
+    let help = Submenu::with_id_and_items(
         app,
+        "help",
         "Справка",
         true,
         &[
             &MenuItem::with_id(app, "version", format!("Версия {version}"), false, None::<&str>)?,
             &MenuItem::with_id(app, "send-log", "Отправить журнал в поддержку", true, None::<&str>)?,
-            &MenuItem::with_id(app, "support", "Написать в поддержку", true, None::<&str>)?,
         ],
     )?;
+    help.set_as_help_menu_for_nsapp()?;
     Menu::with_items(app, &[&program, &edit, &view, &window, &help])
+}
+
+/// Показать или убрать «Написать в поддержку» в «Справке» macOS: пункт есть, только если номер поддержки задан.
+#[tauri::command]
+pub fn support_menu(app: AppHandle, show: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::menu::{MenuItem, MenuItemKind};
+        let Some(MenuItemKind::Submenu(help)) = app.menu().and_then(|m| m.get("help")) else {
+            return;
+        };
+        match (show, help.get("support")) {
+            (true, None) => {
+                if let Ok(item) = MenuItem::with_id(&app, "support", "Написать в поддержку", true, None::<&str>) {
+                    let _ = help.append(&item);
+                }
+            }
+            (false, Some(item)) => {
+                let _ = help.remove(&item);
+            }
+            _ => {}
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, show);
 }

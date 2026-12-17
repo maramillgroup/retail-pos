@@ -1,5 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
+import { phoneError, phoneText } from "./format";
+
+/** Копии печати — целое от 1 до 99. */
+const COPIES: NumberRules = { decimals: 0, min: 1, max: 99 };
 
 export type ShareOutput = "print" | "save" | "wa";
 export type ShareFile = "pdf" | "xlsx";
@@ -111,7 +116,15 @@ export function ShareDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   const excel = s.output === "save" && s.file === "xlsx";
-  const fileName = `${s.fileName}${excel ? ".xlsx" : ".pdf"}`;
+  const ext = excel ? ".xlsx" : ".pdf";
+  const fileName = `${s.fileName.trim()}${ext}`;
+  // Имя файла без расширения: пусто и знаки / \ : * ? " < > | — ошибка; копии 1–99 — ошибка, а не молчаливая правка
+  // (замечания 18, 21 к b1.3).
+  const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Без знаков / \\ : * ? \" < > |" : null;
+  const [copiesText, setCopiesText] = useState("1");
+  const copiesError = s.output === "print" ? numberError(copiesText, COPIES) : null;
+  const phoneErr = s.output === "wa" ? (s.phone.trim() ? phoneError(s.phone) : "Введите номер") : null;
+  const blocked = Boolean(nameError || copiesError || phoneErr);
   const okLabel = s.output === "print" ? "Печать" : s.output === "wa" ? "Отправить" : excel ? "Сохранить Excel" : "Сохранить PDF";
   const outs: { value: ShareOutput; label: string; icon: IconName }[] = [
     { value: "print", label: "Печать", icon: "print" },
@@ -170,14 +183,16 @@ export function ShareDialog({
                   <div className="uk-sh__two">
                     <Field label="Копии">
                       {(fid) => (
-                        <input
+                        <NumberField
                           id={fid}
                           className="uk-sh__input"
-                          type="number"
-                          min={1}
-                          max={99}
-                          value={s.copies}
-                          onChange={(e) => set({ copies: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })}
+                          rules={COPIES}
+                          value={copiesText}
+                          onChange={(v) => {
+                            setCopiesText(v);
+                            const n = parseNumber(v, COPIES);
+                            if (n !== null) set({ copies: n });
+                          }}
                         />
                       )}
                     </Field>
@@ -200,7 +215,17 @@ export function ShareDialog({
                   )}
                   <Field label="Имя файла">
                     {(fid) => (
-                      <input id={fid} className="uk-sh__input" value={fileName} onChange={(e) => set({ fileName: e.target.value.replace(/\.(pdf|xlsx)$/, "") })} />
+                      <span className={nameError ? "uk-numf uk-numf--err" : "uk-numf"}>
+                        <span className="uk-sh__name">
+                          <input id={fid} className="uk-sh__input" autoComplete="off" spellCheck={false} aria-invalid={nameError ? true : undefined} value={s.fileName} onChange={(e) => set({ fileName: e.target.value })} />
+                          <span className="uk-sh__ext">{ext}</span>
+                        </span>
+                        {nameError && (
+                          <span className="uk-numf__err" role="alert">
+                            {nameError}
+                          </span>
+                        )}
+                      </span>
                     )}
                   </Field>
                   {!excel && <FormatField value={s.format} onChange={(v) => set({ format: v })} />}
@@ -209,7 +234,16 @@ export function ShareDialog({
               {s.output === "wa" && (
                 <>
                   <Field label={`Кому — номер WhatsApp ${whatsapp ?? ""}`}>
-                    {(fid) => <input id={fid} className="uk-sh__input" type="tel" placeholder="+7 7__ ___ __ __" value={s.phone} onChange={(e) => set({ phone: e.target.value })} />}
+                    {(fid) => (
+                      <span className={phoneErr && s.phone ? "uk-numf uk-numf--err" : "uk-numf"}>
+                        <input id={fid} className="uk-sh__input" type="tel" inputMode="tel" autoComplete="off" placeholder="+7 7__ ___ __ __" aria-invalid={phoneErr && s.phone ? true : undefined} value={s.phone} onChange={(e) => set({ phone: phoneText(e.target.value) })} />
+                        {phoneErr && s.phone && (
+                          <span className="uk-numf__err" role="alert">
+                            {phoneErr}
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </Field>
                   <span className="uk-sh__hint">Уйдёт файлом PDF с коротким сообщением.</span>
                 </>
@@ -258,7 +292,7 @@ export function ShareDialog({
             <button type="button" className="uk-sh__cancel" onClick={onClose}>
               Отмена
             </button>
-            <button type="button" className="uk-sh__ok" onClick={() => onDone({ ...s, fileName })}>
+            <button type="button" className="uk-sh__ok" disabled={blocked} onClick={() => onDone({ ...s, fileName })}>
               {okLabel}
             </button>
           </footer>
@@ -380,7 +414,7 @@ export function ShareSheet({
     <div ref={page} className={`uk-a4${settings.orientation === "landscape" ? " uk-a4--land" : ""}`} style={padding ? { padding } : undefined}>
       {settings.logo && (
         <div className="uk-a4__hd">
-          <span className="uk-a4__logo">Лого</span>
+          {/* Логотипа у магазина нет — только название, без заглушки (замечание 19 к b1.3). */}
           <span>
             <b>{storeName}</b>
             <br />

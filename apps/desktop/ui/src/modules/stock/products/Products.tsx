@@ -18,7 +18,10 @@ import {
   buildXlsx,
   downloadFile,
   formatMoney,
+  NumberField,
+  numberError,
   parseMoney,
+  type NumberRules,
   plural,
   todayIso,
   type Cell,
@@ -27,7 +30,7 @@ import {
   outputSheet,
   sheetPaper,
 } from "@retail/ui-kit";
-import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView } from "../../../api/client";
+import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
@@ -94,9 +97,18 @@ function toQuery(f: Filters, q: string): Partial<ProductFilter> {
   };
 }
 
+/** Цена в фильтре — с тиынами, без минуса. */
+const PRICE_RULES: NumberRules = { decimals: 2, min: 0, max: 100_000_000 };
+
+/** «от» больше «до» — под полями; неверное число — у самого поля. */
+function rangeError(f: Filters): string | null {
+  const e = priceError(f);
+  return e === "Проверьте цену" ? null : e;
+}
+
 /** Ошибка цены «от — до»: не число или «от» больше «до» (замечание 49 к b1.2); иначе пусто. */
 function priceError(f: Filters): string | null {
-  if (![f.priceFrom, f.priceTo].every((t) => t.trim() === "" || parseMoney(t) !== null)) return "Цена — только цифры";
+  if ([f.priceFrom, f.priceTo].some((t) => numberError(t, PRICE_RULES))) return "Проверьте цену";
   const from = parseMoney(f.priceFrom);
   const to = parseMoney(f.priceTo);
   return from !== null && to !== null && from > to ? "Цена «от» больше цены «до»" : null;
@@ -124,6 +136,20 @@ function sizeText(label: string | null, qty: number): string {
 }
 
 /** Места: до трёх через запятую, дальше — «и ещё N» (ADR-0026 п. 2). */
+/**
+ * Размеры для фильтра: сетка от самого маленького до самого большого размера товаров магазина — с полуразмерами,
+ * даже если таких товаров пока нет (замечание 11 к b1.3); порядок — как в сетке.
+ */
+function sizeChoices(seen: string[], scales: SizeScaleView[]): string[] {
+  const all = scales.flatMap((sc) => {
+    const labels = sc.values.map((v) => v.label);
+    const at = labels.flatMap((l, i) => (seen.includes(l) ? [i] : []));
+    // От самого маленького до самого большого размера магазина в этом ряду — со всеми полуразмерами между ними.
+    return at.length ? labels.slice(Math.min(...at), Math.max(...at) + 1) : [];
+  });
+  return [...new Set([...all, ...seen.filter((z) => !all.includes(z))])];
+}
+
 export function placesText(places: string[]): string {
   if (places.length === 0) return "—";
   return places.length > 3 ? `${places.slice(0, 3).join(", ")} и ещё ${places.length - 3}` : places.join(", ");
@@ -159,6 +185,7 @@ export function Products({ env }: { env: StockEnv }) {
   const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const [units, setUnits] = useState<Units>(new Map());
   const [categories, setCategories] = useState<CategoryView[]>([]);
+  const [scales, setScales] = useState<SizeScaleView[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
   // Товаров нет совсем (а не только по фильтру) — «Товаров пока нет» (ТЗ 8.6).
   const [none, setNone] = useState(false);
@@ -175,6 +202,7 @@ export function Products({ env }: { env: StockEnv }) {
         if (!live) return;
         setUnits(new Map(refs.units.map((u) => [u.code, u])));
         setCategories(refs.categories);
+        setScales(refs.size_scales);
         setSuppliers(sup);
       } catch (e) {
         errorText(envRef.current, e, "");
@@ -248,6 +276,7 @@ export function Products({ env }: { env: StockEnv }) {
         key: "sizes",
         title: "Размеры в наличии",
         wrap: true,
+        clamp: false,
         minWidth: 200,
         render: (r) => (
           <span className="prod-sizes">
@@ -439,7 +468,7 @@ export function Products({ env }: { env: StockEnv }) {
           <FilterField label="Размер">
             {() => (
               <div className="prod-size-pick" role="group" aria-label="Размеры">
-                {(data?.sizes ?? []).map((z) => {
+                {sizeChoices(data?.sizes ?? [], scales).map((z) => {
                   const on = sizesOf(draft.size).includes(z);
                   return (
                     <button
@@ -460,28 +489,12 @@ export function Products({ env }: { env: StockEnv }) {
           <FilterField label="Цена, ₸">
             {(id) => (
               <div className="uk-fp__pair">
-                <input
-                  id={id}
-                  className="uk-fp__input"
-                  inputMode="numeric"
-                  placeholder="от"
-                  aria-label="Цена от"
-                  aria-invalid={draft.priceFrom.trim() !== "" && parseMoney(draft.priceFrom) === null}
-                  value={draft.priceFrom}
-                  onChange={(e) => setDraft({ ...draft, priceFrom: e.target.value })}
-                />
-                <input
-                  className="uk-fp__input"
-                  inputMode="numeric"
-                  placeholder="до"
-                  aria-label="Цена до"
-                  aria-invalid={draft.priceTo.trim() !== "" && parseMoney(draft.priceTo) === null}
-                  value={draft.priceTo}
-                  onChange={(e) => setDraft({ ...draft, priceTo: e.target.value })}
-                />
-                {priceError(draft) && (
+                {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
+                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
+                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
+                {rangeError(draft) && (
                   <span className="uk-field__error" role="alert">
-                    {priceError(draft)}
+                    {rangeError(draft)}
                   </span>
                 )}
               </div>

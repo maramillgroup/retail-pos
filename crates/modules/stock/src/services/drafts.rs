@@ -17,12 +17,10 @@ use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{DocType, check_price, doc_date, max_len, opt, parse_date, record};
+use super::{DocType, check_price, check_tiyn, doc_date, max_len, opt, parse_date, record};
 use crate::repo::{documents as r, ledger};
 
 const MAX_LINES: usize = 2000;
-/// Шаг округления цены — целый тенге (ТЗ 7.3, KZ).
-const PRICE_STEP: i64 = 100;
 
 pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> AppResult<DocumentView> {
     let store = ctx.device()?.store_id;
@@ -95,6 +93,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
     let by = ctx.user()?;
     check_new_product(p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    check_new_product_tiyn(&mut tx, p).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
     check_unit_owner(&mut tx, by, p).await?;
     let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
@@ -127,6 +126,7 @@ pub async fn replace_new_product(
     let by = ctx.user()?;
     check_new_product(p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    check_new_product_tiyn(&mut tx, p).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
     check_unit_owner(&mut tx, by, p).await?;
     r::delete_product_lines(&mut tx, id, product_id).await?;
@@ -161,6 +161,14 @@ async fn check_unit_owner(tx: &mut PgConnection, by: Uuid, p: &NewProductInput) 
         ));
     }
     Ok(())
+}
+
+async fn check_new_product_tiyn(conn: &mut PgConnection, p: &NewProductInput) -> AppResult<()> {
+    let tiyn = module_core::settings::numbers(conn).await?.tiyn;
+    if let Some(c) = p.unit_cost {
+        check_tiyn(c, tiyn, "Закупочная цена")?;
+    }
+    check_tiyn(p.sale_price, tiyn, "Цена продажи")
 }
 
 fn check_new_product(p: &NewProductInput) -> AppResult<()> {
@@ -496,6 +504,7 @@ async fn write_draft(
         .into_iter()
         .map(|i| (i.sku_id, i))
         .collect();
+    let tiyn = module_core::settings::numbers(conn).await?.tiyn;
     let balances: HashMap<Uuid, i32> = ledger::balances(conn, store, &sku_ids)
         .await?
         .into_iter()
@@ -537,6 +546,7 @@ async fn write_draft(
             reason_id,
             info,
             balances.get(&l.sku_id).copied().unwrap_or(0),
+            tiyn,
         )
         .await?;
         // Цена продажи — у товара, поэтому одна на все его размеры.
@@ -608,6 +618,7 @@ async fn line_for(
     doc_reason: Option<Uuid>,
     info: &SkuInfo,
     balance: i32,
+    tiyn: bool,
 ) -> AppResult<LineData> {
     let comment = opt(l.comment.as_deref());
     max_len(&comment, 500, "Комментарий строки")?;
@@ -631,9 +642,13 @@ async fn line_for(
             let unit_cost = l.unit_cost;
             if let Some(c) = unit_cost {
                 check_price(c, "Закупочная цена")?;
+                check_tiyn(c, tiyn, "Закупочная цена")?;
             }
             let sale_price = l.sale_price.unwrap_or(info.sale_price);
             check_price(sale_price, "Цена продажи")?;
+            if l.sale_price.is_some() {
+                check_tiyn(sale_price, tiyn, "Цена продажи")?;
+            }
             Ok(LineData {
                 sku_id: l.sku_id,
                 qty: positive_qty()?,
@@ -690,6 +705,7 @@ async fn line_for(
                 )));
             }
             check_price(new_price, "Новая цена")?;
+            check_tiyn(new_price, tiyn, "Новая цена")?;
             // Причина — у каждой строки, как в макете RevalueDoc (ADR-0021 п. 1).
             let reason_id = l.reason_id.or(doc_reason);
             if let Some(rid) = reason_id {
@@ -728,7 +744,15 @@ async fn check_photos(conn: &mut PgConnection, info: &SkuInfo, ids: &[Uuid], wha
 }
 
 /// Новая цена переоценки по проценту или процент по цене — для полей «сумма» и «%» панели (ADR-0022 п. 3).
-pub fn revalue_price(p: &RevaluePriceInput) -> AppResult<RevaluePrice> {
+pub async fn revalue_price(db: &Db, ctx: &Ctx, p: &RevaluePriceInput) -> AppResult<RevaluePrice> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let n = module_core::settings::numbers(&mut tx).await?;
+    tx.commit().await?;
+    revalue_price_by(p, n.revalue_step)
+}
+
+/// Цена по проценту — с шагом округления магазина (1, 10 или 100 ₸; ADR-0033).
+pub fn revalue_price_by(p: &RevaluePriceInput, step: i64) -> AppResult<RevaluePrice> {
     if p.sale_price < 0 {
         return Err(AppError::Validation("Цена не может быть отрицательной".into()));
     }
@@ -738,7 +762,7 @@ pub fn revalue_price(p: &RevaluePriceInput) -> AppResult<RevaluePrice> {
             if bp <= -10_000 {
                 return Err(AppError::Validation("Снижение — меньше 100 %".into()));
             }
-            let new = pricing::price_by_percent(Money::new(p.sale_price, Currency::KZT), bp, PRICE_STEP)
+            let new = pricing::price_by_percent(Money::new(p.sale_price, Currency::KZT), bp, step)
                 .map_err(|e| AppError::Validation(e.to_string()))?;
             if new.amount() <= 0 {
                 return Err(AppError::Validation("Новая цена — больше нуля".into()));

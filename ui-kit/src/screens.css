@@ -142,7 +142,13 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-found__sel { min-height: 21px; }
 .uk-found__part { white-space: nowrap; }
 /* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
-@media (max-width: 800px) { .uk-crumbs__part:not(:last-child) { display: none; } }
+/* Текущая часть не сжимается до одной буквы: ей место отдаёт верхний поиск (замечание 29 к b1.3). */
+@media (max-width: 800px) {
+  .uk-crumbs__part:not(:last-child) { display: none; }
+  .uk-crumbs { flex: 1 0 auto; max-width: 50%; }
+  .uk-tsearch { flex: 1 1 0; min-width: 44px; }
+  .uk-tsearch__kbd { display: none; }
+}
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .uk-pill--ok { background: var(--accent-soft); color: var(--accent-soft-ink); }
@@ -327,6 +333,8 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-a4 table { width: 100%; border-collapse: collapse; margin-top: 6px; }
 .uk-a4 th, .uk-a4 td { border: 1px solid #9a9a92; padding: 3px 4px; text-align: left; font-size: 8px; white-space: normal; font-weight: 400; }
 .uk-a4 th { background: #f1f1ec; }
+/* Заголовки столбцов листа — в одну строку: «Кол-во» не переносится (замечание 19 к b1.3). */
+.uk-a4 th { white-space: nowrap; }
 /* Подписи — сразу под таблицей, слева, одна под другой (замечание 55 к b1.2). */
 .uk-a4__sign { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 28px; }
 .uk-a4__total td { font-weight: 700; border-top: 2px solid currentColor; }
@@ -365,6 +373,7 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-szt__code input::placeholder { color: var(--muted); }
 th.uk-szt__qty, td.uk-szt__qty { text-align: right; }
 td.uk-szt__qty { padding: 6px 12px !important; }
+.uk-szt__warn { display: block; margin-top: 2px; font-size: 12px; color: var(--danger, #d92d20); white-space: nowrap; }
 .uk-photos { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
 .uk-photos__main, .uk-photos__thumb { position: relative; flex: 0 0 auto; border-radius: 12px; background: #e2e2db; overflow: hidden; }
 .uk-photos__main { width: 140px; height: 140px; }
@@ -406,7 +415,8 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-dh__meta-btn--edit:hover { color: var(--accent-ink); }
 .uk-sp__textarea { width: 100%; min-height: 88px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line-strong); padding: 10px 12px; font: inherit; font-size: 15px; resize: vertical; background: var(--surface); color: var(--ink); }
 /* Сообщение в разделе документа: «Товар добавлен в приход» (макет Receipt). */
-.uk-ds__toast { margin: 12px 16px 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-soft-ink); font-size: 14px; font-weight: 600; }
+/* «Добавлено в приход…» — поверх, внизу окна: таблица не сдвигается (замечание 15 к b1.3, 13 к b1.2). */
+.uk-ds__toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-soft-ink); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); font-size: 14px; font-weight: 600; }
 /* Карточки справочников (макет Suppliers): подпись 180 px, поле переносится под подпись на узком окне. */
 .uk-sp__row--wide { flex-wrap: wrap; gap: 6px 16px; }
 .uk-sp__row--wide > .uk-sp__label { flex-basis: 180px; }
@@ -564,7 +574,12 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-pick { position: relative; display: inline-flex; }
 .uk-pick__btn { min-width: 84px; min-height: 40px; padding: 0 34px 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px 16px; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .uk-pick__btn[aria-expanded="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
-.uk-pick__list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18)); }
+.uk-pick__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; display: flex; flex-direction: column; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18)); overflow: hidden; }
+.uk-pick__list { max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; }
+.uk-pick__search { margin: 6px 6px 0; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
+.uk-pick__search:focus { outline: none; border-color: var(--accent-ink); }
+.uk-pick__none { padding: 8px 12px; color: var(--muted); font-size: 14px; }
+.uk-pick__btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .uk-pick__opt { padding: 8px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; color: var(--ink); }
 .uk-pick__opt--active { background: var(--accent-soft); }
 .uk-pick__opt[aria-selected="true"] { font-weight: 700; }
@@ -583,3 +598,14 @@ body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; use
 .uk-table th[data-reorder] { cursor: grab; }
 .uk-table th[data-drag="true"] { opacity: 0.5; }
 .uk-table th[data-drag="over"] { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Общее числовое поле (замечание 1 к b1.3): ошибка под полем, поле красным. */
+.uk-numf { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.uk-numf > input { flex: 1 1 auto; min-width: 0; min-height: 40px; border-radius: 8px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.uk-numf__err { font-size: 13px; color: var(--danger); }
+input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow: 0 0 0 1px var(--danger); }
+/* Имя файла: расширение — подписью рядом, а не в поле (замечание 18 к b1.3). */
+.uk-sh__name { display: flex; align-items: center; gap: 6px; }
+.uk-sh__name > input { flex: 1 1 auto; min-width: 0; }
+.uk-sh__ext { color: var(--muted); font-size: 14px; }
+.uk-sh__ok:disabled { opacity: 0.5; cursor: default; }

@@ -1,4 +1,5 @@
 import { useState, type InputHTMLAttributes } from "react";
+import { NumberField, QTY_RULES, moneyRules, parseNumber, percentRules, useNumbers, type NumberRules } from "./number";
 
 /**
  * Поля ввода с правилами (замечания 2, 3, 10, 16, 17 к сборке b1.2): деньги — только цифры с разрядами «24 000»,
@@ -8,29 +9,16 @@ import { useState, type InputHTMLAttributes } from "react";
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "type"> & { value: string; onChange: (v: string) => void };
 
-/** «24000» → «24 000»: только цифры, без ведущих нулей, не больше 9 цифр. */
-export function moneyText(raw: string): string {
-  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 9);
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-}
-
-/** «−12,5»: минус только в начале, одна запятая, до двух знаков после неё. */
-export function percentText(raw: string): string {
-  const s = raw.replace(/[−–]/g, "-").replace(/\./g, ",");
-  const negative = s.trimStart().startsWith("-");
-  const [whole, ...rest] = s.replace(/[^\d,]/g, "").split(",");
-  const body = rest.length ? `${whole.slice(0, 5)},${rest.join("").slice(0, 2)}` : whole.slice(0, 5);
-  return `${negative ? "−" : ""}${body}`;
-}
-
-/** Сумма в тенге: буквы и знаки не вводятся, разряды — пробелами, как в таблицах. */
+/** Сумма в тенге: общее числовое поле с правилами магазина (тиыны, до 100 000 000 ₸; ADR-0033). */
 export function MoneyInput({ value, onChange, ...rest }: InputProps) {
-  return <input {...rest} type="text" inputMode="numeric" autoComplete="off" value={value} onChange={(e) => onChange(moneyText(e.target.value))} />;
+  const n = useNumbers();
+  return <NumberField {...rest} rules={moneyRules(n)} value={value} onChange={onChange} />;
 }
 
-/** Процент: цифры, минус и запятая. */
+/** Процент изменения: общее числовое поле, знаков — из настроек магазина. */
 export function PercentInput({ value, onChange, ...rest }: InputProps) {
-  return <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={value} onChange={(e) => onChange(percentText(e.target.value))} />;
+  const n = useNumbers();
+  return <NumberField {...rest} rules={percentRules(n)} value={value} onChange={onChange} showError={false} />;
 }
 
 /** Текст с пределом длины: больше не вводится, при вводе — счётчик «35/40». */
@@ -62,34 +50,56 @@ export function CountedInput({ value, onChange, maxLength, ...rest }: InputProps
   );
 }
 
-/** Количество: «−», число (можно набрать цифрами) и «+» (замечание 10). */
-export function QtyStepper({ label, value, onChange, max = 9999, disabled }: { label: string; value: number; onChange: (v: number) => void; max?: number; disabled?: boolean }) {
+/** Количество: «−», число (набирается цифрами) и «+»; неверное число — красная рамка, а не молчаливая правка. */
+export function QtyStepper({ label, value, onChange, rules = QTY_RULES, disabled }: { label: string; value: number; onChange: (v: number) => void; rules?: NumberRules; disabled?: boolean }) {
   return (
     <span className="stepper" role="group" aria-label={label}>
-      <button type="button" className="stepper__btn" aria-label="Меньше" disabled={disabled || value <= 0} onClick={() => onChange(Math.max(0, value - 1))}>
+      <button type="button" className="stepper__btn" aria-label="Меньше" disabled={disabled || value <= (rules.min ?? 0)} onClick={() => onChange(value - 1)}>
         −
       </button>
-      <input
-        className="stepper__value stepper__input uk-num"
-        type="text"
-        inputMode="numeric"
-        aria-label={`${label}: количество`}
-        value={String(value)}
-        disabled={disabled}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => onChange(Math.min(max, Number(e.target.value.replace(/\D/g, "").slice(0, 5) || "0")))}
-      />
-      <button type="button" className="stepper__btn" aria-label="Больше" disabled={disabled || value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+      <QtyInput className="stepper__value stepper__input uk-num" label={label} value={value} rules={rules} disabled={disabled} onChange={onChange} />
+      <button type="button" className="stepper__btn" aria-label="Больше" disabled={disabled || (rules.max !== undefined && value >= rules.max)} onClick={() => onChange(value + 1)}>
         +
       </button>
     </span>
   );
 }
 
+/**
+ * Поле количества в ступеньке: свой текст, число отдаётся, только когда оно верное; неверное (2,5, −3, 1000) —
+ * красная рамка и подсказка, значение не меняется молча (замечание 1 к b1.3).
+ */
+export function QtyInput({ label, value, rules, onChange, className, disabled }: { label: string; value: number; rules: NumberRules; onChange: (v: number) => void; className?: string; disabled?: boolean }) {
+  const [text, setText] = useState(String(value));
+  const [editing, setEditing] = useState(false);
+  const shown = editing ? text : String(value);
+  return (
+    <NumberField
+      className={className}
+      aria-label={`${label}: количество`}
+      rules={rules}
+      showError={false}
+      disabled={disabled}
+      value={shown}
+      onFocus={(e) => {
+        setEditing(true);
+        setText(String(value));
+        e.currentTarget.select();
+      }}
+      onBlur={() => setEditing(false)}
+      onChange={(v) => {
+        setText(v);
+        const n = parseNumber(v, rules);
+        if (n !== null) onChange(n);
+      }}
+    />
+  );
+}
+
 /** К первому полю с ошибкой: прокрутить и поставить курсор (замечание 2). */
 export function scrollToFirstError(root: ParentNode = document): void {
   requestAnimationFrame(() => {
-    const row = root.querySelector(".uk-sp__field--err, .uk-field--err");
+    const row = root.querySelector(".uk-sp__field--err, .uk-field--err, .uk-numf--err");
     if (!row) return;
     row.scrollIntoView({ block: "center", behavior: "smooth" });
     row.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });

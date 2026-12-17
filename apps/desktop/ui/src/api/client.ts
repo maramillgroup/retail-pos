@@ -1,6 +1,7 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import { journal, pathOf } from "../app/journal";
 import type { ApiError } from "./generated/ApiError";
+import type { NumberSettings } from "./generated/NumberSettings";
 import type { SupportInfo } from "./generated/SupportInfo";
 import type { SupportLogInput } from "./generated/SupportLogInput";
 import type { UserPref } from "./generated/UserPref";
@@ -53,6 +54,7 @@ import type { LineView } from "./generated/LineView";
 import type { NewProductInput } from "./generated/NewProductInput";
 import type { NewProductSize } from "./generated/NewProductSize";
 import type { CategoryView } from "./generated/CategoryView";
+import type { SizeScaleView } from "./generated/SizeScaleView";
 import type { References } from "./generated/References";
 import type { ReasonView } from "./generated/ReasonView";
 import type { RevaluePrice } from "./generated/RevaluePrice";
@@ -105,6 +107,7 @@ export type {
   NewProductInput,
   NewProductSize,
   CategoryView,
+  SizeScaleView,
   ReasonView,
   References,
   RevaluePrice,
@@ -185,9 +188,14 @@ export const api = {
   prefs: (session: string) => request<UserPref[]>("GET", "/core/prefs", { session }),
   savePref: (session: string, input: UserPrefInput) => request<undefined>("POST", "/core/prefs", { session }, input),
   resetMyTables: (session: string) => request<undefined>("POST", "/core/prefs/reset-tables", { session }, {}),
+  /** «Числа и округление» магазина (ADR-0033). */
+  numbers: (session: string) => request<NumberSettings>("GET", "/core/settings/numbers", { session }),
+  saveNumbers: (session: string, n: NumberSettings) => request<NumberSettings>("POST", "/core/settings/numbers", { session }, n),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
   supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
   sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
+  /** «Отвязать этот компьютер»: токен перестаёт действовать на сервере. */
+  unlinkDevice: (device: string) => request<undefined>("POST", "/core/devices/unlink", { device }),
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
@@ -267,7 +275,7 @@ export const api = {
   history: (session: string, id: string) => request<HistoryEntry[]>("GET", `/stock/documents/${id}/history`, { session }),
   labels: (session: string, id: string) => request<LabelItem[]>("GET", `/stock/documents/${id}/labels`, { session }),
   /** Этикетки выбранных размеров без документа (макет LabelsFree). */
-  labelsOf: (session: string, skuIds: string[]) => request<LabelItem[]>("GET", `/stock/labels?skus=${skuIds.join(",")}`, { session }),
+  labelsOf: (session: string, skuIds: string[], byStock = false) => request<LabelItem[]>("GET", `/stock/labels?skus=${skuIds.join(",")}${byStock ? "&by_stock=true" : ""}`, { session }),
   /** Поля видов этикеток, запомненные для магазина (ADR-0025 п. 5). */
   labelFields: (session: string) => request<LabelFields[]>("GET", "/stock/label-settings", { session }),
   saveLabelFields: (session: string, f: LabelFields) => request<LabelFields[]>("POST", "/stock/label-settings", { session }, f),

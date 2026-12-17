@@ -1,4 +1,17 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
+
+/** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
+const PanelCloseContext = createContext<() => void>(() => undefined);
+
+/** Кнопка «Отмена» боковой панели: при изменениях спрашивает «Закрыть?», как × и Esc. */
+export function PanelCancel({ label = "Отмена" }: { label?: string }) {
+  const close = useContext(PanelCloseContext);
+  return (
+    <button type="button" className="uk-btn48 uk-btn48--grey" onClick={close}>
+      {label}
+    </button>
+  );
+}
 
 /**
  * Боковая панель справа (макеты Receipt 02-add / 05-row-panel): 680 px, затемнение 35 %,
@@ -29,7 +42,11 @@ export function SidePanel({
 }) {
   const id = useId();
   const [asking, setAsking] = useState(false);
-  const tryClose = useCallback(() => (dirty ? setAsking(true) : onClose()), [dirty, onClose]);
+  // Ввод в поле, нажатие ступеньки, выбор причины — изменения; панель сама это видит (замечание 9 к b1.3): ×, Esc,
+  // щелчок мимо и «Отмена» спрашивают одинаково во всех панелях. `dirty` — если форма знает точнее.
+  const [touched, setTouched] = useState(false);
+  const changed = Boolean(dirty) || touched;
+  const tryClose = useCallback(() => (changed ? setAsking(true) : onClose()), [changed, onClose]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
   // (замечание 20 к b1.2).
   useEffect(() => {
@@ -52,7 +69,20 @@ export function SidePanel({
   }, [tryClose, asking]);
   return (
     <div className="uk-sp-bg" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
-      <aside className="uk-sp" role="dialog" aria-modal="true" aria-labelledby={id}>
+      <aside
+        className="uk-sp"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
+        onInput={(e) => {
+          const t = e.target as HTMLInputElement;
+          if (t.type !== "search" && !t.closest("[data-no-dirty]")) setTouched(true);
+        }}
+        onClick={(e) => {
+          if ((e.target as Element).closest(".uk-stepper__btn, .stepper__btn, [role=radio], [role=checkbox], [role=option], .uk-photos, [data-dirty]")) setTouched(true);
+        }}
+      >
+        <PanelCloseContext.Provider value={tryClose}>
         <header className="uk-sp__head">
           <div className="uk-sp__titles">
             <h2 id={id} className="uk-sp__title">
@@ -85,6 +115,7 @@ export function SidePanel({
             <span className="uk-sp__foot-end">{footer}</span>
           </footer>
         )}
+        </PanelCloseContext.Provider>
       </aside>
     </div>
   );

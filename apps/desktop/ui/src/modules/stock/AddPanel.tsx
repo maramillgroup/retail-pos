@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Banner, Button, EmptyState, Select, SidePanel, Skeleton, SuggestInput, TextField, formatMoney, parseMoney, useScanner } from "@retail/ui-kit";
+import { Banner, Button, EmptyState, QtyStepper, Select, SidePanel, Skeleton, SuggestInput, TextField, formatMoney, parseMoney, useScanner } from "@retail/ui-kit";
 import { api, type DocKind, type NewProductInput, type References, type StockProduct, type ZoneView } from "../../api/client";
 import { errorText, type StockEnv } from "./env";
 import { GENDERS, SEASONS } from "./kinds";
@@ -520,24 +520,7 @@ function NewProductForm({
 }
 
 /** Количество кнопками − / + (макет: размеры и количество). */
-export function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <span className="stepper" role="group" aria-label={label}>
-      <button type="button" className="stepper__btn" aria-label="Меньше" disabled={value <= 0} onClick={() => onChange(Math.max(0, value - 1))}>
-        −
-      </button>
-      <input
-        className="stepper__value stepper__input uk-num"
-        type="text"
-        inputMode="numeric"
-        aria-label={`${label}: количество`}
-        value={String(value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => onChange(Math.min(9999, Number(e.target.value.replace(/\D/g, "").slice(0, 5) || "0")))}
-      />
-      <button type="button" className="stepper__btn" aria-label="Больше" onClick={() => onChange(value + 1)}>
-        +
-      </button>
-    </span>
-  );
+/** Ступенька количества — общая деталь ui-kit (замечание 1 к b1.3): целое от 1 до 999, без молчаливой правки. */
+export function Stepper({ label, value, onChange, min = 0 }: { label: string; value: number; onChange: (v: number) => void; min?: number }) {
+  return <QtyStepper label={label} value={value} onChange={onChange} rules={{ decimals: 0, min, max: 999 }} />;
 }

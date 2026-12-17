@@ -5,7 +5,7 @@ import { DataTable, type Column } from "./table";
 import { ShareDialog, ShareSheet } from "./share";
 import { TopBar } from "./frame";
 import { buildXlsx } from "./xlsx";
-import { formatPhone } from "./format";
+import { formatPhone, phoneError, phoneText } from "./format";
 import { code128Modules } from "./barcode";
 import { PhotoViewer } from "./sizes";
 
@@ -291,6 +291,14 @@ describe("выгрузка в Excel (ТЗ 10.5)", () => {
     expect(text).toContain('<c r="B3"><v>60000</v></c>');
     expect(text).toContain('name="Приходы"');
   });
+
+  it("суммы — числами с форматом ₸ и строка «Итого» (замечание 20 к b1.3)", () => {
+    const text = new TextDecoder().decode(buildXlsx("Приходы", ["№", "Сумма закупа"], [["№ 1", "7\u00a0500,50\u00a0₸"], ["№ 2", "−1\u00a0000\u00a0₸"]]));
+    expect(text).toContain('<c r="B2" s="2"><v>7500.5</v></c>');
+    expect(text).toContain('<c r="B3" s="2"><v>-1000</v></c>');
+    expect(text).toContain("Итого");
+    expect(text).toContain('<c r="B4" s="2"><v>6500.5</v></c>');
+  });
 });
 
 describe("телефон для показа", () => {
@@ -299,6 +307,24 @@ describe("телефон для показа", () => {
     expect(formatPhone("+7 701 111 22 33")).toBe("+7 701 111 22 33");
     expect(formatPhone("+996555123456")).toBe("+996555123456");
     expect(formatPhone(null)).toBe("");
+  });
+  it("маска при наборе и ошибка у поля (замечание 6 к b1.3)", () => {
+    expect(phoneText("8701")).toBe("+7 701");
+    expect(phoneText("87011112233")).toBe("+7 701 111 22 33");
+    expect(phoneText("701111")).toBe("+7 701 111");
+    // Набор по одной цифре: «7», «70», «701» — номер, а не код страны.
+    let typed = "";
+    for (const c of "7011112233") typed = phoneText(typed + c);
+    expect(typed).toBe("+7 701 111 22 33");
+    typed = "";
+    for (const c of "87011112233") typed = phoneText(typed + c);
+    expect(typed).toBe("+7 701 111 22 33");
+    expect(phoneText("+7701111223")).toBe("+7 701 111 22 3");
+    expect(phoneText("+996555")).toBe("+996555");
+    expect(phoneError("+7 701 111 22 3")).toBe("Номер неполный: +7 и 10 цифр");
+    expect(phoneError("+7701111223344")).toBe("Лишние цифры: +7 и 10 цифр");
+    expect(phoneError("+7 701 111 22 33")).toBeNull();
+    expect(phoneError("")).toBeNull();
   });
 });
 

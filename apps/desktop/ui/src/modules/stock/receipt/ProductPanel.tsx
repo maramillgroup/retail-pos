@@ -15,7 +15,11 @@ import {
   SuggestInput,
   fold,
   formatMoney,
-  parseMoney,
+  moneyRules,
+  numberError,
+  numberField,
+  parseMoneyField,
+  useNumbers,
   plural,
   scrollToFirstError,
   useScanner,
@@ -25,9 +29,6 @@ import { api, type NewProductInput, type ProductCard, type References, type Stoc
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { compress, usePhotos } from "./photos";
-
-/** Цена за единицу — не больше 100 000 000 ₸ (замечание 4 к b1.2; так же проверяет сервер). */
-const MAX_PRICE = 10_000_000_000;
 
 /**
  * Панель «Добавить товар» / «Изменить товар» прихода (макет Receipt 02-add, 05-row-panel; ТЗ 9.4 «Форма товара»;
@@ -89,8 +90,9 @@ const EMPTY_CARD = (category: string): Card => ({
   description: "",
 });
 
+/** Сумма в тиынах → текст поля «7 500,5». */
 function money(v: number | null | undefined): string {
-  return v === null || v === undefined ? "" : formatMoney(v);
+  return v === null || v === undefined ? "" : numberField(v / 100);
 }
 
 export function ProductPanel({
@@ -143,7 +145,7 @@ export function ProductPanel({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const clearErr = (k: string) => setErrs((e) => (k in e ? Object.fromEntries(Object.entries(e).filter(([x]) => x !== k)) : e));
   // Наценка больше 500 % — «Точно?» (замечание 4).
-  const [askMarkup, setAskMarkup] = useState(false);
+  const [askMarkup, setAskMarkup] = useState<string[] | null>(null);
   const markupChecked = useRef(false);
   const [busy, setBusy] = useState(false);
   /** Единица, выбранная владельцем; `null` — по типу или категории. */
@@ -291,8 +293,10 @@ export function ProductPanel({
   })();
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
   const total = sizes.reduce((a, s) => a + s.qty, 0);
-  const costT = parseMoney(cost);
-  const priceT = parseMoney(price);
+  // Общее числовое поле: правила магазина (тиыны, до 100 000 000 ₸), ошибка у поля (замечание 1 к b1.3).
+  const mr = moneyRules(useNumbers());
+  const costT = parseMoneyField(cost, mr);
+  const priceT = parseMoneyField(price, mr);
   const markup = costT && priceT !== null && costT > 0 ? { sum: priceT - costT, bp: Math.round(((priceT - costT) * 10000) / costT) } : null;
 
   /**
@@ -412,16 +416,25 @@ export function ProductPanel({
       if (!card.type_name.trim()) e.type = "Введите тип товара";
     }
     if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
-    if (cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена — больше нуля или пусто";
-    else if (costT !== null && costT > MAX_PRICE) e.cost = "Не больше 100 000 000 ₸ за единицу";
-    if (priceT === null) e.price = "Введите цену продажи";
-    else if (priceT > MAX_PRICE) e.price = "Не больше 100 000 000 ₸ за единицу";
+    // Неверное число уже подсвечено у самого поля — здесь только «пусто» и «ноль».
+    const numErr = Boolean(numberError(cost, mr) || numberError(price, mr));
+    if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена — больше нуля или пусто";
+    if (!numberError(price, mr) && priceT === null) e.price = "Введите цену продажи";
+    if (sizes.some((s) => s.qty > 999)) e.sizes = "Количество по размеру — не больше 999";
     if (place.trim() && !loc) e.place = `Места «${place.trim()}» нет. Выберите из списка`;
     for (const [k, m] of Object.entries(errs)) if (k.startsWith("code:")) e[k] = m;
     setErrs(e);
-    if (Object.keys(e).length > 0) return scrollToFirstError();
+    if (Object.keys(e).length > 0 || numErr) return scrollToFirstError();
     if (priceT === null) return;
-    if (markup && markup.bp > 50_000 && !markupChecked.current) return setAskMarkup(true);
+    // «Точно?» (замечания 2, 3 к b1.3): наценка выше 500 %, цена ниже закупки, больше 100 по размеру, новая цена
+    // у товара из базы — меняется на весь остаток.
+    const warn: string[] = [];
+    if (markup && markup.bp > 50_000) warn.push(`Наценка ${Math.round(markup.bp / 100)} % — больше 500 %.`);
+    if (costT !== null && priceT < costT) warn.push(`Цена продажи ниже закупочной на ${formatMoney(costT - priceT)}.`);
+    if (sizes.some((s) => s.qty > 100)) warn.push("По размеру больше 100 — проверьте количество.");
+    if (found && priceT !== found.card.sale_price)
+      warn.push(`Цена продажи изменится на весь остаток товара: было ${formatMoney(found.card.sale_price)}, станет ${formatMoney(priceT)}. Изменение вступит при проведении прихода с PIN-кодом.`);
+    if (warn.length > 0 && !markupChecked.current) return setAskMarkup(warn);
     markupChecked.current = false;
     if (found) {
       const productId = found ? found.card.id : mode.kind === "edit" ? mode.productId : "";
@@ -717,15 +730,7 @@ export function ProductPanel({
         {canChooseUnit && editable ? (
           <>
             <PanelRow label="Единица">
-              {(id) => (
-                <select id={id} value={unit?.code ?? "pcs"} onChange={(e) => setUnitChoice(e.target.value)}>
-                  {refs.units.map((u) => (
-                    <option key={u.code} value={u.code}>
-                      {u.name_short}
-                    </option>
-                  ))}
-                </select>
-              )}
+              {() => <PickList label="Единица" value={unit?.code ?? "pcs"} options={refs.units.map((u): [string, string] => [u.code, u.name_short])} onChange={setUnitChoice} />}
             </PanelRow>
             <span className="uk-sp__note prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
           </>
@@ -951,19 +956,19 @@ export function ProductPanel({
           )}
         </PanelRow>
       </PanelSection>
-      {askMarkup && markup && (
+      {askMarkup && (
         <ConfirmDialog
           title="Точно?"
-          text={`Наценка ${Math.round(markup.bp / 100)} % — больше 500 %. Проверьте закупочную цену и цену продажи.`}
-          okLabel="Да, цены верные"
+          text={askMarkup.join(" ")}
+          okLabel="Да, всё верно"
           danger={false}
           pin={false}
           onConfirm={async () => {
-            setAskMarkup(false);
+            setAskMarkup(null);
             markupChecked.current = true;
             await submit();
           }}
-          onClose={() => setAskMarkup(false)}
+          onClose={() => setAskMarkup(null)}
         />
       )}
     </SidePanel>

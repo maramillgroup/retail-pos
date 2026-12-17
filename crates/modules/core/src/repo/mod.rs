@@ -36,6 +36,16 @@ pub async fn touch_device(conn: &mut PgConnection, device_id: Uuid) -> AppResult
     Ok(())
 }
 
+pub async fn revoke_device(conn: &mut PgConnection, device_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE devices SET revoked_at = now(), updated_at = now() WHERE id = $1 AND revoked_at IS NULL",
+        device_id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn active_device_store(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<Uuid>> {
     let row = sqlx::query!(
         "SELECT store_id FROM devices WHERE id = $1 AND revoked_at IS NULL",

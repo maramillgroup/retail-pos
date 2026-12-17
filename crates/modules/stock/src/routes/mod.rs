@@ -141,8 +141,12 @@ pub fn routes() -> Routes {
 }
 
 /// Новая цена по проценту или процент по цене — расчёт и округление на сервере (ADR-0022 п. 3).
-async fn revalue_price(Json(p): Json<RevaluePriceInput>) -> AppResult<Json<RevaluePrice>> {
-    Ok(Json(drafts::revalue_price(&p)?))
+async fn revalue_price(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(p): Json<RevaluePriceInput>,
+) -> AppResult<Json<RevaluePrice>> {
+    Ok(Json(drafts::revalue_price(&s.db, &ctx, &p).await?))
 }
 
 async fn list(
@@ -342,6 +346,9 @@ async fn get_history(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) 
 struct LabelsQuery {
     /// Размеры через запятую.
     skus: String,
+    /// `true` — этикеток по остатку размера (из «Товаров», замечание 22 к b1.3), иначе по одной.
+    #[serde(default)]
+    by_stock: bool,
 }
 
 /// Этикетки выбранных размеров без документа (макет LabelsFree).
@@ -356,7 +363,7 @@ async fn labels_of(
         .filter(|x| !x.trim().is_empty())
         .map(|x| Uuid::parse_str(x.trim()).map_err(|_| AppError::Validation("Неверный размер".into())))
         .collect::<AppResult<Vec<Uuid>>>()?;
-    Ok(Json(lookup::labels_of(&s.db, &ctx, &ids).await?))
+    Ok(Json(lookup::labels_of(&s.db, &ctx, &ids, q.by_stock).await?))
 }
 
 async fn label_fields(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<LabelFields>>> {

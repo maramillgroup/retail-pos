@@ -1,33 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
   DocHeader,
   DocSection,
+  DocStatus,
   DocTotals,
   DoneBanner,
+  downloadFile,
   ErrorBanner,
+  formatMoney,
+  formatPercentBp,
   Icon,
+  outputSheet,
+  plural,
   ProductCell,
   ShareDialog,
   ShareSheet,
+  sheetPaper,
   Skeleton,
-  StatusPill,
   ToolButton,
-  XLSX_MIME,
-  buildXlsx,
-  downloadFile,
-  formatMoney,
-  formatPercentBp,
-  plural,
   useScanner,
+  XLSX_MIME,
   type Column,
   type ConfirmBy,
   type ShareSettings,
-  outputSheet,
-  sheetPaper,
 } from "@retail/ui-kit";
 import {
   api,
@@ -476,7 +476,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // В печати — № и дата накладной, строка «Итого», отметка «Черновик» (замечание 55 к b1.2).
   const invoice = head.supplier_doc_no ? `накладная № ${head.supplier_doc_no}${head.supplier_doc_date ? ` от ${dmy(head.supplier_doc_date)}` : ""}` : "";
   const subtitle = [metaText, invoice].filter(Boolean).join(" · ");
-  const sheetTotal = ["Итого", "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)];
+  // «Итого»: количество, сумма в ценах продажи (под «Ценой продажи») и сумма закупа (замечание 19 к b1.3).
+  const saleTotal = lines.reduce((a, l) => a + l.sale_price * l.qty, 0);
+  const sheetTotal = ["Итого", "", String(doc.total_qty), "", "", `в ценах продажи ${formatMoney(saleTotal)}`, doc.total_cost === null ? "—" : formatMoney(doc.total_cost)];
   const sheetMark = draft ? "Черновик" : undefined;
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
 
@@ -495,7 +497,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     <>
       <DocHeader
         title={title}
-        status={draft ? <StatusPill kind="warn">Черновик</StatusPill> : <StatusPill kind="ok">Проведён</StatusPill>}
+        status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={
           editable ? (
             <button type="button" className="uk-dh__meta-btn uk-dh__meta-btn--edit" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">

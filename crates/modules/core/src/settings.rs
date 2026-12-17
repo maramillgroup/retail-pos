@@ -5,6 +5,35 @@ use platform::AppResult;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+/// «Числа и округление» магазина (ADR-0033); не задано — по умолчанию: тиыны, 2 знака процента, шаг 1 ₸.
+pub async fn numbers(conn: &mut PgConnection) -> AppResult<contracts::api::NumberSettings> {
+    Ok(get(conn, NUMBERS)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default())
+}
+
+/// Записать «Числа и округление»: проценты — 0–2 знака, шаг — 1, 10 или 100 ₸.
+pub async fn save_numbers(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    n: &contracts::api::NumberSettings,
+    by: Uuid,
+) -> AppResult<()> {
+    if n.percent_decimals > 2 {
+        return Err(platform::AppError::Validation("Знаков у процента — 0, 1 или 2".into()));
+    }
+    if ![100, 1000, 10000].contains(&n.revalue_step) {
+        return Err(platform::AppError::Validation(
+            "Округление цены — до 1, 10 или 100 ₸".into(),
+        ));
+    }
+    let v = serde_json::to_value(n).map_err(|e| platform::AppError::Internal(e.to_string()))?;
+    put(conn, tenant_id, NUMBERS, &v, by).await
+}
+
+const NUMBERS: &str = "numbers";
+
 /// Значение ключа или `None`.
 pub async fn get(conn: &mut PgConnection, key: &str) -> AppResult<Option<serde_json::Value>> {
     Ok(sqlx::query_scalar!("SELECT value FROM settings WHERE key = $1", key)
