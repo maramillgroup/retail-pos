@@ -1,5 +1,5 @@
 import { validateNewPin } from "./ChangePin";
-import { defaultMenuMode, detectPlatform, nextMenuMode } from "./prefs";
+import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
 import { defaultSection, sectionFromHash } from "./sections";
 
@@ -56,5 +56,15 @@ describe("скан штрихкода открывает карточку тов
     expect(scanOpensCard("#/stock/labels/doc1", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/pos", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/products", "B1234567890A")).toBe(false);
+  });
+});
+
+describe("меню на узком окне (ТЗ 8.5, замечание 12)", () => {
+  it("уже 1100 px — не шире значков, уже 760 px — скрыто, даже если выбрано «полное»", () => {
+    expect(defaultMenuMode(700)).toBe("hidden");
+    expect(effectiveMenuMode("full", 1440)).toBe("full");
+    expect(effectiveMenuMode("full", 890)).toBe("icons");
+    expect(effectiveMenuMode("hidden", 890)).toBe("hidden");
+    expect(effectiveMenuMode("full", 640)).toBe("hidden");
   });
 });

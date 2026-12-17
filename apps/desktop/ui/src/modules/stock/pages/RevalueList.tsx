@@ -491,7 +491,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
             }}
             order={view.order}
             hidden={view.hidden}
-            minWidth={1100}
+            minWidth={900}
             footer={
               <Pager
                 page={page}
