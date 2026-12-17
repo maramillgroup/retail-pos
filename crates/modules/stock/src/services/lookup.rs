@@ -150,15 +150,34 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
 }
 
 /// Этикетки выбранных размеров без документа (поштучно, сканером — макет LabelsFree): текущая цена, одна штука.
-pub async fn labels_of(db: &Db, ctx: &Ctx, sku_ids: &[Uuid]) -> AppResult<Vec<LabelItem>> {
+/// `by_stock` — этикеток столько, сколько размера на складе (1–999), а не по одной (замечание 22 к b1.3).
+pub async fn labels_of(db: &Db, ctx: &Ctx, sku_ids: &[Uuid], by_stock: bool) -> AppResult<Vec<LabelItem>> {
     if sku_ids.len() > 500 {
         return Err(AppError::Validation("Не больше 500 размеров за раз".into()));
     }
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows = label_rows(&mut tx, store, sku_ids).await?;
+    let stock: HashMap<Uuid, i32> = if by_stock {
+        ledger::balances(&mut tx, store, sku_ids)
+            .await?
+            .into_iter()
+            .map(|b| (b.sku_id, b.qty))
+            .collect()
+    } else {
+        HashMap::new()
+    };
     tx.commit().await?;
-    Ok(sku_ids.iter().filter_map(|id| rows.get(id).cloned()).collect())
+    Ok(sku_ids
+        .iter()
+        .filter_map(|id| rows.get(id).cloned())
+        .map(|mut l| {
+            if let Some(q) = stock.get(&l.sku_id) {
+                l.qty = (*q).clamp(1, 999);
+            }
+            l
+        })
+        .collect())
 }
 
 /// Данные этикеток по размерам: товар, штрихкод, место, текущая цена, размеры товара в наличии (ADR-0025).

@@ -2255,6 +2255,19 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
         json!([{ "label": "37", "in_stock": false }, { "label": "38", "in_stock": true }])
     );
     assert_eq!(labels.body[1]["size_label"], "37");
+    // Из «Товаров» — по остатку размера (замечание 22 к b1.3): 38 — 3 пары, 37 — нет, но этикетка одна.
+    let by_stock = get(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/labels?skus={sku38},{sku37}&by_stock=true"),
+    )
+    .await;
+    assert_eq!(
+        (by_stock.body[0]["qty"].as_i64(), by_stock.body[1]["qty"].as_i64()),
+        (Some(3), Some(1)),
+        "{:?}",
+        by_stock.body
+    );
     let bad = get(&app, &owner, "/api/v1/stock/labels?skus=abc").await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
 

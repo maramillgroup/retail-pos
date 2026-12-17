@@ -275,7 +275,7 @@ export const api = {
   history: (session: string, id: string) => request<HistoryEntry[]>("GET", `/stock/documents/${id}/history`, { session }),
   labels: (session: string, id: string) => request<LabelItem[]>("GET", `/stock/documents/${id}/labels`, { session }),
   /** Этикетки выбранных размеров без документа (макет LabelsFree). */
-  labelsOf: (session: string, skuIds: string[]) => request<LabelItem[]>("GET", `/stock/labels?skus=${skuIds.join(",")}`, { session }),
+  labelsOf: (session: string, skuIds: string[], byStock = false) => request<LabelItem[]>("GET", `/stock/labels?skus=${skuIds.join(",")}${byStock ? "&by_stock=true" : ""}`, { session }),
   /** Поля видов этикеток, запомненные для магазина (ADR-0025 п. 5). */
   labelFields: (session: string) => request<LabelFields[]>("GET", "/stock/label-settings", { session }),
   saveLabelFields: (session: string, f: LabelFields) => request<LabelFields[]>("POST", "/stock/label-settings", { session }, f),
