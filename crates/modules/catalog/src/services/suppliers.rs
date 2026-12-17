@@ -45,8 +45,13 @@ fn name_key(name: &str) -> String {
 /// Похожий поставщик (замечание 14 к сборке b1.1): то же название без кавычек, регистра и пробелов или тот же БИН.
 fn similar<'a>(list: &'a [SupplierView], s: &SupplierInput) -> Option<&'a SupplierView> {
     let key = name_key(&s.name);
+    // БИН из одних нулей — «не указан», совпадением не считается.
+    let bin = s
+        .tax_id
+        .as_deref()
+        .filter(|t| t.chars().any(|c| c.is_ascii_digit() && c != '0'));
     list.iter()
-        .find(|x| name_key(&x.name) == key || (s.tax_id.is_some() && x.tax_id == s.tax_id))
+        .find(|x| name_key(&x.name) == key || (bin.is_some() && x.tax_id.as_deref() == bin))
 }
 
 pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<SupplierView>> {

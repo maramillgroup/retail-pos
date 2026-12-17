@@ -189,6 +189,17 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await post("Провести списание", "7395", "Проведено");
     await shots(page, "b1-06-writeoff-posted");
 
+    // «Уценить» добавляет в открытый черновик переоценки сотрудника (ADR-0031 п. 6) — для чистого сценария
+    // прежние черновики переоценки убираются.
+    await stock("revaluations");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toBeVisible();
+    const drafts = page.getByRole("table", { name: "Переоценки" }).locator("tbody tr").filter({ hasText: "Черновик" });
+    for (let n = await drafts.count(); n > 0; n--) {
+      await drafts.first().locator("a.uk-rowlink").click();
+      await page.getByRole("button", { name: "Удалить черновик" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+      await expect(crumbs()).toHaveText("Склад›Переоценка");
+    }
     // Уценка из карточки: новая цена на весь товар, количество — остаток.
     await openProduct();
     await page.getByRole("button", { name: "Уценить", exact: true }).click();
