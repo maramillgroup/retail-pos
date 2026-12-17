@@ -13,6 +13,7 @@ import {
   plural,
   useScanner,
   type Column,
+  printPage,
 } from "@retail/ui-kit";
 import { api, type LabelItem, type StockProduct } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -221,11 +222,7 @@ export function Labels({
     const style = document.createElement("style");
     style.textContent = printer === "thermal" ? `@page { size: ${kind.w}mm ${kind.h}mm; margin: 0; }` : "@page { size: A4; margin: 0; }";
     document.head.appendChild(style);
-    try {
-      window.print();
-    } finally {
-      style.remove();
-    }
+    printPage(() => style.remove());
     if (docId) {
       try {
         await api.labelsPrinted(session, docId, total);
