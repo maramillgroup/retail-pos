@@ -2,14 +2,45 @@ import { useEffect, useId, useRef, useState } from "react";
 
 /** «дд.мм.гггг» → «гггг-мм-дд»; пусто — `""`; неверная дата (35.13.2026) — `null`. */
 export function parseDmy(text: string): string | null {
+  const p = splitDate(text);
+  if (p === "") return "";
+  if (!p || dateProblem(p)) return null;
+  const [d, mo, y] = p;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * Дата, как её набирают (замечание 27 к b1.2): «1.12.26», «01/12/2026», «1-12-2026», «17122026», «171226».
+ * Год из двух цифр — 20xx. Пусто — `""`, не похоже на дату — `null`.
+ */
+function splitDate(text: string): [number, number, number] | "" | null {
   const t = text.trim();
   if (!t) return "";
-  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t);
+  const m = /^(\d{1,2})[./\-\s](\d{1,2})[./\-\s](\d{2}|\d{4})$/.exec(t) ?? /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(t);
   if (!m) return null;
-  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  return [Number(m[1]), Number(m[2]), y];
+}
+
+function dateProblem([d, mo, y]: [number, number, number]): string | null {
+  if (y < 2000 || y > 2100) return "Год вне диапазона: от 2000 до 2100";
   const date = new Date(Date.UTC(y, mo - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
-  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return "Такой даты нет";
+  return null;
+}
+
+/** Текст ошибки даты для подписи у поля; верная дата или пусто — `null`. */
+export function dateError(text: string): string | null {
+  const p = splitDate(text);
+  if (p === "") return null;
+  if (!p) return "Дата — в виде дд.мм.гггг, например 05.12.2026";
+  return dateProblem(p);
+}
+
+/** Набранная дата → «дд.мм.гггг» (при уходе из поля); неверную оставляет как есть. */
+export function normalizeDate(text: string): string {
+  const iso = parseDmy(text);
+  return iso ? dmy(iso) : text;
 }
 
 /** «гггг-мм-дд» → «дд.мм.гггг». */
@@ -46,7 +77,7 @@ export function quickPeriods(today: string): [string, string, string][] {
 export function periodError(from: string, to: string): string | null {
   const f = parseDmy(from);
   const t = parseDmy(to);
-  if (f === null || t === null) return "Дата — в виде дд.мм.гггг, например 05.12.2026";
+  if (f === null || t === null) return dateError(f === null ? from : to);
   if (f && t && f > t) return "Дата «с» позже даты «по»";
   return null;
 }

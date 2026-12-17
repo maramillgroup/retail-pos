@@ -137,9 +137,17 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Receipt", "01-default", "00-head");
     await head.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
     await head.getByLabel("№ накладной").fill("НК-17");
+    // Правила дат (замечания 6 и 27 к b1.2): ошибка — у поля, понятным текстом; будущая дата — нельзя.
     await head.getByLabel("Дата прихода").fill("31.02.2026");
     await head.getByRole("button", { name: "Сохранить" }).click();
-    await expect(head.getByRole("alert")).toContainText("Дата прихода — в виде дд.мм.гггг");
+    await expect(head.getByRole("alert")).toHaveText("Такой даты нет");
+    await head.getByLabel("Дата прихода").fill("01.01.2099");
+    await head.getByRole("button", { name: "Сохранить" }).click();
+    await expect(head.getByRole("alert")).toHaveText("Дата прихода — не позже сегодняшней");
+    // Дата набирается как удобно: «1.12.26» → «01.12.2026».
+    await head.getByLabel("Дата накладной").fill("1.12.26");
+    await head.getByLabel("Дата накладной").blur();
+    await expect(head.getByLabel("Дата накладной")).toHaveValue("01.12.2026");
     await head.getByLabel("Дата прихода").fill(new Date().toLocaleDateString("ru-RU"));
     await head.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

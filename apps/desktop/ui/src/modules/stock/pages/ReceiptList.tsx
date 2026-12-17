@@ -30,6 +30,8 @@ import {
   sheetPaper,
   PeriodField,
   periodError,
+  dmy,
+  parseDmy,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView, type UnitView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -80,22 +82,8 @@ const SOURCES: [string, string][] = [
 ];
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 
-/** `2026-11-01` → `01.11.2026`. */
-export function dmy(iso: string): string {
-  return iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "";
-}
-
-/** `01.11.2026` → `2026-11-01`; пусто — пусто; неверная дата — `null`. */
-export function parseDmy(text: string): string | null {
-  const t = text.trim();
-  if (!t) return "";
-  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t);
-  if (!m) return null;
-  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
-  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
+// Даты «дд.мм.гггг» — общие из ui-kit (замечание 27 к b1.2: один разбор во всех полях).
+export { dmy, parseDmy } from "@retail/ui-kit";
 
 /** Таблетка периода: целый месяц (или месяц по сегодня) — «Ноябрь 2026», иначе даты. */
 export function periodLabel(from: string, to: string, today: string): string {
@@ -104,6 +92,8 @@ export function periodLabel(from: string, to: string, today: string): string {
     const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     if (Number(to.slice(8, 10)) === last || to === today) return `${MONTHS[m - 1]} ${y}`;
   }
+  // Один день («Вчера», «Сегодня») — одной датой (замечание 27).
+  if (from && to && from === to) return dmy(from);
   if (from && to) return `${dmy(from)} – ${dmy(to)}`;
   return from ? `с ${dmy(from)}` : `по ${dmy(to)}`;
 }
