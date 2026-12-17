@@ -159,6 +159,10 @@ pub struct SupplierInput {
     pub address: Option<String>,
     pub payment_delay_days: Option<i16>,
     pub delivery_terms: Option<String>,
+    /// Похожий поставщик уже есть (название без кавычек, регистра и пробелов или тот же БИН) — создать всё равно.
+    #[serde(default)]
+    #[ts(optional)]
+    pub confirm_similar: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -30,7 +30,23 @@ fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {
         address: opt(s.address.as_deref()),
         payment_delay_days: s.payment_delay_days,
         delivery_terms,
+        confirm_similar: s.confirm_similar,
     })
+}
+
+/// Название для сравнения: без кавычек, регистра, пробелов и знаков — «Обувь Опт» и ««ОБУВЬ  ОПТ»» одинаковы.
+fn name_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Похожий поставщик (замечание 14 к сборке b1.1): то же название без кавычек, регистра и пробелов или тот же БИН.
+fn similar<'a>(list: &'a [SupplierView], s: &SupplierInput) -> Option<&'a SupplierView> {
+    let key = name_key(&s.name);
+    list.iter()
+        .find(|x| name_key(&x.name) == key || (s.tax_id.is_some() && x.tax_id == s.tax_id))
 }
 
 pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<SupplierView>> {
@@ -50,6 +66,15 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &SupplierInput) -> AppResult<Supp
     let by = ctx.user()?;
     let id = Uuid::now_v7();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if !s.confirm_similar.unwrap_or(false)
+        && let Some(x) = similar(&r::list(&mut tx).await?, &s)
+    {
+        let bin = x.tax_id.as_deref().map(|t| format!(", БИН {t}")).unwrap_or_default();
+        return Err(AppError::Conflict(format!(
+            "Похожий поставщик уже есть: «{}»{bin}. Если это другой поставщик — «Создать всё равно»",
+            x.name
+        )));
+    }
     r::insert(&mut tx, id, ctx.tenant_id, &s, by).await?;
     write_audit(&mut tx, ctx, id, Action::Create, &s).await?;
     let v = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
