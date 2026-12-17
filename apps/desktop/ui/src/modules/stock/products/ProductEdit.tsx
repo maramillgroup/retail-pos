@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ConfirmDialog, MoneyInput, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { ConfirmDialog, PanelCancel, MoneyInput, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -233,9 +233,7 @@ export function ProductEdit({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-            Отмена
-          </button>
+          <PanelCancel />
           <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={submit}>
             Сохранить
           </button>

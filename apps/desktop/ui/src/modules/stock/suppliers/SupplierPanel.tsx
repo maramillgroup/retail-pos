@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, PanelRow, SidePanel, formatPhone, scrollToFirstError } from "@retail/ui-kit";
+import { ConfirmDialog, PanelCancel, CountedInput, PanelRow, SidePanel, formatPhone, scrollToFirstError } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -146,9 +146,7 @@ export function SupplierPanel({
       footer={
         canEdit ? (
           <>
-            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-              Отмена
-            </button>
+            <PanelCancel />
             <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => void save()}>
               Сохранить
             </button>

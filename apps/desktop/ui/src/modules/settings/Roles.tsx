@@ -214,6 +214,8 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
     if (dirty) setSaved(false);
   }, [dirty]);
   const [deleting, setDeleting] = useState(false);
+  // Галочки изменены — переход к другой роли с вопросом (замечание 9 к b1.3).
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
 
   // Название — крупно со ✎: Enter сохраняет сразу, Esc возвращает прежнее (решение заказчика к b1.2 п. 46).
   const saveName = async () => {
@@ -302,7 +304,7 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
             <Skeleton />
           ) : (
             roles.map((r) => (
-              <button key={r.role_id} type="button" className="roles__role" aria-current={r.role_id === roleId ? "true" : undefined} onClick={() => setRoleId(r.role_id)}>
+              <button key={r.role_id} type="button" className="roles__role" aria-current={r.role_id === roleId ? "true" : undefined} onClick={() => (dirty && r.role_id !== roleId ? setLeaveTo(r.role_id) : setRoleId(r.role_id))}>
                 <b>{r.name}</b>
                 <span>прав: {r.permissions}</span>
               </button>
@@ -462,6 +464,19 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
             setSaved(true);
           }}
           onClose={() => setSaving(false)}
+        />
+      )}
+      {leaveTo && (
+        <ConfirmDialog
+          title="Изменения не сохранены"
+          text="Перейти к другой роли без сохранения? Отмеченные галочки пропадут."
+          okLabel="Перейти без сохранения"
+          pin={false}
+          onConfirm={async () => {
+            setRoleId(leaveTo);
+            setLeaveTo(null);
+          }}
+          onClose={() => setLeaveTo(null)}
         />
       )}
       {deleting && detail && (
