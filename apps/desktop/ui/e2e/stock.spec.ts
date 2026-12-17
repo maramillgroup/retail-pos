@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, labelPair, pair, pick, printShot, scanCode, shots, typePin } from "./helpers";
+import { clickPost, closePanel, labelPair, pair, pick, printShot, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -654,7 +654,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(again.getByRole("radio", { checked: true })).toHaveCount(0);
     await quiet();
     await shots(page, "12e-scan-repeat-many-lines");
-    await again.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(again);
     await expect(draftLines.getByRole("row")).toHaveCount(5);
     // 2б) Размер в одной строке: +1 к ней, новой строки нет. Убираем строку «пятно на заднике» — 38 остаётся в одной.
     await dline("Ботильоны замша, чёрные, размер 38, пятно на заднике").getByRole("button", { name: /^Убрать из документа/ }).click();
@@ -911,11 +911,15 @@ test.describe.serial("склад: приход, этикетки, списани
     await edit.getByLabel("Изменение, %").fill("−150");
     await expect(edit.getByRole("alert").filter({ hasText: "Снижение — меньше 100 %" })).toBeVisible();
     await expect(edit.getByLabel("Новая цена")).toHaveValue("");
+    // Лишние знаки не выбрасываются молча — поле красное (замечание 1 к b1.3); «−5» — верно.
     await edit.getByLabel("Изменение, %").fill("−5а:");
+    await expect(edit.getByLabel("Изменение, %")).toHaveAttribute("aria-invalid", "true");
+    await edit.getByLabel("Изменение, %").fill("−5");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−5");
+    await expect(edit.getByLabel("Изменение, %")).not.toHaveAttribute("aria-invalid", "true");
     await edit.getByLabel("Новая цена").fill("28000");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
-    await edit.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(edit);
     // Фото дефекта и комментарий у полусапожек.
     await row("Полусапожки замша, чёрные, размер 36, мелкий дефект").getByRole("button", { name: "Полусапожки замша, чёрные, размер 36, мелкий дефект", exact: true }).click();
     await expect(edit.getByRole("img", { name: "фото, если уценка из-за дефекта 1" })).toBeVisible();
@@ -923,7 +927,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
     await expect(edit.getByRole("radio", { name: "Мелкий дефект" })).toHaveAttribute("aria-checked", "true");
     await shots(page, "15c-revalue-defect-photo");
-    await edit.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(edit);
 
     // «Добавить товар»: поиск по складу, размер — товар целиком, +10 % (наценка — зелёная).
     await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -966,7 +970,7 @@ test.describe.serial("склад: приход, этикетки, списани
     };
     await scan(await revalueDemo.barcode("3802", "40"));
     await expect(page.getByRole("dialog", { name: "Изменить товар" })).toContainText("Сапоги замша, серые · в этой переоценке");
-    await page.getByRole("dialog", { name: "Изменить товар" }).getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(page.getByRole("dialog", { name: "Изменить товар" }));
     await scan("2999999999992");
     await expect(page.locator(".uk-ds__toast")).toHaveText("Штрихкод 2999999999992 не найден — проверьте этикетку или найдите товар поиском");
     await scan(await revalueDemo.barcode("3809", "37"));
@@ -1468,7 +1472,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const add = page.getByRole("dialog", { name: "Добавить товар" });
     await expect(add).toContainText(demo.name);
     await shots(page, "19e-product-discount");
-    await add.getByRole("button", { name: "Закрыть" }).first().click();
+    await closePanel(add);
     await page.getByRole("button", { name: "Удалить черновик" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     // Удалённый черновик уводит в список переоценок — дождаться, потом вернуться в карточку.
