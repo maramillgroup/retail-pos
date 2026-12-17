@@ -30,7 +30,7 @@ import {
   outputSheet,
   sheetPaper,
 } from "@retail/ui-kit";
-import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView } from "../../../api/client";
+import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
@@ -136,6 +136,16 @@ function sizeText(label: string | null, qty: number): string {
 }
 
 /** Места: до трёх через запятую, дальше — «и ещё N» (ADR-0026 п. 2). */
+/**
+ * Размеры для фильтра: вся сетка тех размерных рядов, в которых есть товары магазина, — с полуразмерами, даже если
+ * таких товаров пока нет (замечание 11 к b1.3); порядок — как в сетке.
+ */
+function sizeChoices(seen: string[], scales: SizeScaleView[]): string[] {
+  const used = scales.filter((sc) => sc.values.some((v) => seen.includes(v.label)));
+  const all = used.flatMap((sc) => sc.values.map((v) => v.label));
+  return [...new Set([...all, ...seen.filter((z) => !all.includes(z))])];
+}
+
 export function placesText(places: string[]): string {
   if (places.length === 0) return "—";
   return places.length > 3 ? `${places.slice(0, 3).join(", ")} и ещё ${places.length - 3}` : places.join(", ");
@@ -171,6 +181,7 @@ export function Products({ env }: { env: StockEnv }) {
   const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const [units, setUnits] = useState<Units>(new Map());
   const [categories, setCategories] = useState<CategoryView[]>([]);
+  const [scales, setScales] = useState<SizeScaleView[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
   // Товаров нет совсем (а не только по фильтру) — «Товаров пока нет» (ТЗ 8.6).
   const [none, setNone] = useState(false);
@@ -187,6 +198,7 @@ export function Products({ env }: { env: StockEnv }) {
         if (!live) return;
         setUnits(new Map(refs.units.map((u) => [u.code, u])));
         setCategories(refs.categories);
+        setScales(refs.size_scales);
         setSuppliers(sup);
       } catch (e) {
         errorText(envRef.current, e, "");
@@ -260,6 +272,7 @@ export function Products({ env }: { env: StockEnv }) {
         key: "sizes",
         title: "Размеры в наличии",
         wrap: true,
+        clamp: false,
         minWidth: 200,
         render: (r) => (
           <span className="prod-sizes">
@@ -451,7 +464,7 @@ export function Products({ env }: { env: StockEnv }) {
           <FilterField label="Размер">
             {() => (
               <div className="prod-size-pick" role="group" aria-label="Размеры">
-                {(data?.sizes ?? []).map((z) => {
+                {sizeChoices(data?.sizes ?? [], scales).map((z) => {
                   const on = sizesOf(draft.size).includes(z);
                   return (
                     <button

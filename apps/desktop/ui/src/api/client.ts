@@ -54,6 +54,7 @@ import type { LineView } from "./generated/LineView";
 import type { NewProductInput } from "./generated/NewProductInput";
 import type { NewProductSize } from "./generated/NewProductSize";
 import type { CategoryView } from "./generated/CategoryView";
+import type { SizeScaleView } from "./generated/SizeScaleView";
 import type { References } from "./generated/References";
 import type { ReasonView } from "./generated/ReasonView";
 import type { RevaluePrice } from "./generated/RevaluePrice";
@@ -106,6 +107,7 @@ export type {
   NewProductInput,
   NewProductSize,
   CategoryView,
+  SizeScaleView,
   ReasonView,
   References,
   RevaluePrice,

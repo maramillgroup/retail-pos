@@ -218,7 +218,8 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 /* Список товаров (макет Products, ADR-0026): миниатюра 44 px, тип под названием, размеры в наличии. */
 .prod-thumb { width: 44px; height: 44px; flex: 0 0 44px; }
 .prod-muted { color: var(--muted); }
-.prod-sizes { display: flex; flex-wrap: wrap; gap: 4px; }
+.prod-sizes { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0; }
+.prod-size { flex: 0 0 auto; }
 .prod-size { display: inline-flex; align-items: center; min-height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--accent-soft); color: var(--accent-soft-ink); }
 .prod-size--off { background: var(--neutral-soft); color: var(--faint); text-decoration: line-through; }
 

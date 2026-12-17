@@ -22,6 +22,8 @@ export interface Column<T> {
    * действия) остаются видны без прокрутки (замечания 38, 39 к b1.2). В ⚙ его можно скрыть и насовсем.
    */
   hideBelow?: number;
+  /** Переносимый столбец без «…» после двух строк: таблетки размеров переносятся целиком (замечание 10 к b1.3). */
+  clamp?: boolean;
 }
 
 export type SortDir = "asc" | "desc";
@@ -125,7 +127,7 @@ export function DataTable<T>({
   const shown = useMemo(() => (serverSort ? rows : sortRows(rows, columns, sort)), [rows, columns, sort, serverSort]);
   const ordered = order ? order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<T> => Boolean(c)) : columns;
   // Длинный текст — не больше двух строк, дальше «…» (замечание 39 к b1.2).
-  const cell = (c: Column<T>, r: T) => (c.wrap ? <span className="uk-clamp2">{c.render(r)}</span> : c.render(r));
+  const cell = (c: Column<T>, r: T) => (c.wrap && c.clamp !== false ? <span className="uk-clamp2">{c.render(r)}</span> : c.render(r));
   const allKeys = (order ?? columns.map((c) => c.key)).filter((k) => columns.some((c) => c.key === k));
   const reorder = useReorder(
     (from, to) => {
