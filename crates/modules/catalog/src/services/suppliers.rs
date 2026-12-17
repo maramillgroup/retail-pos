@@ -16,9 +16,13 @@ fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {
     if delivery_terms.as_deref().is_some_and(|t| t.chars().count() > 500) {
         return Err(AppError::Validation("Условия доставки — до 500 символов".into()));
     }
-    let tax_id = opt(s.tax_id.as_deref());
-    if tax_id.as_deref().is_some_and(|t| t.chars().count() > 20) {
-        return Err(AppError::Validation("Налоговый номер — до 20 символов".into()));
+    // БИН/ИИН — ровно 12 цифр (замечание 11 к b1.2); пробелы при вводе убираются.
+    let tax_id = opt(s.tax_id.as_deref()).map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>());
+    if tax_id
+        .as_deref()
+        .is_some_and(|t| t.len() != 12 || !t.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(AppError::Validation("БИН — 12 цифр".into()));
     }
     Ok(SupplierInput {
         name: required(&s.name, 160, "Название поставщика")?,
@@ -34,11 +38,13 @@ fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {
     })
 }
 
-/// Название для сравнения: без кавычек, регистра, пробелов и знаков — «Обувь Опт» и ««ОБУВЬ  ОПТ»» одинаковы.
+/// Название для сравнения: без кавычек, регистра, пробелов, знаков и формы «ТОО», «ИП» —
+/// «Обувь Опт», ««ОБУВЬ  ОПТ»» и ТОО «Обувь Опт» одинаковы (замечание 59 к b1.2).
 fn name_key(name: &str) -> String {
-    name.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
+    const FORMS: [&str; 6] = ["тоо", "ип", "ао", "ооо", "llp", "ltd"];
+    name.split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|w| !w.is_empty() && !FORMS.contains(&w.as_str()))
         .collect()
 }
 

@@ -3482,6 +3482,33 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     assert_eq!(anyway.status, StatusCode::OK, "{:?}", anyway.body);
     let other = post(&app, &owner, "/api/v1/catalog/suppliers", body("Сумки Юг", None, false)).await;
     assert_eq!(other.status, StatusCode::OK, "{:?}", other.body);
+    // Замечание 59 к b1.2: форма «ТОО», «ИП» и кавычки при сравнении не учитываются.
+    let form = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("ТОО \"Сумки Юг\"", None, false),
+    )
+    .await;
+    assert_eq!(form.status, StatusCode::CONFLICT, "{:?}", form.body);
+    // Замечание 11 к b1.2: БИН — 12 цифр; телефон 8 701 … приводится к +7 701 ….
+    let short = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("Платья Запад", Some("12345"), false),
+    )
+    .await;
+    assert_eq!(short.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", short.body);
+    assert!(short.body.to_string().contains("12 цифр"), "{:?}", short.body);
+    let mut b = body("Платья Запад", Some("9876 5432 1098"), false);
+    b["phone"] = json!("8 701 123 45 67");
+    b["whatsapp"] = json!("7011234567");
+    let ok = post(&app, &owner, "/api/v1/catalog/suppliers", b).await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    assert_eq!(ok.body["tax_id"], json!("987654321098"));
+    assert_eq!(ok.body["phone"], json!("+77011234567"));
+    assert_eq!(ok.body["whatsapp"], json!("+77011234567"));
     t.drop().await;
 }
 
