@@ -507,7 +507,7 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-period__box { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 0; }
 .uk-period__box .uk-fp__input { width: 100%; padding-right: 36px; }
 .uk-period__box .uk-fp__input[aria-invalid="true"] { border-color: var(--danger, #b3261e); box-shadow: 0 0 0 1px var(--danger, #b3261e); }
-.uk-period__cal { position: absolute; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); cursor: pointer; font-size: 16px; }
+.uk-period__cal { position: absolute; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .uk-period__cal:hover { background: var(--accent-soft); color: var(--accent-ink); }
 .uk-period__err { font-size: 13px; color: var(--danger, #b3261e); }
 .uk-period__quick { display: flex; flex-wrap: wrap; gap: 6px; }

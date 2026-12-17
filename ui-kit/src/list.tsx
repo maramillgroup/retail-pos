@@ -345,7 +345,7 @@ export function ListToolbar({
       <div className="uk-ltb uk-ltb--narrow">
         {searchBox}
         <span ref={moreRef} className="uk-ltb__more">
-          <ToolButton icon="more" label="Ещё: фильтры, столбцы, поделиться" badge={filterCount} expanded={more} popup="menu" onClick={() => setMore((m) => !m)} />
+          <ToolButton icon="burger" label="Ещё: фильтры, столбцы, поделиться" badge={filterCount} expanded={more} popup="menu" onClick={() => setMore((m) => !m)} />
           {/* ⚙ здесь же, невидимая: меню столбцов открывается на месте «…». */}
           <span className="uk-ltb__ghost" aria-hidden="true">
             {columns}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Icon } from "./icons";
 
 /** «дд.мм.гггг» → «гггг-мм-дд»; пусто — `""`; неверная дата (35.13.2026) — `null`. */
 export function parseDmy(text: string): string | null {
@@ -122,7 +123,7 @@ export function PeriodField({
           onChange={(e) => onChange(which === "from" ? { from: e.target.value, to } : { from, to: e.target.value })}
         />
         <button type="button" className="uk-period__cal" aria-label={which === "from" ? "Календарь: с" : "Календарь: по"} aria-expanded={cal === which} onClick={() => setCal(cal === which ? null : which)}>
-          ▦
+          <Icon name="calendar" size={18} strokeWidth={1.8} />
         </button>
         {cal === which && (
           <Calendar
