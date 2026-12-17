@@ -477,3 +477,23 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-ps__row { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
 .uk-ps__row:last-child { border-bottom: 0; }
 .uk-ps__row:hover, .uk-ps__row[aria-selected="true"] { background: var(--accent-soft); }
+/* Период в фильтрах (PeriodField): поля с календарём, быстрые периоды, ошибка красным у полей. */
+.uk-period { display: flex; flex-direction: column; gap: 6px; }
+.uk-period__box { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 0; }
+.uk-period__box .uk-fp__input { width: 100%; padding-right: 36px; }
+.uk-period__box .uk-fp__input[aria-invalid="true"] { border-color: var(--danger, #b3261e); box-shadow: 0 0 0 1px var(--danger, #b3261e); }
+.uk-period__cal { position: absolute; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); cursor: pointer; font-size: 16px; }
+.uk-period__cal:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.uk-period__err { font-size: 13px; color: var(--danger, #b3261e); }
+.uk-period__quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.uk-period__chip { min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.uk-period__chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-soft-ink); }
+.uk-cal { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; width: 252px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 16%); }
+.uk-cal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.uk-cal__head button { width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; font-size: 18px; cursor: pointer; color: var(--ink); }
+.uk-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.uk-cal__dow { font-size: 11px; color: var(--ink-2); text-align: center; padding: 4px 0; }
+.uk-cal__day { height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.uk-cal__day:hover { background: var(--accent-soft); }
+.uk-cal__day[aria-current="date"] { font-weight: 700; color: var(--accent-ink); }
+.uk-cal__day[aria-pressed="true"] { background: var(--accent); color: #ffffff; }
