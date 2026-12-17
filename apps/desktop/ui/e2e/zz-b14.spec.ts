@@ -1,0 +1,85 @@
+import { expect, test, type Page } from "@playwright/test";
+import { typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/** Замечания заказчика к сборке b1.3: правила ввода — одна деталь ui-kit на каждом экране, тесты действий. */
+const seed = readSeed();
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+async function stockTab(page: Page, tab: string) {
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+}
+
+test("6, 7: поставщик — маска телефона при наборе, лишние цифры и БИН с ошибкой — у поля; Esc спрашивает о несохранённом", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Поставщики");
+  await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
+  const card = page.getByRole("dialog", { name: "Новый поставщик" });
+  const phone = card.getByLabel("Телефон");
+  await phone.pressSequentially("87011112233");
+  await expect(phone).toHaveValue("+7 701 111 22 33");
+  await phone.pressSequentially("44");
+  // Лишние цифры не отрезаются молча: видно и ошибка при сохранении.
+  await expect(phone).toHaveValue("+7 701 111 22 3344");
+  await card.getByLabel("Название").fill("Проверка ввода");
+  await card.getByLabel("БИН / ИИН").fill("123456789012");
+  await card.getByRole("button", { name: "Сохранить" }).click();
+  await expect(card).toContainText("Лишние цифры: +7 и 10 цифр");
+  await phone.fill("");
+  await phone.pressSequentially("7011112233");
+  await expect(phone).toHaveValue("+7 701 111 22 33");
+  await card.getByRole("button", { name: "Сохранить" }).click();
+  await expect(card).toContainText("не сходится контрольная цифра");
+
+  // Закрыть с изменениями — вопрос, «Остаться» — панель на месте.
+  await page.keyboard.press("Escape");
+  const ask = page.getByRole("alertdialog", { name: "Изменения не сохранены" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Вернуться" }).click();
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Отмена" }).click();
+  await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("1–3, 9: цены в панели товара — ошибка у поля, ничего не исправляется молча; тиыны — до двух знаков", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход" }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await head.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  const cost = panel.getByLabel("Закупочная цена, за ед.");
+  for (const [typed, error] of <[string, string | RegExp][]>[
+    ["12000,555", "Не больше 2 знаков после запятой"],
+    ["12,000,5", "Один разделитель: запятая или точка"],
+    ["12-5", "Минус — только в начале"],
+    ["-5", "Без минуса"],
+    ["12р", "Только цифры и запятая"],
+    ["200000000", /Не больше 100.000.000/],
+  ]) {
+    await cost.fill("");
+    await cost.pressSequentially(typed);
+    await expect(panel.getByRole("alert").filter({ hasText: error })).toBeVisible();
+    await expect(cost).toHaveAttribute("aria-invalid", "true");
+  }
+  // Точка — как запятая, пробелы тысяч — при наборе.
+  await cost.fill("");
+  await cost.pressSequentially("12000.5");
+  await expect(cost).toHaveValue("12 000,5");
+  await expect(cost).not.toHaveAttribute("aria-invalid", "true");
+});

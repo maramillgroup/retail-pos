@@ -5,7 +5,7 @@ import { DataTable, type Column } from "./table";
 import { ShareDialog, ShareSheet } from "./share";
 import { TopBar } from "./frame";
 import { buildXlsx } from "./xlsx";
-import { formatPhone } from "./format";
+import { formatPhone, phoneError, phoneText } from "./format";
 import { code128Modules } from "./barcode";
 import { PhotoViewer } from "./sizes";
 
@@ -307,6 +307,17 @@ describe("телефон для показа", () => {
     expect(formatPhone("+7 701 111 22 33")).toBe("+7 701 111 22 33");
     expect(formatPhone("+996555123456")).toBe("+996555123456");
     expect(formatPhone(null)).toBe("");
+  });
+  it("маска при наборе и ошибка у поля (замечание 6 к b1.3)", () => {
+    expect(phoneText("8701")).toBe("+7 701");
+    expect(phoneText("87011112233")).toBe("+7 701 111 22 33");
+    expect(phoneText("701111")).toBe("+7 701 111");
+    expect(phoneText("+7701111223")).toBe("+7 701 111 22 3");
+    expect(phoneText("+996555")).toBe("+996555");
+    expect(phoneError("+7 701 111 22 3")).toBe("Номер неполный: +7 и 10 цифр");
+    expect(phoneError("+7701111223344")).toBe("Лишние цифры: +7 и 10 цифр");
+    expect(phoneError("+7 701 111 22 33")).toBeNull();
+    expect(phoneError("")).toBeNull();
   });
 });
 

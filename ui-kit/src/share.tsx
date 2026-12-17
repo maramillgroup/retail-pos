@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
+import { phoneError, phoneText } from "./format";
 
 /** Копии печати — целое от 1 до 99. */
 const COPIES: NumberRules = { decimals: 0, min: 1, max: 99 };
@@ -122,7 +123,8 @@ export function ShareDialog({
   const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Без знаков / \\ : * ? \" < > |" : null;
   const [copiesText, setCopiesText] = useState("1");
   const copiesError = s.output === "print" ? numberError(copiesText, COPIES) : null;
-  const blocked = Boolean(nameError || copiesError);
+  const phoneErr = s.output === "wa" ? (s.phone.trim() ? phoneError(s.phone) : "Введите номер") : null;
+  const blocked = Boolean(nameError || copiesError || phoneErr);
   const okLabel = s.output === "print" ? "Печать" : s.output === "wa" ? "Отправить" : excel ? "Сохранить Excel" : "Сохранить PDF";
   const outs: { value: ShareOutput; label: string; icon: IconName }[] = [
     { value: "print", label: "Печать", icon: "print" },
@@ -232,7 +234,16 @@ export function ShareDialog({
               {s.output === "wa" && (
                 <>
                   <Field label={`Кому — номер WhatsApp ${whatsapp ?? ""}`}>
-                    {(fid) => <input id={fid} className="uk-sh__input" type="tel" placeholder="+7 7__ ___ __ __" value={s.phone} onChange={(e) => set({ phone: e.target.value })} />}
+                    {(fid) => (
+                      <span className={phoneErr && s.phone ? "uk-numf uk-numf--err" : "uk-numf"}>
+                        <input id={fid} className="uk-sh__input" type="tel" inputMode="tel" autoComplete="off" placeholder="+7 7__ ___ __ __" aria-invalid={phoneErr && s.phone ? true : undefined} value={s.phone} onChange={(e) => set({ phone: phoneText(e.target.value) })} />
+                        {phoneErr && s.phone && (
+                          <span className="uk-numf__err" role="alert">
+                            {phoneErr}
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </Field>
                   <span className="uk-sh__hint">Уйдёт файлом PDF с коротким сообщением.</span>
                 </>

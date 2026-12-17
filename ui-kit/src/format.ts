@@ -71,6 +71,33 @@ export function formatPhone(phone: string | null | undefined): string {
   return m ? `+7 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : phone;
 }
 
+/**
+ * Телефон при наборе (замечания 6 к b1.3): маска «+7 701 123 45 67» сразу, пока вводятся цифры; 8 701… и 701… — к +7.
+ * Лишние цифры не отрезаются — их видно, а ошибку показывает `phoneError`. Другие страны — «+» и цифры как есть.
+ */
+export function phoneText(raw: string): string {
+  const plus = raw.trim().startsWith("+");
+  const d = raw.replace(/\D/g, "");
+  if (!d) return plus ? "+" : "";
+  if (plus && !d.startsWith("7")) return `+${d}`;
+  const rest = plus ? d.slice(1) : d.startsWith("8") || d.startsWith("77") ? d.slice(1) : d === "7" ? "" : d;
+  const g = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6, 8), rest.slice(8)].filter(Boolean);
+  return ["+7", ...g].join(" ");
+}
+
+/** Ошибка телефона: пусто — можно; Казахстан — +7 и 10 цифр; другие — «+» и 7–15 цифр (как на сервере). */
+export function phoneError(v: string | null | undefined): string | null {
+  if (!v?.trim()) return null;
+  const n = phoneText(v).replace(/\s/g, "");
+  if (n.startsWith("+7")) {
+    const len = n.length - 2;
+    if (len < 10) return "Номер неполный: +7 и 10 цифр";
+    if (len > 10) return "Лишние цифры: +7 и 10 цифр";
+    return null;
+  }
+  return /^\+[1-9]\d{6,14}$/.test(n) ? null : "Номер в виде +7 701 123 45 67";
+}
+
 const LOOKALIKE: Record<string, string> = { a: "а", c: "с", e: "е", o: "о", p: "р", k: "к", m: "м", t: "т", x: "х", b: "в", h: "н" };
 
 /** Строка для сравнения при поиске: нижний регистр, похожие латинские буквы — русскими (замечание 25 к b1.2; как на сервере). */
