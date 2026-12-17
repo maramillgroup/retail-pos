@@ -6,7 +6,7 @@ import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
 import { CrumbsProvider } from "./crumbs";
-import { defaultMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { defaultMenuMode, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
@@ -20,12 +20,15 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   const allowed = useMemo(() => me.menu.map((m) => m.section), [me]);
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
-  const [menuMode, setMenuMode] = useState<MenuMode>(() => prefs.menuMode() ?? defaultMenuMode(window.innerWidth));
+  const [chosenMenu, setMenuMode] = useState<MenuMode>(() => prefs.menuMode() ?? defaultMenuMode(window.innerWidth));
+  const [width, setWidth] = useState(() => window.innerWidth);
+  const menuMode = effectiveMenuMode(chosenMenu, width);
   const [crumbs, setCrumbs] = useState<Crumb[] | null>(null);
 
   // Пока пользователь сам не выбрал режим меню, он следует ширине окна (8.5).
   useEffect(() => {
     const onResize = () => {
+      setWidth(window.innerWidth);
       if (prefs.menuMode() === null) setMenuMode(defaultMenuMode(window.innerWidth));
     };
     window.addEventListener("resize", onResize);

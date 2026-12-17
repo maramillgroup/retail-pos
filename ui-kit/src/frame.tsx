@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Icon, type IconName } from "./icons";
 
 // Каркас окна по макетам холста: TopBar, Sidebar, SectionTabs (ТЗ 8.1, 14.1).
@@ -251,19 +251,87 @@ export interface SectionTab {
 
 /** Вкладки раздела (макет SectionTabs). */
 export function SectionTabs({ label, tabs, current }: { label: string; tabs: SectionTab[]; current: string }) {
+  // Не помещаются в строку — в «Ещё ▾» (ADR-0031 п. 5): без прокрутки жестом и без обрезанных вкладок.
+  const nav = useRef<HTMLElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(tabs.length);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = nav.current;
+    const m = measure.current;
+    if (!el || !m) return;
+    const count = () => {
+      const widths = [...m.children].map((c) => (c as HTMLElement).offsetWidth + 4);
+      const total = widths.reduce((a, b) => a + b, 0);
+      if (total <= el.clientWidth) return setFit(tabs.length);
+      const room = el.clientWidth - 120;
+      let used = 0;
+      let n = 0;
+      while (n < widths.length && used + widths[n] <= room) used += widths[n++];
+      setFit(Math.max(1, n));
+    };
+    count();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(count);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [tabs]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (!nav.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const tab = (t: SectionTab, extra?: string) =>
+    t.href ? (
+      <a key={t.key} className={`uk-stabs__tab${extra ?? ""}`} href={t.href} aria-current={t.key === current ? "page" : undefined} onClick={() => setOpen(false)}>
+        {t.label}
+      </a>
+    ) : (
+      <span key={t.key} className={`uk-stabs__tab uk-stabs__tab--soon${extra ?? ""}`} aria-disabled="true">
+        {t.label}
+        <span className="uk-stabs__soon">скоро</span>
+      </span>
+    );
+  const shown = tabs.slice(0, fit);
+  const rest = tabs.slice(fit);
+  const hiddenCurrent = rest.find((t) => t.key === current);
   return (
-    <nav className="uk-stabs" aria-label={label}>
-      {tabs.map((t) =>
-        t.href ? (
-          <a key={t.key} className="uk-stabs__tab" href={t.href} aria-current={t.key === current ? "page" : undefined}>
+    <nav ref={nav} className="uk-stabs" aria-label={label}>
+      <div ref={measure} className="uk-stabs__measure" aria-hidden="true">
+        {tabs.map((t) => (
+          <span key={t.key} className="uk-stabs__tab">
             {t.label}
-          </a>
-        ) : (
-          <span key={t.key} className="uk-stabs__tab uk-stabs__tab--soon" aria-disabled="true">
-            {t.label}
-            <span className="uk-stabs__soon">скоро</span>
+            {!t.href && <span className="uk-stabs__soon">скоро</span>}
           </span>
-        ),
+        ))}
+      </div>
+      {shown.map((t) => tab(t))}
+      {rest.length > 0 && (
+        <div className="uk-stabs__more">
+          <button
+            type="button"
+            className="uk-stabs__tab"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-current={hiddenCurrent ? "page" : undefined}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {hiddenCurrent ? hiddenCurrent.label : "Ещё"} ▾
+          </button>
+          {open && (
+            <div className="uk-stabs__menu" role="menu">
+              {rest.map((t) => tab(t, " uk-stabs__item"))}
+            </div>
+          )}
+        </div>
       )}
     </nav>
   );

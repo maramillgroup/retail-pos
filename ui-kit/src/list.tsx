@@ -316,18 +316,85 @@ export function ListToolbar({
   plus?: ReactNode;
 }) {
   const id = useId();
-  return (
-    <div className="uk-ltb">
+  const narrow = useNarrow(900);
+  const [more, setMore] = useState(false);
+  const moreRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!more) return;
+    const close = (e: Event) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMore(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [more]);
+  const searchBox = (
+    <>
       <label htmlFor={id} className="uk-visually-hidden">
         Поиск
       </label>
       <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
+    </>
+  );
+  if (narrow) {
+    // Узкое окно (ADR-0031 п. 5): поиск на всё место, фильтр, ⚙ и «Поделиться» — в меню «…», «+» остаётся.
+    const pick = (f: () => void) => () => {
+      setMore(false);
+      f();
+    };
+    return (
+      <div className="uk-ltb uk-ltb--narrow">
+        {searchBox}
+        <span ref={moreRef} className="uk-ltb__more">
+          <ToolButton icon="more" label="Ещё: фильтры, столбцы, поделиться" badge={filterCount} expanded={more} popup="menu" onClick={() => setMore((m) => !m)} />
+          {/* ⚙ здесь же, невидимая: меню столбцов открывается на месте «…». */}
+          <span className="uk-ltb__ghost" aria-hidden="true">
+            {columns}
+          </span>
+          {more && (
+            <span className="uk-ltb__menu" role="menu">
+              <button type="button" role="menuitem" onClick={pick(onToggleFilters)}>
+                Фильтры{filterCount ? ` · ${filterCount}` : ""}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={pick(() => moreRef.current?.querySelector<HTMLButtonElement>(".uk-ltb__ghost button")?.click())}
+              >
+                Столбцы
+              </button>
+              <button type="button" role="menuitem" onClick={pick(onShare)}>
+                Поделиться{shareCount ? ` · ${shareCount}` : ""}
+              </button>
+            </span>
+          )}
+        </span>
+        {plus}
+      </div>
+    );
+  }
+  return (
+    <div className="uk-ltb">
+      {searchBox}
       <ToolButton icon="filter" label="Фильтры" badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
       {columns}
       <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" badge={shareCount} popup="dialog" onClick={onShare} />
       {plus}
     </div>
   );
+}
+
+/** Окно уже `px` (медиа-запрос; без него — не узкое). */
+function useNarrow(px: number) {
+  const q = `(max-width: ${px}px)`;
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(q).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const m = window.matchMedia(q);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [q]);
+  return narrow;
 }
 
 /** Панель фильтров под воронкой (макет ReceiptList, 02-filters): поля по три в ряд, «Сбросить», «Показать N». */

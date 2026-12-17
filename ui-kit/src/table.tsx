@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type Align = "left" | "right" | "center";
 
@@ -92,6 +92,22 @@ export function DataTable<T>({
   serverSort?: boolean;
 }) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
+  // Таблица шире карточки: видимая полоса прокрутки и тень «есть ещё справа» (замечание 13 к сборке b1.1).
+  const wrap = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const check = () => {
+    const w = wrap.current;
+    if (w) setMore(w.scrollLeft + w.clientWidth < w.scrollWidth - 2);
+  };
+  useEffect(() => {
+    check();
+    if (typeof ResizeObserver === "undefined" || !wrap.current) return;
+    const ro = new ResizeObserver(check);
+    ro.observe(wrap.current);
+    return () => ro.disconnect();
+  }, []);
+  // Строки и столбцы поменялись — ширина таблицы тоже.
+  useEffect(check, [rows, hidden, order]);
   const sort = onSortChange ? (controlledSort ?? null) : localSort;
   const setSort = onSortChange ?? setLocalSort;
   const shown = useMemo(() => (serverSort ? rows : sortRows(rows, columns, sort)), [rows, columns, sort, serverSort]);
@@ -110,7 +126,8 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="uk-table-wrap">
+    <div className="uk-table-shell" data-more-right={more ? "true" : undefined}>
+    <div className="uk-table-wrap" ref={wrap} onScroll={check}>
       <table className="uk-table" style={minWidth ? { minWidth } : undefined}>
         <caption className="uk-visually-hidden">{caption}</caption>
         <thead>
@@ -217,6 +234,7 @@ export function DataTable<T>({
         </tbody>
       </table>
       {footer}
+    </div>
     </div>
   );
 }
