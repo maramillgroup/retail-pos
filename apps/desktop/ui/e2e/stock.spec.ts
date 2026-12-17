@@ -625,7 +625,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // 1) Размера нет в черновике: панель с этим размером, 1 пара; причину выбирают сами (по умолчанию не выбрана).
     await scan(codes.boots37);
     const scanned = page.getByRole("dialog", { name: "Добавить товар" });
-    await expect(scanned.getByRole("group", { name: "Количество, размер 37", exact: true })).toContainText("1");
+    await expect(scanned.getByRole("textbox", { name: "Количество, размер 37: количество", exact: true })).toHaveValue("1");
     await expect(scanned.getByRole("radio", { checked: true })).toHaveCount(0);
     await quiet();
     await shots(page, "12d-scan-known");
@@ -641,7 +641,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await saved();
     await scan(codes.boots38);
     const again = page.getByRole("dialog", { name: "Добавить товар" });
-    await expect(again.getByRole("group", { name: "Количество, размер 38", exact: true })).toContainText("1");
+    await expect(again.getByRole("textbox", { name: "Количество, размер 38: количество", exact: true })).toHaveValue("1");
     await expect(again.getByRole("radio", { checked: true })).toHaveCount(0);
     await quiet();
     await shots(page, "12e-scan-repeat-many-lines");

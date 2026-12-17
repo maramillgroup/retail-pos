@@ -3,7 +3,8 @@ import { useReorder } from "./reorder";
 
 // Панель товара по макету Receipt (02-add, 05-row-panel): таблица размеров со ступенькой «− N +», блок фото.
 
-/** «− 2 +» — кнопки 36 × 36, число 17 px жирным (макет). Без `onChange` — только число. */
+/** «− 2 +» — кнопки 36 × 36, число 17 px жирным (макет); число можно набрать цифрами (замечание 10 к b1.2).
+ * Без `onChange` — только число. */
 export function Stepper({ value, onChange, min = 0, max, label }: { value: number; onChange?: (v: number) => void; min?: number; max?: number; label: string }) {
   return (
     <div className="uk-stepper" role="group" aria-label={label}>
@@ -12,7 +13,22 @@ export function Stepper({ value, onChange, min = 0, max, label }: { value: numbe
           −
         </button>
       )}
-      <span className="uk-stepper__value">{value}</span>
+      {onChange ? (
+        <input
+          className="uk-stepper__value uk-stepper__input"
+          type="text"
+          inputMode="numeric"
+          aria-label={`${label}: количество`}
+          value={String(value)}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            const n = Number(e.target.value.replace(/\D/g, "").slice(0, 5) || "0");
+            onChange(Math.max(min, max === undefined ? n : Math.min(max, n)));
+          }}
+        />
+      ) : (
+        <span className="uk-stepper__value">{value}</span>
+      )}
       {onChange && (
         <button type="button" className="uk-stepper__btn" aria-label="Больше" disabled={max !== undefined && value >= max} onClick={() => onChange(value + 1)}>
           +

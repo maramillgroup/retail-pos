@@ -526,9 +526,15 @@ export function Stepper({ label, value, onChange }: { label: string; value: numb
       <button type="button" className="stepper__btn" aria-label="Меньше" disabled={value <= 0} onClick={() => onChange(Math.max(0, value - 1))}>
         −
       </button>
-      <span className="stepper__value uk-num" aria-live="polite">
-        {value}
-      </span>
+      <input
+        className="stepper__value stepper__input uk-num"
+        type="text"
+        inputMode="numeric"
+        aria-label={`${label}: количество`}
+        value={String(value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => onChange(Math.min(9999, Number(e.target.value.replace(/\D/g, "").slice(0, 5) || "0")))}
+      />
       <button type="button" className="stepper__btn" aria-label="Больше" onClick={() => onChange(value + 1)}>
         +
       </button>

@@ -60,19 +60,46 @@ export function SidePanel({
 }
 
 /** Строка формы в панели: подпись слева 160 px, поле справа (макет «Изменить товар»). */
-export function PanelRow({ label, required, wide, children }: { label: string; required?: boolean; wide?: boolean; children: (id: string) => ReactNode }) {
+/**
+ * Строка поля: подпись слева, поле справа. `error` — поле красным, текст ошибки под ним (замечание 2 к b1.2),
+ * `hint` — серая подсказка под полем. Звёздочка обязательного поля — одна для всех форм (замечание 24).
+ */
+export function PanelRow({
+  label,
+  required,
+  wide,
+  error,
+  hint,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  wide?: boolean;
+  error?: string | null;
+  hint?: string | null;
+  children: (id: string) => ReactNode;
+}) {
   const id = useId();
   return (
-    <div className={wide ? "uk-sp__row uk-sp__row--wide" : "uk-sp__row"}>
-      <label htmlFor={id} className="uk-sp__label">
-        {label}
-        {required && (
-          <span className="uk-sp__req" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
-      {children(id)}
+    <div className={error ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}>
+      <div className={wide ? "uk-sp__row uk-sp__row--wide" : "uk-sp__row"}>
+        <label htmlFor={id} className="uk-sp__label">
+          {label}
+          {required && (
+            <span className="uk-sp__req" aria-hidden="true">
+              *
+            </span>
+          )}
+        </label>
+        {children(id)}
+      </div>
+      {error ? (
+        <span className="uk-sp__err" id={`${id}-err`} role="alert">
+          {error}
+        </span>
+      ) : (
+        hint && <span className="uk-sp__under">{hint}</span>
+      )}
     </div>
   );
 }

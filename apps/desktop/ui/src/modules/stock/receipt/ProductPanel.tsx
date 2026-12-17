@@ -1,9 +1,32 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, ProductSearch, SidePanel, SizeTable, Skeleton, SuggestInput, fold, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
+import {
+  ColumnsMenu,
+  ConfirmDialog,
+  CountedInput,
+  MoneyInput,
+  PanelRow,
+  PanelSection,
+  PhotoPicker,
+  ProductSearch,
+  SidePanel,
+  SizeTable,
+  Skeleton,
+  SuggestInput,
+  fold,
+  formatMoney,
+  parseMoney,
+  plural,
+  scrollToFirstError,
+  useScanner,
+  type SizeRow,
+} from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { compress, usePhotos } from "./photos";
+
+/** Цена за единицу — не больше 100 000 000 ₸ (замечание 4 к b1.2; так же проверяет сервер). */
+const MAX_PRICE = 10_000_000_000;
 
 /**
  * Панель «Добавить товар» / «Изменить товар» прихода (макет Receipt 02-add, 05-row-panel; ТЗ 9.4 «Форма товара»;
@@ -115,6 +138,12 @@ export function ProductPanel({
   const [uploading, setUploading] = useState(false);
   const [note, setNote] = useState("Если товар уже есть — найдите его, поля заполнятся сами. Иначе заполните карточку ниже.");
   const [error, setError] = useState<string | null>(null);
+  // Ошибки у полей — все сразу (замечание 2 к b1.2); `error` — ответ сервера.
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const clearErr = (k: string) => setErrs((e) => (k in e ? Object.fromEntries(Object.entries(e).filter(([x]) => x !== k)) : e));
+  // Наценка больше 500 % — «Точно?» (замечание 4).
+  const [askMarkup, setAskMarkup] = useState(false);
+  const markupChecked = useRef(false);
   const [busy, setBusy] = useState(false);
   /** Единица, выбранная владельцем; `null` — по типу или категории. */
   const [unitChoice, setUnitChoice] = useState<string | null>(null);
@@ -363,11 +392,24 @@ export function ProductPanel({
       articleRef.current?.focus();
       return;
     }
-    if (total === 0) return setError("Укажите количество хотя бы по одному размеру");
-    if (cost.trim() && (costT === null || costT <= 0)) return setError("Закупочная цена — больше нуля или пусто");
-    if (priceT === null) return setError("Введите цену продажи");
     const loc = place.trim() ? placeId(place) : null;
-    if (place.trim() && !loc) return setError(`Места «${place.trim()}» нет. Выберите из списка`);
+    const e: Record<string, string> = {};
+    if (!found) {
+      if (!card.name.trim()) e.name = "Введите название";
+      if (!card.article.trim()) e.article = "Введите артикул";
+      if (!card.type_name.trim()) e.type = "Введите тип товара";
+    }
+    if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
+    if (cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена — больше нуля или пусто";
+    else if (costT !== null && costT > MAX_PRICE) e.cost = "Не больше 100 000 000 ₸ за единицу";
+    if (priceT === null) e.price = "Введите цену продажи";
+    else if (priceT > MAX_PRICE) e.price = "Не больше 100 000 000 ₸ за единицу";
+    if (place.trim() && !loc) e.place = `Места «${place.trim()}» нет. Выберите из списка`;
+    setErrs(e);
+    if (Object.keys(e).length > 0) return scrollToFirstError();
+    if (priceT === null) return;
+    if (markup && markup.bp > 50_000 && !markupChecked.current) return setAskMarkup(true);
+    markupChecked.current = false;
     if (found) {
       const productId = found ? found.card.id : mode.kind === "edit" ? mode.productId : "";
       onSetLines(
@@ -378,13 +420,6 @@ export function ProductPanel({
         unit?.code,
       );
       return;
-    }
-    for (const [v, t] of [
-      [card.name, "Введите название"],
-      [card.article, "Введите артикул"],
-      [card.type_name, "Введите тип товара"],
-    ] as const) {
-      if (!v.trim()) return setError(t);
     }
     const body: Omit<NewProductInput, "version"> = {
       name: card.name.trim(),
@@ -431,17 +466,28 @@ export function ProductPanel({
     [`${ids}-attrs`]: suggestions.attribute_names,
     [`${ids}-places`]: locations.map((l) => l.code),
   };
-  const text = (label: string, value: string, onChange: (v: string) => void, opts: { required?: boolean; placeholder?: string; list?: string } = {}) => (
-    <PanelRow label={label} required={opts.required}>
-      {(id) =>
-        opts.list ? (
-          <SuggestInput id={id} value={value} placeholder={opts.placeholder} options={lists[opts.list] ?? []} disabled={!editable} onChange={onChange} />
-        ) : (
-          <input id={id} type="text" value={value} placeholder={opts.placeholder} disabled={!editable} onChange={(e) => onChange(e.target.value)} />
-        )
-      }
-    </PanelRow>
-  );
+  const text = (
+    label: string,
+    value: string,
+    change: (v: string) => void,
+    opts: { required?: boolean; placeholder?: string; list?: string; err?: string; max?: number } = {},
+  ) => {
+    const onChange = (v: string) => {
+      change(v);
+      if (opts.err) clearErr(opts.err);
+    };
+    return (
+      <PanelRow label={label} required={opts.required} error={opts.err ? errs[opts.err] : null}>
+        {(id) =>
+          opts.list ? (
+            <SuggestInput id={id} value={value} placeholder={opts.placeholder} options={lists[opts.list] ?? []} disabled={!editable} maxLength={opts.max} onChange={onChange} />
+          ) : (
+            <CountedInput id={id} value={value} placeholder={opts.placeholder} disabled={!editable} maxLength={opts.max ?? 160} onChange={onChange} />
+          )
+        }
+      </PanelRow>
+    );
+  };
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
     <PanelRow label={label} required>
       {(id) => (
@@ -481,7 +527,10 @@ export function ProductPanel({
       s.ntin || "—"
     ),
     qty: s.qty,
-    onQty: (v) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, qty: Math.max(0, v) } : x))),
+    onQty: (v) => {
+      setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, qty: Math.max(0, v) } : x)));
+      clearErr("sizes");
+    },
   }));
 
   const title = mode.kind === "edit" ? "Изменить товар" : "Добавить товар";
@@ -560,8 +609,8 @@ export function ProductPanel({
         <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
       </PanelSection>
       <PanelSection title="Товар">
-        {text("Название", ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: "например, Ботильоны замша" })}
-        <PanelRow label="Артикул" required>
+        {text("Название", ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: "например, Ботильоны замша", err: "name", max: 160 })}
+        <PanelRow label="Артикул" required error={errs.article}>
           {(id) => (
             <input
               id={id}
@@ -572,9 +621,11 @@ export function ProductPanel({
               disabled={!editable}
               aria-invalid={articleHit ? true : undefined}
               aria-describedby={articleHit ? `${ids}-article-hit` : undefined}
+              maxLength={40}
               onChange={(e) => {
                 set({ article: e.target.value });
                 setArticleHit(null);
+                clearErr("article");
               }}
               onBlur={() => void checkArticle()}
             />
@@ -621,7 +672,7 @@ export function ProductPanel({
             </select>
           )}
         </PanelRow>
-        {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types` })}
+        {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}
         {canChooseUnit && editable ? (
           <>
             <PanelRow label="Единица">
@@ -783,13 +834,40 @@ export function ProductPanel({
           </div>
         )}
         {rows.length > 0 ? <SizeTable rows={rows} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
+        {errs.sizes && (
+          <div className="uk-sp__field uk-sp__field--err">
+            <span className="uk-sp__err uk-sp__err--block" role="alert">
+              {errs.sizes}
+            </span>
+          </div>
+        )}
       </PanelSection>
       <PanelSection title="Цена и место">
-        <PanelRow label="Закупочная цена, за ед.">
-          {(id) => <input id={id} type="text" inputMode="decimal" placeholder="0 ₸" value={cost} onChange={(e) => setCost(e.target.value)} />}
+        <PanelRow label="Закупочная цена, за ед." error={errs.cost}>
+          {(id) => (
+            <MoneyInput
+              id={id}
+              placeholder="0 ₸"
+              value={cost}
+              onChange={(v) => {
+                setCost(v);
+                clearErr("cost");
+              }}
+            />
+          )}
         </PanelRow>
-        <PanelRow label="Цена продажи">
-          {(id) => <input id={id} type="text" inputMode="decimal" placeholder="0 ₸" value={price} onChange={(e) => setPrice(e.target.value)} />}
+        <PanelRow label="Цена продажи" required error={errs.price}>
+          {(id) => (
+            <MoneyInput
+              id={id}
+              placeholder="0 ₸"
+              value={price}
+              onChange={(v) => {
+                setPrice(v);
+                clearErr("price");
+              }}
+            />
+          )}
         </PanelRow>
         {markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
         {!cost.trim() && <span className="uk-sp__hint">Закупка не указана — прибыль по товару не считается</span>}
@@ -798,10 +876,36 @@ export function ProductPanel({
             Ниже закупочной на {formatMoney(costT - priceT)}
           </span>
         )}
-        <PanelRow label="Место">
-          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2" value={place} onChange={setPlace} />}
+        <PanelRow label="Место" error={errs.place}>
+          {(id) => (
+            <SuggestInput
+              id={id}
+              options={lists[`${ids}-places`]}
+              placeholder="начните вводить: A2"
+              value={place}
+              onChange={(v) => {
+                setPlace(v);
+                clearErr("place");
+              }}
+            />
+          )}
         </PanelRow>
       </PanelSection>
+      {askMarkup && markup && (
+        <ConfirmDialog
+          title="Точно?"
+          text={`Наценка ${Math.round(markup.bp / 100)} % — больше 500 %. Проверьте закупочную цену и цену продажи.`}
+          okLabel="Да, цены верные"
+          danger={false}
+          pin={false}
+          onConfirm={async () => {
+            setAskMarkup(false);
+            markupChecked.current = true;
+            await submit();
+          }}
+          onClose={() => setAskMarkup(false)}
+        />
+      )}
     </SidePanel>
   );
 }
