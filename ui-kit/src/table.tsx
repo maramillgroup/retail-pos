@@ -86,8 +86,8 @@ export function DataTable<T>({
   minWidth?: number;
   /** Под таблицей внутри карточки: страницы (макет Pager). */
   footer?: ReactNode;
-  /** Подсветка строки: `error` — строка с ошибкой (макет ImportExcel). */
-  rowTone?: (row: T) => "error" | undefined;
+  /** Подсветка строки: `error` — строка с ошибкой (макет ImportExcel), `active` — строка в превью (этикетки). */
+  rowTone?: (row: T) => "error" | "active" | undefined;
   /** Строки уже отсортированы сервером по `sort`; иначе таблица сортирует сама (и при запомненной `sort`). */
   serverSort?: boolean;
 }) {

@@ -66,10 +66,10 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .lbls__code { font-family: ui-monospace, monospace; }
 .lbls__empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--ink-2); }
 .lbls__empty b { color: var(--ink); font-size: 16px; }
-.lbls__kinds { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+/* Восемь видов — сетка 4 × 2, на узком окне 2 × 4 (замечания 45, 68 к b1.2). */
+.lbls__kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .lbls__kind { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .lbls__kind[aria-checked="true"] { border: 2px solid var(--accent); padding: 11px 13px; }
-.lbls__kind:nth-child(7), .lbls__kind:nth-child(8) { grid-column: span 3; }
 .lbls__kind-title { font-size: 15px; font-weight: 700; }
 .lbls__kind-size { font-size: 13px; font-weight: 600; color: var(--accent-ink); }
 .lbls__kind-desc { font-size: 13px; color: var(--muted); }
@@ -89,8 +89,8 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .lbls__zoom { zoom: 1.3229; }
 .lbls__preview { flex: 0 1 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px; border-radius: 12px; background: var(--neutral-soft); text-align: center; }
 .lbls__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: 16px; }
-@media (max-width: 1100px) { .lbls__kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lbls__kind:nth-child(7), .lbls__kind:nth-child(8) { grid-column: auto; } }
-@media (max-width: 700px) { .lbls__kinds, .lbls__fields { grid-template-columns: minmax(0, 1fr); } .lbls__printer { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .lbls__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .lbls__fields { grid-template-columns: minmax(0, 1fr); } .lbls__printer { grid-template-columns: minmax(0, 1fr); } }
 
 /* Этикетка — как превью в макете Labels, в мм (превью макета — 5 px на мм). Чёрное на белом в любой теме. */
 .lbl { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.8mm; padding: 2mm 2.4mm; overflow: hidden; background: #ffffff; color: #1b1b19; font-family: Inter, system-ui, sans-serif; line-height: 1.2; flex: 0 0 auto; text-align: left; }
@@ -283,7 +283,8 @@ div.imp-step { cursor: default; }
 /* Панель товара: «артикул уже есть» — у поля, с кнопкой «Взять найденный товар». */
 .uk-sp__hit { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: -4px 0 8px; }
 /* «Удалено · Отменить» (undo.tsx). */
-.uk-undo { display: flex; align-items: center; gap: 12px; margin: 12px 16px 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-soft-ink); font-size: 14px; font-weight: 600; }
+/* Поверх содержимого внизу окна — не сдвигает таблицу (замечание 13 к b1.2). */
+.uk-undo { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); color: var(--ink); font-size: 14px; font-weight: 600; }
 .uk-undo button { border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
 .uk-undo button:hover { background: var(--accent-soft); }
 
