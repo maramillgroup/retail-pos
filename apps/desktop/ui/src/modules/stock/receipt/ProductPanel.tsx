@@ -399,6 +399,14 @@ export function ProductPanel({
     const loc = place.trim() ? placeId(place) : null;
     const e: Record<string, string> = {};
     if (!found) {
+      // Своя характеристика не повторяет поле карточки и другую свою — без учёта регистра (замечание 51 к b1.2).
+      const own = ["название", "артикул", "категория", "тип", "пол", "сезон", "цвет", "материал", "бренд", "страна", "описание"];
+      card.attributes.forEach((a, i) => {
+        const n = a.name.trim().toLowerCase();
+        if (!n) return;
+        if (own.includes(n)) e[`attr:${i}`] = `«${a.name.trim()}» уже есть в карточке — заполните это поле выше`;
+        else if (card.attributes.some((b, k) => k < i && b.name.trim().toLowerCase() === n)) e[`attr:${i}`] = `Характеристика «${a.name.trim()}» уже добавлена`;
+      });
       if (!card.name.trim()) e.name = "Введите название";
       if (!card.article.trim()) e.article = "Введите артикул";
       if (!card.type_name.trim()) e.type = "Введите тип товара";
@@ -409,6 +417,7 @@ export function ProductPanel({
     if (priceT === null) e.price = "Введите цену продажи";
     else if (priceT > MAX_PRICE) e.price = "Не больше 100 000 000 ₸ за единицу";
     if (place.trim() && !loc) e.place = `Места «${place.trim()}» нет. Выберите из списка`;
+    for (const [k, m] of Object.entries(errs)) if (k.startsWith("code:")) e[k] = m;
     setErrs(e);
     if (Object.keys(e).length > 0) return scrollToFirstError();
     if (priceT === null) return;
@@ -506,6 +515,20 @@ export function ProductPanel({
     </PanelRow>
   );
 
+  // Повтор штрихкода — сразу у поля, с товаром, у которого он уже есть (замечание 52 к b1.2).
+  const checkCode = async (key: string, code: string) => {
+    const c = code.trim();
+    if (!c) return;
+    const twin = sizes.find((x) => x.key !== key && x.factory.trim() === c);
+    if (twin) return setErrs((e) => ({ ...e, [`code:${key}`]: `Штрихкод ${c} уже введён у размера ${twin.label}` }));
+    try {
+      const b = await api.barcode(session, c);
+      setErrs((e) => ({ ...e, [`code:${key}`]: `Штрихкод ${c} уже есть у товара «${b.name}»${b.size_label ? `, размер ${b.size_label}` : ""}` }));
+    } catch {
+      // Не найден — код свободен.
+    }
+  };
+
   // «Создать товар с этим кодом» (замечание 50 к b1.2): отсканированный код — заводской штрихкод первого размера.
   const codeApplied = useRef(false);
   useEffect(() => {
@@ -525,7 +548,12 @@ export function ProductPanel({
         placeholder="создастся сам"
         value={s.factory}
         inputMode="numeric"
-        onChange={(e) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, factory: e.target.value.replace(/\s/g, "") } : x)))}
+        aria-invalid={errs[`code:${s.key}`] ? true : undefined}
+        onChange={(e) => {
+          setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, factory: e.target.value.replace(/\s/g, "") } : x)));
+          clearErr(`code:${s.key}`);
+        }}
+        onBlur={() => void checkCode(s.key, s.factory)}
       />
     ),
     ntin: editable ? (
@@ -721,27 +749,37 @@ export function ProductPanel({
         {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
         {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "можно оставить пустым", list: `${ids}-countries` })}
         {(ro ? ro.attributes : card.attributes).map((a, i) => (
-          <div key={i} className="uk-sp__charrow">
-            <SuggestInput
-              aria-label="Название характеристики"
-              placeholder="название"
-              options={lists[`${ids}-attrs`]}
-              value={a.name}
-              disabled={!editable}
-              onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })}
-            />
-            <input
-              type="text"
-              aria-label="Значение"
-              placeholder="значение"
-              value={a.value}
-              disabled={!editable}
-              onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
-            />
-            {editable && (
-              <button type="button" className="uk-rowx" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
-                ×
-              </button>
+          <div key={i} className={errs[`attr:${i}`] ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}>
+            <div className="uk-sp__charrow">
+              <SuggestInput
+                aria-label="Название характеристики"
+                placeholder="название"
+                options={lists[`${ids}-attrs`]}
+                value={a.name}
+                disabled={!editable}
+                onChange={(v) => {
+                  set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) });
+                  clearErr(`attr:${i}`);
+                }}
+              />
+              <input
+                type="text"
+                aria-label="Значение"
+                placeholder="значение"
+                value={a.value}
+                disabled={!editable}
+                onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
+              />
+              {editable && (
+                <button type="button" className="uk-rowx" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+                  ×
+                </button>
+              )}
+            </div>
+            {errs[`attr:${i}`] && (
+              <span className="uk-sp__err uk-sp__err--block" role="alert">
+                {errs[`attr:${i}`]}
+              </span>
             )}
           </div>
         ))}
@@ -847,6 +885,15 @@ export function ProductPanel({
           </div>
         )}
         {rows.length > 0 ? <SizeTable rows={rows} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
+        {Object.entries(errs)
+          .filter(([k]) => k.startsWith("code:"))
+          .map(([k, m]) => (
+            <div key={k} className="uk-sp__field uk-sp__field--err">
+              <span className="uk-sp__err uk-sp__err--block" role="alert">
+                {m}
+              </span>
+            </div>
+          ))}
         {errs.sizes && (
           <div className="uk-sp__field uk-sp__field--err">
             <span className="uk-sp__err uk-sp__err--block" role="alert">
