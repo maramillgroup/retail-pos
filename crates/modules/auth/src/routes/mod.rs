@@ -6,8 +6,9 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, CreateRoleRequest, LockScreenUser, LoginResponse, Me, PinLoginRequest,
-    RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest,
+    BadgeLoginRequest, ChangePinRequest, CreateRoleRequest, DeleteRoleRequest, LockScreenUser, LoginResponse, Me,
+    PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary,
+    SaveRoleRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -36,6 +37,11 @@ pub fn routes() -> Routes {
         )
         .post("/roles", Access::Permission(Permission::SettingsRoles), create_role)
         .post("/roles/{id}", Access::Permission(Permission::SettingsRoles), save_role)
+        .post(
+            "/roles/{id}/delete",
+            Access::Permission(Permission::SettingsRoles),
+            delete_role,
+        )
 }
 
 async fn register_device(
@@ -115,4 +121,14 @@ async fn save_role(
     Json(req): Json<SaveRoleRequest>,
 ) -> AppResult<Json<RoleDetail>> {
     Ok(Json(role_service::save_role(&s.db, &ctx, id, &req, Utc::now()).await?))
+}
+
+async fn delete_role(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DeleteRoleRequest>,
+) -> AppResult<StatusCode> {
+    role_service::delete_role(&s.db, &ctx, id, &req, Utc::now()).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -178,3 +178,10 @@ pub struct SaveRoleRequest {
     pub home_blocks: Vec<String>,
     pub confirmation: Option<Confirmation>,
 }
+
+/// «Удалить роль»: только своя роль магазина без сотрудников; подтверждение PIN-кодом или бейджем сотрудника сессии.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DeleteRoleRequest {
+    pub confirmation: Option<Confirmation>,
+}

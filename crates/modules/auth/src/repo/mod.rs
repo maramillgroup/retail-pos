@@ -176,6 +176,33 @@ pub async fn rename_role(conn: &mut PgConnection, id: Uuid, name: &str, by: Opti
     Ok(r.rows_affected() == 1)
 }
 
+/// Название уже занято другой ролью магазина — без учёта регистра (замечание 47 к b1.2).
+pub async fn role_name_taken(conn: &mut PgConnection, name: &str, except: Option<Uuid>) -> AppResult<bool> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM roles WHERE lower(name) = lower($1) AND id IS DISTINCT FROM $2) AS "taken!""#,
+        name,
+        except
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Сколько сотрудников с этой ролью (в том числе уволенных: запись сотрудника ссылается на роль).
+pub async fn role_users(conn: &mut PgConnection, id: Uuid) -> AppResult<i64> {
+    Ok(
+        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM users WHERE role_id = $1"#, id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+pub async fn delete_role(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    sqlx::query!("DELETE FROM roles WHERE id = $1 AND code = 'custom'", id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn role_name(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
     Ok(sqlx::query_scalar!("SELECT name FROM roles WHERE id = $1", id)
         .fetch_optional(conn)
