@@ -54,7 +54,7 @@ jobs:
 
       - name: Сервер — сборка, миграции, демо-магазин с товарами и документами, запуск
         run: |
-          cargo build -p retail-server
+          SQLX_OFFLINE=true cargo build -p retail-server
           ./target/debug/retail-server migrate
           ./target/debug/retail-server seed-demo owner@flow.test --goods | tee "$RUNNER_TEMP/seed.txt"
           nohup ./target/debug/retail-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
