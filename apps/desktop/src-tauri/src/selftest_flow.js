@@ -74,14 +74,19 @@
 
   async function printLabels(kind, printer, file) {
     await press(new RegExp(`^${kind}`));
-    const select = field("Бумага");
-    const option = [...select.options].find((o) => o.text.startsWith(printer));
-    fill(select, option.value);
+    // «Бумага» — список ui-kit (замечание 16 к b1.3): открыть и выбрать вариант, как человек.
+    (await until(() => document.querySelector('button[aria-label="Бумага"]'), "список «Бумага»")).click();
+    const option = await until(
+      () => [...document.querySelectorAll('[role=listbox][aria-label="Бумага"] [role=option]')].find((o) => text(o).startsWith(printer)),
+      `вариант «${printer}»`,
+    );
+    option.click();
     await wait(800);
     const bar = await until(() => [...document.querySelectorAll(".lbls__bar span")].find((s) => text(s).startsWith("К печати")), "строка «К печати»");
     const total = Number(/К печати: (\d+)/.exec(text(bar))[1]);
-    log(`печать: ${file} — ${text(bar)}, принтер «${option.text}»`);
-    window.__retailPrints.push({ file, kind, printer: option.value, total, line: text(bar) });
+    const paper = printer.startsWith("Лист") ? "a4" : "thermal";
+    log(`печать: ${file} — ${text(bar)}, бумага «${printer}»`);
+    window.__retailPrints.push({ file, kind, printer: paper, total, line: text(bar) });
     await press(/^Печать · \d+$/);
     await wait(7000);
     // Следующее действие человека после печати убирает служебный стиль печати (printPage, ui-kit/src/native.ts).
@@ -136,7 +141,8 @@
     await press("Сохранить как", dlg);
     await press("Excel", dlg);
     await until(() => control("Сохранить Excel", dlg), "кнопка «Сохранить Excel»");
-    const fileName = field("Имя файла").value;
+    // Имя набирается без расширения, «.xlsx» дописывает окно (замечание 18 к b1.3).
+    const fileName = `${field("Имя файла").value}.xlsx`;
     log(`файл: ${fileName} — окно сохранения открыто`);
     window.__retailShareFile = fileName;
     await press("Сохранить Excel", dlg);
@@ -149,7 +155,7 @@
     await press("Сохранить как", dlgPdf);
     await press("PDF", dlgPdf);
     await until(() => control("Сохранить PDF", dlgPdf), "кнопка «Сохранить PDF»");
-    const pdfName = field("Имя файла").value;
+    const pdfName = `${field("Имя файла").value}.pdf`;
     log(`файл: ${pdfName} — окно сохранения PDF открыто`);
     await press("Сохранить PDF", dlgPdf);
     await wait(12000);
