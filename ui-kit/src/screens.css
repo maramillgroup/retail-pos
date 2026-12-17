@@ -583,3 +583,9 @@ body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; use
 .uk-table th[data-reorder] { cursor: grab; }
 .uk-table th[data-drag="true"] { opacity: 0.5; }
 .uk-table th[data-drag="over"] { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Общее числовое поле (замечание 1 к b1.3): ошибка под полем, поле красным. */
+.uk-numf { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.uk-numf > input { flex: 1 1 auto; min-width: 0; min-height: 40px; border-radius: 8px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.uk-numf__err { font-size: 13px; color: var(--danger); }
+input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow: 0 0 0 1px var(--danger); }

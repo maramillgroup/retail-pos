@@ -294,6 +294,7 @@ export function Labels({
         render: (r) => (
           <Stepper
             label={`Этикеток: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`}
+            min={1}
             value={r.qty}
             onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: Math.max(1, v) } : x)))}
           />

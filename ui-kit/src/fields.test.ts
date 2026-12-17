@@ -1,19 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { moneyText, percentText } from "./fields";
+import { QTY_RULES, moneyRules, numberError, numberText, parseMoneyField, parseNumber, percentRules, DEFAULT_NUMBERS } from "./number";
 
-describe("поля денег и процентов (замечания 3, 17 к b1.2)", () => {
-  it("деньги — только цифры, разряды пробелами", () => {
-    expect(moneyText("12000")).toBe("12 000");
-    expect(moneyText("12a0b00 ₸")).toBe("12 000");
-    expect(moneyText("007")).toBe("7");
-    expect(moneyText("1234567890123")).toBe("123 456 789");
-    expect(moneyText("")).toBe("");
+const money = moneyRules(DEFAULT_NUMBERS);
+const whole = moneyRules({ ...DEFAULT_NUMBERS, tiyn: false });
+const pct = percentRules(DEFAULT_NUMBERS);
+
+describe("общее числовое поле (замечание 1 к b1.3)", () => {
+  it("пробелы разрядов при наборе, запятая и точка", () => {
+    expect(numberText("12000")).toBe("12 000");
+    expect(numberText("7500.5")).toBe("7 500,5");
+    expect(numberText("15000,75")).toBe("15 000,75");
+    expect(parseMoneyField("7 500,5", money)).toBe(750_050);
+    expect(parseMoneyField("15 000.75", money)).toBe(1_500_075);
   });
-  it("процент — цифры, минус в начале и одна запятая", () => {
-    expect(percentText("-12.5")).toBe("−12,5");
-    expect(percentText("12-5")).toBe("125");
-    expect(percentText("−58,3:%")).toBe("−58,3");
-    expect(percentText("1,2,3")).toBe("1,23");
-    expect(percentText("abc")).toBe("");
+  it("ничего не исправляется молча — ошибка", () => {
+    expect(numberError("абв-12.5,7", money)).toBe("Только цифры и запятая");
+    expect(numberError("4 999,999", money)).toBe("Не больше 2 знаков после запятой");
+    expect(numberError("1,2,3", money)).toBe("Один разделитель: запятая или точка");
+    expect(numberError("7500,5", whole)).toBe("Только целое число");
+    expect(numberError("−3", money)).toBe("Без минуса");
+    expect(numberError("100 000 001", money)).toBe("Не больше 100 000 000");
+    expect(parseMoneyField("абв", money)).toBeNull();
+  });
+  it("количество — целое от 1 до 999", () => {
+    expect(numberError("2,5", QTY_RULES)).toBe("Только целое число");
+    expect(numberError("−3", QTY_RULES)).toBe("Без минуса");
+    expect(numberError("1 000", QTY_RULES)).toBe("Не больше 999");
+    expect(numberError("0", QTY_RULES)).toBe("Не меньше 1");
+    expect(parseNumber("25", QTY_RULES)).toBe(25);
+  });
+  it("процент — с минусом, знаков из настроек", () => {
+    expect(parseNumber("-12,5", pct)).toBe(-12.5);
+    expect(numberError("-12,555", pct)).toBe("Не больше 2 знаков после запятой");
   });
 });

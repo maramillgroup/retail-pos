@@ -37,5 +37,6 @@ export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePa
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizeTable, Stepper, type SizeRow } from "./sizes";
 export { labelPaper, listPrinters, logRead, logWrite, openSupportChat, outputSheet, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
-export { CountedInput, MoneyInput, PercentInput, QtyStepper, moneyText, percentText, scrollToFirstError } from "./fields";
+export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
+export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";

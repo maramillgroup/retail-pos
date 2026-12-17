@@ -9,8 +9,13 @@ import {
   ProductSummary,
   SidePanel,
   SizeTable,
+  ConfirmDialog,
   formatMoney,
-  parseMoney,
+  moneyRules,
+  numberError,
+  numberField,
+  parseMoneyField,
+  useNumbers,
   plural,
   type SizeRow,
   ProductSearch,
@@ -65,7 +70,7 @@ export function bpText(bp: number): string {
 
 /** Сумма в поле цены: «28 000» (без «₸»). */
 function priceField(tiyn: number): string {
-  return formatMoney(tiyn).replace(/\u00a0₸$/, "").replace(/\u00a0/g, " ");
+  return numberField(tiyn / 100);
 }
 
 /** Ввод процента: «−20», «-20 %», «12,5» → сотые доли процента; не число — null. */
@@ -168,13 +173,16 @@ export function RevaluePanel({
 
 
   const oldPrice = edit?.sale_price ?? product?.sale_price ?? 0;
-  const newPrice = parseMoney(price);
+  const mr = moneyRules(useNumbers());
+  const newPrice = parseMoneyField(price, mr);
 
   // Сумма ↔ процент: второе поле пересчитывает сервер, сумма — до целых тенге (ADR-0022 п. 3).
   const input = typing === "pct" ? pct : price;
   const ready = Boolean(product || edit);
   // Цена 0 и снижение на 100 % и больше — нельзя; второе поле не держит прежнее значение (замечание 5 к b1.2).
   const [priceErr, setPriceErr] = useState<string | null>(null);
+  const [askBig, setAskBig] = useState<number | null>(null);
+  const bigChecked = useRef(false);
   useEffect(() => {
     if (!ready) return;
     setPriceErr(null);
@@ -271,7 +279,12 @@ export function RevaluePanel({
     setError(null);
     if (!product) return;
     if (priceErr) return setError(priceErr);
+    if (numberError(price, mr)) return;
     if (newPrice === null) return setError("Укажите новую цену");
+    // Изменение больше ±100 % — «Точно?» (замечание 2 к b1.3).
+    const change = oldPrice > 0 ? ((newPrice - oldPrice) * 100) / oldPrice : 0;
+    if (Math.abs(change) > 100 && !bigChecked.current) return setAskBig(Math.round(change));
+    bigChecked.current = false;
     if (!reason) return setError("Выберите причину");
     onSave(edit, {
       product_id: product.product_id,
@@ -518,6 +531,21 @@ export function RevaluePanel({
             )}
           </PanelSection>
         </>
+      )}
+      {askBig !== null && (
+        <ConfirmDialog
+          title="Точно?"
+          text={`Цена меняется на ${askBig > 0 ? "+" : ""}${askBig} % — больше чем на 100 %. Проверьте новую цену.`}
+          okLabel="Да, цена верная"
+          danger={false}
+          pin={false}
+          onConfirm={async () => {
+            setAskBig(null);
+            bigChecked.current = true;
+            submit();
+          }}
+          onClose={() => setAskBig(null)}
+        />
       )}
     </SidePanel>
   );

@@ -1,5 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame, Button, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, openSupportChat, todayIso, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
+import {
+  AppFrame,
+  Button,
+  DEFAULT_NUMBERS,
+  Dialog,
+  EmptyState,
+  NumbersContext,
+  Sidebar,
+  Toast,
+  TopBar,
+  TopBarSearch,
+  openSupportChat,
+  todayIso,
+  useScanner,
+  type Crumb,
+  type NumberSettings,
+  type SidebarItem,
+  type StoreMenuItem,
+} from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
 import { RolesPage } from "../modules/settings/Roles";
 import { openDraftOf } from "../modules/stock/drafts";
@@ -21,6 +39,14 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
   const [prefsReady, setPrefsReady] = useState(false);
+  // «Числа и округление» магазина — для общего числового поля на всех экранах (ADR-0033).
+  const [numbers, setNumbers] = useState<NumberSettings>(DEFAULT_NUMBERS);
+  useEffect(() => {
+    void api
+      .numbers(session)
+      .then(setNumbers)
+      .catch(() => undefined);
+  }, [session]);
   useEffect(() => {
     let live = true;
     const done = () => live && setPrefsReady(true);
@@ -225,6 +251,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
           />
         }
       >
+        <NumbersContext.Provider value={numbers}>
         <CrumbsProvider set={setScreenCrumbs}>
           {!prefsReady ? (
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
@@ -240,6 +267,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             </div>
           )}
         </CrumbsProvider>
+        </NumbersContext.Provider>
       </AppFrame>
 
       {pinDialog && (

@@ -7,11 +7,12 @@ function groups(n: number): string {
   return String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 }
 
-/** 2 400 000 тиын → «24 000 ₸»; половина тенге округляется от нуля. */
+/** 2 400 000 тиын → «24 000 ₸»; с тиынами — «7 500,50 ₸» (цены с тиынами, ADR-0033). */
 export function formatMoney(tiyn: number, sign = false): string {
-  const tenge = Math.sign(tiyn) * Math.round(Math.abs(tiyn) / 100);
-  const prefix = tenge < 0 ? "−" : sign && tenge > 0 ? "+" : "";
-  return `${prefix}${groups(tenge)}${NBSP}₸`;
+  const abs = Math.abs(Math.round(tiyn));
+  const prefix = tiyn < 0 && abs > 0 ? "−" : sign && tiyn > 0 ? "+" : "";
+  const rest = abs % 100;
+  return `${prefix}${groups(Math.floor(abs / 100))}${rest ? `,${String(rest).padStart(2, "0")}` : ""}${NBSP}₸`;
 }
 
 /** Ввод суммы в тенге («24 000», «24000 ₸») → тиын; пусто или не число — null. */

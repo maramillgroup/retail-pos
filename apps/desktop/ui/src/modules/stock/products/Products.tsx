@@ -18,7 +18,10 @@ import {
   buildXlsx,
   downloadFile,
   formatMoney,
+  NumberField,
+  numberError,
   parseMoney,
+  type NumberRules,
   plural,
   todayIso,
   type Cell,
@@ -94,9 +97,18 @@ function toQuery(f: Filters, q: string): Partial<ProductFilter> {
   };
 }
 
+/** Цена в фильтре — с тиынами, без минуса. */
+const PRICE_RULES: NumberRules = { decimals: 2, min: 0, max: 100_000_000 };
+
+/** «от» больше «до» — под полями; неверное число — у самого поля. */
+function rangeError(f: Filters): string | null {
+  const e = priceError(f);
+  return e === "Проверьте цену" ? null : e;
+}
+
 /** Ошибка цены «от — до»: не число или «от» больше «до» (замечание 49 к b1.2); иначе пусто. */
 function priceError(f: Filters): string | null {
-  if (![f.priceFrom, f.priceTo].every((t) => t.trim() === "" || parseMoney(t) !== null)) return "Цена — только цифры";
+  if ([f.priceFrom, f.priceTo].some((t) => numberError(t, PRICE_RULES))) return "Проверьте цену";
   const from = parseMoney(f.priceFrom);
   const to = parseMoney(f.priceTo);
   return from !== null && to !== null && from > to ? "Цена «от» больше цены «до»" : null;
@@ -460,28 +472,12 @@ export function Products({ env }: { env: StockEnv }) {
           <FilterField label="Цена, ₸">
             {(id) => (
               <div className="uk-fp__pair">
-                <input
-                  id={id}
-                  className="uk-fp__input"
-                  inputMode="numeric"
-                  placeholder="от"
-                  aria-label="Цена от"
-                  aria-invalid={draft.priceFrom.trim() !== "" && parseMoney(draft.priceFrom) === null}
-                  value={draft.priceFrom}
-                  onChange={(e) => setDraft({ ...draft, priceFrom: e.target.value })}
-                />
-                <input
-                  className="uk-fp__input"
-                  inputMode="numeric"
-                  placeholder="до"
-                  aria-label="Цена до"
-                  aria-invalid={draft.priceTo.trim() !== "" && parseMoney(draft.priceTo) === null}
-                  value={draft.priceTo}
-                  onChange={(e) => setDraft({ ...draft, priceTo: e.target.value })}
-                />
-                {priceError(draft) && (
+                {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
+                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
+                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
+                {rangeError(draft) && (
                   <span className="uk-field__error" role="alert">
-                    {priceError(draft)}
+                    {rangeError(draft)}
                   </span>
                 )}
               </div>

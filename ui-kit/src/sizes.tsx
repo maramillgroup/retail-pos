@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { QtyInput } from "./fields";
 import { useReorder } from "./reorder";
 
 // Панель товара по макету Receipt (02-add, 05-row-panel): таблица размеров со ступенькой «− N +», блок фото.
@@ -14,18 +15,7 @@ export function Stepper({ value, onChange, min = 0, max, label }: { value: numbe
         </button>
       )}
       {onChange ? (
-        <input
-          className="uk-stepper__value uk-stepper__input"
-          type="text"
-          inputMode="numeric"
-          aria-label={`${label}: количество`}
-          value={String(value)}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => {
-            const n = Number(e.target.value.replace(/\D/g, "").slice(0, 5) || "0");
-            onChange(Math.max(min, max === undefined ? n : Math.min(max, n)));
-          }}
-        />
+        <QtyInput className="uk-stepper__value uk-stepper__input" label={label} value={value} rules={{ decimals: 0, min, max: max ?? 999 }} onChange={onChange} />
       ) : (
         <span className="uk-stepper__value">{value}</span>
       )}

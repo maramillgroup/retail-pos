@@ -107,7 +107,8 @@ describe("форматы KZ (7.7)", () => {
   it("суммы: целые тенге, неразрывный пробел, знак после", () => {
     expect(formatMoney(2_400_000)).toBe("24\u00a0000\u00a0₸");
     expect(formatMoney(-3_000_000)).toBe("−30\u00a0000\u00a0₸");
-    expect(formatMoney(150, true)).toBe("+2\u00a0₸");
+    expect(formatMoney(150, true)).toBe("+1,50\u00a0₸");
+    expect(formatMoney(750_050)).toBe("7\u00a0500,50\u00a0₸");
     expect(formatMoney(0)).toBe("0\u00a0₸");
     expect(parseMoney("24 000")).toBe(2_400_000);
     expect(parseMoney("12000,50 ₸")).toBe(1_200_050);
