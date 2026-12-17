@@ -1,25 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
   DocHeader,
   DocSection,
+  DocStatus,
   DocTotals,
   DoneBanner,
+  downloadFile,
   ErrorBanner,
+  formatMoney,
+  plural,
   ShareDialog,
   ShareSheet,
   Skeleton,
   StatusPill,
   ToolButton,
-  XLSX_MIME,
-  buildXlsx,
-  downloadFile,
-  formatMoney,
-  plural,
   useScanner,
+  XLSX_MIME,
   type Column,
   type ConfirmBy,
   type ShareSettings,
@@ -519,7 +520,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     <>
       <DocHeader
         title={title}
-        status={draft ? <StatusPill kind="warn">Черновик</StatusPill> : <StatusPill kind="ok">Проведено</StatusPill>}
+        status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
         saved={editable ? savedText : undefined}
         actions={
@@ -538,7 +539,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         }
       />
       {/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
-      {!draft && doc.posted_at && <DoneBanner strong={`Проведено ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
+      {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
       {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
           {doc.unpost_reason ?? ""}

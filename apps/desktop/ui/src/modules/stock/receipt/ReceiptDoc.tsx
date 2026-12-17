@@ -1,33 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
   DocHeader,
   DocSection,
+  DocStatus,
   DocTotals,
   DoneBanner,
+  downloadFile,
   ErrorBanner,
+  formatMoney,
+  formatPercentBp,
   Icon,
+  outputSheet,
+  plural,
   ProductCell,
   ShareDialog,
   ShareSheet,
+  sheetPaper,
   Skeleton,
-  StatusPill,
   ToolButton,
-  XLSX_MIME,
-  buildXlsx,
-  downloadFile,
-  formatMoney,
-  formatPercentBp,
-  plural,
   useScanner,
+  XLSX_MIME,
   type Column,
   type ConfirmBy,
   type ShareSettings,
-  outputSheet,
-  sheetPaper,
 } from "@retail/ui-kit";
 import {
   api,
@@ -495,7 +495,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     <>
       <DocHeader
         title={title}
-        status={draft ? <StatusPill kind="warn">Черновик</StatusPill> : <StatusPill kind="ok">Проведён</StatusPill>}
+        status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={
           editable ? (
             <button type="button" className="uk-dh__meta-btn uk-dh__meta-btn--edit" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">

@@ -1,25 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
   DocHeader,
   DocSection,
+  DocStatus,
   DocTotals,
   DoneBanner,
+  downloadFile,
   ErrorBanner,
+  formatMoney,
+  plural,
   ShareDialog,
   ShareSheet,
   Skeleton,
   StatusPill,
   ToolButton,
-  XLSX_MIME,
-  buildXlsx,
-  downloadFile,
-  formatMoney,
-  plural,
   useScanner,
+  XLSX_MIME,
   type Column,
   type ConfirmBy,
   type ShareSettings,
@@ -478,7 +479,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     <>
       <DocHeader
         title={title}
-        status={draft ? <StatusPill kind="warn">Черновик</StatusPill> : <StatusPill kind="ok">Проведено</StatusPill>}
+        status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
         saved={editable ? savedText : undefined}
         actions={
@@ -499,7 +500,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       />
       {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
       {!draft && doc.posted_at && (
-        <DoneBanner strong={`Проведено ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
+        <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
           Новые цены действуют в РМК, количество товара не изменилось.{" "}
           {doc.labels_printed_at ? `Этикетки напечатаны ${shortDateTime(doc.labels_printed_at).replace(",", " в")}: ` : "Не забудьте напечатать этикетки с новой ценой: "}
           {can(env, "stock.labels.print") ? <a href={labelsHref}>Печать этикеток ›</a> : "Печать этикеток"}

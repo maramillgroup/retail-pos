@@ -142,7 +142,13 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-found__sel { min-height: 21px; }
 .uk-found__part { white-space: nowrap; }
 /* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
-@media (max-width: 800px) { .uk-crumbs__part:not(:last-child) { display: none; } }
+/* Текущая часть не сжимается до одной буквы: ей место отдаёт верхний поиск (замечание 29 к b1.3). */
+@media (max-width: 800px) {
+  .uk-crumbs__part:not(:last-child) { display: none; }
+  .uk-crumbs { flex: 1 0 auto; max-width: 50%; }
+  .uk-tsearch { flex: 1 1 0; min-width: 44px; }
+  .uk-tsearch__kbd { display: none; }
+}
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .uk-pill--ok { background: var(--accent-soft); color: var(--accent-soft-ink); }

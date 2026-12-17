@@ -138,7 +138,10 @@ export function DataTable<T>({
   );
   const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && boxWidth < c.hideBelow);
   const cols = ordered.filter((c) => !hidden?.includes(c.key) && !narrowHidden(c));
-  const autoHidden = ordered.some((c) => !hidden?.includes(c.key) && narrowHidden(c));
+  // Спрятанные по ширине столбцы уменьшают ширину таблицы, но не отменяют её: оставшиеся не сжимаются, а таблица
+  // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
+  const autoHiddenWidth = ordered.filter((c) => !hidden?.includes(c.key) && narrowHidden(c)).reduce((n, c) => n + (c.width ?? 120), 0);
+  const tableMin = minWidth ? Math.max(0, minWidth - autoHiddenWidth) : 0;
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);
   const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));
@@ -155,7 +158,7 @@ export function DataTable<T>({
     <div className="uk-table-shell" data-more-right={more ? "true" : undefined}>
     <div className="uk-table-wrap" ref={wrap} onScroll={check}>
       {/* Столбцы спрятаны по ширине — таблица не шире окна (без «Статуса» за краем). */}
-      <table className="uk-table" style={minWidth && !autoHidden ? { minWidth } : undefined}>
+      <table className="uk-table" style={tableMin ? { minWidth: tableMin } : undefined}>
         <caption className="uk-visually-hidden">{caption}</caption>
         <thead>
           <tr>

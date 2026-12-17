@@ -1,4 +1,5 @@
-import type { DocKind } from "../../api/client";
+import { plural } from "@retail/ui-kit";
+import type { DocKind, UnitView } from "../../api/client";
 
 /** Вкладки раздела «Склад» в вехе В1 (ТЗ 9.4); инвентаризация — веха В4. */
 export type StockTab = DocKind | "products" | "labels" | "suppliers" | "places";
@@ -129,4 +130,23 @@ export function lineNote(kind: DocKind, action: "added" | "changed" | "removed",
   if (action === "added") return `Добавлено ${to}: ${name}${tail}`;
   if (action === "changed") return `Изменено ${at}: ${name}${tail}`;
   return `Убрано ${from}: ${name}`;
+}
+
+/** Единицы магазина по коду. */
+export type Units = Map<string, UnitView>;
+
+/** «8 пар», «2 шт.»: форма слова — по единице. */
+export function qtyText(units: Units, qty: number, unit: string): string {
+  const u = units.get(unit);
+  return u && u.plural_forms.length === 3 ? `${qty} ${plural(qty, u.plural_forms as [string, string, string])}` : `${qty} ${u?.name_short ?? unit}`;
+}
+
+/** «8 пар · 2 шт.» — по единицам. */
+export function unitsText(units: Units, list: { unit_code: string; qty: number }[]): string {
+  return list.map((q) => qtyText(units, q.qty, q.unit_code)).join(" · ");
+}
+
+/** «Кол-во» в списках документов — одинаково у прихода, списания и переоценки: «3 товара · 8 пар» (замечание 34 к b1.3). */
+export function docQtyText(units: Units, d: { product_count: number; qty_units: { unit_code: string; qty: number }[] }): string {
+  return [`${d.product_count} ${plural(d.product_count, ["товар", "товара", "товаров"])}`, unitsText(units, d.qty_units)].filter(Boolean).join(" · ");
 }

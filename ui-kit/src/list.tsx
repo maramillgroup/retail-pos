@@ -344,17 +344,16 @@ export function ListToolbar({
     return (
       <div className="uk-ltb uk-ltb--narrow">
         {searchBox}
+        {/* Воронка с цифрой остаётся воронкой и на узком окне: ≡ путается с меню ☰ (замечание 31 к b1.3). */}
+        <ToolButton icon="filter" label="Фильтры" badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
         <span ref={moreRef} className="uk-ltb__more">
-          <ToolButton icon="burger" label="Ещё: фильтры, столбцы, поделиться" badge={filterCount} expanded={more} popup="menu" onClick={() => setMore((m) => !m)} />
+          <ToolButton icon="more" label="Ещё: столбцы, поделиться" badge={shareCount} expanded={more} popup="menu" onClick={() => setMore((m) => !m)} />
           {/* ⚙ здесь же, невидимая: меню столбцов открывается на месте «…». */}
           <span className="uk-ltb__ghost" aria-hidden="true">
             {columns}
           </span>
           {more && (
             <span className="uk-ltb__menu" role="menu">
-              <button type="button" role="menuitem" onClick={pick(onToggleFilters)}>
-                Фильтры{filterCount ? ` · ${filterCount}` : ""}
-              </button>
               <button
                 type="button"
                 role="menuitem"
@@ -503,4 +502,12 @@ export function PageLead({ children }: { children: ReactNode }) {
 /** Статус документа таблеткой (макеты): черновик — оранжевая, проведён — зелёная. */
 export function StatusPill({ kind, children }: { kind: "ok" | "warn" | "mute" | "info"; children: ReactNode }) {
   return <span className={`uk-pill uk-pill--${kind}`}>{children}</span>;
+}
+
+/** Статус документа одним словом для всех документов (ТЗ §8.2; замечание 34 к b1.3): «Черновик» / «Проведён». */
+export const DOC_STATUS: Record<"draft" | "posted", string> = { draft: "Черновик", posted: "Проведён" };
+
+/** Таблетка статуса документа: жёлтая — черновик, зелёная — проведён. Одна на списки, шапки и печать. */
+export function DocStatus({ status }: { status: string }) {
+  return status === "posted" ? <StatusPill kind="ok">{DOC_STATUS.posted}</StatusPill> : <StatusPill kind="warn">{DOC_STATUS.draft}</StatusPill>;
 }

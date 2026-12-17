@@ -1,44 +1,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  buildXlsx,
   Button,
   ColumnsMenu,
   DataTable,
+  dmy,
+  DOC_STATUS,
+  DocStatus,
+  downloadFile,
   EmptyState,
   ErrorBanner,
   FilterChips,
   FilterField,
   FilterPanel,
+  formatMoney,
   FoundLine,
   ListToolbar,
+  outputSheet,
   PageLead,
   Pager,
+  parseDmy,
+  periodError,
+  PeriodField,
+  plural,
   PlusButton,
   ShareDialog,
   ShareSheet,
+  sheetPaper,
   Skeleton,
-  StatusPill,
-  XLSX_MIME,
-  buildXlsx,
-  downloadFile,
-  formatMoney,
-  plural,
   todayIso,
+  XLSX_MIME,
   type Cell,
   type Column,
   type ShareSettings,
-  outputSheet,
-  sheetPaper,
-  PeriodField,
-  periodError,
-  dmy,
-  parseDmy,
 } from "@retail/ui-kit";
-import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView, type UnitView } from "../../../api/client";
+import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, hashParam, stockHref } from "../kinds";
+import { KINDS, docNo, numSuffix, hashParam, stockHref, type Units, qtyText, unitsText, docQtyText } from "../kinds";
 import { PrintArea } from "../../../app/PrintArea";
 
 /**
@@ -70,7 +71,7 @@ export function defaultFilters(today: string): Filters {
 
 const STATUSES: [string, string][] = [
   ["draft", "Черновик"],
-  ["posted", "Проведён"],
+  ["posted", DOC_STATUS.posted],
 ];
 const LABELS: [string, string][] = [
   ["printed", "Напечатаны"],
@@ -104,17 +105,6 @@ export function shortDateTime(iso: string): string {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-type Units = Map<string, UnitView>;
-
-function qtyText(units: Units, qty: number, unit: string): string {
-  const u = units.get(unit);
-  return u && u.plural_forms.length === 3 ? `${qty} ${plural(qty, u.plural_forms as [string, string, string])}` : `${qty} ${u?.name_short ?? unit}`;
-}
-
-function unitsText(units: Units, list: { unit_code: string; qty: number }[]): string {
-  return list.map((q) => qtyText(units, q.qty, q.unit_code)).join(" · ");
 }
 
 function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
@@ -264,7 +254,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         title: "Кол-во",
         wrap: true,
         sortValue: (d) => d.total_qty,
-        render: (d) => [`${d.product_count} ${plural(d.product_count, ["товар", "товара", "товаров"])}`, unitsText(units_, d.qty_units)].filter(Boolean).join(" · "),
+        render: (d) => docQtyText(units_, d),
       },
       ...(seeCost
         ? [
@@ -281,7 +271,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       {
         key: "status",
         title: "Статус",
-        render: (d) => (d.status === "posted" ? <StatusPill kind="ok">Проведён</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>),
+        render: (d) => <DocStatus status={d.status} />,
       },
       { key: "supplier", hideBelow: 900, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
       { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
@@ -350,7 +340,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
-    c.key === "status" ? (d.status === "posted" ? "Проведён" : "Черновик") : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
+    c.key === "status" ? DOC_STATUS[d.status === "posted" ? "posted" : "draft"] : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : d.total_cost / 100) : c.key === "price" ? d.total_sale / 100 : cellText(c, d);
   const period = periodOn ? periodLabel(filters.from, filters.to, today) : "За всё время";

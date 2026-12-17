@@ -1,42 +1,43 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  buildXlsx,
   Button,
   ColumnsMenu,
   DataTable,
+  DOC_STATUS,
+  DocStatus,
+  downloadFile,
   EmptyState,
   ErrorBanner,
   FilterChips,
   FilterField,
   FilterPanel,
+  formatMoney,
   FoundLine,
   ListToolbar,
+  outputSheet,
   PageLead,
   Pager,
+  periodError,
+  PeriodField,
+  plural,
   PlusButton,
   ShareDialog,
   ShareSheet,
+  sheetPaper,
   Skeleton,
-  StatusPill,
-  XLSX_MIME,
-  buildXlsx,
-  downloadFile,
-  formatMoney,
-  plural,
   todayIso,
+  XLSX_MIME,
   type Cell,
   type Column,
   type ShareSettings,
-  outputSheet,
-  sheetPaper,
-  PeriodField,
-  periodError,
 } from "@retail/ui-kit";
-import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView, type UnitView } from "../../../api/client";
+import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, stockHref } from "../kinds";
+import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText } from "../kinds";
 import { Choice, dmy, parseDmy, periodLabel, shortDateTime } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
 import { PrintArea } from "../../../app/PrintArea";
@@ -70,7 +71,7 @@ function defaultFilters(today: string): Filters {
 
 const STATUSES: [string, string][] = [
   ["draft", "Черновик"],
-  ["posted", "Проведено"],
+  ["posted", DOC_STATUS.posted],
 ];
 /** Изменение в ценах продажи со знаком: «+8 000 ₸», «−18 400 ₸». */
 export function signed(v: number): string {
@@ -80,17 +81,6 @@ export function signed(v: number): string {
 /** Изменение документа: «Стало» минус «Было» по строкам. */
 function change(d: Pick<DocumentSummary, "total_sale" | "total_sale_new">): number {
   return (d.total_sale_new ?? d.total_sale) - d.total_sale;
-}
-
-type Units = Map<string, UnitView>;
-
-function unitsText(units: Units, list: { unit_code: string; qty: number }[]): string {
-  return list
-    .map((q) => {
-      const u = units.get(q.unit_code);
-      return u && u.plural_forms.length === 3 ? `${q.qty} ${plural(q.qty, u.plural_forms as [string, string, string])}` : `${q.qty} ${u?.name_short ?? q.unit_code}`;
-    })
-    .join(" · ");
 }
 
 function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
@@ -215,7 +205,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
-      { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => d.total_qty },
+      { key: "qty", title: "Кол-во", wrap: true, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
         hideBelow: 900,
@@ -242,11 +232,11 @@ export function RevalueList({ env }: { env: StockEnv }) {
       {
         key: "status",
         title: "Статус",
-        render: (d) => (d.status === "posted" ? <StatusPill kind="ok">Проведено</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>),
+        render: (d) => <DocStatus status={d.status} />,
       },
       { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
-    [],
+    [units],
   );
 
   const [view, setView] = useState<ListView>(() => {

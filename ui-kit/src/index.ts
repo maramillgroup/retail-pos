@@ -28,6 +28,8 @@ export {
   PlusButton,
   Popover,
   StatusPill,
+  DocStatus,
+  DOC_STATUS,
   ToolButton,
   type ColumnChoice,
   type PlusItem,
