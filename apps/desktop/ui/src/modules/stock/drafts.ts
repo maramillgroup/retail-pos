@@ -16,8 +16,15 @@ export function useDropEmptyDraft(session: string, kind: DocKind, id: string, em
   );
 }
 
-/** Открытый черновик сотрудника этого вида документа (самый свежий) — туда добавляется товар (ADR-0031 п. 6). */
+/**
+ * Открытый черновик сотрудника этого вида документа (самый свежий) — туда добавляется товар (ADR-0031 п. 6).
+ * Документ с отменённым проведением — не «открытый черновик»: это проведённый раньше документ, его правят отдельно.
+ */
 export async function openDraftOf(session: string, kind: DocKind, authorId: string): Promise<string | null> {
   const list = await api.documents(session, kind, { status: "draft", author_id: authorId });
-  return list.rows[0]?.id ?? null;
+  for (const row of list.rows.slice(0, 5)) {
+    const d = await api.document(session, row.id);
+    if (!d.posted_at && !d.unposted_at) return row.id;
+  }
+  return null;
 }
