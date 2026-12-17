@@ -10,6 +10,10 @@ on:
       - "apps/server/**"
       - ".github/workflows/sqlx-prepare.yml"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

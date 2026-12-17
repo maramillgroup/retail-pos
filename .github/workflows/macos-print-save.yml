@@ -7,15 +7,20 @@ name: Печать и файлы на macOS
 # Артефакт macos-print-save: видео, PDF, снимки страниц, сохранённые файлы, отчёт.
 
 on:
+  # Тяжёлая проверка — не на каждый коммит (решение заказчика 17.12.2026): вручную (Actions › Run workflow),
+  # перед сборкой установщиков и по метке на PR «полная-проверка» или «mac».
   pull_request:
     branches: [main]
-    paths: ["apps/desktop/**", "ui-kit/**", "infra/ci/**", ".github/workflows/macos-print-save.yml"]
-  push:
-    branches: ["test/**"]
+    types: [labeled, synchronize]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   macos:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'mac')
     name: Печать в PDF и сохранение файлов в приложении на macOS
     runs-on: macos-latest
     timeout-minutes: 60

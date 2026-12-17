@@ -3,20 +3,22 @@ name: Снимки макетов
 # Рендер артбордов холста (docs/mockups/src) в браузере и снимки их состояний на 1440 px (ТЗ 12.7, шаг 1).
 # Результат — артефакт mockup-snapshots; снимки кладутся в docs/mockups/<Экран>/ отдельным коммитом.
 on:
+  # Снимки — только вручную (Actions › Run workflow) или по метке на PR «полная-проверка»: решение заказчика
+  # 17.12.2026 — внешний вид он проверяет сам, снимки на каждый коммит не нужны.
   pull_request:
-    paths:
-      - "docs/mockups/src/**"
-      - "apps/desktop/ui/mockups/**"
-      - "apps/desktop/ui/playwright.mockups.config.ts"
-      # новая версия браузера (Playwright) — снимки перерисовываются и сверяются с закоммиченными
-      - "pnpm-lock.yaml"
-      - ".github/workflows/mockups.yml"
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   render:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка')
     name: Снимки макетов холста
     runs-on: ubuntu-latest
     timeout-minutes: 30

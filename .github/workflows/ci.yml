@@ -5,9 +5,10 @@ on:
   push:
     branches: [main]
 
+# Новый коммит отменяет проверки предыдущего (в main — нет: там каждый коммит проверяется до конца).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Токен заданий — только чтение (ADR-0024).
 permissions:
@@ -18,8 +19,35 @@ env:
   SQLX_OFFLINE: "true"
 
 jobs:
-  server:
-    name: Сервер — сборка, clippy, тесты, покрытие
+  # Сервер — три задания параллельно: оформление и уязвимости, clippy, тесты; покрытие domain — в тестах.
+  server-lint:
+    name: Сервер — fmt, clippy, уязвимости
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Форматирование
+        run: cargo fmt --all -- --check
+      # Новые уязвимости ловятся сразу, без страницы Dependabot: критичные, высокие и без уровня (.cargo/audit.toml).
+      - name: Уязвимости Rust (cargo audit — сервер и приложение ПК)
+        if: success() || failure()
+        run: |
+          cargo audit
+          cargo audit -f apps/desktop/src-tauri/Cargo.lock
+      - name: Clippy (-D warnings)
+        if: success() || failure()
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Типы TypeScript из contracts совпадают с закоммиченными
+        if: success() || failure()
+        run: git diff --exit-code -- apps/desktop/ui/src/api/generated
+
+  server-test:
+    name: Сервер — тесты и покрытие domain
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -35,7 +63,6 @@ jobs:
       TEST_APP_DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
-
       - name: Роли PostgreSQL (infra/db/roles.sql)
         env:
           PGPASSWORD: postgres
@@ -43,35 +70,14 @@ jobs:
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 \
             -v owner_password=owner -v app_password=app -f infra/db/roles.sql
           psql -h 127.0.0.1 -U postgres -c "ALTER ROLE retail_owner CREATEDB"
-
       - name: Rust из rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-
       - uses: Swatinem/rust-cache@v2
-
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-llvm-cov,cargo-audit
-
-      - name: Форматирование
-        run: cargo fmt --all -- --check
-
-      # Новые уязвимости ловятся сразу, без страницы Dependabot: критичные, высокие и без уровня (.cargo/audit.toml).
-      - name: Уязвимости Rust (cargo audit — сервер и приложение ПК)
-        if: success() || failure()
-        run: |
-          cargo audit
-          cargo audit -f apps/desktop/src-tauri/Cargo.lock
-
-      - name: Clippy (-D warnings)
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
+          tool: cargo-llvm-cov
       - name: Тесты (unit и интеграционные на PostgreSQL)
         run: cargo test --workspace -- --test-threads=2
-
-      - name: Типы TypeScript из contracts совпадают с закоммиченными
-        run: git diff --exit-code -- apps/desktop/ui/src/api/generated
-
       - name: Покрытие crates/domain ≥ 90 % строк (ТЗ 12.3)
         run: |
           rustup component add llvm-tools-preview
@@ -100,7 +106,7 @@ jobs:
         run: pnpm audit --audit-level high
 
   e2e:
-    name: Сквозные тесты интерфейса и скриншоты (Playwright)
+    name: Сквозные тесты — действия, без снимков (Playwright)
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -147,8 +153,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Сборка интерфейса
         run: pnpm --filter @retail/desktop-ui build
+      - name: Браузеры Playwright из кэша
+        id: pw
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Браузер для Playwright
-        run: pnpm --filter @retail/desktop-ui exec playwright install --with-deps chromium webkit
+        run: |
+          if [ "${{ steps.pw.outputs.cache-hit }}" = "true" ]; then
+            pnpm --filter @retail/desktop-ui exec playwright install-deps chromium webkit
+          else
+            pnpm --filter @retail/desktop-ui exec playwright install --with-deps chromium webkit
+          fi
       - name: Сквозные тесты
         env:
           SEED_FILE: ${{ runner.temp }}/seed.txt
@@ -159,13 +176,6 @@ jobs:
           "$RUNNER_TEMP/zxing/bin/pip" install --quiet zxing-cpp pillow
           "$RUNNER_TEMP/zxing/bin/python" apps/desktop/ui/e2e/check-barcodes.py
 
-      - name: Скриншоты экранов
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: apps/desktop/ui/e2e/screenshots/
-          if-no-files-found: ignore
       - name: Отчёт Playwright и лог сервера при ошибке
         if: failure()
         run: cp "$RUNNER_TEMP/server.log" apps/desktop/ui/playwright-report/ || true

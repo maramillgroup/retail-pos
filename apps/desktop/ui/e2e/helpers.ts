@@ -3,6 +3,11 @@ import { expect, type Page } from "@playwright/test";
 // Обычный прогон — ширины задачи (§12.2: 1440, 960, 640); приёмка вехи — все контрольные ширины §8.5 (E2E_WIDTHS=all).
 const WIDTHS = process.env.E2E_WIDTHS === "all" ? [1920, 1440, 1366, 1280, 960, 760, 640] : [1440, 960, 640];
 const THEMES = ["light", "dark"] as const;
+/**
+ * Снимки (экраны × ширины × темы, пары «макет | программа») — только при E2E_SHOTS=1. Решение заказчика 17.12.2026:
+ * внешний вид он проверяет сам, обычный прогон проверяет действия и не тратит время на снимки.
+ */
+const SHOTS = process.env.E2E_SHOTS === "1";
 
 /**
  * Меню слева после смены ширины окна: ждём конца разворота (анимация 0,18 с) и проверяем ширину по макету —
@@ -27,6 +32,13 @@ async function settleMenu(page: Page, shot: string) {
 /** Скриншоты для отчёта о проверке (ТЗ 12.6, шаг 6): ширины × 2 темы. */
 /** `fullPage: false` — только первый экран (длинный документ на сотни строк). */
 export async function shots(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
+  if (!SHOTS) {
+    // Без снимков остаётся проверка: нет горизонтального переполнения на текущей ширине.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow, `${name}: горизонтальное переполнение`).toBe(false);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    return;
+  }
   for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme });
     for (const w of WIDTHS) {
@@ -51,6 +63,10 @@ export async function typePin(page: Page, pin: string) {
  * со снимком макета `docs/mockups/<Экран>/<состояние>.png`. Результат — e2e/screenshots/pairs/<Экран>/.
  */
 export async function pair(page: Page, screen: string, file: string, as?: string) {
+  if (!SHOTS) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    return;
+  }
   const { readFileSync, mkdirSync } = await import("node:fs");
   const mock = readFileSync(`../../../docs/mockups/${screen}/${file}.png`);
   const w = mock.readUInt32BE(16);
@@ -129,6 +145,7 @@ export async function printShot(page: Page, selector: string, path: string, dots
  * (`docs/mockups/Labels/preview-<вид>.png`), печать — в том же масштабе. Нет снимка макета — только печать.
  */
 export async function labelPair(page: Page, kind: string, title: string, w: number, h: number, print: Buffer) {
+  if (!SHOTS) return;
   const { readFileSync, existsSync, mkdirSync } = await import("node:fs");
   const file = `../../../docs/mockups/Labels/preview-${kind}.png`;
   if (!existsSync(file)) return;
