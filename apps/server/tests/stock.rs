@@ -2435,6 +2435,27 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     // «Размер»: 37 в наличии только у кроссовок; при «Все» — у обоих товаров есть 37.
     assert_eq!(names(&list("?stock=in&size=37").await), ["Кроссовки текстиль"]);
     assert_eq!(names(&list("?size=37").await).len(), 2);
+    // Замечание 49 к b1.2: несколько размеров через «;»; количество и сумма — только по выбранным.
+    let both = list("?size=37%3B38").await;
+    assert_eq!(names(&both).len(), 2);
+    assert_eq!(both["qty"], json!([{ "unit_code": "pair", "qty": 5 }]));
+    let in37 = list("?stock=in&size=37").await;
+    let sn37 = in37["rows"][0]["sizes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["label"] == "37")
+        .unwrap()["qty"]
+        .as_i64();
+    assert_eq!(in37["rows"][0]["qty"].as_i64(), sn37);
+    assert_eq!(in37["amount"].as_i64(), sn37.map(|q| q * 1_500_000));
+    let wrong = get(
+        &app,
+        &seller,
+        "/api/v1/stock/catalog?price_from=3000000&price_to=1000000",
+    )
+    .await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", wrong.body);
     // «Без продаж 90+»: продаж нет — считается от первого прихода (100 дней назад).
     assert_eq!(names(&list("?idle_days=90").await), ["Кроссовки текстиль"]);
     assert_eq!(names(&list("?idle_days=30").await), ["Кроссовки текстиль"]);

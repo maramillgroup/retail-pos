@@ -123,7 +123,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-fp__label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .uk-fp__input { min-width: 0; min-height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--ink); width: 100%; }
 select.uk-fp__input { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 16px 16px; cursor: pointer; text-overflow: ellipsis; }
-.uk-fp__pair { display: flex; gap: 6px; }
+.uk-fp__pair { display: flex; flex-wrap: wrap; gap: 6px; }
 .uk-fp__actions { display: flex; justify-content: flex-end; gap: 8px; }
 .uk-fp__reset { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
 .uk-fp__reset:hover { background: var(--hover); }

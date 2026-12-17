@@ -1262,7 +1262,13 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Фильтры" }).click();
     await page.getByRole("button", { name: "Сбросить" }).click();
     await page.getByLabel("Категория").selectOption({ label: "Лоферы" });
-    await page.getByLabel("Размер").selectOption({ label: "38" });
+    await page.getByRole("group", { name: "Размеры" }).getByRole("button", { name: "38", exact: true }).click();
+    // Замечание 49 к b1.2: «от» больше «до» — ошибка у полей, фильтр не применяется.
+    await page.getByLabel("Цена от").fill("30 000");
+    await page.getByLabel("Цена до").fill("10 000");
+    await expect(page.getByRole("alert").filter({ hasText: "Цена «от» больше цены «до»" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Проверьте цену" })).toBeVisible();
+    await page.getByLabel("Цена до").fill("");
     await page.getByLabel("Цена от").fill("20 000");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
     await expect(page.getByRole("button", { name: "Убрать фильтр «Лоферы»" })).toBeVisible();
@@ -1271,6 +1277,11 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "18c-products-filtered");
     await page.getByRole("button", { name: "Убрать фильтр «Лоферы»" }).click();
     await page.getByRole("button", { name: "Убрать фильтр «Размер 38»" }).click();
+    // Несколько размеров сразу — таблетка «Размеры 37, 38».
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    for (const z of ["37", "38"]) await page.getByRole("group", { name: "Размеры" }).getByRole("button", { name: z, exact: true }).click();
+    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+    await page.getByRole("button", { name: "Убрать фильтр «Размеры 37, 38»" }).click();
     await page.getByRole("button", { name: /^Убрать фильтр «от 20.000.₸»$/ }).click();
     await page.getByRole("button", { name: "Фильтры" }).click();
     await page.getByLabel("Наличие").selectOption({ label: "В наличии" });

@@ -94,9 +94,21 @@ function toQuery(f: Filters, q: string): Partial<ProductFilter> {
   };
 }
 
-/** Цена «от» и «до» — числа или пусто. */
+/** Ошибка цены «от — до»: не число или «от» больше «до» (замечание 49 к b1.2); иначе пусто. */
+function priceError(f: Filters): string | null {
+  if (![f.priceFrom, f.priceTo].every((t) => t.trim() === "" || parseMoney(t) !== null)) return "Цена — только цифры";
+  const from = parseMoney(f.priceFrom);
+  const to = parseMoney(f.priceTo);
+  return from !== null && to !== null && from > to ? "Цена «от» больше цены «до»" : null;
+}
+
 function pricesOk(f: Filters): boolean {
-  return [f.priceFrom, f.priceTo].every((t) => t.trim() === "" || parseMoney(t) !== null);
+  return priceError(f) === null;
+}
+
+/** Выбранные размеры: «37;38» — несколько сразу (замечание 49 к b1.2). */
+function sizesOf(v: string): string[] {
+  return v.split(";").filter(Boolean);
 }
 
 type Units = Map<string, UnitView>;
@@ -285,7 +297,7 @@ export function Products({ env }: { env: StockEnv }) {
     ...(filters.stock ? [{ key: "stock", label: name(STOCK, filters.stock), onRemove: () => setFilters({ ...filters, stock: "" }) }] : []),
     ...(filters.category ? [{ key: "category", label: categoryName(filters.category), onRemove: () => setFilters({ ...filters, category: "" }) }] : []),
     ...(filters.season ? [{ key: "season", label: SEASONS.find(([k]) => k === filters.season)?.[1] ?? "", onRemove: () => setFilters({ ...filters, season: "" }) }] : []),
-    ...(filters.size ? [{ key: "size", label: `Размер ${filters.size}`, onRemove: () => setFilters({ ...filters, size: "" }) }] : []),
+    ...(filters.size ? [{ key: "size", label: `${sizesOf(filters.size).length > 1 ? "Размеры" : "Размер"} ${sizesOf(filters.size).join(", ")}`, onRemove: () => setFilters({ ...filters, size: "" }) }] : []),
     ...(filters.supplier
       ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? "Поставщик", onRemove: () => setFilters({ ...filters, supplier: "" }) }]
       : []),
@@ -424,7 +436,26 @@ export function Products({ env }: { env: StockEnv }) {
             )}
           </FilterField>
           <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
-          <Choice label="Размер" all="Любой" value={draft.size} options={(data?.sizes ?? []).map((z) => [z, z])} onChange={(v) => setDraft({ ...draft, size: v })} />
+          <FilterField label="Размер">
+            {() => (
+              <div className="prod-size-pick" role="group" aria-label="Размеры">
+                {(data?.sizes ?? []).map((z) => {
+                  const on = sizesOf(draft.size).includes(z);
+                  return (
+                    <button
+                      key={z}
+                      type="button"
+                      className={on ? "prod-size-pick__b prod-size-pick__b--on" : "prod-size-pick__b"}
+                      aria-pressed={on}
+                      onClick={() => setDraft({ ...draft, size: (on ? sizesOf(draft.size).filter((x) => x !== z) : [...sizesOf(draft.size), z]).join(";") })}
+                    >
+                      {z}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </FilterField>
           <Choice label="Поставщик" all="Все" value={draft.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setDraft({ ...draft, supplier: v })} />
           <FilterField label="Цена, ₸">
             {(id) => (
@@ -448,6 +479,11 @@ export function Products({ env }: { env: StockEnv }) {
                   value={draft.priceTo}
                   onChange={(e) => setDraft({ ...draft, priceTo: e.target.value })}
                 />
+                {priceError(draft) && (
+                  <span className="uk-field__error" role="alert">
+                    {priceError(draft)}
+                  </span>
+                )}
               </div>
             )}
           </FilterField>

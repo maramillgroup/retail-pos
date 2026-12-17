@@ -545,7 +545,8 @@ pub struct ProductFilter {
     pub type_id: Option<Uuid>,
     /// `winter` / `demi` / `summer` / `all`.
     pub season: Option<String>,
-    /// Размер, например «38».
+    /// Размеры через «;», например «37;38» — товары, где есть любой из них; количество и сумма — только по ним
+    /// (замечание 49 к b1.2).
     pub size: Option<String>,
     pub supplier_id: Option<Uuid>,
     /// Цена продажи от и до, в тиынах.
