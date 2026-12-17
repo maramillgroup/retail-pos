@@ -31,13 +31,14 @@ tower-http = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }
 tracing = { workspace = true }
-
-[dev-dependencies]
-domain = { workspace = true }
+# Наполнение демо-магазина запросами API внутри сервера (demo_goods.rs).
 tower = { workspace = true, features = ["util"] }
 http-body-util = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
+
+[dev-dependencies]
+domain = { workspace = true }
 
 [lints]
 workspace = true
