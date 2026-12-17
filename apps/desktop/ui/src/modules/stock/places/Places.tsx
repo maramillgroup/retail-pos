@@ -306,7 +306,7 @@ export function Places({ env }: { env: StockEnv }) {
         <FoundLine count={`${data.count} ${plural(data.count, ["место", "места", "мест"])}`} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
       )}
       {note && (
-        <div className="uk-done" role="status">
+        <div className="uk-ds__toast" role="status">
           {note}
         </div>
       )}
