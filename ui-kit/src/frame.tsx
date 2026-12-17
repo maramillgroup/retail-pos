@@ -178,13 +178,14 @@ export function TopBarSearch({
           ref={inputRef}
           type="search"
           aria-label="Поиск по всему приложению"
-          placeholder="Товар, чек, клиент, документ"
+          placeholder={disabled ? "Поиск по всему — скоро" : "Товар, чек, клиент, документ"}
           value={value}
           disabled={disabled}
           onFocus={onFocus}
           onChange={(e) => onChange(e.target.value)}
         />
-        <kbd className="uk-tsearch__kbd">Ctrl K</kbd>
+        {/* На Mac — ⌘K, на Windows — Ctrl K (замечание 30 к b1.2). */}
+        <kbd className="uk-tsearch__kbd">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
       </label>
       {children}
     </div>

@@ -2,6 +2,7 @@
 // логика учёта в окне не выполняется: всё через API сервера (В0), офлайн-касса — с вехи В2.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_window;
 mod journal;
 mod printing;
 
@@ -110,8 +111,12 @@ fn keep_on_screen(window: &WebviewWindow) {
 }
 
 fn main() {
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_window::russian_menu);
+    let result = builder
         .plugin(tauri_plugin_dialog::init())
+        .on_menu_event(|app, event| app_window::menu_event(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             journal::log_read,
             journal::log_write,
@@ -130,7 +135,9 @@ fn main() {
                     builder = builder.initialization_script(&script);
                 }
                 let window = builder.build()?;
+                app_window::restore(&window);
                 keep_on_screen(&window);
+                app_window::remember(&window);
             }
             Ok(())
         })

@@ -133,6 +133,42 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     }
   };
 
+  // «Справка» в меню macOS (src-tauri/src/app_window.rs) вызывает окно: журнал и чат поддержки (замечание 31 к b1.2).
+  useEffect(() => {
+    const w = window as unknown as { __retailMenu?: (id: string) => void };
+    w.__retailMenu = (id) => {
+      if (id === "send-log") void sendJournal();
+      else if (id === "support") {
+        if (supportPhone) void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`));
+        else setToast("Номер поддержки пока не задан");
+      }
+    };
+    return () => {
+      delete w.__retailMenu;
+    };
+  });
+
+  // ⌘F / Ctrl F — курсор в поиск экрана; ⌘R / Ctrl R / F5 не перезагружают окно: несохранённое и вход не теряются
+  // (замечание 32 к b1.2). Масштаб ⌘+ / ⌘− — средствами окна (zoomHotkeysEnabled).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if ((mod && e.key.toLowerCase() === "r") || e.key === "F5") {
+        e.preventDefault();
+        setToast("Обновлять окно не нужно — данные обновляются сами");
+      } else if (mod && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "а")) {
+        const box = document.querySelector<HTMLInputElement>('[aria-modal="true"] input[type="search"], .uk-frame__main input[type="search"]');
+        if (box) {
+          e.preventDefault();
+          box.focus();
+          box.select();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
   const menu: StoreMenuItem[] = [
     { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Сменить пользователя: отсканируйте бейдж или введите PIN-код") },
