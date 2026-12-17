@@ -157,4 +157,24 @@ pub struct RoleDetail {
     pub name: String,
     pub home_blocks: Vec<String>,
     pub permissions: Vec<RolePermissionView>,
+    /// Права можно менять: у роли «Владелец» все права, их не снять (ТЗ 5.1).
+    pub editable: bool,
+}
+
+/// Новая роль (Настройки › Роли и права): права и блоки Главной — из выбранной роли или пустые (ТЗ 5.1).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CreateRoleRequest {
+    pub name: String,
+    pub copy_from: Option<Uuid>,
+}
+
+/// «Сохранить роль»: название, права и блоки Главной; подтверждение PIN-кодом или бейджем сотрудника сессии.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SaveRoleRequest {
+    pub name: String,
+    pub permissions: Vec<String>,
+    pub home_blocks: Vec<String>,
+    pub confirmation: Option<Confirmation>,
 }

@@ -59,26 +59,32 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
     await shots(page, "04-shell-owner");
     await menu.getByRole("link", { name: "Настройки" }).click();
-    const table = page.getByRole("table", { name: "Роли магазина" });
-    await expect(table.getByRole("row")).toHaveCount(4);
-    await table.getByRole("button", { name: /Прав включено/ }).click();
-    await expect(table.getByRole("row").nth(1)).toContainText("Продавец");
+    // Роли слева (макет Roles): встроенные роли, у каждой — число прав.
+    const roles = page.getByRole("navigation", { name: "Роли" });
+    await expect(roles.getByRole("button")).toHaveText([/^Владелец/, /^Старший продавец/, /^Продавец/, "+ Создать роль"]);
+    await expect(page.getByText(/Включено \d+ из \d+/)).toBeVisible();
     await shots(page, "05-roles");
-    // Встроенную роль можно переименовать; права не меняются.
-    await table.getByRole("button", { name: "Переименовать роль «Старший продавец»" }).click();
-    const dialog = page.getByRole("dialog", { name: "Переименовать роль" });
-    await dialog.getByLabel("Название роли").fill("Продавец");
-    await dialog.getByRole("button", { name: "Сохранить" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("Роль «Продавец» уже есть");
-    await shots(page, "05b-role-rename");
-    await dialog.getByLabel("Название роли").fill("Управляющая");
-    await dialog.getByRole("button", { name: "Сохранить" }).click();
-    await expect(page.getByRole("status")).toContainText("Роль переименована: «Управляющая»");
-    await expect(table).toContainText("Управляющая");
-    await table.getByRole("button", { name: "Переименовать роль «Управляющая»" }).click();
-    await page.getByRole("dialog").getByLabel("Название роли").fill("Старший продавец");
-    await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-    await expect(table).toContainText("Старший продавец");
+    // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
+    await roles.getByRole("button", { name: /^Старший продавец/ }).click();
+    await expect(page.getByLabel("Название роли")).toHaveValue("Старший продавец");
+    const save = async (pin: string) => {
+      await page.getByRole("button", { name: "Сохранить роль" }).click();
+      const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
+      await dialog.getByLabel("PIN-код").fill(pin);
+      await dialog.getByRole("button", { name: "Сохранить роль" }).click();
+      return dialog;
+    };
+    await page.getByLabel("Название роли").fill("Продавец");
+    const dup = await save("4821");
+    await expect(dup.getByRole("alert")).toContainText("Роль «Продавец» уже есть");
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Название роли").fill("Управляющая");
+    await save("4821");
+    await expect(page.getByRole("status")).toContainText("Роль «Управляющая» сохранена");
+    await expect(roles).toContainText("Управляющая");
+    await page.getByLabel("Название роли").fill("Старший продавец");
+    await save("4821");
+    await expect(roles).toContainText("Старший продавец");
   });
 
   test("меню значков и смена своего PIN из меню магазина", async () => {

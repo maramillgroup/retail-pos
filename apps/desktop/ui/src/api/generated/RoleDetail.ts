@@ -4,4 +4,8 @@ import type { RolePermissionView } from "./RolePermissionView";
 /**
  * Роль с правами по разделам и блоками Главной (Настройки › Роли и права).
  */
-export type RoleDetail = { role_id: string, code: string, name: string, home_blocks: Array<string>, permissions: Array<RolePermissionView>, };
+export type RoleDetail = { role_id: string, code: string, name: string, home_blocks: Array<string>, permissions: Array<RolePermissionView>, 
+/**
+ * Права можно менять: у роли «Владелец» все права, их не снять (ТЗ 5.1).
+ */
+editable: boolean, };

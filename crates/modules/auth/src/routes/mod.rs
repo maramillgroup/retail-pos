@@ -6,8 +6,8 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest,
-    RegisterDeviceResponse, RenameRoleRequest, RoleSummary,
+    BadgeLoginRequest, ChangePinRequest, CreateRoleRequest, LockScreenUser, LoginResponse, Me, PinLoginRequest,
+    RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -34,6 +34,8 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsRoles),
             rename_role,
         )
+        .post("/roles", Access::Permission(Permission::SettingsRoles), create_role)
+        .post("/roles/{id}", Access::Permission(Permission::SettingsRoles), save_role)
 }
 
 async fn register_device(
@@ -96,4 +98,21 @@ async fn role_detail(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<contracts::api::RoleDetail>> {
     Ok(Json(role_service::detail(&s.db, &ctx, id).await?))
+}
+
+async fn create_role(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<CreateRoleRequest>,
+) -> AppResult<Json<RoleDetail>> {
+    Ok(Json(role_service::create_role(&s.db, &ctx, &req).await?))
+}
+
+async fn save_role(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(req): Json<SaveRoleRequest>,
+) -> AppResult<Json<RoleDetail>> {
+    Ok(Json(role_service::save_role(&s.db, &ctx, id, &req, Utc::now()).await?))
 }

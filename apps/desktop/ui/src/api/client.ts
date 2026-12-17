@@ -28,6 +28,8 @@ import type { Me } from "./generated/Me";
 import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
 import type { RegisterDeviceResponse } from "./generated/RegisterDeviceResponse";
 import type { RoleSummary } from "./generated/RoleSummary";
+import type { RoleDetail } from "./generated/RoleDetail";
+import type { SaveRoleRequest } from "./generated/SaveRoleRequest";
 import type { DocumentInput } from "./generated/DocumentInput";
 import type { DocumentFilter } from "./generated/DocumentFilter";
 import type { DocumentList } from "./generated/DocumentList";
@@ -61,7 +63,7 @@ import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 
-export type { LockScreenUser, LoginResponse, Me, RoleSummary };
+export type { LockScreenUser, LoginResponse, Me, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   Confirmation,
   DocumentInput,
@@ -176,6 +178,10 @@ export const api = {
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
   renameRole: (session: string, roleId: string, name: string) =>
     request<undefined>("POST", `/auth/roles/${roleId}/name`, { session }, { name }),
+  role: (session: string, roleId: string) => request<RoleDetail>("GET", `/auth/roles/${roleId}`, { session }),
+  createRole: (session: string, name: string, copyFrom: string | null) =>
+    request<RoleDetail>("POST", "/auth/roles", { session }, { name, copy_from: copyFrom }),
+  saveRole: (session: string, roleId: string, body: SaveRoleRequest) => request<RoleDetail>("POST", `/auth/roles/${roleId}`, { session }, body),
 
   references: (session: string) => request<References>("GET", "/catalog/references", { session }),
   suppliers: (session: string) => request<SupplierView[]>("GET", "/catalog/suppliers", { session }),

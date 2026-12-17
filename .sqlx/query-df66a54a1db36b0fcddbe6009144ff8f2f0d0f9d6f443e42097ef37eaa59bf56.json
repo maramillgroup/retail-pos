@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE roles SET home_blocks = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df66a54a1db36b0fcddbe6009144ff8f2f0d0f9d6f443e42097ef37eaa59bf56"
+}

@@ -244,3 +244,105 @@ async fn builtin_role_can_be_renamed_without_changing_permissions() {
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
     t.drop().await;
 }
+
+/// Настройки › Роли и права (п. 12 замечаний к b1.1): новая роль из «Продавца», сохранение прав с PIN; снятое
+/// право действует сразу — сервер отказывает сотруднику этой роли; у «Владельца» все права; у своей роли нельзя
+/// снять «Роли и права».
+#[tokio::test]
+async fn role_permissions_are_saved_with_pin_and_checked_on_server() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let (owner, tatiana) = (user(&s, RoleCode::Owner), user(&s, RoleCode::Seller));
+    let (_, auth) = sign_in(&app, EMAIL, PASSWORD, owner.user_id, &owner.temporary_pin, "4821").await;
+    let (_, tauth) = sign_in(&app, EMAIL, PASSWORD, tatiana.user_id, &tatiana.temporary_pin, "6048").await;
+    let get = |path: String, a: String| {
+        let app = app.clone();
+        async move { call(&app, "GET", &path, &[("authorization", &a)], None).await }
+    };
+    let post = |path: String, body: serde_json::Value| {
+        let app = app.clone();
+        let a = auth.clone();
+        async move { call(&app, "POST", &path, &[("authorization", &a)], Some(body)).await }
+    };
+    let roles = get("/api/v1/auth/roles".into(), auth.clone()).await;
+    let role_id = |code: &str| {
+        roles
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["code"] == code)
+            .unwrap()["role_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (seller_role, owner_role) = (role_id("seller"), role_id("owner"));
+    let granted = |d: &serde_json::Value| -> Vec<String> {
+        d["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["granted"] == true)
+            .map(|p| p["code"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let pin = json!({ "by": "pin", "pin": "4821", "user_id": null });
+
+    // Новая роль из «Продавца»: те же права и блоки Главной.
+    let created = post(
+        "/api/v1/auth/roles".into(),
+        json!({ "name": "Кассир", "copy_from": seller_role }),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::OK, "{:?}", created.body);
+    let seller = get(format!("/api/v1/auth/roles/{seller_role}"), auth.clone()).await;
+    assert_eq!(granted(&created.body), granted(&seller.body));
+    assert_eq!(created.body["home_blocks"], seller.body["home_blocks"]);
+    assert_eq!(created.body["editable"], true);
+
+    // Татьяна (продавец) печатает этикетки; сняли галочку у «Продавца» — сервер ей отказывает сразу.
+    assert_eq!(
+        get("/api/v1/stock/labels?skus=".into(), tauth.clone()).await.status,
+        StatusCode::OK
+    );
+    let without: Vec<String> = granted(&seller.body)
+        .into_iter()
+        .filter(|c| c != "stock.labels.print")
+        .collect();
+    let body = json!({ "name": "Продавец", "permissions": without, "home_blocks": seller.body["home_blocks"], "confirmation": null });
+    let unconfirmed = post(format!("/api/v1/auth/roles/{seller_role}"), body.clone()).await;
+    assert_ne!(unconfirmed.status, StatusCode::OK, "сохранение роли без PIN");
+    let mut confirmed = body.clone();
+    confirmed["confirmation"] = pin.clone();
+    let saved = post(format!("/api/v1/auth/roles/{seller_role}"), confirmed).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert!(!granted(&saved.body).contains(&"stock.labels.print".to_owned()));
+    assert_eq!(
+        get("/api/v1/stock/labels?skus=".into(), tauth.clone()).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let me = get("/api/v1/auth/me".into(), tauth.clone()).await;
+    assert!(
+        !me.body["permissions"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("stock.labels.print"))
+    );
+
+    // «Владелец»: права не снимаются; у своей роли — не снять «Роли и права».
+    let owner_detail = get(format!("/api/v1/auth/roles/{owner_role}"), auth.clone()).await;
+    assert_eq!(owner_detail.body["editable"], false);
+    let fewer: Vec<String> = granted(&owner_detail.body)
+        .into_iter()
+        .filter(|c| c != "settings.roles")
+        .collect();
+    let refused = post(
+        format!("/api/v1/auth/roles/{owner_role}"),
+        json!({ "name": "Владелец", "permissions": fewer, "home_blocks": owner_detail.body["home_blocks"], "confirmation": pin }),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+    t.drop().await;
+}
