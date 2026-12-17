@@ -28,6 +28,7 @@ import { api, RequestError, type DocumentInput, type DocumentView, type HistoryE
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
+import { useDropEmptyDraft } from "../drafts";
 import { KINDS, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
@@ -246,6 +247,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const draft = doc?.status === "draft";
+  useDropEmptyDraft(env.session, "writeoffs", id, draft && lines.length === 0);
   const editable = draft && can(env, INFO.draft);
 
   // Сканер: размер товара открывается в панели с количеством 1 (макет WriteoffDoc 02-add).

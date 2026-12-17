@@ -46,6 +46,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
+import { useDropEmptyDraft } from "../drafts";
 import { KINDS, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
@@ -286,6 +287,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const draft = doc?.status === "draft";
+  useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);
   const editable = draft && can(env, INFO.draft);
 
   // Сканер: товар из базы открывается в панели с размером 1 (ТЗ 9.4).

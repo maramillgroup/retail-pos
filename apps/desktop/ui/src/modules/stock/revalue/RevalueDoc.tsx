@@ -28,6 +28,7 @@ import { api, RequestError, type DocumentInput, type DocumentView, type HistoryE
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
+import { useDropEmptyDraft } from "../drafts";
 import { KINDS, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
@@ -237,6 +238,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const draft = doc?.status === "draft";
+  useDropEmptyDraft(env.session, "revaluations", id, draft && lines.length === 0);
   const editable = draft && can(env, INFO.draft);
   const seeCost = can(env, "stock.products.view_cost");
 
