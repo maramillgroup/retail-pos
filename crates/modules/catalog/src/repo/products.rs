@@ -302,6 +302,15 @@ pub async fn suggestions(conn: &mut PgConnection) -> AppResult<Vec<SuggestionRow
 
 /// Удаляет один черновой товар этого черновика (его заменяет исправленная карточка). `false` — товар
 /// не черновой или из другого документа.
+/// Черновые товары документа (заведены в этом черновике прихода).
+pub async fn draft_ids(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(
+        sqlx::query_scalar!("SELECT id FROM products WHERE draft_doc_id = $1", doc_id)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
 pub async fn delete_draft(conn: &mut PgConnection, doc_id: Uuid, product_id: Uuid) -> AppResult<bool> {
     let own = sqlx::query_scalar!(
         "SELECT EXISTS (SELECT 1 FROM products WHERE id = $1 AND draft_doc_id = $2) AS \"own!\"",

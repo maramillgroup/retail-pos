@@ -3484,3 +3484,68 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     assert_eq!(other.status, StatusCode::OK, "{:?}", other.body);
     t.drop().await;
 }
+
+/// Замечание 1 к сборке b1.2: товар, заведённый в черновике прихода и убранный «×», не попадает в справочник
+/// после проведения — удаляется вместе со своей последней строкой.
+#[tokio::test]
+async fn draft_product_removed_from_receipt_is_not_published() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let card = |version: &Value, article: &str| {
+        json!({
+            "version": version, "name": "Тест ввода", "article": article, "category_id": r.shoes, "type_name": "Сапоги",
+            "gender": "female", "season": "winter", "unit_cost": 1_000_000, "sale_price": 2_000_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        })
+    };
+    let a = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        card(&d.body["version"], "ART-TEST-1"),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::OK, "{:?}", a.body);
+    let b = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        card(&a.body["version"], "ART-KEEP-1"),
+    )
+    .await;
+    assert_eq!(b.status, StatusCode::OK, "{:?}", b.body);
+    // «×» у строки ART-TEST-1: в черновике остаётся только ART-KEEP-1.
+    let keep: Vec<Value> = b.body["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["article"] == "ART-KEEP-1")
+        .map(|l| json!({ "sku_id": l["sku_id"], "qty": l["qty"], "unit_cost": l["unit_cost"], "sale_price": l["sale_price"] }))
+        .collect();
+    let saved = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": b.body["version"], "doc_date": DATE, "lines": keep }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let gone = get(&app, &owner, "/api/v1/stock/products?q=ART-TEST-1").await;
+    assert_eq!(gone.body.as_array().map(Vec::len), Some(0), "{:?}", gone.body);
+    let kept = get(&app, &owner, "/api/v1/stock/products?q=ART-KEEP-1").await;
+    assert_eq!(kept.body.as_array().map(Vec::len), Some(1), "{:?}", kept.body);
+    t.drop().await;
+}

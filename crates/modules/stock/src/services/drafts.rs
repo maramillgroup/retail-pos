@@ -66,6 +66,16 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, t, id, input.version).await?;
     write_draft(&mut tx, ctx, t, id, h.store_id, input).await?;
+    if t == DocType::Receipt {
+        // Товар, заведённый в этом черновике и убранный «×», удаляется вместе со своей последней строкой.
+        let skus: Vec<Uuid> = input.lines.iter().map(|l| l.sku_id).collect();
+        let used: Vec<Uuid> = module_catalog::sku_infos(&mut tx, &skus)
+            .await?
+            .into_iter()
+            .map(|i| i.product_id)
+            .collect();
+        module_catalog::drop_unused_draft_products(&mut tx, ctx, id, &used).await?;
+    }
     record(
         &mut tx,
         ctx,

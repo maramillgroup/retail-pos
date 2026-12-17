@@ -373,7 +373,14 @@ impl Posting<'_> {
         let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
         self.save_moves(conn, &ledger, 0, &locations, &batch_ids).await?;
         self.prices(conn, lines, "receipt_doc", |l| Some(l.sale_price)).await?;
-        // Черновые товары этого прихода становятся действующими (ТЗ 9.4).
+        // Черновые товары без строк (убраны «×») — не в справочник; остальные становятся действующими (ТЗ 9.4).
+        let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+        let used: Vec<Uuid> = module_catalog::sku_infos(&mut *conn, &skus)
+            .await?
+            .into_iter()
+            .map(|i| i.product_id)
+            .collect();
+        module_catalog::drop_unused_draft_products(conn, self.ctx, self.doc, &used).await?;
         module_catalog::activate_draft_products(conn, self.doc).await?;
         Ok(())
     }
