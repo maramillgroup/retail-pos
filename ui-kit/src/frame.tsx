@@ -109,8 +109,9 @@ export function TopBar({
       {search}
       <div className="uk-store" ref={box}>
         <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
           <span className="uk-store__mark" aria-hidden="true">
-            У
+            {(userName.trim()[0] ?? "У").toUpperCase()}
           </span>
           <span className="uk-store__name">{storeName}</span>
           <Icon name="chevronDown" size={14} strokeWidth={2} />

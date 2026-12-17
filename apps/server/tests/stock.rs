@@ -3765,7 +3765,8 @@ async fn list_views_are_stored_on_server_per_employee() {
     let t = TestDb::new().await;
     let app = t.app();
     let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
-    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let o = user(&s, RoleCode::Owner);
+    let (device, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
     let seller = login(&app, &s, RoleCode::Seller, "6048").await;
     let view = json!({ "order": ["name", "city"], "hidden": ["phone"], "perPage": 50 });
     let saved = post(
@@ -3808,5 +3809,43 @@ async fn list_views_are_stored_on_server_per_employee() {
     )
     .await;
     assert_eq!(get(&app, &owner, "/api/v1/core/prefs").await.body, json!([]));
+
+    // Замечание 74: журнал уходит на сервер без телефонов и e-mail; больше 512 КБ — нельзя.
+    let log = json!({ "app_version": "0.1.0-b1.3", "platform": "macos", "body": "ошибка 409 приход № 3\nтелефон +7 701 123 45 67, owner@demo.test" });
+    let by_device = |path: &'static str, body: Option<Value>| {
+        let app = app.clone();
+        let device = device.clone();
+        async move {
+            call(
+                &app,
+                if body.is_some() { "POST" } else { "GET" },
+                path,
+                &[("x-device-token", &device)],
+                body,
+            )
+            .await
+        }
+    };
+    let sent = by_device("/api/v1/core/support/logs", Some(log)).await;
+    assert_eq!(sent.status, StatusCode::NO_CONTENT, "{:?}", sent.body);
+    let mut conn = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let body: String = sqlx::query_scalar("SELECT body FROM support_logs")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    assert!(
+        body.contains("ошибка 409 приход № 3") && !body.contains("701") && !body.contains("owner@"),
+        "{body}"
+    );
+    let big = json!({ "app_version": "x", "platform": "x", "body": "а".repeat(300_000) });
+    assert_eq!(
+        post(&app, &owner, "/api/v1/core/support/logs", big).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        get(&app, &owner, "/api/v1/core/support").await.body,
+        json!({ "whatsapp": null })
+    );
     t.drop().await;
 }

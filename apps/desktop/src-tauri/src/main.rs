@@ -2,6 +2,7 @@
 // логика учёта в окне не выполняется: всё через API сервера (В0), офлайн-касса — с вехи В2.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod journal;
 mod printing;
 
 use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
@@ -98,6 +99,9 @@ fn main() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            journal::log_read,
+            journal::log_write,
+            journal::open_support_chat,
             printing::printers,
             printing::print_page,
             printing::save_pdf,

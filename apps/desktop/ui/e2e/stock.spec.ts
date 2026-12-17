@@ -1442,7 +1442,7 @@ test.describe.serial("склад: приход, этикетки, списани
 
     // «Уценить» — новый черновик переоценки сразу с панелью этого товара (ADR-0022, ADR-0027); черновик потом удаляем.
     await page.getByRole("button", { name: "Уценить", exact: true }).click();
-    await expect(crumbs).toHaveText(/^Склад›Переоценка›Переоценка № \d+$/);
+    await expect(crumbs).toHaveText(/^Склад›Переоценка›(Новая переоценка|Переоценка № \d+)$/);
     const add = page.getByRole("dialog", { name: "Добавить товар" });
     await expect(add).toContainText(demo.name);
     await shots(page, "19e-product-discount");

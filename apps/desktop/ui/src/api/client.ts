@@ -1,5 +1,8 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
+import { journal, pathOf } from "../app/journal";
 import type { ApiError } from "./generated/ApiError";
+import type { SupportInfo } from "./generated/SupportInfo";
+import type { SupportLogInput } from "./generated/SupportLogInput";
 import type { UserPref } from "./generated/UserPref";
 import type { UserPrefInput } from "./generated/UserPrefInput";
 import type { LocationInput } from "./generated/LocationInput";
@@ -156,6 +159,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
+    journal("api", `${method} ${pathOf(path)} — нет связи`);
     throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
   }
   if (resp.status === 204) return undefined as T;
@@ -163,6 +167,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
   const data: unknown = text ? JSON.parse(text) : null;
   if (!resp.ok) {
     const e = (data ?? {}) as Partial<ApiError>;
+    // В журнал — адрес, код и текст ошибки, без тела запроса (ПДн, PIN).
+    journal("api", `${method} ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
     throw new RequestError(resp.status, e.code ?? "error", e.message ?? `Ошибка сервера (${resp.status})`);
   }
   return data as T;
@@ -179,6 +185,9 @@ export const api = {
   prefs: (session: string) => request<UserPref[]>("GET", "/core/prefs", { session }),
   savePref: (session: string, input: UserPrefInput) => request<undefined>("POST", "/core/prefs", { session }, input),
   resetMyTables: (session: string) => request<undefined>("POST", "/core/prefs/reset-tables", { session }, {}),
+  /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
+  supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
+  sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),

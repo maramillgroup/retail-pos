@@ -120,3 +120,22 @@ function browserDownload(name: string, bytes: Uint8Array, mime: string) {
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Строка в журнал на компьютере (src-tauri/src/journal.rs); в браузере — ничего. */
+export async function logWrite(line: string): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("log_write", { line });
+}
+
+/** Журнал с компьютера для поддержки; в браузере — `null`. */
+export async function logRead(): Promise<string | null> {
+  const t = app();
+  return t ? ((await t.invoke("log_read")) as string) : null;
+}
+
+/** Чат WhatsApp поддержки: в программе — браузер системы, в браузере — новая вкладка. */
+export async function openSupportChat(phone: string): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("open_support_chat", { phone });
+  else window.open(`https://wa.me/${phone}`, "_blank", "noopener");
+}

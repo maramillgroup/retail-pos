@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
+import { AppFrame, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, openSupportChat, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
 import { RolesPage } from "../modules/settings/Roles";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
 import { CrumbsProvider } from "./crumbs";
-import { defaultMenuMode, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { journalText } from "./journal";
+import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
@@ -95,12 +96,35 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   const clearToast = useCallback(() => setToast(null), []);
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
 
+  // «Справка» (замечания 31, 74 к b1.2): журнал — на наш сервер, чат — WhatsApp поддержки, если номер задан на сервере.
+  const [supportPhone, setSupportPhone] = useState<string | null>(null);
+  useEffect(() => {
+    const device = prefs.deviceToken();
+    if (device)
+      void api
+        .supportInfo(device)
+        .then((i) => setSupportPhone(i.whatsapp))
+        .catch(() => undefined);
+  }, []);
+  const sendJournal = async () => {
+    const device = prefs.deviceToken();
+    if (!device) return;
+    try {
+      await api.sendJournal(device, { app_version: __APP_VERSION__, platform: detectPlatform(navigator.userAgent), body: await journalText() });
+      setToast("Журнал отправлен в поддержку");
+    } catch (e) {
+      setToast(e instanceof RequestError ? `Журнал не отправлен: ${e.message}` : "Журнал не отправлен");
+    }
+  };
+
   const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
   const menu: StoreMenuItem[] = [
     { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Сменить пользователя: отсканируйте бейдж или введите PIN-код") },
     { label: "Сменить свой PIN-код", icon: "key", onClick: () => setPinDialog(true) },
     ...(allowed.includes("settings") ? [{ label: "Настройки", icon: "settings" as const, onClick: () => void (window.location.hash = "#/settings") }] : []),
     { label: "Другие магазины — позже", later: true },
+    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => void sendJournal() },
+    ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
     { label: `Версия ${__APP_VERSION__}`, later: true },
   ];

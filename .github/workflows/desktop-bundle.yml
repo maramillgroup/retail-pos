@@ -97,6 +97,8 @@ jobs:
             if env | grep -q '^APPLE_'; then echo "в режиме ${MAC_SIGNING:-windows} заданы переменные APPLE_*"; exit 1; fi
           fi
           unset SECRET_APPLE_CERTIFICATE SECRET_APPLE_CERTIFICATE_PASSWORD SECRET_APPLE_SIGNING_IDENTITY SECRET_APPLE_API_ISSUER SECRET_APPLE_API_KEY
+          # Версия в меню магазина — номер сборки из метки: «0.1.0-b1.3» (замечание 29 к b1.2).
+          case "${GITHUB_REF_NAME:-}" in desktop-v*) export RETAIL_BUILD_LABEL="${GITHUB_REF_NAME#desktop-v}" ;; esac
           pnpm --filter @retail/desktop tauri build ${{ matrix.args }} ${TAURI_EXTRA_ARGS:-}
 
       - name: Clippy оболочки Tauri

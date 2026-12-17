@@ -8,6 +8,7 @@ pub mod prefs;
 mod repo;
 mod routes;
 pub mod settings;
+pub mod support;
 pub mod tenants;
 
 use platform::Routes;

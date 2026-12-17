@@ -104,6 +104,22 @@ pub struct UserPref {
     pub value: serde_json::Value,
 }
 
+/// «Справка»: номер WhatsApp поддержки (только цифры) из настроек сервера; пусто — пункта «Написать в поддержку» нет.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupportInfo {
+    pub whatsapp: Option<String>,
+}
+
+/// «Отправить журнал в поддержку»: журнал приложения без ПДн, PIN-кодов, токенов и паролей (ADR-0002).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupportLogInput {
+    pub app_version: String,
+    pub platform: String,
+    pub body: String,
+}
+
 /// Записать настройку; `value` пусто — удалить.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
