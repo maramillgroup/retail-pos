@@ -25,7 +25,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
 
   test("экран блокировки: сотрудник из списка (имя и роль) и вход по временному PIN", async () => {
     const who = page.getByLabel("Сотрудник");
-    await expect(who.getByRole("option")).toHaveText(["Выберите себя", "Дарья С. — Владелец", "Марина — Старший продавец", "Татьяна — Продавец"]);
+    await expect(who.getByRole("option")).toHaveText(["Выберите себя", "Дарья С. — Владелец", "Марина — Управляющий", "Татьяна — Продавец"]);
     await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
     await shots(page, "02-lock");
     await who.selectOption({ label: "Дарья С. — Владелец" });
@@ -61,12 +61,12 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await menu.getByRole("link", { name: "Настройки" }).click();
     // Роли слева (макет Roles): встроенные роли, у каждой — число прав.
     const roles = page.getByRole("navigation", { name: "Роли" });
-    await expect(roles.getByRole("button")).toHaveText([/^Владелец/, /^Старший продавец/, /^Продавец/, "+ Создать роль"]);
+    await expect(roles.getByRole("button")).toHaveText([/^Владелец/, /^Управляющий/, /^Продавец/, "+ Создать роль"]);
     await expect(page.getByText(/Включено \d+ из \d+/)).toBeVisible();
     await shots(page, "05-roles");
     // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
-    await roles.getByRole("button", { name: /^Старший продавец/ }).click();
-    await expect(page.getByLabel("Название роли")).toHaveValue("Старший продавец");
+    await roles.getByRole("button", { name: /^Управляющий/ }).click();
+    await expect(page.getByLabel("Название роли")).toHaveValue("Управляющий");
     const save = async (pin: string) => {
       await page.getByRole("button", { name: "Сохранить роль" }).click();
       const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
@@ -82,9 +82,9 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await save("4821");
     await expect(page.getByRole("status")).toContainText("Роль «Управляющая» сохранена");
     await expect(roles).toContainText("Управляющая");
-    await page.getByLabel("Название роли").fill("Старший продавец");
+    await page.getByLabel("Название роли").fill("Управляющий");
     await save("4821");
-    await expect(roles).toContainText("Старший продавец");
+    await expect(roles).toContainText("Управляющий");
   });
 
   test("меню значков и смена своего PIN из меню магазина", async () => {

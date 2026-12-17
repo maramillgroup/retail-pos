@@ -332,14 +332,6 @@ pub async fn delete_role(
     Ok(())
 }
 
-/// Название роли при начальной настройке магазина (демо-данные), без аудита.
-pub async fn set_initial_name(conn: &mut PgConnection, role_id: Uuid, name: &str) -> AppResult<()> {
-    if !repo::rename_role(conn, role_id, name, None).await? {
-        return Err(AppError::NotFound);
-    }
-    Ok(())
-}
-
 /// Новое название роли, в том числе встроенной (Настройки › Роли и права); права не меняются.
 pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<()> {
     let by = ctx.user()?;

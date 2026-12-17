@@ -1442,10 +1442,10 @@ test.describe.serial("склад: приход, этикетки, списани
     }, cardUrl);
     await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
 
-    // Управляющий (Марина, «Старший продавец»): в «Изменить товар» единица — текстом, как в макете 05-edit.
+    // Управляющий (Марина): в «Изменить товар» единица — текстом, как в макете 05-edit.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-    await page.getByLabel("Сотрудник").selectOption({ label: "Марина — Старший продавец" });
+    await page.getByLabel("Сотрудник").selectOption({ label: "Марина — Управляющий" });
     await typePin(page, "7395");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();

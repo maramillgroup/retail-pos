@@ -140,8 +140,8 @@ async fn builtin_role_can_be_renamed_without_changing_permissions() {
     let roles = call(&app, "GET", "/api/v1/auth/roles", &[("authorization", &auth)], None).await;
     let list = roles.body.as_array().unwrap();
     let names: Vec<&str> = list.iter().map(|r| r["name"].as_str().unwrap()).collect();
-    // По старшинству: Владелец, Старший продавец, Продавец.
-    assert_eq!(names, ["Владелец", "Старший продавец", "Продавец"]);
+    // По старшинству: Владелец, Управляющий, Продавец.
+    assert_eq!(names, ["Владелец", "Управляющий", "Продавец"]);
     let senior = list.iter().find(|r| r["code"] == "manager").unwrap();
     let id = senior["role_id"].as_str().unwrap();
     let perms = senior["permissions"].as_i64();
