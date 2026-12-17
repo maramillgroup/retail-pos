@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, ConfirmDialog, Dialog, ErrorBanner, Select, Skeleton, TextField, Toast, type ConfirmBy } from "@retail/ui-kit";
+import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, SectionTabs, Select, Skeleton, TextField, Toast, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 
 /** Блоки Главной (ТЗ 5.3): код на сервере → подпись. */
@@ -26,6 +26,53 @@ const MENU: [string, string][] = [
   ["Помощник", "ai."],
   ["Настройки", "settings."],
 ];
+
+/**
+ * Подзаголовки прав внутри раздела — как в макете Roles (решение заказчика к b1.2 п. 46: набор прав по ТЗ, вид — по
+ * макету). Право без подзаголовка — в «Прочее».
+ */
+const PARTS: Record<string, [string, string[]][]> = {
+  Главная: [["Доступ", ["home.view", "home.profit"]]],
+  РМК: [
+    ["Продажа", ["pos.sell", "pos.customer.find", "pos.return"]],
+    ["Скидки", ["pos.discount.manual", "pos.discount.birthday"]],
+    ["Касса и смена", ["pos.shift.open_close", "pos.cash_in_out"]],
+  ],
+  Продажи: [
+    ["Чеки и заказы", ["sales.receipts.view", "sales.orders.manage"]],
+    ["Покупатели и акции", ["sales.customers.view", "sales.customers.delete", "sales.customers.edit_birthdate", "sales.promos.manage"]],
+  ],
+  Склад: [
+    ["Товары", ["stock.products.view", "stock.products.view_cost", "stock.products.edit", "stock.labels.print", "stock.places.manage", "stock.suppliers.manage"]],
+    [
+      "Операции",
+      ["stock.receipt.draft", "stock.receipt.post", "stock.writeoff.draft", "stock.writeoff.post", "stock.revalue.draft", "stock.revalue.post", "stock.inventory.count", "stock.inventory.post", "stock.unpost"],
+    ],
+  ],
+  Персонал: [
+    ["Сотрудники", ["staff.view", "staff.edit", "staff.badges", "staff.access.close"]],
+    ["Табель и зарплата", ["staff.timesheet.view", "staff.payroll.pay"]],
+  ],
+  Помощник: [
+    ["Чат", ["ai.chat", "ai.dialogs.all"]],
+    ["База знаний и обращения", ["ai.kb.edit", "ai.tickets.all"]],
+  ],
+};
+
+/** Право с большой буквы — как в макете. */
+export function capital(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Подзаголовки раздела: права по `PARTS`, остальные — «Доступ» (или «Прочее», если подзаголовки есть). */
+export function partsOf(section: string, items: RoleDetail["permissions"]): { title: string; items: RoleDetail["permissions"] }[] {
+  const plan = PARTS[section] ?? [];
+  const used = new Set(plan.flatMap(([, codes]) => codes));
+  const parts = plan.map(([title, codes]) => ({ title, items: items.filter((p) => codes.includes(p.code)) })).filter((p) => p.items.length > 0);
+  const rest = items.filter((p) => !used.has(p.code));
+  if (rest.length) parts.push({ title: plan.length ? "Прочее" : "Доступ", items: rest });
+  return parts;
+}
 
 /** Разделы прав в порядке матрицы 5.2 (он же порядок меню). */
 export function sectionsOf(perms: RoleDetail["permissions"], on: Set<string>) {
@@ -153,16 +200,100 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
     void loadRoles();
   };
 
+  const toggleBlock = (k: string) =>
+    setBlocks((b) => {
+      const n = new Set(b);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+
+  // «Сохранено» после сохранения — пока роль снова не изменили (замечание 48 к b1.2).
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (dirty) setSaved(false);
+  }, [dirty]);
+  const [deleting, setDeleting] = useState(false);
+
+  // Название — крупно со ✎: Enter сохраняет сразу, Esc возвращает прежнее (решение заказчика к b1.2 п. 46).
+  const saveName = async () => {
+    if (!detail) return;
+    const n = name.trim();
+    if (!n || n === detail.name) return setName(detail.name);
+    try {
+      await api.renameRole(session, detail.role_id, n);
+      setDetail({ ...detail, name: n });
+      setSaved(true);
+      setToast(`Роль «${n}» сохранена`);
+      void loadRoles();
+    } catch (e) {
+      fail(e, "Не удалось переименовать роль");
+    }
+  };
+
+  const remove = async (by: ConfirmBy) => {
+    if (!detail) return;
+    await api.deleteRole(session, detail.role_id, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+    setDeleting(false);
+    setToast(`Роль «${detail.name}» удалена`);
+    setRoleId(null);
+    setDetail(null);
+    await loadRoles();
+  };
+
+  // Разделы прав — подзаголовки в два столбца; блоки Главной — частью раздела «Главная», такими же галочками
+  // (замечания 46, 48 к b1.2).
+  const groups = sections.map((s) => {
+    const parts = partsOf(s.title, s.items).map((pt) => ({
+      title: pt.title,
+      entries: pt.items.map((p) => ({
+        key: p.code,
+        label: `${capital(p.title)}${p.require_pin && on.has(p.code) ? " · PIN" : ""}`,
+        checked: on.has(p.code),
+        toggle: () => toggle(p.code),
+        disabled: !editable,
+      })),
+    }));
+    let count = s.count;
+    let all = s.items.length;
+    const home = s.title === "Главная";
+    if (home) {
+      parts.push({
+        title: "Блоки на Главной",
+        entries: HOME_BLOCKS.map(([k, t]) => ({ key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: false })),
+      });
+      count += blocks.size;
+      all += HOME_BLOCKS.length;
+    }
+    const full = count === all;
+    const setAll = () => {
+      if (editable) toggleSection(s.items, s.count === s.items.length && (!home || blocks.size === HOME_BLOCKS.length));
+      if (home) setBlocks(full ? new Set() : new Set(HOME_BLOCKS.map(([k]) => k)));
+    };
+    const onTitles = parts.flatMap((pt) => pt.entries.filter((e) => e.checked).map((e) => e.label));
+    return { title: s.title, parts, count, all, full, none: count === 0, setAll, onTitles, canAll: editable || home };
+  });
   const menu = menuOf(on);
   const homes = HOME_BLOCKS.filter(([k]) => blocks.has(k)).map(([, t]) => t);
+  const menuCards = menu.map((m) => ({ title: m, items: (detail?.permissions ?? []).filter((p) => p.section === m && on.has(p.code)).map((p) => capital(p.title)) }));
 
   return (
     <section className="page">
-      <div className="tabs" role="tablist" aria-label="Настройки">
-        <span className="tabs__tab" role="tab" aria-selected="true">
-          Роли и права
-        </span>
-      </div>
+      <SectionTabs
+        label="Разделы настроек"
+        current="roles"
+        tabs={[
+          { key: "company", label: "Компания" },
+          { key: "roles", label: "Роли и права", href: "#/settings" },
+          { key: "security", label: "PIN и защита" },
+          { key: "print", label: "Печать" },
+          { key: "customers", label: "Клиенты" },
+          { key: "assist", label: "Помощник" },
+          { key: "sync", label: "Связь и копии" },
+          { key: "look", label: "Внешний вид" },
+          { key: "modules", label: "Модули" },
+        ]}
+      />
       <p className="page__lead">Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены</p>
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
       <div className="roles">
@@ -191,86 +322,95 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
             </div>
           ) : (
             <>
-              <TextField label="Название роли" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+              <div className="roles__name">
+                <input
+                  aria-label="Название роли"
+                  className="roles__name-input"
+                  value={name}
+                  maxLength={40}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void saveName();
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      setName(detail.name);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                />
+                <button type="button" className="roles__name-edit" aria-label="Изменить название" title="Изменить название: Enter — сохранить, Esc — отменить" onClick={(e) => (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus()}>
+                  <Icon name="pencil" size={18} strokeWidth={2} />
+                </button>
+              </div>
               {!editable && <p className="page__lead">У владельца все права — их не снять. Можно изменить название и блоки Главной.</p>}
               <div className="roles__bar">
                 <span>
-                  Включено <b>{on.size}</b> из {total}
+                  Включено <b>{on.size + blocks.size}</b> из {total + HOME_BLOCKS.length}
                 </span>
-                <button type="button" className="uk-fp__reset" onClick={() => setOpen(new Set(sections.map((s) => s.title)))}>
+                <button type="button" className="uk-fp__reset" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
                   Развернуть все
                 </button>
                 <button type="button" className="uk-fp__reset" onClick={() => setOpen(new Set())}>
                   Свернуть все
                 </button>
               </div>
-              {sections.map((s) => {
-                const full = s.count === s.items.length;
-                const none = s.count === 0;
-                const isOpen = open.has(s.title);
-                const onTitles = s.items.filter((p) => on.has(p.code)).map((p) => p.title);
+              {groups.map((g) => {
+                const isOpen = open.has(g.title);
                 return (
-                  <div key={s.title} className="roles__sec">
+                  <div key={g.title} className="roles__sec">
                     <div className="roles__sec-head">
                       <button
                         type="button"
                         role="checkbox"
-                        aria-checked={full ? "true" : none ? "false" : "mixed"}
-                        aria-label={`Весь раздел «${s.title}»`}
+                        aria-checked={g.full ? "true" : g.none ? "false" : "mixed"}
+                        aria-label={`Весь раздел «${g.title}»`}
                         className="roles__all"
-                        data-state={full ? "full" : none ? "none" : "part"}
-                        disabled={!editable}
-                        onClick={() => toggleSection(s.items, full)}
+                        data-state={g.full ? "full" : g.none ? "none" : "part"}
+                        disabled={!g.canAll}
+                        onClick={g.setAll}
                       />
-                      <button type="button" className="roles__sec-title" aria-expanded={isOpen} onClick={() => flip(s.title)}>
-                        <b>{s.title}</b>
-                        {!isOpen && <span className="roles__sum">{none ? "Раздел скрыт" : full ? "Всё включено" : onTitles.join(" · ")}</span>}
+                      <button type="button" className="roles__sec-title" aria-expanded={isOpen} onClick={() => flip(g.title)}>
+                        <span className="roles__sec-name">
+                          <b>{g.title}</b>
+                          {!isOpen && <span className="roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Всё включено" : g.onTitles.join(" · ")}</span>}
+                        </span>
+                        <span className="roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
+                          {g.count} из {g.all}
+                        </span>
+                        <Icon name="chevronDown" size={18} strokeWidth={2} className="roles__chev" data-open={isOpen ? "true" : undefined} />
                       </button>
-                      <span className="uk-pill uk-pill--mute">
-                        {s.count} из {s.items.length}
-                      </span>
                     </div>
                     {isOpen && (
-                      <div className="roles__items">
-                        {s.items.map((p) => (
-                          <label key={p.code} className="roles__item">
-                            <input type="checkbox" checked={on.has(p.code)} disabled={!editable} onChange={() => toggle(p.code)} />
-                            <span>
-                              {p.title}
-                              {p.require_pin && on.has(p.code) ? " · PIN" : ""}
-                            </span>
-                          </label>
+                      <div className="roles__parts">
+                        {g.parts.map((pt) => (
+                          <div key={pt.title} className="roles__part" role="group" aria-label={pt.title}>
+                            <span className="roles__part-title">{pt.title}</span>
+                            {pt.entries.map((e) => (
+                              <label key={e.key} className="roles__item">
+                                <input type="checkbox" checked={e.checked} disabled={e.disabled} onChange={e.toggle} />
+                                <span>{e.label}</span>
+                              </label>
+                            ))}
+                          </div>
                         ))}
                       </div>
                     )}
                   </div>
                 );
               })}
-              <div className="roles__sec">
-                <div className="roles__sec-head">
-                  <b>Блоки на Главной</b>
-                </div>
-                <div className="roles__items">
-                  {HOME_BLOCKS.map(([k, t]) => (
-                    <label key={k} className="roles__item">
-                      <input
-                        type="checkbox"
-                        checked={blocks.has(k)}
-                        onChange={() =>
-                          setBlocks((b) => {
-                            const n = new Set(b);
-                            if (n.has(k)) n.delete(k);
-                            else n.add(k);
-                            return n;
-                          })
-                        }
-                      />
-                      <span>{t}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
               <div className="roles__actions">
+                {detail.code === "custom" && (
+                  <Button variant="ghost" onClick={() => setDeleting(true)}>
+                    Удалить роль
+                  </Button>
+                )}
+                {saved && !dirty && (
+                  <span className="roles__saved" role="status">
+                    Сохранено
+                  </span>
+                )}
                 <Button variant="ghost" disabled={!dirty} onClick={() => show(detail)}>
                   Отменить
                 </Button>
@@ -284,21 +424,26 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
 
         {detail && (
           <aside className="roles__preview uk-card" aria-label={`Предпросмотр: ${name || detail.name}`}>
-            <b>Предпросмотр: {name || detail.name}</b>
+            <h2 className="roles__preview-title">Предпросмотр: {name || detail.name}</h2>
             <span className="roles__label">Блоки на Главной</span>
             {homes.length ? (
-              <ul>
+              <div className="roles__chips">
                 {homes.map((t) => (
-                  <li key={t}>{t}</li>
+                  <span key={t} className="roles__chip">
+                    {t}
+                  </span>
                 ))}
-              </ul>
+              </div>
             ) : (
               <span className="roles__sum">Нет блоков</span>
             )}
             <span className="roles__label">Меню</span>
-            <ul aria-label="Меню роли">
-              {menu.map((t) => (
-                <li key={t}>{t}</li>
+            <ul className="roles__menu" aria-label="Меню роли">
+              {menuCards.map((m) => (
+                <li key={m.title} className="roles__menu-card">
+                  <b>{m.title}</b>
+                  <span>{m.items.join(" · ")}</span>
+                </li>
               ))}
             </ul>
           </aside>
@@ -312,8 +457,21 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
           text="Права изменятся сразу у всех сотрудников с этой ролью."
           okLabel="Сохранить роль"
           danger={false}
-          onConfirm={save}
+          onConfirm={async (by) => {
+            await save(by);
+            setSaved(true);
+          }}
           onClose={() => setSaving(false)}
+        />
+      )}
+      {deleting && detail && (
+        <ConfirmDialog
+          variant="pin"
+          title={`Удалить роль «${detail.name}»?`}
+          text="Удалить можно роль, у которой нет сотрудников. Встроенные роли не удаляются."
+          okLabel="Удалить роль"
+          onConfirm={remove}
+          onClose={() => setDeleting(false)}
         />
       )}
       {creating && roles && (
