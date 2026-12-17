@@ -32,6 +32,7 @@ import {
   periodError,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView, type UnitView } from "../../../api/client";
+import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
@@ -178,6 +179,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
+      await whenDraftsDropped();
       const d = await api.documents(session, LIST, toQuery(filters, q));
       const none = d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0;
       if (my !== loadSeq.current) return;

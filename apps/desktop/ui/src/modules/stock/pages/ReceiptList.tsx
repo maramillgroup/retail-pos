@@ -34,6 +34,7 @@ import {
   parseDmy,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView, type UnitView } from "../../../api/client";
+import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
@@ -195,6 +196,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
+      await whenDraftsDropped();
       const d = await api.documents(session, "receipts", toQuery(filters, q));
       const none = d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0;
       // Ответ на прежний текст поиска («нетта…») не затирает ответ на текущий (замечание 26 к b1.2).
