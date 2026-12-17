@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PanelRow, SidePanel, formatPhone } from "@retail/ui-kit";
-import { api, type SupplierInput, type SupplierView } from "../../../api/client";
+import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
 /**
@@ -27,19 +27,23 @@ export function SupplierPanel({
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Похожий поставщик уже есть (сервер, замечание 14): текст и «Создать всё равно». */
+  const [similar, setSimilar] = useState<string | null>(null);
   const set = (p: Partial<SupplierInput>) => setF((x) => ({ ...x, ...p }));
   const text = (v: string | null) => v ?? "";
   const opt = (v: string) => (v.trim() ? v : null);
 
-  const save = async () => {
+  const save = async (anyway = false) => {
     setError(null);
+    setSimilar(null);
     if (!f.name.trim()) return setError("Введите название поставщика");
     setBusy(true);
     try {
-      const body = { ...f, name: f.name.trim() };
+      const body = { ...f, name: f.name.trim(), ...(anyway ? { confirm_similar: true } : {}) };
       onSaved(supplier ? await api.updateSupplier(session, supplier.id, body) : await api.createSupplier(session, body));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось сохранить поставщика");
+      if (e instanceof RequestError && e.status === 409 && !supplier) setSimilar(e.message);
+      else setError(e instanceof Error ? e.message : "Не удалось сохранить поставщика");
     } finally {
       setBusy(false);
     }
@@ -72,6 +76,14 @@ export function SupplierPanel({
         )
       }
     >
+      {similar && (
+        <div className="uk-cf__error uk-sp__hit" role="alert">
+          <span>{similar}</span>
+          <button type="button" className="uk-btn48 uk-btn48--grey" disabled={busy} onClick={() => void save(true)}>
+            Создать всё равно
+          </button>
+        </div>
+      )}
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}
