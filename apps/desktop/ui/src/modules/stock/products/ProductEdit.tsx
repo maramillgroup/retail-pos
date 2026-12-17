@@ -397,9 +397,10 @@ export function ProductEdit({
         </PanelRow>
         {seeCost && (data.last_cost !== null || data.cost_unknown) && (
           <div className="uk-sp__row">
-            <span className="uk-sp__label">Закупочная цена</span>
+            <span className="uk-sp__label">Закупочная цена, последняя</span>
             <span className="uk-sp__value">
-              <b>{data.last_cost !== null ? `последний ${formatMoney(data.last_cost)}` : "закупка не указана"}</b>
+              <b>{data.last_cost !== null ? formatMoney(data.last_cost) : "закупка не указана"}</b>
+              {data.avg_cost !== null && <span>Средняя себестоимость остатка: {formatMoney(data.avg_cost)}</span>}
               <span>Берётся из приходов, по партиям: {batches}. Ошибка в закупочной цене — исправьте приход.</span>
             </span>
           </div>

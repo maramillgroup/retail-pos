@@ -877,7 +877,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(edit.getByRole("button", { name: "Больше" })).toHaveCount(0);
     await expect(edit.getByLabel("Новая цена")).toHaveValue("28 000");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
-    await expect(edit).toContainText("закупочная 17 500 ₸");
+    await expect(edit).toContainText("последняя закупочная 17 500 ₸");
+    await expect(edit).toContainText("Средняя себестоимость остатка: 17 500 ₸");
     await expect(edit.getByRole("radio", { name: "Конец сезона" })).toHaveAttribute("aria-checked", "true");
     await expect(edit.getByRole("button", { name: "Сохранить · 2 пары" })).toBeVisible();
     await pair(page, "RevalueDoc", "05-row-panel");

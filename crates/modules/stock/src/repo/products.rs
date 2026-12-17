@@ -140,8 +140,8 @@ pub async fn batches_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uui
            JOIN skus k ON k.id = b.sku_id
            JOIN documents d ON d.id = b.receipt_doc_id
            WHERE b.store_id = $1 AND k.product_id = $2
-           GROUP BY d.id, d.number, b.unit_cost, b.cost_known
-           ORDER BY max(b.received_at) DESC, d.number DESC"#,
+           GROUP BY d.id, d.number, d.doc_date, b.unit_cost, b.cost_known
+           ORDER BY d.doc_date DESC, max(b.received_at) DESC, d.number DESC"#,
         store_id,
         product_id
     )

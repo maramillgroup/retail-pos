@@ -27,12 +27,16 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
         .into_iter()
         .map(|b| (b.sku_id, b.qty))
         .collect();
-    // «Закупочная» в переоценке — средняя себестоимость остатка, по праву (ADR-0022 п. 4).
-    let costs: HashMap<Uuid, i64> = if ctx.granted.has(Permission::StockProductsViewCost) {
+    // Последняя закупочная и средняя себестоимость остатка — по праву (ADR-0022 п. 4, замечание 7 к b1.2).
+    let (costs, last): (HashMap<Uuid, i64>, HashMap<Uuid, i64>) = if ctx.granted.has(Permission::StockProductsViewCost)
+    {
         let ids: Vec<Uuid> = found.iter().map(|p| p.product_id).collect();
-        ledger::avg_costs(&mut tx, store, &ids).await?
+        (
+            ledger::avg_costs(&mut tx, store, &ids).await?,
+            ledger::last_costs(&mut tx, store, &ids).await?,
+        )
     } else {
-        HashMap::new()
+        (HashMap::new(), HashMap::new())
     };
     tx.commit().await?;
     Ok(found
@@ -60,6 +64,7 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
             unit_code: p.unit_code,
             location_code: p.location_code,
             avg_cost: costs.get(&p.product_id).copied(),
+            last_cost: last.get(&p.product_id).copied(),
         })
         .collect())
 }

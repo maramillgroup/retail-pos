@@ -142,6 +142,7 @@ export function RevaluePanel({
             unit_code: c.unit_code,
             location_code: c.location_code,
             avg_cost: null,
+            last_cost: null,
             skus: c.skus.map((k) => ({
               sku_id: k.id,
               size_value_id: k.size_value_id,
@@ -229,7 +230,9 @@ export function RevaluePanel({
       ? edit.qty
       : Object.fromEntries((product?.skus ?? []).filter((s) => s.qty > 0 || (edit && s.sku_id in edit.qty)).map((s) => [s.sku_id, Math.max(0, s.qty)]));
   const total = Object.values(qty).reduce((a, b) => a + b, 0);
-  const cost = product?.avg_cost ?? null;
+  // Наценка и «ниже закупочной» — от последней закупочной; средняя себестоимость остатка — отдельной строкой (замечание 7 к b1.2).
+  const cost = product?.last_cost ?? null;
+  const avgCost = product?.avg_cost ?? null;
   const below = seeCost && cost !== null && newPrice !== null && newPrice < cost;
   const bp = parseBp(pct);
 
@@ -457,13 +460,14 @@ export function RevaluePanel({
                 />
                 %
               </span>
-              {seeCost && cost !== null && <span className="rv-price__cost">закупочная {formatMoney(cost)}</span>}
+              {seeCost && cost !== null && <span className="rv-price__cost">последняя закупочная {formatMoney(cost)}</span>}
             </div>
             {below && !view && (
               <span className="uk-sp__warn" role="status">
                 Ниже закупочной на {formatMoney((cost ?? 0) - (newPrice ?? 0))}
               </span>
             )}
+            {seeCost && avgCost !== null && <span className="uk-sp__hint">Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
           </PanelSection>
           <PanelSection title="Причина">
             <div className="wo-reasons" role="radiogroup" aria-label="Причина">

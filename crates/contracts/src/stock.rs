@@ -279,10 +279,13 @@ pub struct StockProduct {
     pub unit_code: String,
     pub location_code: Option<String>,
     pub skus: Vec<StockSku>,
-    /// Средняя себестоимость остатка товара по партиям («закупочная» в переоценке, ADR-0022); без права
-    /// «видеть себестоимость» или без остатка — пусто.
+    /// Средняя себестоимость остатка товара по партиям (ADR-0022); без права «видеть себестоимость» или без
+    /// остатка — пусто.
     #[ts(type = "number | null")]
     pub avg_cost: Option<i64>,
+    /// Последняя закупочная цена — от неё наценка (замечание 7 к b1.2); без права или «закупка не указана» — пусто.
+    #[ts(type = "number | null")]
+    pub last_cost: Option<i64>,
 }
 
 /// Новая цена переоценки: по проценту (`change_bp`) или по сумме (`new_price`) — одно из двух (ADR-0022 п. 3).
@@ -677,6 +680,9 @@ pub struct ProductScreen {
     pub markup_bp: Option<i64>,
     /// Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
     pub cost_unknown: bool,
+    /// Средняя себестоимость остатка — отдельной строкой (замечание 7 к b1.2); без права или без остатка — пусто.
+    #[ts(type = "number | null")]
+    pub avg_cost: Option<i64>,
     pub batches: Vec<ProductBatchView>,
     pub history: Vec<ProductEvent>,
     pub history_count: i32,

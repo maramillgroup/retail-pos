@@ -6,7 +6,11 @@ import type { StockSku } from "./StockSku";
  */
 export type StockProduct = { product_id: string, name: string, article: string, category: string, product_type: string, material: string | null, brand: string | null, sale_price: number, unit_code: string, location_code: string | null, skus: Array<StockSku>, 
 /**
- * Средняя себестоимость остатка товара по партиям («закупочная» в переоценке, ADR-0022); без права
- * «видеть себестоимость» или без остатка — пусто.
+ * Средняя себестоимость остатка товара по партиям (ADR-0022); без права «видеть себестоимость» или без
+ * остатка — пусто.
  */
-avg_cost: number | null, };
+avg_cost: number | null, 
+/**
+ * Последняя закупочная цена — от неё наценка (замечание 7 к b1.2); без права или «закупка не указана» — пусто.
+ */
+last_cost: number | null, };

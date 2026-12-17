@@ -3690,3 +3690,48 @@ async fn prices_dates_limits_and_optional_cost() {
     }
     t.drop().await;
 }
+
+/// Замечание 7 к b1.2: «последняя закупочная» — по дате последнего прихода, от неё наценка; «средняя себестоимость
+/// остатка» — отдельно, в карточке и в поиске для переоценки.
+#[tokio::test]
+async fn last_cost_by_receipt_date_and_average_cost_separately() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    // Приход от 02.12: 5 пар по 12 000 ₸. Потом проводят приход задним числом (20.11): 2 пары по 15 000 ₸.
+    let (_, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    let old = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": "2026-11-20", "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_500_000, "sale_price": 2_400_000 }] }),
+    )
+    .await;
+    assert_eq!(old.status, StatusCode::OK, "{:?}", old.body);
+    let done = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{}/post", id(&old.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+
+    let card = get(&app, &owner, &format!("/api/v1/stock/products/{product}/card")).await;
+    let b = &card.body;
+    assert_eq!(b["last_cost"].as_i64(), Some(1_200_000), "{b:?}");
+    assert_eq!(b["markup"].as_i64(), Some(1_200_000), "{b:?}");
+    // (5 × 12 000 + 2 × 15 000) / 7 = 12 857,14 ₸.
+    assert_eq!(b["avg_cost"].as_i64(), Some(1_285_714), "{b:?}");
+    let found = get(&app, &owner, "/api/v1/stock/products?q=BT-001").await;
+    let p = &found.body[0];
+    assert_eq!(
+        (p["last_cost"].as_i64(), p["avg_cost"].as_i64()),
+        (Some(1_200_000), Some(1_285_714)),
+        "{p:?}"
+    );
+    t.drop().await;
+}

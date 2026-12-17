@@ -202,6 +202,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     ...(seeCost
       ? ([
           ["Закупочная цена, последняя", data.cost_unknown ? "не указана" : data.last_cost === null ? "—" : formatMoney(data.last_cost)],
+          ["Средняя себестоимость остатка", data.avg_cost === null ? "—" : formatMoney(data.avg_cost)],
           ["Наценка", data.markup === null || data.markup_bp === null ? "—" : `${formatMoney(data.markup)} · ${Math.round(data.markup_bp / 100)} %`],
         ] as [string, string][])
       : []),

@@ -220,6 +220,27 @@ pub async fn avg_costs(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid
         .collect())
 }
 
+/// Последняя закупочная цена единицы товара — по партии последнего прихода (дата документа, затем время
+/// проведения). Последняя партия без закупочной («закупка не указана») — нет (замечание 7 к b1.2).
+pub async fn last_costs(conn: &mut PgConnection, store_id: Uuid, products: &[Uuid]) -> AppResult<HashMap<Uuid, i64>> {
+    Ok(sqlx::query!(
+        r#"SELECT DISTINCT ON (k.product_id) k.product_id, b.unit_cost, b.cost_known
+           FROM batches b
+           JOIN skus k ON k.id = b.sku_id
+           JOIN documents d ON d.id = b.receipt_doc_id
+           WHERE b.store_id = $1 AND k.product_id = ANY($2)
+           ORDER BY k.product_id, d.doc_date DESC, b.received_at DESC"#,
+        store_id,
+        products
+    )
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .filter(|r| r.cost_known)
+    .map(|r| (r.product_id, r.unit_cost))
+    .collect())
+}
+
 pub struct ProductSize {
     pub product_id: Uuid,
     pub label: String,
