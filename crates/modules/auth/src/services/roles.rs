@@ -74,6 +74,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     let grants = repo::role_grants(&mut tx, role_id).await?;
     tx.commit().await?;
+    let editable = head.code != RoleCode::Owner.as_str();
     Ok(contracts::api::RoleDetail {
         role_id: head.id,
         code: head.code,
@@ -92,7 +93,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                 }
             })
             .collect(),
-        editable: head.code != RoleCode::Owner.as_str(),
+        editable,
     })
 }
 
