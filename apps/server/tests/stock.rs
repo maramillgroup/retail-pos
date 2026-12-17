@@ -3871,11 +3871,11 @@ async fn list_views_are_stored_on_server_per_employee() {
     );
     let big = json!({ "app_version": "x", "platform": "x", "body": "а".repeat(300_000) });
     assert_eq!(
-        post(&app, &owner, "/api/v1/core/support/logs", big).await.status,
+        by_device("/api/v1/core/support/logs", Some(big)).await.status,
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(
-        get(&app, &owner, "/api/v1/core/support").await.body,
+        by_device("/api/v1/core/support", None).await.body,
         json!({ "whatsapp": null })
     );
     t.drop().await;
