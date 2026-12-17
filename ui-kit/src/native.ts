@@ -110,6 +110,21 @@ export function saveBytes(name: string, bytes: Uint8Array, mime: string): void {
   browserDownload(name, bytes, mime);
 }
 
+/** Сохранить файл и узнать, сохранили ли: `false` — окно сохранения закрыли (замечание 57 к b1.2). */
+export async function saveFile(name: string, bytes: Uint8Array, mime: string): Promise<boolean> {
+  const t = app();
+  if (!t) {
+    browserDownload(name, bytes, mime);
+    return true;
+  }
+  try {
+    return (await t.invoke("save_file", { name, data: Array.from(bytes) })) as boolean;
+  } catch {
+    browserDownload(name, bytes, mime);
+    return true;
+  }
+}
+
 function browserDownload(name: string, bytes: Uint8Array, mime: string) {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
   const a = document.createElement("a");

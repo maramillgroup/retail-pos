@@ -719,6 +719,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
     const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
+    // Ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
+    await cancel.getByRole("button", { name: "Отменить проведение" }).click();
+    await expect(cancel.getByRole("alert")).toHaveText("Выберите причину и введите PIN-код из 4 цифр или отсканируйте бейдж");
     await cancel.getByLabel("PIN-код").fill("4821");
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(cancel.getByRole("alert")).toHaveText("Выберите причину");

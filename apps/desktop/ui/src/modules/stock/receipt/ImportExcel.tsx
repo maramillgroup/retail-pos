@@ -10,7 +10,7 @@ import {
   Skeleton,
   XLSX_MIME,
   buildXlsxBook,
-  downloadFile,
+  saveFile,
   formatMoney,
   plural,
   type Column,
@@ -316,8 +316,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           className="imp-step"
           data-done={downloaded || file ? "true" : undefined}
           onClick={() => {
-            downloadFile(TEMPLATE, template(refs), XLSX_MIME);
-            setDownloaded(true);
+            // ✓ — только когда файл сохранили, а не когда окно сохранения закрыли (замечание 57 к b1.2).
+            void saveFile(TEMPLATE, template(refs), XLSX_MIME).then((saved) => saved && setDownloaded(true));
           }}
         >
           <span className="imp-step__no">Шаг 1{downloaded || file ? " ✓" : ""}</span>

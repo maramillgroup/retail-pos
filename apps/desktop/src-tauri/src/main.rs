@@ -20,10 +20,24 @@ fn selftest_log(msg: String) {
 /// файл не сохраняет. Возвращает `false`, если сохранение отменили.
 #[tauri::command]
 async fn save_file(app: AppHandle, name: String, data: Vec<u8>) -> Result<bool, String> {
-    let Some(path) = app.dialog().file().set_file_name(&name).blocking_save_file() else {
+    // Тип файла — в окне сохранения, а расширение остаётся в имени, даже если его стёрли (замечание 57 к b1.2).
+    let ext = std::path::Path::new(&name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_owned);
+    let mut dialog = app.dialog().file().set_file_name(&name);
+    if let Some(ext) = &ext {
+        dialog = dialog.add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    }
+    let Some(path) = dialog.blocking_save_file() else {
         return Ok(false);
     };
-    let path = path.into_path().map_err(|e| e.to_string())?;
+    let mut path = path.into_path().map_err(|e| e.to_string())?;
+    if let Some(ext) = &ext
+        && path.extension().is_none()
+    {
+        path.set_extension(ext);
+    }
     std::fs::write(&path, data).map_err(|e| e.to_string())?;
     Ok(true)
 }
