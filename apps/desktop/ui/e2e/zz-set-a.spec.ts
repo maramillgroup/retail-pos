@@ -44,8 +44,8 @@ async function pickA124(page: Page) {
   // А4: поле поиска (и сканирования) — в фокусе сразу при открытии.
   await expect(panel.getByLabel("Найти в базе")).toBeFocused();
   await panel.getByLabel("Найти в базе").fill("A-124");
+  // Точный артикул — Enter выбирает сразу (единый поиск, замечание 8).
   await panel.getByLabel("Найти в базе").press("Enter");
-  await panel.locator(".uk-sp__results button").first().click();
   return panel;
 }
 
@@ -124,4 +124,21 @@ test("Меню ⚙ «Товаров» поверх закреплённой ша
   if (!box) throw new Error("нет строки «Сезон» в меню");
   const onTop = await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest(".uk-pop")), [box.x + box.width / 2, box.y + box.height / 2]);
   expect(onTop, "строку «Сезон» закрывает шапка таблицы").toBe(true);
+});
+
+test("8: единый поиск товара — подсказки при вводе, ↓ и Enter выбирают", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  const search = panel.getByLabel("Найти в базе");
+  await search.fill("A-1");
+  const list = panel.getByRole("listbox", { name: "Найденные товары" });
+  await expect(list.getByRole("option").first()).toBeVisible();
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(panel.getByRole("group", { name: /^Количество, размер / }).first()).toBeVisible();
+});
+  await wo.getByLabel("Найдите товар").fill("A-1");
+  await expect(wo.getByRole("listbox", { name: "Найденные товары" }).getByRole("option").first()).toBeVisible();
 });

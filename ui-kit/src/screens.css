@@ -470,3 +470,10 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-suggest li:hover, .uk-suggest li[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
 /* Боковая панель: товар грузится — заглушка поверх формы на всю высоту, щелчки не проходят. */
 .uk-sp__loading { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px; background: var(--surface); }
+/* Поиск товара в панелях (ProductSearch): строки — до 8 видно, дальше прокрутка внутри. */
+.uk-ps { display: flex; flex-direction: column; gap: 8px; }
+.uk-ps__input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.uk-ps__list { margin: 0; padding: 0; list-style: none; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.uk-ps__row { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.uk-ps__row:last-child { border-bottom: 0; }
+.uk-ps__row:hover, .uk-ps__row[aria-selected="true"] { background: var(--accent-soft); }
