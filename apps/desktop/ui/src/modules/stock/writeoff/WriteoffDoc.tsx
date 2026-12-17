@@ -578,7 +578,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
+          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
         ) : (
           <DataTable
             caption="Позиции документа"

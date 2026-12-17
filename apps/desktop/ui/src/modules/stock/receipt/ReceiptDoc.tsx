@@ -298,7 +298,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           const b = await api.barcode(env.session, code);
           setPanel({ kind: "add", scan: { productId: b.product_id, skuId: b.sku_id } });
         } catch {
-          setNote(`Штрихкод ${code} не найден — заведите товар через «+ Добавить товар»`);
+          setNote(`Штрихкод ${code} не найден — заведите товар кнопкой «+» над таблицей`);
         }
       })();
     },
@@ -555,7 +555,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
+          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
         ) : (
           <DataTable
             caption="Позиции документа"

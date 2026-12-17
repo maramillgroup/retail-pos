@@ -1053,6 +1053,27 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     let cost = posted.body["total_cost"].as_i64().unwrap();
     assert_eq!(cost, 4_500_000);
 
+    // Замечание 63 к b1.2: в списке списаний — поставщик партии (черновик — по старейшей партии с остатком).
+    let sku = id(&posted.body["lines"][0]["sku_id"]);
+    let wo = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku, "qty": 1, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    assert_eq!(wo.status, StatusCode::OK, "{:?}", wo.body);
+    let wl = get(&app, &owner, "/api/v1/stock/writeoffs").await;
+    assert_eq!(wl.body["rows"][0]["supplier_name"], "Обувь Опт", "{:?}", wl.body);
+    let gone = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/writeoffs/{}/delete", id(&wo.body["id"])),
+        json!({}),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT);
+
     let all = get(&app, &owner, "/api/v1/stock/suppliers").await;
     assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
     assert_eq!(all.body["count"], 2);

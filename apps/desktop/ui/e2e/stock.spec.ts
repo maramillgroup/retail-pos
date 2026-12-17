@@ -151,7 +151,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await head.getByLabel("Дата прихода").fill(new Date().toLocaleDateString("ru-RU"));
     await head.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»")).toBeVisible();
+    await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
     await shots(page, "07a-receipt-empty");
@@ -845,7 +845,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await toList();
     await page.getByRole("button", { name: "Новая переоценка" }).click();
     await expect(page.getByRole("heading", { name: "Новая переоценка", level: 1 })).toBeVisible();
-    await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»")).toBeVisible();
+    await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
     await shots(page, "15a-revalue-empty");
     await page.getByRole("button", { name: "Удалить черновик" }).click();

@@ -230,6 +230,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
+      // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
+      { key: "supplier", title: "Поставщик", wrap: true, sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
       { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => d.total_qty },
       {
         key: "items",

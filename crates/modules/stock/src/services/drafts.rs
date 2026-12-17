@@ -341,7 +341,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
                     number: d.number,
                     doc_date: d.doc_date.to_string(),
                     status: d.status,
-                    supplier_name: d.supplier_name,
+                    supplier_name: d.supplier_name.or(d.batch_suppliers),
                     products: if is_receipt { d.types } else { d.products },
                     reasons: d.reasons,
                     reason_count: i32::try_from(d.reason_count).unwrap_or(i32::MAX),
