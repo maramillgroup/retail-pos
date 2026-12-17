@@ -16,10 +16,16 @@ export default defineConfig({
     screenshot: "only-on-failure",
     locale: "ru-RU",
   },
-  // Слои и нажатия — ещё и в WebKit (WKWebView в macOS), после всех тестов в Chromium (WebView2 в Windows).
+  // Слои и нажатия — ещё и в WebKit (WKWebView в macOS), после всех тестов в Chromium (WebView2 в Windows);
+  // при аудите (AUDIT=1) — там же тот же обход экранов.
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-    { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } }, testMatch: /zz-layers/, dependencies: ["chromium"] },
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } },
+      testMatch: process.env.AUDIT ? /zz-(layers|audit)/ : /zz-layers/,
+      dependencies: ["chromium"],
+    },
   ],
   webServer: {
     command: "pnpm preview",

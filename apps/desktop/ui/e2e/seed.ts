@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 export type Seed = { email: string; password: string; users: Record<string, { pin: string; badge: string }> };
 
 /** Разбор вывода `retail-server seed-demo` (файл из переменной SEED_FILE). */
-export function readSeed(): Seed {
-  const file = process.env.SEED_FILE;
+export function readSeed(path?: string): Seed {
+  const file = path ?? process.env.SEED_FILE;
   if (!file) throw new Error("SEED_FILE не задан");
   const text = readFileSync(file, "utf8");
   const head = /e-mail (\S+), пароль (\S+)/.exec(text);
