@@ -30,6 +30,15 @@ export function SidePanel({
   const id = useId();
   const [asking, setAsking] = useState(false);
   const tryClose = useCallback(() => (dirty ? setAsking(true) : onClose()), [dirty, onClose]);
+  // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
+  // (замечание 20 к b1.2).
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    return () => {
+      if (prev && prev !== document.body && document.contains(prev)) prev.focus({ preventScroll: true });
+      else (document.activeElement as HTMLElement | null)?.blur();
+    };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;

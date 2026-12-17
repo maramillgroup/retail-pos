@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useReorder } from "./reorder";
 
 export type Align = "left" | "right" | "center";
 
@@ -71,6 +72,7 @@ export function DataTable<T>({
   footer,
   rowTone,
   serverSort = false,
+  onReorder,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -95,6 +97,8 @@ export function DataTable<T>({
   rowTone?: (row: T) => "error" | "active" | undefined;
   /** Строки уже отсортированы сервером по `sort`; иначе таблица сортирует сама (и при запомненной `sort`). */
   serverSort?: boolean;
+  /** Столбцы перетаскиваются за шапку (замечание 21 к b1.2); первый столбец — на месте. */
+  onReorder?: (order: string[]) => void;
 }) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
   // Таблица шире карточки: видимая полоса прокрутки и тень «есть ещё справа» (замечание 13 к сборке b1.1).
@@ -122,6 +126,16 @@ export function DataTable<T>({
   const ordered = order ? order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<T> => Boolean(c)) : columns;
   // Длинный текст — не больше двух строк, дальше «…» (замечание 39 к b1.2).
   const cell = (c: Column<T>, r: T) => (c.wrap ? <span className="uk-clamp2">{c.render(r)}</span> : c.render(r));
+  const allKeys = (order ?? columns.map((c) => c.key)).filter((k) => columns.some((c) => c.key === k));
+  const reorder = useReorder(
+    (from, to) => {
+      if (!onReorder) return;
+      const next = allKeys.filter((k) => k !== from);
+      next.splice(next.indexOf(to) + (allKeys.indexOf(from) < allKeys.indexOf(to) ? 1 : 0), 0, from);
+      onReorder(next);
+    },
+    (k) => k !== allKeys[0],
+  );
   const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && boxWidth < c.hideBelow);
   const cols = ordered.filter((c) => !hidden?.includes(c.key) && !narrowHidden(c));
   const autoHidden = ordered.some((c) => !hidden?.includes(c.key) && narrowHidden(c));
@@ -162,7 +176,16 @@ export function DataTable<T>({
               const active = sort?.key === c.key;
               const ariaSort = active ? (sort?.dir === "asc" ? "ascending" : "descending") : undefined;
               return (
-                <th key={c.key} data-align={c.align ?? "left"} aria-sort={ariaSort} scope="col" style={c.width ? { width: c.width } : undefined}>
+                <th
+                  key={c.key}
+                  data-align={c.align ?? "left"}
+                  aria-sort={ariaSort}
+                  scope="col"
+                  style={c.width ? { width: c.width } : undefined}
+                  data-reorder={onReorder && c.key !== allKeys[0] ? c.key : undefined}
+                  data-drag={reorder.drag === c.key ? "true" : reorder.over === c.key ? "over" : undefined}
+                  onPointerDown={onReorder && c.key !== allKeys[0] ? reorder.start(c.key) : undefined}
+                >
                   {c.sortValue ? (
                     <button type="button" className="uk-sort" onClick={() => setSort(nextSort(sort, c.key))}>
                       {c.title}

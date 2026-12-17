@@ -142,6 +142,27 @@ test.describe.serial("слои и нажатия", () => {
     await expect(crumbs()).toHaveText(/^Склад›Товары›.+/);
   });
 
+  test("20: после Esc и закрытия меню первый щелчок срабатывает (Chromium и WebKit)", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/suppliers";
+    });
+    await expect(page.getByRole("table", { name: "Поставщики" })).toBeVisible();
+    // Панель поставщика закрыли Esc — первый же щелчок по «Фильтры» открывает фильтры.
+    await page.getByRole("table", { name: "Поставщики" }).locator("tbody tr.uk-row").first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await expect(page.getByRole("button", { name: /^Показать/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    // Меню магазина закрыли щелчком мимо — следующий щелчок по ссылке меню работает с первого раза.
+    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.locator(".uk-frame__main").click({ position: { x: 5, y: 5 } });
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+    await expect(crumbs()).toHaveText(/^Склад/);
+  });
+
   test.afterAll(async ({ browserName }) => {
     const video = page.video();
     await page.close();

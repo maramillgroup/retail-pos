@@ -574,3 +574,12 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-sp__row > select:disabled { border-color: transparent; background: transparent; padding-left: 0; color: var(--ink); cursor: default; }
 /* Длинный текст в ячейке — две строки и «…» (замечание 39 к b1.2). */
 .uk-clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Появилась полоса прокрутки (выбор строки, плашка) — столбцы не сдвигаются (замечание 21 к b1.2). */
+.uk-frame__main { scrollbar-gutter: stable; }
+/* Перетаскивание столбца или строки не выделяет текст — кроме полей, номеров и штрихкодов (замечание 22). */
+.uk-table th, .uk-cols__row, .uk-sb, .uk-stabs, .uk-topbar { -webkit-user-select: none; user-select: none; }
+body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; user-select: none !important; }
+/* Столбец тянут за шапку (замечание 21 к b1.2). */
+.uk-table th[data-reorder] { cursor: grab; }
+.uk-table th[data-drag="true"] { opacity: 0.5; }
+.uk-table th[data-drag="over"] { box-shadow: inset 3px 0 0 var(--accent); }

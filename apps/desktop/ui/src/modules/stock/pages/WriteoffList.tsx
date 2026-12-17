@@ -510,6 +510,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               setSelected(new Set([...others, ...s]));
             }}
             order={view.order}
+            onReorder={(order) => saveView({ ...view, order })}
             hidden={view.hidden}
             minWidth={900}
             footer={
