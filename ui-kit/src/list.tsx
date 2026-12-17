@@ -479,8 +479,16 @@ export function FoundLine({ count, rest, selected, label = "Найдено" }: {
   return (
     <div className="uk-found">
       <span role="status">
-        {label}: <strong>{count}</strong>
-        {rest.filter(Boolean).map((r) => ` · ${r}`)}
+        <span className="uk-found__part">
+          {label}: <strong>{count}</strong>
+        </span>
+        {/* Переносится между частями, а не внутри «48 000 ₸» (замечание 44 к b1.2). */}
+        {rest.filter(Boolean).map((r) => (
+          <span key={r}>
+            {" "}
+            <span className="uk-found__part">· {r}</span>
+          </span>
+        ))}
       </span>
       <div className="uk-found__sel">{selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}</div>
     </div>

@@ -285,9 +285,9 @@ export function Labels({
         ),
       },
       { key: "size", title: "Размер", render: (r) => <b>{r.size_label ?? "—"}</b> },
-      { key: "code", title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
-      { key: "place", title: "Место", render: (r) => r.location_code ?? "—" },
-      { key: "price", title: "Цена", render: (r) => priceText(r) },
+      { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
+      { key: "place", hideBelow: 900, title: "Место", render: (r) => r.location_code ?? "—" },
+      { key: "price", hideBelow: 700, title: "Цена", render: (r) => priceText(r) },
       {
         key: "qty",
         title: "Сколько этикеток",

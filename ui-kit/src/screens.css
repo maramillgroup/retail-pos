@@ -140,6 +140,9 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-chip__x:hover { background: rgba(10, 79, 73, 0.12); }
 .uk-found { display: flex; flex-direction: column; gap: 2px; margin-top: -8px; font-size: 14px; color: var(--ink-2); }
 .uk-found__sel { min-height: 21px; }
+.uk-found__part { white-space: nowrap; }
+/* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
+@media (max-width: 800px) { .uk-crumbs__part:not(:last-child) { display: none; } }
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .uk-pill--ok { background: var(--accent-soft); color: var(--accent-soft-ink); }
