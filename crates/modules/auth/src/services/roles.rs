@@ -225,10 +225,10 @@ pub async fn save_role(
             "Нельзя снять у своей роли право «Роли и права» — иначе роли будет некому менять".into(),
         ));
     }
-    if head.name != name {
-        if let Err(e) = repo::rename_role(&mut tx, role_id, name, Some(by)).await {
-            return Err(unique_name(e, name));
-        }
+    if head.name != name
+        && let Err(e) = repo::rename_role(&mut tx, role_id, name, Some(by)).await
+    {
+        return Err(unique_name(e, name));
     }
     repo::delete_role_permissions(&mut tx, role_id).await?;
     for w in &wanted {
