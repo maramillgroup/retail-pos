@@ -75,10 +75,40 @@ pub(crate) fn max_len(value: &Option<String>, max: usize, what: &str) -> AppResu
     Ok(())
 }
 
-/// Дата `ГГГГ-ММ-ДД`.
+/// Дата `ГГГГ-ММ-ДД`; год — от 2000 до 2100 (решение заказчика к b1.2, п. 6).
 pub(crate) fn parse_date(value: &str, what: &str) -> AppResult<NaiveDate> {
-    NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d")
-        .map_err(|_| AppError::Validation(format!("{what}: дата в формате дд.мм.гггг")))
+    use chrono::Datelike;
+    let d = NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d")
+        .map_err(|_| AppError::Validation(format!("{what}: такой даты нет")))?;
+    if !(2000..=2100).contains(&d.year()) {
+        return Err(AppError::Validation(format!("{what}: год — от 2000 до 2100")));
+    }
+    Ok(d)
+}
+
+/// Дата документа: не позже сегодняшней (решение к b1.2, п. 6). Запас в день — часовые пояса магазина и сервера.
+pub(crate) fn doc_date(value: &str) -> AppResult<NaiveDate> {
+    let d = parse_date(value, "Дата документа")?;
+    if d > chrono::Utc::now().date_naive() + chrono::Days::new(1) {
+        return Err(AppError::Validation("Дата документа — не позже сегодняшней".into()));
+    }
+    Ok(d)
+}
+
+/// Цена за единицу — не больше 100 000 000 ₸ (в тиынах), решение заказчика к b1.2, п. 4.
+pub(crate) const MAX_PRICE: i64 = 10_000_000_000;
+
+/// Цена за единицу: не отрицательная и не больше [`MAX_PRICE`].
+pub(crate) fn check_price(value: i64, what: &str) -> AppResult<()> {
+    if value < 0 {
+        return Err(AppError::Validation(format!("{what} не может быть отрицательной")));
+    }
+    if value > MAX_PRICE {
+        return Err(AppError::Validation(format!(
+            "{what} — не больше 100 000 000 ₸ за единицу"
+        )));
+    }
+    Ok(())
 }
 
 pub(crate) async fn record(

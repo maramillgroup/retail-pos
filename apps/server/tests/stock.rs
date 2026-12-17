@@ -3549,3 +3549,81 @@ async fn draft_product_removed_from_receipt_is_not_published() {
     assert_eq!(kept.body.as_array().map(Vec::len), Some(1), "{:?}", kept.body);
     t.drop().await;
 }
+
+/// Замечания 4, 5, 6, 24 к b1.2: предел цены, переоценка не в ноль, правила дат, закупочная необязательна.
+#[tokio::test]
+async fn prices_dates_limits_and_optional_cost() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+
+    // Даты: будущая и несуществующая — нельзя, год вне 2000–2100 — понятный текст.
+    let future = (chrono::Utc::now().date_naive() + chrono::Days::new(5)).to_string();
+    for (date, text) in [
+        (future.as_str(), "не позже сегодняшней"),
+        ("2026-02-30", "такой даты нет"),
+        ("1999-12-01", "от 2000 до 2100"),
+    ] {
+        let d = post(
+            &app,
+            &owner,
+            "/api/v1/stock/receipts",
+            json!({ "doc_date": date, "lines": [] }),
+        )
+        .await;
+        assert_eq!(d.status, StatusCode::UNPROCESSABLE_ENTITY, "{date}: {:?}", d.body);
+        assert!(d.body.to_string().contains(text), "{date}: {:?}", d.body);
+    }
+
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let card = |version: &Value, article: &str, cost: Value, price: i64| {
+        json!({
+            "version": version, "name": "Ботинки", "article": article, "category_id": r.shoes, "type_name": "Ботинки",
+            "gender": "female", "season": "winter", "unit_cost": cost, "sale_price": price,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        })
+    };
+    let path = format!("/api/v1/stock/receipts/{doc}/products");
+    // Цена больше 100 000 000 ₸ за единицу — нельзя.
+    let big = post(
+        &app,
+        &owner,
+        &path,
+        card(&d.body["version"], "LIM-1", json!(100), 10_000_000_001),
+    )
+    .await;
+    assert_eq!(big.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", big.body);
+    assert!(big.body.to_string().contains("100 000 000"), "{:?}", big.body);
+    // Закупочная пустая — товар принят, в строке «закупка не указана».
+    let ok = post(
+        &app,
+        &owner,
+        &path,
+        card(&d.body["version"], "LIM-2", Value::Null, 2_000_000),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    let line = &ok.body["lines"][0];
+    assert!(line["unit_cost"].is_null(), "{line:?}");
+    assert_eq!(line["cost_unknown"], json!(true), "{line:?}");
+
+    // Переоценка: −100 % и ниже, цена 0 — нельзя.
+    for body in [
+        json!({ "sale_price": 3_500_000, "change_bp": -10_000 }),
+        json!({ "sale_price": 3_500_000, "change_bp": -15_000 }),
+        json!({ "sale_price": 3_500_000, "new_price": 0 }),
+    ] {
+        let p = post(&app, &owner, "/api/v1/stock/revaluations/price", body.clone()).await;
+        assert_eq!(p.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}: {:?}", p.body);
+    }
+    t.drop().await;
+}

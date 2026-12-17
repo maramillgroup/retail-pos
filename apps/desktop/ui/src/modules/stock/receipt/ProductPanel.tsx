@@ -364,7 +364,7 @@ export function ProductPanel({
       return;
     }
     if (total === 0) return setError("Укажите количество хотя бы по одному размеру");
-    if (costT === null || costT <= 0) return setError("Введите закупочную цену");
+    if (cost.trim() && (costT === null || costT <= 0)) return setError("Закупочная цена — больше нуля или пусто");
     if (priceT === null) return setError("Введите цену продажи");
     const loc = place.trim() ? placeId(place) : null;
     if (place.trim() && !loc) return setError(`Места «${place.trim()}» нет. Выберите из списка`);
@@ -792,6 +792,7 @@ export function ProductPanel({
           {(id) => <input id={id} type="text" inputMode="decimal" placeholder="0 ₸" value={price} onChange={(e) => setPrice(e.target.value)} />}
         </PanelRow>
         {markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
+        {!cost.trim() && <span className="uk-sp__hint">Закупка не указана — прибыль по товару не считается</span>}
         {costT !== null && priceT !== null && priceT < costT && (
           <span className="uk-sp__warn" role="status">
             Ниже закупочной на {formatMoney(costT - priceT)}

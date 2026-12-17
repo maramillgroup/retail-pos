@@ -17,7 +17,7 @@ use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{DocType, max_len, opt, parse_date, record};
+use super::{DocType, check_price, doc_date, max_len, opt, parse_date, record};
 use crate::repo::{documents as r, ledger};
 
 const MAX_LINES: usize = 2000;
@@ -39,7 +39,7 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
             store_id: store,
             doc_type: t.code(),
             number,
-            doc_date: parse_date(&input.doc_date, "Дата документа")?,
+            doc_date: doc_date(&input.doc_date)?,
             currency: &currency,
             by,
         },
@@ -168,9 +168,14 @@ fn check_new_product(p: &NewProductInput) -> AppResult<()> {
     if p.sizes.iter().any(|s| s.qty <= 0) {
         return Err(AppError::Validation("Количество — больше нуля".into()));
     }
-    if p.unit_cost <= 0 {
-        return Err(AppError::Validation("Закупочная цена — больше нуля".into()));
+    // Закупочная необязательна — «закупка не указана» (ADR-0028, решение к b1.2 п. 24); указана — больше нуля.
+    if let Some(c) = p.unit_cost {
+        if c <= 0 {
+            return Err(AppError::Validation("Закупочная цена — больше нуля".into()));
+        }
+        check_price(c, "Закупочная цена")?;
     }
+    check_price(p.sale_price, "Цена продажи")?;
     Ok(())
 }
 
@@ -233,7 +238,7 @@ async fn insert_new_product(
                 line_no,
                 sku_id: sku.sku_id,
                 qty: size.qty,
-                unit_cost: Some(p.unit_cost),
+                unit_cost: p.unit_cost,
                 sale_price: p.sale_price,
                 new_price: None,
                 location_id: p.location_id,
@@ -475,7 +480,7 @@ async fn write_draft(
         conn,
         r::HeaderUpdate {
             id,
-            doc_date: parse_date(&input.doc_date, "Дата документа")?,
+            doc_date: doc_date(&input.doc_date)?,
             supplier_id,
             supplier_doc_no: supplier_doc_no.as_deref(),
             supplier_doc_date,
@@ -625,10 +630,11 @@ async fn line_for(
                 )));
             }
             let unit_cost = l.unit_cost;
-            let sale_price = l.sale_price.unwrap_or(info.sale_price);
-            if sale_price < 0 {
-                return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+            if let Some(c) = unit_cost {
+                check_price(c, "Закупочная цена")?;
             }
+            let sale_price = l.sale_price.unwrap_or(info.sale_price);
+            check_price(sale_price, "Цена продажи")?;
             Ok(LineData {
                 sku_id: l.sku_id,
                 qty: positive_qty()?,
@@ -677,8 +683,14 @@ async fn line_for(
         DocType::Revalue => {
             let new_price = l
                 .new_price
-                .filter(|p| *p >= 0)
                 .ok_or_else(|| AppError::Validation(format!("«{}»: укажите новую цену", info.name)))?;
+            if new_price <= 0 {
+                return Err(AppError::Validation(format!(
+                    "«{}»: новая цена — больше нуля",
+                    info.name
+                )));
+            }
+            check_price(new_price, "Новая цена")?;
             // Причина — у каждой строки, как в макете RevalueDoc (ADR-0021 п. 1).
             let reason_id = l.reason_id.or(doc_reason);
             if let Some(rid) = reason_id {
@@ -723,18 +735,29 @@ pub fn revalue_price(p: &RevaluePriceInput) -> AppResult<RevaluePrice> {
     }
     match (p.change_bp, p.new_price) {
         (Some(bp), _) => {
+            // Цену в 0 ₸ и ниже не ставят (решение к b1.2, п. 5): снижение — меньше 100 %.
+            if bp <= -10_000 {
+                return Err(AppError::Validation("Снижение — меньше 100 %".into()));
+            }
             let new = pricing::price_by_percent(Money::new(p.sale_price, Currency::KZT), bp, PRICE_STEP)
                 .map_err(|e| AppError::Validation(e.to_string()))?;
+            if new.amount() <= 0 {
+                return Err(AppError::Validation("Новая цена — больше нуля".into()));
+            }
+            check_price(new.amount(), "Новая цена")?;
             Ok(RevaluePrice {
                 new_price: new.amount(),
                 change_bp: Some(bp),
             })
         }
-        (None, Some(new)) if new >= 0 => Ok(RevaluePrice {
-            new_price: new,
-            change_bp: pricing::price_change_bp(p.sale_price, new),
-        }),
-        (None, Some(_)) => Err(AppError::Validation("Цена не может быть отрицательной".into())),
+        (None, Some(new)) if new > 0 => {
+            check_price(new, "Новая цена")?;
+            Ok(RevaluePrice {
+                new_price: new,
+                change_bp: pricing::price_change_bp(p.sale_price, new),
+            })
+        }
+        (None, Some(_)) => Err(AppError::Validation("Новая цена — больше нуля".into())),
         (None, None) => Err(AppError::Validation("Укажите новую цену или процент".into())),
     }
 }

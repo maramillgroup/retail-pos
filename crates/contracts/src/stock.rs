@@ -78,8 +78,9 @@ pub struct NewProductInput {
     /// Фото, загруженные заранее (`POST /core/files`), до 4.
     #[serde(default)]
     pub photo_file_ids: Vec<Uuid>,
-    #[ts(type = "number")]
-    pub unit_cost: i64,
+    /// Закупочная цена за единицу; пусто — «закупка не указана» (ADR-0028, решение к b1.2 п. 24).
+    #[ts(type = "number | null")]
+    pub unit_cost: Option<i64>,
     #[ts(type = "number")]
     pub sale_price: i64,
     pub location_id: Option<Uuid>,

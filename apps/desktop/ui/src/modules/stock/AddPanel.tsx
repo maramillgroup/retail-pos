@@ -193,8 +193,8 @@ function PickedProduct({
     }
     const c = parseMoney(cost);
     const p = parseMoney(price);
-    if (!c || c <= 0) {
-      setError("Введите закупочную цену");
+    if (cost.trim() && (c === null || c <= 0)) {
+      setError("Закупочная цена — больше нуля или пусто");
       return;
     }
     if (p === null) {
@@ -344,8 +344,12 @@ function NewProductForm({
       setError("Заполните название, артикул и тип");
       return;
     }
-    if (!cost || cost <= 0 || price === null) {
-      setError("Введите закупочную цену и цену продажи");
+    if (f.cost.trim() && (cost === null || cost <= 0)) {
+      setError("Закупочная цена — больше нуля или пусто");
+      return;
+    }
+    if (price === null) {
+      setError("Введите цену продажи");
       return;
     }
     const sizes = scale
