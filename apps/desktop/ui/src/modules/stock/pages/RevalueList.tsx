@@ -161,8 +161,9 @@ export function RevalueList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       const d = await api.documents(session, LIST, toQuery(filters, q));
-      setNone(d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0);
+      const none = d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0;
       if (my !== loadSeq.current) return;
+      setNone(none);
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);

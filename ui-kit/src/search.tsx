@@ -27,8 +27,8 @@ export function ProductSearch<T>({
   keyOf: (item: T) => string;
   onPick: (item: T) => void;
   onCode?: (code: string) => void;
-  /** Содержимое строки; щелчок по строке — выбор, по кнопкам внутри — их действие. */
-  renderRow: (item: T) => ReactNode;
+  /** Содержимое строки; щелчок по строке — выбор, по кнопкам внутри — их действие (`done` — очистить поиск). */
+  renderRow: (item: T, done: () => void) => ReactNode;
   empty?: string;
   /** Сколько строк видно без прокрутки. */
   shown?: number;
@@ -38,6 +38,7 @@ export function ProductSearch<T>({
   const [items, setItems] = useState<T[] | null>(null);
   const [active, setActive] = useState(-1);
   const list = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const query = q.trim();
 
@@ -67,9 +68,14 @@ export function ProductSearch<T>({
     list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  const pick = (item: T) => {
+  // После выбора поле пустое и курсор в нём — следующий скан или поиск сразу (замечание 9 к b1.2).
+  const done = () => {
     setQ("");
     setItems(null);
+    input.current?.focus();
+  };
+  const pick = (item: T) => {
+    done();
     onPick(item);
   };
 
@@ -90,6 +96,7 @@ export function ProductSearch<T>({
   return (
     <div className="uk-ps">
       <input
+        ref={input}
         type="search"
         className="uk-ps__input"
         aria-label={label}
@@ -128,7 +135,7 @@ export function ProductSearch<T>({
                 pick(it);
               }}
             >
-              {renderRow(it)}
+              {renderRow(it, done)}
             </li>
           ))}
         </ul>

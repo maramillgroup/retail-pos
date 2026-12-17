@@ -196,8 +196,10 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       const d = await api.documents(session, "receipts", toQuery(filters, q));
-      setNone(d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0);
+      const none = d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0;
+      // Ответ на прежний текст поиска («нетта…») не затирает ответ на текущий (замечание 26 к b1.2).
       if (my !== loadSeq.current) return;
+      setNone(none);
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);

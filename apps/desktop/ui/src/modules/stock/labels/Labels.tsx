@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   ColumnsMenu,
+  ProductSearch,
+  fold,
   DataTable,
-  EmptyState,
   ErrorBanner,
   Icon,
   IconButton,
@@ -19,7 +20,7 @@ import {
   type PrintResult,
   type SystemPrinter,
 } from "@retail/ui-kit";
-import { api, type LabelItem, type StockProduct } from "../../../api/client";
+import { api, type LabelItem } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { prefs, type ListView } from "../../../app/prefs";
 import { Stepper } from "../AddPanel";
@@ -96,8 +97,6 @@ export function Labels({
   const [doc, setDoc] = useState<{ type: string; number: number | null } | null>(null);
   const [loading, setLoading] = useState(docId !== null || skus.length > 0);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<StockProduct[] | null>(null);
   const [kindKey, setKindKey] = useState<LabelKindKey>("classic");
   const [mode, setMode] = useState<PriceMode | null>(null);
   const [saved, setSaved] = useState<Partial<Record<LabelKindKey, LabelField[]>>>({});
@@ -119,7 +118,6 @@ export function Labels({
   const kind = kindOf(kindKey);
   // Штрихкод — всегда; на маленькой этикетке — только то, что помещается (замечание 8 к b1.2).
   const fields = [...new Set([...(saved[kindKey] ?? kind.fields), REQUIRED_FIELD])].filter((f) => fitsKind(kind, f));
-  const findRef = useRef<HTMLInputElement>(null);
   // «Очистить список» — 10 с можно вернуть (замечания 14, 65 к b1.2).
   const [cleared, setCleared] = useState<{ rows: Row[]; off: Set<string> } | null>(null);
   useEffect(() => {
@@ -201,13 +199,8 @@ export function Labels({
       if (byCode.length === 1) {
         const [p, s] = byCode[0];
         await addOne(s.sku_id, `${p.name}${s.size_label ? ` · ${s.size_label}` : ""}`);
-        setFound(null);
-        setQuery("");
-        findRef.current?.focus();
       } else if (scanned && r.length === 0) {
         setToast(`Штрихкод ${q.trim()} не найден — проверьте этикетку или найдите товар поиском`);
-      } else {
-        setFound(r);
       }
     } catch (e) {
       const t = errorText(env, e, "Не удалось найти товар");
@@ -216,18 +209,6 @@ export function Labels({
   };
 
   useScanner((code) => void find(code, true));
-
-  // Поиск при вводе — как в других экранах (замечание 9 к b1.2); Enter и скан — сразу.
-  useEffect(() => {
-    if (query.trim().length < 2) {
-      setFound(null);
-      return;
-    }
-    const t = window.setTimeout(() => void find(query, false), 350);
-    return () => window.clearTimeout(t);
-    // Поиск — на ввод текста.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
 
   const printing = rows.filter((r) => !off.has(r.key));
   const total = printing.reduce((n, r) => n + r.qty, 0);
@@ -313,7 +294,6 @@ export function Labels({
         render: (r) => (
           <Stepper
             label={`Этикеток: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`}
-            min={1}
             value={r.qty}
             onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: Math.max(1, v) } : x)))}
           />
@@ -348,43 +328,41 @@ export function Labels({
         <p className="page__lead">{lead}</p>
       </header>
 
-      <input
-        ref={findRef}
-        autoFocus
-        className="lbls__find"
-        type="search"
-        aria-label="Сканер или поиск"
+      {/* Один поиск товара во всех экранах (замечание 26 к b1.2): при вводе, ↓ и Enter, скан — сразу этикетка. */}
+      <ProductSearch
+        label="Сканер или поиск"
         placeholder="Отсканируйте товар или найдите: название, артикул — добавится одна этикетка"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void find(query, false);
+        search={(q) => api.searchProducts(session, q)}
+        exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
+        keyOf={(p) => p.product_id}
+        onPick={(p) => {
+          const only = p.skus.length === 1 ? p.skus[0] : null;
+          if (only) void addOne(only.sku_id, `${p.name}${only.size_label ? ` · ${only.size_label}` : ""}`);
+          else setToast(`«${p.name}»: выберите размер в строке поиска`);
         }}
-      />
-      {found && (
-        <div className="uk-card found-card">
-          {found.length === 0 ? (
-            <EmptyState text="Ничего не найдено" />
-          ) : (
-            <ul className="found" aria-label="Найденные товары">
-              {found.map((p) => (
-                <li key={p.product_id} className="found__row">
-                  <span className="found__name">
-                    {p.name} <span className="line-sub">арт. {p.article}</span>
-                  </span>
-                  <span className="found__sizes">
-                    {p.skus.map((s) => (
-                      <Button key={s.sku_id} variant="secondary" onClick={() => void addOne(s.sku_id, `${p.name}${s.size_label ? ` · ${s.size_label}` : ""}`)}>
-                        {s.size_label ?? "без размера"}
-                      </Button>
-                    ))}
-                  </span>
-                </li>
+        onCode={(code) => void find(code, true)}
+        renderRow={(p, done) => (
+          <span className="found__row">
+            <span className="found__name">
+              {p.name} <span className="line-sub">арт. {p.article}</span>
+            </span>
+            <span className="found__sizes">
+              {p.skus.map((x) => (
+                <Button
+                  key={x.sku_id}
+                  variant="secondary"
+                  onClick={() => {
+                    void addOne(x.sku_id, `${p.name}${x.size_label ? ` · ${x.size_label}` : ""}`);
+                    done();
+                  }}
+                >
+                  {x.size_label ?? "Без размера"}
+                </Button>
               ))}
-            </ul>
-          )}
-        </div>
-      )}
+            </span>
+          </span>
+        )}
+      />
 
       <section aria-label="Что печатаем" className="lbls__step">
         <h2 className="lbls__h2">1. Что печатаем</h2>
