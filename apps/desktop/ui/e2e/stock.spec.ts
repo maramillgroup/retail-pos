@@ -165,7 +165,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await more("37").click();
     for (let i = 0; i < 3; i++) await more("38").click();
     await panel.getByRole("button", { name: "Добавить в приход · 5" }).click();
-    await expect(panel.getByRole("alert")).toContainText("Введите закупочную цену");
+    // Закупочная необязательна (замечание 24 к b1.2) — первой ошибкой будет цена продажи.
+    await expect(panel.getByRole("alert")).toContainText("Введите цену продажи");
     await panel.getByLabel("Закупочная цена, за ед.").fill("12000");
     await panel.getByLabel("Цена продажи").fill("10000");
     await expect(panel.getByText("Ниже закупочной на 2 000 ₸")).toBeVisible();

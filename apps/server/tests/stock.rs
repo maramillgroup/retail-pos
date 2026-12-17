@@ -113,9 +113,10 @@ async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid,
     )
     .await;
     assert_eq!(doc.status, StatusCode::OK, "{:?}", doc.body);
+    // Пустой «Новый приход» — без номера; номер выдаётся при первом сохранении с товаром (замечание 34 к b1.2).
     assert_eq!(
         (doc.body["number"].as_i64(), doc.body["status"].as_str()),
-        (Some(1), Some("draft"))
+        (None, Some("draft"))
     );
     let doc_id = id(&doc.body["id"]);
     let with_product = post(
@@ -131,6 +132,7 @@ async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid,
     .await;
     assert_eq!(with_product.status, StatusCode::OK, "{:?}", with_product.body);
     let b = &with_product.body;
+    assert_eq!(b["number"].as_i64(), Some(1));
     assert_eq!(
         (b["total_qty"].as_i64(), b["total_cost"].as_i64()),
         (Some(5), Some(6_000_000))
