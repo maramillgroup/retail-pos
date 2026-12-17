@@ -137,12 +137,16 @@ function sizeText(label: string | null, qty: number): string {
 
 /** Места: до трёх через запятую, дальше — «и ещё N» (ADR-0026 п. 2). */
 /**
- * Размеры для фильтра: вся сетка тех размерных рядов, в которых есть товары магазина, — с полуразмерами, даже если
- * таких товаров пока нет (замечание 11 к b1.3); порядок — как в сетке.
+ * Размеры для фильтра: сетка от самого маленького до самого большого размера товаров магазина — с полуразмерами,
+ * даже если таких товаров пока нет (замечание 11 к b1.3); порядок — как в сетке.
  */
 function sizeChoices(seen: string[], scales: SizeScaleView[]): string[] {
-  const used = scales.filter((sc) => sc.values.some((v) => seen.includes(v.label)));
-  const all = used.flatMap((sc) => sc.values.map((v) => v.label));
+  const all = scales.flatMap((sc) => {
+    const labels = sc.values.map((v) => v.label);
+    const at = labels.flatMap((l, i) => (seen.includes(l) ? [i] : []));
+    // От самого маленького до самого большого размера магазина в этом ряду — со всеми полуразмерами между ними.
+    return at.length ? labels.slice(Math.min(...at), Math.max(...at) + 1) : [];
+  });
   return [...new Set([...all, ...seen.filter((z) => !all.includes(z))])];
 }
 
