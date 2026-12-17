@@ -25,7 +25,7 @@ import { RequestError, api, type ProductEvent, type ProductScreen, type ProductS
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { openDraftOf } from "../drafts";
-import { GENDERS, KIND_BY_TYPE, SEASONS, stockHref } from "../kinds";
+import { GENDERS, KIND_BY_TYPE, SEASONS, hashParam, stockHref } from "../kinds";
 import { PrintSheet, useStoredView } from "../receipt/ReceiptDoc";
 import { usePhotos } from "../receipt/photos";
 import { dmy } from "../pages/ReceiptList";
@@ -310,7 +310,17 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           />
         }
       >
-        <DataTable caption="Размеры" columns={sizeColumns} rows={data.sizes} rowKey={(z) => z.sku_id} order={sizeView.order} hidden={sizeView.hidden} minWidth={600} />
+        <DataTable
+          caption="Размеры"
+          columns={sizeColumns}
+          rows={data.sizes}
+          rowKey={(z) => z.sku_id}
+          order={sizeView.order}
+          hidden={sizeView.hidden}
+          minWidth={600}
+          // Открыли сканом — отсканированный размер подсвечен (замечание 50 к b1.2).
+          rowTone={(z) => (z.sku_id === hashParam(window.location.hash, "sku") ? "active" : undefined)}
+        />
       </DocSection>
       <DocSection
         title="История"

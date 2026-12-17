@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, openSupportChat, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
+import { AppFrame, Button, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, openSupportChat, todayIso, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
 import { RolesPage } from "../modules/settings/Roles";
+import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
@@ -81,16 +82,31 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
       void api
       .barcode(session, code)
       .then((b) => {
-        window.location.hash = `#/stock/products/${b.product_id}`;
+        window.location.hash = `#/stock/products/${b.product_id}?sku=${b.sku_id}`;
       })
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) onLock(null);
+        // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
+        else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft")) setUnknownCode(code);
         else setToast(e instanceof RequestError && e.status === 404 ? `Штрихкод ${code} не найден — проверьте этикетку` : "Не удалось найти товар по штрихкоду");
       });
     },
     true,
     (code) => scanOpensCard(window.location.hash, code) && me.permissions.includes("stock.products.view") && !document.querySelector('[aria-modal="true"]'),
   );
+
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  const createWithCode = async (code: string) => {
+    setUnknownCode(null);
+    try {
+      const id =
+        (await openDraftOf(session, "receipts", me.user_id)) ??
+        (await api.createDocument(session, "receipts", { version: null, doc_date: todayIso(), supplier_id: null, supplier_doc_no: null, supplier_doc_date: null, reason_id: null, comment: null, lines: [] })).id;
+      window.location.hash = `#/stock/receipts/${id}?code=${encodeURIComponent(code)}`;
+    } catch (e) {
+      setToast(e instanceof RequestError ? e.message : "Не удалось открыть приход");
+    }
+  };
 
   const closePin = useCallback(() => setPinDialog(false), []);
   const clearToast = useCallback(() => setToast(null), []);
@@ -190,6 +206,17 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
         </Dialog>
       )}
       {toast && <Toast message={toast} onDone={clearToast} />}
+      {unknownCode && (
+        <Dialog title="Штрихкод не найден" onClose={() => setUnknownCode(null)}>
+          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — код встанет в первый размер.`}</p>
+          <div className="uk-dialog__actions">
+            <Button onClick={() => setUnknownCode(null)}>Закрыть</Button>
+            <Button variant="primary" onClick={() => void createWithCode(unknownCode)}>
+              Создать товар с этим кодом
+            </Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

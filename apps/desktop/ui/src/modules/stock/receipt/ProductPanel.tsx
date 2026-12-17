@@ -43,7 +43,7 @@ export interface ExistingLine {
 }
 
 export type PanelMode =
-  | { kind: "add"; scan?: { productId: string; skuId: string } }
+  | { kind: "add"; scan?: { productId: string; skuId: string }; code?: string }
   | { kind: "edit"; productId: string; lines: ExistingLine[] };
 
 interface Card {
@@ -501,6 +501,15 @@ export function ProductPanel({
       )}
     </PanelRow>
   );
+
+  // «Создать товар с этим кодом» (замечание 50 к b1.2): отсканированный код — заводской штрихкод первого размера.
+  const codeApplied = useRef(false);
+  useEffect(() => {
+    if (mode.kind !== "add" || !mode.code || codeApplied.current || sizes.length === 0) return;
+    codeApplied.current = true;
+    const code = mode.code;
+    setSizes((all) => all.map((x, i) => (i === 0 ? { ...x, factory: code } : x)));
+  }, [mode, sizes.length]);
 
   const rows: SizeRow[] = sizes.map((s) => ({
     key: s.key,

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { typePin } from "./helpers";
+import { scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.2: тесты действий. */
@@ -47,4 +47,19 @@ test("72, 73: вид списка — на сервере у сотрудник�
   await other.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
   await other.getByRole("dialog", { name: "Столбцы" }).getByLabel("Город").check();
   await other.close();
+});
+
+test("50: неизвестный штрихкод — «Создать товар с этим кодом»: форма нового товара, код в первом размере", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+  await expect(page.getByRole("navigation", { name: "Разделы склада" })).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await scanCode(page, "4870000000017");
+  const dialog = page.getByRole("dialog", { name: "Штрихкод не найден" });
+  await dialog.getByRole("button", { name: "Создать товар с этим кодом" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await expect(panel).toBeVisible();
+  await panel.getByLabel("Размеры от").selectOption({ label: "37" });
+  await expect(panel.getByLabel("Заводской штрихкод, размер 37")).toHaveValue("4870000000017");
+  await panel.getByRole("button", { name: "Закрыть" }).first().click();
 });

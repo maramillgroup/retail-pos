@@ -47,7 +47,7 @@ import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
-import { KINDS, docTitle, lineNote, numSuffix, stockHref } from "../kinds";
+import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
@@ -287,6 +287,15 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const draft = doc?.status === "draft";
+  // Скан неизвестного штрихкода → «Создать товар с этим кодом» (замечание 50 к b1.2): форма нового товара сразу.
+  const presetCode = useRef(hashParam(window.location.hash, "code"));
+  useEffect(() => {
+    const code = presetCode.current;
+    if (!code || !draft) return;
+    presetCode.current = null;
+    window.history.replaceState(null, "", stockHref("receipts", id));
+    setPanel({ kind: "add", code });
+  }, [draft, id]);
   useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);
   const editable = draft && can(env, INFO.draft);
 
