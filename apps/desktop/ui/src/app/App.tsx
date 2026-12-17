@@ -32,6 +32,14 @@ export function App() {
     setPhase({ kind: "register" });
   }, []);
 
+  // «Отвязать этот компьютер» / «Подключить другой магазин» (замечание 38 к b1.3): токен отзывается на сервере
+  // и удаляется с компьютера. Нет связи — удаляется только здесь; на сервере владелец отключит компьютер сам.
+  const unlink = useCallback(async () => {
+    const token = prefs.deviceToken();
+    if (token) await api.unlinkDevice(token).catch(() => undefined);
+    deviceRevoked();
+  }, [deviceRevoked]);
+
   const loadMe = useCallback(
     async (session: string, pin: string | null) => {
       setPhase({ kind: "loading", session, pin });
@@ -69,7 +77,7 @@ export function App() {
       );
     case "lock":
       return device ? (
-        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
+        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} onLogin={onLogin} onDeviceRevoked={deviceRevoked} onUnlink={unlink} />
       ) : null;
     case "loading":
       return <div className="center-screen" aria-busy="true" />;
@@ -93,6 +101,6 @@ export function App() {
         />
       );
     case "shell":
-      return <Shell me={phase.me} session={phase.session} onLock={lock} />;
+      return <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} />;
   }
 }

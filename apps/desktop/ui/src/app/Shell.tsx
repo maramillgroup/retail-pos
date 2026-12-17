@@ -36,7 +36,7 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * Каркас окна (ТЗ 8.1, макеты TopBar и Sidebar): верхняя полоса с путём, общим поиском и меню магазина,
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
-export function Shell({ me, session, onLock }: { me: Me; session: string; onLock: (reason: string | null) => void }) {
+export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: () => Promise<void> }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
@@ -168,6 +168,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   }, []);
   // Перед отправкой — окно: что уходит и чего в журнале нет (замечание 35 к b1.3).
   const [askJournal, setAskJournal] = useState(false);
+  const [askUnlink, setAskUnlink] = useState(false);
   const sendJournal = async () => {
     const device = prefs.deviceToken();
     if (!device) return;
@@ -223,6 +224,8 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     { label: "Другие магазины — позже", later: true },
     { label: "Отправить журнал в поддержку", icon: "file", onClick: () => setAskJournal(true) },
     ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
+    // Отвязать компьютер может владелец (замечание 38 к b1.3); с экрана входа — «Подключить другой магазин».
+    ...(me.permissions.includes("settings.company") ? [{ label: "Отвязать этот компьютер", icon: "xCircle" as const, onClick: () => setAskUnlink(true) }] : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
     { label: `Версия ${__APP_VERSION__}`, later: true },
   ];
@@ -303,6 +306,16 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             await sendJournal();
           }}
           onClose={() => setAskJournal(false)}
+        />
+      )}
+      {askUnlink && (
+        <ConfirmDialog
+          title="Отвязать этот компьютер?"
+          text={`Компьютер перестанет входить в магазин «${me.store_name}». Чтобы подключить его снова, понадобятся e-mail и пароль владельца.`}
+          okLabel="Отвязать"
+          pin={false}
+          onConfirm={onUnlink}
+          onClose={() => setAskUnlink(false)}
         />
       )}
       {toast && <Toast message={toast} onDone={clearToast} />}

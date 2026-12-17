@@ -86,3 +86,5 @@
 .set-units { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink); }
 .set-card__foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 @media (max-width: 760px) { .set-row { grid-template-columns: minmax(0, 1fr); } .set-row__hint { grid-column: 1; } }
+.lock-other { align-self: center; margin-top: 8px; padding: 8px 12px; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 14px; cursor: pointer; }
+.lock-other:hover { text-decoration: underline; }

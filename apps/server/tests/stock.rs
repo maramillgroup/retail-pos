@@ -3878,6 +3878,15 @@ async fn list_views_are_stored_on_server_per_employee() {
         by_device("/api/v1/core/support", None).await.body,
         json!({ "whatsapp": null })
     );
+    // Замечание 38 к b1.3: «Отвязать этот компьютер» — токен больше не действует.
+    assert_eq!(
+        by_device("/api/v1/core/devices/unlink", Some(json!({}))).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        by_device("/api/v1/core/support", None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
     t.drop().await;
 }
 

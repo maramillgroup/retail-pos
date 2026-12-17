@@ -128,3 +128,15 @@ test("16: поставщик в шапке прихода — список ui-ki
   await expect(head.getByRole("button", { name: "Поставщик", exact: true })).toHaveText("Сапоги Плюс");
   await closePanel(head);
 });
+
+test("38: «Подключить другой магазин» на экране входа — компьютер отвязан, снова «Регистрация компьютера»", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("button", { name: "Подключить другой магазин" }).click();
+  const ask = page.getByRole("dialog", { name: "Подключить другой магазин?" });
+  await expect(ask).toContainText("e-mail и пароль владельца");
+  await ask.getByRole("button", { name: "Отвязать и подключить" }).click();
+  await expect(page.getByRole("button", { name: "Зарегистрировать компьютер" })).toBeVisible();
+  expect(await page.evaluate(() => window.localStorage.getItem("retail.device_token"))).toBeNull();
+});

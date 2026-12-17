@@ -79,6 +79,29 @@ pub async fn verify(db: &Db, token: &str) -> AppResult<DeviceCtx> {
     })
 }
 
+/// «Отвязать этот компьютер» (замечание 38 к b1.3): токен больше не действует; запись — в журнал действий.
+pub async fn unlink(db: &Db, device: DeviceCtx) -> AppResult<()> {
+    let mut tx = db.tenant_tx(device.tenant_id).await?;
+    repo::revoke_device(&mut tx, device.device_id).await?;
+    crate::audit::record(
+        &mut tx,
+        crate::audit::Entry {
+            tenant_id: device.tenant_id,
+            user_id: None,
+            device_id: Some(device.device_id),
+            entity: "devices",
+            entity_id: device.device_id,
+            action: crate::audit::Action::Update,
+            confirmed_by: crate::audit::Confirmed::None,
+            diff: Some(serde_json::json!({ "revoked": true })),
+            comment: Some("Компьютер отвязан от магазина"),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Магазин действующего устройства; для отключённого — ошибка.
 pub async fn store_of(db: &Db, tenant_id: Uuid, device_id: Uuid) -> AppResult<Uuid> {
     let mut tx = db.tenant_tx(tenant_id).await?;

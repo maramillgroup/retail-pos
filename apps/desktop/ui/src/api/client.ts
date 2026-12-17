@@ -192,6 +192,8 @@ export const api = {
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
   supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
   sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
+  /** «Отвязать этот компьютер»: токен перестаёт действовать на сервере. */
+  unlinkDevice: (device: string) => request<undefined>("POST", "/core/devices/unlink", { device }),
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),

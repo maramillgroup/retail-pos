@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Banner, ErrorBanner, PinDots, PinPad, Select, Skeleton, useScanner } from "@retail/ui-kit";
+import { Banner, ConfirmDialog, ErrorBanner, PinDots, PinPad, Select, Skeleton, useScanner } from "@retail/ui-kit";
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "../api/client";
 
 /**
@@ -13,13 +13,16 @@ export function LockScreen({
   reason,
   onLogin,
   onDeviceRevoked,
+  onUnlink,
 }: {
   deviceToken: string;
   storeName: string;
   reason: string | null;
   onLogin: (r: LoginResponse, enteredPin: string | null) => void;
   onDeviceRevoked: () => void;
+  onUnlink: () => Promise<void>;
 }) {
+  const [askUnlink, setAskUnlink] = useState(false);
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<LockScreenUser | null>(null);
@@ -118,7 +121,20 @@ export function LockScreen({
           {error && <Banner kind="error">{error}</Banner>}
           <PinPad value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
         </section>
+        <button type="button" className="lock-other" onClick={() => setAskUnlink(true)}>
+          Подключить другой магазин
+        </button>
       </main>
+      {askUnlink && (
+        <ConfirmDialog
+          title="Подключить другой магазин?"
+          text={`Компьютер будет отвязан от магазина «${storeName}». Для подключения понадобятся e-mail и пароль владельца магазина.`}
+          okLabel="Отвязать и подключить"
+          pin={false}
+          onConfirm={onUnlink}
+          onClose={() => setAskUnlink(false)}
+        />
+      )}
     </div>
   );
 }

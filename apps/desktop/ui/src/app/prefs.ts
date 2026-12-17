@@ -1,8 +1,9 @@
 // Локальные данные компьютера: токен устройства и личные настройки вида.
-// Токен устройства в этапе 1 хранится в хранилище окна приложения; перенос в защищённое
-// хранилище ОС — вместе с локальной БД кассы (веха В2).
+// Токен устройства — в хранилище ОС (Связка ключей macOS, Диспетчер учётных данных Windows; замечания 7, 38
+// к b1.3): окно читает его при запуске (`prefs.init`) и держит в памяти. В браузере — в хранилище окна.
 // Виды списков сотрудника хранятся на сервере (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2); здесь — копия,
 // чтобы список открывался сразу в своём виде.
+import { osSecretGet, osSecretSet } from "@retail/ui-kit";
 import { api } from "../api/client";
 
 const DEVICE_KEY = "retail.device_token";
@@ -52,7 +53,44 @@ function setMine(key: string, value: unknown) {
   if (session) void api.savePref(session, { key, value: value === null ? null : value }).catch(() => undefined);
 }
 
+/** Токен компьютера в памяти окна (из хранилища ОС или, в браузере, из хранилища окна). */
+let device: string | null = null;
+
+/** Старые ключи без привязки к сотруднику (замечание 72 к b1.2, 7 к b1.3) — убираются при запуске. */
+function dropLegacy() {
+  try {
+    const old: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && (k.startsWith("retail.list.") || k.startsWith("retail.size.from."))) old.push(k);
+    }
+    for (const k of old) window.localStorage.removeItem(k);
+  } catch {
+    // Хранилище недоступно — убирать нечего.
+  }
+}
+
 export const prefs = {
+  /**
+   * При запуске: токен — из хранилища ОС; токен старых сборок из хранилища окна переносится туда и удаляется.
+   * Хранилища ОС нет (браузер) или запись не удалась — токен остаётся в хранилище окна, вход не теряется.
+   */
+  init: async (): Promise<void> => {
+    dropLegacy();
+    const old = get(DEVICE_KEY);
+    const fromOs = await osSecretGet();
+    if (fromOs === undefined) {
+      device = old;
+      return;
+    }
+    if (fromOs) {
+      device = fromOs;
+      if (old) set(DEVICE_KEY, null);
+      return;
+    }
+    device = old;
+    if (old && (await osSecretSet(old))) set(DEVICE_KEY, null);
+  },
   setUser: (id: string, s = "") => {
     userId = id;
     session = s;
@@ -64,15 +102,19 @@ export const prefs = {
     for (const k of userKeys((x) => x.startsWith("list.") || x.startsWith("state."))) set(k, null);
     for (const p of items) set(userKey(p.key), JSON.stringify(p.value));
   },
-  deviceToken: () => get(DEVICE_KEY),
+  deviceToken: () => device,
   storeName: () => get(STORE_KEY) ?? "",
   saveDevice: (token: string, storeName: string) => {
-    set(DEVICE_KEY, token);
+    device = token;
     set(STORE_KEY, storeName);
+    void osSecretSet(token).then((inOs) => set(DEVICE_KEY, inOs ? null : token));
   },
+  /** Компьютер отвязан или подключается другой магазин: токен удаляется отовсюду. */
   forgetDevice: () => {
+    device = null;
     set(DEVICE_KEY, null);
     set(STORE_KEY, null);
+    void osSecretSet(null);
   },
   menuMode: (): MenuMode | null => {
     const m = get(MENU_KEY);
@@ -80,8 +122,8 @@ export const prefs = {
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
   /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
-  sizeFrom: (category: string): string | null => get(`retail.size.from.${category}`),
-  saveSizeFrom: (category: string, id: string) => set(`retail.size.from.${category}`, id),
+  sizeFrom: (category: string): string | null => get(userKey(`sizefrom.${category}`)),
+  saveSizeFrom: (category: string, id: string) => set(userKey(`sizefrom.${category}`), id),
   /** Размерный ряд «от — до» и «полуразмеры» в категории — для следующего нового товара (замечание 53 к b1.2). */
   sizeRange: (category: string): { from: string; to: string; half: boolean } | null => {
     const raw = get(userKey(`size.${category}`));

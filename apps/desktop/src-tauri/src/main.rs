@@ -5,6 +5,7 @@
 mod app_window;
 mod journal;
 mod printing;
+mod secret;
 
 use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -122,6 +123,8 @@ fn main() {
             journal::log_write,
             journal::open_support_chat,
             app_window::support_menu,
+            secret::device_token_get,
+            secret::device_token_set,
             printing::printers,
             printing::print_page,
             printing::save_pdf,

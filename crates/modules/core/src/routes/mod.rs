@@ -31,6 +31,12 @@ pub fn routes() -> Routes {
         )
         .get("/support", Access::Device, support_info)
         .post("/support/logs", Access::Device, support_log)
+        .post("/devices/unlink", Access::Device, unlink_device)
+}
+
+async fn unlink_device(State(s): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
+    crate::devices::unlink(&s.db, ctx.device()?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn get_numbers(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<NumberSettings>> {
