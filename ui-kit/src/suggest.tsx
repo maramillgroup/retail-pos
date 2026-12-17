@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
+import { fold } from "./format";
 
 /**
  * Поле с подсказками (тип товара, цвет, бренд, место…) вместо `<datalist>`: окно программы на Mac (WKWebView) рисует
@@ -18,8 +19,8 @@ export function SuggestInput({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const ref = useRef<HTMLInputElement>(null);
-  const q = value.trim().toLowerCase();
-  const shown = useMemo(() => options.filter((o) => o.toLowerCase() !== q && (!q || o.toLowerCase().includes(q))).slice(0, 8), [options, q]);
+  const q = fold(value.trim());
+  const shown = useMemo(() => options.filter((o) => fold(o) !== q && (!q || fold(o).includes(q))).slice(0, 8), [options, q]);
   const visible = open && shown.length > 0 && !rest.disabled && !rest.readOnly;
   const box = visible ? ref.current?.getBoundingClientRect() : undefined;
   const pick = (v: string) => {

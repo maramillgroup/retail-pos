@@ -3661,6 +3661,24 @@ async fn prices_dates_limits_and_optional_cost() {
     assert!(line["unit_cost"].is_null(), "{line:?}");
     assert_eq!(line["cost_unknown"], json!(true), "{line:?}");
 
+    // Замечание 25: «БOTИНКИ» с латинскими O и T находит «Ботинки» — и в товарах, и в списке приходов.
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let found = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/products?q={}", urlencode("БOTИНКИ")),
+    )
+    .await;
+    assert_eq!(found.body.as_array().map(Vec::len), Some(1), "{:?}", found.body);
+    let docs = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts?q={}", urlencode("бoтинки")),
+    )
+    .await;
+    assert_eq!(docs.body["count"].as_i64(), Some(1), "{:?}", docs.body);
+
     // Переоценка: −100 % и ниже, цена 0 — нельзя.
     for body in [
         json!({ "sale_price": 3_500_000, "change_bp": -10_000 }),

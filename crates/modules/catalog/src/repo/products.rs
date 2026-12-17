@@ -517,7 +517,7 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
            LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
-             AND ((p.name || ' ' || p.article) ILIKE $1 ESCAPE '\'
+             AND (app_fold(p.name || ' ' || p.article) LIKE app_fold($1) ESCAPE '\'
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                              WHERE s.product_id = p.id AND b.code = $2))
            ORDER BY (lower(p.article) = lower($2)

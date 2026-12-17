@@ -14,6 +14,7 @@ import {
   plural,
   type SizeRow,
   ProductSearch,
+  fold,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -320,7 +321,7 @@ export function RevaluePanel({
             label="Найдите товар"
             placeholder="Артикул, название или штрихкод"
             search={(q) => api.searchProducts(session, q)}
-            exact={(p, q) => p.article.toLowerCase() === q.toLowerCase() || p.skus.some((x) => x.barcode === q)}
+            exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
             keyOf={(p) => p.product_id}
             onPick={(p) => setProduct(p)}
             onCode={(code) => void scan(code)}

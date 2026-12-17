@@ -71,7 +71,7 @@ pub async fn list(
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND ($2::text IS NULL
-                  OR (p.name || ' ' || p.article) ILIKE $2 ESCAPE '\'
+                  OR app_fold(p.name || ' ' || p.article) LIKE app_fold($2) ESCAPE '\'
                   OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                              WHERE k.product_id = p.id AND bc.code = $3))
            ORDER BY (lower(p.article) = lower($3)

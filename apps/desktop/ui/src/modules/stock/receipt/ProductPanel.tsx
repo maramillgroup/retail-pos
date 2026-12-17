@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, ProductSearch, SidePanel, SizeTable, Skeleton, SuggestInput, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, ProductSearch, SidePanel, SizeTable, Skeleton, SuggestInput, fold, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -531,7 +531,7 @@ export function ProductPanel({
             label="Найти в базе"
             placeholder="Уже есть в базе? Артикул, название или штрихкод"
             search={(q) => api.searchProducts(session, q)}
-            exact={(p, q) => p.article.toLowerCase() === q.toLowerCase() || p.skus.some((x) => x.barcode === q)}
+            exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
             keyOf={(p) => p.product_id}
             onPick={(p) => void pick(p)}
             onCode={(code) => void openByCode(code)}

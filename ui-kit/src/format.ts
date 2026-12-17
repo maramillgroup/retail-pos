@@ -69,3 +69,10 @@ export function formatPhone(phone: string | null | undefined): string {
   const m = /^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/.exec(phone.replace(/[\s()-]/g, ""));
   return m ? `+7 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : phone;
 }
+
+const LOOKALIKE: Record<string, string> = { a: "а", c: "с", e: "е", o: "о", p: "р", k: "к", m: "м", t: "т", x: "х", b: "в", h: "н" };
+
+/** Строка для сравнения при поиске: нижний регистр, похожие латинские буквы — русскими (замечание 25 к b1.2; как на сервере). */
+export function fold(text: string): string {
+  return text.toLowerCase().replace(/[acepokmtxbh]/g, (c) => LOOKALIKE[c] ?? c);
+}
