@@ -179,15 +179,20 @@ export function Products({ env }: { env: StockEnv }) {
 
   // Скан штрихкода открывает карточку товара — общий сканер окна (Shell, ADR-0027 п. 6).
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    // Поздний ответ на прежний запрос (например, на список без поиска) не затирает свежий.
+    const my = ++loadSeq.current;
     setError(null);
     try {
       const d = await api.productList(session, toQuery(filters, q));
       setNone(d.count === 0 && (await api.productList(session, {})).count === 0);
+      if (my !== loadSeq.current) return;
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.product_id)).map((r) => r.product_id)));
       setPage(0);
     } catch (e) {
+      if (my !== loadSeq.current) return;
       const t = errorText(envRef.current, e, "Не удалось загрузить товары");
       if (t) setError(t);
     }
@@ -387,6 +392,7 @@ export function Products({ env }: { env: StockEnv }) {
       />
       {panel && (
         <FilterPanel
+          onClose={openPanel}
           columns={4}
           onReset={() => setDraft(EMPTY)}
           onShow={() => {

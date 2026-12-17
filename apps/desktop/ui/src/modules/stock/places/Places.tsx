@@ -88,18 +88,23 @@ export function Places({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [search]);
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    // Поздний ответ на прежний запрос (например, на список без поиска) не затирает свежий.
+    const my = ++loadSeq.current;
     setError(null);
     try {
       const [d, z] = await Promise.all([
         api.placeList(session, { q: q.trim() || null, zone_id: filters.zone || null, goods: filters.goods || null, counted: filters.counted || null }),
         api.locations(session),
       ]);
+      if (my !== loadSeq.current) return;
       setData(d);
       setZones(z);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.place.id)).map((r) => r.place.id)));
       setPage(0);
     } catch (e) {
+      if (my !== loadSeq.current) return;
       const t = errorText(envRef.current, e, "Не удалось загрузить места");
       if (t) setError(t);
     }
@@ -238,6 +243,7 @@ export function Places({ env }: { env: StockEnv }) {
       />
       {filtersOpen && (
         <FilterPanel
+          onClose={() => setFiltersOpen(false)}
           onReset={() => setDraft(NONE)}
           onShow={() => {
             setFilters(draft);
