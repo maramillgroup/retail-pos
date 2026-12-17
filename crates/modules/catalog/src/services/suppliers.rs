@@ -81,9 +81,11 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &SupplierInput) -> AppResult<Supp
         && let Some(x) = similar(&r::list(&mut tx).await?, &s)
     {
         let bin = x.tax_id.as_deref().map(|t| format!(", БИН {t}")).unwrap_or_default();
+        // Без кавычек из названия: «"Обувь Опт"» читается плохо (замечание 59 к b1.2).
+        let name = x.name.replace(['"', '«', '»', '“', '”'], "");
         return Err(AppError::Conflict(format!(
-            "Похожий поставщик уже есть: «{}»{bin}. Если это другой поставщик — «Создать всё равно»",
-            x.name
+            "Похожий поставщик уже есть: «{}»{bin}. Выберите его или, если это другой поставщик, — «Создать всё равно»",
+            name.trim()
         )));
     }
     r::insert(&mut tx, id, ctx.tenant_id, &s, by).await?;
@@ -104,6 +106,39 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, input: &SupplierInput) -> AppR
     let v = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
     Ok(v)
+}
+
+/// Удалить поставщика, которого нет ни в одном документе и товаре — например, дубль (замечание 71 к b1.2).
+pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let s = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    match sqlx::query!("DELETE FROM suppliers WHERE id = $1", id)
+        .execute(&mut *tx)
+        .await
+    {
+        Ok(_) => {}
+        Err(sqlx::Error::Database(d)) if d.code().as_deref() == Some("23503") => {
+            return Err(AppError::Validation(
+                "Поставщик есть в приходах или товарах — удалить нельзя".into(),
+            ));
+        }
+        Err(e) => return Err(e.into()),
+    }
+    let input = SupplierInput {
+        name: s.name,
+        tax_id: s.tax_id,
+        contact_name: None,
+        phone: None,
+        whatsapp: None,
+        city: None,
+        address: None,
+        payment_delay_days: None,
+        delivery_terms: None,
+        confirm_similar: None,
+    };
+    write_audit(&mut tx, ctx, id, Action::Delete, &input).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 async fn write_audit(

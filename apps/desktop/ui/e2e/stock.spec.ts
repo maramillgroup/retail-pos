@@ -74,7 +74,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Suppliers", "02-filters");
     await page.getByLabel("Город").selectOption("Алматы");
-    await page.getByRole("button", { name: "Показать", exact: true }).click();
+    // «Показать N поставщиков», как в других списках (замечание 71 к b1.2).
+    await page.getByRole("button", { name: "Показать 1 поставщик", exact: true }).click();
     await expect(suppliers.getByRole("row")).toHaveCount(2);
     await page.getByRole("button", { name: "Убрать фильтр «Алматы»" }).click();
     await expect(suppliers.getByRole("row")).toHaveCount(3);

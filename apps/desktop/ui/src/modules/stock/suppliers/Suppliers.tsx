@@ -63,6 +63,8 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => ({ city: "", receipts: "" }));
   const [draft, setDraft] = useState<Filters>(filters);
   const [panelOpen, setPanelOpen] = useState(false);
+  // «Показать N поставщиков» — как в других списках (замечание 71 к b1.2).
+  const [draftCount, setDraftCount] = useState<number | null>(null);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<SupplierList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +101,21 @@ export function Suppliers({ env }: { env: StockEnv }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    let live = true;
+    const t = window.setTimeout(() => {
+      void api
+        .supplierList(session, { q: q.trim() || null, city: draft.city || null, receipts: draft.receipts || null })
+        .then((d) => live && setDraftCount(d.rows.length))
+        .catch(() => live && setDraftCount(null));
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [panelOpen, draft, session, q]);
 
   const columns: Column<SupplierRow>[] = [
     { key: "name", title: "Поставщик", sortValue: (r) => r.supplier.name, render: (r) => r.supplier.name },
@@ -212,7 +229,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
             setFilters(draft);
             setPanelOpen(false);
           }}
-          showLabel="Показать"
+          showLabel={`Показать ${draftCount ?? data?.rows.length ?? 0} ${plural(draftCount ?? data?.rows.length ?? 0, FORMS)}`}
         >
           <FilterField label="Город">
             {(id) => (
@@ -313,6 +330,10 @@ export function Suppliers({ env }: { env: StockEnv }) {
           supplier={card === "new" ? null : card}
           canEdit={canEdit}
           onSaved={() => {
+            setCard(null);
+            void load();
+          }}
+          onDeleted={() => {
             setCard(null);
             void load();
           }}

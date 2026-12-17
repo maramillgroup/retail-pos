@@ -3503,6 +3503,16 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     )
     .await;
     assert_eq!(anyway.status, StatusCode::OK, "{:?}", anyway.body);
+    // Замечание 71 к b1.2: дубль без приходов удаляется.
+    let dup = id(&anyway.body["id"]);
+    let gone = post(
+        &app,
+        &owner,
+        &format!("/api/v1/catalog/suppliers/{dup}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{:?}", gone.body);
     let other = post(&app, &owner, "/api/v1/catalog/suppliers", body("Сумки Юг", None, false)).await;
     assert_eq!(other.status, StatusCode::OK, "{:?}", other.body);
     // Замечание 59 к b1.2: форма «ТОО», «ИП» и кавычки при сравнении не учитываются.

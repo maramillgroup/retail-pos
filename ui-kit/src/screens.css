@@ -538,3 +538,7 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .stepper__input { width: 48px; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; text-align: center; font: inherit; font-weight: 600; background: var(--surface); color: var(--ink); padding: 0 4px; }
 .uk-stepper__input { width: 56px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 17px; font-weight: 700; padding: 0 4px; }
 .uk-sp__err--block { margin-left: 0; }
+
+/* «Изменения не сохранены. Закрыть?» — полоса под шапкой панели (замечание 15 к b1.2). */
+.uk-sp__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: var(--warn-soft, var(--neutral-soft)); border-bottom: 1px solid var(--line); font-weight: 600; }
+.uk-sp__ask-btns { display: flex; gap: 8px; flex-wrap: wrap; }

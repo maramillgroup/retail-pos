@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 /**
  * Боковая панель справа (макеты Receipt 02-add / 05-row-panel): 680 px, затемнение 35 %,
@@ -11,11 +11,14 @@ export function SidePanel({
   footer,
   footerStart,
   tools,
+  dirty,
   children,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** Есть несохранённые изменения: «×», Esc и щелчок мимо панели спрашивают «Закрыть?» (замечание 15 к b1.2). */
+  dirty?: boolean;
   /** Кнопки в шапке слева от «×»: ⚙ столбцов (макет Product, «История товара»). */
   tools?: ReactNode;
   /** Кнопки справа внизу. */
@@ -25,15 +28,21 @@ export function SidePanel({
   children: ReactNode;
 }) {
   const id = useId();
+  const [asking, setAsking] = useState(false);
+  const tryClose = useCallback(() => (dirty ? setAsking(true) : onClose()), [dirty, onClose]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Открыто окно поверх панели — Esc закрывает его, а не панель.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]:not(.uk-sp)') && !asking) return;
+      if (asking) setAsking(false);
+      else tryClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [tryClose, asking]);
   return (
-    <div className="uk-sp-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="uk-sp-bg" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
       <aside className="uk-sp" role="dialog" aria-modal="true" aria-labelledby={id}>
         <header className="uk-sp__head">
           <div className="uk-sp__titles">
@@ -43,10 +52,23 @@ export function SidePanel({
             {subtitle && <span className="uk-sp__sub">{subtitle}</span>}
           </div>
           {tools && <div className="uk-sp__tools">{tools}</div>}
-          <button type="button" className="uk-sp__close" aria-label="Закрыть" onClick={onClose}>
+          <button type="button" className="uk-sp__close" aria-label="Закрыть" onClick={tryClose}>
             ×
           </button>
         </header>
+        {asking && (
+          <div className="uk-sp__ask" role="alertdialog" aria-label="Изменения не сохранены">
+            <span>Изменения не сохранены. Закрыть?</span>
+            <span className="uk-sp__ask-btns">
+              <button type="button" className="uk-btn48 uk-btn48--grey" autoFocus onClick={() => setAsking(false)}>
+                Вернуться
+              </button>
+              <button type="button" className="uk-btn48 uk-btn48--warn" onClick={onClose}>
+                Закрыть без сохранения
+              </button>
+            </span>
+          </div>
+        )}
         <div className="uk-sp__body">{children}</div>
         {(footer || footerStart) && (
           <footer className="uk-sp__foot">
@@ -59,9 +81,8 @@ export function SidePanel({
   );
 }
 
-/** Строка формы в панели: подпись слева 160 px, поле справа (макет «Изменить товар»). */
 /**
- * Строка поля: подпись слева, поле справа. `error` — поле красным, текст ошибки под ним (замечание 2 к b1.2),
+ * Строка формы в панели (макет «Изменить товар»): подпись слева 160 px, поле справа. подпись слева, поле справа. `error` — поле красным, текст ошибки под ним (замечание 2 к b1.2),
  * `hint` — серая подсказка под полем. Звёздочка обязательного поля — одна для всех форм (замечание 24).
  */
 export function PanelRow({

@@ -209,6 +209,7 @@ export const api = {
   },
   createSupplier: (session: string, body: SupplierInput) => request<SupplierView>("POST", "/catalog/suppliers", { session }, body),
   updateSupplier: (session: string, id: string, body: SupplierInput) => request<SupplierView>("POST", `/catalog/suppliers/${id}`, { session }, body),
+  deleteSupplier: (session: string, id: string) => request<undefined>("POST", `/catalog/suppliers/${id}/delete`, { session }, {}),
   locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
   placeList: (session: string, f: Partial<PlaceFilter> = {}) => {
     const q = Object.entries(f)
