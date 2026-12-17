@@ -13,6 +13,7 @@ import {
   parseMoney,
   plural,
   type SizeRow,
+  ProductSearch,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -105,8 +106,6 @@ export function RevaluePanel({
   const [comment, setComment] = useState(edit?.comment ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
   const [uploading, setUploading] = useState(false);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<StockProduct[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sizeView, setSizeView] = useState(() => prefs.listView("revalue.sizes") ?? { order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
   const photos = usePhotos(session, photoIds);
@@ -163,24 +162,6 @@ export function RevaluePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, productId]);
 
-  // Поиск по складу — с задержкой.
-  useEffect(() => {
-    if (product || query.trim().length < 2) {
-      setResults(null);
-      return;
-    }
-    let live = true;
-    const t = window.setTimeout(() => {
-      void api
-        .searchProducts(session, query.trim())
-        .then((r) => live && setResults(r))
-        .catch(() => live && setResults([]));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [session, query, product]);
 
   const oldPrice = edit?.sale_price ?? product?.sale_price ?? 0;
   const newPrice = parseMoney(price);
@@ -231,7 +212,6 @@ export function RevaluePanel({
     const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
     if (!p || p.skus.every((s) => s.qty === 0)) return setError(`«${c.name}»: на складе 0 — переоценивать нечего`);
     setProduct(p);
-    setQuery("");
   };
   // Скан, пришедший до открытия панели, уже обработан страницей.
   const openedAt = useRef(Date.now());
@@ -335,55 +315,50 @@ export function RevaluePanel({
       )}
       {!product && !edit ? (
         <PanelSection title="Найдите товар">
-          <input
-            className="wo-find"
-            type="search"
-            aria-label="Найдите товар"
-            placeholder="Артикул или название"
-            value={query}
-            // Поле сканирования всегда в фокусе: сканер вводит код сюда.
-            autoFocus
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              // Сканер в поле поиска: цифры кода и Enter.
-              if (e.key === "Enter" && /^\d{8,14}$/.test(query.trim())) {
-                e.preventDefault();
-                void scan(query.trim());
-              }
+          {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}
+          <ProductSearch
+            label="Найдите товар"
+            placeholder="Артикул, название или штрихкод"
+            search={(q) => api.searchProducts(session, q)}
+            exact={(p, q) => p.article.toLowerCase() === q.toLowerCase() || p.skus.some((x) => x.barcode === q)}
+            keyOf={(p) => p.product_id}
+            onPick={(p) => setProduct(p)}
+            onCode={(code) => void scan(code)}
+            empty="Ничего не найдено на складе"
+            renderRow={(p) => {
+              const left = p.skus.reduce((a, s) => a + s.qty, 0);
+              return (
+                <div className="wo-result">
+                  <span className="wo-result__thumb" aria-hidden="true" />
+                  <span className="wo-result__text">
+                    <b>{p.name}</b>
+                    <small>
+                      арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
+                    </small>
+                    <span className="wo-result__sizes">
+                      {p.skus
+                        .filter((s) => s.qty > 0)
+                        .map((s) => (
+                          <button
+                            key={s.sku_id}
+                            type="button"
+                            className="wo-size"
+                            aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
+                            onClick={() => setProduct(p)}
+                          >
+                            {s.size_label ?? "—"}
+                          </button>
+                        ))}
+                    </span>
+                  </span>
+                </div>
+              );
             }}
           />
           <div className="wo-scan">
             <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
           </div>
-          {results && results.length === 0 && <span className="uk-sp__note">Ничего не найдено на складе</span>}
-          {results && results.length > 0 && (
-            <div className="wo-results">
-              {results.map((p) => {
-                const left = p.skus.reduce((a, s) => a + s.qty, 0);
-                return (
-                  <div key={p.product_id} className="wo-result">
-                    <span className="wo-result__thumb" aria-hidden="true" />
-                    <span className="wo-result__text">
-                      <b>{p.name}</b>
-                      <small>
-                        арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
-                      </small>
-                      <span className="wo-result__sizes">
-                        {p.skus
-                          .filter((s) => s.qty > 0)
-                          .map((s) => (
-                            <button key={s.sku_id} type="button" className="wo-size" aria-label={`${p.name}, размер ${s.size_label ?? "—"}`} onClick={() => setProduct(p)}>
-                              {s.size_label ?? "—"}
-                            </button>
-                          ))}
-                      </span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {results && results.length > 0 && <span className="uk-sp__note">Нажмите размер — откроется окно переоценки этого размера.</span>}
+          <span className="uk-sp__note">Нажмите размер — откроется окно переоценки этого размера.</span>
         </PanelSection>
       ) : (
         <>

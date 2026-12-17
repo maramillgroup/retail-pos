@@ -9,6 +9,7 @@ export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinDots, PinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
+export { ProductSearch } from "./search";
 export { DataTable, Pager, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";

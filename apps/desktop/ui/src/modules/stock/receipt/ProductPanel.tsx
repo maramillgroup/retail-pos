@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, Skeleton, SuggestInput, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, ProductSearch, SidePanel, SizeTable, Skeleton, SuggestInput, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -113,8 +113,6 @@ export function ProductPanel({
   const [place, setPlace] = useState("");
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<StockProduct[] | null>(null);
   const [note, setNote] = useState("Если товар уже есть — найдите его, поля заполнятся сами. Иначе заполните карточку ниже.");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -283,7 +281,6 @@ export function ProductPanel({
     if (!live()) return;
     const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
     setError(null);
-    setResults(null);
     setFound({ card: c, stock });
     setPhotoIds(c.photo_ids);
     setSizes(
@@ -314,7 +311,6 @@ export function ProductPanel({
       const c = await api.product(session, b.product_id);
       const stock = (await api.searchProducts(session, c.article)).find((p) => p.product_id === c.id) ?? null;
       await showFound(c, stock, b.sku_id);
-      setQuery("");
     } catch {
       setError(`Штрихкод ${code} не найден — найдите товар по названию или заведите новый`);
     } finally {
@@ -323,21 +319,7 @@ export function ProductPanel({
   };
   useScanner((code) => void openByCode(code), mode.kind === "add" && !found && !loading);
 
-  const search = async () => {
-    const q = query.trim();
-    if (!q) return;
-    if (/^\d{8,14}$/.test(q)) return openByCode(q);
-    try {
-      const r = await api.searchProducts(session, q);
-      setResults(r);
-      setNote(r.length ? "Выберите товар — поля заполнятся сами" : "Не нашли — заполните карточку нового товара ниже");
-    } catch {
-      setNote("Не удалось найти. Проверьте связь и повторите");
-    }
-  };
-
   const pick = async (p: StockProduct) => {
-    setResults(null);
     setLoading(true);
     try {
       await showFound(await api.product(session, p.product_id), p);
@@ -544,41 +526,28 @@ export function ProductPanel({
       )}
       {mode.kind === "add" && !mode.scan && (
         <div className="uk-sp__find">
-          <form
-            className="uk-sp__find-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void search();
-            }}
-          >
-            <input
-              type="search"
-              aria-label="Найти в базе"
-              placeholder="Уже есть в базе? Артикул или название"
-              value={query}
-              // Поле сканирования всегда в фокусе: сканер вводит код сюда (ТЗ 9.4).
-              autoFocus
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <button type="submit" className="uk-btn48 uk-btn48--grey">
-              Найти
-            </button>
-          </form>
-          {results && results.length > 0 && (
-            <div className="uk-sp__results">
-              {results.map((p) => (
-                <button key={p.product_id} type="button" className="uk-sp__result" onClick={() => void pick(p)}>
-                  <span style={{ display: "flex", flexDirection: "column" }}>
-                    <b>{p.name}</b>
-                    <small>
-                      арт. {p.article} · на складе {p.skus.reduce((a, s) => a + s.qty, 0)}
-                    </small>
-                  </span>
-                  <span aria-hidden="true">›</span>
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе (ТЗ 9.4). */}
+          <ProductSearch
+            label="Найти в базе"
+            placeholder="Уже есть в базе? Артикул, название или штрихкод"
+            search={(q) => api.searchProducts(session, q)}
+            exact={(p, q) => p.article.toLowerCase() === q.toLowerCase() || p.skus.some((x) => x.barcode === q)}
+            keyOf={(p) => p.product_id}
+            onPick={(p) => void pick(p)}
+            onCode={(code) => void openByCode(code)}
+            empty="Не нашли — заполните карточку нового товара ниже"
+            renderRow={(p) => (
+              <span className="uk-sp__result">
+                <span style={{ display: "flex", flexDirection: "column" }}>
+                  <b>{p.name}</b>
+                  <small>
+                    арт. {p.article} · на складе {p.skus.reduce((a, x) => a + x.qty, 0)}
+                  </small>
+                </span>
+                <span aria-hidden="true">›</span>
+              </span>
+            )}
+          />
           <span className="uk-sp__note">{note}</span>
         </div>
       )}
