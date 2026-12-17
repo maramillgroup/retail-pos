@@ -95,6 +95,40 @@ pub enum Confirmation {
     },
 }
 
+/// Личная настройка сотрудника: вид списка, фильтры, сортировка, период (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserPref {
+    pub key: String,
+    #[ts(type = "unknown")]
+    pub value: serde_json::Value,
+}
+
+/// «Справка»: номер WhatsApp поддержки (только цифры) из настроек сервера; пусто — пункта «Написать в поддержку» нет.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupportInfo {
+    pub whatsapp: Option<String>,
+}
+
+/// «Отправить журнал в поддержку»: журнал приложения без ПДн, PIN-кодов, токенов и паролей (ADR-0002).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SupportLogInput {
+    pub app_version: String,
+    pub platform: String,
+    pub body: String,
+}
+
+/// Записать настройку; `value` пусто — удалить.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserPrefInput {
+    pub key: String,
+    #[ts(type = "unknown")]
+    pub value: Option<serde_json::Value>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ChangePinRequest {
@@ -176,5 +210,12 @@ pub struct SaveRoleRequest {
     pub name: String,
     pub permissions: Vec<String>,
     pub home_blocks: Vec<String>,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// «Удалить роль»: только своя роль магазина без сотрудников; подтверждение PIN-кодом или бейджем сотрудника сессии.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DeleteRoleRequest {
     pub confirmation: Option<Confirmation>,
 }

@@ -28,7 +28,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
         f.q.as_deref()
             .map(str::trim)
             .filter(|q| !q.is_empty())
-            .map(str::to_lowercase);
+            .map(platform::text::fold);
     let city = f.city.as_deref().map(str::trim).filter(|c| !c.is_empty());
     let rows: Vec<SupplierRow> = suppliers
         .into_iter()
@@ -52,7 +52,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
                 ]
                 .into_iter()
                 .flatten()
-                .any(|v| v.to_lowercase().contains(q.as_str()))
+                .any(|v| platform::text::fold(v).contains(q.as_str()))
             });
             let city_ok = city.is_none_or(|c| s.city.as_deref() == Some(c));
             let year = stats.get(&s.id).is_some_and(|x| x.year_cost > 0);

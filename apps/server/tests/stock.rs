@@ -113,9 +113,10 @@ async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid,
     )
     .await;
     assert_eq!(doc.status, StatusCode::OK, "{:?}", doc.body);
+    // Пустой «Новый приход» — без номера; номер выдаётся при первом сохранении с товаром (замечание 34 к b1.2).
     assert_eq!(
         (doc.body["number"].as_i64(), doc.body["status"].as_str()),
-        (Some(1), Some("draft"))
+        (None, Some("draft"))
     );
     let doc_id = id(&doc.body["id"]);
     let with_product = post(
@@ -131,6 +132,7 @@ async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid,
     .await;
     assert_eq!(with_product.status, StatusCode::OK, "{:?}", with_product.body);
     let b = &with_product.body;
+    assert_eq!(b["number"].as_i64(), Some(1));
     assert_eq!(
         (b["total_qty"].as_i64(), b["total_cost"].as_i64()),
         (Some(5), Some(6_000_000))
@@ -1050,6 +1052,27 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
     let cost = posted.body["total_cost"].as_i64().unwrap();
     assert_eq!(cost, 4_500_000);
+
+    // Замечание 63 к b1.2: в списке списаний — поставщик партии (черновик — по старейшей партии с остатком).
+    let sku = id(&posted.body["lines"][0]["sku_id"]);
+    let wo = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku, "qty": 1, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    assert_eq!(wo.status, StatusCode::OK, "{:?}", wo.body);
+    let wl = get(&app, &owner, "/api/v1/stock/writeoffs").await;
+    assert_eq!(wl.body["rows"][0]["supplier_name"], "Обувь Опт", "{:?}", wl.body);
+    let gone = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/writeoffs/{}/delete", id(&wo.body["id"])),
+        json!({}),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT);
 
     let all = get(&app, &owner, "/api/v1/stock/suppliers").await;
     assert_eq!(all.status, StatusCode::OK, "{:?}", all.body);
@@ -2433,6 +2456,27 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     // «Размер»: 37 в наличии только у кроссовок; при «Все» — у обоих товаров есть 37.
     assert_eq!(names(&list("?stock=in&size=37").await), ["Кроссовки текстиль"]);
     assert_eq!(names(&list("?size=37").await).len(), 2);
+    // Замечание 49 к b1.2: несколько размеров через «;»; количество и сумма — только по выбранным.
+    let both = list("?size=37%3B38").await;
+    assert_eq!(names(&both).len(), 2);
+    assert_eq!(both["qty"], json!([{ "unit_code": "pair", "qty": 5 }]));
+    let in37 = list("?stock=in&size=37").await;
+    let sn37 = in37["rows"][0]["sizes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["label"] == "37")
+        .unwrap()["qty"]
+        .as_i64();
+    assert_eq!(in37["rows"][0]["qty"].as_i64(), sn37);
+    assert_eq!(in37["amount"].as_i64(), sn37.map(|q| q * 1_500_000));
+    let wrong = get(
+        &app,
+        &seller,
+        "/api/v1/stock/catalog?price_from=3000000&price_to=1000000",
+    )
+    .await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", wrong.body);
     // «Без продаж 90+»: продаж нет — считается от первого прихода (100 дней назад).
     assert_eq!(names(&list("?idle_days=90").await), ["Кроссовки текстиль"]);
     assert_eq!(names(&list("?idle_days=30").await), ["Кроссовки текстиль"]);
@@ -3480,7 +3524,359 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     )
     .await;
     assert_eq!(anyway.status, StatusCode::OK, "{:?}", anyway.body);
+    // Замечание 71 к b1.2: дубль без приходов удаляется.
+    let dup = id(&anyway.body["id"]);
+    let gone = post(
+        &app,
+        &owner,
+        &format!("/api/v1/catalog/suppliers/{dup}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{:?}", gone.body);
     let other = post(&app, &owner, "/api/v1/catalog/suppliers", body("Сумки Юг", None, false)).await;
     assert_eq!(other.status, StatusCode::OK, "{:?}", other.body);
+    // Замечание 59 к b1.2: форма «ТОО», «ИП» и кавычки при сравнении не учитываются.
+    let form = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("ТОО \"Сумки Юг\"", None, false),
+    )
+    .await;
+    assert_eq!(form.status, StatusCode::CONFLICT, "{:?}", form.body);
+    // Замечание 11 к b1.2: БИН — 12 цифр; телефон 8 701 … приводится к +7 701 ….
+    let short = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/suppliers",
+        body("Платья Запад", Some("12345"), false),
+    )
+    .await;
+    assert_eq!(short.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", short.body);
+    assert!(short.body.to_string().contains("12 цифр"), "{:?}", short.body);
+    let mut b = body("Платья Запад", Some("9876 5432 1098"), false);
+    b["phone"] = json!("8 701 123 45 67");
+    b["whatsapp"] = json!("7011234567");
+    let ok = post(&app, &owner, "/api/v1/catalog/suppliers", b).await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    assert_eq!(ok.body["tax_id"], json!("987654321098"));
+    assert_eq!(ok.body["phone"], json!("+77011234567"));
+    assert_eq!(ok.body["whatsapp"], json!("+77011234567"));
+    t.drop().await;
+}
+
+/// Замечание 1 к сборке b1.2: товар, заведённый в черновике прихода и убранный «×», не попадает в справочник
+/// после проведения — удаляется вместе со своей последней строкой.
+#[tokio::test]
+async fn draft_product_removed_from_receipt_is_not_published() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let card = |version: &Value, article: &str| {
+        json!({
+            "version": version, "name": "Тест ввода", "article": article, "category_id": r.shoes, "type_name": "Сапоги",
+            "gender": "female", "season": "winter", "unit_cost": 1_000_000, "sale_price": 2_000_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        })
+    };
+    let a = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        card(&d.body["version"], "ART-TEST-1"),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::OK, "{:?}", a.body);
+    let b = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        card(&a.body["version"], "ART-KEEP-1"),
+    )
+    .await;
+    assert_eq!(b.status, StatusCode::OK, "{:?}", b.body);
+    // «×» у строки ART-TEST-1: в черновике остаётся только ART-KEEP-1.
+    let keep: Vec<Value> = b.body["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["article"] == "ART-KEEP-1")
+        .map(|l| json!({ "sku_id": l["sku_id"], "qty": l["qty"], "unit_cost": l["unit_cost"], "sale_price": l["sale_price"] }))
+        .collect();
+    let saved = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": b.body["version"], "doc_date": DATE, "lines": keep }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let gone = get(&app, &owner, "/api/v1/stock/products?q=ART-TEST-1").await;
+    assert_eq!(gone.body.as_array().map(Vec::len), Some(0), "{:?}", gone.body);
+    let kept = get(&app, &owner, "/api/v1/stock/products?q=ART-KEEP-1").await;
+    assert_eq!(kept.body.as_array().map(Vec::len), Some(1), "{:?}", kept.body);
+    t.drop().await;
+}
+
+/// Замечания 4, 5, 6, 24 к b1.2: предел цены, переоценка не в ноль, правила дат, закупочная необязательна.
+#[tokio::test]
+async fn prices_dates_limits_and_optional_cost() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+
+    // Даты: будущая и несуществующая — нельзя, год вне 2000–2100 — понятный текст.
+    let future = (chrono::Utc::now().date_naive() + chrono::Days::new(5)).to_string();
+    for (date, text) in [
+        (future.as_str(), "не позже сегодняшней"),
+        ("2026-02-30", "такой даты нет"),
+        ("1999-12-01", "от 2000 до 2100"),
+    ] {
+        let d = post(
+            &app,
+            &owner,
+            "/api/v1/stock/receipts",
+            json!({ "doc_date": date, "lines": [] }),
+        )
+        .await;
+        assert_eq!(d.status, StatusCode::UNPROCESSABLE_ENTITY, "{date}: {:?}", d.body);
+        assert!(d.body.to_string().contains(text), "{date}: {:?}", d.body);
+    }
+
+    // Замечание 34: пустой черновик, удалённый при выходе, номер не тратит.
+    let empty = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert!(empty.body["number"].is_null(), "{:?}", empty.body);
+    let gone = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{}/delete", id(&empty.body["id"])),
+        json!({}),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{:?}", gone.body);
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let card = |version: &Value, article: &str, cost: Value, price: i64| {
+        json!({
+            "version": version, "name": "Ботинки", "article": article, "category_id": r.shoes, "type_name": "Ботинки",
+            "gender": "female", "season": "winter", "unit_cost": cost, "sale_price": price,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        })
+    };
+    let path = format!("/api/v1/stock/receipts/{doc}/products");
+    // Цена больше 100 000 000 ₸ за единицу — нельзя.
+    let big = post(
+        &app,
+        &owner,
+        &path,
+        card(&d.body["version"], "LIM-1", json!(100), 10_000_000_001),
+    )
+    .await;
+    assert_eq!(big.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", big.body);
+    assert!(big.body.to_string().contains("100 000 000"), "{:?}", big.body);
+    // Закупочная пустая — товар принят, в строке «закупка не указана».
+    let ok = post(
+        &app,
+        &owner,
+        &path,
+        card(&d.body["version"], "LIM-2", Value::Null, 2_000_000),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    assert_eq!(ok.body["number"].as_i64(), Some(1), "{:?}", ok.body);
+    let line = &ok.body["lines"][0];
+    assert!(line["unit_cost"].is_null(), "{line:?}");
+    assert_eq!(line["cost_unknown"], json!(true), "{line:?}");
+
+    // Замечание 25: «БOTИНКИ» с латинскими O и T находит «Ботинки» — и в товарах, и в списке приходов.
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let found = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/products?q={}", urlencode("БOTИНКИ")),
+    )
+    .await;
+    assert_eq!(found.body.as_array().map(Vec::len), Some(1), "{:?}", found.body);
+    let docs = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts?q={}", urlencode("бoтинки")),
+    )
+    .await;
+    assert_eq!(docs.body["count"].as_i64(), Some(1), "{:?}", docs.body);
+
+    // Переоценка: −100 % и ниже, цена 0 — нельзя.
+    for body in [
+        json!({ "sale_price": 3_500_000, "change_bp": -10_000 }),
+        json!({ "sale_price": 3_500_000, "change_bp": -15_000 }),
+        json!({ "sale_price": 3_500_000, "new_price": 0 }),
+    ] {
+        let p = post(&app, &owner, "/api/v1/stock/revaluations/price", body.clone()).await;
+        assert_eq!(p.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}: {:?}", p.body);
+    }
+    t.drop().await;
+}
+
+/// Замечание 7 к b1.2: «последняя закупочная» — по дате последнего прихода, от неё наценка; «средняя себестоимость
+/// остатка» — отдельно, в карточке и в поиске для переоценки.
+#[tokio::test]
+async fn last_cost_by_receipt_date_and_average_cost_separately() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    // Приход от 02.12: 5 пар по 12 000 ₸. Потом проводят приход задним числом (20.11): 2 пары по 15 000 ₸.
+    let (_, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    let old = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": "2026-11-20", "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_500_000, "sale_price": 2_400_000 }] }),
+    )
+    .await;
+    assert_eq!(old.status, StatusCode::OK, "{:?}", old.body);
+    let done = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{}/post", id(&old.body["id"])),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+
+    let card = get(&app, &owner, &format!("/api/v1/stock/products/{product}/card")).await;
+    let b = &card.body;
+    assert_eq!(b["last_cost"].as_i64(), Some(1_200_000), "{b:?}");
+    assert_eq!(b["markup"].as_i64(), Some(1_200_000), "{b:?}");
+    // (5 × 12 000 + 2 × 15 000) / 7 = 12 857,14 ₸.
+    assert_eq!(b["avg_cost"].as_i64(), Some(1_285_714), "{b:?}");
+    let found = get(&app, &owner, "/api/v1/stock/products?q=BT-001").await;
+    let p = &found.body[0];
+    assert_eq!(
+        (p["last_cost"].as_i64(), p["avg_cost"].as_i64()),
+        (Some(1_200_000), Some(1_285_714)),
+        "{p:?}"
+    );
+    t.drop().await;
+}
+
+/// Замечания 72, 73 к b1.2: виды списков — на сервере, у каждого сотрудника свои; «Сбросить мои настройки таблиц».
+#[tokio::test]
+async fn list_views_are_stored_on_server_per_employee() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (device, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let view = json!({ "order": ["name", "city"], "hidden": ["phone"], "perPage": 50 });
+    let saved = post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "list.suppliers", "value": view }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{:?}", saved.body);
+    post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "state.receipts", "value": { "period": "month" } }),
+    )
+    .await;
+    post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "theme", "value": "dark" }),
+    )
+    .await;
+    let mine = get(&app, &owner, "/api/v1/core/prefs").await;
+    assert_eq!(mine.body.as_array().map(Vec::len), Some(3), "{:?}", mine.body);
+    assert_eq!(mine.body[0], json!({ "key": "list.suppliers", "value": view }));
+    // У продавца своих настроек нет — вид владельца ему не достаётся.
+    let other = get(&app, &seller, "/api/v1/core/prefs").await;
+    assert_eq!(other.body, json!([]));
+    let reset = post(&app, &owner, "/api/v1/core/prefs/reset-tables", json!({})).await;
+    assert_eq!(reset.status, StatusCode::NO_CONTENT, "{:?}", reset.body);
+    let left = get(&app, &owner, "/api/v1/core/prefs").await;
+    assert_eq!(left.body, json!([{ "key": "theme", "value": "dark" }]));
+    post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "theme", "value": null }),
+    )
+    .await;
+    assert_eq!(get(&app, &owner, "/api/v1/core/prefs").await.body, json!([]));
+
+    // Замечание 74: журнал уходит на сервер без телефонов и e-mail; больше 512 КБ — нельзя.
+    let log = json!({ "app_version": "0.1.0-b1.3", "platform": "macos", "body": "ошибка 409 приход № 3\nтелефон +7 701 123 45 67, owner@demo.test" });
+    let by_device = |path: &'static str, body: Option<Value>| {
+        let app = app.clone();
+        let device = device.clone();
+        async move {
+            call(
+                &app,
+                if body.is_some() { "POST" } else { "GET" },
+                path,
+                &[("x-device-token", &device)],
+                body,
+            )
+            .await
+        }
+    };
+    let sent = by_device("/api/v1/core/support/logs", Some(log)).await;
+    assert_eq!(sent.status, StatusCode::NO_CONTENT, "{:?}", sent.body);
+    let mut conn = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let body: String = sqlx::query_scalar("SELECT body FROM support_logs")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    assert!(
+        body.contains("ошибка 409 приход № 3") && !body.contains("701") && !body.contains("owner@"),
+        "{body}"
+    );
+    let big = json!({ "app_version": "x", "platform": "x", "body": "а".repeat(300_000) });
+    assert_eq!(
+        by_device("/api/v1/core/support/logs", Some(big)).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        by_device("/api/v1/core/support", None).await.body,
+        json!({ "whatsapp": null })
+    );
     t.drop().await;
 }

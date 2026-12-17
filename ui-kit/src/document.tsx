@@ -45,7 +45,9 @@ export function DocHeader({
 export function DoneBanner({ strong, tone = "ok", children }: { strong: string; tone?: "ok" | "warn"; children: ReactNode }) {
   return (
     <div className={tone === "warn" ? "uk-done uk-done--warn" : "uk-done"} role="status">
-      <strong>{strong}</strong> {children}
+      <strong>{strong}</strong>
+      {/* Один пробел после заголовка, даже если текст начинается с пробела (замечание 58 к b1.2). */}{" "}
+      {typeof children === "string" ? children.trim() : children}
     </div>
   );
 }

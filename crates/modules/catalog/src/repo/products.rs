@@ -302,6 +302,15 @@ pub async fn suggestions(conn: &mut PgConnection) -> AppResult<Vec<SuggestionRow
 
 /// Удаляет один черновой товар этого черновика (его заменяет исправленная карточка). `false` — товар
 /// не черновой или из другого документа.
+/// Черновые товары документа (заведены в этом черновике прихода).
+pub async fn draft_ids(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(
+        sqlx::query_scalar!("SELECT id FROM products WHERE draft_doc_id = $1", doc_id)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
 pub async fn delete_draft(conn: &mut PgConnection, doc_id: Uuid, product_id: Uuid) -> AppResult<bool> {
     let own = sqlx::query_scalar!(
         "SELECT EXISTS (SELECT 1 FROM products WHERE id = $1 AND draft_doc_id = $2) AS \"own!\"",
@@ -508,7 +517,7 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
            LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
-             AND ((p.name || ' ' || p.article) ILIKE $1 ESCAPE '\'
+             AND (app_fold(p.name || ' ' || p.article) LIKE app_fold($1) ESCAPE '\'
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                              WHERE s.product_id = p.id AND b.code = $2))
            ORDER BY (lower(p.article) = lower($2)

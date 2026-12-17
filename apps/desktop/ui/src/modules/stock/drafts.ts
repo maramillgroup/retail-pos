@@ -10,10 +10,21 @@ export function useDropEmptyDraft(session: string, kind: DocKind, id: string, em
   latest.current = empty;
   useEffect(
     () => () => {
-      if (latest.current) void api.deleteDocument(session, kind, id).catch(() => undefined);
+      if (!latest.current) return;
+      const p = api.deleteDocument(session, kind, id).catch(() => undefined);
+      dropping.add(p);
+      void p.finally(() => dropping.delete(p));
     },
     [session, kind, id],
   );
+}
+
+/** Удаления пустых черновиков в пути. */
+const dropping = new Set<Promise<unknown>>();
+
+/** Список ждёт удаления пустого черновика, чтобы тот не мелькнул в нём (замечание 35 к b1.2). */
+export async function whenDraftsDropped(): Promise<void> {
+  await Promise.all([...dropping]);
 }
 
 /**

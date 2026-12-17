@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { typePin } from "./helpers";
+import { resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -48,6 +48,9 @@ test.describe.serial("слои и нажатия", () => {
     await page.getByLabel("E-mail владельца").fill(seed.email);
     await page.getByLabel("Пароль").fill(seed.password);
     await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+    // Поиск и фильтры прошлых тестов хранятся на сервере (замечание 73 к b1.2) — сбросить до входа.
+    await expect(page.getByLabel("Сотрудник")).toBeVisible();
+    await resetViews(page, seed.users["Дарья"].badge);
     await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
     await typePin(page, "4821");
     await page.getByRole("button", { name: "Войти" }).click();
@@ -140,6 +143,27 @@ test.describe.serial("слои и нажатия", () => {
     const prow = page.getByRole("table", { name: "Товары" }).locator("tbody tr.uk-row").first();
     await prow.locator("td").nth(-2).click();
     await expect(crumbs()).toHaveText(/^Склад›Товары›.+/);
+  });
+
+  test("20: после Esc и закрытия меню первый щелчок срабатывает (Chromium и WebKit)", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/suppliers";
+    });
+    await expect(page.getByRole("table", { name: "Поставщики" })).toBeVisible();
+    // Панель поставщика закрыли Esc — первый же щелчок по «Фильтры» открывает фильтры.
+    await page.getByRole("table", { name: "Поставщики" }).locator("tbody tr.uk-row").first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Фильтры" }).click();
+    await expect(page.getByRole("button", { name: /^Показать/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    // Меню магазина закрыли щелчком мимо — следующий щелчок по ссылке меню работает с первого раза.
+    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.locator(".uk-frame__main").click({ position: { x: 5, y: 5 } });
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+    await expect(crumbs()).toHaveText(/^Склад/);
   });
 
   test.afterAll(async ({ browserName }) => {

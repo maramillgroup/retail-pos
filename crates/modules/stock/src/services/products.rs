@@ -28,6 +28,19 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
     {
         return Err(AppError::Validation("Дней без продаж — больше нуля".into()));
     }
+    if let (Some(from), Some(to)) = (f.price_from, f.price_to)
+        && from > to
+    {
+        return Err(AppError::Validation("Цена «от» больше цены «до»".into()));
+    }
+    let wanted: Vec<&str> = f
+        .size
+        .as_deref()
+        .unwrap_or_default()
+        .split(';')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     let store = ctx.device()?.store_id;
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -46,16 +59,22 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
                 sizes_seen.push(l.clone());
             }
         }
-        let qty: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
+        // Выбраны размеры — количество и сумма только по ним (замечание 49 к b1.2).
+        let qty: i32 = sizes
+            .iter()
+            .filter(|s| wanted.is_empty() || s.label.as_deref().is_some_and(|l| wanted.contains(&l)))
+            .map(|s| s.qty.max(0))
+            .sum();
+        let all_qty: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
         let idle_since = p.last_sale.map(|t| t.date_naive()).or(p.first_receipt);
-        let keep = stock_ok(f.stock.as_deref(), qty)
+        let keep = stock_ok(f.stock.as_deref(), all_qty)
             && f.category_id.is_none_or(|c| p.category_id == c)
             && f.type_id.is_none_or(|t| p.type_id == Some(t))
             && f.season.as_deref().is_none_or(|s| p.season == s)
             && f.supplier_id.is_none_or(|s| p.supplier_id == Some(s))
             && f.price_from.is_none_or(|v| p.sale_price >= v)
             && f.price_to.is_none_or(|v| p.sale_price <= v)
-            && size_ok(f.size.as_deref(), f.stock.as_deref(), &sizes)
+            && size_ok(&wanted, f.stock.as_deref(), &sizes)
             && f.idle_days.is_none_or(|d| idle_ok(idle_since, today, d));
         if !keep {
             continue;
@@ -116,13 +135,15 @@ fn stock_ok(stock: Option<&str>, qty: i32) -> bool {
     }
 }
 
-/// «Размер»: этот размер в наличии; при «Наличие: Все» и «Нет в наличии» — такой размер есть у товара.
-fn size_ok(size: Option<&str>, stock: Option<&str>, sizes: &[Size]) -> bool {
-    let Some(want) = size else { return true };
+/// «Размер»: любой из выбранных размеров в наличии; при «Наличие: Все» и «Нет в наличии» — такой размер есть у товара.
+fn size_ok(wanted: &[&str], stock: Option<&str>, sizes: &[Size]) -> bool {
+    if wanted.is_empty() {
+        return true;
+    }
     let any_stock = matches!(stock, None | Some("out"));
     sizes
         .iter()
-        .any(|s| s.label.as_deref() == Some(want) && (any_stock || s.qty > 0))
+        .any(|s| s.label.as_deref().is_some_and(|l| wanted.contains(&l)) && (any_stock || s.qty > 0))
 }
 
 /// Без продаж не меньше `days` дней: с последней продажи, без продаж — с первого прихода (ADR-0026 п. 5).
@@ -162,11 +183,12 @@ mod tests {
     #[test]
     fn size_filter_needs_size_in_stock_unless_all() {
         let sizes = [size("37", 0), size("38", 1)];
-        assert!(size_ok(Some("38"), Some("in"), &sizes));
-        assert!(!size_ok(Some("37"), Some("in"), &sizes));
-        assert!(size_ok(Some("37"), None, &sizes));
-        assert!(!size_ok(Some("41"), None, &sizes));
-        assert!(size_ok(None, Some("in"), &sizes));
+        assert!(size_ok(&["38"], Some("in"), &sizes));
+        assert!(!size_ok(&["37"], Some("in"), &sizes));
+        assert!(size_ok(&["37", "38"], Some("in"), &sizes));
+        assert!(size_ok(&["37"], None, &sizes));
+        assert!(!size_ok(&["41"], None, &sizes));
+        assert!(size_ok(&[], Some("in"), &sizes));
     }
 
     #[test]

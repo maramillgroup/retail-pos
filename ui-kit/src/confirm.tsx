@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
+import { PinInput } from "./pin";
 
 const OTHER = "Другое";
 
@@ -68,7 +69,9 @@ export function ConfirmDialog({
 
   const run = async (by: ConfirmBy) => {
     if (reasons ? !choice : reasonLabel && !reason.trim()) {
-      setError(reasons ? "Выберите причину" : "Укажите причину");
+      // Нет ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
+      const noPin = pin && by.by === "pin" && code.length !== 4;
+      setError(`${reasons ? "Выберите причину" : "Укажите причину"}${noPin ? " и введите PIN-код из 4 цифр или отсканируйте бейдж" : ""}`);
       return;
     }
     if (choice === OTHER && !reason.trim()) {
@@ -97,27 +100,15 @@ export function ConfirmDialog({
       void run({ by: "pin", pin: "", user_id: null });
       return;
     }
-    if (code.length !== 4) {
+    // Причину проверяет `run` — вместе с PIN (замечание 58 к b1.2).
+    if (code.length !== 4 && !((reasons ? !choice : reasonLabel && !reason.trim()))) {
       setError("Введите PIN-код из 4 цифр или отсканируйте бейдж");
       return;
     }
     void run({ by: "pin", pin: code, user_id: null });
   };
 
-  const pinInput = (
-    <input
-      ref={pinRef}
-      className={variant === "pin" ? "uk-cf__pin uk-cf__pin--big" : "uk-cf__pin"}
-      type="password"
-      inputMode="numeric"
-      autoComplete="off"
-      maxLength={4}
-      aria-label="PIN-код"
-      placeholder="• • • •"
-      value={code}
-      onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
-    />
-  );
+  const pinInput = <PinInput inputRef={pinRef} big={variant === "pin"} value={code} onChange={setCode} />;
 
   return (
     <div className="uk-cf-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -184,7 +175,8 @@ export function ConfirmDialog({
                 <option value="">Выберите…</option>
                 {[...reasons, OTHER].map((r) => (
                   <option key={r} value={r}>
-                    {r}
+                    {/* С большой буквы, как в справочнике (замечание 58 к b1.2). */}
+                    {r.charAt(0).toUpperCase() + r.slice(1)}
                   </option>
                 ))}
               </select>

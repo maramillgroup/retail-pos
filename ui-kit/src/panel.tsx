@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 /**
  * Боковая панель справа (макеты Receipt 02-add / 05-row-panel): 680 px, затемнение 35 %,
@@ -11,11 +11,14 @@ export function SidePanel({
   footer,
   footerStart,
   tools,
+  dirty,
   children,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** Есть несохранённые изменения: «×», Esc и щелчок мимо панели спрашивают «Закрыть?» (замечание 15 к b1.2). */
+  dirty?: boolean;
   /** Кнопки в шапке слева от «×»: ⚙ столбцов (макет Product, «История товара»). */
   tools?: ReactNode;
   /** Кнопки справа внизу. */
@@ -25,15 +28,30 @@ export function SidePanel({
   children: ReactNode;
 }) {
   const id = useId();
+  const [asking, setAsking] = useState(false);
+  const tryClose = useCallback(() => (dirty ? setAsking(true) : onClose()), [dirty, onClose]);
+  // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
+  // (замечание 20 к b1.2).
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    return () => {
+      if (prev && prev !== document.body && document.contains(prev)) prev.focus({ preventScroll: true });
+      else (document.activeElement as HTMLElement | null)?.blur();
+    };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Открыто окно поверх панели — Esc закрывает его, а не панель.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]:not(.uk-sp)') && !asking) return;
+      if (asking) setAsking(false);
+      else tryClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [tryClose, asking]);
   return (
-    <div className="uk-sp-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="uk-sp-bg" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
       <aside className="uk-sp" role="dialog" aria-modal="true" aria-labelledby={id}>
         <header className="uk-sp__head">
           <div className="uk-sp__titles">
@@ -43,10 +61,23 @@ export function SidePanel({
             {subtitle && <span className="uk-sp__sub">{subtitle}</span>}
           </div>
           {tools && <div className="uk-sp__tools">{tools}</div>}
-          <button type="button" className="uk-sp__close" aria-label="Закрыть" onClick={onClose}>
+          <button type="button" className="uk-sp__close" aria-label="Закрыть" onClick={tryClose}>
             ×
           </button>
         </header>
+        {asking && (
+          <div className="uk-sp__ask" role="alertdialog" aria-label="Изменения не сохранены">
+            <span>Изменения не сохранены. Закрыть?</span>
+            <span className="uk-sp__ask-btns">
+              <button type="button" className="uk-btn48 uk-btn48--grey" autoFocus onClick={() => setAsking(false)}>
+                Вернуться
+              </button>
+              <button type="button" className="uk-btn48 uk-btn48--warn" onClick={onClose}>
+                Закрыть без сохранения
+              </button>
+            </span>
+          </div>
+        )}
         <div className="uk-sp__body">{children}</div>
         {(footer || footerStart) && (
           <footer className="uk-sp__foot">
@@ -59,20 +90,46 @@ export function SidePanel({
   );
 }
 
-/** Строка формы в панели: подпись слева 160 px, поле справа (макет «Изменить товар»). */
-export function PanelRow({ label, required, wide, children }: { label: string; required?: boolean; wide?: boolean; children: (id: string) => ReactNode }) {
+/**
+ * Строка формы в панели (макет «Изменить товар»): подпись слева 160 px, поле справа. подпись слева, поле справа. `error` — поле красным, текст ошибки под ним (замечание 2 к b1.2),
+ * `hint` — серая подсказка под полем. Звёздочка обязательного поля — одна для всех форм (замечание 24).
+ */
+export function PanelRow({
+  label,
+  required,
+  wide,
+  error,
+  hint,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  wide?: boolean;
+  error?: string | null;
+  hint?: string | null;
+  children: (id: string) => ReactNode;
+}) {
   const id = useId();
   return (
-    <div className={wide ? "uk-sp__row uk-sp__row--wide" : "uk-sp__row"}>
-      <label htmlFor={id} className="uk-sp__label">
-        {label}
-        {required && (
-          <span className="uk-sp__req" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
-      {children(id)}
+    <div className={error ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}>
+      <div className={wide ? "uk-sp__row uk-sp__row--wide" : "uk-sp__row"}>
+        <label htmlFor={id} className="uk-sp__label">
+          {label}
+          {required && (
+            <span className="uk-sp__req" aria-hidden="true">
+              *
+            </span>
+          )}
+        </label>
+        {children(id)}
+      </div>
+      {error ? (
+        <span className="uk-sp__err" id={`${id}-err`} role="alert">
+          {error}
+        </span>
+      ) : (
+        hint && <span className="uk-sp__under">{hint}</span>
+      )}
     </div>
   );
 }

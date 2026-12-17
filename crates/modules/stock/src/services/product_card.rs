@@ -28,6 +28,11 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
     } else {
         Vec::new()
     };
+    let avg_cost = if see_cost {
+        ledger::avg_costs(&mut tx, store, &[id]).await?.get(&id).copied()
+    } else {
+        None
+    };
     let places = r::places_of(&mut tx, store, id).await?;
     let events = events(&mut tx, store, id, &sizes).await?;
     tx.commit().await?;
@@ -54,6 +59,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
         markup_bp: last_cost.and_then(|c| markup_bp(card.sale_price, c)),
         last_cost,
         cost_unknown,
+        avg_cost,
         in_stock: qty > 0,
         qty,
         sizes_text,

@@ -47,7 +47,7 @@ import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
-import { KINDS, lineNote, stockHref } from "../kinds";
+import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
@@ -287,6 +287,15 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const draft = doc?.status === "draft";
+  // Скан неизвестного штрихкода → «Создать товар с этим кодом» (замечание 50 к b1.2): форма нового товара сразу.
+  const presetCode = useRef(hashParam(window.location.hash, "code"));
+  useEffect(() => {
+    const code = presetCode.current;
+    if (!code || !draft) return;
+    presetCode.current = null;
+    window.history.replaceState(null, "", stockHref("receipts", id));
+    setPanel({ kind: "add", code });
+  }, [draft, id]);
   useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);
   const editable = draft && can(env, INFO.draft);
 
@@ -298,14 +307,14 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           const b = await api.barcode(env.session, code);
           setPanel({ kind: "add", scan: { productId: b.product_id, skuId: b.sku_id } });
         } catch {
-          setNote(`Штрихкод ${code} не найден — заведите товар через «+ Добавить товар»`);
+          setNote(`Штрихкод ${code} не найден — заведите товар кнопкой «+» над таблицей`);
         }
       })();
     },
     editable && !panel && !headPanel && !dialog && !share,
   );
 
-  const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
+  const title = doc ? docTitle(INFO, doc.number) : INFO.title;
   useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("receipts") }, { label: title }]);
 
   const units = useMemo(() => new Map((refs?.units ?? []).map((u) => [u.code, u])), [refs]);
@@ -464,13 +473,17 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
-  const subtitle = metaText;
+  // В печати — № и дата накладной, строка «Итого», отметка «Черновик» (замечание 55 к b1.2).
+  const invoice = head.supplier_doc_no ? `накладная № ${head.supplier_doc_no}${head.supplier_doc_date ? ` от ${dmy(head.supplier_doc_date)}` : ""}` : "";
+  const subtitle = [metaText, invoice].filter(Boolean).join(" · ");
+  const sheetTotal = ["Итого", "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)];
+  const sheetMark = draft ? "Черновик" : undefined;
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output === "save" && s.file === "xlsx") {
-      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
+      const rows = [...sheetLines, sheetTotal, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
       downloadFile(s.fileName, buildXlsx("Приход", sheetHead, rows, `${title} · ${subtitle}`), XLSX_MIME);
       return;
     }
@@ -555,7 +568,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
+          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
         ) : (
           <DataTable
             caption="Позиции документа"
@@ -666,7 +679,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
       {dialog === "delete" && (
         <ConfirmDialog
-          title={`Удалить черновик прихода № ${doc.number}?`}
+          title={`Удалить черновик прихода${numSuffix(doc.number)}?`}
           text="Новые товары, заведённые в этом черновике, удалятся вместе с ним."
           okLabel="Удалить"
           pin={false}
@@ -678,7 +691,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         <ShareDialog
           title={title}
           subtitle={subtitle}
-          defaultFileName={`Приход_${doc.number}`}
+          defaultFileName={`Приход_${doc.number ?? "новый"}`}
           canExcel
           parts={[
             { key: "form", label: "Приход", desc: "наш вид, с ценами продажи", on: true, form: true },
@@ -696,6 +709,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               subtitle={subtitle}
               head={sheetHead}
               rows={sheetLines}
+              total={sheetTotal}
+              mark={sheetMark}
               extra={extra(s)}
               date={dmy(doc.doc_date)}
               sheetName="Приход"
@@ -719,6 +734,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                 subtitle={subtitle}
                 head={sheetHead}
                 rows={sheetLines}
+                total={sheetTotal}
+                mark={sheetMark}
                 extra={extra(printing)}
                 date={dmy(doc.doc_date)}
               />

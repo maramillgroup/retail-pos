@@ -1,5 +1,10 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
+import { journal, pathOf } from "../app/journal";
 import type { ApiError } from "./generated/ApiError";
+import type { SupportInfo } from "./generated/SupportInfo";
+import type { SupportLogInput } from "./generated/SupportLogInput";
+import type { UserPref } from "./generated/UserPref";
+import type { UserPrefInput } from "./generated/UserPrefInput";
 import type { LocationInput } from "./generated/LocationInput";
 import type { LocationView } from "./generated/LocationView";
 import type { NewRack } from "./generated/NewRack";
@@ -154,6 +159,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
+    journal("api", `${method} ${pathOf(path)} — нет связи`);
     throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
   }
   if (resp.status === 204) return undefined as T;
@@ -161,6 +167,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
   const data: unknown = text ? JSON.parse(text) : null;
   if (!resp.ok) {
     const e = (data ?? {}) as Partial<ApiError>;
+    // В журнал — адрес, код и текст ошибки, без тела запроса (ПДн, PIN).
+    journal("api", `${method} ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
     throw new RequestError(resp.status, e.code ?? "error", e.message ?? `Ошибка сервера (${resp.status})`);
   }
   return data as T;
@@ -173,9 +181,18 @@ export const api = {
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),
   loginBadge: (device: string, code: string) => request<LoginResponse>("POST", "/auth/login/badge", { device }, { code }),
   me: (session: string) => request<Me>("GET", "/auth/me", { session }),
+  /** Личные настройки вида сотрудника (ТЗ 6.2 `user_prefs`). */
+  prefs: (session: string) => request<UserPref[]>("GET", "/core/prefs", { session }),
+  savePref: (session: string, input: UserPrefInput) => request<undefined>("POST", "/core/prefs", { session }, input),
+  resetMyTables: (session: string) => request<undefined>("POST", "/core/prefs/reset-tables", { session }, {}),
+  /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
+  supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
+  sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
+  deleteRole: (session: string, roleId: string, confirmation: Confirmation | null) =>
+    request<undefined>("POST", `/auth/roles/${roleId}/delete`, { session }, { confirmation }),
   renameRole: (session: string, roleId: string, name: string) =>
     request<undefined>("POST", `/auth/roles/${roleId}/name`, { session }, { name }),
   role: (session: string, roleId: string) => request<RoleDetail>("GET", `/auth/roles/${roleId}`, { session }),
@@ -194,6 +211,7 @@ export const api = {
   },
   createSupplier: (session: string, body: SupplierInput) => request<SupplierView>("POST", "/catalog/suppliers", { session }, body),
   updateSupplier: (session: string, id: string, body: SupplierInput) => request<SupplierView>("POST", `/catalog/suppliers/${id}`, { session }, body),
+  deleteSupplier: (session: string, id: string) => request<undefined>("POST", `/catalog/suppliers/${id}/delete`, { session }, {}),
   locations: (session: string) => request<ZoneView[]>("GET", "/catalog/locations", { session }),
   placeList: (session: string, f: Partial<PlaceFilter> = {}) => {
     const q = Object.entries(f)

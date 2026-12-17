@@ -366,6 +366,7 @@ export function Places({ env }: { env: StockEnv }) {
             setSelected(new Set([...others, ...s]));
           }}
           order={view.order}
+          onReorder={(order) => saveView({ ...view, order })}
           hidden={view.hidden}
           minWidth={900}
           footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}

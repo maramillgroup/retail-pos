@@ -2,6 +2,8 @@
 // логика учёта в окне не выполняется: всё через API сервера (В0), офлайн-касса — с вехи В2.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_window;
+mod journal;
 mod printing;
 
 use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
@@ -19,10 +21,24 @@ fn selftest_log(msg: String) {
 /// файл не сохраняет. Возвращает `false`, если сохранение отменили.
 #[tauri::command]
 async fn save_file(app: AppHandle, name: String, data: Vec<u8>) -> Result<bool, String> {
-    let Some(path) = app.dialog().file().set_file_name(&name).blocking_save_file() else {
+    // Тип файла — в окне сохранения, а расширение остаётся в имени, даже если его стёрли (замечание 57 к b1.2).
+    let ext = std::path::Path::new(&name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_owned);
+    let mut dialog = app.dialog().file().set_file_name(&name);
+    if let Some(ext) = &ext {
+        dialog = dialog.add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    }
+    let Some(path) = dialog.blocking_save_file() else {
         return Ok(false);
     };
-    let path = path.into_path().map_err(|e| e.to_string())?;
+    let mut path = path.into_path().map_err(|e| e.to_string())?;
+    if let Some(ext) = &ext
+        && path.extension().is_none()
+    {
+        path.set_extension(ext);
+    }
     std::fs::write(&path, data).map_err(|e| e.to_string())?;
     Ok(true)
 }
@@ -95,9 +111,16 @@ fn keep_on_screen(window: &WebviewWindow) {
 }
 
 fn main() {
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_window::russian_menu);
+    let result = builder
         .plugin(tauri_plugin_dialog::init())
+        .on_menu_event(|app, event| app_window::menu_event(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
+            journal::log_read,
+            journal::log_write,
+            journal::open_support_chat,
             printing::printers,
             printing::print_page,
             printing::save_pdf,
@@ -112,7 +135,9 @@ fn main() {
                     builder = builder.initialization_script(&script);
                 }
                 let window = builder.build()?;
+                app_window::restore(&window);
                 keep_on_screen(&window);
+                app_window::remember(&window);
             }
             Ok(())
         })

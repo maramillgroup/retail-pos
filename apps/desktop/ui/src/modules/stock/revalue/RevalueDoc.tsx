@@ -29,7 +29,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
-import { KINDS, hashParam, lineNote, stockHref } from "../kinds";
+import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
@@ -311,7 +311,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     editable && !dialog && !share,
   );
 
-  const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
+  const title = doc ? docTitle(INFO, doc.number) : INFO.title;
   useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("revaluations") }, { label: title }]);
 
   const setGroup = (old: RevalueGroup | null, next: RevalueGroup) => {
@@ -405,6 +405,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "old", title: "Было", render: (l) => <span className="rv-money">{formatMoney(l.sale_price)}</span> },
     { key: "new", title: "Стало", render: (l) => <b className="rv-money">{formatMoney(l.new_price)}</b> },
+    // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
+    { key: "reason", title: "Причина", wrap: true, render: (l) => reasonOf(l) || "—" },
     // Плашка «−58,3 %» не обрезается: столбец не уже её (замечание 11).
     { key: "pct", title: "Изменение", minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
     { key: "sum", title: "Сумма изменения", align: "right", render: (l) => <b className="rv-money">{money(l.amount, true)}</b> },
@@ -537,7 +539,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
+          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
         ) : (
           <DataTable
             caption="Позиции документа"
@@ -620,13 +622,13 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         <ConfirmDialog variant="pin" title="Провести переоценку" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик переоценки № ${doc.number}?`} text="Позиции и фото удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик переоценки${numSuffix(doc.number)}?`} text="Позиции и фото удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog
           title={title}
           subtitle={metaText}
-          defaultFileName={`Переоценка_${doc.number}`}
+          defaultFileName={`Переоценка_${doc.number ?? "новая"}`}
           canExcel
           parts={[
             { key: "form", label: "Акт переоценки", on: true, form: true },

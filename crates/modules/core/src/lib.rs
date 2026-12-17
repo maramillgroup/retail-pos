@@ -4,9 +4,11 @@ pub mod audit;
 pub mod devices;
 pub mod files;
 mod module;
+pub mod prefs;
 mod repo;
 mod routes;
 pub mod settings;
+pub mod support;
 pub mod tenants;
 
 use platform::Routes;

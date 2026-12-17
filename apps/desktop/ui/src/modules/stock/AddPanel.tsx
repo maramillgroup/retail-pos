@@ -193,8 +193,8 @@ function PickedProduct({
     }
     const c = parseMoney(cost);
     const p = parseMoney(price);
-    if (!c || c <= 0) {
-      setError("Введите закупочную цену");
+    if (cost.trim() && (c === null || c <= 0)) {
+      setError("Закупочная цена — больше нуля или пусто");
       return;
     }
     if (p === null) {
@@ -344,8 +344,12 @@ function NewProductForm({
       setError("Заполните название, артикул и тип");
       return;
     }
-    if (!cost || cost <= 0 || price === null) {
-      setError("Введите закупочную цену и цену продажи");
+    if (f.cost.trim() && (cost === null || cost <= 0)) {
+      setError("Закупочная цена — больше нуля или пусто");
+      return;
+    }
+    if (price === null) {
+      setError("Введите цену продажи");
       return;
     }
     const sizes = scale
@@ -522,9 +526,15 @@ export function Stepper({ label, value, onChange }: { label: string; value: numb
       <button type="button" className="stepper__btn" aria-label="Меньше" disabled={value <= 0} onClick={() => onChange(Math.max(0, value - 1))}>
         −
       </button>
-      <span className="stepper__value uk-num" aria-live="polite">
-        {value}
-      </span>
+      <input
+        className="stepper__value stepper__input uk-num"
+        type="text"
+        inputMode="numeric"
+        aria-label={`${label}: количество`}
+        value={String(value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => onChange(Math.min(9999, Number(e.target.value.replace(/\D/g, "").slice(0, 5) || "0")))}
+      />
       <button type="button" className="stepper__btn" aria-label="Больше" onClick={() => onChange(value + 1)}>
         +
       </button>

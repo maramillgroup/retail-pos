@@ -109,8 +109,9 @@ export function TopBar({
       {search}
       <div className="uk-store" ref={box}>
         <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
           <span className="uk-store__mark" aria-hidden="true">
-            У
+            {(userName.trim()[0] ?? "У").toUpperCase()}
           </span>
           <span className="uk-store__name">{storeName}</span>
           <Icon name="chevronDown" size={14} strokeWidth={2} />
@@ -177,13 +178,14 @@ export function TopBarSearch({
           ref={inputRef}
           type="search"
           aria-label="Поиск по всему приложению"
-          placeholder="Товар, чек, клиент, документ"
+          placeholder={disabled ? "Поиск по всему — скоро" : "Товар, чек, клиент, документ"}
           value={value}
           disabled={disabled}
           onFocus={onFocus}
           onChange={(e) => onChange(e.target.value)}
         />
-        <kbd className="uk-tsearch__kbd">Ctrl K</kbd>
+        {/* На Mac — ⌘K, на Windows — Ctrl K (замечание 30 к b1.2). */}
+        <kbd className="uk-tsearch__kbd">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
       </label>
       {children}
     </div>
@@ -208,10 +210,18 @@ export function Sidebar({
   rmkActive,
   items,
   active,
+  drawer,
+  onCloseDrawer,
 }: {
   mode: MenuMode;
   peek: boolean;
   onPeek: (on: boolean) => void;
+  /**
+   * Узкое окно (уже 760 px): меню открывается кнопкой поверх затемнения и закрывается после выбора, щелчком мимо
+   * и Esc — без выезда при наведении (замечание 43 к b1.2). `undefined` — обычное меню.
+   */
+  drawer?: boolean;
+  onCloseDrawer?: () => void;
   /** Без права на РМК кнопки нет. */
   rmkHref?: string;
   rmkActive?: boolean;
@@ -220,8 +230,17 @@ export function Sidebar({
 }) {
   const icons = mode === "icons";
   return (
-    <div className="uk-sb" data-mode={mode} data-peek={peek ? "true" : "false"}>
-      <nav aria-label="Главное меню" className="uk-sb__nav" onMouseEnter={() => onPeek(true)} onMouseLeave={() => onPeek(false)}>
+    <div className="uk-sb" data-mode={mode} data-peek={peek ? "true" : "false"} data-drawer={drawer === undefined ? undefined : drawer ? "open" : "closed"}>
+      {drawer && <div className="uk-sb__dim" aria-hidden="true" onClick={onCloseDrawer} />}
+      <nav
+        aria-label="Главное меню"
+        className="uk-sb__nav"
+        onMouseEnter={() => drawer === undefined && onPeek(true)}
+        onMouseLeave={() => drawer === undefined && onPeek(false)}
+        onClick={(e) => {
+          if (drawer && (e.target as HTMLElement).closest("a")) onCloseDrawer?.();
+        }}
+      >
         <div className="uk-sb__list">
           {rmkHref && (
             <a href={rmkHref} className="uk-sb__rmk" title="РМК" aria-current={rmkActive ? "page" : undefined}>
@@ -254,28 +273,37 @@ export function SectionTabs({ label, tabs, current }: { label: string; tabs: Sec
   // Не помещаются в строку — в «Ещё ▾» (ADR-0031 п. 5): без прокрутки жестом и без обрезанных вкладок.
   const nav = useRef<HTMLElement>(null);
   const measure = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(tabs.length);
+  // Какие вкладки видны: при нехватке места первыми в «Ещё» уходят вкладки «скоро» (замечание 42 к b1.2).
+  // Строкой «a|b|c»: одинаковый набор не перерисовывает вкладки по кругу.
+  const [fit, setFit] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
     const el = nav.current;
     const m = measure.current;
     if (!el || !m) return;
+    // Открытая вкладка — первой, потом настоящие, «скоро» — последними.
+    const rank = (t: SectionTab) => (t.key === current ? 0 : t.href ? 1 : 2);
     const count = () => {
       const widths = [...m.children].map((c) => (c as HTMLElement).offsetWidth + 4);
       const total = widths.reduce((a, b) => a + b, 0);
-      if (total <= el.clientWidth) return setFit(tabs.length);
+      if (total <= el.clientWidth) return setFit(null);
       const room = el.clientWidth - 120;
+      const order = tabs.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i);
+      const keep = new Set<string>();
       let used = 0;
-      let n = 0;
-      while (n < widths.length && used + widths[n] <= room) used += widths[n++];
-      setFit(Math.max(1, n));
+      for (const { t, i } of order) {
+        if (keep.size > 0 && used + widths[i] > room) break;
+        keep.add(t.key);
+        used += widths[i];
+      }
+      setFit([...keep].join("|"));
     };
     count();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(count);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tabs]);
+  }, [tabs, current]);
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {
@@ -300,8 +328,9 @@ export function SectionTabs({ label, tabs, current }: { label: string; tabs: Sec
         <span className="uk-stabs__soon">скоро</span>
       </span>
     );
-  const shown = tabs.slice(0, fit);
-  const rest = tabs.slice(fit);
+  const fitKeys = fit === null ? null : new Set(fit.split("|"));
+  const shown = fitKeys ? tabs.filter((t) => fitKeys.has(t.key)) : tabs;
+  const rest = fitKeys ? tabs.filter((t) => !fitKeys.has(t.key)) : [];
   const hiddenCurrent = rest.find((t) => t.key === current);
   return (
     <nav ref={nav} className="uk-stabs" aria-label={label}>

@@ -3,11 +3,11 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
-use contracts::api::{FileRef, Health};
+use contracts::api::{FileRef, Health, SupportInfo, SupportLogInput, UserPref, UserPrefInput};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
-use crate::files;
+use crate::{files, prefs, support};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -16,6 +16,36 @@ pub fn routes() -> Routes {
         // или документ проверяет модуль, который ссылается на файл.
         .post("/files", Access::Session, upload)
         .get("/files/{id}", Access::Session, download)
+        // Личные настройки вида — свои у каждого сотрудника (ТЗ 6.2, 8.2).
+        .get("/prefs", Access::Session, list_prefs)
+        .post("/prefs", Access::Session, save_pref)
+        .post("/prefs/reset-tables", Access::Session, reset_tables)
+        // «Справка»: поддержка доступна и с экрана входа — журнал нужен, когда войти не получается.
+        .get("/support", Access::Device, support_info)
+        .post("/support/logs", Access::Device, support_log)
+}
+
+async fn support_info() -> Json<SupportInfo> {
+    Json(support::info())
+}
+
+async fn support_log(State(s): State<AppState>, ctx: Ctx, Json(input): Json<SupportLogInput>) -> AppResult<StatusCode> {
+    support::save_log(&s.db, &ctx, &input).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_prefs(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<UserPref>>> {
+    Ok(Json(prefs::list(&s.db, &ctx).await?))
+}
+
+async fn save_pref(State(s): State<AppState>, ctx: Ctx, Json(input): Json<UserPrefInput>) -> AppResult<StatusCode> {
+    prefs::save(&s.db, &ctx, &input).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn reset_tables(State(s): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
+    prefs::reset_tables(&s.db, &ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn health() -> Json<Health> {

@@ -1,0 +1,125 @@
+//! Поддержка (замечания 31, 74 к b1.2): журнал приложения ПК, отправленный кнопкой «Отправить журнал в поддержку»,
+//! и номер WhatsApp поддержки из настроек сервера (`RETAIL_SUPPORT_WHATSAPP`; в репозитории номера нет, ADR-0024).
+
+use contracts::api::{SupportInfo, SupportLogInput};
+use platform::{AppError, AppResult, Ctx, Db};
+use uuid::Uuid;
+
+/// Журнал — не больше 512 КБ; хранится 30 дней.
+pub const MAX_LOG: usize = 512 * 1024;
+const KEEP_DAYS: i32 = 30;
+
+/// Номер WhatsApp поддержки; не задан — пункта «Написать в поддержку» нет.
+pub fn info() -> SupportInfo {
+    SupportInfo {
+        whatsapp: std::env::var("RETAIL_SUPPORT_WHATSAPP")
+            .ok()
+            .map(|v| v.chars().filter(char::is_ascii_digit).collect::<String>())
+            .filter(|v| (7..=15).contains(&v.len())),
+    }
+}
+
+/// Принять журнал: ещё раз убрать то, что похоже на ПДн и секреты (ADR-0002), и удалить журналы старше 30 дней.
+pub async fn save_log(db: &Db, ctx: &Ctx, input: &SupportLogInput) -> AppResult<Uuid> {
+    if input.body.len() > MAX_LOG {
+        return Err(AppError::Validation("Журнал больше 512 КБ".into()));
+    }
+    let short = |v: &str| v.chars().take(40).collect::<String>();
+    let id = Uuid::now_v7();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    sqlx::query!(
+        "DELETE FROM support_logs WHERE created_at < now() - make_interval(days => $1)",
+        KEEP_DAYS
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO support_logs (id, tenant_id, device_id, user_id, app_version, platform, body)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
+        id,
+        ctx.tenant_id,
+        ctx.device_id,
+        ctx.user_id,
+        short(&input.app_version),
+        short(&input.platform),
+        mask(&input.body)
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// Скрыть похожее на ПДн и секреты: телефоны и длинные числа (7+ цифр), e-mail, длинные токены (24+ знаков).
+pub fn mask(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let mut chars = line.char_indices().peekable();
+        while let Some((i, c)) = chars.next() {
+            if c.is_ascii_digit() || (c == '+' && chars.peek().is_some_and(|(_, n)| n.is_ascii_digit())) {
+                // Число с пробелами, скобками и дефисами: «+7 (701) 123-45-67».
+                let mut end = i + c.len_utf8();
+                let mut digits = usize::from(c.is_ascii_digit());
+                while let Some(&(j, n)) = chars.peek() {
+                    if n.is_ascii_digit() || matches!(n, ' ' | '-' | '(' | ')') {
+                        digits += usize::from(n.is_ascii_digit());
+                        end = j + n.len_utf8();
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                let run = &line[i..end];
+                if digits >= 7 {
+                    out.push_str("[число]");
+                    if run.ends_with(' ') {
+                        out.push(' ');
+                    }
+                } else {
+                    out.push_str(run);
+                }
+                continue;
+            }
+            out.push(c);
+        }
+    }
+    out.split_inclusive(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | '=' | '<' | '>'))
+        .map(|w| {
+            let core = w
+                .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | '=' | '<' | '>'));
+            let tail = &w[core.len()..];
+            let token = core.chars().count() >= 24
+                && core
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '+'));
+            if core.contains('@') && core.contains('.') {
+                format!("[e-mail]{tail}")
+            } else if token && !core.contains("://") {
+                format!("[токен]{tail}")
+            } else {
+                w.to_owned()
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mask;
+
+    #[test]
+    fn personal_data_and_secrets_are_hidden() {
+        let m = mask(
+            "звонок +7 (701) 123-45-67, БИН 123456789012\nвход owner@demo.test token=eyJhbGciOiJIUzI1NiIsInR5cCI6\nприход № 12 на 3 пары, ошибка 409",
+        );
+        assert!(!m.contains("701"), "{m}");
+        assert!(!m.contains("123456789012"), "{m}");
+        assert!(!m.contains("owner@demo.test"), "{m}");
+        assert!(!m.contains("eyJhbGci"), "{m}");
+        assert!(m.contains("приход № 12 на 3 пары, ошибка 409"), "{m}");
+        assert!(
+            m.contains("[e-mail]") && m.contains("[токен]") && m.contains("[число]"),
+            "{m}"
+        );
+    }
+}

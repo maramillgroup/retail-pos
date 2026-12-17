@@ -24,6 +24,21 @@ export interface LabelKind {
   bigSize?: boolean;
   /** Размер и цена друг под другом (вертикальные бирки). */
   vertical?: boolean;
+  /** Маленькая этикетка: какие поля помещаются (замечание 8 к b1.2); без списка — любые. */
+  fits?: LabelField[];
+}
+
+/** Штрихкод — на любой этикетке: по нему товар находит касса (замечание 8 к b1.2). */
+export const REQUIRED_FIELD: LabelField = "code";
+
+/** Поле помещается на этикетку этого вида. */
+export function fitsKind(kind: LabelKind, f: LabelField): boolean {
+  return !kind.fits || kind.fits.includes(f);
+}
+
+/** Принтер этикеток по названию — бумага «Этикетка на страницу», иначе «Лист A4» (замечание 67 к b1.2). */
+export function isLabelPrinter(name: string): boolean {
+  return /xprinter|zebra|tsc|godex|citizen|dymo|brother ql|\bql-|\bxp-|label|этикет|термо/i.test(name);
 }
 
 export const LABEL_KINDS: LabelKind[] = [
@@ -52,8 +67,8 @@ export const LABEL_KINDS: LabelKind[] = [
     mode: "normal",
   },
   { key: "shop", title: "С названием магазина", desc: "Ваше название сверху — для подарочных коробок", w: 58, h: 60, fields: ["shop", "name", "color", "size", "code"], price: "mid", mode: "normal" },
-  { key: "compact", title: "Компактная", desc: "Размер, цена, штрихкод", w: 40, h: 30, fields: ["size", "code"], price: "mid", mode: "normal" },
-  { key: "mini", title: "Мини", desc: "Размер и штрихкод — на маленькие коробки", w: 40, h: 25, fields: ["size", "code"], price: "none", mode: "none", bigSize: true },
+  { key: "compact", title: "Компактная", desc: "Размер, цена, штрихкод", w: 40, h: 30, fields: ["size", "code"], price: "mid", mode: "normal", fits: ["sku", "size", "code"] },
+  { key: "mini", title: "Мини", desc: "Размер и штрихкод — на маленькие коробки", w: 40, h: 25, fields: ["size", "code"], price: "none", mode: "none", bigSize: true, fits: ["size", "code"] },
 ];
 
 export const kindOf = (k: LabelKindKey): LabelKind => LABEL_KINDS.find((x) => x.key === k) ?? LABEL_KINDS[0];

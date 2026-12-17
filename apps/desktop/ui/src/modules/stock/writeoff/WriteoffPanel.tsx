@@ -12,6 +12,7 @@ import {
   plural,
   type SizeRow,
   ProductSearch,
+  fold,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -123,6 +124,7 @@ export function WriteoffPanel({
             unit_code: c.unit_code,
             location_code: c.location_code,
             avg_cost: null,
+            last_cost: null,
             skus: c.skus.map((k) => ({
               sku_id: k.id,
               size_value_id: k.size_value_id,
@@ -280,7 +282,7 @@ export function WriteoffPanel({
             label="Найдите товар"
             placeholder="Артикул, название или штрихкод"
             search={(q) => api.searchProducts(session, q)}
-            exact={(p, q) => p.article.toLowerCase() === q.toLowerCase() || p.skus.some((x) => x.barcode === q)}
+            exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
             keyOf={(p) => p.product_id}
             onPick={(p) => setProduct(p)}
             onCode={(code) => void scan(code)}

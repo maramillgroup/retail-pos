@@ -13,5 +13,6 @@ export default defineConfig({
   server: { port: 5173, strictPort: true },
   preview: { headers: { "Content-Security-Policy": csp } },
   build: { target: ["es2022", "chrome105", "safari15"], sourcemap: false },
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? "0.1.0") },
+  // Номер сборки из метки установщика («0.1.0-b1.3»), иначе версия пакета.
+  define: { __APP_VERSION__: JSON.stringify(process.env.RETAIL_BUILD_LABEL || process.env.npm_package_version || "0.1.0") },
 });

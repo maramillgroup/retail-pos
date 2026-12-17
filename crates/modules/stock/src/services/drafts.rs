@@ -17,7 +17,7 @@ use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{DocType, max_len, opt, parse_date, record};
+use super::{DocType, check_price, doc_date, max_len, opt, parse_date, record};
 use crate::repo::{documents as r, ledger};
 
 const MAX_LINES: usize = 2000;
@@ -30,7 +30,6 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
     let id = Uuid::now_v7();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let currency = module_core::tenants::currency(&mut tx, ctx.tenant_id).await?;
-    let number = r::next_number(&mut tx, ctx.tenant_id, store, t.code()).await?;
     r::insert(
         &mut tx,
         r::DocInsert {
@@ -38,8 +37,8 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
             tenant_id: ctx.tenant_id,
             store_id: store,
             doc_type: t.code(),
-            number,
-            doc_date: parse_date(&input.doc_date, "Дата документа")?,
+            number: None,
+            doc_date: doc_date(&input.doc_date)?,
             currency: &currency,
             by,
         },
@@ -52,7 +51,7 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
         id,
         Action::Create,
         Confirmed::None,
-        serde_json::json!({ "doc_type": t.code(), "number": number, "lines": input.lines.len() }),
+        serde_json::json!({ "doc_type": t.code(), "lines": input.lines.len() }),
         None,
     )
     .await?;
@@ -66,6 +65,16 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, t, id, input.version).await?;
     write_draft(&mut tx, ctx, t, id, h.store_id, input).await?;
+    if t == DocType::Receipt {
+        // Товар, заведённый в этом черновике и убранный «×», удаляется вместе со своей последней строкой.
+        let skus: Vec<Uuid> = input.lines.iter().map(|l| l.sku_id).collect();
+        let used: Vec<Uuid> = module_catalog::sku_infos(&mut tx, &skus)
+            .await?
+            .into_iter()
+            .map(|i| i.product_id)
+            .collect();
+        module_catalog::drop_unused_draft_products(&mut tx, ctx, id, &used).await?;
+    }
     record(
         &mut tx,
         ctx,
@@ -158,9 +167,14 @@ fn check_new_product(p: &NewProductInput) -> AppResult<()> {
     if p.sizes.iter().any(|s| s.qty <= 0) {
         return Err(AppError::Validation("Количество — больше нуля".into()));
     }
-    if p.unit_cost <= 0 {
-        return Err(AppError::Validation("Закупочная цена — больше нуля".into()));
+    // Закупочная необязательна — «закупка не указана» (ADR-0028, решение к b1.2 п. 24); указана — больше нуля.
+    if let Some(c) = p.unit_cost {
+        if c <= 0 {
+            return Err(AppError::Validation("Закупочная цена — больше нуля".into()));
+        }
+        check_price(c, "Закупочная цена")?;
     }
+    check_price(p.sale_price, "Цена продажи")?;
     Ok(())
 }
 
@@ -223,7 +237,7 @@ async fn insert_new_product(
                 line_no,
                 sku_id: sku.sku_id,
                 qty: size.qty,
-                unit_cost: Some(p.unit_cost),
+                unit_cost: p.unit_cost,
                 sale_price: p.sale_price,
                 new_price: None,
                 location_id: p.location_id,
@@ -327,7 +341,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
                     number: d.number,
                     doc_date: d.doc_date.to_string(),
                     status: d.status,
-                    supplier_name: d.supplier_name,
+                    supplier_name: d.supplier_name.or(d.batch_suppliers),
                     products: if is_receipt { d.types } else { d.products },
                     reasons: d.reasons,
                     reason_count: i32::try_from(d.reason_count).unwrap_or(i32::MAX),
@@ -465,7 +479,7 @@ async fn write_draft(
         conn,
         r::HeaderUpdate {
             id,
-            doc_date: parse_date(&input.doc_date, "Дата документа")?,
+            doc_date: doc_date(&input.doc_date)?,
             supplier_id,
             supplier_doc_no: supplier_doc_no.as_deref(),
             supplier_doc_date,
@@ -615,10 +629,11 @@ async fn line_for(
                 )));
             }
             let unit_cost = l.unit_cost;
-            let sale_price = l.sale_price.unwrap_or(info.sale_price);
-            if sale_price < 0 {
-                return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+            if let Some(c) = unit_cost {
+                check_price(c, "Закупочная цена")?;
             }
+            let sale_price = l.sale_price.unwrap_or(info.sale_price);
+            check_price(sale_price, "Цена продажи")?;
             Ok(LineData {
                 sku_id: l.sku_id,
                 qty: positive_qty()?,
@@ -667,8 +682,14 @@ async fn line_for(
         DocType::Revalue => {
             let new_price = l
                 .new_price
-                .filter(|p| *p >= 0)
                 .ok_or_else(|| AppError::Validation(format!("«{}»: укажите новую цену", info.name)))?;
+            if new_price <= 0 {
+                return Err(AppError::Validation(format!(
+                    "«{}»: новая цена — больше нуля",
+                    info.name
+                )));
+            }
+            check_price(new_price, "Новая цена")?;
             // Причина — у каждой строки, как в макете RevalueDoc (ADR-0021 п. 1).
             let reason_id = l.reason_id.or(doc_reason);
             if let Some(rid) = reason_id {
@@ -713,18 +734,29 @@ pub fn revalue_price(p: &RevaluePriceInput) -> AppResult<RevaluePrice> {
     }
     match (p.change_bp, p.new_price) {
         (Some(bp), _) => {
+            // Цену в 0 ₸ и ниже не ставят (решение к b1.2, п. 5): снижение — меньше 100 %.
+            if bp <= -10_000 {
+                return Err(AppError::Validation("Снижение — меньше 100 %".into()));
+            }
             let new = pricing::price_by_percent(Money::new(p.sale_price, Currency::KZT), bp, PRICE_STEP)
                 .map_err(|e| AppError::Validation(e.to_string()))?;
+            if new.amount() <= 0 {
+                return Err(AppError::Validation("Новая цена — больше нуля".into()));
+            }
+            check_price(new.amount(), "Новая цена")?;
             Ok(RevaluePrice {
                 new_price: new.amount(),
                 change_bp: Some(bp),
             })
         }
-        (None, Some(new)) if new >= 0 => Ok(RevaluePrice {
-            new_price: new,
-            change_bp: pricing::price_change_bp(p.sale_price, new),
-        }),
-        (None, Some(_)) => Err(AppError::Validation("Цена не может быть отрицательной".into())),
+        (None, Some(new)) if new > 0 => {
+            check_price(new, "Новая цена")?;
+            Ok(RevaluePrice {
+                new_price: new,
+                change_bp: pricing::price_change_bp(p.sale_price, new),
+            })
+        }
+        (None, Some(_)) => Err(AppError::Validation("Новая цена — больше нуля".into())),
         (None, None) => Err(AppError::Validation("Укажите новую цену или процент".into())),
     }
 }

@@ -303,6 +303,8 @@ export function ShareSheet({
   date,
   sheetName,
   extra,
+  total,
+  mark,
 }: {
   settings: ShareSettings;
   storeName: string;
@@ -318,6 +320,10 @@ export function ShareSheet({
   sheetName?: string;
   /** Отмеченные части «Состава» после основной таблицы: «История изменений». */
   extra?: { title: string; head: string[]; rows: string[][] }[];
+  /** Строка «Итого» под таблицей (замечание 55 к b1.2). */
+  total?: string[];
+  /** Отметка рядом с заголовком: «Черновик». */
+  mark?: string;
 }) {
   const page = useRef<HTMLDivElement>(null);
   const [padding, setPadding] = useState<string | undefined>(undefined);
@@ -382,7 +388,10 @@ export function ShareSheet({
           </span>
         </div>
       )}
-      <h3>{title}</h3>
+      <h3>
+        {title}
+        {mark && <span className="uk-a4__mark">{mark}</span>}
+      </h3>
       <div className="uk-a4__sub">{subtitle}</div>
       {rows.length > 0 ? (
         <table>
@@ -399,6 +408,13 @@ export function ShareSheet({
                 ))}
               </tr>
             ))}
+            {total && (
+              <tr className="uk-a4__total">
+                {total.map((v, j) => (
+                  <td key={j}>{v}</td>
+                ))}
+              </tr>
+            )}
           </tbody>
         </table>
       ) : (

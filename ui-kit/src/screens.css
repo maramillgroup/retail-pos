@@ -61,7 +61,10 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-sb[data-mode="icons"] .uk-sb__item, .uk-sb[data-mode="icons"] .uk-sb__rmk { justify-content: center; padding: 0; }
 .uk-sb[data-mode="hidden"] { width: 0; }
 .uk-sb[data-mode="hidden"] > .uk-sb__nav { position: absolute; left: 0; top: 0; bottom: 0; z-index: 24; transform: translateX(-100%); transition: transform 0.18s ease, box-shadow 0.18s ease; }
-.uk-sb[data-mode="hidden"][data-peek="true"] > .uk-sb__nav, .uk-sb[data-mode="hidden"] > .uk-sb__nav:hover, .uk-sb[data-mode="hidden"]:focus-within > .uk-sb__nav { transform: translateX(0); box-shadow: 8px 0 24px rgba(0, 0, 0, 0.14); }
+.uk-sb[data-mode="hidden"]:not([data-drawer])[data-peek="true"] > .uk-sb__nav, .uk-sb[data-mode="hidden"]:not([data-drawer]) > .uk-sb__nav:hover, .uk-sb[data-mode="hidden"]:not([data-drawer]):focus-within > .uk-sb__nav { transform: translateX(0); box-shadow: 8px 0 24px rgba(0, 0, 0, 0.14); }
+/* Узкое окно: меню кнопкой поверх затемнения (замечание 43 к b1.2). */
+.uk-sb[data-drawer="open"] > .uk-sb__nav { transform: translateX(0); box-shadow: 8px 0 24px rgba(0, 0, 0, 0.18); z-index: 31; }
+.uk-sb__dim { position: fixed; inset: 0; z-index: 30; background: rgba(20, 20, 18, 0.32); }
 
 /* Вкладки раздела (SectionTabs). */
 .uk-stabs { position: relative; display: flex; flex-wrap: nowrap; gap: 4px; border-bottom: 1px solid var(--line); }
@@ -123,7 +126,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-fp__label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .uk-fp__input { min-width: 0; min-height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 10px; font: inherit; font-size: 14px; background: var(--surface); color: var(--ink); width: 100%; }
 select.uk-fp__input { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 16px 16px; cursor: pointer; text-overflow: ellipsis; }
-.uk-fp__pair { display: flex; gap: 6px; }
+.uk-fp__pair { display: flex; flex-wrap: wrap; gap: 6px; }
 .uk-fp__actions { display: flex; justify-content: flex-end; gap: 8px; }
 .uk-fp__reset { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
 .uk-fp__reset:hover { background: var(--hover); }
@@ -137,6 +140,9 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-chip__x:hover { background: rgba(10, 79, 73, 0.12); }
 .uk-found { display: flex; flex-direction: column; gap: 2px; margin-top: -8px; font-size: 14px; color: var(--ink-2); }
 .uk-found__sel { min-height: 21px; }
+.uk-found__part { white-space: nowrap; }
+/* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
+@media (max-width: 800px) { .uk-crumbs__part:not(:last-child) { display: none; } }
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .uk-pill--ok { background: var(--accent-soft); color: var(--accent-soft-ink); }
@@ -151,6 +157,7 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 /* Ширины столбцов — без внутренних отступов, как у таблиц макетов. */
 .uk-table th, .uk-table td { box-sizing: content-box; }
 .uk-table tr[data-tone="error"] > td { background: var(--row-error); }
+.uk-table tr[data-tone="active"] > td { background: var(--accent-soft); }
 .uk-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-weight: 600; font-size: 13px; color: var(--muted); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; line-height: 1.25; }
 .uk-table td { font-size: 14px; padding: 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; background: var(--surface); }
 .uk-table tbody tr:last-child td { border-bottom: 0; }
@@ -320,7 +327,10 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-a4 table { width: 100%; border-collapse: collapse; margin-top: 6px; }
 .uk-a4 th, .uk-a4 td { border: 1px solid #9a9a92; padding: 3px 4px; text-align: left; font-size: 8px; white-space: normal; font-weight: 400; }
 .uk-a4 th { background: #f1f1ec; }
-.uk-a4__sign { display: flex; justify-content: space-between; margin-top: auto; padding-top: 14px; }
+/* Подписи — сразу под таблицей, слева, одна под другой (замечание 55 к b1.2). */
+.uk-a4__sign { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 28px; }
+.uk-a4__total td { font-weight: 700; border-top: 2px solid currentColor; }
+.uk-a4__mark { margin-left: 10px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 6px; font-size: 0.7em; font-weight: 600; vertical-align: middle; }
 .uk-a4__date { margin-top: auto; text-align: center; color: #8a8a82; font-size: 7px; }
 .uk-xl { width: 100%; overflow: auto; background: #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
 .uk-xl table { border-collapse: collapse; font-size: 12px; }
@@ -503,7 +513,7 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-period__box { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 0; }
 .uk-period__box .uk-fp__input { width: 100%; padding-right: 36px; }
 .uk-period__box .uk-fp__input[aria-invalid="true"] { border-color: var(--danger, #b3261e); box-shadow: 0 0 0 1px var(--danger, #b3261e); }
-.uk-period__cal { position: absolute; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); cursor: pointer; font-size: 16px; }
+.uk-period__cal { position: absolute; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .uk-period__cal:hover { background: var(--accent-soft); color: var(--accent-ink); }
 .uk-period__err { font-size: 13px; color: var(--danger, #b3261e); }
 .uk-period__quick { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -518,3 +528,58 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-cal__day:hover { background: var(--accent-soft); }
 .uk-cal__day[aria-current="date"] { font-weight: 700; color: var(--accent-ink); }
 .uk-cal__day[aria-pressed="true"] { background: var(--accent); color: #ffffff; }
+
+/* Ошибка у поля (замечание 2 к b1.2): поле красным, текст под полем; подсказка — серым. */
+.uk-sp__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.uk-sp__err, .uk-sp__under { margin-left: 176px; font-size: 13px; line-height: 1.35; }
+.uk-sp__err { color: var(--danger); }
+.uk-sp__under { color: var(--muted); }
+.uk-sp__field--err .uk-sp__row input, .uk-sp__field--err .uk-sp__row select, .uk-sp__field--err .uk-sp__row textarea { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+@container (max-width: 520px) { .uk-sp__err, .uk-sp__under { margin-left: 0; } }
+
+/* Текст с пределом длины: счётчик «35/40» в поле справа (замечание 16). */
+.uk-counted { position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
+.uk-counted > input { flex: 1 1 auto; min-width: 0; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 56px 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); box-sizing: border-box; }
+.uk-counted__n { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
+.uk-counted__n--full { color: var(--danger); }
+.uk-sp__field--err .uk-counted > input { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+
+/* Количество цифрами между «−» и «+» (замечание 10). */
+.stepper__input { width: 48px; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; text-align: center; font: inherit; font-weight: 600; background: var(--surface); color: var(--ink); padding: 0 4px; }
+.uk-stepper__input { width: 56px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 17px; font-weight: 700; padding: 0 4px; }
+.uk-sp__err--block { margin-left: 0; }
+
+/* «Изменения не сохранены. Закрыть?» — полоса под шапкой панели (замечание 15 к b1.2). */
+.uk-sp__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: var(--warn-soft, var(--neutral-soft)); border-bottom: 1px solid var(--line); font-weight: 600; }
+.uk-sp__ask-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Поле PIN — четыре точки поверх невидимого поля (замечание 23 к b1.2). */
+.uk-pin-input { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 180px; min-height: 52px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); box-sizing: border-box; }
+.uk-pin-input--big { width: 200px; min-height: 56px; }
+.uk-pin-input:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.uk-pin-input__field { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: 16px; cursor: text; }
+.uk-pin-input .uk-pin-dots { pointer-events: none; }
+
+/* Список выбора ui-kit (замечание 18 к b1.2). */
+.uk-pick { position: relative; display: inline-flex; }
+.uk-pick__btn { min-width: 84px; min-height: 40px; padding: 0 34px 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px 16px; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.uk-pick__btn[aria-expanded="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.uk-pick__list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18)); }
+.uk-pick__opt { padding: 8px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; color: var(--ink); }
+.uk-pick__opt--active { background: var(--accent-soft); }
+.uk-pick__opt[aria-selected="true"] { font-weight: 700; }
+
+/* Поле только для чтения (проведённый документ) — текстом, не похоже на поле ввода (замечание 56 к b1.2). */
+.uk-sp__row > input[readonly], .uk-sp__row > input:disabled, .uk-sp__row > textarea[readonly] { border-color: transparent; background: transparent; padding-left: 0; box-shadow: none; color: var(--ink); cursor: default; }
+.uk-sp__row > select:disabled { border-color: transparent; background: transparent; padding-left: 0; color: var(--ink); cursor: default; }
+/* Длинный текст в ячейке — две строки и «…» (замечание 39 к b1.2). */
+.uk-clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Появилась полоса прокрутки (выбор строки, плашка) — столбцы не сдвигаются (замечание 21 к b1.2). */
+.uk-frame__main { scrollbar-gutter: stable; }
+/* Перетаскивание столбца или строки не выделяет текст — кроме полей, номеров и штрихкодов (замечание 22). */
+.uk-table th, .uk-cols__row, .uk-sb, .uk-stabs, .uk-topbar { -webkit-user-select: none; user-select: none; }
+body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; user-select: none !important; }
+/* Столбец тянут за шапку (замечание 21 к b1.2). */
+.uk-table th[data-reorder] { cursor: grab; }
+.uk-table th[data-drag="true"] { opacity: 0.5; }
+.uk-table th[data-drag="over"] { box-shadow: inset 3px 0 0 var(--accent); }

@@ -110,6 +110,21 @@ export function saveBytes(name: string, bytes: Uint8Array, mime: string): void {
   browserDownload(name, bytes, mime);
 }
 
+/** Сохранить файл и узнать, сохранили ли: `false` — окно сохранения закрыли (замечание 57 к b1.2). */
+export async function saveFile(name: string, bytes: Uint8Array, mime: string): Promise<boolean> {
+  const t = app();
+  if (!t) {
+    browserDownload(name, bytes, mime);
+    return true;
+  }
+  try {
+    return (await t.invoke("save_file", { name, data: Array.from(bytes) })) as boolean;
+  } catch {
+    browserDownload(name, bytes, mime);
+    return true;
+  }
+}
+
 function browserDownload(name: string, bytes: Uint8Array, mime: string) {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
   const a = document.createElement("a");
@@ -119,4 +134,23 @@ function browserDownload(name: string, bytes: Uint8Array, mime: string) {
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Строка в журнал на компьютере (src-tauri/src/journal.rs); в браузере — ничего. */
+export async function logWrite(line: string): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("log_write", { line });
+}
+
+/** Журнал с компьютера для поддержки; в браузере — `null`. */
+export async function logRead(): Promise<string | null> {
+  const t = app();
+  return t ? ((await t.invoke("log_read")) as string) : null;
+}
+
+/** Чат WhatsApp поддержки: в программе — браузер системы, в браузере — новая вкладка. */
+export async function openSupportChat(phone: string): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("open_support_chat", { phone });
+  else window.open(`https://wa.me/${phone}`, "_blank", "noopener");
 }

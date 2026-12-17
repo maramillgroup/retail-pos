@@ -71,7 +71,7 @@ pub async fn list(
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND ($2::text IS NULL
-                  OR (p.name || ' ' || p.article) ILIKE $2 ESCAPE '\'
+                  OR app_fold(p.name || ' ' || p.article) LIKE app_fold($2) ESCAPE '\'
                   OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                              WHERE k.product_id = p.id AND bc.code = $3))
            ORDER BY (lower(p.article) = lower($3)
@@ -135,13 +135,13 @@ pub struct BatchSum {
 pub async fn batches_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<BatchSum>> {
     Ok(sqlx::query_as!(
         BatchSum,
-        r#"SELECT d.id AS doc_id, d.number, b.unit_cost, sum(b.qty_in)::int AS "qty!", b.cost_known
+        r#"SELECT d.id AS doc_id, d.number AS "number!", b.unit_cost, sum(b.qty_in)::int AS "qty!", b.cost_known
            FROM batches b
            JOIN skus k ON k.id = b.sku_id
            JOIN documents d ON d.id = b.receipt_doc_id
            WHERE b.store_id = $1 AND k.product_id = $2
-           GROUP BY d.id, d.number, b.unit_cost, b.cost_known
-           ORDER BY max(b.received_at) DESC, d.number DESC"#,
+           GROUP BY d.id, d.number, d.doc_date, b.unit_cost, b.cost_known
+           ORDER BY d.doc_date DESC, max(b.received_at) DESC, d.number DESC"#,
         store_id,
         product_id
     )
@@ -187,7 +187,7 @@ pub struct MoveEvent {
 pub async fn move_events(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<MoveEvent>> {
     Ok(sqlx::query_as!(
         MoveEvent,
-        r#"SELECT d.id AS doc_id, d.doc_type, d.number, m.is_reversal, min(m.at) AS "at!", sum(m.qty)::int AS "qty!",
+        r#"SELECT d.id AS doc_id, d.doc_type, d.number AS "number!", m.is_reversal, min(m.at) AS "at!", sum(m.qty)::int AS "qty!",
                   v.label AS "label?", u.first_name AS "first_name?", u.last_name AS "last_name?",
                   (SELECT string_agg(DISTINCT COALESCE(l.reason_text, r.name), ', ')
                    FROM document_lines l LEFT JOIN reasons r ON r.id = l.reason_id

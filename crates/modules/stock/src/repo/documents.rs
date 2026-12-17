@@ -22,7 +22,7 @@ pub struct DocInsert<'a> {
     pub tenant_id: Uuid,
     pub store_id: Uuid,
     pub doc_type: &'a str,
-    pub number: i32,
+    pub number: Option<i32>,
     pub doc_date: NaiveDate,
     pub currency: &'a str,
     pub by: Uuid,
@@ -49,7 +49,7 @@ pub async fn insert(conn: &mut PgConnection, d: DocInsert<'_>) -> AppResult<()> 
 pub struct Header {
     pub store_id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    pub number: Option<i32>,
     pub status: String,
     pub currency: String,
     pub supplier_id: Option<Uuid>,
@@ -112,6 +112,8 @@ pub async fn touch(conn: &mut PgConnection, id: Uuid, by: Uuid) -> AppResult<()>
 
 /// Пересчёт итогов по строкам (ТЗ 6.4: пересчитываются при изменении строк).
 /// До проведения себестоимость — по закупочной цене строк, после — по `cost_amount`.
+/// Итоги документа после изменения строк. Здесь же выдаётся номер — при первом сохранении с товаром
+/// (замечание 34 к b1.2): пустой черновик номер не тратит, выданный номер не меняется.
 pub async fn recalc_totals(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
     sqlx::query!(
         r#"UPDATE documents d SET
@@ -125,8 +127,21 @@ pub async fn recalc_totals(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
            WHERE d.id = $1"#,
         id
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    let unnumbered = sqlx::query!(
+        r#"SELECT tenant_id, store_id, doc_type FROM documents d
+           WHERE id = $1 AND number IS NULL AND EXISTS (SELECT 1 FROM document_lines l WHERE l.document_id = d.id)"#,
+        id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(d) = unnumbered {
+        let number = next_number(conn, d.tenant_id, d.store_id, &d.doc_type).await?;
+        sqlx::query!("UPDATE documents SET number = $2 WHERE id = $1", id, number)
+            .execute(conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -309,7 +324,7 @@ pub struct ViewRow {
     pub id: Uuid,
     pub store_id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    pub number: Option<i32>,
     pub doc_date: NaiveDate,
     pub status: String,
     pub supplier_id: Option<Uuid>,
@@ -352,7 +367,7 @@ pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow
 pub struct SummaryRow {
     pub id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    pub number: Option<i32>,
     pub doc_date: NaiveDate,
     pub status: String,
     pub supplier_name: Option<String>,
@@ -376,6 +391,8 @@ pub struct SummaryRow {
     /// `[{"name","sizes":[{"label","qty","pos"}]}]` — текст ячейки собирает `drafts::item_text`.
     pub items: serde_json::Value,
     pub photo_count: i64,
+    /// Списание: поставщик партий или «Разные».
+    pub batch_suppliers: Option<String>,
     pub reason_count: i64,
 }
 
@@ -445,7 +462,24 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                                         GROUP BY p.id, p.name, v.id, v.label, v.scale_id, v.sort_order) y
                                   GROUP BY y.product_id, y.name) x), '[]'::jsonb) AS "items!",
                   (SELECT count(DISTINCT f) FROM document_lines l, unnest(l.photo_file_ids) f
-                   WHERE l.document_id = d.id) AS "photo_count!"
+                   WHERE l.document_id = d.id) AS "photo_count!",
+                  -- Списание: поставщики партий (проведённое — из движений, черновик — старейшая партия с остатком);
+                  -- несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
+                  (SELECT CASE WHEN count(DISTINCT x.sid) > 1 THEN 'Разные' ELSE max(x.name) END FROM (
+                       SELECT r.supplier_id AS sid, s2.name FROM stock_moves m
+                       JOIN batches b ON b.id = m.batch_id
+                       JOIN documents r ON r.id = b.receipt_doc_id
+                       LEFT JOIN suppliers s2 ON s2.id = r.supplier_id
+                       WHERE m.source_id = d.id AND NOT m.is_reversal
+                       UNION ALL
+                       SELECT r.supplier_id, s2.name FROM document_lines l
+                       CROSS JOIN LATERAL (SELECT b.receipt_doc_id FROM batches b
+                                           WHERE b.sku_id = l.sku_id AND b.store_id = d.store_id AND b.qty_left > 0
+                                           ORDER BY b.received_at, b.seq LIMIT 1) bb
+                       JOIN documents r ON r.id = bb.receipt_doc_id
+                       LEFT JOIN suppliers s2 ON s2.id = r.supplier_id
+                       WHERE l.document_id = d.id AND d.status = 'draft') x
+                   WHERE d.doc_type = 'writeoff') AS batch_suppliers
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by

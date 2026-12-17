@@ -135,6 +135,9 @@ pub async fn create_role(
     let by = ctx.user()?;
     let name = role_name_checked(&req.name)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if repo::role_name_taken(&mut tx, name, None).await? {
+        return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
+    }
     let (blocks, grants) = match req.copy_from {
         Some(src) => {
             let head = repo::role_head(&mut tx, src).await?.ok_or(AppError::NotFound)?;
@@ -225,6 +228,9 @@ pub async fn save_role(
             "Нельзя снять у своей роли право «Роли и права» — иначе роли будет некому менять".into(),
         ));
     }
+    if head.name != name && repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
+        return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
+    }
     if head.name != name
         && let Err(e) = repo::rename_role(&mut tx, role_id, name, Some(by)).await
     {
@@ -276,11 +282,53 @@ pub async fn save_role(
     detail(db, ctx, role_id).await
 }
 
-/// Название роли при начальной настройке магазина (демо-данные), без аудита.
-pub async fn set_initial_name(conn: &mut PgConnection, role_id: Uuid, name: &str) -> AppResult<()> {
-    if !repo::rename_role(conn, role_id, name, None).await? {
-        return Err(AppError::NotFound);
+/// «Удалить роль» (замечание 47 к b1.2): только своя роль магазина и только без сотрудников; встроенные роли
+/// не удаляются. Подтверждение — PIN-кодом или бейджем сотрудника сессии, как при сохранении.
+pub async fn delete_role(
+    db: &Db,
+    ctx: &Ctx,
+    role_id: Uuid,
+    req: &contracts::api::DeleteRoleRequest,
+    now: chrono::DateTime<chrono::Utc>,
+) -> AppResult<()> {
+    let by = ctx.user()?;
+    let who =
+        crate::services::confirm::confirm_by_any(db, ctx, Permission::SettingsRoles, req.confirmation.as_ref(), now)
+            .await?;
+    if who.user_id != by {
+        return Err(AppError::Validation("Подтвердите своим PIN-кодом или бейджем".into()));
     }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    if head.code != "custom" {
+        return Err(AppError::Validation(
+            "Встроенную роль не удалить — её можно переименовать".into(),
+        ));
+    }
+    let users = repo::role_users(&mut tx, role_id).await?;
+    if users > 0 {
+        return Err(AppError::Validation(format!(
+            "Роль у сотрудников: {users}. Сначала смените им роль"
+        )));
+    }
+    let grants = repo::role_grants_full(&mut tx, role_id).await?;
+    repo::delete_role(&mut tx, role_id).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(by),
+            device_id: ctx.device_id,
+            entity: "roles",
+            entity_id: role_id,
+            action: Action::Delete,
+            confirmed_by: who.by,
+            diff: Some(serde_json::json!({ "name": head.name, "permissions": grants.len() })),
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -295,6 +343,9 @@ pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<
     let old = repo::role_name(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     if old == name {
         return Ok(());
+    }
+    if repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
+        return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
     }
     match repo::rename_role(&mut tx, role_id, name, Some(by)).await {
         Ok(true) => {}

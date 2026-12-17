@@ -29,7 +29,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
-import { KINDS, lineNote, stockHref } from "../kinds";
+import { KINDS, docTitle, numSuffix, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
@@ -295,7 +295,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     editable && !dialog && !share,
   );
 
-  const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
+  const title = doc ? docTitle(INFO, doc.number) : INFO.title;
   useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("writeoffs") }, { label: title }]);
 
   // Группа «товар + причина» (ADR-0019 п. 3).
@@ -578,7 +578,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»</div>
+          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
         ) : (
           <DataTable
             caption="Позиции документа"
@@ -643,13 +643,13 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         <ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик списания № ${doc.number}?`} text="Позиции и фото брака удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text="Позиции и фото брака удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog
           title={title}
           subtitle={metaText}
-          defaultFileName={`Списание_${doc.number}`}
+          defaultFileName={`Списание_${doc.number ?? "новое"}`}
           canExcel
           parts={[
             { key: "form", label: "Акт списания", on: true, form: true },

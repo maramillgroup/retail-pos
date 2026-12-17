@@ -1,4 +1,4 @@
-import { menuOf, sectionsOf } from "./Roles";
+import { capital, menuOf, partsOf, sectionsOf } from "./Roles";
 
 const perm = (code: string, section: string, title: string) => ({ code, section, title, granted: false, require_pin: false });
 
@@ -16,5 +16,16 @@ describe("Роли и права: разделы «N из M» и предпро�
   it("меню роли — разделы, где есть хоть одно право", () => {
     expect(menuOf(new Set(["home.view", "stock.labels.print"]))).toEqual(["Главная", "Склад"]);
     expect(menuOf(new Set())).toEqual([]);
+  });
+
+  it("подзаголовки раздела по макету; неизвестное право — в «Прочее» (замечание 46 к b1.2)", () => {
+    const stock = [perm("stock.products.view", "Склад", "товары"), perm("stock.receipt.post", "Склад", "провести приход"), perm("stock.new", "Склад", "новое право")];
+    expect(partsOf("Склад", stock).map((p) => [p.title, p.items.map((i) => i.code)])).toEqual([
+      ["Товары", ["stock.products.view"]],
+      ["Операции", ["stock.receipt.post"]],
+      ["Прочее", ["stock.new"]],
+    ]);
+    expect(partsOf("Деньги", [perm("money.cash.view", "Деньги", "касса")]).map((p) => p.title)).toEqual(["Доступ"]);
+    expect(capital("провести приход")).toBe("Провести приход");
   });
 });

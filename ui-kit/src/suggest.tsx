@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
+import { fold } from "./format";
 
 /**
  * Поле с подсказками (тип товара, цвет, бренд, место…) вместо `<datalist>`: окно программы на Mac (WKWebView) рисует
@@ -18,10 +19,25 @@ export function SuggestInput({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const ref = useRef<HTMLInputElement>(null);
-  const q = value.trim().toLowerCase();
-  const shown = useMemo(() => options.filter((o) => o.toLowerCase() !== q && (!q || o.toLowerCase().includes(q))).slice(0, 8), [options, q]);
+  const q = fold(value.trim());
+  const shown = useMemo(() => options.filter((o) => fold(o) !== q && (!q || fold(o).includes(q))).slice(0, 8), [options, q]);
   const visible = open && shown.length > 0 && !rest.disabled && !rest.readOnly;
+  // Панель прокрутили, окно изменили — список едет за полем (замечание 54 к b1.2).
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    const move = () => setTick((t) => t + 1);
+    window.addEventListener("scroll", move, true);
+    window.addEventListener("resize", move);
+    return () => {
+      window.removeEventListener("scroll", move, true);
+      window.removeEventListener("resize", move);
+    };
+  }, [visible]);
   const box = visible ? ref.current?.getBoundingClientRect() : undefined;
+  // Внизу окна места нет (поле над кнопками панели) — список открывается вверх.
+  const height = Math.min(280, shown.length * 36 + 8);
+  const up = box ? window.innerHeight - box.bottom < height + 8 && box.top > height + 8 : false;
   const pick = (v: string) => {
     onChange(v);
     setOpen(false);
@@ -72,7 +88,7 @@ export function SuggestInput({
       />
       {box &&
         createPortal(
-          <ul className="uk-suggest" role="listbox" style={{ left: box.left, top: box.bottom + 4, width: box.width }}>
+          <ul className="uk-suggest" role="listbox" style={up ? { left: box.left, bottom: window.innerHeight - box.top + 4, width: box.width } : { left: box.left, top: box.bottom + 4, width: box.width }}>
             {shown.map((o, i) => (
               <li
                 key={o}

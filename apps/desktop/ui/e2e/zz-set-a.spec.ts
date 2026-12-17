@@ -54,7 +54,7 @@ test("А1, А4, А6: повторное добавление товара в п�
   await newReceipt(page);
   let panel = await pickA124(page);
   const qty37 = () => panel.getByRole("group", { name: /^Количество, размер / }).first();
-  await expect(qty37()).toContainText("0");
+  await expect(qty37().getByRole("textbox")).toHaveValue("0");
   // А6: закупочная подставляется из последней закупки товара.
   await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue("");
   await qty37().getByRole("button", { name: "Больше" }).click();
@@ -63,7 +63,7 @@ test("А1, А4, А6: повторное добавление товара в п�
 
   panel = await pickA124(page);
   await expect(panel.getByText("Уже в приходе: 1")).toBeVisible();
-  await expect(qty37()).toContainText("1");
+  await expect(qty37().getByRole("textbox")).toHaveValue("1");
   await qty37().getByRole("button", { name: "Больше" }).click();
   await panel.getByRole("button", { name: "Добавить в приход · 2" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

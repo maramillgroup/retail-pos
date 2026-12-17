@@ -13,7 +13,7 @@ use platform::migrate::ModuleMigrations;
 pub use module::MANIFEST;
 pub use services::authz::{granted, is_owner};
 pub use services::confirm::{Confirmer, confirm, confirm_by_any};
-pub use services::roles::{create_builtin_roles, set_initial_name as set_initial_role_name};
+pub use services::roles::create_builtin_roles;
 pub use services::staff::{NewUser, create_user, issue_badge};
 
 pub fn migrations() -> ModuleMigrations {

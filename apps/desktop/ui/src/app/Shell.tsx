@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
+import { AppFrame, Button, Dialog, EmptyState, Sidebar, Toast, TopBar, TopBarSearch, openSupportChat, todayIso, useScanner, type Crumb, type SidebarItem, type StoreMenuItem } from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
 import { RolesPage } from "../modules/settings/Roles";
+import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { ChangePinForm } from "./ChangePin";
 import { CrumbsProvider } from "./crumbs";
-import { defaultMenuMode, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { journalText } from "./journal";
+import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
@@ -15,8 +17,27 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
 export function Shell({ me, session, onLock }: { me: Me; session: string; onLock: (reason: string | null) => void }) {
-  // До первого списка: виды и фильтры списков — этого сотрудника.
-  prefs.setUser(me.user_id);
+  // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
+  // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
+  prefs.setUser(me.user_id, session);
+  const [prefsReady, setPrefsReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const done = () => live && setPrefsReady(true);
+    // Нет связи — открываемся с копией на компьютере, не дольше 3 с ожидания.
+    const t = window.setTimeout(done, 3000);
+    void prefs
+      .loadMine()
+      .catch(() => undefined)
+      .finally(() => {
+        window.clearTimeout(t);
+        done();
+      });
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [me.user_id, session]);
   const allowed = useMemo(() => me.menu.map((m) => m.section), [me]);
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
@@ -48,7 +69,20 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(null, "", `#/${section}`);
   }, [section, allowed]);
 
+  // Уже 760 px меню скрыто всегда — открывается кнопкой поверх затемнения (замечание 43 к b1.2).
+  const narrow = width < 760;
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    if (!narrow) setDrawer(false);
+  }, [narrow]);
+  useEffect(() => {
+    if (!drawer) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [drawer]);
   const toggleMenu = () => {
+    if (narrow) return setDrawer((d) => !d);
     const m = nextMenuMode(menuMode);
     setMenuMode(m);
     prefs.saveMenuMode(m);
@@ -61,10 +95,12 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
       void api
       .barcode(session, code)
       .then((b) => {
-        window.location.hash = `#/stock/products/${b.product_id}`;
+        window.location.hash = `#/stock/products/${b.product_id}?sku=${b.sku_id}`;
       })
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) onLock(null);
+        // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
+        else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft")) setUnknownCode(code);
         else setToast(e instanceof RequestError && e.status === 404 ? `Штрихкод ${code} не найден — проверьте этикетку` : "Не удалось найти товар по штрихкоду");
       });
     },
@@ -72,9 +108,79 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     (code) => scanOpensCard(window.location.hash, code) && me.permissions.includes("stock.products.view") && !document.querySelector('[aria-modal="true"]'),
   );
 
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  const createWithCode = async (code: string) => {
+    setUnknownCode(null);
+    try {
+      const id =
+        (await openDraftOf(session, "receipts", me.user_id)) ??
+        (await api.createDocument(session, "receipts", { version: null, doc_date: todayIso(), supplier_id: null, supplier_doc_no: null, supplier_doc_date: null, reason_id: null, comment: null, lines: [] })).id;
+      window.location.hash = `#/stock/receipts/${id}?code=${encodeURIComponent(code)}`;
+    } catch (e) {
+      setToast(e instanceof RequestError ? e.message : "Не удалось открыть приход");
+    }
+  };
+
   const closePin = useCallback(() => setPinDialog(false), []);
   const clearToast = useCallback(() => setToast(null), []);
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
+
+  // «Справка» (замечания 31, 74 к b1.2): журнал — на наш сервер, чат — WhatsApp поддержки, если номер задан на сервере.
+  const [supportPhone, setSupportPhone] = useState<string | null>(null);
+  useEffect(() => {
+    const device = prefs.deviceToken();
+    if (device)
+      void api
+        .supportInfo(device)
+        .then((i) => setSupportPhone(i.whatsapp))
+        .catch(() => undefined);
+  }, []);
+  const sendJournal = async () => {
+    const device = prefs.deviceToken();
+    if (!device) return;
+    try {
+      await api.sendJournal(device, { app_version: __APP_VERSION__, platform: detectPlatform(navigator.userAgent), body: await journalText() });
+      setToast("Журнал отправлен в поддержку");
+    } catch (e) {
+      setToast(e instanceof RequestError ? `Журнал не отправлен: ${e.message}` : "Журнал не отправлен");
+    }
+  };
+
+  // «Справка» в меню macOS (src-tauri/src/app_window.rs) вызывает окно: журнал и чат поддержки (замечание 31 к b1.2).
+  useEffect(() => {
+    const w = window as unknown as { __retailMenu?: (id: string) => void };
+    w.__retailMenu = (id) => {
+      if (id === "send-log") void sendJournal();
+      else if (id === "support") {
+        if (supportPhone) void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`));
+        else setToast("Номер поддержки пока не задан");
+      }
+    };
+    return () => {
+      delete w.__retailMenu;
+    };
+  });
+
+  // ⌘F / Ctrl F — курсор в поиск экрана; ⌘R / Ctrl R / F5 не перезагружают окно: несохранённое и вход не теряются
+  // (замечание 32 к b1.2). Масштаб ⌘+ / ⌘− — средствами окна (zoomHotkeysEnabled).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if ((mod && e.key.toLowerCase() === "r") || e.key === "F5") {
+        e.preventDefault();
+        setToast("Обновлять окно не нужно — данные обновляются сами");
+      } else if (mod && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "а")) {
+        const box = document.querySelector<HTMLInputElement>('[aria-modal="true"] input[type="search"], .uk-frame__main input[type="search"]');
+        if (box) {
+          e.preventDefault();
+          box.focus();
+          box.select();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
   const menu: StoreMenuItem[] = [
@@ -82,6 +188,8 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     { label: "Сменить свой PIN-код", icon: "key", onClick: () => setPinDialog(true) },
     ...(allowed.includes("settings") ? [{ label: "Настройки", icon: "settings" as const, onClick: () => void (window.location.hash = "#/settings") }] : []),
     { label: "Другие магазины — позже", later: true },
+    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => void sendJournal() },
+    ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
     { label: `Версия ${__APP_VERSION__}`, later: true },
   ];
@@ -93,7 +201,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
           <TopBar
             crumbs={crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }]}
             onToggleMenu={toggleMenu}
-            onPeek={setPeek}
+            onPeek={(v) => !narrow && setPeek(v)}
             onBack={() => window.history.back()}
             onForward={() => window.history.forward()}
             search={<TopBarSearch value="" onChange={() => undefined} disabled title="Поиск появится позже" />}
@@ -108,6 +216,8 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             mode={menuMode}
             peek={peek}
             onPeek={setPeek}
+            drawer={narrow ? drawer : undefined}
+            onCloseDrawer={() => setDrawer(false)}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
             items={items}
@@ -116,7 +226,9 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
         }
       >
         <CrumbsProvider set={setScreenCrumbs}>
-          {section === null ? (
+          {!prefsReady ? (
+            <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
+          ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && me.permissions.includes("settings.roles") ? (
             <RolesPage session={session} onLock={onLock} />
@@ -145,6 +257,17 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
         </Dialog>
       )}
       {toast && <Toast message={toast} onDone={clearToast} />}
+      {unknownCode && (
+        <Dialog title="Штрихкод не найден" onClose={() => setUnknownCode(null)}>
+          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — код встанет в первый размер.`}</p>
+          <div className="uk-dialog__actions">
+            <Button onClick={() => setUnknownCode(null)}>Закрыть</Button>
+            <Button variant="primary" onClick={() => void createWithCode(unknownCode)}>
+              Создать товар с этим кодом
+            </Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -78,8 +78,9 @@ pub struct NewProductInput {
     /// Фото, загруженные заранее (`POST /core/files`), до 4.
     #[serde(default)]
     pub photo_file_ids: Vec<Uuid>,
-    #[ts(type = "number")]
-    pub unit_cost: i64,
+    /// Закупочная цена за единицу; пусто — «закупка не указана» (ADR-0028, решение к b1.2 п. 24).
+    #[ts(type = "number | null")]
+    pub unit_cost: Option<i64>,
     #[ts(type = "number")]
     pub sale_price: i64,
     pub location_id: Option<Uuid>,
@@ -165,7 +166,9 @@ pub struct LineView {
 pub struct DocumentView {
     pub id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    /// Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
+    #[ts(type = "number | null")]
+    pub number: Option<i32>,
     pub doc_date: String,
     pub status: String,
     pub supplier_id: Option<Uuid>,
@@ -206,7 +209,9 @@ pub struct DocumentView {
 pub struct DocumentSummary {
     pub id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    /// Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
+    #[ts(type = "number | null")]
+    pub number: Option<i32>,
     pub doc_date: String,
     pub status: String,
     pub supplier_name: Option<String>,
@@ -274,10 +279,13 @@ pub struct StockProduct {
     pub unit_code: String,
     pub location_code: Option<String>,
     pub skus: Vec<StockSku>,
-    /// Средняя себестоимость остатка товара по партиям («закупочная» в переоценке, ADR-0022); без права
-    /// «видеть себестоимость» или без остатка — пусто.
+    /// Средняя себестоимость остатка товара по партиям (ADR-0022); без права «видеть себестоимость» или без
+    /// остатка — пусто.
     #[ts(type = "number | null")]
     pub avg_cost: Option<i64>,
+    /// Последняя закупочная цена — от неё наценка (замечание 7 к b1.2); без права или «закупка не указана» — пусто.
+    #[ts(type = "number | null")]
+    pub last_cost: Option<i64>,
 }
 
 /// Новая цена переоценки: по проценту (`change_bp`) или по сумме (`new_price`) — одно из двух (ADR-0022 п. 3).
@@ -537,7 +545,8 @@ pub struct ProductFilter {
     pub type_id: Option<Uuid>,
     /// `winter` / `demi` / `summer` / `all`.
     pub season: Option<String>,
-    /// Размер, например «38».
+    /// Размеры через «;», например «37;38» — товары, где есть любой из них; количество и сумма — только по ним
+    /// (замечание 49 к b1.2).
     pub size: Option<String>,
     pub supplier_id: Option<Uuid>,
     /// Цена продажи от и до, в тиынах.
@@ -672,6 +681,9 @@ pub struct ProductScreen {
     pub markup_bp: Option<i64>,
     /// Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
     pub cost_unknown: bool,
+    /// Средняя себестоимость остатка — отдельной строкой (замечание 7 к b1.2); без права или без остатка — пусто.
+    #[ts(type = "number | null")]
+    pub avg_cost: Option<i64>,
     pub batches: Vec<ProductBatchView>,
     pub history: Vec<ProductEvent>,
     pub history_count: i32,

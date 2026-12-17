@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   ColumnsMenu,
+  ProductSearch,
+  fold,
   DataTable,
-  EmptyState,
   ErrorBanner,
   Icon,
   IconButton,
@@ -19,13 +20,13 @@ import {
   type PrintResult,
   type SystemPrinter,
 } from "@retail/ui-kit";
-import { api, type LabelItem, type StockProduct } from "../../../api/client";
+import { api, type LabelItem } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { prefs, type ListView } from "../../../app/prefs";
 import { Stepper } from "../AddPanel";
 import { errorText, type StockEnv } from "../env";
-import { KIND_BY_TYPE, stockHref } from "../kinds";
-import { LABEL_FIELDS, LABEL_KINDS, PRICE_MODES, kindOf, sheetFor, type LabelField, type LabelKindKey, type PriceMode } from "./kinds";
+import { KIND_BY_TYPE, numSuffix, stockHref } from "../kinds";
+import { LABEL_FIELDS, LABEL_KINDS, PRICE_MODES, REQUIRED_FIELD, fitsKind, isLabelPrinter, kindOf, sheetFor, type LabelField, type LabelKindKey, type PriceMode } from "./kinds";
 import { LabelView } from "./LabelView";
 import { PrintArea } from "../../../app/PrintArea";
 
@@ -93,11 +94,9 @@ export function Labels({
   const fromProducts = from === "products" || from === "product";
   const [rows, setRows] = useState<Row[]>([]);
   const [off, setOff] = useState<Set<string>>(new Set());
-  const [doc, setDoc] = useState<{ type: string; number: number } | null>(null);
+  const [doc, setDoc] = useState<{ type: string; number: number | null } | null>(null);
   const [loading, setLoading] = useState(docId !== null || skus.length > 0);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<StockProduct[] | null>(null);
   const [kindKey, setKindKey] = useState<LabelKindKey>("classic");
   const [mode, setMode] = useState<PriceMode | null>(null);
   const [saved, setSaved] = useState<Partial<Record<LabelKindKey, LabelField[]>>>({});
@@ -117,7 +116,15 @@ export function Labels({
   const session = env.session;
 
   const kind = kindOf(kindKey);
-  const fields = saved[kindKey] ?? kind.fields;
+  // Штрихкод — всегда; на маленькой этикетке — только то, что помещается (замечание 8 к b1.2).
+  const fields = [...new Set([...(saved[kindKey] ?? kind.fields), REQUIRED_FIELD])].filter((f) => fitsKind(kind, f));
+  // «Очистить список» — 10 с можно вернуть (замечания 14, 65 к b1.2).
+  const [cleared, setCleared] = useState<{ rows: Row[]; off: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!cleared) return;
+    const t = window.setTimeout(() => setCleared(null), 10_000);
+    return () => window.clearTimeout(t);
+  }, [cleared]);
   const priceMode = mode ?? kind.mode;
   const src = doc ? SOURCE_FORMS[doc.type] : null;
 
@@ -192,12 +199,8 @@ export function Labels({
       if (byCode.length === 1) {
         const [p, s] = byCode[0];
         await addOne(s.sku_id, `${p.name}${s.size_label ? ` · ${s.size_label}` : ""}`);
-        setFound(null);
-        setQuery("");
       } else if (scanned && r.length === 0) {
         setToast(`Штрихкод ${q.trim()} не найден — проверьте этикетку или найдите товар поиском`);
-      } else {
-        setFound(r);
       }
     } catch (e) {
       const t = errorText(env, e, "Не удалось найти товар");
@@ -212,6 +215,9 @@ export function Labels({
   // Список пуст — превью на образце, как в макете LabelsFree.
   const shown = rows.find((r) => r.key === preview) ?? rows[0] ?? SAMPLE;
   const sample = shown === SAMPLE;
+  // Включённые поля, пустые у товара в превью, — подсказка (замечание 68 к b1.2).
+  const valueOf: Partial<Record<LabelField, (r: Row) => unknown>> = { sku: (r) => r.article, color: (r) => r.color, mat: (r) => r.material, maker: (r) => r.brand, place: (r) => r.location_code };
+  const emptyFields = fields.filter((f) => valueOf[f] && !valueOf[f]?.(shown)).map((f) => (LABEL_FIELDS.find(([k]) => k === f)?.[1] ?? f).toLowerCase());
   const sheet = sheetFor(kind);
 
   // Поля вида запоминаются для магазина, на сервере (ADR-0025 п. 5).
@@ -234,7 +240,9 @@ export function Labels({
     if (!printers) return;
     const saved = prefs.labelPrinter(kindKey);
     const has = (n: string | null) => n !== null && (n === "" || printers.some((p) => p.name === n));
-    setPrinterName(has(saved) ? (saved as string) : (printers.find((p) => p.isDefault)?.name ?? printers[0]?.name ?? ""));
+    const name = has(saved) ? (saved as string) : (printers.find((p) => p.isDefault)?.name ?? printers[0]?.name ?? "");
+    setPrinterName(name);
+    if (name) setPrinter(isLabelPrinter(name) ? "thermal" : "a4");
   }, [printers, kindKey]);
 
   // «Отправлено» и отметка «Напечатаны» — только когда система приняла задание; отменили — ничего (ADR-0031 п. 1).
@@ -277,9 +285,9 @@ export function Labels({
         ),
       },
       { key: "size", title: "Размер", render: (r) => <b>{r.size_label ?? "—"}</b> },
-      { key: "code", title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
-      { key: "place", title: "Место", render: (r) => r.location_code ?? "—" },
-      { key: "price", title: "Цена", render: (r) => priceText(r) },
+      { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
+      { key: "place", hideBelow: 900, title: "Место", render: (r) => r.location_code ?? "—" },
+      { key: "price", hideBelow: 700, title: "Цена", render: (r) => priceText(r) },
       {
         key: "qty",
         title: "Сколько этикеток",
@@ -306,10 +314,12 @@ export function Labels({
   );
 
   const lead =
-    src && doc
-      ? `Из ${src[0]} № ${doc.number}. Можно убрать лишнее, поменять количество или добавить товары сканером`
+    docId && !doc
+      ? "Загрузка документа…"
+      : src && doc
+      ? `Из ${src[0]}${numSuffix(doc.number)}. Можно убрать лишнее, поменять количество или добавить товары сканером`
       : "Без прихода: сканируйте товары, у которых отклеилась или стёрлась этикетка";
-  const sourceLine = src && doc ? `Из ${src[0]} № ${doc.number} — по количеству штук` : rows.length ? "Отдельные товары" : null;
+  const sourceLine = src && doc ? `Из ${src[0]}${numSuffix(doc.number)} — по количеству штук` : rows.length ? "Отдельные товары" : null;
 
   return (
     <div className="lbls">
@@ -318,41 +328,41 @@ export function Labels({
         <p className="page__lead">{lead}</p>
       </header>
 
-      <input
-        className="lbls__find"
-        type="search"
-        aria-label="Сканер или поиск"
+      {/* Один поиск товара во всех экранах (замечание 26 к b1.2): при вводе, ↓ и Enter, скан — сразу этикетка. */}
+      <ProductSearch
+        label="Сканер или поиск"
         placeholder="Отсканируйте товар или найдите: название, артикул — добавится одна этикетка"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void find(query, false);
+        search={(q) => api.searchProducts(session, q)}
+        exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
+        keyOf={(p) => p.product_id}
+        onPick={(p) => {
+          const only = p.skus.length === 1 ? p.skus[0] : null;
+          if (only) void addOne(only.sku_id, `${p.name}${only.size_label ? ` · ${only.size_label}` : ""}`);
+          else setToast(`«${p.name}»: выберите размер в строке поиска`);
         }}
-      />
-      {found && (
-        <div className="uk-card found-card">
-          {found.length === 0 ? (
-            <EmptyState text="Ничего не найдено" />
-          ) : (
-            <ul className="found" aria-label="Найденные товары">
-              {found.map((p) => (
-                <li key={p.product_id} className="found__row">
-                  <span className="found__name">
-                    {p.name} <span className="line-sub">арт. {p.article}</span>
-                  </span>
-                  <span className="found__sizes">
-                    {p.skus.map((s) => (
-                      <Button key={s.sku_id} variant="secondary" onClick={() => void addOne(s.sku_id, `${p.name}${s.size_label ? ` · ${s.size_label}` : ""}`)}>
-                        {s.size_label ?? "без размера"}
-                      </Button>
-                    ))}
-                  </span>
-                </li>
+        onCode={(code) => void find(code, true)}
+        renderRow={(p, done) => (
+          <span className="found__row">
+            <span className="found__name">
+              {p.name} <span className="line-sub">арт. {p.article}</span>
+            </span>
+            <span className="found__sizes">
+              {p.skus.map((x) => (
+                <Button
+                  key={x.sku_id}
+                  variant="secondary"
+                  onClick={() => {
+                    void addOne(x.sku_id, `${p.name}${x.size_label ? ` · ${x.size_label}` : ""}`);
+                    done();
+                  }}
+                >
+                  {x.size_label ?? "Без размера"}
+                </Button>
               ))}
-            </ul>
-          )}
-        </div>
-      )}
+            </span>
+          </span>
+        )}
+      />
 
       <section aria-label="Что печатаем" className="lbls__step">
         <h2 className="lbls__h2">1. Что печатаем</h2>
@@ -374,6 +384,7 @@ export function Labels({
                   type="button"
                   className="lbls__clear"
                   onClick={() => {
+                    setCleared({ rows, off });
                     setRows([]);
                     setOff(new Set());
                   }}
@@ -387,7 +398,7 @@ export function Labels({
                     { key: "code", title: "Штрихкод" },
                     { key: "place", title: "Место" },
                     { key: "price", title: "Цена" },
-                    { key: "qty", title: "Сколько этикеток" },
+                    { key: "qty", title: "Сколько этикеток", locked: true },
                   ]}
                   order={view.order}
                   hidden={view.hidden}
@@ -411,6 +422,7 @@ export function Labels({
               selected={new Set(printing.map((r) => r.key))}
               onSelect={(s) => setOff(new Set(rows.filter((r) => !s.has(r.key)).map((r) => r.key)))}
               order={[...view.order, "remove"]}
+              rowTone={(r) => (r.key === shown.key ? "active" : undefined)}
               hidden={view.hidden}
               minWidth={900}
             />
@@ -418,6 +430,21 @@ export function Labels({
         )}
       </section>
 
+      {cleared && (
+        <div className="uk-undo" role="status">
+          <span>Список очищен</span>
+          <button
+            type="button"
+            onClick={() => {
+              setRows(cleared.rows);
+              setOff(cleared.off);
+              setCleared(null);
+            }}
+          >
+            Отменить
+          </button>
+        </div>
+      )}
       <section aria-label="Вид и размер" className="lbls__step">
         <h2 className="lbls__h2">2. Вид и размер</h2>
         <div className="lbls__kinds" role="radiogroup" aria-label="Вид этикетки">
@@ -458,14 +485,20 @@ export function Labels({
             <span className="lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>
             <span className="lbls__label">Поля</span>
             <div className="lbls__fields">
-              {LABEL_FIELDS.map(([f, t]) => (
-                <label key={f} className="lbls__field">
-                  <input type="checkbox" checked={fields.includes(f)} onChange={() => void toggleField(f)} />
-                  {t}
-                </label>
-              ))}
+              {LABEL_FIELDS.map(([f, t]) => {
+                const fits = fitsKind(kind, f);
+                return (
+                  <label key={f} className="lbls__field" title={f === REQUIRED_FIELD ? "Штрихкод нужен всегда — по нему товар находит касса" : fits ? undefined : `Не помещается на «${kind.title}» ${kind.w} × ${kind.h} мм`}>
+                    <input type="checkbox" checked={fields.includes(f)} disabled={f === REQUIRED_FIELD || !fits} onChange={() => void toggleField(f)} />
+                    {t}
+                  </label>
+                );
+              })}
             </div>
-            <span className="lbls__hint">Выбор полей запоминается для этого вида этикетки.</span>
+            <span className="lbls__hint">
+              Выбор полей запоминается для этого вида этикетки.{kind.fits ? ` На «${kind.title}» помещаются только размер и штрихкод${kind.fits.includes("sku") ? " и артикул" : ""}.` : ""}
+            </span>
+            {emptyFields.length > 0 && !sample && <span className="lbls__hint">{`У «${shown.name}» не заполнено: ${emptyFields.join(", ")} — на этикетке этих строк не будет.`}</span>}
             {printers && (
               <label className="lbls__printer">
                 <span>Принтер</span>

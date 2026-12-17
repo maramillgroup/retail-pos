@@ -33,6 +33,11 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::StockSuppliersManage),
             update_supplier,
         )
+        .post(
+            "/suppliers/{id}/delete",
+            Access::Permission(Permission::StockSuppliersManage),
+            delete_supplier,
+        )
         .get("/locations", VIEW, list_locations)
         .post(
             "/locations/zones",
@@ -101,6 +106,11 @@ async fn update_supplier(
     Json(b): Json<SupplierInput>,
 ) -> AppResult<Json<SupplierView>> {
     Ok(Json(suppliers::update(&s.db, &ctx, id, &b).await?))
+}
+
+async fn delete_supplier(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    suppliers::delete(&s.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create_location(

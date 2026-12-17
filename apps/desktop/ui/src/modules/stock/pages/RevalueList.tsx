@@ -32,10 +32,11 @@ import {
   periodError,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView, type UnitView } from "../../../api/client";
+import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, stockHref } from "../kinds";
+import { KINDS, docNo, numSuffix, stockHref } from "../kinds";
 import { Choice, dmy, parseDmy, periodLabel, shortDateTime } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
 import { PrintArea } from "../../../app/PrintArea";
@@ -160,9 +161,11 @@ export function RevalueList({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
+      await whenDraftsDropped();
       const d = await api.documents(session, LIST, toQuery(filters, q));
-      setNone(d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0);
+      const none = d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0;
       if (my !== loadSeq.current) return;
+      setNone(none);
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);
@@ -209,12 +212,13 @@ export function RevalueList({ env }: { env: StockEnv }) {
 
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number, render: (d) => <b>№ {d.number}</b> },
+      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
       { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => d.total_qty },
       {
         key: "items",
+        hideBelow: 900,
         title: "Товары",
         wrap: true,
         minWidth: 220,
@@ -240,7 +244,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         title: "Статус",
         render: (d) => (d.status === "posted" ? <StatusPill kind="ok">Проведено</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>),
       },
-      { key: "author", title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [],
   );
@@ -309,7 +313,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
   // В печати и Excel — все товары переоценки, не только первые три.
   const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
     c.key === "no"
-      ? `№ ${d.number}`
+      ? docNo(d.number)
       : c.key === "items"
         ? d.items.join(" · ") || "—"
         : c.key === "status"
@@ -463,7 +467,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
             rows={pageRows}
             rowKey={(d) => d.id}
             rowHref={(d) => stockHref(LIST, d.id)}
-            rowLabel={(d) => `Переоценка № ${d.number}`}
+            rowLabel={(d) => `Переоценка${numSuffix(d.number)}`}
             selected={selected}
             onSelect={(s) => {
               // «Выбрать все» на странице не снимает выбор на других страницах.
@@ -471,6 +475,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
               setSelected(new Set([...others, ...s]));
             }}
             order={view.order}
+            onReorder={(order) => saveView({ ...view, order })}
             hidden={view.hidden}
             minWidth={900}
             footer={

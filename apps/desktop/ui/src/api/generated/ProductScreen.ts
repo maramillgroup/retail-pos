@@ -20,4 +20,8 @@ last_cost: number | null, markup: number | null, markup_bp: number | null,
 /**
  * Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
  */
-cost_unknown: boolean, batches: Array<ProductBatchView>, history: Array<ProductEvent>, history_count: number, };
+cost_unknown: boolean, 
+/**
+ * Средняя себестоимость остатка — отдельной строкой (замечание 7 к b1.2); без права или без остатка — пусто.
+ */
+avg_cost: number | null, batches: Array<ProductBatchView>, history: Array<ProductEvent>, history_count: number, };

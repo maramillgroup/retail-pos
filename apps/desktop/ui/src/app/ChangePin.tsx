@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Banner, Button, TextField } from "@retail/ui-kit";
+import { useId, useState, type FormEvent } from "react";
+import { Banner, Button, PinInput } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 
 const FOUR_DIGITS = /^\d{4}$/;
@@ -49,37 +49,21 @@ export function ChangePinForm({
       await api.changePin(session, current, next);
       onDone();
     } catch (err) {
+      // После ошибки поля очищаются (замечание 23 к b1.2).
+      if (knownCurrent === null) setCurrent("");
+      setNext("");
+      setRepeat("");
       setError(err instanceof RequestError ? err.message : "Не удалось сменить PIN-код");
     } finally {
       setBusy(false);
     }
   };
 
-  const digits = (set: (v: string) => void) => (e: { target: { value: string } }) => set(e.target.value.replace(/\D/g, "").slice(0, 4));
-
   return (
     <form className="pin-form" onSubmit={submit}>
-      {knownCurrent === null && (
-        <TextField
-          label={forced ? "Временный PIN-код" : "Текущий PIN-код"}
-          type="password"
-          inputMode="numeric"
-          autoComplete="current-password"
-          pin
-          value={current}
-          onChange={digits(setCurrent)}
-        />
-      )}
-      <TextField label="Новый PIN-код" type="password" inputMode="numeric" autoComplete="new-password" pin value={next} onChange={digits(setNext)} />
-      <TextField
-        label="Новый PIN-код ещё раз"
-        type="password"
-        inputMode="numeric"
-        autoComplete="new-password"
-        pin
-        value={repeat}
-        onChange={digits(setRepeat)}
-      />
+      {knownCurrent === null && <PinRow label={forced ? "Временный PIN-код" : "Текущий PIN-код"} value={current} onChange={setCurrent} autoFocus />}
+      <PinRow label="Новый PIN-код" value={next} onChange={setNext} autoFocus={knownCurrent !== null} />
+      <PinRow label="Новый PIN-код ещё раз" value={repeat} onChange={setRepeat} />
       <span className="uk-field__hint">
         4 цифры. Не используйте 0000, 1234 и дату рождения. Забыли текущий — попросите управляющего сбросить PIN-код.
       </span>
@@ -111,6 +95,19 @@ export function ForcedPinChange(props: { session: string; knownCurrent: string |
           />
         </div>
       </main>
+    </div>
+  );
+}
+
+/** Подпись и поле PIN — как в остальных окнах PIN (четыре точки). */
+function PinRow({ label, value, onChange, autoFocus }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  const id = useId();
+  return (
+    <div className="uk-field">
+      <label className="uk-field__label" htmlFor={id}>
+        {label}
+      </label>
+      <PinInput id={id} value={value} onChange={onChange} autoFocus={autoFocus} />
     </div>
   );
 }

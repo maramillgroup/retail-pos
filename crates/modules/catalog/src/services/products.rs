@@ -456,6 +456,39 @@ pub async fn reason_info(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<
 }
 
 /// Проведён приход: его черновые товары становятся действующими (ТЗ 9.4).
+/// Черновые товары прихода, у которых не осталось строк (убраны «×»), удаляются (замечание 1 к сборке b1.2):
+/// иначе при проведении такой товар попадал в справочник с остатком 0. `used` — товары, строки которых есть.
+pub async fn drop_unused_draft_products(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    doc_id: Uuid,
+    used: &[Uuid],
+) -> AppResult<u64> {
+    let mut n = 0;
+    for id in r::draft_ids(conn, doc_id).await? {
+        if used.contains(&id) || !r::delete_draft(conn, doc_id, id).await? {
+            continue;
+        }
+        audit::record(
+            conn,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: ctx.user_id,
+                device_id: ctx.device_id,
+                entity: "products",
+                entity_id: id,
+                action: Action::Delete,
+                confirmed_by: Confirmed::None,
+                diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
+                comment: Some("Черновой товар убран из прихода — строк не осталось"),
+            },
+        )
+        .await?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 pub async fn activate_draft_products(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<u64> {
     r::activate_drafts(conn, doc_id).await
 }

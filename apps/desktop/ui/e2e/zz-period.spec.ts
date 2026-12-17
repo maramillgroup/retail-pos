@@ -21,7 +21,8 @@ test("17: период в фильтрах приходов", async ({ page }) =
   const to = page.getByLabel("Период по");
   await from.fill("35.13.2026");
   await expect(from).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByRole("alert")).toContainText("дд.мм.гггг");
+  // Понятный текст ошибки (замечание 27 к b1.2).
+  await expect(page.getByRole("alert")).toContainText("Такой даты нет");
   await expect(page.getByRole("button", { name: "Проверьте даты периода" })).toBeVisible();
 
   await from.fill("17.12.2026");

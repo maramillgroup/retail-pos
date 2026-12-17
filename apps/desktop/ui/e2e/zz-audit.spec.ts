@@ -22,7 +22,7 @@ const TABS: [string, string][] = [
 ];
 const PINS: Record<string, [string, string]> = {
   Дарья: ["Дарья С. — Владелец", "4821"],
-  Марина: ["Марина — Старший продавец", "7395"],
+  Марина: ["Марина — Управляющий", "7395"],
   Татьяна: ["Татьяна — Продавец", "5937"],
 };
 
@@ -179,7 +179,7 @@ test.describe.serial("аудит экранов склада «как прода
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });
       // Черновик удаляем, чтобы не копились.
-      await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: /^Приход № / }).click();
+      await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: /^(Новый приход|Приход № )/ }).click();
       // У нового прихода открыта панель шапки (ADR-0015) — Esc закрывает её.
       await page.waitForTimeout(600);
       if (await page.locator('[aria-modal="true"]').count()) await page.keyboard.press("Escape");

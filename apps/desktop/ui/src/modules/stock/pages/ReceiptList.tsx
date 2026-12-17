@@ -30,12 +30,15 @@ import {
   sheetPaper,
   PeriodField,
   periodError,
+  dmy,
+  parseDmy,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView, type UnitView } from "../../../api/client";
+import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, hashParam, stockHref } from "../kinds";
+import { KINDS, docNo, numSuffix, hashParam, stockHref } from "../kinds";
 import { PrintArea } from "../../../app/PrintArea";
 
 /**
@@ -80,22 +83,8 @@ const SOURCES: [string, string][] = [
 ];
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 
-/** `2026-11-01` → `01.11.2026`. */
-export function dmy(iso: string): string {
-  return iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "";
-}
-
-/** `01.11.2026` → `2026-11-01`; пусто — пусто; неверная дата — `null`. */
-export function parseDmy(text: string): string | null {
-  const t = text.trim();
-  if (!t) return "";
-  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t);
-  if (!m) return null;
-  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
-  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
+// Даты «дд.мм.гггг» — общие из ui-kit (замечание 27 к b1.2: один разбор во всех полях).
+export { dmy, parseDmy } from "@retail/ui-kit";
 
 /** Таблетка периода: целый месяц (или месяц по сегодня) — «Ноябрь 2026», иначе даты. */
 export function periodLabel(from: string, to: string, today: string): string {
@@ -104,6 +93,8 @@ export function periodLabel(from: string, to: string, today: string): string {
     const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     if (Number(to.slice(8, 10)) === last || to === today) return `${MONTHS[m - 1]} ${y}`;
   }
+  // Один день («Вчера», «Сегодня») — одной датой (замечание 27).
+  if (from && to && from === to) return dmy(from);
   if (from && to) return `${dmy(from)} – ${dmy(to)}`;
   return from ? `с ${dmy(from)}` : `по ${dmy(to)}`;
 }
@@ -205,9 +196,12 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
+      await whenDraftsDropped();
       const d = await api.documents(session, "receipts", toQuery(filters, q));
-      setNone(d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0);
+      const none = d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0;
+      // Ответ на прежний текст поиска («нетта…») не затирает ответ на текущий (замечание 26 к b1.2).
       if (my !== loadSeq.current) return;
+      setNone(none);
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);
@@ -255,10 +249,11 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const units_ = units;
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number, render: (d) => `№ ${d.number}` },
+      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       {
         key: "types",
+        hideBelow: 1050,
         title: "Типы товаров",
         wrap: true,
         minWidth: 160,
@@ -281,15 +276,15 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "price", title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
-      { key: "labels", title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
+      { key: "price", hideBelow: 1050, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
+      { key: "labels", hideBelow: 1050, title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
       {
         key: "status",
         title: "Статус",
         render: (d) => (d.status === "posted" ? <StatusPill kind="ok">Проведён</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>),
       },
-      { key: "supplier", title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "author", title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "supplier", hideBelow: 900, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
+      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [units_, seeCost],
   );
@@ -536,7 +531,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             rows={pageRows}
             rowKey={(d) => d.id}
             rowHref={(d) => stockHref("receipts", d.id)}
-            rowLabel={(d) => `Приход № ${d.number}`}
+            rowLabel={(d) => `Приход${numSuffix(d.number)}`}
             selected={selected}
             onSelect={(s) => {
               // «Выбрать все» на странице не снимает выбор на других страницах.
@@ -544,6 +539,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               setSelected(new Set([...others, ...s]));
             }}
             order={view.order}
+            onReorder={(order) => saveView({ ...view, order })}
             hidden={view.hidden}
             minWidth={900}
             footer={

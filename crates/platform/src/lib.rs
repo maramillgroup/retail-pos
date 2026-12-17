@@ -10,6 +10,7 @@ pub mod module;
 pub mod secret;
 pub mod session;
 pub mod telemetry;
+pub mod text;
 
 pub use db::Db;
 pub use error::{AppError, AppResult};
