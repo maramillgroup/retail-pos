@@ -210,10 +210,18 @@ export function Sidebar({
   rmkActive,
   items,
   active,
+  drawer,
+  onCloseDrawer,
 }: {
   mode: MenuMode;
   peek: boolean;
   onPeek: (on: boolean) => void;
+  /**
+   * Узкое окно (уже 760 px): меню открывается кнопкой поверх затемнения и закрывается после выбора, щелчком мимо
+   * и Esc — без выезда при наведении (замечание 43 к b1.2). `undefined` — обычное меню.
+   */
+  drawer?: boolean;
+  onCloseDrawer?: () => void;
   /** Без права на РМК кнопки нет. */
   rmkHref?: string;
   rmkActive?: boolean;
@@ -222,8 +230,17 @@ export function Sidebar({
 }) {
   const icons = mode === "icons";
   return (
-    <div className="uk-sb" data-mode={mode} data-peek={peek ? "true" : "false"}>
-      <nav aria-label="Главное меню" className="uk-sb__nav" onMouseEnter={() => onPeek(true)} onMouseLeave={() => onPeek(false)}>
+    <div className="uk-sb" data-mode={mode} data-peek={peek ? "true" : "false"} data-drawer={drawer === undefined ? undefined : drawer ? "open" : "closed"}>
+      {drawer && <div className="uk-sb__dim" aria-hidden="true" onClick={onCloseDrawer} />}
+      <nav
+        aria-label="Главное меню"
+        className="uk-sb__nav"
+        onMouseEnter={() => drawer === undefined && onPeek(true)}
+        onMouseLeave={() => drawer === undefined && onPeek(false)}
+        onClick={(e) => {
+          if (drawer && (e.target as HTMLElement).closest("a")) onCloseDrawer?.();
+        }}
+      >
         <div className="uk-sb__list">
           {rmkHref && (
             <a href={rmkHref} className="uk-sb__rmk" title="РМК" aria-current={rmkActive ? "page" : undefined}>

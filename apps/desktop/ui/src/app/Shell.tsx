@@ -69,7 +69,20 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(null, "", `#/${section}`);
   }, [section, allowed]);
 
+  // Уже 760 px меню скрыто всегда — открывается кнопкой поверх затемнения (замечание 43 к b1.2).
+  const narrow = width < 760;
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    if (!narrow) setDrawer(false);
+  }, [narrow]);
+  useEffect(() => {
+    if (!drawer) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [drawer]);
   const toggleMenu = () => {
+    if (narrow) return setDrawer((d) => !d);
     const m = nextMenuMode(menuMode);
     setMenuMode(m);
     prefs.saveMenuMode(m);
@@ -188,7 +201,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
           <TopBar
             crumbs={crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }]}
             onToggleMenu={toggleMenu}
-            onPeek={setPeek}
+            onPeek={(v) => !narrow && setPeek(v)}
             onBack={() => window.history.back()}
             onForward={() => window.history.forward()}
             search={<TopBarSearch value="" onChange={() => undefined} disabled title="Поиск появится позже" />}
@@ -203,6 +216,8 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             mode={menuMode}
             peek={peek}
             onPeek={setPeek}
+            drawer={narrow ? drawer : undefined}
+            onCloseDrawer={() => setDrawer(false)}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
             items={items}

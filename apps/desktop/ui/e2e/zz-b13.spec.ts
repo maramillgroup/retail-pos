@@ -63,3 +63,19 @@ test("50: неизвестный штрихкод — «Создать това�
   await expect(panel.getByLabel("Заводской штрихкод, размер 37")).toHaveValue("4870000000017");
   await panel.getByRole("button", { name: "Закрыть" }).first().click();
 });
+
+test("43: на узком окне меню открывается кнопкой поверх затемнения и закрывается после выбора", async ({ page }) => {
+  await enter(page);
+  await page.setViewportSize({ width: 700, height: 800 });
+  const sb = page.locator(".uk-sb");
+  await expect(sb).toHaveAttribute("data-drawer", "closed");
+  // Наведение не открывает.
+  await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).hover();
+  await expect(sb).toHaveAttribute("data-drawer", "closed");
+  await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
+  await expect(sb).toHaveAttribute("data-drawer", "open");
+  await expect(page.locator(".uk-sb__dim")).toBeVisible();
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+  await expect(sb).toHaveAttribute("data-drawer", "closed");
+  await expect(page.getByRole("navigation", { name: "Разделы склада" })).toBeVisible();
+});
