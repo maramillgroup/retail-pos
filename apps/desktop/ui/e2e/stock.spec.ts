@@ -887,7 +887,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(edit.getByRole("button", { name: "Больше" })).toHaveCount(0);
     await expect(edit.getByLabel("Новая цена")).toHaveValue("28 000");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
-    await expect(edit).toContainText("последняя закупочная 17 500 ₸");
+    await expect(edit).toContainText("Последняя закупочная: 17 500 ₸");
     await expect(edit).toContainText("Средняя себестоимость остатка: 17 500 ₸");
     await expect(edit.getByRole("radio", { name: "Конец сезона" })).toHaveAttribute("aria-checked", "true");
     await expect(edit.getByRole("button", { name: "Сохранить · 2 пары" })).toBeVisible();
@@ -900,6 +900,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−57,14");
     await expect(edit.getByRole("status")).toHaveText("Ниже закупочной на 2 500 ₸");
     await shots(page, "15b-revalue-below-cost");
+    // Замечание 5 к b1.2: снижение на 150 % — ошибка, цена не остаётся прежней; буквы в процент не вводятся.
+    await edit.getByLabel("Изменение, %").fill("−150");
+    await expect(edit.getByRole("alert").filter({ hasText: "Снижение — меньше 100 %" })).toBeVisible();
+    await expect(edit.getByLabel("Новая цена")).toHaveValue("");
+    await edit.getByLabel("Изменение, %").fill("−5а:");
+    await expect(edit.getByLabel("Изменение, %")).toHaveValue("−5");
     await edit.getByLabel("Новая цена").fill("28000");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
     await edit.getByRole("button", { name: "Закрыть" }).first().click();

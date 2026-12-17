@@ -15,6 +15,8 @@ import {
   type SizeRow,
   ProductSearch,
   fold,
+  MoneyInput,
+  PercentInput,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -171,11 +173,22 @@ export function RevaluePanel({
   // Сумма ↔ процент: второе поле пересчитывает сервер, сумма — до целых тенге (ADR-0022 п. 3).
   const input = typing === "pct" ? pct : price;
   const ready = Boolean(product || edit);
+  // Цена 0 и снижение на 100 % и больше — нельзя; второе поле не держит прежнее значение (замечание 5 к b1.2).
+  const [priceErr, setPriceErr] = useState<string | null>(null);
   useEffect(() => {
     if (!ready) return;
+    setPriceErr(null);
     if (typing === "price" && newPrice === null) return setPct("");
+    if (typing === "price" && newPrice === 0) {
+      setPct("");
+      return setPriceErr("Новая цена — больше нуля");
+    }
     const bp = typing === "pct" ? parseBp(pct) : null;
-    if (typing === "pct" && bp === null) return;
+    if (typing === "pct" && bp === null) return setPrice("");
+    if (typing === "pct" && bp !== null && bp <= -10_000) {
+      setPrice("");
+      return setPriceErr("Снижение — меньше 100 %");
+    }
     if (typing === null) return;
     let live = true;
     const t = window.setTimeout(() => {
@@ -187,7 +200,12 @@ export function RevaluePanel({
           if (typing === "pct") setPrice(priceField(r.new_price));
           else setPct(r.change_bp === null ? "" : bpText(r.change_bp));
         })
-        .catch((e) => live && setError(e instanceof Error ? e.message : "Не удалось пересчитать цену"));
+        .catch((e) => {
+          if (!live) return;
+          if (typing === "pct") setPrice("");
+          else setPct("");
+          setPriceErr(e instanceof Error ? e.message : "Не удалось пересчитать цену");
+        });
     }, 250);
     return () => {
       live = false;
@@ -252,6 +270,7 @@ export function RevaluePanel({
   const submit = () => {
     setError(null);
     if (!product) return;
+    if (priceErr) return setError(priceErr);
     if (newPrice === null) return setError("Укажите новую цену");
     if (!reason) return setError("Выберите причину");
     onSave(edit, {
@@ -434,34 +453,36 @@ export function RevaluePanel({
               <span aria-hidden="true" className="rv-price__arrow">
                 →
               </span>
-              <input
+              <MoneyInput
                 className="rv-price__new"
-                type="text"
-                inputMode="numeric"
                 aria-label="Новая цена"
+                aria-invalid={priceErr ? true : undefined}
                 value={price}
                 readOnly={view}
-                onChange={(e) => {
+                onChange={(v) => {
                   setTyping("price");
-                  setPrice(e.target.value);
+                  setPrice(v);
                 }}
               />
               <span className={`rv-pct${bp !== null && bp > 0 ? " rv-pct--up" : ""}`}>
-                <input
-                  type="text"
-                  inputMode="decimal"
+                <PercentInput
                   aria-label="Изменение, %"
                   value={pct}
                   readOnly={view}
-                  onChange={(e) => {
+                  onChange={(v) => {
                     setTyping("pct");
-                    setPct(e.target.value);
+                    setPct(v);
                   }}
                 />
-                %
+                <span aria-hidden="true">%</span>
               </span>
-              {seeCost && cost !== null && <span className="rv-price__cost">последняя закупочная {formatMoney(cost)}</span>}
+              {seeCost && cost !== null && <span className="rv-price__cost">Последняя закупочная: {formatMoney(cost)}</span>}
             </div>
+            {priceErr && !view && (
+              <span className="uk-sp__err uk-sp__err--block" role="alert">
+                {priceErr}
+              </span>
+            )}
             {below && !view && (
               <span className="uk-sp__warn" role="status">
                 Ниже закупочной на {formatMoney((cost ?? 0) - (newPrice ?? 0))}
