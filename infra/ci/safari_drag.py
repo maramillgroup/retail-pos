@@ -94,8 +94,7 @@ def main(url, out):
     finally:
         call("DELETE", f"/session/{sid}")
         if rec:
-            rec.terminate()
-            rec.wait(timeout=60)
+            rec.wait(timeout=90)  # запись сама закончится через 40 с; прерывание портит файл .mov
     print(json.dumps(result, ensure_ascii=False, indent=1))
     with open(os.path.join(out, "safari-drag.json"), "w") as f:
         json.dump(result, f, ensure_ascii=False, indent=1)
