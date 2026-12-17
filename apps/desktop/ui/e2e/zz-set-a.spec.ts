@@ -30,7 +30,9 @@ async function stockTab(page: Page, tab: string) {
 
 async function newReceipt(page: Page) {
   await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
+  // Список приходов не пуст: «+» — меню «Новый приход» / «Из Excel».
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -112,7 +114,7 @@ test("Меню ⚙ «Товаров» поверх закреплённой ша
   await page.setViewportSize({ width: 1280, height: 800 });
   await enter(page);
   await stockTab(page, "Товары");
-  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("BT-001");
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("A-124");
   await expect(page.getByRole("table", { name: "Товары" }).locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
   const season = page.locator(".uk-pop").getByText("Сезон", { exact: true });
