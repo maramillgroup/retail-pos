@@ -1,5 +1,7 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import type { ApiError } from "./generated/ApiError";
+import type { UserPref } from "./generated/UserPref";
+import type { UserPrefInput } from "./generated/UserPrefInput";
 import type { LocationInput } from "./generated/LocationInput";
 import type { LocationView } from "./generated/LocationView";
 import type { NewRack } from "./generated/NewRack";
@@ -173,6 +175,10 @@ export const api = {
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),
   loginBadge: (device: string, code: string) => request<LoginResponse>("POST", "/auth/login/badge", { device }, { code }),
   me: (session: string) => request<Me>("GET", "/auth/me", { session }),
+  /** Личные настройки вида сотрудника (ТЗ 6.2 `user_prefs`). */
+  prefs: (session: string) => request<UserPref[]>("GET", "/core/prefs", { session }),
+  savePref: (session: string, input: UserPrefInput) => request<undefined>("POST", "/core/prefs", { session }, input),
+  resetMyTables: (session: string) => request<undefined>("POST", "/core/prefs/reset-tables", { session }, {}),
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),

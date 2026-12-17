@@ -11,8 +11,6 @@ description = "Типы запросов и ответов API, коды пра�
 serde = { workspace = true }
 uuid = { workspace = true }
 ts-rs = { workspace = true }
-
-[dev-dependencies]
 serde_json = { workspace = true }
 
 [lints]

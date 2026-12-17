@@ -3758,3 +3758,55 @@ async fn last_cost_by_receipt_date_and_average_cost_separately() {
     );
     t.drop().await;
 }
+
+/// Замечания 72, 73 к b1.2: виды списков — на сервере, у каждого сотрудника свои; «Сбросить мои настройки таблиц».
+#[tokio::test]
+async fn list_views_are_stored_on_server_per_employee() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let view = json!({ "order": ["name", "city"], "hidden": ["phone"], "perPage": 50 });
+    let saved = post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "list.suppliers", "value": view }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{:?}", saved.body);
+    post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "state.receipts", "value": { "period": "month" } }),
+    )
+    .await;
+    post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "theme", "value": "dark" }),
+    )
+    .await;
+    let mine = get(&app, &owner, "/api/v1/core/prefs").await;
+    assert_eq!(mine.body.as_array().map(Vec::len), Some(3), "{:?}", mine.body);
+    assert_eq!(mine.body[0], json!({ "key": "list.suppliers", "value": view }));
+    // У продавца своих настроек нет — вид владельца ему не достаётся.
+    let other = get(&app, &seller, "/api/v1/core/prefs").await;
+    assert_eq!(other.body, json!([]));
+    let reset = post(&app, &owner, "/api/v1/core/prefs/reset-tables", json!({})).await;
+    assert_eq!(reset.status, StatusCode::NO_CONTENT, "{:?}", reset.body);
+    let left = get(&app, &owner, "/api/v1/core/prefs").await;
+    assert_eq!(left.body, json!([{ "key": "theme", "value": "dark" }]));
+    post(
+        &app,
+        &owner,
+        "/api/v1/core/prefs",
+        json!({ "key": "theme", "value": null }),
+    )
+    .await;
+    assert_eq!(get(&app, &owner, "/api/v1/core/prefs").await.body, json!([]));
+    t.drop().await;
+}

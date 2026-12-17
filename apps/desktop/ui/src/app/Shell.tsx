@@ -15,8 +15,27 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
 export function Shell({ me, session, onLock }: { me: Me; session: string; onLock: (reason: string | null) => void }) {
-  // До первого списка: виды и фильтры списков — этого сотрудника.
-  prefs.setUser(me.user_id);
+  // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
+  // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
+  prefs.setUser(me.user_id, session);
+  const [prefsReady, setPrefsReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const done = () => live && setPrefsReady(true);
+    // Нет связи — открываемся с копией на компьютере, не дольше 3 с ожидания.
+    const t = window.setTimeout(done, 3000);
+    void prefs
+      .loadMine()
+      .catch(() => undefined)
+      .finally(() => {
+        window.clearTimeout(t);
+        done();
+      });
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [me.user_id, session]);
   const allowed = useMemo(() => me.menu.map((m) => m.section), [me]);
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
@@ -116,7 +135,9 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
         }
       >
         <CrumbsProvider set={setScreenCrumbs}>
-          {section === null ? (
+          {!prefsReady ? (
+            <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
+          ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && me.permissions.includes("settings.roles") ? (
             <RolesPage session={session} onLock={onLock} />

@@ -1,6 +1,9 @@
 // Локальные данные компьютера: токен устройства и личные настройки вида.
 // Токен устройства в этапе 1 хранится в хранилище окна приложения; перенос в защищённое
 // хранилище ОС — вместе с локальной БД кассы (веха В2).
+// Виды списков сотрудника хранятся на сервере (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2); здесь — копия,
+// чтобы список открывался сразу в своём виде.
+import { api } from "../api/client";
 
 const DEVICE_KEY = "retail.device_token";
 const STORE_KEY = "retail.store_name";
@@ -25,11 +28,41 @@ function set(key: string, value: string | null) {
 
 /** Сотрудник, вошедший в программу: виды списков, фильтры и сортировка запоминаются для каждого (ADR-0031 п. 10). */
 let userId = "";
+let session = "";
 const userKey = (k: string) => `retail.u.${userId}.${k}`;
 
+/** Личные ключи сотрудника в копии на компьютере. */
+function userKeys(match: (k: string) => boolean): string[] {
+  const prefix = userKey("");
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(prefix) && match(k.slice(prefix.length))) keys.push(k);
+    }
+  } catch {
+    // Хранилище недоступно — копии нет.
+  }
+  return keys;
+}
+
+/** Записать личную настройку: копия — сразу, на сервер — без ожидания (нет связи — останется копия). */
+function setMine(key: string, value: unknown) {
+  set(userKey(key), value === null ? null : JSON.stringify(value));
+  if (session) void api.savePref(session, { key, value: value === null ? null : value }).catch(() => undefined);
+}
+
 export const prefs = {
-  setUser: (id: string) => {
+  setUser: (id: string, s = "") => {
     userId = id;
+    session = s;
+  },
+  /** Настройки сотрудника с сервера заменяют копию на компьютере; сервер недоступен — остаётся копия. */
+  loadMine: async (): Promise<void> => {
+    if (!session) return;
+    const items = await api.prefs(session);
+    for (const k of userKeys((x) => x.startsWith("list.") || x.startsWith("state."))) set(k, null);
+    for (const p of items) set(userKey(p.key), JSON.stringify(p.value));
   },
   deviceToken: () => get(DEVICE_KEY),
   storeName: () => get(STORE_KEY) ?? "",
@@ -54,8 +87,8 @@ export const prefs = {
   saveLabelPrinter: (kind: string, name: string) => set(`retail.labels.printer.${kind}`, name),
   /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
-    // Раньше вид хранился на компьютер — берётся, пока у сотрудника своего нет.
-    const raw = get(userKey(`list.${list}`)) ?? get(`retail.list.${list}`);
+    // Только вид этого сотрудника: общий для компьютера вид (старые версии) не берётся (замечание 72 к b1.2).
+    const raw = get(userKey(`list.${list}`));
     if (!raw) return null;
     try {
       const v = JSON.parse(raw) as Partial<ListView>;
@@ -64,7 +97,7 @@ export const prefs = {
       return null;
     }
   },
-  saveListView: (list: string, v: ListView | null) => set(userKey(`list.${list}`), v ? JSON.stringify(v) : null),
+  saveListView: (list: string, v: ListView | null) => setMine(`list.${list}`, v),
   /** Фильтры, период, поиск и сортировка списка — для сотрудника, в том числе после перезапуска. */
   listState: <S>(list: string): Partial<S> | null => {
     const raw = get(userKey(`state.${list}`));
@@ -76,20 +109,11 @@ export const prefs = {
       return null;
     }
   },
-  saveListState: (list: string, v: unknown) => set(userKey(`state.${list}`), JSON.stringify(v)),
+  saveListState: (list: string, v: unknown) => setMine(`state.${list}`, v),
   /** «Сбросить мои настройки таблиц» (Внешний вид): виды, фильтры и сортировка всех списков этого сотрудника. */
   resetMyTables: () => {
-    try {
-      const prefix = userKey("");
-      const keys: string[] = [];
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const k = window.localStorage.key(i);
-        if (k && (k.startsWith(`${prefix}list.`) || k.startsWith(`${prefix}state.`))) keys.push(k);
-      }
-      keys.forEach((k) => window.localStorage.removeItem(k));
-    } catch {
-      // Хранилище недоступно — сбрасывать нечего.
-    }
+    for (const k of userKeys((x) => x.startsWith("list.") || x.startsWith("state."))) set(k, null);
+    if (session) void api.resetMyTables(session).catch(() => undefined);
   },
 };
 

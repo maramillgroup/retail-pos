@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM user_prefs WHERE user_id = $1 AND (key LIKE 'list.%' OR key LIKE 'state.%')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f8c57c7a1d7be3fe458044d0e77b1ec996460452060f6700bc11f104a90c118"
+}

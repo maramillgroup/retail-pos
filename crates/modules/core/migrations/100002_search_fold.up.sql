@@ -3,3 +3,4 @@
 CREATE FUNCTION app_fold(t text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT translate(lower(t), 'aceopkmtxbh', 'асеоркмтхвн')
 $$;
+GRANT EXECUTE ON FUNCTION app_fold(text) TO retail_app;

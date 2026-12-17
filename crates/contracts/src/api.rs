@@ -95,6 +95,24 @@ pub enum Confirmation {
     },
 }
 
+/// Личная настройка сотрудника: вид списка, фильтры, сортировка, период (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserPref {
+    pub key: String,
+    #[ts(type = "unknown")]
+    pub value: serde_json::Value,
+}
+
+/// Записать настройку; `value` пусто — удалить.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserPrefInput {
+    pub key: String,
+    #[ts(type = "unknown")]
+    pub value: Option<serde_json::Value>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ChangePinRequest {
