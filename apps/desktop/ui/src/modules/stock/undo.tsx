@@ -17,7 +17,7 @@ export function useUndoRemove<L>(setLines: (lines: L[]) => void, touch: () => vo
     setUndo({ before, text });
   };
   const bar = undo && (
-    <div className="uk-ds__toast uk-undo" role="status">
+    <div className="uk-undo" role="status">
       <span>Удалено: {undo.text}</span>
       <button
         type="button"
