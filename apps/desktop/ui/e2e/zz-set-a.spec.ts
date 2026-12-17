@@ -139,6 +139,3 @@ test("8: единый поиск товара — подсказки при вв
   await search.press("Enter");
   await expect(panel.getByRole("group", { name: /^Количество, размер / }).first()).toBeVisible();
 });
-  await wo.getByLabel("Найдите товар").fill("A-1");
-  await expect(wo.getByRole("listbox", { name: "Найденные товары" }).getByRole("option").first()).toBeVisible();
-});
