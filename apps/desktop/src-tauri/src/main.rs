@@ -121,6 +121,7 @@ fn main() {
             journal::log_read,
             journal::log_write,
             journal::open_support_chat,
+            app_window::support_menu,
             printing::printers,
             printing::print_page,
             printing::save_pdf,

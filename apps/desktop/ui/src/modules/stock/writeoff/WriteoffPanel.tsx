@@ -230,9 +230,11 @@ export function WriteoffPanel({
       barcode: s.barcode ?? "—",
       ntin: "—",
       qty: n,
-      max: Math.max(left, n),
+      // Больше остатка — можно: число не урезается, под ним «Не хватает N», а «Провести» в документе неактивна
+      // (ADR-0019 п. 1; замечание 4 к b1.3).
       off: left === 0 && n === 0,
-      onQty: view ? undefined : (v) => setQty((q) => ({ ...q, [s.sku_id]: Math.max(0, Math.min(v, Math.max(left, n))) })),
+      warn: n > left ? `Не хватает ${n - left}` : undefined,
+      onQty: view ? undefined : (v) => setQty((q) => ({ ...q, [s.sku_id]: v })),
     };
   });
   const shown = (k: string) => !sizeView.hidden.includes(k);

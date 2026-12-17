@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AppFrame,
   Button,
+  ConfirmDialog,
   DEFAULT_NUMBERS,
   Dialog,
   EmptyState,
@@ -11,6 +12,7 @@ import {
   TopBar,
   TopBarSearch,
   openSupportChat,
+  setSupportMenu,
   todayIso,
   useScanner,
   type Crumb,
@@ -158,9 +160,14 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     if (device)
       void api
         .supportInfo(device)
-        .then((i) => setSupportPhone(i.whatsapp))
+        .then((i) => {
+          setSupportPhone(i.whatsapp);
+          void setSupportMenu(Boolean(i.whatsapp));
+        })
         .catch(() => undefined);
   }, []);
+  // Перед отправкой — окно: что уходит и чего в журнале нет (замечание 35 к b1.3).
+  const [askJournal, setAskJournal] = useState(false);
   const sendJournal = async () => {
     const device = prefs.deviceToken();
     if (!device) return;
@@ -176,7 +183,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
   useEffect(() => {
     const w = window as unknown as { __retailMenu?: (id: string) => void };
     w.__retailMenu = (id) => {
-      if (id === "send-log") void sendJournal();
+      if (id === "send-log") setAskJournal(true);
       else if (id === "support") {
         if (supportPhone) void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`));
         else setToast("Номер поддержки пока не задан");
@@ -214,7 +221,7 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
     { label: "Сменить свой PIN-код", icon: "key", onClick: () => setPinDialog(true) },
     ...(allowed.includes("settings") ? [{ label: "Настройки", icon: "settings" as const, onClick: () => void (window.location.hash = "#/settings") }] : []),
     { label: "Другие магазины — позже", later: true },
-    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => void sendJournal() },
+    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => setAskJournal(true) },
     ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
     { label: `Версия ${__APP_VERSION__}`, later: true },
@@ -283,6 +290,20 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             onCancel={closePin}
           />
         </Dialog>
+      )}
+      {askJournal && (
+        <ConfirmDialog
+          title="Отправить журнал в поддержку?"
+          text="Уйдут записи о работе программы за 30 дней — без имён, телефонов, PIN-кодов и паролей. Поддержка увидит, где была ошибка."
+          okLabel="Отправить"
+          pin={false}
+          danger={false}
+          onConfirm={async () => {
+            setAskJournal(false);
+            await sendJournal();
+          }}
+          onClose={() => setAskJournal(false)}
+        />
       )}
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (

@@ -154,3 +154,9 @@ export async function openSupportChat(phone: string): Promise<void> {
   if (t) await t.invoke("open_support_chat", { phone });
   else window.open(`https://wa.me/${phone}`, "_blank", "noopener");
 }
+
+/** «Написать в поддержку» в меню macOS — только когда номер поддержки задан на сервере (замечание 36 к b1.3). */
+export async function setSupportMenu(show: boolean): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("support_menu", { show }).catch(() => undefined);
+}

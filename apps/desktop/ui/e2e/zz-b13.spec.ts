@@ -26,6 +26,10 @@ test("74: «Отправить журнал в поддержку» — журн
   await enter(page);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   await page.getByRole("menuitem", { name: "Отправить журнал в поддержку" }).click();
+  // Сначала — окно «что уходит» (замечание 35 к b1.3).
+  const ask = page.getByRole("dialog", { name: "Отправить журнал в поддержку?" });
+  await expect(ask).toContainText("без имён, телефонов, PIN-кодов и паролей");
+  await ask.getByRole("button", { name: "Отправить", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Журнал отправлен в поддержку" })).toBeVisible();
 });
 

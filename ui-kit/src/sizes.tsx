@@ -42,6 +42,8 @@ export interface SizeRow {
   max?: number;
   /** Размера нет на складе — строка серая (макет WriteoffDoc). */
   off?: boolean;
+  /** Предупреждение под количеством: «Не хватает 2» (списание больше остатка, ADR-0019 п. 1). */
+  warn?: string;
 }
 
 /** Таблица «Размер · На складе · Штрихкод · Количество» (макет Receipt). Строки с количеством подсвечены. */
@@ -82,6 +84,11 @@ export function SizeTable({
               {showNtin && <td className="uk-szt__code">{r.ntin}</td>}
               <td className="uk-szt__qty">
                 <Stepper value={r.qty} onChange={r.onQty} max={r.max} label={`Количество, размер ${r.size}`} />
+                {r.warn && (
+                  <span className="uk-szt__warn" role="status">
+                    {r.warn}
+                  </span>
+                )}
               </td>
             </tr>
           ))}
