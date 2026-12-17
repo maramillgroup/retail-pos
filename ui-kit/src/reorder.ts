@@ -46,7 +46,12 @@ export function useReorder(onMove: (from: string, to: string) => void, canDrop: 
       setOver(null);
       if (moving && to) onMove(key, to);
       // После перетаскивания отпускание — не щелчок (не сортировать столбец, над которым отпустили).
-      if (moving) window.addEventListener("click", (ev) => ev.stopPropagation(), { capture: true, once: true });
+      // Только этот щелчок: снимается сразу, иначе съел бы следующий настоящий (замечание 20 к b1.2).
+      if (moving) {
+        const stop = (ev: MouseEvent) => ev.stopPropagation();
+        window.addEventListener("click", stop, { capture: true });
+        window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 0);
+      }
     };
     const cancel = () => {
       overRef.current = null;
