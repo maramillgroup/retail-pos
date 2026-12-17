@@ -331,3 +331,48 @@ pub async fn role_grants(conn: &mut PgConnection, role_id: Uuid) -> AppResult<Ve
     .await?;
     Ok(rows.into_iter().map(|r| (r.permission, r.require_pin)).collect())
 }
+
+/// Права роли целиком (для копирования в новую роль и сохранения): код, область, PIN.
+pub async fn role_grants_full(conn: &mut PgConnection, role_id: Uuid) -> AppResult<Vec<(String, String, bool)>> {
+    let rows = sqlx::query!(
+        "SELECT permission, scope, require_pin FROM role_permissions WHERE role_id = $1",
+        role_id
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| (r.permission, r.scope, r.require_pin))
+        .collect())
+}
+
+pub async fn delete_role_permissions(conn: &mut PgConnection, role_id: Uuid) -> AppResult<()> {
+    sqlx::query!("DELETE FROM role_permissions WHERE role_id = $1", role_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn set_role_home_blocks(
+    conn: &mut PgConnection,
+    role_id: Uuid,
+    blocks: &[String],
+    by: Uuid,
+) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE roles SET home_blocks = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
+        role_id,
+        blocks,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Роль сотрудника.
+pub async fn user_role(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar!("SELECT role_id FROM users WHERE id = $1", user_id)
+        .fetch_optional(conn)
+        .await?)
+}

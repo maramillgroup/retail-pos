@@ -1,6 +1,6 @@
 //! Встроенные роли и права по умолчанию (ТЗ 5.1–5.3).
 
-use contracts::{MATRIX, RoleCode};
+use contracts::{MATRIX, Permission, PermissionDef, RoleCode};
 use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -92,7 +92,187 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                 }
             })
             .collect(),
+        editable: head.code != RoleCode::Owner.as_str(),
     })
+}
+
+/// Блоки Главной, которые можно выбрать для роли (ТЗ 5.3).
+pub const HOME_BLOCKS: &[&str] = &[
+    "store_kpi",
+    "profit",
+    "my_sales",
+    "attention",
+    "revenue_chart",
+    "now_in_store",
+    "top_products",
+    "recent_events",
+];
+
+fn role_name_checked(name: &str) -> AppResult<&str> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(AppError::Validation("Название роли — от 1 до 40 символов".into()));
+    }
+    Ok(name)
+}
+
+fn unique_name(e: sqlx::Error, name: &str) -> AppError {
+    match e {
+        sqlx::Error::Database(d) if d.code().as_deref() == Some("23505") => {
+            AppError::Validation(format!("Роль «{name}» уже есть"))
+        }
+        e => e.into(),
+    }
+}
+
+/// «+ Создать роль»: права и блоки Главной — из выбранной роли («Взять права из») или пустые (ТЗ 5.1).
+pub async fn create_role(
+    db: &Db,
+    ctx: &Ctx,
+    req: &contracts::api::CreateRoleRequest,
+) -> AppResult<contracts::api::RoleDetail> {
+    let by = ctx.user()?;
+    let name = role_name_checked(&req.name)?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let (blocks, grants) = match req.copy_from {
+        Some(src) => {
+            let head = repo::role_head(&mut tx, src).await?.ok_or(AppError::NotFound)?;
+            (head.home_blocks, repo::role_grants_full(&mut tx, src).await?)
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    let id = Uuid::now_v7();
+    if let Err(e) = sqlx::query!(
+        "INSERT INTO roles (id, tenant_id, code, name, home_blocks, created_by, updated_by) VALUES ($1, $2, 'custom', $3, $4, $5, $5)",
+        id,
+        ctx.tenant_id,
+        name,
+        &blocks,
+        by
+    )
+    .execute(&mut *tx)
+    .await
+    {
+        return Err(unique_name(e, name));
+    }
+    for (code, scope, pin) in &grants {
+        repo::insert_role_permission(&mut tx, ctx.tenant_id, id, code, scope, *pin).await?;
+    }
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(by),
+            device_id: ctx.device_id,
+            entity: "roles",
+            entity_id: id,
+            action: Action::Create,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "name": name, "copy_from": req.copy_from, "permissions": grants.len() })),
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    detail(db, ctx, id).await
+}
+
+/// «Сохранить роль» (ТЗ 5.1, 9.9): название, права галочками и блоки Главной; подтверждение PIN-кодом или бейджем
+/// сотрудника сессии. У «Владельца» все права — их не снять; у своей роли нельзя снять «Роли и права» (иначе роли
+/// некому менять). Права проверяются на сервере при каждом запросе — изменение действует сразу.
+pub async fn save_role(
+    db: &Db,
+    ctx: &Ctx,
+    role_id: Uuid,
+    req: &contracts::api::SaveRoleRequest,
+    now: chrono::DateTime<chrono::Utc>,
+) -> AppResult<contracts::api::RoleDetail> {
+    let by = ctx.user()?;
+    let who =
+        crate::services::confirm::confirm_by_any(db, ctx, Permission::SettingsRoles, req.confirmation.as_ref(), now)
+            .await?;
+    if who.user_id != by {
+        return Err(AppError::Validation("Подтвердите своим PIN-кодом или бейджем".into()));
+    }
+    let name = role_name_checked(&req.name)?;
+    let mut wanted: Vec<&PermissionDef> = Vec::new();
+    for code in &req.permissions {
+        let def = MATRIX
+            .iter()
+            .find(|d| d.permission.code() == code)
+            .ok_or_else(|| AppError::Validation(format!("Неизвестное право «{code}»")))?;
+        if !wanted.iter().any(|w| w.permission == def.permission) {
+            wanted.push(def);
+        }
+    }
+    if let Some(b) = req.home_blocks.iter().find(|b| !HOME_BLOCKS.contains(&b.as_str())) {
+        return Err(AppError::Validation(format!("Неизвестный блок Главной «{b}»")));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    let old = repo::role_grants_full(&mut tx, role_id).await?;
+    let changed = old.len() != wanted.len()
+        || wanted
+            .iter()
+            .any(|w| !old.iter().any(|(c, _, _)| c == w.permission.code()));
+    if head.code == RoleCode::Owner.as_str() && changed {
+        return Err(AppError::Validation("У владельца все права — их не снять".into()));
+    }
+    let own = repo::user_role(&mut tx, by).await? == Some(role_id);
+    if own && !wanted.iter().any(|w| w.permission == Permission::SettingsRoles) {
+        return Err(AppError::Validation(
+            "Нельзя снять у своей роли право «Роли и права» — иначе роли будет некому менять".into(),
+        ));
+    }
+    if head.name != name {
+        if let Err(e) = repo::rename_role(&mut tx, role_id, name, Some(by)).await {
+            return Err(unique_name(e, name));
+        }
+    }
+    repo::delete_role_permissions(&mut tx, role_id).await?;
+    for w in &wanted {
+        let code = w.permission.code();
+        // Было у роли — область и «PIN» сохраняются; новое право — «PIN» и область по матрице 5.2 (как у владельца).
+        let (scope, pin) = old
+            .iter()
+            .find(|(c, _, _)| c == code)
+            .map(|(_, s, p)| (s.clone(), *p))
+            .unwrap_or_else(|| (w.owner.scope().to_owned(), w.owner.require_pin()));
+        repo::insert_role_permission(&mut tx, ctx.tenant_id, role_id, code, &scope, pin).await?;
+    }
+    repo::set_role_home_blocks(&mut tx, role_id, &req.home_blocks, by).await?;
+    let added: Vec<&str> = wanted
+        .iter()
+        .map(|w| w.permission.code())
+        .filter(|c| !old.iter().any(|(o, _, _)| o == c))
+        .collect();
+    let removed: Vec<&str> = old
+        .iter()
+        .map(|(c, _, _)| c.as_str())
+        .filter(|c| !wanted.iter().any(|w| w.permission.code() == *c))
+        .collect();
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(by),
+            device_id: ctx.device_id,
+            entity: "roles",
+            entity_id: role_id,
+            action: Action::Update,
+            confirmed_by: who.by,
+            diff: Some(serde_json::json!({
+                "name": [head.name, name],
+                "added": added,
+                "removed": removed,
+                "home_blocks": [head.home_blocks, req.home_blocks],
+            })),
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    detail(db, ctx, role_id).await
 }
 
 /// Название роли при начальной настройке магазина (демо-данные), без аудита.
