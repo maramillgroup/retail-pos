@@ -407,7 +407,7 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
                   </Button>
                 )}
                 {saved && !dirty && (
-                  <span className="roles__saved" role="status">
+                  <span className="roles__saved" aria-live="polite">
                     Сохранено
                   </span>
                 )}
