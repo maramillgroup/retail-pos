@@ -28,6 +28,7 @@ import {
   sheetPaper,
 } from "@retail/ui-kit";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView } from "../../../api/client";
+import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { stockHref } from "../kinds";
@@ -133,12 +134,11 @@ function ProductCellView({ session, row }: { session: string; row: ProductRow })
 
 export function Products({ env }: { env: StockEnv }) {
   const today = todayIso();
-  const [filters, setFilters] = useState<Filters>(DEFAULT);
-  const [draft, setDraft] = useState<Filters>(DEFAULT);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULT);
+  const [draft, setDraft] = useState<Filters>(filters);
   const [draftCount, setDraftCount] = useState<number | null>(null);
   const [panel, setPanel] = useState(false);
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(search);
   const [data, setData] = useState<ProductList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -494,6 +494,8 @@ export function Products({ env }: { env: StockEnv }) {
         ) : (
           <DataTable
             caption="Товары"
+            sort={sort}
+            onSortChange={setSort}
             columns={columns}
             rows={pageRows}
             rowKey={(r) => r.product_id}

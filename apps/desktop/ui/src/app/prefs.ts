@@ -23,7 +23,14 @@ function set(key: string, value: string | null) {
   }
 }
 
+/** Сотрудник, вошедший в программу: виды списков, фильтры и сортировка запоминаются для каждого (ADR-0031 п. 10). */
+let userId = "";
+const userKey = (k: string) => `retail.u.${userId}.${k}`;
+
 export const prefs = {
+  setUser: (id: string) => {
+    userId = id;
+  },
   deviceToken: () => get(DEVICE_KEY),
   storeName: () => get(STORE_KEY) ?? "",
   saveDevice: (token: string, storeName: string) => {
@@ -39,9 +46,10 @@ export const prefs = {
     return m === "full" || m === "icons" || m === "hidden" ? m : null;
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
-  /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой. */
+  /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
-    const raw = get(`retail.list.${list}`);
+    // Раньше вид хранился на компьютер — берётся, пока у сотрудника своего нет.
+    const raw = get(userKey(`list.${list}`)) ?? get(`retail.list.${list}`);
     if (!raw) return null;
     try {
       const v = JSON.parse(raw) as Partial<ListView>;
@@ -50,7 +58,33 @@ export const prefs = {
       return null;
     }
   },
-  saveListView: (list: string, v: ListView | null) => set(`retail.list.${list}`, v ? JSON.stringify(v) : null),
+  saveListView: (list: string, v: ListView | null) => set(userKey(`list.${list}`), v ? JSON.stringify(v) : null),
+  /** Фильтры, период, поиск и сортировка списка — для сотрудника, в том числе после перезапуска. */
+  listState: <S>(list: string): Partial<S> | null => {
+    const raw = get(userKey(`state.${list}`));
+    if (!raw) return null;
+    try {
+      const v = JSON.parse(raw) as unknown;
+      return v && typeof v === "object" ? (v as Partial<S>) : null;
+    } catch {
+      return null;
+    }
+  },
+  saveListState: (list: string, v: unknown) => set(userKey(`state.${list}`), JSON.stringify(v)),
+  /** «Сбросить мои настройки таблиц» (Внешний вид): виды, фильтры и сортировка всех списков этого сотрудника. */
+  resetMyTables: () => {
+    try {
+      const prefix = userKey("");
+      const keys: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && (k.startsWith(`${prefix}list.`) || k.startsWith(`${prefix}state.`))) keys.push(k);
+      }
+      keys.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // Хранилище недоступно — сбрасывать нечего.
+    }
+  },
 };
 
 export interface ListView {

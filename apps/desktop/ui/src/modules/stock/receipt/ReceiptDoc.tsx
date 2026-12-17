@@ -629,6 +629,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onSetLines={setProductLines}
           onRemove={removeProduct}
           onClose={() => setPanel(null)}
+          linesOf={productLines}
+          canChooseUnit={can(env, "stock.unpost")}
         />
       )}
       {dialog === "post" && (

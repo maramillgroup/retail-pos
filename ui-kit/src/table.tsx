@@ -65,6 +65,7 @@ export function DataTable<T>({
   minWidth,
   footer,
   rowTone,
+  serverSort = false,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -87,11 +88,13 @@ export function DataTable<T>({
   footer?: ReactNode;
   /** Подсветка строки: `error` — строка с ошибкой (макет ImportExcel). */
   rowTone?: (row: T) => "error" | undefined;
+  /** Строки уже отсортированы сервером по `sort`; иначе таблица сортирует сама (и при запомненной `sort`). */
+  serverSort?: boolean;
 }) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
   const sort = onSortChange ? (controlledSort ?? null) : localSort;
   const setSort = onSortChange ?? setLocalSort;
-  const shown = useMemo(() => (onSortChange ? rows : sortRows(rows, columns, sort)), [rows, columns, sort, onSortChange]);
+  const shown = useMemo(() => (serverSort ? rows : sortRows(rows, columns, sort)), [rows, columns, sort, serverSort]);
   const ordered = order ? order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<T> => Boolean(c)) : columns;
   const cols = ordered.filter((c) => !hidden?.includes(c.key));
   const clickable = Boolean(rowHref || onRowClick);

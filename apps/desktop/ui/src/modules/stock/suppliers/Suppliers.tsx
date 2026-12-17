@@ -30,6 +30,7 @@ import {
   sheetPaper,
 } from "@retail/ui-kit";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
+import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
@@ -59,11 +60,10 @@ export function Suppliers({ env }: { env: StockEnv }) {
   envRef.current = env;
   const canEdit = can(env, "stock.suppliers.manage");
   const seeCost = can(env, "stock.products.view_cost");
-  const [filters, setFilters] = useState<Filters>({ city: "", receipts: "" });
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => ({ city: "", receipts: "" }));
   const [draft, setDraft] = useState<Filters>(filters);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(search);
   const [data, setData] = useState<SupplierList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -291,6 +291,8 @@ export function Suppliers({ env }: { env: StockEnv }) {
       ) : (
         <DataTable
           caption="Поставщики"
+          sort={sort}
+          onSortChange={setSort}
           columns={columns}
           rows={pageRows}
           rowKey={(r) => r.supplier.id}

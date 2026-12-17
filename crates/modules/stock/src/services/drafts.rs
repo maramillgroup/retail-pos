@@ -87,6 +87,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
     check_new_product(p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    check_unit_owner(&mut tx, by, p).await?;
     let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
     r::recalc_totals(&mut tx, id).await?;
     r::touch(&mut tx, id, by).await?;
@@ -118,6 +119,7 @@ pub async fn replace_new_product(
     check_new_product(p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    check_unit_owner(&mut tx, by, p).await?;
     r::delete_product_lines(&mut tx, id, product_id).await?;
     if !module_catalog::delete_draft_product(&mut tx, ctx, id, product_id).await? {
         return Err(AppError::Validation(
@@ -140,6 +142,16 @@ pub async fn replace_new_product(
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
+}
+
+/// Единицу нового товара выбирает только владелец (как в «Изменить товар»); без выбора — по типу или категории.
+async fn check_unit_owner(tx: &mut PgConnection, by: Uuid, p: &NewProductInput) -> AppResult<()> {
+    if p.unit_code.is_some() && !module_auth::is_owner(&mut *tx, by).await? {
+        return Err(AppError::Validation(
+            "Единицу измерения выбирает только владелец".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn check_new_product(p: &NewProductInput) -> AppResult<()> {
@@ -195,6 +207,7 @@ async fn insert_new_product(
                     gtin: s.gtin.clone(),
                 })
                 .collect(),
+            unit_code: p.unit_code.clone(),
         },
     )
     .await?;

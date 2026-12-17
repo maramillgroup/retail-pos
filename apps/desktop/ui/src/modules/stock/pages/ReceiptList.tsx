@@ -30,6 +30,7 @@ import {
   sheetPaper,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView, type UnitView } from "../../../api/client";
+import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, hashParam, stockHref } from "../kinds";
@@ -145,12 +146,13 @@ const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({
 export function ReceiptList({ env }: { env: StockEnv }) {
   const today = todayIso();
   // «Приходы этого поставщика ›» из карточки поставщика: фильтр по нему за всё время.
-  const [filters, setFilters] = useState<Filters>(() => {
-    const supplier = hashParam(window.location.hash, "supplier");
-    return supplier ? { ...EMPTY, supplier } : defaultFilters(today);
-  });
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const supplierLink = hashParam(window.location.hash, "supplier");
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(
+    LIST,
+    () => defaultFilters(today),
+    supplierLink ? { ...EMPTY, supplier: supplierLink } : null,
+  );
+  const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
@@ -547,6 +549,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         ) : (
           <DataTable
             caption="Приходы"
+            sort={sort}
+            onSortChange={setSort}
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}

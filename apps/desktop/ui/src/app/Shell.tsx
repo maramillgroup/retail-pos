@@ -15,6 +15,8 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
 export function Shell({ me, session, onLock }: { me: Me; session: string; onLock: (reason: string | null) => void }) {
+  // До первого списка: виды и фильтры списков — этого сотрудника.
+  prefs.setUser(me.user_id);
   const allowed = useMemo(() => me.menu.map((m) => m.section), [me]);
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));

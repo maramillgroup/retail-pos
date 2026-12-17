@@ -84,6 +84,10 @@ pub struct NewProductInput {
     pub sale_price: i64,
     pub location_id: Option<Uuid>,
     pub sizes: Vec<NewProductSize>,
+    /// Единица измерения — выбирает только владелец; не указана — по типу или категории (ТЗ 6.3).
+    #[serde(default)]
+    #[ts(optional)]
+    pub unit_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

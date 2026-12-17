@@ -277,3 +277,5 @@ div.imp-step { cursor: default; }
 .imp-busy { color: var(--muted); font-size: 14px; }
 .imp-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; color: var(--muted); }
 .prod-unit-hint { margin: -6px 0 0 176px; }
+/* Панель товара: «артикул уже есть» — у поля, с кнопкой «Взять найденный товар». */
+.uk-sp__hit { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: -4px 0 8px; }

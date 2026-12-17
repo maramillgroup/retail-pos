@@ -88,6 +88,8 @@ pub struct NewProduct {
     /// Фото, загруженные заранее (`core::files`), до 4; первое — главное.
     pub photo_file_ids: Vec<Uuid>,
     pub sizes: Vec<NewSku>,
+    /// Единица, выбранная владельцем; `None` — по типу или категории (ТЗ 6.3).
+    pub unit_code: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,10 +138,13 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
     let size_labels = check_sizes(conn, category.size_scale_id, &p.sizes).await?;
 
     let ptype = type_of(conn, tenant_id, p.category_id, &p.type_name, by).await?;
-    let unit_code = ptype
-        .as_ref()
-        .and_then(|t| t.unit_code.clone())
-        .unwrap_or(category.unit_code.clone());
+    let unit_code = match p.unit_code.clone() {
+        Some(u) => u,
+        None => ptype
+            .as_ref()
+            .and_then(|t| t.unit_code.clone())
+            .unwrap_or(category.unit_code.clone()),
+    };
     let attributes = serde_json::Value::Array(
         p.attributes
             .iter()

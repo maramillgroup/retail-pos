@@ -159,6 +159,31 @@ fn selftest_script() -> Option<String> {
     ))
 }
 
+/// Окно целиком за пределами экранов (система вернула положение с отключённого монитора или другого рабочего
+/// стола) или видно меньше его половины — ставится по центру основного экрана.
+fn keep_on_screen(window: &WebviewWindow) {
+    let (Ok(pos), Ok(size), Ok(monitors)) = (
+        window.outer_position(),
+        window.outer_size(),
+        window.available_monitors(),
+    ) else {
+        return;
+    };
+    let area = f64::from(size.width) * f64::from(size.height);
+    let visible: f64 = monitors
+        .iter()
+        .map(|m| {
+            let (mp, ms) = (m.position(), m.size());
+            let w = (pos.x + size.width as i32).min(mp.x + ms.width as i32) - pos.x.max(mp.x);
+            let h = (pos.y + size.height as i32).min(mp.y + ms.height as i32) - pos.y.max(mp.y);
+            f64::from(w.max(0)) * f64::from(h.max(0))
+        })
+        .sum();
+    if area > 0.0 && visible < area / 2.0 {
+        let _ = window.center();
+    }
+}
+
 fn main() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -170,7 +195,8 @@ fn main() {
                 if let Some(script) = selftest_script() {
                     builder = builder.initialization_script(&script);
                 }
-                builder.build()?;
+                let window = builder.build()?;
+                keep_on_screen(&window);
             }
             Ok(())
         })
