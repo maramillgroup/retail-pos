@@ -125,6 +125,7 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-fp__show:hover { background: #0a5a53; }
 
 .uk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.uk-chips--empty { min-height: 32px; }
 .uk-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-soft-ink); font-size: 13px; font-weight: 600; }
 .uk-chip__x { width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: var(--accent-soft-ink); font: inherit; cursor: pointer; }
 .uk-chip__x:hover { background: rgba(10, 79, 73, 0.12); }
@@ -212,7 +213,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-sp__tools { margin-left: auto; display: flex; gap: 4px; }
 .uk-sp__close { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 10px; border: 0; background: var(--neutral-soft); font: inherit; font-size: 22px; color: var(--ink); cursor: pointer; }
 .uk-sp__close:hover { background: var(--line); }
-.uk-sp__body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 24px 24px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 12px; }
+.uk-sp__body { position: relative; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 24px 24px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 12px; }
 .uk-sp__foot { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--line-soft); }
 .uk-sp__foot-start { font-size: 15px; }
 .uk-sp__foot-end { display: flex; gap: 10px; }
@@ -463,3 +464,9 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 [data-reorder] { touch-action: none; cursor: grab; }
 [data-reorder][data-dragging="true"] { opacity: 0.5; cursor: grabbing; }
 .uk-photos [data-over="true"] { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+/* Подсказки поля (SuggestInput): свой список поверх панелей, с фоном (datalist в WKWebView — без фона). */
+.uk-suggest { position: fixed; z-index: 1000; margin: 0; padding: 4px; list-style: none; max-height: 280px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 16%); }
+.uk-suggest li { padding: 8px 10px; border-radius: 6px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.uk-suggest li:hover, .uk-suggest li[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+/* Боковая панель: товар грузится — заглушка поверх формы на всю высоту, щелчки не проходят. */
+.uk-sp__loading { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px; background: var(--surface); }

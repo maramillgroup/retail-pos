@@ -27,7 +27,7 @@ import {
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, hashParam, stockHref } from "../kinds";
+import { KINDS, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
@@ -345,14 +345,14 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     touch();
     setPanel(null);
     const n = Object.values(next.qty).reduce((a, b) => a + b, 0);
-    setNote(`${old ? "Сохранено" : "Добавлено"}: ${next.name} · ${n} ${plural(n, FORMS)}`);
+    setNote(lineNote("revaluations", old ? "changed" : "added", next.name, `${n} ${plural(n, FORMS)}`));
   };
 
   const removeProduct = (productId: string, name: string) => {
     setLines((ls) => ls.filter((x) => x.product_id !== productId));
     touch();
     setPanel(null);
-    setNote(`Убрано из документа: ${name}`);
+    setNote(lineNote("revaluations", "removed", name));
   };
 
   const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });
@@ -401,7 +401,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "old", title: "Было", render: (l) => <span className="rv-money">{formatMoney(l.sale_price)}</span> },
     { key: "new", title: "Стало", render: (l) => <b className="rv-money">{formatMoney(l.new_price)}</b> },
-    { key: "pct", title: "Изменение", render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
+    // Плашка «−58,3 %» не обрезается: столбец не уже её (замечание 11).
+    { key: "pct", title: "Изменение", minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
     { key: "sum", title: "Сумма изменения", align: "right", render: (l) => <b className="rv-money">{money(l.amount, true)}</b> },
     {
       key: "x",

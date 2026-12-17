@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, Skeleton, SuggestInput, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -93,7 +93,7 @@ export function ProductPanel({
   defaultPlace: string | null;
   onSubmitNew: (p: Omit<NewProductInput, "version">) => Promise<void>;
   onSubmitReplace: (productId: string, p: Omit<NewProductInput, "version">) => Promise<void>;
-  onSetLines: (productId: string, name: string, article: string, lines: ExistingLine[]) => void;
+  onSetLines: (productId: string, name: string, article: string, lines: ExistingLine[], unitCode?: string) => void;
   onRemove: (productId: string) => void;
   onClose: () => void;
   /** Строки этого товара, уже внесённые в документ: повторное добавление показывает их и складывается с ними. */
@@ -393,6 +393,7 @@ export function ProductPanel({
         found?.card.name ?? "",
         found?.card.article ?? "",
         sizes.filter((s) => s.qty > 0 && s.sku_id).map((s) => ({ sku_id: s.sku_id as string, qty: s.qty, unit_cost: costT, sale_price: priceT, location_id: loc })),
+        unit?.code,
       );
       return;
     }
@@ -438,9 +439,25 @@ export function ProductPanel({
 
   const set = (p: Partial<Card>) => setCard((c) => ({ ...c, ...p }));
   const ro = found?.card;
+  /** Подсказки полей (SuggestInput вместо datalist — замечание 11). */
+  const lists: Record<string, string[]> = {
+    [`${ids}-types`]: category?.types.map((t) => t.name) ?? [],
+    [`${ids}-colors`]: suggestions.colors,
+    [`${ids}-materials`]: suggestions.materials,
+    [`${ids}-brands`]: suggestions.brands,
+    [`${ids}-countries`]: suggestions.countries,
+    [`${ids}-attrs`]: suggestions.attribute_names,
+    [`${ids}-places`]: locations.map((l) => l.code),
+  };
   const text = (label: string, value: string, onChange: (v: string) => void, opts: { required?: boolean; placeholder?: string; list?: string } = {}) => (
     <PanelRow label={label} required={opts.required}>
-      {(id) => <input id={id} type="text" value={value} placeholder={opts.placeholder} list={opts.list} disabled={!editable} onChange={(e) => onChange(e.target.value)} />}
+      {(id) =>
+        opts.list ? (
+          <SuggestInput id={id} value={value} placeholder={opts.placeholder} options={lists[opts.list] ?? []} disabled={!editable} onChange={onChange} />
+        ) : (
+          <input id={id} type="text" value={value} placeholder={opts.placeholder} disabled={!editable} onChange={(e) => onChange(e.target.value)} />
+        )
+      }
     </PanelRow>
   );
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
@@ -455,13 +472,6 @@ export function ProductPanel({
         </select>
       )}
     </PanelRow>
-  );
-  const list = (name: string, items: string[]) => (
-    <datalist id={`${ids}-${name}`}>
-      {items.map((v) => (
-        <option key={v} value={v} />
-      ))}
-    </datalist>
   );
 
   const rows: SizeRow[] = sizes.map((s) => ({
@@ -523,6 +533,15 @@ export function ProductPanel({
         </button>
       }
     >
+      {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
+      {loading && (
+        <div className="uk-sp__loading" aria-busy="true" aria-label="Загрузка товара">
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </div>
+      )}
       {mode.kind === "add" && !mode.scan && (
         <div className="uk-sp__find">
           <form
@@ -634,7 +653,6 @@ export function ProductPanel({
           )}
         </PanelRow>
         {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types` })}
-        {list("types", category?.types.map((t) => t.name) ?? [])}
         {canChooseUnit && editable ? (
           <>
             <PanelRow label="Единица">
@@ -669,21 +687,15 @@ export function ProductPanel({
         {text("Материал", ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: "например, натуральная кожа", list: `${ids}-materials` })}
         {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
         {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "можно оставить пустым", list: `${ids}-countries` })}
-        {list("colors", suggestions.colors)}
-        {list("materials", suggestions.materials)}
-        {list("brands", suggestions.brands)}
-        {list("countries", suggestions.countries)}
-        {list("attrs", suggestions.attribute_names)}
         {(ro ? ro.attributes : card.attributes).map((a, i) => (
           <div key={i} className="uk-sp__charrow">
-            <input
-              type="text"
+            <SuggestInput
               aria-label="Название характеристики"
               placeholder="название"
-              list={`${ids}-attrs`}
+              options={lists[`${ids}-attrs`]}
               value={a.name}
               disabled={!editable}
-              onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })}
+              onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })}
             />
             <input
               type="text"
@@ -799,12 +811,8 @@ export function ProductPanel({
           </span>
         )}
         <PanelRow label="Место">
-          {(id) => <input id={id} type="text" list={`${ids}-places`} placeholder="начните вводить: A2" value={place} onChange={(e) => setPlace(e.target.value)} />}
+          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2" value={place} onChange={setPlace} />}
         </PanelRow>
-        {list(
-          "places",
-          locations.map((l) => l.code),
-        )}
       </PanelSection>
     </SidePanel>
   );

@@ -427,7 +427,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(wlines).toContainText("1 фото");
     await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: "Позиции обновлены" })).toHaveCount(0, { timeout: 6000 });
+    await expect(page.getByRole("status").filter({ hasText: "Изменено в списании" })).toHaveCount(0, { timeout: 6000 });
 
     await page.getByRole("button", { name: "Провести" }).click();
     const dialog = page.getByRole("dialog", { name: "Провести списание" });
@@ -915,7 +915,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await add.getByRole("radio", { name: "Новая закупочная цена" }).click();
     await add.getByRole("button", { name: "Добавить в переоценку · 3" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.locator(".uk-ds__toast")).toHaveText("Добавлено: Ботильоны лак, бордо · 3 пары");
+    await expect(page.locator(".uk-ds__toast")).toHaveText("Добавлено в переоценку: Ботильоны лак, бордо · 3 пары");
     await expect(lines.getByRole("row")).toHaveCount(6);
     const saved = async () => {
       await expect(page.getByRole("region", { name: "Позиции" })).not.toContainText("…");

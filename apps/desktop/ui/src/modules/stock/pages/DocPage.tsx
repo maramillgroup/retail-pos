@@ -36,7 +36,7 @@ import {
 } from "../../../api/client";
 import { AddPanel, type AddedLine } from "../AddPanel";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, STATUS_TEXT, stockHref } from "../kinds";
+import { KINDS, STATUS_TEXT, lineNote, stockHref } from "../kinds";
 
 /** Строка черновика на экране: поля для сервера + подписи. */
 export interface LineDraft {
@@ -292,7 +292,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     adopt(d);
     setSaveState("saved");
     setPanel(false);
-    setToast(`Товар «${p.name}» добавлен в приход`);
+    setToast(lineNote("receipts", "added", p.name));
   };
 
   const confirmation = (by: ConfirmBy) =>

@@ -45,7 +45,7 @@ import {
 import { useCrumbs } from "../../../app/crumbs";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, stockHref } from "../kinds";
+import { KINDS, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
@@ -316,7 +316,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const productLines = (productId: string) => lines.filter((l) => l.product_id === productId);
 
-  const setProductLines = (productId: string, name: string, article: string, next: ExistingLine[]) => {
+  const setProductLines = (productId: string, name: string, article: string, next: ExistingLine[], unitCode = "pair") => {
+    const had = productLines(productId).length > 0;
+    const n = next.reduce((a, l) => a + l.qty, 0);
     setLines((ls) => {
       const others = ls.filter((l) => l.product_id !== productId);
       const prev = ls.filter((l) => l.product_id === productId);
@@ -332,7 +334,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     });
     touch();
     setPanel(null);
-    setNote(next.length ? "Позиции обновлены" : "Убрано из документа");
+    setNote(next.length ? lineNote("receipts", had ? "changed" : "added", name, qtyText([{ unit_code: unitCode, qty: n }])) : lineNote("receipts", "removed", name));
   };
 
   const removeProduct = (productId: string) => {
@@ -340,7 +342,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setLines((ls) => ls.filter((l) => l.product_id !== productId));
     touch();
     setPanel(null);
-    setNote(`Убрано из документа: ${name}`);
+    setNote(lineNote("receipts", "removed", name));
   };
 
   const addNewProduct = async (p: Omit<NewProductInput, "version">) => {
@@ -349,7 +351,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     adopt(d);
     setSaveState("saved");
     setPanel(null);
-    setNote(`Товар «${p.name}» добавлен в приход`);
+    setNote(lineNote("receipts", "added", p.name, qtyText([{ unit_code: p.unit_code ?? "pair", qty: p.sizes.reduce((a, s) => a + s.qty, 0) }])));
   };
 
   const replaceProduct = async (productId: string, p: Omit<NewProductInput, "version">) => {
@@ -358,7 +360,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     adopt(d);
     setSaveState("saved");
     setPanel(null);
-    setNote(`Товар «${p.name}» изменён`);
+    setNote(lineNote("receipts", "changed", p.name, qtyText([{ unit_code: p.unit_code ?? "pair", qty: p.sizes.reduce((a, s) => a + s.qty, 0) }])));
   };
 
   const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });

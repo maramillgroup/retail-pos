@@ -1,0 +1,95 @@
+import { useMemo, useRef, useState, type InputHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
+
+/**
+ * Поле с подсказками (тип товара, цвет, бренд, место…) вместо `<datalist>`: окно программы на Mac (WKWebView) рисует
+ * список `datalist` без фона, и текст под ним просвечивает (замечание 11 к сборке b1.1). Свой список — поверх всего,
+ * с фоном; до 8 вариантов по введённому тексту, ↑↓ и Enter, щелчок, Esc — закрыть.
+ */
+export function SuggestInput({
+  options,
+  value,
+  onChange,
+  onFocus,
+  onBlur,
+  onKeyDown,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "list"> & { options: string[]; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const ref = useRef<HTMLInputElement>(null);
+  const q = value.trim().toLowerCase();
+  const shown = useMemo(() => options.filter((o) => o.toLowerCase() !== q && (!q || o.toLowerCase().includes(q))).slice(0, 8), [options, q]);
+  const visible = open && shown.length > 0 && !rest.disabled && !rest.readOnly;
+  const box = visible ? ref.current?.getBoundingClientRect() : undefined;
+  const pick = (v: string) => {
+    onChange(v);
+    setOpen(false);
+    setActive(-1);
+  };
+  return (
+    <>
+      <input
+        {...rest}
+        ref={ref}
+        type="text"
+        value={value}
+        autoComplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={visible}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+          setActive(-1);
+        }}
+        onFocus={(e) => {
+          setOpen(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setOpen(false);
+          onBlur?.(e);
+        }}
+        onKeyDown={(e) => {
+          if (visible && e.key === "ArrowDown") {
+            e.preventDefault();
+            setActive((a) => Math.min(a + 1, shown.length - 1));
+          } else if (visible && e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => Math.max(a - 1, 0));
+          } else if (visible && e.key === "Enter" && active >= 0) {
+            e.preventDefault();
+            pick(shown[active]);
+          } else if (visible && e.key === "Escape") {
+            // Esc закрывает подсказки, а не панель.
+            e.stopPropagation();
+            e.nativeEvent.stopImmediatePropagation();
+            setOpen(false);
+          }
+          onKeyDown?.(e);
+        }}
+      />
+      {box &&
+        createPortal(
+          <ul className="uk-suggest" role="listbox" style={{ left: box.left, top: box.bottom + 4, width: box.width }}>
+            {shown.map((o, i) => (
+              <li
+                key={o}
+                role="option"
+                aria-selected={i === active}
+                // Щелчок не уводит фокус из поля (иначе список закрылся бы раньше выбора).
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(o);
+                }}
+              >
+                {o}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
+    </>
+  );
+}

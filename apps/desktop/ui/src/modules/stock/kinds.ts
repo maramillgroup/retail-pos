@@ -97,3 +97,21 @@ export function hashParam(hash: string, name: string): string | null {
   const q = hash.split("?")[1];
   return q ? new URLSearchParams(q).get(name) : null;
 }
+
+const DOC_CASES: Record<DocKind, [string, string, string]> = {
+  receipts: ["в приход", "в приходе", "из прихода"],
+  writeoffs: ["в списание", "в списании", "из списания"],
+  revaluations: ["в переоценку", "в переоценке", "из переоценки"],
+};
+
+/**
+ * Одно сообщение после правки позиций во всех документах (замечание 9 к сборке b1.1): «Добавлено в приход: товар ·
+ * 2 пары», «Изменено в списании: …», «Убрано из переоценки: товар».
+ */
+export function lineNote(kind: DocKind, action: "added" | "changed" | "removed", name: string, qty?: string): string {
+  const [to, at, from] = DOC_CASES[kind];
+  const tail = qty ? ` · ${qty}` : "";
+  if (action === "added") return `Добавлено ${to}: ${name}${tail}`;
+  if (action === "changed") return `Изменено ${at}: ${name}${tail}`;
+  return `Убрано ${from}: ${name}`;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Banner, Button, EmptyState, Select, SidePanel, Skeleton, TextField, formatMoney, parseMoney, useScanner } from "@retail/ui-kit";
+import { Banner, Button, EmptyState, Select, SidePanel, Skeleton, SuggestInput, TextField, formatMoney, parseMoney, useScanner } from "@retail/ui-kit";
 import { api, type DocKind, type NewProductInput, type References, type StockProduct, type ZoneView } from "../../api/client";
 import { errorText, type StockEnv } from "./env";
 import { GENDERS, SEASONS } from "./kinds";
@@ -404,19 +404,20 @@ function NewProductForm({
             </option>
           ))}
         </Select>
-        <TextField
-          label="Тип *"
-          list="product-types"
-          placeholder="начните вводить: ботильоны, платья…"
-          value={f.type_name}
-          maxLength={60}
-          onChange={(e) => set({ type_name: e.target.value })}
-        />
-        <datalist id="product-types">
-          {(category?.types ?? []).map((t) => (
-            <option key={t.id} value={t.name} />
-          ))}
-        </datalist>
+        <div className="uk-field">
+          <label className="uk-field__label" htmlFor="product-type">
+            Тип *
+          </label>
+          <SuggestInput
+            id="product-type"
+            className="uk-input"
+            placeholder="начните вводить: ботильоны, платья…"
+            value={f.type_name}
+            maxLength={60}
+            options={(category?.types ?? []).map((t) => t.name)}
+            onChange={(v) => set({ type_name: v })}
+          />
+        </div>
         <Select label="Пол *" value={f.gender} onChange={(e) => set({ gender: e.target.value })}>
           {GENDERS.map(([v, t]) => (
             <option key={v} value={v}>
