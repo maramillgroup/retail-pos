@@ -194,11 +194,22 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await stock("revaluations");
     await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toBeVisible();
     const drafts = page.getByRole("table", { name: "Переоценки" }).locator("tbody tr").filter({ hasText: "Черновик" });
-    for (let n = await drafts.count(); n > 0; n--) {
-      await drafts.first().locator("a.uk-rowlink").click();
-      await page.getByRole("button", { name: "Удалить черновик" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
-      await expect(crumbs()).toHaveText("Склад›Переоценка");
+    // Удалить можно только свои — их и берёт «Уценить»; чужие пропускаются.
+    for (let i = 0, n = await drafts.count(); i < n; i++) {
+      const before = await drafts.count();
+      await drafts.nth(Math.min(i, before - 1)).locator("a.uk-rowlink").click();
+      await expect(page.getByRole("heading", { level: 1, name: /^Переоценка № \d+$/ })).toBeVisible();
+      const del = page.getByRole("button", { name: "Удалить черновик" });
+      if (await del.count()) {
+        await del.click();
+        await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+        await expect(crumbs()).toHaveText("Склад›Переоценка");
+        i--;
+        n--;
+      } else {
+        await stock("revaluations");
+        await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toBeVisible();
+      }
     }
     // Уценка из карточки: новая цена на весь товар, количество — остаток.
     await openProduct();
