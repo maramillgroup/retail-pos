@@ -30,6 +30,7 @@ import {
   sheetPaper,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView, type UnitView } from "../../../api/client";
+import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, stockHref } from "../kinds";
@@ -105,9 +106,8 @@ const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({ order:
 
 export function RevalueList({ env }: { env: StockEnv }) {
   const today = todayIso();
-  const [filters, setFilters] = useState<Filters>(() => defaultFilters(today));
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today));
+  const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
@@ -476,6 +476,8 @@ export function RevalueList({ env }: { env: StockEnv }) {
         ) : (
           <DataTable
             caption="Переоценки"
+            sort={sort}
+            onSortChange={setSort}
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}

@@ -52,6 +52,7 @@ fn product(category_id: Uuid, article: &str, sizes: Vec<NewSku>) -> NewProduct {
         draft_doc_id: None,
         photo_file_ids: Vec::new(),
         sizes,
+        unit_code: None,
     }
 }
 

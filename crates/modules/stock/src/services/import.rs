@@ -718,6 +718,7 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
                                 gtin: None,
                             })
                             .collect(),
+                        unit_code: None,
                     },
                 )
                 .await

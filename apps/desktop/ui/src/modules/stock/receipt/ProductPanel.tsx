@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, formatMoney, parseMoney, plural, type SizeRow } from "@retail/ui-kit";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ColumnsMenu, PanelRow, PanelSection, PhotoPicker, SidePanel, SizeTable, formatMoney, parseMoney, plural, useScanner, type SizeRow } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -81,6 +81,8 @@ export function ProductPanel({
   onSetLines,
   onRemove,
   onClose,
+  linesOf,
+  canChooseUnit,
 }: {
   session: string;
   refs: References;
@@ -94,6 +96,10 @@ export function ProductPanel({
   onSetLines: (productId: string, name: string, article: string, lines: ExistingLine[]) => void;
   onRemove: (productId: string) => void;
   onClose: () => void;
+  /** Строки этого товара, уже внесённые в документ: повторное добавление показывает их и складывается с ними. */
+  linesOf: (productId: string) => ExistingLine[];
+  /** Владелец: единица нового товара выбирается (как в «Изменить товар»), остальным — по типу или категории. */
+  canChooseUnit: boolean;
 }) {
   const ids = useId();
   const shoes = refs.categories[0]?.id ?? "";
@@ -112,6 +118,16 @@ export function ProductPanel({
   const [note, setNote] = useState("Если товар уже есть — найдите его, поля заполнятся сами. Иначе заполните карточку ниже.");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Единица, выбранная владельцем; `null` — по типу или категории. */
+  const [unitChoice, setUnitChoice] = useState<string | null>(null);
+  /** Артикул нового товара уже есть в базе — ошибка у поля и «Взять найденный товар». */
+  const [articleHit, setArticleHit] = useState<StockProduct | null>(null);
+  const articleRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLSpanElement>(null);
+  // Ошибка после «Добавить» — в начале панели: прокрутить к ней, иначе кнопка «ничего не делает».
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [error]);
   const [loading, setLoading] = useState(mode.kind === "edit" || Boolean(mode.kind === "add" && mode.scan));
   const photos = usePhotos(session, photoIds);
   // ⚙ таблицы размеров: «Код НКТ» по умолчанию выключен (ADR-0015 п. 5), выбор запоминается.
@@ -157,6 +173,7 @@ export function ProductPanel({
             description: c.description ?? "",
           });
           setPhotoIds(c.photo_ids);
+          if (canChooseUnit) setUnitChoice(c.unit_code);
           const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
           const labels = c.skus.map((s) => s.size_label ?? "");
           const sc = refs.size_scales.find((s) => s.id === refs.categories.find((x) => x.id === c.category_id)?.size_scale_id);
@@ -173,27 +190,12 @@ export function ProductPanel({
               qty: qty.get(s.id) ?? 0,
             })),
           );
+          setCost(money(first?.unit_cost ?? null));
+          setPrice(money(first?.sale_price ?? c.sale_price));
+          setPlace(placeCode(first?.location_id ?? c.location_id) || c.location_code || "");
         } else {
-          setFound({ card: c, stock });
-          setPhotoIds(c.photo_ids);
-          const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
-          setSizes(
-            c.skus.map((s) => ({
-              key: s.id,
-              size_value_id: s.size_value_id,
-              label: s.size_label ?? "—",
-              sku_id: s.id,
-              stock: stock?.skus.find((x) => x.sku_id === s.id)?.qty ?? 0,
-              barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code,
-              factory: "",
-              ntin: s.ntin ?? "",
-              qty: qty.get(s.id) ?? (mode.kind === "add" && mode.scan?.skuId === s.id ? 1 : 0),
-            })),
-          );
+          await showFound(c, stock, mode.kind === "add" ? mode.scan?.skuId : undefined, () => live);
         }
-        setCost(money(first?.unit_cost ?? null));
-        setPrice(money(first?.sale_price ?? c.sale_price));
-        setPlace(placeCode(first?.location_id ?? c.location_id) || c.location_code || "");
       } catch {
         if (live) setError("Не удалось загрузить товар. Закройте панель и откройте снова");
       } finally {
@@ -253,7 +255,7 @@ export function ProductPanel({
 
   const unit = (() => {
     const type = category?.types.find((t) => t.name.toLowerCase() === card.type_name.trim().toLowerCase());
-    const code = found ? found.card.unit_code : (type?.unit_code ?? category?.unit_code ?? "pcs");
+    const code = found ? found.card.unit_code : (unitChoice ?? type?.unit_code ?? category?.unit_code ?? "pcs");
     return refs.units.find((u) => u.code === code);
   })();
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
@@ -262,9 +264,69 @@ export function ProductPanel({
   const priceT = parseMoney(price);
   const markup = costT && priceT !== null && costT > 0 ? { sum: priceT - costT, bp: Math.round(((priceT - costT) * 10000) / costT) } : null;
 
+  /**
+   * Товар из базы в панели (поиск, скан, строка документа). Всё от брошенной карточки сбрасывается. Количество по
+   * размерам — уже внесённое в документ (скан размера — ещё +1), поэтому «Добавить» складывает, а не заменяет.
+   * Закупочная — из строки документа, иначе последняя закупка товара.
+   */
+  const showFound = async (c: ProductCard, stock: StockProduct | null, scanSku?: string, live: () => boolean = () => true) => {
+    const lines = mode.kind === "edit" ? mode.lines : linesOf(c.id);
+    const first = lines[0];
+    let lastCost: number | null = null;
+    if (!first?.unit_cost) {
+      try {
+        lastCost = (await api.productScreen(session, c.id)).last_cost;
+      } catch {
+        // Без права видеть закупочную — поле пустое.
+      }
+    }
+    if (!live()) return;
+    const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
+    setError(null);
+    setResults(null);
+    setFound({ card: c, stock });
+    setPhotoIds(c.photo_ids);
+    setSizes(
+      c.skus.map((s) => ({
+        key: s.id,
+        size_value_id: s.size_value_id,
+        label: s.size_label ?? "—",
+        sku_id: s.id,
+        stock: stock?.skus.find((x) => x.sku_id === s.id)?.qty ?? 0,
+        barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code,
+        factory: "",
+        ntin: s.ntin ?? "",
+        qty: (qty.get(s.id) ?? 0) + (scanSku === s.id ? 1 : 0),
+      })),
+    );
+    setCost(money(first?.unit_cost ?? lastCost));
+    setPrice(money(first?.sale_price ?? c.sale_price));
+    setPlace(placeCode(first?.location_id ?? c.location_id) || c.location_code || "");
+    const inDoc = lines.reduce((n, l) => n + l.qty, 0);
+    if (mode.kind === "add") setNote(inDoc ? `Уже в приходе: ${inDoc}. Количество ниже — вместе с ним` : "Укажите количество по размерам");
+  };
+
+  // Скан штрихкода в открытой панели — сразу этот товар и размер (+1), где бы ни был курсор (ТЗ 9.4).
+  const openByCode = async (code: string) => {
+    setLoading(true);
+    try {
+      const b = await api.barcode(session, code);
+      const c = await api.product(session, b.product_id);
+      const stock = (await api.searchProducts(session, c.article)).find((p) => p.product_id === c.id) ?? null;
+      await showFound(c, stock, b.sku_id);
+      setQuery("");
+    } catch {
+      setError(`Штрихкод ${code} не найден — найдите товар по названию или заведите новый`);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useScanner((code) => void openByCode(code), mode.kind === "add" && !found && !loading);
+
   const search = async () => {
     const q = query.trim();
     if (!q) return;
+    if (/^\d{8,14}$/.test(q)) return openByCode(q);
     try {
       const r = await api.searchProducts(session, q);
       setResults(r);
@@ -278,24 +340,7 @@ export function ProductPanel({
     setResults(null);
     setLoading(true);
     try {
-      const c = await api.product(session, p.product_id);
-      setFound({ card: c, stock: p });
-      setPhotoIds(c.photo_ids);
-      setSizes(
-        c.skus.map((s) => ({
-          key: s.id,
-          size_value_id: s.size_value_id,
-          label: s.size_label ?? "—",
-          sku_id: s.id,
-          stock: p.skus.find((x) => x.sku_id === s.id)?.qty ?? 0,
-          barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code,
-          factory: "",
-          ntin: s.ntin ?? "",
-          qty: 0,
-        })),
-      );
-      setPrice(money(c.sale_price));
-      setPlace(c.location_code ?? place);
+      await showFound(await api.product(session, p.product_id), p);
     } catch {
       setError("Не удалось загрузить товар");
     } finally {
@@ -316,8 +361,26 @@ export function ProductPanel({
     }
   };
 
+  // Выход из поля «Артикул»: такой артикул уже есть — сразу ошибка у поля.
+  const checkArticle = async () => {
+    const a = card.article.trim().toLowerCase();
+    if (!editable || !a) return setArticleHit(null);
+    try {
+      const own = mode.kind === "edit" ? mode.productId : null;
+      const hit = (await api.searchProducts(session, card.article.trim())).find((p) => p.article.trim().toLowerCase() === a && p.product_id !== own) ?? null;
+      setArticleHit(hit);
+    } catch {
+      setArticleHit(null);
+    }
+  };
+
   const submit = async () => {
     setError(null);
+    if (!found && articleHit) {
+      articleRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      articleRef.current?.focus();
+      return;
+    }
     if (total === 0) return setError("Укажите количество хотя бы по одному размеру");
     if (costT === null || costT <= 0) return setError("Введите закупочную цену");
     if (priceT === null) return setError("Введите цену продажи");
@@ -360,6 +423,7 @@ export function ProductPanel({
       sizes: sizes
         .filter((s) => s.qty > 0)
         .map((s) => ({ size_value_id: s.size_value_id, qty: s.qty, factory_barcode: s.factory.trim() || null, ntin: s.ntin.trim() || null, gtin: null })),
+      ...(canChooseUnit && unitChoice ? { unit_code: unitChoice } : {}),
     };
     setBusy(true);
     try {
@@ -468,7 +532,15 @@ export function ProductPanel({
               void search();
             }}
           >
-            <input type="search" aria-label="Найти в базе" placeholder="Уже есть в базе? Артикул или название" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input
+              type="search"
+              aria-label="Найти в базе"
+              placeholder="Уже есть в базе? Артикул или название"
+              value={query}
+              // Поле сканирования всегда в фокусе: сканер вводит код сюда (ТЗ 9.4).
+              autoFocus
+              onChange={(e) => setQuery(e.target.value)}
+            />
             <button type="submit" className="uk-btn48 uk-btn48--grey">
               Найти
             </button>
@@ -492,7 +564,7 @@ export function ProductPanel({
         </div>
       )}
       {error && (
-        <span className="uk-cf__error" role="alert">
+        <span className="uk-cf__error" role="alert" ref={errorRef}>
           {error}
         </span>
       )}
@@ -501,7 +573,43 @@ export function ProductPanel({
       </PanelSection>
       <PanelSection title="Товар">
         {text("Название", ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: "например, Ботильоны замша" })}
-        {text("Артикул", ro?.article ?? card.article, (v) => set({ article: v }), { required: true, placeholder: "как у поставщика" })}
+        <PanelRow label="Артикул" required>
+          {(id) => (
+            <input
+              id={id}
+              ref={articleRef}
+              type="text"
+              value={ro?.article ?? card.article}
+              placeholder="как у поставщика"
+              disabled={!editable}
+              aria-invalid={articleHit ? true : undefined}
+              aria-describedby={articleHit ? `${ids}-article-hit` : undefined}
+              onChange={(e) => {
+                set({ article: e.target.value });
+                setArticleHit(null);
+              }}
+              onBlur={() => void checkArticle()}
+            />
+          )}
+        </PanelRow>
+        {articleHit && (
+          <div className="uk-cf__error uk-sp__hit" id={`${ids}-article-hit`} role="alert">
+            <span>
+              Артикул {articleHit.article} уже есть: «{articleHit.name}»
+            </span>
+            <button
+              type="button"
+              className="uk-btn48 uk-btn48--grey"
+              onClick={() => {
+                const hit = articleHit;
+                setArticleHit(null);
+                void pick(hit);
+              }}
+            >
+              Взять найденный товар
+            </button>
+          </div>
+        )}
         <PanelRow label="Категория" required>
           {(id) => (
             <select
@@ -527,15 +635,32 @@ export function ProductPanel({
         </PanelRow>
         {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types` })}
         {list("types", category?.types.map((t) => t.name) ?? [])}
-        <div className="uk-sp__row">
-          <span className="uk-sp__label">Единица</span>
-          <span className="uk-sp__value">
-            <b>
-              {unit?.name_short ?? "шт"} — по {ro ? "товару" : `категории «${category?.name ?? ""}»`}
-            </b>
-            <span>Подставляется по типу или категории. Менять может владелец</span>
-          </span>
-        </div>
+        {canChooseUnit && editable ? (
+          <>
+            <PanelRow label="Единица">
+              {(id) => (
+                <select id={id} value={unit?.code ?? "pcs"} onChange={(e) => setUnitChoice(e.target.value)}>
+                  {refs.units.map((u) => (
+                    <option key={u.code} value={u.code}>
+                      {u.name_short}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </PanelRow>
+            <span className="uk-sp__note prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
+          </>
+        ) : (
+          <div className="uk-sp__row">
+            <span className="uk-sp__label">Единица</span>
+            <span className="uk-sp__value">
+              <b>
+                {unit?.name_short ?? "шт"} — по {ro ? "товару" : `категории «${category?.name ?? ""}»`}
+              </b>
+              <span>Подставляется по типу или категории. Менять может владелец</span>
+            </span>
+          </div>
+        )}
         {choice("Пол", ro?.gender ?? card.gender, GENDERS, (v) => set({ gender: v }))}
         {choice("Сезон", ro?.season ?? card.season, SEASONS, (v) => set({ season: v }))}
       </PanelSection>

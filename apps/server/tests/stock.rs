@@ -3319,3 +3319,117 @@ async fn demo_goods_fill_posts_documents_and_owner_pin_works() {
     assert_eq!(login.body["must_change_pin"], false, "{:?}", login.body);
     t.drop().await;
 }
+
+/// Замечания заказчика к сборке b1.1: единицу нового товара в приходе выбирает владелец (продавцу сервер отказывает);
+/// повторное добавление товара в черновик сохраняется суммой (1 + 1 = 2), а не заменой.
+#[tokio::test]
+async fn new_product_unit_by_owner_only_and_repeat_add_keeps_sum() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let body = |version: &Value, article: &str, unit: Option<&str>| {
+        let mut b = json!({
+            "version": version, "name": "Сапоги", "article": article, "category_id": r.shoes, "type_name": "Сапоги",
+            "gender": "female", "season": "winter", "unit_cost": 2_000_000, "sale_price": 3_500_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        });
+        if let Some(u) = unit {
+            b["unit_code"] = json!(u);
+        }
+        b
+    };
+
+    // Владелец: обувь по категории — «пара», выбрал «шт».
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let added = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        body(&d.body["version"], "U-1", Some("pcs")),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let product = id(&added.body["lines"][0]["product_id"]);
+    let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product}")).await;
+    assert_eq!(card.body["unit_code"], "pcs");
+
+    // Без выбора — по категории.
+    let plain = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        body(&added.body["version"], "U-2", None),
+    )
+    .await;
+    assert_eq!(plain.status, StatusCode::OK, "{:?}", plain.body);
+    let p2 = plain.body["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["product_id"] != json!(product))
+        .map(|l| id(&l["product_id"]))
+        .unwrap();
+    let card2 = get(&app, &owner, &format!("/api/v1/catalog/products/{p2}")).await;
+    assert_eq!(card2.body["unit_code"], "pair");
+
+    // Продавец единицу не выбирает: сервер отказывает, без выбора — можно.
+    let sd = post(
+        &app,
+        &seller,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert_eq!(sd.status, StatusCode::OK, "{:?}", sd.body);
+    let sdoc = id(&sd.body["id"]);
+    let refused = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{sdoc}/products"),
+        body(&sd.body["version"], "U-3", Some("pcs")),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+    let allowed = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{sdoc}/products"),
+        body(&sd.body["version"], "U-3", None),
+    )
+    .await;
+    assert_eq!(allowed.status, StatusCode::OK, "{:?}", allowed.body);
+
+    // Повторное добавление существующего товара: строки сохраняются с суммой 1 + 1 = 2.
+    let (_, sku37, _, _) = first_receipt(&app, &owner, &r).await;
+    let rd = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "unit_cost": 1_000_000 }] }),
+    )
+    .await;
+    let rdoc = id(&rd.body["id"]);
+    let saved = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{rdoc}"),
+        json!({ "version": rd.body["version"], "doc_date": DATE,
+            "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_000_000 }] }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["total_qty"], 2);
+    let again = get(&app, &owner, &format!("/api/v1/stock/documents/{rdoc}")).await;
+    assert_eq!(again.body["lines"][0]["qty"], 2);
+    t.drop().await;
+}

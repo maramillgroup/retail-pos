@@ -13,4 +13,8 @@ attributes: Array<AttributeInput>,
 /**
  * Фото, загруженные заранее (`POST /core/files`), до 4.
  */
-photo_file_ids: Array<string>, unit_cost: number, sale_price: number, location_id: string | null, sizes: Array<NewProductSize>, };
+photo_file_ids: Array<string>, unit_cost: number, sale_price: number, location_id: string | null, sizes: Array<NewProductSize>, 
+/**
+ * Единица измерения — выбирает только владелец; не указана — по типу или категории (ТЗ 6.3).
+ */
+unit_code?: string, };

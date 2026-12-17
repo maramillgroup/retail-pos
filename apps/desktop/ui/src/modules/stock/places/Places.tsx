@@ -30,6 +30,7 @@ import {
   sheetPaper,
 } from "@retail/ui-kit";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
+import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
@@ -68,11 +69,10 @@ export function Places({ env }: { env: StockEnv }) {
   const envRef = useRef(env);
   envRef.current = env;
   const canEdit = can(env, "stock.places.manage");
-  const [filters, setFilters] = useState<Filters>(NONE);
-  const [draft, setDraft] = useState<Filters>(NONE);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => NONE);
+  const [draft, setDraft] = useState<Filters>(filters);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(search);
   const [data, setData] = useState<PlaceList | null>(null);
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -350,6 +350,8 @@ export function Places({ env }: { env: StockEnv }) {
       ) : (
         <DataTable
           caption="Места хранения"
+          sort={sort}
+          onSortChange={setSort}
           columns={columns}
           rows={pageRows}
           rowKey={(r) => r.place.id}

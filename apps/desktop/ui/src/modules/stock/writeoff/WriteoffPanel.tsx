@@ -301,6 +301,8 @@ export function WriteoffPanel({
             aria-label="Найдите товар"
             placeholder="Артикул или название"
             value={query}
+            // Поле сканирования всегда в фокусе: сканер вводит код сюда.
+            autoFocus
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               // Сканер в поле поиска: цифры кода и Enter.
