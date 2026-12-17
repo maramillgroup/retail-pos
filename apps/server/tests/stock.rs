@@ -626,7 +626,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
         &app,
         &owner,
         &format!("/api/v1/stock/receipts/{doc1}/products"),
-        new_product(&d1.body["version"], "00000000001"),
+        new_product(&d1.body["version"], "00000000015"),
     )
     .await;
     assert_eq!(p1.status, StatusCode::OK, "{:?}", p1.body);
@@ -634,7 +634,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
     let sku1 = id(&p1.body["lines"][0]["sku_id"]);
     let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product1}")).await;
     assert_eq!(card.body["is_draft"], true);
-    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000001").await;
+    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000015").await;
     assert_eq!(scan.status, StatusCode::NOT_FOUND);
     // В другом документе черновой товар использовать нельзя.
     let w = post(
@@ -655,7 +655,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
     let card = get(&app, &owner, &format!("/api/v1/catalog/products/{product1}")).await;
     assert_eq!(card.body["is_draft"], false);
-    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000001").await;
+    let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000015").await;
     assert_eq!(scan.status, StatusCode::OK, "{:?}", scan.body);
 
     // Удалили черновик — его черновой товар удаляется; действующий товар из другого прихода остаётся.
@@ -671,7 +671,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
         &app,
         &owner,
         &format!("/api/v1/stock/receipts/{doc2}/products"),
-        new_product(&d2.body["version"], "00000000002"),
+        new_product(&d2.body["version"], "00000000022"),
     )
     .await;
     assert_eq!(p2.status, StatusCode::OK, "{:?}", p2.body);
@@ -1017,7 +1017,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     let owner = login(&app, &s, RoleCode::Owner, PIN).await;
     let r = refs(&app, &owner).await;
     let mk = |name: &str, city: &str| {
-        json!({ "name": name, "tax_id": "000000000000", "contact_name": null, "phone": "+7 701 111 22 33",
+        json!({ "name": name, "tax_id": null, "contact_name": null, "phone": "+7 701 111 22 33",
         "whatsapp": null, "city": city, "address": null, "payment_delay_days": null, "delivery_terms": null })
     };
     let a = post(&app, &owner, "/api/v1/catalog/suppliers", mk("Обувь Опт", "Алматы")).await;
@@ -1544,7 +1544,7 @@ async fn revalue_list_line_reasons_suppliers_and_size_ranges() {
             .unwrap()["id"])
     };
     let supplier = |name: &str| {
-        json!({ "name": name, "tax_id": "000000000000", "contact_name": null, "phone": "+7 701 111 22 33",
+        json!({ "name": name, "tax_id": null, "contact_name": null, "phone": "+7 701 111 22 33",
         "whatsapp": null, "city": "Алматы", "address": null, "payment_delay_days": null, "delivery_terms": null })
     };
     let shoes = r.shoes;
@@ -3495,7 +3495,7 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
         &app,
         &owner,
         "/api/v1/catalog/suppliers",
-        body("Обувь Север", Some("123456789012"), false),
+        body("Обувь Север", Some("123456789013"), false),
     )
     .await;
     assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
@@ -3512,7 +3512,7 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
         &app,
         &owner,
         "/api/v1/catalog/suppliers",
-        body("Другая обувь", Some("123456789012"), false),
+        body("Другая обувь", Some("123456789013"), false),
     )
     .await;
     assert_eq!(same_bin.status, StatusCode::CONFLICT, "{:?}", same_bin.body);
@@ -3555,12 +3555,12 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     .await;
     assert_eq!(short.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", short.body);
     assert!(short.body.to_string().contains("12 цифр"), "{:?}", short.body);
-    let mut b = body("Платья Запад", Some("9876 5432 1098"), false);
+    let mut b = body("Платья Запад", Some("9876 5432 1090"), false);
     b["phone"] = json!("8 701 123 45 67");
     b["whatsapp"] = json!("7011234567");
     let ok = post(&app, &owner, "/api/v1/catalog/suppliers", b).await;
     assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
-    assert_eq!(ok.body["tax_id"], json!("987654321098"));
+    assert_eq!(ok.body["tax_id"], json!("987654321090"));
     assert_eq!(ok.body["phone"], json!("+77011234567"));
     assert_eq!(ok.body["whatsapp"], json!("+77011234567"));
     t.drop().await;

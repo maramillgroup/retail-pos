@@ -141,8 +141,12 @@ pub fn routes() -> Routes {
 }
 
 /// Новая цена по проценту или процент по цене — расчёт и округление на сервере (ADR-0022 п. 3).
-async fn revalue_price(Json(p): Json<RevaluePriceInput>) -> AppResult<Json<RevaluePrice>> {
-    Ok(Json(drafts::revalue_price(&p)?))
+async fn revalue_price(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(p): Json<RevaluePriceInput>,
+) -> AppResult<Json<RevaluePrice>> {
+    Ok(Json(drafts::revalue_price(&s.db, &ctx, &p).await?))
 }
 
 async fn list(

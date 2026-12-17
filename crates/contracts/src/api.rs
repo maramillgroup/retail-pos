@@ -120,6 +120,29 @@ pub struct SupportLogInput {
     pub body: String,
 }
 
+/// Настройки магазина «Числа и округление» (ADR-0033): тиыны в ценах, знаки процента, шаг цены по проценту.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NumberSettings {
+    /// Цены с тиынами (до 2 знаков); нет — только целые тенге.
+    pub tiyn: bool,
+    /// Знаков после запятой у процентов: 0, 1 или 2.
+    pub percent_decimals: u8,
+    /// Шаг округления цены по проценту в переоценке, тиын: 100 (1 ₸), 1000 (10 ₸), 10000 (100 ₸).
+    #[ts(type = "number")]
+    pub revalue_step: i64,
+}
+
+impl Default for NumberSettings {
+    fn default() -> Self {
+        NumberSettings {
+            tiyn: true,
+            percent_decimals: 2,
+            revalue_step: 100,
+        }
+    }
+}
+
 /// Записать настройку; `value` пусто — удалить.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

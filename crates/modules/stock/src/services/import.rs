@@ -609,8 +609,8 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                     "barcode",
                     "Штрихкод — только для одного размера: остальные получат свой".into(),
                 );
-            } else if !(4..=48).contains(&code.chars().count()) {
-                fail(&mut v, "barcode", format!("Штрихкод «{code}» — от 4 до 48 знаков"));
+            } else if let Err(e) = domain::barcode::factory_code(code) {
+                fail(&mut v, "barcode", format!("Штрихкод «{code}»: {}", e.to_lowercase()));
             } else if let Some(o) = owners
                 .iter()
                 .find(|o| o.code == code && Some(o.product_id) != product.map(|p| p.id))

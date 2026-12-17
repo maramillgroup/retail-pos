@@ -16,13 +16,13 @@ fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {
     if delivery_terms.as_deref().is_some_and(|t| t.chars().count() > 500) {
         return Err(AppError::Validation("Условия доставки — до 500 символов".into()));
     }
-    // БИН/ИИН — ровно 12 цифр (замечание 11 к b1.2); пробелы при вводе убираются.
+    // БИН/ИИН — по правилам страны: 12 цифр и контрольная цифра (пакет страны, ТЗ §3.9; замечание 7 к b1.3).
     let tax_id = opt(s.tax_id.as_deref()).map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>());
-    if tax_id
+    if let Some(e) = tax_id
         .as_deref()
-        .is_some_and(|t| t.len() != 12 || !t.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|t| module_core::country::pack().tax_id_error(t))
     {
-        return Err(AppError::Validation("БИН — 12 цифр".into()));
+        return Err(AppError::Validation(e));
     }
     Ok(SupplierInput {
         name: required(&s.name, 160, "Название поставщика")?,
