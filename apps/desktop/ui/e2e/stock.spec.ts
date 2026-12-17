@@ -1180,7 +1180,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("checkbox", { name: "Место хранения" }).uncheck();
 
     // Лист A4 наклеек (ADR-0025 п. 4): 7 этикеток на сетке 3 × 7, 70 × 42,3 мм; снимок в настоящем размере (5 px на мм).
-    await page.getByLabel("Принтер").selectOption({ label: "Обычный принтер — лист A4 (наклейки)" });
+    await page.getByLabel("Бумага").selectOption({ label: "Лист A4 наклеек (обычный принтер)" });
     await expect(page.getByText("Нужен лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7); этикетка печатается по центру каждой наклейки.")).toBeVisible();
     await printShot(page, ".print-area .lbls-sheet", "e2e/screenshots/17b-labels-a4-sheet-classic.png", 5);
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();

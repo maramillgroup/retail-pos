@@ -94,6 +94,14 @@ for fname, sheets in (("шаблон_прихода.xlsx", 2), (share, None)):
     except Exception as e:  # noqa: BLE001 — любая ошибка чтения = файл не открывается
         check(f"{fname} — открывается в Excel-формате", False, str(e))
 
+pdf_name = (re.search(r"файл: (\S+\.pdf) — окно", log) or [None, None])[1]
+if not pdf_name:
+    check("PDF из «Поделиться» — имя в журнале", False, "нет строки в журнале")
+else:
+    path = os.path.join(SAVED, pdf_name)
+    ok_file = os.path.exists(path) and open(path, "rb").read(5) == b"%PDF-"
+    check(f"{pdf_name} — PDF-файл появился после «Save»", ok_file, path if ok_file else "нет файла или это не PDF")
+
 md = ["| Проверка | Итог | Факт |", "| --- | --- | --- |"] + [f"| {a} | {b} | {c} |" for a, b, c in rows]
 open(os.path.join(OUT, "report.md"), "w").write("\n".join(md) + "\n")
 json.dump({"ok": ok, "rows": rows}, open(os.path.join(OUT, "report.json"), "w"), ensure_ascii=False, indent=1)

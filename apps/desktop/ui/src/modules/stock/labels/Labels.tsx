@@ -15,6 +15,9 @@ import {
   type Column,
   printPage,
   labelPaper,
+  listPrinters,
+  type PrintResult,
+  type SystemPrinter,
 } from "@retail/ui-kit";
 import { api, type LabelItem, type StockProduct } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -99,6 +102,10 @@ export function Labels({
   const [mode, setMode] = useState<PriceMode | null>(null);
   const [saved, setSaved] = useState<Partial<Record<LabelKindKey, LabelField[]>>>({});
   const [printer, setPrinter] = useState<"thermal" | "a4">("thermal");
+  /** Принтеры системы (в браузере — `null`) и выбранный; `""` — «Другой принтер…» (окно печати системы). */
+  const [printers, setPrinters] = useState<SystemPrinter[] | null>(null);
+  const [printerName, setPrinterName] = useState("");
+  const [sending, setSending] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<ListView>(() => prefs.listView("labels.rows") ?? { order: COLS, hidden: [], perPage: 50 });
@@ -219,11 +226,33 @@ export function Labels({
     }
   };
 
+  // Принтеры системы; для вида этикетки — запомненный принтер, иначе принтер по умолчанию (ADR-0031 п. 1).
+  useEffect(() => {
+    void listPrinters().then(setPrinters);
+  }, []);
+  useEffect(() => {
+    if (!printers) return;
+    const saved = prefs.labelPrinter(kindKey);
+    const has = (n: string | null) => n !== null && (n === "" || printers.some((p) => p.name === n));
+    setPrinterName(has(saved) ? (saved as string) : (printers.find((p) => p.isDefault)?.name ?? printers[0]?.name ?? ""));
+  }, [printers, kindKey]);
+
+  // «Отправлено» и отметка «Напечатаны» — только когда система приняла задание; отменили — ничего (ADR-0031 п. 1).
   const print = async () => {
     const style = document.createElement("style");
     style.textContent = printer === "thermal" ? `@page { size: ${kind.w}mm ${kind.h}mm; margin: 0; }` : "@page { size: A4; margin: 0; }";
     document.head.appendChild(style);
-    printPage(() => style.remove(), printer === "thermal" ? labelPaper(kind.w, kind.h) : labelPaper(210, 297));
+    setSending(true);
+    let result: PrintResult;
+    try {
+      result = await printPage(() => style.remove(), printer === "thermal" ? labelPaper(kind.w, kind.h) : labelPaper(210, 297), printerName || null);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Печать не удалась — попробуйте ещё раз");
+      return;
+    } finally {
+      setSending(false);
+    }
+    if (result !== "printed") return;
     if (docId) {
       try {
         await api.labelsPrinted(session, docId, total);
@@ -232,7 +261,7 @@ export function Labels({
         if (msg) setToast(msg);
       }
     }
-    setToast(`Отправлено на печать: ${total} ${plural(total, FORMS)} · ${kind.title}`);
+    setToast(`Отправлено на печать: ${total} ${plural(total, FORMS)} · ${kind.title}${printerName ? ` · ${printerName}` : ""}`);
   };
 
   const columns: Column<Row>[] = useMemo(
@@ -437,11 +466,31 @@ export function Labels({
               ))}
             </div>
             <span className="lbls__hint">Выбор полей запоминается для этого вида этикетки.</span>
+            {printers && (
+              <label className="lbls__printer">
+                <span>Принтер</span>
+                <select
+                  value={printerName}
+                  onChange={(e) => {
+                    setPrinterName(e.target.value);
+                    prefs.saveLabelPrinter(kindKey, e.target.value);
+                  }}
+                >
+                  {printers.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                      {p.isDefault ? " — по умолчанию" : ""}
+                    </option>
+                  ))}
+                  <option value="">Другой принтер… (окно печати)</option>
+                </select>
+              </label>
+            )}
             <label className="lbls__printer">
-              <span>Принтер</span>
+              <span>Бумага</span>
               <select value={printer} onChange={(e) => setPrinter(e.target.value as "thermal" | "a4")}>
-                <option value="thermal">Термопринтер этикеток (USB)</option>
-                <option value="a4">Обычный принтер — лист A4 (наклейки)</option>
+                <option value="thermal">Этикетка на страницу (принтер этикеток)</option>
+                <option value="a4">Лист A4 наклеек (обычный принтер)</option>
               </select>
             </label>
             {printer === "a4" && <span className="lbls__hint">Нужен {sheet.title}; этикетка печатается по центру каждой наклейки.</span>}
@@ -473,7 +522,7 @@ export function Labels({
           </b>{" "}
           · {kind.title} {kind.w} × {kind.h} мм
         </span>
-        <Button variant="primary" disabled={total === 0} onClick={() => void print()}>
+        <Button variant="primary" disabled={total === 0 || sending} onClick={() => void print()}>
           Печать · {total}
         </Button>
       </div>

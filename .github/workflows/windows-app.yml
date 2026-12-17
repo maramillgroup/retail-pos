@@ -1,0 +1,38 @@
+name: Приложение на Windows
+
+# Сборка приложения ПК на Windows (debug, без установщика): код печати на принтер и PDF через WebView2 и список
+# принтеров системы (src-tauri/src/printing.rs) компилируется только здесь и в установщиках. Тяжёлая проверка —
+# вручную (Actions › Run workflow), перед сборкой установщиков и по метке на PR «полная-проверка» или «windows».
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'windows')
+    name: Сборка приложения на Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - name: Иконки из app-icon.svg
+        run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
+      - name: Сборка приложения (debug, без установщика)
+        run: pnpm --filter @retail/desktop tauri build --debug --no-bundle

@@ -74,7 +74,7 @@
 
   async function printLabels(kind, printer, file) {
     await press(new RegExp(`^${kind}`));
-    const select = field("Принтер");
+    const select = field("Бумага");
     const option = [...select.options].find((o) => o.text.startsWith(printer));
     fill(select, option.value);
     await wait(800);
@@ -101,9 +101,9 @@
     await press("Печать этикеток");
     await until(() => heading("Печать этикеток"), "экран «Печать этикеток»");
     await wait(1500);
-    await printLabels("Классика", "Термопринтер", "print-1.pdf");
-    await printLabels("Компактная", "Термопринтер", "print-2.pdf");
-    await printLabels("Классика", "Обычный принтер — лист A4", "print-3.pdf");
+    await printLabels("Классика", "Этикетка на страницу", "print-1.pdf");
+    await printLabels("Компактная", "Этикетка на страницу", "print-2.pdf");
+    await printLabels("Классика", "Лист A4 наклеек", "print-3.pdf");
 
     // Лист из «Поделиться»: A4, книжный, поля «Обычные» (20 мм).
     await stock("Приход");
@@ -141,7 +141,19 @@
     window.__retailShareFile = fileName;
     await press("Сохранить Excel", dlg);
     await wait(12000);
-    log(`ГОТОВО ${JSON.stringify({ prints: window.__retailPrints, share: fileName })}`);
+
+    // «Поделиться» → «Сохранить как» → PDF: файл PDF через окно «Сохранить как» (ADR-0031 п. 2).
+    await stock("Приход");
+    await press(/^Поделиться/);
+    const dlgPdf = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
+    await press("Сохранить как", dlgPdf);
+    await press("PDF", dlgPdf);
+    await until(() => control("Сохранить PDF", dlgPdf), "кнопка «Сохранить PDF»");
+    const pdfName = field("Имя файла").value;
+    log(`файл: ${pdfName} — окно сохранения PDF открыто`);
+    await press("Сохранить PDF", dlgPdf);
+    await wait(12000);
+    log(`ГОТОВО ${JSON.stringify({ prints: window.__retailPrints, share: fileName, pdf: pdfName })}`);
   }
 
   window.addEventListener("load", () => {

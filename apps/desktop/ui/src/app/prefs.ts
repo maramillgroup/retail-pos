@@ -49,6 +49,9 @@ export const prefs = {
   /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
   sizeFrom: (category: string): string | null => get(`retail.size.from.${category}`),
   saveSizeFrom: (category: string, id: string) => set(`retail.size.from.${category}`, id),
+  /** Принтер для вида этикетки на этом компьютере (ADR-0031 п. 1); `""` — «Другой принтер…» (окно системы). */
+  labelPrinter: (kind: string): string | null => get(`retail.labels.printer.${kind}`),
+  saveLabelPrinter: (kind: string, name: string) => set(`retail.labels.printer.${kind}`, name),
   /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
     // Раньше вид хранился на компьютер — берётся, пока у сотрудника своего нет.
