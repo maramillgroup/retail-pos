@@ -3246,3 +3246,76 @@ async fn reference_set_12_4_b1() {
     tx.commit().await.unwrap();
     t.drop().await;
 }
+
+/// `seed-demo --goods`: наполнение демо-магазина выдуманными товарами и документами проходит все проверки API, учёт
+/// сходится (блоки «@check» из docs/acceptance/b1-reconcile.sql), временный PIN владельца не меняется.
+#[tokio::test]
+async fn demo_goods_fill_posts_documents_and_keeps_temporary_pin() {
+    let t = TestDb::new().await;
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = user(&s, RoleCode::Owner);
+    let lines = retail_server::demo_goods::fill(t.app(), EMAIL, PASSWORD, owner, DATE)
+        .await
+        .unwrap();
+    assert!(!lines.is_empty());
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let count = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+    assert_eq!(
+        count("SELECT count(*) FROM products WHERE draft_doc_id IS NULL")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap(),
+        10
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM products")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap(),
+        12
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM documents WHERE status = 'posted'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap(),
+        4
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM documents WHERE status = 'draft'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap(),
+        1
+    );
+    let sql = include_str!("../../../docs/acceptance/b1-reconcile.sql");
+    for block in sql.split("-- @check ").skip(1) {
+        let (title, rest) = block.split_once('\n').unwrap();
+        let (n,): (i64,) = sqlx::query_as(rest.split_once(';').unwrap().0)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(n, 0, "{title}");
+    }
+    tx.commit().await.unwrap();
+    // Временный PIN остался — при первом входе программа попросит задать свой.
+    let still = common::call(
+        &t.app(),
+        "POST",
+        "/api/v1/auth/devices/register",
+        &[],
+        Some(json!({"email": EMAIL, "password": PASSWORD, "device_name": "Проверка", "platform": "windows", "app_version": "0.1.0"})),
+    )
+    .await;
+    let device = still.body["device_token"].as_str().unwrap().to_owned();
+    let login = common::call(
+        &t.app(),
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &device)],
+        Some(json!({"user_id": owner.user_id, "pin": owner.temporary_pin})),
+    )
+    .await;
+    assert_eq!(login.body["must_change_pin"], true, "{:?}", login.body);
+    t.drop().await;
+}

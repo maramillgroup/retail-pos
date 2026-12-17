@@ -1,5 +1,6 @@
 //! Сборка сервера из модулей (ТЗ 3.6, 3.8 `apps/server`).
 
+pub mod demo_goods;
 pub mod seed;
 
 use std::sync::Arc;

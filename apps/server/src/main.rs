@@ -2,12 +2,13 @@
 //!   retail-server serve                      — запустить API
 //!   retail-server migrate                    — применить миграции (MIGRATE_DATABASE_URL)
 //!   retail-server migrate-undo               — откатить все миграции (только сервер разработки)
-//!   retail-server seed-demo <e-mail владельца> — создать демонстрационный магазин (только тестовые данные)
+//!   retail-server seed-demo <e-mail владельца> [--goods] — создать демонстрационный магазин (только тестовые данные);
+//!                                              --goods — с выдуманными товарами и документами (demo_goods.rs)
 
 use platform::config::Config;
 use platform::session::SessionKeys;
 use platform::{AppError, AppResult, Db, migrate, secret, telemetry};
-use retail_server::{app_with_cors, migrations, seed, state};
+use retail_server::{app, app_with_cors, demo_goods, migrations, seed, state};
 
 #[tokio::main]
 async fn main() {
@@ -17,9 +18,9 @@ async fn main() {
         Some("serve") => serve().await,
         Some("migrate") => run_migrations(false).await,
         Some("migrate-undo") => run_migrations(true).await,
-        Some("seed-demo") => seed_demo(args.get(1).map(String::as_str)).await,
+        Some("seed-demo") => seed_demo(args.get(1).map(String::as_str), args.iter().any(|a| a == "--goods")).await,
         _ => Err(AppError::Config(
-            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца>".into(),
+            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods]".into(),
         )),
     };
     if let Err(e) = result {
@@ -55,7 +56,7 @@ async fn run_migrations(undo: bool) -> AppResult<()> {
     }
 }
 
-async fn seed_demo(owner_email: Option<&str>) -> AppResult<()> {
+async fn seed_demo(owner_email: Option<&str>, goods: bool) -> AppResult<()> {
     let cfg = Config::from_env()?;
     let email = owner_email.ok_or_else(|| AppError::Config("укажите e-mail владельца демо-магазина".into()))?;
     let password = secret::random_token();
@@ -71,6 +72,18 @@ async fn seed_demo(owner_email: Option<&str>) -> AppResult<()> {
             u.temporary_pin,
             u.badge
         );
+    }
+    if goods {
+        let owner = s
+            .users
+            .iter()
+            .find(|u| u.role == contracts::RoleCode::Owner)
+            .ok_or_else(|| AppError::Internal("в демо-магазине нет владельца".into()))?;
+        let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
+        let today = chrono::Utc::now().date_naive().to_string();
+        for line in demo_goods::fill(app(state(db, sessions)), &s.owner_email, &password, owner, &today).await? {
+            println!("{line}");
+        }
     }
     Ok(())
 }
