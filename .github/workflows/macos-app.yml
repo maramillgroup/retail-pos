@@ -22,7 +22,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'mac')
     name: Сборка и самопроверка на macOS
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,7 +52,11 @@ jobs:
             pid=$!
             sleep 3
             # 12 с видео: страница загружается, через 3 с вызывается печать или сохранение.
-            screencapture -v -V 12 -x "selftest/$c.mov" || echo "нет доступа к записи экрана" >> "selftest/$c.log"
+            # Запись не дольше 20 с: зависшая запись не держит задачу до тайм-аута.
+            screencapture -v -V 12 -x "selftest/$c.mov" &
+            rec=$!
+            for i in $(seq 1 20); do kill -0 $rec 2>/dev/null || break; sleep 1; done
+            kill -INT $rec 2>/dev/null || true
             screencapture -x "selftest/$c.png" || true
             kill "$pid" || true
             sleep 2
