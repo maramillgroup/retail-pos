@@ -137,10 +137,10 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 }
 @media print {
   .print-area .lbl { break-inside: avoid; }
-  /* Принтер этикеток: этикетка на страницу. Высота на 0,3 мм меньше страницы: страница в точках округляется вниз,
+  /* Принтер этикеток: этикетка на страницу. Высота на 0,15 мм меньше страницы: страница в точках округляется вниз,
      и этикетка ровно по её высоте вылезала на доли точки — после каждой шла пустая страница (проверено в PDF печати
      macOS, workflow «Печать и файлы на macOS»). После последней этикетки разрыва нет. */
-  .print-area--thermal .lbl { height: calc(var(--lbl-h) - 0.3mm) !important; break-after: page; }
+  .print-area--thermal .lbl { height: calc(var(--lbl-h) - 0.15mm) !important; break-after: page; }
   .print-area--thermal .lbl:last-child { break-after: auto; }
 }
 
@@ -164,9 +164,9 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 @media print {
   .print-area--places.print-area--label .place-label { break-after: page; }
   .print-area--places.print-area--label .place-label:last-child { break-after: auto; }
-  /* Как у этикеток: метка на 0,3 мм ниже страницы, иначе после каждой — пустая страница. */
-  .print-area--places.print-area--label .place-label--58x40 { height: 39.7mm; }
-  .print-area--places.print-area--label .place-label--100x50 { height: 49.7mm; }
+  /* Как у этикеток: метка на 0,15 мм ниже страницы, иначе после каждой — пустая страница. */
+  .print-area--places.print-area--label .place-label--58x40 { height: 39.85mm; }
+  .print-area--places.print-area--label .place-label--100x50 { height: 49.85mm; }
   .print-area--places.print-area--a4 { display: flex; flex-wrap: wrap; gap: 2mm; width: 190mm; }
   .print-area--places.print-area--a4 .place-label { border: 0.2mm dashed #999999; }
 }
