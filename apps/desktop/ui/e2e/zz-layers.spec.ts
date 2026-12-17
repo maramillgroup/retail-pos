@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { typePin } from "./helpers";
+import { resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -48,6 +48,9 @@ test.describe.serial("слои и нажатия", () => {
     await page.getByLabel("E-mail владельца").fill(seed.email);
     await page.getByLabel("Пароль").fill(seed.password);
     await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+    // Поиск и фильтры прошлых тестов хранятся на сервере (замечание 73 к b1.2) — сбросить до входа.
+    await expect(page.getByLabel("Сотрудник")).toBeVisible();
+    await resetViews(page, seed.users["Дарья"].badge);
     await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
     await typePin(page, "4821");
     await page.getByRole("button", { name: "Войти" }).click();
