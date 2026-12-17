@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { typePin } from "./helpers";
+import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.1, набор Г: тесты действий. Товар «A-124» — на складе (stock.spec.ts). */
@@ -68,7 +68,12 @@ test("19: «до» начинается с выбранного «от»", async
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
-  await panel.getByLabel("Размеры от").selectOption({ label: "37" });
-  const to = await panel.getByLabel("Размеры до").locator("option").allTextContents();
-  expect(to.slice(0, 2)).toEqual(["—", "37"]);
+  await pick(panel, "Размеры от", "37");
+  await panel.getByRole("button", { name: "Размеры до", exact: true }).click();
+  const to = await panel.getByRole("listbox", { name: "Размеры до" }).getByRole("option").allTextContents();
+  expect(to[0]).toBe("37");
+  // Esc закрывает только список, панель остаётся (замечание 18 к b1.2).
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("listbox")).toHaveCount(0);
+  await expect(panel).toBeVisible();
 });

@@ -5,6 +5,7 @@ import {
   CountedInput,
   MoneyInput,
   PanelRow,
+  PickList,
   PanelSection,
   PhotoPicker,
   ProductSearch,
@@ -273,7 +274,10 @@ export function ProductPanel({
       void api
         .sizeRange(session, card.category_id, card.type_name.trim())
         .then((r) => {
+          // Ряд прошлого прихода этого типа, иначе — последний выбранный в категории (замечание 53 к b1.2).
+          const mine = prefs.sizeRange(card.category_id);
           if (r) setRange((x) => (x.from ? x : { ...x, from: r.from_id, to: r.to_id }));
+          else if (mine) setRange((x) => (x.from ? x : mine));
         })
         .catch(() => undefined);
     }, 400);
@@ -795,47 +799,47 @@ export function ProductPanel({
             <div className="uk-sp__range">
               <label>
                 от
-                <select
-                  aria-label="Размеры от"
+                <PickList
+                  label="Размеры от"
                   value={range.from}
-                  // Пустой список «от» открывается не с самого малого размера, а на последнем выбранном в категории или
-                  // на середине сетки (ADR-0031 п. 3); набор цифр переходит к размеру сам.
-                  onMouseDown={() => {
-                    if (range.from) return;
-                    const saved = prefs.sizeFrom(card.category_id);
-                    const at = scaleValues.find((v) => v.id === saved)?.id ?? scaleValues[Math.floor(scaleValues.length / 2)]?.id;
-                    if (at) setRange({ ...range, from: at, to: range.to || at });
-                  }}
-                  onChange={(e) => {
-                    prefs.saveSizeFrom(card.category_id, e.target.value);
-                    const fromIdx = scaleValues.findIndex((v) => v.id === e.target.value);
+                  options={scaleValues.map((v) => [v.id, v.label])}
+                  // Список открывается на последнем «от» в категории или на 37 — но сам ничего не выбирает (замечание 18).
+                  anchor={prefs.sizeFrom(card.category_id) ?? scaleValues.find((v) => v.label === "37")?.id}
+                  onChange={(from) => {
+                    prefs.saveSizeFrom(card.category_id, from);
+                    const fromIdx = scaleValues.findIndex((v) => v.id === from);
                     const toIdx = scaleValues.findIndex((v) => v.id === range.to);
-                    setRange({ ...range, from: e.target.value, to: range.to && toIdx >= fromIdx ? range.to : e.target.value });
+                    const next = { ...range, from, to: range.to && toIdx >= fromIdx ? range.to : from };
+                    setRange(next);
+                    prefs.saveSizeRange(card.category_id, next);
                   }}
-                >
-                  <option value="">—</option>
-                  {scaleValues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
               <label>
                 до
-                <select aria-label="Размеры до" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })}>
-                  <option value="">—</option>
-                  {/* «до» — не меньше «от»: список начинается с выбранного «от». */}
-                  {scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
+                {/* «до» — не меньше «от»: список начинается с выбранного «от». */}
+                <PickList
+                  label="Размеры до"
+                  value={range.to}
+                  options={scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => [v.id, v.label])}
+                  onChange={(to) => {
+                    const next = { ...range, to };
+                    setRange(next);
+                    prefs.saveSizeRange(card.category_id, next);
+                  }}
+                />
               </label>
               {scale.values.some((v) => v.label.includes(",")) && (
                 <label>
-                  <input type="checkbox" checked={range.half} onChange={(e) => setRange({ ...range, half: e.target.checked })} />
+                  <input
+                    type="checkbox"
+                    checked={range.half}
+                    onChange={(e) => {
+                      const next = { ...range, half: e.target.checked };
+                      setRange(next);
+                      prefs.saveSizeRange(card.category_id, next);
+                    }}
+                  />
                   полуразмеры
                 </label>
               )}

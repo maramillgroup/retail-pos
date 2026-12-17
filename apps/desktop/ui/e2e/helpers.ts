@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // Обычный прогон — ширины задачи (§12.2: 1440, 960, 640); приёмка вехи — все контрольные ширины §8.5 (E2E_WIDTHS=all).
 const WIDTHS = process.env.E2E_WIDTHS === "all" ? [1920, 1440, 1366, 1280, 960, 760, 640] : [1440, 960, 640];
@@ -188,4 +188,10 @@ export async function clickPost(page: Page) {
   await page.getByRole("dialog").first().waitFor();
   const warn = page.getByRole("dialog", { name: "Приход без поставщика" });
   if (await warn.count()) await warn.getByRole("button", { name: "Провести всё равно" }).click();
+}
+
+/** Выбор в списке ui-kit (PickList, замечание 18 к b1.2): открыть список и щёлкнуть вариант. */
+export async function pick(scope: Locator | Page, label: string, option: string) {
+  await scope.getByRole("button", { name: label, exact: true }).click();
+  await scope.getByRole("listbox", { name: label }).getByRole("option", { name: option, exact: true }).click();
 }

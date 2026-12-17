@@ -38,3 +38,4 @@ export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type Xlsx
 export { PhotoPicker, PhotoViewer, SizeTable, Stepper, type SizeRow } from "./sizes";
 export { labelPaper, listPrinters, logRead, logWrite, openSupportChat, outputSheet, printPage, saveBytes, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyStepper, moneyText, percentText, scrollToFirstError } from "./fields";
+export { PickList } from "./picklist";

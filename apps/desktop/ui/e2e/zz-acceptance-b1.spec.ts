@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickPost, scanCode, shots, typePin } from "./helpers";
+import { clickPost, pick, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -78,8 +78,8 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await panel.getByLabel(/^Название\*?$/).fill(name);
     await panel.getByLabel(/^Артикул\*?$/).fill(article);
     await panel.getByLabel(/^Тип\*?$/).fill("Ботильоны");
-    await panel.getByLabel("Размеры от").selectOption({ label: "37" });
-    await panel.getByLabel("Размеры до").selectOption({ label: "38" });
+    await pick(panel, "Размеры от", "37");
+    await pick(panel, "Размеры до", "38");
     const more = (size: string) => panel.getByRole("group", { name: `Количество, размер ${size}`, exact: true }).getByRole("button", { name: "Больше" });
     for (const size of ["37", "37", "38", "38"]) await more(size).click();
     await panel.getByLabel("Закупочная цена, за ед.").fill("12000");

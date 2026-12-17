@@ -82,6 +82,18 @@ export const prefs = {
   /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
   sizeFrom: (category: string): string | null => get(`retail.size.from.${category}`),
   saveSizeFrom: (category: string, id: string) => set(`retail.size.from.${category}`, id),
+  /** Размерный ряд «от — до» и «полуразмеры» в категории — для следующего нового товара (замечание 53 к b1.2). */
+  sizeRange: (category: string): { from: string; to: string; half: boolean } | null => {
+    const raw = get(userKey(`size.${category}`));
+    if (!raw) return null;
+    try {
+      const v = JSON.parse(raw) as { from?: unknown; to?: unknown; half?: unknown };
+      return typeof v.from === "string" && typeof v.to === "string" ? { from: v.from, to: v.to, half: v.half === true } : null;
+    } catch {
+      return null;
+    }
+  },
+  saveSizeRange: (category: string, r: { from: string; to: string; half: boolean }) => setMine(`size.${category}`, r),
   /** Принтер для вида этикетки на этом компьютере (ADR-0031 п. 1); `""` — «Другой принтер…» (окно системы). */
   labelPrinter: (kind: string): string | null => get(`retail.labels.printer.${kind}`),
   saveLabelPrinter: (kind: string, name: string) => set(`retail.labels.printer.${kind}`, name),

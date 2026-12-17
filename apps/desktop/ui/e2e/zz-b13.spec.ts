@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { scanCode, typePin } from "./helpers";
+import { pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.2: тесты действий. */
@@ -59,7 +59,7 @@ test("50: неизвестный штрихкод — «Создать това�
   await dialog.getByRole("button", { name: "Создать товар с этим кодом" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await expect(panel).toBeVisible();
-  await panel.getByLabel("Размеры от").selectOption({ label: "37" });
+  await pick(panel, "Размеры от", "37");
   await expect(panel.getByLabel("Заводской штрихкод, размер 37")).toHaveValue("4870000000017");
   await panel.getByRole("button", { name: "Закрыть" }).first().click();
 });

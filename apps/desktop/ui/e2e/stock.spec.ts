@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, labelPair, pair, printShot, scanCode, shots, typePin } from "./helpers";
+import { clickPost, labelPair, pair, pick, printShot, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -167,8 +167,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await panel.getByRole("button", { name: "+ Добавить характеристику" }).click();
     await panel.getByLabel("Название характеристики").fill("Высота каблука");
     await panel.getByLabel("Значение").fill("7 см");
-    await panel.getByLabel("Размеры от").selectOption({ label: "37" });
-    await panel.getByLabel("Размеры до").selectOption({ label: "38" });
+    await pick(panel, "Размеры от", "37");
+    await pick(panel, "Размеры до", "38");
     const more = (size: string) => panel.getByRole("group", { name: `Количество, размер ${size}`, exact: true }).getByRole("button", { name: "Больше" });
     await more("37").click();
     await more("37").click();
