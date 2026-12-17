@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   macos:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'mac')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка')
     name: Сборка и самопроверка на macOS
     runs-on: macos-latest
     timeout-minutes: 40
