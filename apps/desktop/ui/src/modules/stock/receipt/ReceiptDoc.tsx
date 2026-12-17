@@ -473,13 +473,17 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
-  const subtitle = metaText;
+  // В печати — № и дата накладной, строка «Итого», отметка «Черновик» (замечание 55 к b1.2).
+  const invoice = head.supplier_doc_no ? `накладная № ${head.supplier_doc_no}${head.supplier_doc_date ? ` от ${dmy(head.supplier_doc_date)}` : ""}` : "";
+  const subtitle = [metaText, invoice].filter(Boolean).join(" · ");
+  const sheetTotal = ["Итого", "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)];
+  const sheetMark = draft ? "Черновик" : undefined;
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output === "save" && s.file === "xlsx") {
-      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
+      const rows = [...sheetLines, sheetTotal, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
       downloadFile(s.fileName, buildXlsx("Приход", sheetHead, rows, `${title} · ${subtitle}`), XLSX_MIME);
       return;
     }
@@ -705,6 +709,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               subtitle={subtitle}
               head={sheetHead}
               rows={sheetLines}
+              total={sheetTotal}
+              mark={sheetMark}
               extra={extra(s)}
               date={dmy(doc.doc_date)}
               sheetName="Приход"
@@ -728,6 +734,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                 subtitle={subtitle}
                 head={sheetHead}
                 rows={sheetLines}
+                total={sheetTotal}
+                mark={sheetMark}
                 extra={extra(printing)}
                 date={dmy(doc.doc_date)}
               />

@@ -321,7 +321,10 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-a4 table { width: 100%; border-collapse: collapse; margin-top: 6px; }
 .uk-a4 th, .uk-a4 td { border: 1px solid #9a9a92; padding: 3px 4px; text-align: left; font-size: 8px; white-space: normal; font-weight: 400; }
 .uk-a4 th { background: #f1f1ec; }
-.uk-a4__sign { display: flex; justify-content: space-between; margin-top: auto; padding-top: 14px; }
+/* Подписи — сразу под таблицей, слева, одна под другой (замечание 55 к b1.2). */
+.uk-a4__sign { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 28px; }
+.uk-a4__total td { font-weight: 700; border-top: 2px solid currentColor; }
+.uk-a4__mark { margin-left: 10px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 6px; font-size: 0.7em; font-weight: 600; vertical-align: middle; }
 .uk-a4__date { margin-top: auto; text-align: center; color: #8a8a82; font-size: 7px; }
 .uk-xl { width: 100%; overflow: auto; background: #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
 .uk-xl table { border-collapse: collapse; font-size: 12px; }
@@ -559,3 +562,7 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-pick__opt { padding: 8px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; color: var(--ink); }
 .uk-pick__opt--active { background: var(--accent-soft); }
 .uk-pick__opt[aria-selected="true"] { font-weight: 700; }
+
+/* Поле только для чтения (проведённый документ) — текстом, не похоже на поле ввода (замечание 56 к b1.2). */
+.uk-sp__row > input[readonly], .uk-sp__row > input:disabled, .uk-sp__row > textarea[readonly] { border-color: transparent; background: transparent; padding-left: 0; box-shadow: none; color: var(--ink); cursor: default; }
+.uk-sp__row > select:disabled { border-color: transparent; background: transparent; padding-left: 0; color: var(--ink); cursor: default; }
