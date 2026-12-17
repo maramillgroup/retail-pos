@@ -64,7 +64,11 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     // Роли слева (макет Roles): встроенные роли, у каждой — число прав.
     const roles = page.getByRole("navigation", { name: "Роли" });
     await expect(roles.getByRole("button")).toHaveText([/^Владелец/, /^Управляющий/, /^Продавец/, "+ Создать роль"]);
-    await expect(page.getByText(/Включено \d+ из \d+/)).toBeVisible();
+    // Счёт прав одинаковый в списке ролей и в заголовке роли (замечание 25 к b1.3).
+    const head = page.getByText(/Включено прав: \d+ из \d+/);
+    await expect(head).toBeVisible();
+    const inList = (await roles.getByRole("button", { name: /^Владелец/ }).innerText()).match(/прав: (\d+)/)?.[1];
+    expect((await head.innerText()).match(/прав: (\d+)/)?.[1]).toBe(inList);
     await shots(page, "05-roles");
     // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
     await roles.getByRole("button", { name: /^Управляющий/ }).click();

@@ -155,3 +155,19 @@ test("10, 11, 30: товары — таблетки размеров целик�
   const wrap = page.locator(".uk-table-wrap").first();
   expect(await wrap.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 });
+
+test("24: новый стеллаж с занятым номером — ошибка у поля, «Создать места» неактивна; полок 999 — ошибка, а не 99", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Места хранения");
+  await page.getByRole("button", { name: "+ Новый стеллаж" }).click();
+  const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
+  await rack.getByLabel(/^Номер стеллажа/).fill("1");
+  await expect(rack.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
+  await expect(rack.getByRole("button", { name: /^Создать места/ })).toBeDisabled();
+  await rack.getByLabel(/^Номер стеллажа/).fill("7");
+  await rack.getByLabel(/^Полок/).fill("999");
+  await expect(rack.getByLabel(/^Полок/)).toHaveValue("999");
+  await expect(rack.getByRole("alert").filter({ hasText: "Не больше 99" })).toBeVisible();
+  await expect(rack.getByRole("button", { name: /^Создать места/ })).toBeDisabled();
+  await closePanel(rack);
+});

@@ -32,8 +32,18 @@
 /* Настройки › Роли и права (макет Roles, замечания 40, 46, 48 к b1.2): роли слева, права в середине, предпросмотр
    справа; на узком окне предпросмотр уходит под права, ещё уже — всё в столбик. */
 .roles { display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(220px, 280px); gap: 16px; align-items: start; }
-@container (max-width: 1180px) { .roles { grid-template-columns: 200px minmax(0, 1fr); } .roles__preview { grid-column: 2; } }
-@container (max-width: 700px) { .roles { grid-template-columns: minmax(0, 1fr); } .roles__preview { grid-column: 1; } .roles__list { flex-direction: row; flex-wrap: wrap; } .roles__list > * { flex: 1 1 140px; } .roles__parts { padding-left: 0; grid-template-columns: minmax(0, 1fr); } }
+/* Предпросмотр — справа, как в макете, до узкого окна (замечание 26 к b1.3): права в один столбец, а не под ними. */
+@container (max-width: 1100px) { .roles__parts { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 860px) { .roles { grid-template-columns: 200px minmax(0, 1fr); } .roles__preview { grid-column: 2; } }
+/* Узкое окно (§8.5, замечание 27 к b1.3): роли сверху компактным списком — строка по тексту, «+ Создать роль» — обычная кнопка. */
+@container (max-width: 700px) {
+  .roles { grid-template-columns: minmax(0, 1fr); }
+  .roles__preview { grid-column: 1; }
+  .roles__list { gap: 4px; }
+  .roles__role { flex-direction: row; justify-content: space-between; align-items: center; min-height: 40px; padding: 6px 12px; }
+  .roles__list > .uk-btn { align-self: flex-start; }
+  .roles__parts { padding-left: 0; }
+}
 .roles__list { display: flex; flex-direction: column; gap: 8px; }
 .roles__role { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .roles__role span { font-size: 13px; color: var(--ink-2); }

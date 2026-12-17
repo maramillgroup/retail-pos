@@ -336,7 +336,8 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               {!editable && <p className="page__lead">У владельца все права — их не снять. Можно изменить название и блоки Главной.</p>}
               <div className="roles__bar">
                 <span>
-                  Включено <b>{on.size + blocks.size}</b> из {total + HOME_BLOCKS.length}
+                  {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечание 25 к b1.3). */}
+                  Включено прав: <b>{on.size}</b> из {total}
                 </span>
                 <button type="button" className="uk-fp__reset" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
                   Развернуть все
@@ -523,7 +524,19 @@ function CreateForm({
   };
   return (
     <form className="pin-form" onSubmit={(e) => void submit(e)}>
-      <TextField label="Название роли" value={name} maxLength={40} autoFocus onChange={(e) => setName(e.target.value)} error={error ?? undefined} />
+      {/* Счётчик «12/40», ошибка «уже есть» уходит при изменении имени (замечание 28 к b1.3). */}
+      <TextField
+        label="Название роли"
+        value={name}
+        maxLength={40}
+        autoFocus
+        hint={`${name.length}/40`}
+        onChange={(e) => {
+          setName(e.target.value);
+          setError(null);
+        }}
+        error={error ?? undefined}
+      />
       <Select label="Взять права из" value={from} onChange={(e) => setFrom(e.target.value)}>
         {roles
           .filter((r) => r.code !== "owner")

@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
-import { Code128, ColumnsMenu, DataTable, PanelRow, SidePanel, type Column } from "@retail/ui-kit";
+import { Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
 
 /**
  * Панели экрана «Места хранения» (макет Places, ADR-0016): место (новое и правка) с кодом, который собирается
  * сам, меткой и «На этом месте»; «Новый стеллаж» — места по числу полок; «Печать меток».
  */
+
+const RACK_RULES: NumberRules = { decimals: 0, min: 1, max: 999 };
+const SHELF_RULES: NumberRules = { decimals: 0, min: 0, max: 99 };
 
 /** Код места: «A5» или «D1-4» (ТЗ 7.7) — как на сервере. */
 export function placeCode(letter: string, rack: string, shelf: string): string {
@@ -265,20 +268,24 @@ export function RackPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const letter = zone === "+" ? newZone.letter : (zones.find((z) => z.id === zone)?.letter ?? "");
-  const n = Number(shelves) || 0;
-  // «Полок 999» больше не становится молча 99 (замечание 69 к b1.2).
-  const shelvesError = n > 99 ? "Полок — не больше 99" : null;
-  const rackError = Number(rack) > 999 ? "Номер стеллажа — от 1 до 999" : null;
-  const existing = zone !== "+" && Number(rack) >= 1 ? (zones.find((z) => z.id === zone)?.locations.filter((l) => l.rack === Number(rack)) ?? []) : [];
-  const codes = Number(rack) >= 1 && !shelvesError && !rackError ? (n > 0 ? Array.from({ length: n }, (_, i) => placeCode(letter, rack, String(i + 1))) : [placeCode(letter, rack, "")]) : [];
+  // Общее числовое поле: «Полок 999» и буквы — ошибка у поля, а не молчаливая правка (замечание 69 к b1.2, 24 к b1.3).
+  const n = parseNumber(shelves, SHELF_RULES) ?? 0;
+  const shelvesError = numberError(shelves, SHELF_RULES);
+  const rackNo = parseNumber(rack, RACK_RULES) ?? 0;
+  const existing = zone !== "+" && rackNo >= 1 ? (zones.find((z) => z.id === zone)?.locations.filter((l) => l.rack === rackNo) ?? []) : [];
+  // Такой стеллаж уже есть — ошибка у номера и «Создать места» неактивна (замечание 24 к b1.3).
+  const rackError =
+    numberError(rack, RACK_RULES) ??
+    (existing.length > 0 ? `Стеллаж ${placeCode(letter, String(rackNo), "")} уже есть (мест: ${existing.length}) — возьмите другой номер или добавьте полку через «Новое место»` : null);
+  const codes = rackNo >= 1 && !shelvesError && !rackError ? (n > 0 ? Array.from({ length: n }, (_, i) => placeCode(letter, String(rackNo), String(i + 1))) : [placeCode(letter, String(rackNo), "")]) : [];
 
   const save = async () => {
     setError(null);
-    if (!(Number(rack) >= 1)) return setError("Номер стеллажа — от 1 до 999");
+    if (!(rackNo >= 1)) return setError("Номер стеллажа — от 1 до 999");
     setBusy(true);
     try {
       const z = zone === "+" ? (await zoneId(session, zone, newZone)).id : zone;
-      const created = await api.createRack(session, { zone_id: z, rack: Number(rack), shelves: n, description: description.trim() || null });
+      const created = await api.createRack(session, { zone_id: z, rack: rackNo, shelves: n, description: description.trim() || null });
       onSaved(`Создано мест: ${created.length}${print ? ", метки отправлены на принтер" : ""}`, created.map((c) => c.id), print);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось создать места");
@@ -303,16 +310,11 @@ export function RackPanel({
         </span>
       )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
-      <PanelRow
-        label="Номер стеллажа"
-        required
-        error={rackError}
-        hint={existing.length > 0 ? `Стеллаж ${placeCode(letter, rack, "")} уже есть (мест: ${existing.length}) — возьмите другой номер или добавьте полку через «Новое место»` : null}
-      >
-        {(id) => <input id={id} type="text" inputMode="numeric" maxLength={4} className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
+      <PanelRow label="Номер стеллажа" required error={rackError}>
+        {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
       </PanelRow>
       <PanelRow label="Полок" error={shelvesError}>
-        {(id) => <input id={id} type="text" inputMode="numeric" maxLength={3} className="uk-sp__short" value={shelves} onChange={(e) => setShelves(e.target.value.replace(/\D/g, ""))} />}
+        {(id) => <NumberField id={id} className="uk-sp__short" rules={SHELF_RULES} showError={false} value={shelves} onChange={setShelves} />}
       </PanelRow>
       <span className="uk-sp__hint uk-sp__hint--wrap">0 — стеллаж без полок, будет одно место.</span>
       <PanelRow label="Описание">
