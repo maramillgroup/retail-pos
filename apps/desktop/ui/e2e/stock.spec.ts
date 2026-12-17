@@ -880,7 +880,11 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(share.getByRole("checkbox", { name: "Акт переоценки" })).toBeChecked();
     await pair(page, "RevalueDoc", "04-share");
     await share.getByRole("radio", { name: "Сохранить как" }).click();
-    await expect(share.getByLabel("Имя файла")).toHaveValue("Переоценка_3.pdf");
+    // Расширение — рядом с полем, имя набирается без «.pdf» после каждой буквы (замечание 18 к b1.3).
+    await expect(share.getByLabel("Имя файла")).toHaveValue("Переоценка_3");
+    await share.getByLabel("Имя файла").fill("при/ход");
+    await expect(share.getByRole("alert").filter({ hasText: "Без знаков" })).toBeVisible();
+    await share.getByLabel("Имя файла").fill("Переоценка_3");
     await pair(page, "RevalueDoc", "07-share-save");
     await page.keyboard.press("Escape");
 

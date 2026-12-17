@@ -291,6 +291,14 @@ describe("выгрузка в Excel (ТЗ 10.5)", () => {
     expect(text).toContain('<c r="B3"><v>60000</v></c>');
     expect(text).toContain('name="Приходы"');
   });
+
+  it("суммы — числами с форматом ₸ и строка «Итого» (замечание 20 к b1.3)", () => {
+    const text = new TextDecoder().decode(buildXlsx("Приходы", ["№", "Сумма закупа"], [["№ 1", "7\u00a0500,50\u00a0₸"], ["№ 2", "−1\u00a0000\u00a0₸"]]));
+    expect(text).toContain('<c r="B2" s="2"><v>7500.5</v></c>');
+    expect(text).toContain('<c r="B3" s="2"><v>-1000</v></c>');
+    expect(text).toContain("Итого");
+    expect(text).toContain('<c r="B4" s="2"><v>6500.5</v></c>');
+  });
 });
 
 describe("телефон для показа", () => {

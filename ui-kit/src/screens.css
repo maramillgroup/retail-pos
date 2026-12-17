@@ -589,3 +589,8 @@ body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; use
 .uk-numf > input { flex: 1 1 auto; min-width: 0; min-height: 40px; border-radius: 8px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); box-sizing: border-box; font-variant-numeric: tabular-nums; }
 .uk-numf__err { font-size: 13px; color: var(--danger); }
 input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow: 0 0 0 1px var(--danger); }
+/* Имя файла: расширение — подписью рядом, а не в поле (замечание 18 к b1.3). */
+.uk-sh__name { display: flex; align-items: center; gap: 6px; }
+.uk-sh__name > input { flex: 1 1 auto; min-width: 0; }
+.uk-sh__ext { color: var(--muted); font-size: 14px; }
+.uk-sh__ok:disabled { opacity: 0.5; cursor: default; }
