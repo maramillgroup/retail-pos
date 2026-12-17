@@ -303,7 +303,6 @@ pub async fn fill(
     let r1 = receipt(FIRST, &suppliers[0], "НК-17", true).await?;
     let r2 = receipt(SECOND, &suppliers[1], "СП-4", true).await?;
     let _r3 = receipt(DRAFT, &suppliers[0], "НК-18", false).await?;
-    drop(receipt);
 
     // Списание: 1 пара «Ботильоны замша» 37 — брак.
     let sku = |doc: &Value, name: &str, label: &str| -> AppResult<String> {
