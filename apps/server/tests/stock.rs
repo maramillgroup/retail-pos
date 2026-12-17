@@ -3248,16 +3248,16 @@ async fn reference_set_12_4_b1() {
 }
 
 /// `seed-demo --goods`: наполнение демо-магазина выдуманными товарами и документами проходит все проверки API, учёт
-/// сходится (блоки «@check» из docs/acceptance/b1-reconcile.sql), временный PIN владельца не меняется.
+/// сходится (блоки «@check» из docs/acceptance/b1-reconcile.sql), владелец входит с PIN из вывода команды.
 #[tokio::test]
-async fn demo_goods_fill_posts_documents_and_keeps_temporary_pin() {
+async fn demo_goods_fill_posts_documents_and_owner_pin_works() {
     let t = TestDb::new().await;
     let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
     let owner = user(&s, RoleCode::Owner);
-    let lines = retail_server::demo_goods::fill(t.app(), EMAIL, PASSWORD, owner, DATE)
+    let filled = retail_server::demo_goods::fill(t.app(), EMAIL, PASSWORD, owner, DATE)
         .await
         .unwrap();
-    assert!(!lines.is_empty());
+    assert!(filled.lines.iter().any(|l| l.contains(&filled.owner_pin)));
     let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
     let count = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
     assert_eq!(
@@ -3298,7 +3298,7 @@ async fn demo_goods_fill_posts_documents_and_keeps_temporary_pin() {
         assert_eq!(n, 0, "{title}");
     }
     tx.commit().await.unwrap();
-    // Временный PIN остался — при первом входе программа попросит задать свой.
+    // Владелец входит с PIN из вывода команды; задавать свой PIN не требуется.
     let still = common::call(
         &t.app(),
         "POST",
@@ -3313,9 +3313,9 @@ async fn demo_goods_fill_posts_documents_and_keeps_temporary_pin() {
         "POST",
         "/api/v1/auth/login/pin",
         &[("x-device-token", &device)],
-        Some(json!({"user_id": owner.user_id, "pin": owner.temporary_pin})),
+        Some(json!({"user_id": owner.user_id, "pin": filled.owner_pin})),
     )
     .await;
-    assert_eq!(login.body["must_change_pin"], true, "{:?}", login.body);
+    assert_eq!(login.body["must_change_pin"], false, "{:?}", login.body);
     t.drop().await;
 }

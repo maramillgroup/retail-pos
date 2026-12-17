@@ -81,7 +81,8 @@ async fn seed_demo(owner_email: Option<&str>, goods: bool) -> AppResult<()> {
             .ok_or_else(|| AppError::Internal("в демо-магазине нет владельца".into()))?;
         let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
         let today = chrono::Utc::now().date_naive().to_string();
-        for line in demo_goods::fill(app(state(db, sessions)), &s.owner_email, &password, owner, &today).await? {
+        let filled = demo_goods::fill(app(state(db, sessions)), &s.owner_email, &password, owner, &today).await?;
+        for line in filled.lines {
             println!("{line}");
         }
     }

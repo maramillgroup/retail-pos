@@ -1,7 +1,7 @@
 //! Наполнение демо-магазина выдуманными товарами и документами (`seed-demo <e-mail> --goods`): чтобы в программе было
 //! что смотреть без ручного заведения. Идёт обычными запросами API внутри сервера — те же проверки, что у кассира:
-//! регистрация компьютера «Демо-наполнение», вход владельца по временному PIN (PIN не меняется — при первом входе
-//! программа попросит задать свой), поставщики, приходы с новыми товарами, списание, уценка.
+//! регистрация компьютера «Демо-наполнение», вход владельца и смена его временного PIN (с временным PIN сервер к данным
+//! не пускает; новый PIN выводится командой), поставщики, приходы с новыми товарами, списание, уценка.
 //! Только выдуманные данные: репозиторий открыт, на сервере разработки — только тестовые данные (ADR-0002, ADR-0024).
 
 use axum::Router;
@@ -214,14 +214,23 @@ const DRAFT: &[Good] = &[
     ),
 ];
 
-/// Заполняет магазин; возвращает строки для вывода команды.
+/// Что вывести командой: строки о наполнении и PIN владельца (временный заменён).
+pub struct Filled {
+    pub lines: Vec<String>,
+    pub owner_pin: String,
+}
+
+/// PIN владельца после наполнения: первый, который сервер примет (не простой и не равный временному).
+const OWNER_PINS: [&str; 4] = ["4826", "7391", "5928", "3847"];
+
+/// Заполняет магазин.
 pub async fn fill(
     app: Router,
     owner_email: &str,
     owner_password: &str,
     owner: &SeededUser,
     today: &str,
-) -> AppResult<Vec<String>> {
+) -> AppResult<Filled> {
     let mut api = Api {
         app,
         device: String::new(),
@@ -243,7 +252,22 @@ pub async fn fill(
         )
         .await?;
     api.auth = format!("Bearer {}", id(&login["session_token"])?);
-    let pin = json!({ "confirmation": { "by": "pin", "pin": owner.temporary_pin } });
+    let mut owner_pin = None;
+    for candidate in OWNER_PINS.iter().filter(|p| **p != owner.temporary_pin) {
+        let changed = api
+            .call(
+                "POST",
+                "auth/pin/change",
+                Some(json!({ "current_pin": owner.temporary_pin, "new_pin": candidate })),
+            )
+            .await;
+        if changed.is_ok() {
+            owner_pin = Some((*candidate).to_owned());
+            break;
+        }
+    }
+    let owner_pin = owner_pin.ok_or_else(|| AppError::Internal("не удалось сменить временный PIN владельца".into()))?;
+    let pin = json!({ "confirmation": { "by": "pin", "pin": owner_pin } });
 
     let refs = api.call("GET", "catalog/references", None).await?;
     let shoes = id(&find(&refs["categories"], "name", "Обувь")?["id"])?;
@@ -349,10 +373,17 @@ pub async fn fill(
     api.call("POST", &format!("stock/revaluations/{rv_id}/post"), Some(pin))
         .await?;
 
-    Ok(vec![
-        "Наполнение (выдуманные данные): 2 поставщика, 12 товаров;".to_owned(),
-        "  приходы № 1 и № 2 проведены, № 3 — черновик; списание № 1 (брак) и переоценка № 1 (уценка) проведены."
-            .to_owned(),
-        "  Компьютер «Демо-наполнение» в списке устройств — служебный, его можно отключить.".to_owned(),
-    ])
+    Ok(Filled {
+        lines: vec![
+            "Наполнение (выдуманные данные): 2 поставщика, 12 товаров;".to_owned(),
+            "  приходы № 1 и № 2 проведены, № 3 — черновик; списание № 1 (брак) и переоценка № 1 (уценка) проведены."
+                .to_owned(),
+            format!(
+                "  {}: временный PIN заменён наполнением, PIN для входа {owner_pin}.",
+                owner.name
+            ),
+            "  Компьютер «Демо-наполнение» в списке устройств — служебный, его можно отключить.".to_owned(),
+        ],
+        owner_pin,
+    })
 }
