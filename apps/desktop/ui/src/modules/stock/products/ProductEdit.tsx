@@ -407,10 +407,6 @@ export function ProductEdit({
         <PanelRow label="Место">
           {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2" value={place} onChange={setPlace} />}
         </PanelRow>
-        {list(
-          "places",
-          locations.map((l) => l.code),
-        )}
         <span className="uk-sp__note">Новая цена сразу действует в РМК. Этикетки с новой ценой можно напечатать после сохранения.</span>
       </PanelSection>
       {confirm && (

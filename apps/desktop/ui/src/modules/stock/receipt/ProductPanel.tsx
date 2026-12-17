@@ -813,10 +813,6 @@ export function ProductPanel({
         <PanelRow label="Место">
           {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2" value={place} onChange={setPlace} />}
         </PanelRow>
-        {list(
-          "places",
-          locations.map((l) => l.code),
-        )}
       </PanelSection>
     </SidePanel>
   );
