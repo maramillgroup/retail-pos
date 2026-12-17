@@ -36,7 +36,7 @@ import {
 } from "../../../api/client";
 import { AddPanel, type AddedLine } from "../AddPanel";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, STATUS_TEXT, lineNote, stockHref } from "../kinds";
+import { KINDS, docTitle, numSuffix, STATUS_TEXT, lineNote, stockHref } from "../kinds";
 
 /** Строка черновика на экране: поля для сервера + подписи. */
 export interface LineDraft {
@@ -303,7 +303,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
     adopt(d);
     setSaveState("saved");
     setDialog(null);
-    setToast(`${info.title} № ${d.number} проведён`);
+    setToast(`${docTitle(info, d.number)} проведён`);
     void loadHistory();
   };
 
@@ -340,7 +340,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
 
   const draft = doc.status === "draft";
   const editable = draft && can(env, info.draft);
-  const title = `${info.title} № ${doc.number}`;
+  const title = docTitle(info, doc.number);
   const locationCodes = zones.flatMap((z) => z.locations);
   const reasons = (refs?.reasons ?? []).filter((r) => r.operation === (kind === "revaluations" ? "revalue" : "writeoff"));
 
@@ -678,7 +678,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
       )}
       {dialog === "post" && (
         <ConfirmDialog
-          title={`Провести ${info.title.toLowerCase()} № ${doc.number}?`}
+          title={`Провести ${info.title.toLowerCase()}${numSuffix(doc.number)}?`}
           text={
             kind === "receipts"
               ? `Остатки увеличатся на ${doc.total_qty}, цены продажи товаров обновятся.`

@@ -19,7 +19,7 @@ import {
 import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { errorText, type StockEnv } from "../env";
-import { GENDERS, SEASONS, stockHref } from "../kinds";
+import { GENDERS, KINDS, SEASONS, docTitle, numSuffix, stockHref } from "../kinds";
 import { useStoredView } from "./ReceiptDoc";
 
 /**
@@ -128,7 +128,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   useCrumbs([
     { label: "Склад", href: "#/stock" },
     { label: "Приход", href: stockHref("receipts") },
-    { label: doc ? `Приход № ${doc.number}` : "Приход", href: stockHref("receipts", id) },
+    { label: doc ? docTitle(KINDS.receipts, doc.number) : "Приход", href: stockHref("receipts", id) },
     { label: "Из Excel" },
   ]);
 
@@ -299,7 +299,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
     );
   }
   if (doc.status !== "draft") {
-    return <ErrorBanner message={`Приход № ${doc.number} уже проведён — загрузить строки можно только в черновик`} />;
+    return <ErrorBanner message={`Приход${numSuffix(doc.number)} уже проведён — загрузить строки можно только в черновик`} />;
   }
 
   const shown = check ? (tab === "errors" ? check.rows.filter((r) => r.status === "error") : check.rows) : [];
@@ -309,7 +309,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
 
   return (
     <>
-      <h1 className="imp-title">Из Excel в приход № {doc.number}</h1>
+      <h1 className="imp-title">Из Excel в приход{numSuffix(doc.number)}</h1>
       <div className="imp-steps">
         <button
           type="button"

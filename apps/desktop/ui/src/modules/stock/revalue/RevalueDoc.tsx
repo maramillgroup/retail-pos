@@ -29,7 +29,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
-import { KINDS, hashParam, lineNote, stockHref } from "../kinds";
+import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
@@ -311,7 +311,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     editable && !dialog && !share,
   );
 
-  const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
+  const title = doc ? docTitle(INFO, doc.number) : INFO.title;
   useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("revaluations") }, { label: title }]);
 
   const setGroup = (old: RevalueGroup | null, next: RevalueGroup) => {
@@ -620,13 +620,13 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         <ConfirmDialog variant="pin" title="Провести переоценку" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик переоценки № ${doc.number}?`} text="Позиции и фото удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик переоценки${numSuffix(doc.number)}?`} text="Позиции и фото удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog
           title={title}
           subtitle={metaText}
-          defaultFileName={`Переоценка_${doc.number}`}
+          defaultFileName={`Переоценка_${doc.number ?? "новая"}`}
           canExcel
           parts={[
             { key: "form", label: "Акт переоценки", on: true, form: true },

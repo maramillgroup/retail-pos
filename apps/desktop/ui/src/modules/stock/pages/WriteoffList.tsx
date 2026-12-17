@@ -35,7 +35,7 @@ import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, stockHref } from "../kinds";
+import { KINDS, docNo, numSuffix, stockHref } from "../kinds";
 import { Choice, dmy, parseDmy, periodLabel, shortDateTime } from "./ReceiptList";
 import { PrintArea } from "../../../app/PrintArea";
 
@@ -227,7 +227,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
 
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number, render: (d) => <b>№ {d.number}</b> },
+      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
       { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => d.total_qty },
@@ -335,7 +335,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   // В печати и Excel — все товары списания, не только первые три.
   const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
     c.key === "no"
-      ? `№ ${d.number}`
+      ? docNo(d.number)
       : c.key === "items"
         ? d.items.join(" · ") || "—"
         : c.key === "status"
@@ -496,7 +496,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             rows={pageRows}
             rowKey={(d) => d.id}
             rowHref={(d) => stockHref(LIST, d.id)}
-            rowLabel={(d) => `Списание № ${d.number}`}
+            rowLabel={(d) => `Списание${numSuffix(d.number)}`}
             selected={selected}
             onSelect={(s) => {
               // «Выбрать все» на странице не снимает выбор на других страницах.

@@ -65,10 +65,9 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await stock("receipts");
     await page.getByRole("button", { name: "Новый приход", exact: true }).click();
     await page.getByRole("menuitem", { name: "Новый приход" }).click();
-    const heading = page.getByRole("heading", { level: 1, name: /^Приход № \d+$/ });
-    await expect(heading).toBeVisible();
-    manualNo = Number((await heading.innerText()).replace(/\D/g, ""));
-    const head = page.getByRole("dialog", { name: `Приход № ${manualNo}` });
+    // Номер — при первом сохранении с товаром (замечание 34 к b1.2).
+    await expect(page.getByRole("heading", { level: 1, name: "Новый приход" })).toBeVisible();
+    const head = page.getByRole("dialog", { name: "Новый приход" });
     await head.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
     await head.getByLabel("№ накладной").fill("ЭТ-124");
     await head.getByRole("button", { name: "Сохранить" }).click();
@@ -90,6 +89,9 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     const totals = page.getByRole("region", { name: "Итоги" });
     await expect(totals).toContainText("Количество: 4");
     await expect(totals).toContainText("Сумма закупа: 48 000 ₸");
+    const heading = page.getByRole("heading", { level: 1, name: /^Приход № \d+$/ });
+    await expect(heading).toBeVisible();
+    manualNo = Number((await heading.innerText()).replace(/\D/g, ""));
     await post("Провести приход", "4821", "Проведён");
     await shots(page, "b1-01-receipt-manual-posted");
 
@@ -150,14 +152,14 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await stock("receipts");
     await page.getByRole("button", { name: "Новый приход", exact: true }).click();
     await page.getByRole("menuitem", { name: "Из Excel" }).click();
-    await expect(crumbs()).toHaveText(/^Склад›Приход›Приход № \d+›Из Excel$/);
-    excelNo = Number((await page.getByRole("heading", { level: 1 }).innerText()).replace(/\D/g, ""));
+    await expect(crumbs()).toHaveText("Склад›Приход›Новый приход›Из Excel");
     const csv = ["Артикул;Название;Категория;Размеры;Закупочная цена;Цена продажи", `${article};${name};Обувь;37;14000;24000`, "A-125;Туфли эталон;Обувь;36, 36,5;10000;20000"].join("\n");
     await page.getByLabel("Файл прихода").setInputFiles({ name: "приход_эталон.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
     await expect(page.getByText(/^\d+ готов/)).toHaveText(/^2 готовы.* · 0 с ошибками$/);
     await shots(page, "b1-03-excel-check");
     await page.getByRole("button", { name: "Добавить 2 строки в приход" }).click();
-    await expect(crumbs()).toHaveText(`Склад›Приход›Приход № ${excelNo}`);
+    await expect(crumbs()).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    excelNo = Number((await page.getByRole("heading", { level: 1 }).innerText()).replace(/\D/g, ""));
     await post("Провести приход", "7395", "Проведён");
     await shots(page, "b1-04-receipt-excel-posted");
 
@@ -177,7 +179,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
   test("старший продавец: списание 38 × 1 (брак) — себестоимость 12 000 ₸; уценка до 22 000 ₸", async () => {
     await stock("writeoffs");
     await page.getByRole("button", { name: "Новое списание", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: /^Списание № \d+$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Новое списание" })).toBeVisible();
     await page.getByRole("button", { name: "Добавить товар" }).click();
     const panel = page.getByRole("dialog", { name: "Добавить товар" });
     await panel.getByLabel("Найдите товар").fill(article);
@@ -192,7 +194,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     // Уценка из карточки: новая цена на весь товар, количество — остаток.
     await openProduct();
     await page.getByRole("button", { name: "Уценить", exact: true }).click();
-    await expect(crumbs()).toHaveText(/^Склад›Переоценка›Переоценка № \d+$/);
+    await expect(crumbs()).toHaveText(/^Склад›Переоценка›(Новая переоценка|Переоценка № \d+)$/);
     const add = page.getByRole("dialog", { name: "Добавить товар" });
     await add.getByLabel("Новая цена").fill("22000");
     await add.getByRole("radio", { name: "Конец сезона" }).click();

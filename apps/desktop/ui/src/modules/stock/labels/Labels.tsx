@@ -24,7 +24,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { prefs, type ListView } from "../../../app/prefs";
 import { Stepper } from "../AddPanel";
 import { errorText, type StockEnv } from "../env";
-import { KIND_BY_TYPE, stockHref } from "../kinds";
+import { KIND_BY_TYPE, numSuffix, stockHref } from "../kinds";
 import { LABEL_FIELDS, LABEL_KINDS, PRICE_MODES, kindOf, sheetFor, type LabelField, type LabelKindKey, type PriceMode } from "./kinds";
 import { LabelView } from "./LabelView";
 import { PrintArea } from "../../../app/PrintArea";
@@ -93,7 +93,7 @@ export function Labels({
   const fromProducts = from === "products" || from === "product";
   const [rows, setRows] = useState<Row[]>([]);
   const [off, setOff] = useState<Set<string>>(new Set());
-  const [doc, setDoc] = useState<{ type: string; number: number } | null>(null);
+  const [doc, setDoc] = useState<{ type: string; number: number | null } | null>(null);
   const [loading, setLoading] = useState(docId !== null || skus.length > 0);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -307,9 +307,9 @@ export function Labels({
 
   const lead =
     src && doc
-      ? `Из ${src[0]} № ${doc.number}. Можно убрать лишнее, поменять количество или добавить товары сканером`
+      ? `Из ${src[0]}${numSuffix(doc.number)}. Можно убрать лишнее, поменять количество или добавить товары сканером`
       : "Без прихода: сканируйте товары, у которых отклеилась или стёрлась этикетка";
-  const sourceLine = src && doc ? `Из ${src[0]} № ${doc.number} — по количеству штук` : rows.length ? "Отдельные товары" : null;
+  const sourceLine = src && doc ? `Из ${src[0]}${numSuffix(doc.number)} — по количеству штук` : rows.length ? "Отдельные товары" : null;
 
   return (
     <div className="lbls">

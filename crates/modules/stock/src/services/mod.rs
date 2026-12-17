@@ -52,14 +52,17 @@ impl DocType {
         }
     }
 
-    /// «Приход № 13» (ТЗ 7.7).
-    pub fn title(self, number: i32) -> String {
+    /// «Приход № 13» (ТЗ 7.7); без номера — «Приход» (номер выдаётся при первом сохранении с товаром).
+    pub fn title(self, number: Option<i32>) -> String {
         let name = match self {
             DocType::Receipt => "Приход",
             DocType::Writeoff => "Списание",
             DocType::Revalue => "Переоценка",
         };
-        format!("{name} № {number}")
+        match number {
+            Some(n) => format!("{name} № {n}"),
+            None => name.to_owned(),
+        }
     }
 }
 
@@ -147,7 +150,8 @@ mod tests {
             assert_eq!(DocType::from_code(t.code()), Some(t));
         }
         assert_eq!(DocType::from_code("inventory"), None);
-        assert_eq!(DocType::Receipt.title(13), "Приход № 13");
+        assert_eq!(DocType::Receipt.title(Some(13)), "Приход № 13");
+        assert_eq!(DocType::Receipt.title(None), "Приход");
         assert_eq!(DocType::Writeoff.post_permission(), Permission::StockWriteoffPost);
         assert_eq!(DocType::Revalue.draft_permission(), Permission::StockRevalueDraft);
     }

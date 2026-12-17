@@ -30,7 +30,6 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
     let id = Uuid::now_v7();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let currency = module_core::tenants::currency(&mut tx, ctx.tenant_id).await?;
-    let number = r::next_number(&mut tx, ctx.tenant_id, store, t.code()).await?;
     r::insert(
         &mut tx,
         r::DocInsert {
@@ -38,7 +37,7 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
             tenant_id: ctx.tenant_id,
             store_id: store,
             doc_type: t.code(),
-            number,
+            number: None,
             doc_date: doc_date(&input.doc_date)?,
             currency: &currency,
             by,
@@ -52,7 +51,7 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
         id,
         Action::Create,
         Confirmed::None,
-        serde_json::json!({ "doc_type": t.code(), "number": number, "lines": input.lines.len() }),
+        serde_json::json!({ "doc_type": t.code(), "lines": input.lines.len() }),
         None,
     )
     .await?;

@@ -166,7 +166,9 @@ pub struct LineView {
 pub struct DocumentView {
     pub id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    /// Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
+    #[ts(type = "number | null")]
+    pub number: Option<i32>,
     pub doc_date: String,
     pub status: String,
     pub supplier_id: Option<Uuid>,
@@ -207,7 +209,9 @@ pub struct DocumentView {
 pub struct DocumentSummary {
     pub id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    /// Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
+    #[ts(type = "number | null")]
+    pub number: Option<i32>,
     pub doc_date: String,
     pub status: String,
     pub supplier_name: Option<String>,

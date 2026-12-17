@@ -342,8 +342,9 @@ impl Fill {
 }
 
 /// При проведении прихода: дописать в карточки найденных товаров заполненные ячейки файла (ADR-0028 п. 12).
-pub(crate) async fn fill_cards(conn: &mut PgConnection, ctx: &Ctx, doc: Uuid, number: i32) -> AppResult<()> {
-    let comment = format!("Дополнено из Excel при проведении прихода № {number}");
+pub(crate) async fn fill_cards(conn: &mut PgConnection, ctx: &Ctx, doc: Uuid, number: Option<i32>) -> AppResult<()> {
+    let no = number.map(|n| format!(" № {n}")).unwrap_or_default();
+    let comment = format!("Дополнено из Excel при проведении прихода{no}");
     for f in r::take_fills(conn, doc).await? {
         let Ok(fill) = serde_json::from_value::<Fill>(f.fields) else {
             continue;

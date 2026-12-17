@@ -53,6 +53,21 @@ export const KINDS: Record<DocKind, KindInfo> = {
   },
 };
 
+/** « № 13» после названия; номера ещё нет (в документе нет товаров) — пусто (замечание 34 к b1.2). */
+export function numSuffix(number: number | null): string {
+  return number === null ? "" : ` № ${number}`;
+}
+
+/** «Приход № 13»; без номера — «Новый приход». */
+export function docTitle(info: KindInfo, number: number | null): string {
+  return number === null ? info.newLabel : `${info.title} № ${number}`;
+}
+
+/** «№ 13» в строке списка; без номера — «без номера». */
+export function docNo(number: number | null): string {
+  return number === null ? "без номера" : `№ ${number}`;
+}
+
 export const KIND_BY_TYPE: Record<string, DocKind> = { receipt: "receipts", writeoff: "writeoffs", revalue: "revaluations" };
 
 export interface StockRoute {

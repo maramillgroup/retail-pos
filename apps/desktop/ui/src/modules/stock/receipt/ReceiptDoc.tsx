@@ -47,7 +47,7 @@ import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
-import { KINDS, lineNote, stockHref } from "../kinds";
+import { KINDS, docTitle, lineNote, numSuffix, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
@@ -305,7 +305,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     editable && !panel && !headPanel && !dialog && !share,
   );
 
-  const title = doc ? `${INFO.title} № ${doc.number}` : INFO.title;
+  const title = doc ? docTitle(INFO, doc.number) : INFO.title;
   useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("receipts") }, { label: title }]);
 
   const units = useMemo(() => new Map((refs?.units ?? []).map((u) => [u.code, u])), [refs]);
@@ -666,7 +666,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
       {dialog === "delete" && (
         <ConfirmDialog
-          title={`Удалить черновик прихода № ${doc.number}?`}
+          title={`Удалить черновик прихода${numSuffix(doc.number)}?`}
           text="Новые товары, заведённые в этом черновике, удалятся вместе с ним."
           okLabel="Удалить"
           pin={false}
@@ -678,7 +678,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         <ShareDialog
           title={title}
           subtitle={subtitle}
-          defaultFileName={`Приход_${doc.number}`}
+          defaultFileName={`Приход_${doc.number ?? "новый"}`}
           canExcel
           parts={[
             { key: "form", label: "Приход", desc: "наш вид, с ценами продажи", on: true, form: true },

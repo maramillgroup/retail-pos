@@ -35,7 +35,7 @@ import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, hashParam, stockHref } from "../kinds";
+import { KINDS, docNo, numSuffix, hashParam, stockHref } from "../kinds";
 import { PrintArea } from "../../../app/PrintArea";
 
 /**
@@ -255,7 +255,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const units_ = units;
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number, render: (d) => `№ ${d.number}` },
+      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       {
         key: "types",
@@ -536,7 +536,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             rows={pageRows}
             rowKey={(d) => d.id}
             rowHref={(d) => stockHref("receipts", d.id)}
-            rowLabel={(d) => `Приход № ${d.number}`}
+            rowLabel={(d) => `Приход${numSuffix(d.number)}`}
             selected={selected}
             onSelect={(s) => {
               // «Выбрать все» на странице не снимает выбор на других страницах.

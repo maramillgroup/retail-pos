@@ -102,7 +102,7 @@ async fn revalue_blocked(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<
 
 fn blocked_text(later: &[reg::LaterPrice]) -> Option<String> {
     let by = |p: &reg::LaterPrice| match (p.doc_type.as_deref().and_then(DocType::from_code), p.number) {
-        (Some(t), Some(n)) => t.title(n),
+        (Some(t), Some(n)) => t.title(Some(n)),
         _ => "правка цены".to_owned(),
     };
     match later {

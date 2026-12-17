@@ -5,7 +5,11 @@ import type { TypeQty } from "./TypeQty";
 /**
  * Строка списка документов (ТЗ 9.4).
  */
-export type DocumentSummary = { id: string, doc_type: string, number: number, doc_date: string, status: string, supplier_name: string | null, 
+export type DocumentSummary = { id: string, doc_type: string, 
+/**
+ * Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
+ */
+number: number | null, doc_date: string, status: string, supplier_name: string | null, 
 /**
  * «Типы товаров» (приход) или «Товары» (списание, переоценка) через запятую.
  */

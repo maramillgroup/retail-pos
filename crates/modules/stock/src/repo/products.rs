@@ -135,7 +135,7 @@ pub struct BatchSum {
 pub async fn batches_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<BatchSum>> {
     Ok(sqlx::query_as!(
         BatchSum,
-        r#"SELECT d.id AS doc_id, d.number, b.unit_cost, sum(b.qty_in)::int AS "qty!", b.cost_known
+        r#"SELECT d.id AS doc_id, d.number AS "number!", b.unit_cost, sum(b.qty_in)::int AS "qty!", b.cost_known
            FROM batches b
            JOIN skus k ON k.id = b.sku_id
            JOIN documents d ON d.id = b.receipt_doc_id
@@ -187,7 +187,7 @@ pub struct MoveEvent {
 pub async fn move_events(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<MoveEvent>> {
     Ok(sqlx::query_as!(
         MoveEvent,
-        r#"SELECT d.id AS doc_id, d.doc_type, d.number, m.is_reversal, min(m.at) AS "at!", sum(m.qty)::int AS "qty!",
+        r#"SELECT d.id AS doc_id, d.doc_type, d.number AS "number!", m.is_reversal, min(m.at) AS "at!", sum(m.qty)::int AS "qty!",
                   v.label AS "label?", u.first_name AS "first_name?", u.last_name AS "last_name?",
                   (SELECT string_agg(DISTINCT COALESCE(l.reason_text, r.name), ', ')
                    FROM document_lines l LEFT JOIN reasons r ON r.id = l.reason_id

@@ -126,11 +126,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("status").filter({ hasText: "Мест:" })).toHaveText("Мест: 2 · с товаром 0 · пустых 2");
     await tabs.getByRole("link", { name: "Приход" }).click();
     await page.getByRole("button", { name: "+ Новый приход", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Приход № 1", level: 1 })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход›Приход № 1");
+    // Номер выдаётся при первом сохранении с товаром (замечание 34 к b1.2): пока товаров нет — «Новый приход».
+    await expect(page.getByRole("heading", { name: "Новый приход", level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход›Новый приход");
 
     // Новый приход: панель шапки открывается сама — поставщика выбирают первым (ADR-0015).
-    const head = page.getByRole("dialog", { name: "Приход № 1" });
+    const head = page.getByRole("dialog", { name: "Новый приход" });
     await expect(head).toBeVisible();
     await pair(page, "Receipt", "01-default", "00-head");
     await head.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
@@ -385,8 +386,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "11a-writeoffs-empty");
     await page.getByRole("button", { name: "+ Новое списание" }).click();
     // Черновик списания по макету WriteoffDoc (ADR-0019): поиск по складу, размер кнопкой, причина, расчёт себестоимости.
-    await expect(page.getByRole("heading", { name: "Списание № 1", level: 1 })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Списание›Списание № 1");
+    await expect(page.getByRole("heading", { name: "Новое списание", level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Списание›Новое списание");
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
     await page.getByRole("button", { name: "Добавить товар" }).click();
     const panel = page.getByRole("dialog", { name: "Добавить товар" });
@@ -833,12 +834,12 @@ test.describe.serial("склад: приход, этикетки, списани
     // Новая переоценка — пустой черновик: «Позиций пока нет», «Провести» неактивна; удаляется без PIN.
     await toList();
     await page.getByRole("button", { name: "Новая переоценка" }).click();
-    await expect(page.getByRole("heading", { name: "Переоценка № 4", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Новая переоценка", level: 1 })).toBeVisible();
     await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+ Добавить товар»")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
     await shots(page, "15a-revalue-empty");
     await page.getByRole("button", { name: "Удалить черновик" }).click();
-    await page.getByRole("dialog", { name: "Удалить черновик переоценки № 4?" }).getByRole("button", { name: "Удалить" }).click();
+    await page.getByRole("dialog", { name: "Удалить черновик переоценки?" }).getByRole("button", { name: "Удалить" }).click();
     await expect(page.getByRole("table", { name: "Переоценки" })).toBeVisible();
 
     // Черновик № 3 (Марина): сапоги 38 и 40 — «Конец сезона», полусапожки 36 — «Мелкий дефект» с фото и комментарием.

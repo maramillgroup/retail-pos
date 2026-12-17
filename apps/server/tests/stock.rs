@@ -3604,6 +3604,23 @@ async fn prices_dates_limits_and_optional_cost() {
         assert!(d.body.to_string().contains(text), "{date}: {:?}", d.body);
     }
 
+    // Замечание 34: пустой черновик, удалённый при выходе, номер не тратит.
+    let empty = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert!(empty.body["number"].is_null(), "{:?}", empty.body);
+    let gone = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{}/delete", id(&empty.body["id"])),
+        json!({}),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{:?}", gone.body);
     let d = post(
         &app,
         &owner,
@@ -3639,6 +3656,7 @@ async fn prices_dates_limits_and_optional_cost() {
     )
     .await;
     assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    assert_eq!(ok.body["number"].as_i64(), Some(1), "{:?}", ok.body);
     let line = &ok.body["lines"][0];
     assert!(line["unit_cost"].is_null(), "{line:?}");
     assert_eq!(line["cost_unknown"], json!(true), "{line:?}");

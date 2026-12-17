@@ -2,7 +2,11 @@
 import type { LineView } from "./LineView";
 import type { QtyByUnit } from "./QtyByUnit";
 
-export type DocumentView = { id: string, doc_type: string, number: number, doc_date: string, status: string, supplier_id: string | null, supplier_name: string | null, supplier_doc_no: string | null, supplier_doc_date: string | null, reason_id: string | null, comment: string | null, total_qty: number, 
+export type DocumentView = { id: string, doc_type: string, 
+/**
+ * Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
+ */
+number: number | null, doc_date: string, status: string, supplier_id: string | null, supplier_name: string | null, supplier_doc_no: string | null, supplier_doc_date: string | null, reason_id: string | null, comment: string | null, total_qty: number, 
 /**
  * «10 пар» под заголовком; разные единицы — раздельно.
  */

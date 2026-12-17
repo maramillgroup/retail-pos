@@ -22,7 +22,7 @@ pub struct DocInsert<'a> {
     pub tenant_id: Uuid,
     pub store_id: Uuid,
     pub doc_type: &'a str,
-    pub number: i32,
+    pub number: Option<i32>,
     pub doc_date: NaiveDate,
     pub currency: &'a str,
     pub by: Uuid,
@@ -49,7 +49,7 @@ pub async fn insert(conn: &mut PgConnection, d: DocInsert<'_>) -> AppResult<()> 
 pub struct Header {
     pub store_id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    pub number: Option<i32>,
     pub status: String,
     pub currency: String,
     pub supplier_id: Option<Uuid>,
@@ -112,6 +112,8 @@ pub async fn touch(conn: &mut PgConnection, id: Uuid, by: Uuid) -> AppResult<()>
 
 /// Пересчёт итогов по строкам (ТЗ 6.4: пересчитываются при изменении строк).
 /// До проведения себестоимость — по закупочной цене строк, после — по `cost_amount`.
+/// Итоги документа после изменения строк. Здесь же выдаётся номер — при первом сохранении с товаром
+/// (замечание 34 к b1.2): пустой черновик номер не тратит, выданный номер не меняется.
 pub async fn recalc_totals(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
     sqlx::query!(
         r#"UPDATE documents d SET
@@ -125,8 +127,21 @@ pub async fn recalc_totals(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
            WHERE d.id = $1"#,
         id
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    let unnumbered = sqlx::query!(
+        r#"SELECT tenant_id, store_id, doc_type FROM documents d
+           WHERE id = $1 AND number IS NULL AND EXISTS (SELECT 1 FROM document_lines l WHERE l.document_id = d.id)"#,
+        id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(d) = unnumbered {
+        let number = next_number(conn, d.tenant_id, d.store_id, &d.doc_type).await?;
+        sqlx::query!("UPDATE documents SET number = $2 WHERE id = $1", id, number)
+            .execute(conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -309,7 +324,7 @@ pub struct ViewRow {
     pub id: Uuid,
     pub store_id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    pub number: Option<i32>,
     pub doc_date: NaiveDate,
     pub status: String,
     pub supplier_id: Option<Uuid>,
@@ -352,7 +367,7 @@ pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow
 pub struct SummaryRow {
     pub id: Uuid,
     pub doc_type: String,
-    pub number: i32,
+    pub number: Option<i32>,
     pub doc_date: NaiveDate,
     pub status: String,
     pub supplier_name: Option<String>,
