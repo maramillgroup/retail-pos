@@ -3,8 +3,8 @@ import { typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
- * Замечания заказчика к сборке b1.1 (набор А и общие): каждое — тестом действия, чтобы не вернулось. Товар «BT-001»
- * (Ботильоны замша, 37–38) заведён и проведён в stock.spec.ts.
+ * Замечания заказчика к сборке b1.1 (набор А и общие): каждое — тестом действия, чтобы не вернулось. Товар «A-124»
+ * заведён и проведён в stock.spec.ts и остаётся на складе (по нему есть закупка).
  */
 const seed = readSeed();
 
@@ -37,23 +37,23 @@ async function newReceipt(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-/** «Добавить товар» → найти BT-001 в базе → выбрать. */
-async function pickBt(page: Page) {
+/** «Добавить товар» → найти A-124 в базе → выбрать. */
+async function pickA124(page: Page) {
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   // А4: поле поиска (и сканирования) — в фокусе сразу при открытии.
   await expect(panel.getByLabel("Найти в базе")).toBeFocused();
-  await panel.getByLabel("Найти в базе").fill("BT-001");
+  await panel.getByLabel("Найти в базе").fill("A-124");
   await panel.getByLabel("Найти в базе").press("Enter");
-  await panel.getByRole("button", { name: /Ботильоны замша/ }).first().click();
+  await panel.locator(".uk-sp__results button").first().click();
   return panel;
 }
 
 test("А1, А4, А6: повторное добавление товара в приход складывается, панель показывает уже внесённое", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
-  let panel = await pickBt(page);
-  const qty37 = () => panel.getByRole("group", { name: "Количество, размер 37", exact: true });
+  let panel = await pickA124(page);
+  const qty37 = () => panel.getByRole("group", { name: /^Количество, размер / }).first();
   await expect(qty37()).toContainText("0");
   // А6: закупочная подставляется из последней закупки товара.
   await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue("");
@@ -61,7 +61,7 @@ test("А1, А4, А6: повторное добавление товара в п�
   await panel.getByRole("button", { name: "Добавить в приход · 1" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  panel = await pickBt(page);
+  panel = await pickA124(page);
   await expect(panel.getByText("Уже в приходе: 1")).toBeVisible();
   await expect(qty37()).toContainText("1");
   await qty37().getByRole("button", { name: "Больше" }).click();
@@ -83,13 +83,14 @@ test("А5: артикул уже есть — ошибка у поля сраз�
   // Владелец выбирает единицу (как в «Изменить товар»).
   await expect(panel.getByRole("combobox", { name: "Единица" })).toBeVisible();
   await panel.getByLabel("Закупочная цена, за ед.").fill("15000");
-  await panel.getByLabel(/^Артикул\*?$/).fill("bt-001");
+  await panel.getByLabel(/^Артикул\*?$/).fill("a-124");
   await panel.getByLabel(/^Артикул\*?$/).press("Tab");
   const hit = panel.getByRole("alert").filter({ hasText: "уже есть" });
-  await expect(hit).toContainText("Артикул BT-001 уже есть: «Ботильоны замша");
+  await expect(hit).toContainText(/Артикул A-124 уже есть: «/);
   await hit.getByRole("button", { name: "Взять найденный товар" }).click();
   // А6: данные брошенной карточки сброшены — закупочная из последней закупки товара, не введённые 15 000.
-  await expect(panel.getByRole("group", { name: "Количество, размер 37", exact: true })).toBeVisible();
+  await expect(panel.getByRole("group", { name: /^Количество, размер / }).first()).toBeVisible();
+  await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue("");
   await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue(/15/);
   await expect(panel.getByRole("alert")).toHaveCount(0);
 });
