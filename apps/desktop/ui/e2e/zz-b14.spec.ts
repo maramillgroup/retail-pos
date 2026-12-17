@@ -165,7 +165,9 @@ test("10, 11, 30: товары — таблетки размеров целик�
 test("24: новый стеллаж с занятым номером — ошибка у поля, «Создать места» неактивна; полок 999 — ошибка, а не 99", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Места хранения");
-  await page.getByRole("button", { name: "+ Новый стеллаж" }).click();
+  // Места уже есть — «Новый стеллаж» в меню «+».
+  await page.getByRole("button", { name: "Новое место" }).click();
+  await page.getByRole("menuitem", { name: "Новый стеллаж" }).click();
   const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
   await rack.getByLabel(/^Номер стеллажа/).fill("1");
   await expect(rack.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
