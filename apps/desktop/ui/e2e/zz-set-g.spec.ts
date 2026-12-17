@@ -27,8 +27,8 @@ async function receiptWithA124(page: Page) {
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel("Найти в базе").fill("A-124");
+  // Точный артикул — Enter выбирает сразу (единый поиск).
   await panel.getByLabel("Найти в базе").press("Enter");
-  await panel.locator(".uk-sp__results button").first().click();
   await panel.getByRole("group", { name: /^Количество, размер / }).first().getByRole("button", { name: "Больше" }).click();
   await panel.getByRole("button", { name: "Добавить в приход · 1" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
