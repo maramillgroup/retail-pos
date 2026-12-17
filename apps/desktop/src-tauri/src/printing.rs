@@ -31,6 +31,8 @@ pub struct PrinterInfo {
 /// Итог печати: задание принято системой, печать отменили, система не сообщила (окно печати Windows).
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
+// На каждой системе — свой набор ответов: «отменено» знает только macOS, «неизвестно» — только окно печати Windows.
+#[allow(dead_code)]
 pub enum PrintOutcome {
     Printed,
     Cancelled,
