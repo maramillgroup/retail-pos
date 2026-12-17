@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
+import { useReorder } from "./reorder";
 
 // Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
 // таблетки фильтров, строка «Найдено · итоги», меню столбцов.
@@ -185,7 +186,6 @@ export function ColumnsMenu({
   onReset: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [drag, setDrag] = useState<string | null>(null);
   const ordered = order.map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnChoice => Boolean(c));
   const move = (from: string, to: string) => {
     if (from === to) return;
@@ -193,6 +193,8 @@ export function ColumnsMenu({
     next.splice(next.indexOf(to), 0, from);
     onChange({ order: next, hidden, perPage });
   };
+  // Перетаскивание за строку (ручка ⋮⋮ или подпись); закреплённый столбец не двигается и местом не служит.
+  const reorder = useReorder(move, (k) => !columns.find((c) => c.key === k)?.locked);
   return (
     <Popover
       open={open}
@@ -208,15 +210,10 @@ export function ColumnsMenu({
         <div
           key={c.key}
           className="uk-cols__row"
-          draggable={!c.locked}
-          data-over={drag && drag !== c.key ? "true" : undefined}
-          onDragStart={() => setDrag(c.key)}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={() => {
-            if (drag && !c.locked) move(drag, c.key);
-            setDrag(null);
-          }}
-          onDragEnd={() => setDrag(null)}
+          data-reorder={c.key}
+          data-over={reorder.over === c.key ? "true" : undefined}
+          data-dragging={reorder.drag === c.key ? "true" : undefined}
+          onPointerDown={c.locked ? undefined : reorder.start(c.key)}
         >
           <span className="uk-cols__grip" aria-hidden="true">
             ⋮⋮

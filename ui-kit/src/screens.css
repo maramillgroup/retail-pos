@@ -458,3 +458,8 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-cm__col small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uk-cm__warn { margin: 0; color: var(--warn); font-size: 14px; font-weight: 600; }
 .uk-dialog:has(.uk-cm__list) { width: 640px; }
+
+/* Порядок перетаскиванием (reorder.ts): за элемент можно взять и мышью, и пальцем; что тянут — бледнее, куда отпустят — рамка. */
+[data-reorder] { touch-action: none; cursor: grab; }
+[data-reorder][data-dragging="true"] { opacity: 0.5; cursor: grabbing; }
+.uk-photos [data-over="true"] { outline: 2px solid var(--accent-ink); outline-offset: 2px; }

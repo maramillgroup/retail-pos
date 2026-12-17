@@ -21,12 +21,29 @@ async function topAt(page: Page, sel: string): Promise<string[]> {
   );
 }
 
+/** Настоящее перетаскивание мышью: нажать, вести с шагами, отпустить (не события HTML5 и не dispatchEvent). */
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 6, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 15 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+}
+
+const center = async (l: import("@playwright/test").Locator) => {
+  const b = await l.boundingBox();
+  if (!b) throw new Error("элемент не виден");
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+
 test.describe.serial("слои и нажатия", () => {
   let page: Page;
   const crumbs = () => page.getByRole("navigation", { name: "Где вы" });
 
   test.beforeAll(async ({ browser }) => {
-    page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    // Видеозапись: нажатия и перетаскивания доказываются записью, а не снимком.
+    page = await browser.newPage({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: "e2e/screenshots/videos/tmp", size: { width: 1440, height: 900 } } });
     await page.goto("/");
     await page.getByLabel("E-mail владельца").fill(seed.email);
     await page.getByLabel("Пароль").fill(seed.password);
@@ -61,6 +78,47 @@ test.describe.serial("слои и нажатия", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("столбцы в ⚙ перетаскиваются мышью — таблица меняет порядок колонок", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/receipts";
+    });
+    const table = page.getByRole("table", { name: "Приходы" });
+    await expect(table.locator("tbody tr").first()).toBeVisible();
+    const heads = () => table.locator("thead th").allInnerTexts().then((t) => t.map((x) => x.trim()).filter(Boolean));
+    const before = await heads();
+    expect(before.indexOf("Сумма закупа")).toBeGreaterThan(before.indexOf("Дата"));
+    await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).first().click();
+    const menu = page.getByRole("dialog", { name: "Столбцы" });
+    const row = (t: string) => menu.locator(".uk-cols__row", { hasText: t });
+    await drag(page, await center(row("Сумма закупа").locator(".uk-cols__grip")), await center(row("Дата")));
+    await expect.poll(heads).toEqual(expect.arrayContaining(["Сумма закупа", "Дата"]));
+    const after = await heads();
+    expect(after.indexOf("Сумма закупа"), `порядок после перетаскивания: ${after.join(" | ")}`).toBeLessThan(after.indexOf("Дата"));
+    // Закреплённый «№» не двигается.
+    await drag(page, await center(row("Дата")), await center(row("№")));
+    expect((await heads())[0]).toBe("№");
+    await menu.getByRole("button", { name: "По умолчанию" }).click();
+    await expect.poll(heads).toEqual(before);
+    await page.keyboard.press("Escape");
+  });
+
+  test("фото в «Изменить товар» перетаскиваются мышью — главным становится перетащенное", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("3713");
+    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
+    await page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first().click();
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Изменить товар" });
+    const photos = panel.locator(".uk-photos [data-photo] img");
+    await expect(photos).toHaveCount(3);
+    const srcs = await photos.evaluateAll((is) => is.map((i) => (i as HTMLImageElement).src));
+    await drag(page, await center(panel.locator('[data-photo="3"]')), await center(panel.locator('[data-photo="1"]')));
+    await expect.poll(() => photos.first().evaluate((i) => (i as HTMLImageElement).src)).toBe(srcs[2]);
+    await panel.getByRole("button", { name: "Отмена" }).click();
+  });
+
   test("строка таблицы открывается щелчком по любой ячейке", async () => {
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";
@@ -82,5 +140,13 @@ test.describe.serial("слои и нажатия", () => {
     const prow = page.getByRole("table", { name: "Товары" }).locator("tbody tr.uk-row").first();
     await prow.locator("td").nth(-2).click();
     await expect(crumbs()).toHaveText(/^Склад›Товары›.+/);
+  });
+
+  test.afterAll(async ({ browserName }) => {
+    const video = page.video();
+    await page.close();
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync("e2e/screenshots/videos", { recursive: true });
+    await video?.saveAs(`e2e/screenshots/videos/${browserName}-нажатия-и-перетаскивания.webm`);
   });
 });
