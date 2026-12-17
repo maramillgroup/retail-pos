@@ -312,6 +312,13 @@ describe("телефон для показа", () => {
     expect(phoneText("8701")).toBe("+7 701");
     expect(phoneText("87011112233")).toBe("+7 701 111 22 33");
     expect(phoneText("701111")).toBe("+7 701 111");
+    // Набор по одной цифре: «7», «70», «701» — номер, а не код страны.
+    let typed = "";
+    for (const c of "7011112233") typed = phoneText(typed + c);
+    expect(typed).toBe("+7 701 111 22 33");
+    typed = "";
+    for (const c of "87011112233") typed = phoneText(typed + c);
+    expect(typed).toBe("+7 701 111 22 33");
     expect(phoneText("+7701111223")).toBe("+7 701 111 22 3");
     expect(phoneText("+996555")).toBe("+996555");
     expect(phoneError("+7 701 111 22 3")).toBe("Номер неполный: +7 и 10 цифр");

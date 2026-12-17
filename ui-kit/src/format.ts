@@ -80,6 +80,8 @@ export function phoneText(raw: string): string {
   const d = raw.replace(/\D/g, "");
   if (!d) return plus ? "+" : "";
   if (plus && !d.startsWith("7")) return `+${d}`;
+  // Одна «7» без «+» — ещё неясно: код страны (77…) или номер (701…); маска — со второй цифры.
+  if (!plus && d === "7") return "7";
   const rest = plus ? d.slice(1) : d.startsWith("8") || d.startsWith("77") ? d.slice(1) : d === "7" ? "" : d;
   const g = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6, 8), rest.slice(8)].filter(Boolean);
   return ["+7", ...g].join(" ");
