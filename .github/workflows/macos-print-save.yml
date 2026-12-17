@@ -1,0 +1,104 @@
+name: Печать и файлы на macOS
+
+# Собранное приложение на машине macOS против настоящего сервера с демо-магазином (выдуманные товары и документы,
+# seed-demo --goods): в окне программы, как продавец, — вход владельца, печать этикеток 58 × 40, 40 × 30 и листом A4
+# через печать системы в PDF (без принтера), «шаблон_прихода.xlsx» и Excel из «Поделиться» через окно «Сохранить
+# как»; кнопку «Save» нажимают события мыши системы. Проверка PDF и файлов — infra/ci/check_print_save.py.
+# Артефакт macos-print-save: видео, PDF, снимки страниц, сохранённые файлы, отчёт.
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["apps/desktop/**", "ui-kit/**", "infra/ci/**", ".github/workflows/macos-print-save.yml"]
+  push:
+    branches: ["test/**"]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: Печать в PDF и сохранение файлов в приложении на macOS
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      MIGRATE_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/retail_flow
+      DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_flow
+      RETAIL_SESSION_SECRET: flow-secret-flow-secret-flow-secret-01
+      RETAIL_BIND: 127.0.0.1:8080
+      RETAIL_CORS_ORIGINS: tauri://localhost,http://tauri.localhost
+      VITE_API_BASE: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+
+      - name: PostgreSQL 16, роли и база
+        run: |
+          brew install postgresql@16
+          PG="$(brew --prefix postgresql@16)/bin"
+          echo "$PG" >> "$GITHUB_PATH"
+          "$PG/pg_ctl" -D "$(brew --prefix)/var/postgresql@16" -l "$RUNNER_TEMP/pg.log" start
+          for i in $(seq 1 30); do "$PG/pg_isready" -h 127.0.0.1 && break; sleep 1; done
+          "$PG/psql" -h 127.0.0.1 -d postgres -v ON_ERROR_STOP=1 -v owner_password=owner -v app_password=app -f infra/db/roles.sql
+          "$PG/createdb" -h 127.0.0.1 -O retail_owner retail_flow
+
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> target
+
+      - name: Сервер — сборка, миграции, демо-магазин с товарами и документами, запуск
+        run: |
+          cargo build -p retail-server
+          ./target/debug/retail-server migrate
+          ./target/debug/retail-server seed-demo owner@flow.test --goods | tee "$RUNNER_TEMP/seed.txt"
+          nohup ./target/debug/retail-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/core/health && break; sleep 1; done
+
+      - name: Иконки и сборка приложения (debug, без установщика)
+        run: |
+          pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
+          pnpm --filter @retail/desktop tauri build --debug --no-bundle
+
+      - name: Сценарий в окне программы, запись экрана
+        run: |
+          swiftc -O infra/ci/mouse.swift -o "$RUNNER_TEMP/mouse"
+          mkdir -p out/pdf
+          export RETAIL_SELFTEST=flow RETAIL_PRINT_TO_PDF="$PWD/out/pdf"
+          export RETAIL_SELFTEST_EMAIL=$(sed -nE 's/.*e-mail ([^,]+), пароль.*/\1/p' "$RUNNER_TEMP/seed.txt")
+          export RETAIL_SELFTEST_PASSWORD=$(sed -nE 's/.*пароль (.+)$/\1/p' "$RUNNER_TEMP/seed.txt")
+          export RETAIL_SELFTEST_PIN=$(sed -nE 's/.*PIN для входа ([0-9]{4}).*/\1/p' "$RUNNER_TEMP/seed.txt")
+          apps/desktop/src-tauri/target/debug/retail-desktop > out/app.log 2>&1 &
+          app=$!
+          "$RUNNER_TEMP/mouse" save-loop "$app" 200 > out/save-clicks.log 2>&1 &
+          screencapture -v -V 170 -x out/flow.mov &
+          rec=$!
+          for i in $(seq 1 200); do grep -qE "ГОТОВО|ОШИБКА" out/app.log && break; sleep 1; done
+          sleep 3
+          screencapture -x out/end.png || true
+          wait $rec || true
+          kill $app || true
+          cat out/app.log out/save-clicks.log
+          ls -la out/pdf ~/Documents
+
+      - name: Проверка PDF и файлов
+        if: always()
+        run: |
+          swiftc -O infra/ci/pdfcheck.swift -o "$RUNNER_TEMP/pdfcheck"
+          mkdir -p out/pages out/files
+          for f in out/pdf/*.pdf; do [ -e "$f" ] && "$RUNNER_TEMP/pdfcheck" "$f" out/pages > "out/$(basename "${f%.pdf}").json"; done
+          cp ~/Documents/*.xlsx out/files/ 2>/dev/null || true
+          python3 -m pip install --quiet --break-system-packages openpyxl
+          python3 infra/ci/check_print_save.py out out/app.log "$HOME/Documents"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-print-save
+          path: out/
+          if-no-files-found: ignore

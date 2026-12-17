@@ -1,0 +1,129 @@
+// Самопроверка «flow» (только при RETAIL_SELFTEST=flow; workflow «Печать и файлы на macOS»): в окне программы, как
+// продавец, — регистрация компьютера, вход владельца по PIN, печать этикеток 58 × 40, 40 × 30 и листом A4, шаблон
+// прихода и Excel из «Поделиться». Печать уходит в PDF (RETAIL_PRINT_TO_PDF), кнопку «Save» в окне сохранения
+// нажимает infra/ci/mouse.swift событиями мыши системы. Ход — в журнал (команда selftest_log), итог проверяют
+// infra/ci/pdfcheck.swift и infra/ci/check_print_save.py.
+(() => {
+  if (window.top !== window || window.__retailSelftest) return;
+  window.__retailSelftest = true;
+  const P = { email: __EMAIL__, password: __PASSWORD__, pin: __PIN__ };
+  const log = (m) => window.__TAURI_INTERNALS__.invoke("selftest_log", { msg: String(m) });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const text = (el) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+  const name = (el) => el.getAttribute("aria-label") || text(el);
+  const match = (s, n) => (n instanceof RegExp ? n.test(s) : s === n);
+  async function until(fn, what, ms = 30000) {
+    const t = Date.now();
+    while (Date.now() - t < ms) {
+      try {
+        const v = fn();
+        if (v) return v;
+      } catch {
+        /* ещё не готово */
+      }
+      await wait(250);
+    }
+    throw new Error(`не дождался: ${what}`);
+  }
+  const control = (n, root = document) =>
+    [...root.querySelectorAll("button, a, [role=radio]")].find((b) => !b.disabled && match(name(b), n));
+  const press = async (n, root) => (await until(() => control(n, root), `кнопка «${n}»`)).click();
+  const field = (label) => {
+    const l = [...document.querySelectorAll("label")].find((x) => text(x).startsWith(label));
+    if (!l) return null;
+    return l.htmlFor ? document.getElementById(l.htmlFor) : l.querySelector("input, select, textarea");
+  };
+  const fill = (el, v) => {
+    const proto = el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const heading = (t) => [...document.querySelectorAll("h1, h2")].find((h) => text(h).startsWith(t));
+  const go = async (hash, what) => {
+    window.location.hash = hash;
+    await wait(1500);
+    log(`экран: ${what}`);
+  };
+
+  async function login() {
+    // После регистрации страница может загрузиться заново — тогда сразу экран входа.
+    await until(() => heading("Регистрация компьютера") || heading("Вход в систему"), "экран регистрации или входа");
+    if (heading("Регистрация компьютера")) {
+      fill(field("E-mail владельца"), P.email);
+      fill(field("Пароль"), P.password);
+      await press("Зарегистрировать компьютер");
+    }
+    await until(() => heading("Вход в систему"), "экран входа");
+    const who = await until(() => field("Сотрудник"), "список сотрудников");
+    const owner = [...who.options].find((o) => o.text.startsWith("Дарья"));
+    fill(who, owner.value);
+    for (const d of P.pin) await press(d);
+    await press("Войти");
+    await until(() => document.querySelector('nav[aria-label="Главное меню"]'), "главное меню");
+    log("вход: владелец, главное меню");
+  }
+
+  // Ссылка на документ из списка приходов по статусу строки.
+  async function receiptHref(status) {
+    await go("#/stock/receipts", "Приход");
+    const row = await until(
+      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes(status) && r.querySelector("a.uk-rowlink")),
+      `приход со статусом «${status}»`,
+    );
+    return row.querySelector("a.uk-rowlink").getAttribute("href");
+  }
+
+  async function printLabels(kind, printer, file) {
+    await press(new RegExp(`^${kind}`));
+    const select = field("Принтер");
+    const option = [...select.options].find((o) => o.text.startsWith(printer));
+    fill(select, option.value);
+    await wait(800);
+    const bar = await until(() => [...document.querySelectorAll(".lbls__bar span")].find((s) => text(s).startsWith("К печати")), "строка «К печати»");
+    const total = Number(/К печати: (\d+)/.exec(text(bar))[1]);
+    log(`печать: ${file} — ${text(bar)}, принтер «${option.text}»`);
+    window.__retailPrints.push({ file, kind, printer: option.value, total, line: text(bar) });
+    await press(/^Печать · \d+$/);
+    await wait(7000);
+  }
+
+  async function run() {
+    await login();
+    window.__retailPrints = [];
+    // Этикетки по проведённому приходу.
+    window.location.hash = await receiptHref("Проведён");
+    await press("Печать этикеток");
+    await until(() => heading("Печать этикеток"), "экран «Печать этикеток»");
+    await wait(1500);
+    await printLabels("Классика", "Термопринтер", "print-1.pdf");
+    await printLabels("Компактная", "Термопринтер", "print-2.pdf");
+    await printLabels("Классика", "Обычный принтер — лист A4", "print-3.pdf");
+    log(`ожидание печати: ${JSON.stringify(window.__retailPrints)}`);
+
+    // Шаблон прихода: черновик → «Из Excel» → «Скачайте шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.
+    const draft = await receiptHref("Черновик");
+    await go(`${draft}/excel`, "Из Excel в приход");
+    await press(/Скачайте шаблон/);
+    log("файл: шаблон_прихода.xlsx — окно сохранения открыто");
+    await wait(12000);
+
+    // «Поделиться» → «Сохранить как» → Excel.
+    await go("#/stock/receipts", "Приход");
+    await press(/^Поделиться/);
+    const dlg = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
+    await press("Сохранить как", dlg);
+    await press("Excel", dlg);
+    await until(() => control("Сохранить Excel", dlg), "кнопка «Сохранить Excel»");
+    const fileName = field("Имя файла").value;
+    log(`файл: ${fileName} — окно сохранения открыто`);
+    window.__retailShareFile = fileName;
+    await press("Сохранить Excel", dlg);
+    await wait(12000);
+    log(`ГОТОВО ${JSON.stringify({ prints: window.__retailPrints, share: fileName })}`);
+  }
+
+  window.addEventListener("load", () => {
+    run().catch((e) => log(`ОШИБКА ${e && e.message ? e.message : e}`));
+  });
+})();
