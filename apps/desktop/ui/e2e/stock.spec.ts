@@ -1548,7 +1548,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Новый приход", exact: true }).click();
     await page.getByRole("menuitem", { name: "Из Excel" }).click();
     await expect(crumbs).toHaveText(/^Склад›Приход›(Новый приход|Приход № \d+)›Из Excel$/);
-    await expect(page.getByRole("heading", { name: /^Из Excel в приход № \d+$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Из Excel в приход( № \d+)?$/ })).toBeVisible();
     await expect(page.getByText("Загрузите файл — здесь появятся строки")).toBeVisible();
     await shots(page, "20a-import-empty");
 
