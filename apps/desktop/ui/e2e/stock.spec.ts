@@ -135,7 +135,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const head = page.getByRole("dialog", { name: "Новый приход" });
     await expect(head).toBeVisible();
     await pair(page, "Receipt", "01-default", "00-head");
-    await head.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
+    await pick(head, "Поставщик", "Обувь Опт");
     await head.getByLabel("№ накладной").fill("НК-17");
     // Правила дат (замечания 6 и 27 к b1.2): ошибка — у поля, понятным текстом; будущая дата — нельзя.
     await head.getByLabel("Дата прихода").fill("31.02.2026");
@@ -1209,7 +1209,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("checkbox", { name: "Место хранения" }).uncheck();
 
     // Лист A4 наклеек (ADR-0025 п. 4): 7 этикеток на сетке 3 × 7, 70 × 42,3 мм; снимок в настоящем размере (5 px на мм).
-    await page.getByLabel("Бумага").selectOption({ label: "Лист A4 наклеек (обычный принтер)" });
+    await pick(page, "Бумага", "Лист A4 наклеек (обычный принтер)");
     await expect(page.getByText("Нужен лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7); этикетка печатается по центру каждой наклейки.")).toBeVisible();
     await printShot(page, ".print-area .lbls-sheet", "e2e/screenshots/17b-labels-a4-sheet-classic.png", 5);
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
@@ -1496,7 +1496,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
     const managerPanel = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(managerPanel).toContainText("Единицапара — по категории «Обувь»Подставляется по типу или категории. Менять может владелец");
-    await expect(managerPanel.getByLabel("Единица")).toHaveCount(0);
+    await expect(managerPanel.getByRole("button", { name: "Единица", exact: true })).toHaveCount(0);
     await pair(page, "Product", "05-edit", "05-edit-manager");
     await managerPanel.getByRole("button", { name: "Отмена" }).click();
 

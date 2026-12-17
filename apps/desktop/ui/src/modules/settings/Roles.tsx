@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, SectionTabs, Select, Skeleton, TextField, Toast, type ConfirmBy } from "@retail/ui-kit";
+import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, Select, Skeleton, TextField, Toast, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
+import { SettingsTabs } from "./tabs";
 
 /** Блоки Главной (ТЗ 5.3): код на сервере → подпись. */
 export const HOME_BLOCKS: [string, string][] = [
@@ -99,7 +100,7 @@ export function menuOf(on: Set<string>): string[] {
  * пустые); у роли — название, разделы прав галочками (раздел: всё / ничего / частично, «N из M»), блоки Главной,
  * предпросмотр меню и Главной; «Сохранить роль» — с PIN. Права проверяет сервер при каждом запросе.
  */
-export function RolesPage({ session, onLock }: { session: string; onLock: (reason: string | null) => void }) {
+export function RolesPage({ session, onLock, canCompany = false }: { session: string; onLock: (reason: string | null) => void; canCompany?: boolean }) {
   const [roles, setRoles] = useState<RoleSummary[] | null>(null);
   const [roleId, setRoleId] = useState<string | null>(null);
   const [detail, setDetail] = useState<RoleDetail | null>(null);
@@ -281,21 +282,7 @@ export function RolesPage({ session, onLock }: { session: string; onLock: (reaso
 
   return (
     <section className="page">
-      <SectionTabs
-        label="Разделы настроек"
-        current="roles"
-        tabs={[
-          { key: "company", label: "Компания" },
-          { key: "roles", label: "Роли и права", href: "#/settings" },
-          { key: "security", label: "PIN и защита" },
-          { key: "print", label: "Печать" },
-          { key: "customers", label: "Клиенты" },
-          { key: "assist", label: "Помощник" },
-          { key: "sync", label: "Связь и копии" },
-          { key: "look", label: "Внешний вид" },
-          { key: "modules", label: "Модули" },
-        ]}
-      />
+      <SettingsTabs current="roles" company={canCompany} roles />
       <p className="page__lead">Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены</p>
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
       <div className="roles">

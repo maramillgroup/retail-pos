@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ConfirmDialog, CountedInput, PanelRow, PanelSection, SidePanel, dateError, dmy, normalizeDate, parseDmy, scrollToFirstError, todayIso } from "@retail/ui-kit";
+import { ConfirmDialog, CountedInput, dateError, dmy, normalizeDate, PanelRow, PanelSection, parseDmy, PickList, scrollToFirstError, SidePanel, todayIso } from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { SupplierPanel } from "../suppliers/SupplierPanel";
 
@@ -80,17 +80,9 @@ export function HeadPanel({
       }
     >
       <PanelSection title="Поставщик">
+        {/* Список ui-kit с поиском, а не системный (замечание 16 к b1.3). */}
         <PanelRow label="Поставщик">
-          {(id) => (
-            <select id={id} value={supplier} onChange={(e) => setSupplier(e.target.value)}>
-              <option value="">— не выбран —</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          )}
+          {() => <PickList label="Поставщик" value={supplier} search options={[["", "— не выбран —"], ...suppliers.map((s): [string, string] => [s.id, s.name])]} onChange={setSupplier} />}
         </PanelRow>
         {canCreateSupplier && (
           <button type="button" className="uk-sp__addchar" onClick={() => setNewSupplier(true)}>

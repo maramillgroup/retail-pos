@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { typePin } from "./helpers";
+import { closePanel, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.3: правила ввода — одна деталь ui-kit на каждом экране, тесты действий. */
@@ -82,4 +82,49 @@ test("1–3, 9: цены в панели товара — ошибка у пол
   await cost.pressSequentially("12000.5");
   await expect(cost).toHaveValue("12 000,5");
   await expect(cost).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("шаг 2: «Настройки › Компания › Числа и округление» — без тиынов цена с копейками — ошибка у поля", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
+  await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
+  await pick(page, "Цены с тиынами", "Нет — только целые тенге");
+  await pick(page, "Цена по проценту округляется до", "10 ₸");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход" }).click();
+  await page.getByRole("dialog", { name: "Новый приход" }).getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Цена продажи").pressSequentially("24000,5");
+  await expect(panel.getByRole("alert").filter({ hasText: "Только целое число" })).toBeVisible();
+  await closePanel(panel);
+
+  // Вернуть как было: другие сценарии считают с тиынами.
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
+  await pick(page, "Цены с тиынами", "Да — до 2 знаков после запятой");
+  await pick(page, "Цена по проценту округляется до", "1 ₸");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+});
+
+test("16: поставщик в шапке прихода — список ui-kit с поиском", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход" }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await head.getByRole("button", { name: "Поставщик", exact: true }).click();
+  await head.getByRole("searchbox", { name: "Поставщик: поиск" }).fill("сапоги");
+  const list = head.getByRole("listbox", { name: "Поставщик" });
+  await expect(list.getByRole("option")).toHaveCount(1);
+  await list.getByRole("option").first().click();
+  await expect(head.getByRole("button", { name: "Поставщик", exact: true })).toHaveText("Сапоги Плюс");
+  await closePanel(head);
 });

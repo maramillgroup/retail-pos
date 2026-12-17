@@ -2,21 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   ColumnsMenu,
-  ProductSearch,
-  fold,
   DataTable,
   ErrorBanner,
+  fold,
+  formatMoney,
   Icon,
   IconButton,
-  Skeleton,
-  Toast,
-  formatMoney,
-  plural,
-  useScanner,
-  type Column,
-  printPage,
   labelPaper,
   listPrinters,
+  PickList,
+  plural,
+  printPage,
+  ProductSearch,
+  Skeleton,
+  Toast,
+  useScanner,
+  type Column,
   type PrintResult,
   type SystemPrinter,
 } from "@retail/ui-kit";
@@ -501,32 +502,31 @@ export function Labels({
             </span>
             {emptyFields.length > 0 && !sample && <span className="lbls__hint">{`У «${shown.name}» не заполнено: ${emptyFields.join(", ")} — на этикетке этих строк не будет.`}</span>}
             {printers && (
-              <label className="lbls__printer">
+              <span className="lbls__printer">
                 <span>Принтер</span>
-                <select
+                <PickList
+                  label="Принтер"
                   value={printerName}
-                  onChange={(e) => {
-                    setPrinterName(e.target.value);
-                    prefs.saveLabelPrinter(kindKey, e.target.value);
+                  options={[...printers.map((p): [string, string] => [p.name, `${p.name}${p.isDefault ? " — по умолчанию" : ""}`]), ["", "Другой принтер… (окно печати)"]]}
+                  onChange={(v) => {
+                    setPrinterName(v);
+                    prefs.saveLabelPrinter(kindKey, v);
                   }}
-                >
-                  {printers.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                      {p.isDefault ? " — по умолчанию" : ""}
-                    </option>
-                  ))}
-                  <option value="">Другой принтер… (окно печати)</option>
-                </select>
-              </label>
+                />
+              </span>
             )}
-            <label className="lbls__printer">
+            <span className="lbls__printer">
               <span>Бумага</span>
-              <select value={printer} onChange={(e) => setPrinter(e.target.value as "thermal" | "a4")}>
-                <option value="thermal">Этикетка на страницу (принтер этикеток)</option>
-                <option value="a4">Лист A4 наклеек (обычный принтер)</option>
-              </select>
-            </label>
+              <PickList
+                label="Бумага"
+                value={printer}
+                options={[
+                  ["thermal", "Этикетка на страницу (принтер этикеток)"],
+                  ["a4", "Лист A4 наклеек (обычный принтер)"],
+                ]}
+                onChange={(v) => setPrinter(v as "thermal" | "a4")}
+              />
+            </span>
             {printer === "a4" && <span className="lbls__hint">Нужен {sheet.title}; этикетка печатается по центру каждой наклейки.</span>}
           </div>
           {shown && (

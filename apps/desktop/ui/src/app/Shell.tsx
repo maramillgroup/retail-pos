@@ -21,7 +21,7 @@ import {
   type StoreMenuItem,
 } from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
-import { RolesPage } from "../modules/settings/Roles";
+import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
@@ -264,8 +264,8 @@ export function Shell({ me, session, onLock }: { me: Me; session: string; onLock
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
-          ) : section === "settings" && me.permissions.includes("settings.roles") ? (
-            <RolesPage session={session} onLock={onLock} />
+          ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
+            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : (

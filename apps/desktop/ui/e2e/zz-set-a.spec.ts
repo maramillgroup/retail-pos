@@ -81,7 +81,7 @@ test("А5: артикул уже есть — ошибка у поля сраз�
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   // Владелец выбирает единицу (как в «Изменить товар»).
-  await expect(panel.getByRole("combobox", { name: "Единица" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Единица", exact: true })).toBeVisible();
   await panel.getByLabel("Закупочная цена, за ед.").fill("77777");
   await panel.getByLabel(/^Артикул\*?$/).fill("a-124");
   await panel.getByLabel(/^Артикул\*?$/).press("Tab");

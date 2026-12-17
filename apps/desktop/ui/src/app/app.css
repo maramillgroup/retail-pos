@@ -75,3 +75,14 @@
 .roles__menu-card { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .roles__menu-card span { font-size: 12px; color: var(--ink-2); }
 .roles__label { font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* «Настройки › Компания» — числа и округление (ADR-0033). */
+.set-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; max-width: 760px; }
+.set-card__title { margin: 0; font-size: 16px; font-weight: 600; }
+.set-row { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; gap: 4px 16px; }
+.set-row .uk-pick { justify-self: start; }
+.set-row__label { font-size: 14px; color: var(--ink-2); }
+.set-row__hint { grid-column: 2; font-size: 13px; color: var(--muted); }
+.set-units { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink); }
+.set-card__foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+@media (max-width: 760px) { .set-row { grid-template-columns: minmax(0, 1fr); } .set-row__hint { grid-column: 1; } }

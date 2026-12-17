@@ -730,15 +730,7 @@ export function ProductPanel({
         {canChooseUnit && editable ? (
           <>
             <PanelRow label="Единица">
-              {(id) => (
-                <select id={id} value={unit?.code ?? "pcs"} onChange={(e) => setUnitChoice(e.target.value)}>
-                  {refs.units.map((u) => (
-                    <option key={u.code} value={u.code}>
-                      {u.name_short}
-                    </option>
-                  ))}
-                </select>
-              )}
+              {() => <PickList label="Единица" value={unit?.code ?? "pcs"} options={refs.units.map((u): [string, string] => [u.code, u.name_short])} onChange={setUnitChoice} />}
             </PanelRow>
             <span className="uk-sp__note prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
           </>
