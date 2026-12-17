@@ -25,6 +25,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
+  printPage,
 } from "@retail/ui-kit";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -167,10 +168,11 @@ export function Places({ env }: { env: StockEnv }) {
   useEffect(() => {
     if (!printing && !labels) return;
     const t = window.setTimeout(() => {
-      window.print();
       if (labels) void api.placeLabelsPrinted(session, labels.rows.map((r) => r.place.id)).catch(() => undefined);
-      setPrinting(null);
-      setLabels(null);
+      printPage(() => {
+        setPrinting(null);
+        setLabels(null);
+      });
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing, labels, session]);

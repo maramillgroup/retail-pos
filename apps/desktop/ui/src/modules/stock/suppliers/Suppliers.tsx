@@ -26,6 +26,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
+  printPage,
 } from "@retail/ui-kit";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -148,8 +149,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   useEffect(() => {
     if (!printing) return;
     const t = window.setTimeout(() => {
-      window.print();
-      setPrinting(null);
+      printPage(() => setPrinting(null));
     }, 50);
     return () => window.clearTimeout(t);
   }, [printing]);
