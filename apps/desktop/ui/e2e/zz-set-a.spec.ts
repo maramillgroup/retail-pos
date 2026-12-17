@@ -82,16 +82,16 @@ test("А5: артикул уже есть — ошибка у поля сраз�
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   // Владелец выбирает единицу (как в «Изменить товар»).
   await expect(panel.getByRole("combobox", { name: "Единица" })).toBeVisible();
-  await panel.getByLabel("Закупочная цена, за ед.").fill("15000");
+  await panel.getByLabel("Закупочная цена, за ед.").fill("77777");
   await panel.getByLabel(/^Артикул\*?$/).fill("a-124");
   await panel.getByLabel(/^Артикул\*?$/).press("Tab");
   const hit = panel.getByRole("alert").filter({ hasText: "уже есть" });
   await expect(hit).toContainText(/Артикул A-124 уже есть: «/);
   await hit.getByRole("button", { name: "Взять найденный товар" }).click();
-  // А6: данные брошенной карточки сброшены — закупочная из последней закупки товара, не введённые 15 000.
+  // А6: данные брошенной карточки сброшены — закупочная из последней закупки товара, не введённые 77 777.
   await expect(panel.getByRole("group", { name: /^Количество, размер / }).first()).toBeVisible();
   await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue("");
-  await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue(/15/);
+  await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue(/777/);
   await expect(panel.getByRole("alert")).toHaveCount(0);
 });
 
