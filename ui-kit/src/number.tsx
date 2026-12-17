@@ -39,12 +39,12 @@ export function percentRules(n: NumberSettings): NumberRules {
 /** Количество штучного товара (пара, шт., компл.): целое от 1 до 999. */
 export const QTY_RULES: NumberRules = { decimals: 0, min: 1, max: 999 };
 
-const ALLOWED = /^[\s \d.,−-]*$/;
+const ALLOWED = /^[\s\u00a0\d.,−-]*$/;
 
 /** Набранный текст → вид поля: разряды пробелами, «.» → «,», «-» → «−». Неверный текст остаётся как есть. */
 export function numberText(raw: string): string {
   if (!ALLOWED.test(raw)) return raw;
-  const t = raw.replace(/[\s ]/g, "").replace(/\./g, ",").replace(/-/g, "−");
+  const t = raw.replace(/[\s\u00a0]/g, "").replace(/\./g, ",").replace(/-/g, "−");
   if (!t) return "";
   const minus = t.startsWith("−") ? "−" : "";
   const body = minus ? t.slice(1) : t;
@@ -57,7 +57,7 @@ export function numberText(raw: string): string {
 
 /** Ошибка у поля или `null`; пустое поле — не ошибка (обязательность проверяет форма). */
 export function numberError(text: string, rules: NumberRules): string | null {
-  const t = text.replace(/[\s ]/g, "");
+  const t = text.replace(/[\s\u00a0]/g, "");
   if (!t) return null;
   if (!ALLOWED.test(text)) return rules.decimals > 0 ? "Только цифры и запятая" : "Только цифры";
   const norm = t.replace(/\./g, ",").replace(/-/g, "−");
@@ -83,7 +83,7 @@ function show(v: number): string {
 /** Число из поля или `null` (пусто или ошибка). */
 export function parseNumber(text: string, rules: NumberRules): number | null {
   if (!text.trim() || numberError(text, rules)) return null;
-  return Number(text.replace(/[\s ]/g, "").replace(/,/g, ".").replace(/−/g, "-"));
+  return Number(text.replace(/[\s\u00a0]/g, "").replace(/,/g, ".").replace(/−/g, "-"));
 }
 
 /** Сумма из поля в тиынах или `null`. */
