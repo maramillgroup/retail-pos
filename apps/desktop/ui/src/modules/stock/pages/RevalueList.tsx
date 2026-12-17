@@ -218,6 +218,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => d.total_qty },
       {
         key: "items",
+        hideBelow: 900,
         title: "Товары",
         wrap: true,
         minWidth: 220,
@@ -243,7 +244,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         title: "Статус",
         render: (d) => (d.status === "posted" ? <StatusPill kind="ok">Проведено</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>),
       },
-      { key: "author", title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [],
   );

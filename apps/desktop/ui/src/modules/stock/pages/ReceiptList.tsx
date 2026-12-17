@@ -253,6 +253,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       {
         key: "types",
+        hideBelow: 1050,
         title: "Типы товаров",
         wrap: true,
         minWidth: 160,
@@ -275,15 +276,15 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "price", title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
-      { key: "labels", title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
+      { key: "price", hideBelow: 1050, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
+      { key: "labels", hideBelow: 1050, title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
       {
         key: "status",
         title: "Статус",
         render: (d) => (d.status === "posted" ? <StatusPill kind="ok">Проведён</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>),
       },
-      { key: "supplier", title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "author", title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "supplier", hideBelow: 900, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
+      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [units_, seeCost],
   );

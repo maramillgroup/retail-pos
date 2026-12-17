@@ -242,8 +242,8 @@ export function Products({ env }: { env: StockEnv }) {
   const columns: Column<ProductRow>[] = useMemo(
     () => [
       { key: "name", title: "Товар", wrap: true, minWidth: 220, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
-      { key: "article", title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="prod-muted">{r.article}</span> },
-      { key: "season", title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
+      { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="prod-muted">{r.article}</span> },
+      { key: "season", hideBelow: 1050, title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
       {
         key: "sizes",
         title: "Размеры в наличии",
@@ -261,7 +261,7 @@ export function Products({ env }: { env: StockEnv }) {
       },
       { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <span style={{ fontWeight: 600 }}>{r.qty}</span> },
       { key: "price", title: "Цена", sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
-      { key: "place", title: "Место", sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
+      { key: "place", hideBelow: 900, title: "Место", sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
     ],
     [session],
   );

@@ -569,3 +569,5 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 /* Поле только для чтения (проведённый документ) — текстом, не похоже на поле ввода (замечание 56 к b1.2). */
 .uk-sp__row > input[readonly], .uk-sp__row > input:disabled, .uk-sp__row > textarea[readonly] { border-color: transparent; background: transparent; padding-left: 0; box-shadow: none; color: var(--ink); cursor: default; }
 .uk-sp__row > select:disabled { border-color: transparent; background: transparent; padding-left: 0; color: var(--ink); cursor: default; }
+/* Длинный текст в ячейке — две строки и «…» (замечание 39 к b1.2). */
+.uk-clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

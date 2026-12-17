@@ -234,10 +234,11 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
-      { key: "supplier", title: "Поставщик", wrap: true, sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
+      { key: "supplier", hideBelow: 1050, title: "Поставщик", wrap: true, sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
       { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => d.total_qty },
       {
         key: "items",
+        hideBelow: 900,
         title: "Товары",
         wrap: true,
         minWidth: 220,
@@ -264,13 +265,13 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "photo", title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
+      { key: "photo", hideBelow: 1050, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
       {
         key: "status",
         title: "Статус",
         render: (d) => (d.status === "posted" ? <StatusPill kind="ok">Проведено</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>),
       },
-      { key: "author", title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [seeCost],
   );
