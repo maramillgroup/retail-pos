@@ -105,7 +105,7 @@ export function Labels({
   /** Принтеры системы (в браузере — `null`) и выбранный; `""` — «Другой принтер…» (окно печати системы). */
   const [printers, setPrinters] = useState<SystemPrinter[] | null>(null);
   const [printerName, setPrinterName] = useState("");
-  const [printing, setPrinting] = useState(false);
+  const [sending, setSending] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<ListView>(() => prefs.listView("labels.rows") ?? { order: COLS, hidden: [], perPage: 50 });
@@ -242,7 +242,7 @@ export function Labels({
     const style = document.createElement("style");
     style.textContent = printer === "thermal" ? `@page { size: ${kind.w}mm ${kind.h}mm; margin: 0; }` : "@page { size: A4; margin: 0; }";
     document.head.appendChild(style);
-    setPrinting(true);
+    setSending(true);
     let result: PrintResult;
     try {
       result = await printPage(() => style.remove(), printer === "thermal" ? labelPaper(kind.w, kind.h) : labelPaper(210, 297), printerName || null);
@@ -250,7 +250,7 @@ export function Labels({
       setToast(e instanceof Error ? e.message : "Печать не удалась — попробуйте ещё раз");
       return;
     } finally {
-      setPrinting(false);
+      setSending(false);
     }
     if (result !== "printed") return;
     if (docId) {
@@ -522,7 +522,7 @@ export function Labels({
           </b>{" "}
           · {kind.title} {kind.w} × {kind.h} мм
         </span>
-        <Button variant="primary" disabled={total === 0 || printing} onClick={() => void print()}>
+        <Button variant="primary" disabled={total === 0 || sending} onClick={() => void print()}>
           Печать · {total}
         </Button>
       </div>
