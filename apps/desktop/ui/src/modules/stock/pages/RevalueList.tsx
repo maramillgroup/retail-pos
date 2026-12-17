@@ -28,6 +28,8 @@ import {
   type ShareSettings,
   printPage,
   sheetPaper,
+  PeriodField,
+  periodError,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView, type UnitView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -179,7 +181,8 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const draftFilters = useMemo((): Filters | null => {
     const from = parseDmy(draft.from);
     const to = parseDmy(draft.to);
-    return from === null || to === null ? null : { ...draft.rest, from, to };
+    // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
+    return from === null || to === null || periodError(draft.from, draft.to) ? null : { ...draft.rest, from, to };
   }, [draft]);
   useEffect(() => {
     if (!panel || !draftFilters) return;
@@ -397,29 +400,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
           showLabel={draftFilters ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, SHOW_FORMS)}` : "Проверьте даты периода"}
         >
           <FilterField label="Период">
-            {(id) => (
-              <div className="uk-fp__pair">
-                <input
-                  id={id}
-                  className="uk-fp__input"
-                  inputMode="numeric"
-                  placeholder="дд.мм.гггг"
-                  aria-label="Период с"
-                  aria-invalid={parseDmy(draft.from) === null}
-                  value={draft.from}
-                  onChange={(e) => setDraft({ ...draft, from: e.target.value })}
-                />
-                <input
-                  className="uk-fp__input"
-                  inputMode="numeric"
-                  placeholder="дд.мм.гггг"
-                  aria-label="Период по"
-                  aria-invalid={parseDmy(draft.to) === null}
-                  value={draft.to}
-                  onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-                />
-              </div>
-            )}
+            {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
           </FilterField>
           <Choice label="Причина" all="Все" value={draft.rest.reason} options={reasons.map((r) => [r.id, reasonTitle(r.name)])} onChange={(v) => setRest({ reason: v })} />
           <Choice label="Поставщик" all="Все" value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
