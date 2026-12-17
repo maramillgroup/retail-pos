@@ -333,6 +333,8 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-a4 table { width: 100%; border-collapse: collapse; margin-top: 6px; }
 .uk-a4 th, .uk-a4 td { border: 1px solid #9a9a92; padding: 3px 4px; text-align: left; font-size: 8px; white-space: normal; font-weight: 400; }
 .uk-a4 th { background: #f1f1ec; }
+/* Заголовки столбцов листа — в одну строку: «Кол-во» не переносится (замечание 19 к b1.3). */
+.uk-a4 th { white-space: nowrap; }
 /* Подписи — сразу под таблицей, слева, одна под другой (замечание 55 к b1.2). */
 .uk-a4__sign { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 28px; }
 .uk-a4__total td { font-weight: 700; border-top: 2px solid currentColor; }
