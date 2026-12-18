@@ -313,7 +313,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setPanel({ kind: "add", code });
   }, [draft, id]);
   useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);
-  const editable = draft && can(env, INFO.draft);
+  // Чужой черновик при праве «свои» — только просмотр (замечание 134 к b1.6): решает сервер.
+  const editable = draft && can(env, INFO.draft) && doc.editable;
 
   // Сканер: товар из базы открывается в панели с размером 1 (ТЗ 9.4).
   useScanner(

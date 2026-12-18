@@ -443,6 +443,11 @@ pub(crate) async fn lock_draft(
     version: Option<i32>,
 ) -> AppResult<r::Header> {
     let h = lock_doc(conn, ctx, t, id).await?;
+    // Право черновика «свои» (продавец) — только свои черновики: чужой не правится и не удаляется (замечание 134
+    // к b1.6, ADR-0035).
+    if !ctx.granted.all(t.draft_permission()) && h.created_by != Some(ctx.user()?) {
+        return Err(AppError::Forbidden);
+    }
     if h.status != "draft" {
         return Err(AppError::Validation(
             "Проведённый документ не изменяется — сначала отмените проведение".into(),
@@ -907,6 +912,11 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
             }),
         }
     }
+    let editable = d.status == "draft"
+        && DocType::from_code(&d.doc_type).is_some_and(|t| {
+            ctx.granted.has(t.draft_permission())
+                && (ctx.granted.all(t.draft_permission()) || (d.created_by.is_some() && d.created_by == ctx.user_id))
+        });
     Ok(DocumentView {
         qty_units: units,
         lines: lines
@@ -997,6 +1007,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         updated_at: d.updated_at.to_rfc3339(),
         author: author(d.author_first, d.author_last),
         version: d.version,
+        editable,
     })
 }
 

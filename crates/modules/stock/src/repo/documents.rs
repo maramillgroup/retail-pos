@@ -54,13 +54,14 @@ pub struct Header {
     pub currency: String,
     pub supplier_id: Option<Uuid>,
     pub version: i32,
+    pub created_by: Option<Uuid>,
 }
 
 /// Шапка документа с блокировкой до конца транзакции: проведение и правка идут по одному.
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Header>> {
     Ok(sqlx::query_as!(
         Header,
-        r#"SELECT store_id, doc_type, number, status, currency AS "currency!", supplier_id, version
+        r#"SELECT store_id, doc_type, number, status, currency AS "currency!", supplier_id, version, created_by
            FROM documents WHERE id = $1 FOR UPDATE"#,
         id
     )
@@ -345,6 +346,7 @@ pub struct ViewRow {
     pub author_first: Option<String>,
     pub author_last: Option<String>,
     pub version: i32,
+    pub created_by: Option<Uuid>,
 }
 
 pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow>> {
@@ -353,7 +355,7 @@ pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow
         r#"SELECT d.id, d.store_id, d.doc_type, d.number, d.doc_date, d.status, d.supplier_id, s.name AS "supplier_name?",
                   d.supplier_doc_no, d.supplier_doc_date, d.reason_id, d.comment, d.total_qty, d.total_cost,
                   d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason, d.labels_printed_at, d.updated_at,
-                  u.first_name AS "author_first?", u.last_name AS "author_last?", d.version
+                  u.first_name AS "author_first?", u.last_name AS "author_last?", d.version, d.created_by
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by

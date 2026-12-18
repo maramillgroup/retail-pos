@@ -123,9 +123,9 @@ permissions! {
     StockProductsView = "stock.products.view", "Склад", "товары и остатки", Allow, Allow, Allow;
     StockProductsViewCost = "stock.products.view_cost", "Склад", "видеть закупочную цену и себестоимость", Allow, Allow, Deny;
     StockProductsEdit = "stock.products.edit", "Склад", "изменить карточку товара", Allow, Allow, Deny;
-    StockReceiptDraft = "stock.receipt.draft", "Склад", "создать и править черновик прихода", Allow, Allow, Allow;
+    StockReceiptDraft = "stock.receipt.draft", "Склад", "создать и править черновик прихода", Allow, Allow, Own;
     StockReceiptPost = "stock.receipt.post", "Склад", "провести приход", AllowPin, AllowPin, Deny;
-    StockWriteoffDraft = "stock.writeoff.draft", "Склад", "черновик списания", Allow, Allow, Allow;
+    StockWriteoffDraft = "stock.writeoff.draft", "Склад", "черновик списания", Allow, Allow, Own;
     StockWriteoffPost = "stock.writeoff.post", "Склад", "провести списание", AllowPin, AllowPin, Deny;
     StockInventoryCount = "stock.inventory.count", "Склад", "считать по местам", Allow, Allow, Allow;
     StockInventoryPost = "stock.inventory.post", "Склад", "начать и провести инвентаризацию", AllowPin, AllowPin, Deny;

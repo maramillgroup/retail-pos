@@ -202,6 +202,9 @@ pub struct DocumentView {
     pub updated_at: String,
     pub author: String,
     pub version: i32,
+    /// Черновик, который этот сотрудник может править и удалять: право черновика и, при области «свои», — автор
+    /// (замечание 134 к b1.6).
+    pub editable: bool,
     pub lines: Vec<LineView>,
 }
 

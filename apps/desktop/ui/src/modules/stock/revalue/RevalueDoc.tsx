@@ -244,7 +244,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const draft = doc?.status === "draft";
   useDropEmptyDraft(env.session, "revaluations", id, draft && lines.length === 0);
-  const editable = draft && can(env, INFO.draft);
+  // Чужой черновик при праве «свои» — только просмотр (замечание 134 к b1.6): решает сервер.
+  const editable = draft && can(env, INFO.draft) && doc.editable;
   const seeCost = can(env, "stock.products.view_cost");
 
   // Товар документа — для панели «Изменить товар».

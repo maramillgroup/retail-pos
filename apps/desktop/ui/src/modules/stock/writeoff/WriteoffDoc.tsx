@@ -252,7 +252,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const draft = doc?.status === "draft";
   useDropEmptyDraft(env.session, "writeoffs", id, draft && lines.length === 0);
-  const editable = draft && can(env, INFO.draft);
+  // Чужой черновик при праве «свои» — только просмотр (замечание 134 к b1.6): решает сервер.
+  const editable = draft && can(env, INFO.draft) && doc.editable;
 
   // Сканер: размер товара открывается в панели с количеством 1 (макет WriteoffDoc 02-add).
   // Сканер (ввод с клавиатуры и Enter, ADR-0019 п. 7): размера нет в черновике — панель с этим размером, 1 пара;
