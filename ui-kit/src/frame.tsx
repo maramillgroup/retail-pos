@@ -26,6 +26,8 @@ export function TopBar({
   onPeek,
   onBack,
   onForward,
+  canBack = true,
+  canForward = true,
   search,
   storeName,
   userName,
@@ -37,6 +39,9 @@ export function TopBar({
   onPeek?: (on: boolean) => void;
   onBack: () => void;
   onForward: () => void;
+  /** Есть куда вернуться / идти вперёд — иначе кнопка неактивна (замечание 153 к b1.6). */
+  canBack?: boolean;
+  canForward?: boolean;
   /** Поле поиска (вместе с выпадающими результатами) — даёт экран-владелец. */
   search?: ReactNode;
   storeName: string;
@@ -77,10 +82,10 @@ export function TopBar({
         >
           <Icon name="menu" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic" aria-label="Назад" data-tip="Назад" onClick={onBack}>
+        <button type="button" className="uk-topbar__ic" aria-label="Назад" data-tip="Назад" disabled={!canBack} onClick={onBack}>
           <Icon name="back" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label="Вперёд" data-tip="Вперёд" onClick={onForward}>
+        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label="Вперёд" data-tip="Вперёд" disabled={!canForward} onClick={onForward}>
           <Icon name="forward" size={18} strokeWidth={2} />
         </button>
       </div>

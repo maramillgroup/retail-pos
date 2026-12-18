@@ -13,6 +13,34 @@ struct Geometry {
     y: i32,
     width: u32,
     height: u32,
+    /// Окно было развёрнуто или во весь экран — так и открывается (замечание 152 к b1.6); x/y/размер — обычного окна.
+    #[serde(default)]
+    maximized: bool,
+    #[serde(default)]
+    fullscreen: bool,
+}
+
+fn read(app: &AppHandle) -> Option<Geometry> {
+    let text = fs::read_to_string(geometry_path(app)?).ok()?;
+    serde_json::from_str::<Geometry>(&text).ok()
+}
+
+fn write(app: &AppHandle, g: &Geometry) {
+    if let (Some(path), Ok(text)) = (geometry_path(app), serde_json::to_string(g)) {
+        let _ = fs::write(path, text);
+    }
+}
+
+/// Развёрнуть или открыть во весь экран, как было при выходе. Вызывать после проверки, что окно на экране.
+pub fn restore_state(window: &WebviewWindow) {
+    let Some(g) = read(window.app_handle()) else {
+        return;
+    };
+    if g.fullscreen {
+        let _ = window.set_fullscreen(true);
+    } else if g.maximized {
+        let _ = window.maximize();
+    }
 }
 
 fn geometry_path(app: &AppHandle) -> Option<PathBuf> {
@@ -23,13 +51,7 @@ fn geometry_path(app: &AppHandle) -> Option<PathBuf> {
 
 /// Прежние положение и размер окна.
 pub fn restore(window: &WebviewWindow) {
-    let Some(path) = geometry_path(window.app_handle()) else {
-        return;
-    };
-    let Ok(text) = fs::read_to_string(path) else {
-        return;
-    };
-    let Ok(g) = serde_json::from_str::<Geometry>(&text) else {
+    let Some(g) = read(window.app_handle()) else {
         return;
     };
     if g.width >= 640 && g.height >= 560 {
@@ -49,28 +71,35 @@ pub fn remember(window: &WebviewWindow) {
 }
 
 fn save(window: &WebviewWindow) {
-    // Развёрнутое, свёрнутое и во весь экран не запоминаются — иначе обычное окно откроется не того размера.
-    if window.is_maximized().unwrap_or(false)
-        || window.is_minimized().unwrap_or(false)
-        || window.is_fullscreen().unwrap_or(false)
-    {
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let app = window.app_handle();
+    let maximized = window.is_maximized().unwrap_or(false);
+    let fullscreen = window.is_fullscreen().unwrap_or(false);
+    // Развёрнутое и во весь экран: запоминается только это, размер — прежнего обычного окна.
+    if maximized || fullscreen {
+        if let Some(mut g) = read(app) {
+            g.maximized = maximized;
+            g.fullscreen = fullscreen;
+            write(app, &g);
+        }
         return;
     }
     let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) else {
         return;
     };
-    let Some(path) = geometry_path(window.app_handle()) else {
-        return;
-    };
-    let g = Geometry {
-        x: pos.x,
-        y: pos.y,
-        width: size.width,
-        height: size.height,
-    };
-    if let Ok(text) = serde_json::to_string(&g) {
-        let _ = fs::write(path, text);
-    }
+    write(
+        app,
+        &Geometry {
+            x: pos.x,
+            y: pos.y,
+            width: size.width,
+            height: size.height,
+            maximized: false,
+            fullscreen: false,
+        },
+    );
 }
 
 /// Пункты «Справки» выполняет окно: журнал и номер поддержки — там.

@@ -103,7 +103,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, [allowed]);
 
   useEffect(() => {
-    if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(null, "", `#/${section}`);
+    if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(window.history.state, "", `#/${section}`);
   }, [section, allowed]);
 
   // Уже 760 px меню скрыто всегда — открывается кнопкой поверх затемнения (замечание 43 к b1.2).
@@ -139,6 +139,28 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
 
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [profile, setProfile] = useState(false);
+  // «Назад» и «Вперёд» неактивны, когда идти некуда (замечание 153 к b1.6): номер записи истории — в её state.
+  const [nav, setNav] = useState({ pos: 0, max: 0 });
+  useEffect(() => {
+    let pos = 0;
+    let max = 0;
+    let len = window.history.length;
+    window.history.replaceState({ ...(window.history.state ?? {}), retailNav: 0 }, "");
+    const on = () => {
+      const n = (window.history.state as { retailNav?: number } | null)?.retailNav;
+      if (typeof n === "number") pos = n;
+      else {
+        // Новая запись — дальше на одну; замена текущей (location.replace) — номер прежний.
+        pos = window.history.length > len ? pos + 1 : pos;
+        max = pos;
+        window.history.replaceState({ ...(window.history.state ?? {}), retailNav: pos }, "");
+      }
+      len = window.history.length;
+      setNav({ pos, max: Math.max(max, pos) });
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   // Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах, данные остаются; связь вернулась — экран
   // загружается заново сам, если не открыта панель или окно с введёнными данными.
   const link = useLink();
@@ -293,6 +315,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
               if (!v) setPeek(false); else if (!justToggled.current && menuMode === "hidden" && !narrow) setPeek(true);
             }}
             onBack={() => window.history.back()}
+            canBack={nav.pos > 0}
+            canForward={nav.pos < nav.max}
             onForward={() => window.history.forward()}
             search={<TopBarSearch value="" onChange={() => undefined} disabled />}
             storeName={me.store_name}

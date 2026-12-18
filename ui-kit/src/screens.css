@@ -11,6 +11,7 @@
 .uk-topbar { position: relative; z-index: 20; height: 48px; flex: 0 0 auto; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .uk-topbar__nav { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
 .uk-topbar__ic { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
+.uk-topbar__ic:disabled { opacity: 0.35; cursor: default; }
 .uk-topbar__ic:hover { background: var(--hover); color: var(--ink); }
 .uk-topbar__ic:focus-visible, .uk-store__btn:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .uk-crumbs { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }

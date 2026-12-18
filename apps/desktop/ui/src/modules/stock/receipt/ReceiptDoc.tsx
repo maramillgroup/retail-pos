@@ -309,7 +309,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     const code = presetCode.current;
     if (!code || !draft) return;
     presetCode.current = null;
-    window.history.replaceState(null, "", stockHref("receipts", id));
+    window.history.replaceState(window.history.state, "", stockHref("receipts", id));
     setPanel({ kind: "add", code });
   }, [draft, id]);
   useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);

@@ -232,3 +232,19 @@ test("144: связь пропала на «Провести» с PIN — окн
   });
   expect(again.ok()).toBe(false);
 });
+
+test("153: «Назад» и «Вперёд» неактивны, когда идти некуда", async ({ page }) => {
+  await enter(page);
+  const back = page.getByRole("button", { name: "Назад", exact: true });
+  const fwd = page.getByRole("button", { name: "Вперёд", exact: true });
+  await expect(back).toBeDisabled();
+  await expect(fwd).toBeDisabled();
+  await stockTab(page, "Товары");
+  await expect(back).toBeEnabled();
+  for (let i = 0; i < 5 && (await back.isEnabled()); i++) {
+    await back.click();
+    await page.waitForTimeout(200);
+  }
+  await expect(back).toBeDisabled();
+  await expect(fwd).toBeEnabled();
+});
