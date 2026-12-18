@@ -305,7 +305,7 @@ function RegionCard({ session }: { session: string }) {
           <div className="set-row">
             <span className="set-row__label">Язык программы и чека</span>
             <span>Русский</span>
-            <span className="set-row__hint">Казахский — скоро. Язык по умолчанию для магазина; свой язык сотрудник выберет в «Внешнем виде»</span>
+            <span className="set-row__hint">Казахский — скоро. Язык по умолчанию для магазина</span>
           </div>
           <div className="set-card__foot">
             {done && !changed && <span aria-live="polite">Сохранено</span>}

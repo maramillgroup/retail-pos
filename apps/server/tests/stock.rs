@@ -4148,16 +4148,28 @@ async fn seller_never_gets_purchase_cost() {
     let (posted_doc, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
     let product = posted["lines"][0]["product_id"].as_str().unwrap().to_owned();
 
-    // Черновик с закупкой — от владельца.
-    let d = post(
+    // Черновик — у продавца, закупку дописывает владелец (замечания 133, 134 к b1.6).
+    let mine = post(
         &app,
-        &owner,
+        &seller,
         "/api/v1/stock/receipts",
         json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_100_000 }] }),
     )
     .await;
-    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
-    let doc = id(&d.body["id"]);
+    assert_eq!(mine.status, StatusCode::OK, "{:?}", mine.body);
+    let doc = id(&mine.body["id"]);
+    // Закупка продавца не принимается.
+    let by_owner = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}")).await;
+    assert!(by_owner.body["lines"][0]["unit_cost"].is_null(), "{:?}", by_owner.body);
+    let priced = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": by_owner.body["version"], "doc_date": DATE,
+            "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_100_000 }] }),
+    )
+    .await;
+    assert_eq!(priced.status, StatusCode::OK, "{:?}", priced.body);
 
     let no_cost = |v: &Value, what: &str| {
         assert!(v["total_cost"].is_null(), "{what}: {v:?}");
@@ -4171,16 +4183,17 @@ async fn seller_never_gets_purchase_cost() {
     };
     let draft = get(&app, &seller, &format!("/api/v1/stock/documents/{doc}")).await;
     assert_eq!(draft.status, StatusCode::OK);
+    assert_eq!(draft.body["editable"], json!(true));
     no_cost(&draft.body, "черновик");
     let done = get(&app, &seller, &format!("/api/v1/stock/documents/{posted_doc}")).await;
     no_cost(&done.body, "проведённый");
 
-    // Продавец сохраняет черновик — с закупкой или без — закупка владельца остаётся.
+    // Продавец сохраняет свой черновик — закупка владельца остаётся.
     let saved = post(
         &app,
         &seller,
         &format!("/api/v1/stock/receipts/{doc}"),
-        json!({ "version": d.body["version"], "doc_date": DATE,
+        json!({ "version": draft.body["version"], "doc_date": DATE,
             "lines": [{ "sku_id": sku37, "qty": 3, "unit_cost": 100 }] }),
     )
     .await;
@@ -4189,6 +4202,39 @@ async fn seller_never_gets_purchase_cost() {
     let by_owner = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}")).await;
     assert_eq!(by_owner.body["lines"][0]["unit_cost"], json!(1_100_000));
     assert_eq!(by_owner.body["lines"][0]["qty"], json!(3));
+
+    // Чужой черновик (владельца) продавец видит, но не правит и не удаляет (замечание 134 к b1.6).
+    let foreign = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "unit_cost": 1_000_000 }] }),
+    )
+    .await;
+    let fid = id(&foreign.body["id"]);
+    let seen = get(&app, &seller, &format!("/api/v1/stock/documents/{fid}")).await;
+    assert_eq!(
+        (seen.status, seen.body["editable"].clone()),
+        (StatusCode::OK, json!(false))
+    );
+    let edit = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{fid}"),
+        json!({ "version": foreign.body["version"], "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert_eq!(edit.status, StatusCode::FORBIDDEN, "{:?}", edit.body);
+    let del = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{fid}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::FORBIDDEN, "{:?}", del.body);
+    let owner_view = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}")).await;
+    assert_eq!(owner_view.body["editable"], json!(true));
 
     // Новый товар с закупкой от продавца — нельзя; без закупки — можно.
     let card = |cost: Value, article: &str| {
@@ -4249,5 +4295,216 @@ async fn seller_never_gets_purchase_cost() {
     );
     let suppliers = get(&app, &seller, "/api/v1/stock/suppliers").await;
     assert!(suppliers.body["year_cost"].is_null(), "{:?}", suppliers.body);
+    t.drop().await;
+}
+
+/// Поля закупки и себестоимости: без права «видеть себестоимость» — пусто или нет вовсе (замечание 132 к b1.6).
+const COST_KEYS: [&str; 10] = [
+    "unit_cost",
+    "avg_cost",
+    "last_cost",
+    "total_cost",
+    "cost_amount",
+    "markup",
+    "markup_bp",
+    "year_cost",
+    "draft_cost",
+    "cost",
+];
+
+/// Все места в ответе, где видна закупка: «путь = значение».
+fn cost_leaks(v: &Value, at: &str, out: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => {
+            // Документ прихода и списания: «сумма» строки — это закупка или себестоимость.
+            let cost_lines = m
+                .get("doc_type")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t == "receipt" || t == "writeoff");
+            for (k, x) in m {
+                let here = format!("{at}.{k}");
+                let empty = x.is_null() || x == &json!([]) || x == &json!(false);
+                if (COST_KEYS.contains(&k.as_str()) || k == "batches" || k == "cost_unknown") && !empty {
+                    out.push(format!("{here} = {x}"));
+                }
+                if cost_lines && k == "lines" {
+                    for (i, l) in x.as_array().into_iter().flatten().enumerate() {
+                        if !l["amount"].is_null() {
+                            out.push(format!("{here}[{i}].amount = {}", l["amount"]));
+                        }
+                    }
+                }
+                cost_leaks(x, &here, out);
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                cost_leaks(x, &format!("{at}[{i}]"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Замечание 132 к b1.6: тест сам обходит ВСЕ маршруты склада и каталога из `platform::Routes` (новый маршрут попадает
+/// под проверку без правки теста). Продавец: маршрут по праву, которого у него нет, — 403 «нет прав»; доступный
+/// GET-маршрут отвечает без закупки и себестоимости (документы всех видов, история, этикетки, поиск, виды, справочники);
+/// проверка строк Excel перед загрузкой — тоже без закупки.
+#[tokio::test]
+async fn every_stock_route_hides_cost_from_seller() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let (posted_doc, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = posted["lines"][0]["product_id"].as_str().unwrap().to_owned();
+    // Документы всех видов: черновик прихода продавца, проведённое списание, черновик переоценки владельца.
+    let draft = post(
+        &app,
+        &seller,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1 }] }),
+    )
+    .await;
+    assert_eq!(draft.status, StatusCode::OK, "{:?}", draft.body);
+    let w = post(
+        &app,
+        &owner,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "reason_id": r.writeoff_reason }] }),
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::OK, "{:?}", w.body);
+    let wp = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/writeoffs/{}/post", w.body["id"].as_str().unwrap()),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(wp.status, StatusCode::OK, "{:?}", wp.body);
+    let rv = post(
+        &app,
+        &owner,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "new_price": 2_000_000, "reason_id": r.revalue_reason }] }),
+    )
+    .await;
+    assert_eq!(rv.status, StatusCode::OK, "{:?}", rv.body);
+    let docs = [id(&draft.body["id"]), posted_doc, id(&w.body["id"]), id(&rv.body["id"])];
+    let places = get(&app, &owner, "/api/v1/stock/places").await.body;
+    let place = places["rows"][0]["place"]["id"].as_str().map(str::to_owned);
+    let suppliers = get(&app, &owner, "/api/v1/stock/suppliers").await.body;
+    let supplier = suppliers["rows"][0]["supplier"]["id"].as_str().map(str::to_owned);
+    let barcode = get(&app, &owner, &format!("/api/v1/catalog/products/{product}"))
+        .await
+        .body["skus"][0]["barcodes"][0]["code"]
+        .as_str()
+        .unwrap_or("0000")
+        .to_owned();
+
+    let me = get(&app, &seller, "/api/v1/auth/me").await.body;
+    let mine: Vec<String> = me["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap().to_owned())
+        .collect();
+    assert!(!mine.iter().any(|p| p == "stock.products.view_cost"), "{mine:?}");
+
+    // Подстановка параметров пути: каждый документ, товар, место, поставщик, штрихкод.
+    let expand = |path: &str| -> Vec<String> {
+        if path.contains("{product_id}") {
+            return vec![
+                path.replace("{id}", &docs[0].to_string())
+                    .replace("{product_id}", &product),
+            ];
+        }
+        if path.contains("{code}") {
+            return vec![path.replace("{code}", &barcode)];
+        }
+        if !path.contains("{id}") {
+            return vec![path.to_owned()];
+        }
+        let ids: Vec<String> = if path.starts_with("/products") {
+            vec![product.clone()]
+        } else if path.starts_with("/places") || path.starts_with("/locations") {
+            place.clone().into_iter().collect()
+        } else if path.starts_with("/suppliers") {
+            supplier.clone().into_iter().collect()
+        } else {
+            docs.iter().map(Uuid::to_string).collect()
+        };
+        ids.iter().map(|x| path.replace("{id}", x)).collect()
+    };
+    // Запросы с параметрами: поиск, списки с итогами, этикетки по размерам.
+    let query = |path: &str| -> &'static str {
+        match path {
+            "/products" => "?q=BT",
+            "/labels" => "",
+            _ => "",
+        }
+    };
+
+    let mut leaks = Vec::new();
+    let mut checked = 0;
+    for (prefix, specs) in [
+        ("/api/v1/stock", module_stock::routes().specs().to_vec()),
+        ("/api/v1/catalog", module_catalog::routes().specs().to_vec()),
+    ] {
+        for spec in specs {
+            let allowed = match spec.access {
+                platform::Access::Permission(p) => mine.iter().any(|c| c == p.code()),
+                _ => true,
+            };
+            for path in expand(&spec.path) {
+                let mut url = format!("{prefix}{path}{}", query(&spec.path));
+                if spec.path == "/labels" {
+                    url = format!("{prefix}/labels?skus={sku37}");
+                }
+                let resp = if spec.method == "GET" {
+                    get(&app, &seller, &url).await
+                } else if allowed {
+                    // Изменяющие маршруты продавца проверяются своими тестами; здесь — только «нет прав».
+                    continue;
+                } else {
+                    post(&app, &seller, &url, json!({})).await
+                };
+                if !allowed {
+                    assert_eq!(
+                        resp.status,
+                        StatusCode::FORBIDDEN,
+                        "{} {url}: продавцу нет прав",
+                        spec.method
+                    );
+                    continue;
+                }
+                assert_ne!(resp.status, StatusCode::FORBIDDEN, "GET {url}: право есть");
+                assert!(resp.status.as_u16() < 500, "GET {url}: {:?}", resp.body);
+                if resp.status == StatusCode::OK {
+                    checked += 1;
+                    cost_leaks(&resp.body, &url, &mut leaks);
+                }
+            }
+        }
+    }
+    assert!(checked >= 20, "проверено ответов: {checked}");
+
+    // Проверка строк Excel перед загрузкой: закупка из файла продавцу не показывается и не принимается.
+    let row = json!({ "line": 2, "article": "XL-1", "name": "Кеды тест", "category": "Обувь", "product_type": "Кеды",
+        "gender": "", "season": "", "color": "", "brand": "", "material": "", "country": "", "attributes": [],
+        "sizes": "37", "cost": "9000", "price": "20000", "barcode": "" });
+    let checked_rows = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{}/import/check", docs[0]),
+        json!({ "rows": [row] }),
+    )
+    .await;
+    assert_eq!(checked_rows.status, StatusCode::OK, "{:?}", checked_rows.body);
+    cost_leaks(&checked_rows.body, "import/check", &mut leaks);
+    assert!(leaks.is_empty(), "закупка видна продавцу:\n{}", leaks.join("\n"));
     t.drop().await;
 }
