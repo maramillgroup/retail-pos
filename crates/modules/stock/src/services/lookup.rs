@@ -158,13 +158,11 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
         .filter(|l| l.qty > 0)
         .filter_map(|l| {
             let r = rows.get(&l.sku_id)?;
-            let price = if revalue {
-                l.new_price.unwrap_or(r.price)
-            } else {
-                l.sale_price
-            };
+            // Цена на этикетке — всегда текущая цена продажи из карточки, а не цена строки документа: после
+            // переоценки этикетка по старому приходу печаталась по старой цене (замечание 87 к b1.6).
+            let price = r.price;
             let old_price = (revalue
-                && l.new_price.is_some_and(|n| n < l.sale_price)
+                && l.new_price.is_some_and(|n| n < l.sale_price && n == r.price)
                 && !l
                     .reason_id
                     .is_some_and(|r| price_error.get(&r).copied().unwrap_or(false)))

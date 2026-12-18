@@ -6,6 +6,9 @@ pub trait CountryPack {
     fn tax_id_error(&self, value: &str) -> Option<String>;
     /// Телефон к виду E.164 («+77011234567») или `None`, если это не номер страны.
     fn normalize_phone(&self, digits: &str) -> Option<String>;
+    /// Страна и валюта для экрана «Компания» и знака суммы (замечания 35, 36, 64 к b1.6): в экранах «₸» и «тиын»
+    /// не вписаны.
+    fn region(&self) -> contracts::api::RegionInfo;
 }
 
 /// Казахстан.
@@ -30,6 +33,27 @@ impl CountryPack for Kz {
             return Some("БИН с ошибкой: не сходится контрольная цифра — проверьте по документам".into());
         }
         None
+    }
+
+    fn region(&self) -> contracts::api::RegionInfo {
+        contracts::api::RegionInfo {
+            country: "Казахстан".into(),
+            currency_code: "KZT".into(),
+            currency_name: "тенге".into(),
+            currency_sign: "₸".into(),
+            minor_unit: "тиын".into(),
+            timezones: [
+                "Asia/Almaty",
+                "Asia/Aqtobe",
+                "Asia/Aqtau",
+                "Asia/Atyrau",
+                "Asia/Oral",
+                "Asia/Qostanay",
+                "Asia/Qyzylorda",
+            ]
+            .map(String::from)
+            .to_vec(),
+        }
     }
 
     /// 8 701…, 7 701… (11 цифр) и 701… (10 цифр) — номер Казахстана.

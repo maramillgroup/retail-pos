@@ -106,3 +106,52 @@ pub async fn tenant_currency(conn: &mut PgConnection, tenant_id: Uuid) -> AppRes
         .await?;
     Ok(row.map(|r| r.currency))
 }
+
+pub struct CompanyRow {
+    pub name: String,
+    pub tax_id: String,
+    pub address: Option<String>,
+    pub timezone: String,
+    pub ui_lang: String,
+}
+
+pub async fn company(conn: &mut PgConnection, tenant_id: Uuid, store_id: Uuid) -> AppResult<Option<CompanyRow>> {
+    Ok(sqlx::query_as!(
+        CompanyRow,
+        r#"SELECT s.name, t.tax_id, s.address, t.timezone, t.ui_lang
+           FROM tenants t JOIN stores s ON s.tenant_id = t.id
+           WHERE t.id = $1 AND s.id = $2"#,
+        tenant_id,
+        store_id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub async fn save_company(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    store_id: Uuid,
+    c: &contracts::api::CompanyInput,
+    by: Uuid,
+) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE stores SET name = $2, address = $3, updated_at = now(), updated_by = $4 WHERE id = $1",
+        store_id,
+        c.name,
+        c.address,
+        by
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE tenants SET tax_id = $2, timezone = $3, updated_at = now(), updated_by = $4 WHERE id = $1",
+        tenant_id,
+        c.tax_id,
+        c.timezone,
+        by
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}

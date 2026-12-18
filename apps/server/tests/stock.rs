@@ -2151,6 +2151,24 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
         ),
         (Some(1_800_000), Value::Null)
     );
+    // Этикетки по старому приходу — по текущей цене карточки, а не по цене строки прихода (замечание 87 к b1.6).
+    let by_receipt = get(&app, &owner, &format!("/api/v1/stock/documents/{receipt}/labels"))
+        .await
+        .body;
+    let price_in_receipt = |name: &str| {
+        by_receipt
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == name)
+            .unwrap()["price"]
+            .as_i64()
+    };
+    assert_eq!(
+        (price_in_receipt("Товар А"), price_in_receipt("Товар Б")),
+        (Some(1_600_000), Some(2_200_000)),
+        "{by_receipt:?}"
+    );
     // Печать отмечается в документе — плашка «Этикетки напечатаны» (ADR-0023 п. 4).
     let printed = post(
         &app,
@@ -3994,5 +4012,54 @@ async fn unlink_device_needs_owner_pin() {
         .unwrap();
     drop(conn);
     assert_eq!(revoked, 1);
+    t.drop().await;
+}
+
+/// «Настройки › Компания › Магазин и регион» (замечание 36 к b1.6): страна и валюта — из пакета страны, БИН
+/// проверяется, правка — по праву «Компания».
+#[tokio::test]
+async fn company_settings_region_from_country_pack() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let c = get(&app, &owner, "/api/v1/core/company").await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    assert_eq!(
+        (
+            c.body["region"]["currency_code"].as_str(),
+            c.body["region"]["currency_sign"].as_str()
+        ),
+        (Some("KZT"), Some("₸"))
+    );
+    let bad = post(
+        &app,
+        &owner,
+        "/api/v1/core/company",
+        json!({ "name": "Обувь", "tax_id": "123456789012", "address": null, "timezone": "Asia/Almaty" }),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", bad.body);
+    let ok = post(
+        &app,
+        &owner,
+        "/api/v1/core/company",
+        json!({ "name": "Обувь на Абая", "tax_id": "123456789013", "address": "Алматы, Абая 1", "timezone": "Asia/Almaty" }),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    assert_eq!(
+        (ok.body["name"].as_str(), ok.body["tax_id"].as_str()),
+        (Some("Обувь на Абая"), Some("123456789013"))
+    );
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let denied = post(
+        &app,
+        &seller,
+        "/api/v1/core/company",
+        json!({ "name": "X", "tax_id": "123456789013", "address": null, "timezone": "Asia/Almaty" }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
     t.drop().await;
 }

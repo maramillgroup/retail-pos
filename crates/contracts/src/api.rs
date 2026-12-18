@@ -248,3 +248,38 @@ pub struct SaveRoleRequest {
 pub struct DeleteRoleRequest {
     pub confirmation: Option<Confirmation>,
 }
+
+/// Страна и валюта магазина — из пакета страны (ТЗ §3.9): «Казахстан, тенге (KZT)», знак «₸», мелкая единица «тиын».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RegionInfo {
+    pub country: String,
+    pub currency_code: String,
+    pub currency_name: String,
+    pub currency_sign: String,
+    pub minor_unit: String,
+    pub timezones: Vec<String>,
+}
+
+/// «Настройки › Компания › Магазин и регион» (ТЗ §9.9; замечание 36 к b1.6): название, БИН/ИИН, адрес, часовой пояс;
+/// страна и валюта — только просмотр; язык программы и чека — русский (казахский — позже).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompanyView {
+    pub name: String,
+    pub tax_id: String,
+    pub address: Option<String>,
+    pub timezone: String,
+    pub ui_lang: String,
+    pub region: RegionInfo,
+}
+
+/// Сохранить «Магазин и регион»: название, БИН/ИИН, адрес, часовой пояс.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompanyInput {
+    pub name: String,
+    pub tax_id: String,
+    pub address: Option<String>,
+    pub timezone: String,
+}

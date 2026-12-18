@@ -2,6 +2,8 @@
 import { journal, pathOf } from "../app/journal";
 import type { ApiError } from "./generated/ApiError";
 import type { NumberSettings } from "./generated/NumberSettings";
+import type { CompanyInput } from "./generated/CompanyInput";
+import type { CompanyView } from "./generated/CompanyView";
 import type { SupportInfo } from "./generated/SupportInfo";
 import type { SupportLogInput } from "./generated/SupportLogInput";
 import type { UserPref } from "./generated/UserPref";
@@ -191,6 +193,8 @@ export const api = {
   /** «Числа и округление» магазина (ADR-0033). */
   numbers: (session: string) => request<NumberSettings>("GET", "/core/settings/numbers", { session }),
   saveNumbers: (session: string, n: NumberSettings) => request<NumberSettings>("POST", "/core/settings/numbers", { session }, n),
+  company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
+  saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
   supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
   sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
