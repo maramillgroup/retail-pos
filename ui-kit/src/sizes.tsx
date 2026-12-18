@@ -6,7 +6,21 @@ import { useReorder } from "./reorder";
 
 /** «− 2 +» — кнопки 36 × 36, число 17 px жирным (макет); число можно набрать цифрами (замечание 10 к b1.2).
  * Без `onChange` — только число. */
-export function Stepper({ value, onChange, min = 0, max, label }: { value: number; onChange?: (v: number) => void; min?: number; max?: number; label: string }) {
+export function Stepper({
+  value,
+  onChange,
+  onInvalid,
+  min = 0,
+  max,
+  label,
+}: {
+  value: number;
+  onChange?: (v: number) => void;
+  onInvalid?: (bad: boolean) => void;
+  min?: number;
+  max?: number;
+  label: string;
+}) {
   return (
     <div className="uk-stepper" role="group" aria-label={label}>
       {onChange && (
@@ -15,7 +29,7 @@ export function Stepper({ value, onChange, min = 0, max, label }: { value: numbe
         </button>
       )}
       {onChange ? (
-        <QtyInput className="uk-stepper__value uk-stepper__input" label={label} value={value} rules={{ decimals: 0, min, max: max ?? 999 }} onChange={onChange} />
+        <QtyInput className="uk-stepper__value uk-stepper__input" label={label} value={value} rules={{ decimals: 0, min, max: max ?? 999 }} onChange={onChange} onInvalid={onInvalid} />
       ) : (
         <span className="uk-stepper__value">{value}</span>
       )}
@@ -39,6 +53,8 @@ export interface SizeRow {
   ntin?: ReactNode;
   qty: number;
   onQty?: (v: number) => void;
+  /** Количество набрано неверно (2,5, 1000) — итог по нему не считается (замечание 15 к b1.5). */
+  onInvalid?: (bad: boolean) => void;
   max?: number;
   /** Размера нет на складе — строка серая (макет WriteoffDoc). */
   off?: boolean;
@@ -78,12 +94,14 @@ export function SizeTable({
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} data-on={r.qty > 0 && r.onQty ? "true" : undefined} data-off={r.off ? "true" : undefined}>
-              <td className="uk-szt__size">{r.size}</td>
+              <td className="uk-szt__size">
+                <SizePills sizes={[{ label: r.size }]} />
+              </td>
               {showStock && <td>{r.stock ?? ""}</td>}
               {showBarcode && <td className="uk-szt__code">{r.barcode}</td>}
               {showNtin && <td className="uk-szt__code">{r.ntin}</td>}
               <td className="uk-szt__qty">
-                <Stepper value={r.qty} onChange={r.onQty} max={r.max} label={`Количество, размер ${r.size}`} />
+                <Stepper value={r.qty} onChange={r.onQty} onInvalid={r.onInvalid} max={r.max} label={`Количество, размер ${r.size}`} />
                 {r.warn && (
                   <span className="uk-szt__warn" role="status">
                     {r.warn}

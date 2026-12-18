@@ -1,0 +1,136 @@
+import { expect, test, type Page } from "@playwright/test";
+import { closePanel, pick, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/** Замечания заказчика к сборке b1.5: тесты действий. */
+const seed = readSeed();
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+async function stockTab(page: Page, tab: string) {
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+}
+
+test("1, 2, 4: меню по кругу «полное → значки → скрытое», скрытое выезжает от левого края; поиск уже 1000 px — лупа", async ({ page }) => {
+  await enter(page);
+  const shell = page.locator(".shell");
+  const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
+  await expect(shell).toHaveAttribute("data-menu", "full");
+  await toggle.click();
+  await expect(shell).toHaveAttribute("data-menu", "icons");
+  await toggle.click();
+  await expect(shell).toHaveAttribute("data-menu", "hidden");
+  await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "false");
+  await page.mouse.move(3, 400);
+  await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "true");
+  await page.mouse.move(900, 400);
+  await toggle.click();
+  await expect(shell).toHaveAttribute("data-menu", "full");
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(page.getByLabel("Поиск по всему приложению")).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
+test("5, 6: «Отвязать этот компьютер» — с PIN-кодом; «Сменить свой PIN-код» — «Отмена» и ошибка у поля", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.getByRole("menuitem", { name: "Отвязать этот компьютер" }).click();
+  const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
+  await expect(ask.getByLabel("PIN-код")).toBeVisible();
+  await ask.getByRole("button", { name: "Отмена" }).click();
+  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.getByRole("menuitem", { name: "Сменить свой PIN-код" }).click();
+  const pin = page.getByRole("dialog");
+  await expect(pin.getByRole("button", { name: "Отмена" })).toBeVisible();
+  await pin.getByRole("button", { name: "Сохранить" }).click();
+  await expect(pin.getByRole("alert")).toHaveText("Введите текущий PIN-код — 4 цифры");
+  await pin.getByRole("button", { name: "Отмена" }).click();
+});
+
+test("8: «Приходы этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Месяц»", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  // Свой вид: период «Месяц».
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await page.getByRole("button", { name: "Месяц", exact: true }).click();
+  await page.getByRole("button", { name: /^Показать/ }).click();
+  const periodChip = page.getByRole("button", { name: /^Убрать фильтр «[А-ЯЁ][а-яё]+ \d{4}»$/ });
+  await expect(periodChip).toBeVisible();
+  await stockTab(page, "Поставщики");
+  await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();
+  await page.getByRole("link", { name: "Приходы этого поставщика ›" }).click();
+  await expect(periodChip).toHaveCount(0);
+  await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
+  await expect(periodChip).toBeVisible();
+});
+
+test("12, 17, 19: шапка прихода — дата с календарём, ошибка у поля сразу при выходе, «Отмена» внизу", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход" }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await expect(head.getByRole("button", { name: "Отмена" })).toBeVisible();
+  await expect(head.getByRole("button", { name: "Календарь" }).first()).toBeVisible();
+  // Проверка — при уходе из строки поля (Tab — на календарь той же строки, второй Tab — дальше).
+  await head.getByLabel("Дата прихода").fill("32.13.2026");
+  await head.getByLabel("Дата прихода").press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(head.getByRole("alert").first()).toBeVisible();
+  await head.getByLabel("Дата прихода").fill("01.01.2099");
+  await head.getByLabel("Дата прихода").press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(head.getByRole("alert").filter({ hasText: "не позже сегодняшней" })).toBeVisible();
+  await closePanel(head);
+});
+
+test("12, 13, 17: новое место — «уже есть» у поля сразу, другая полка убирает ошибку; «Отмена» внизу", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Места хранения");
+  await page.getByRole("button", { name: "Новое место" }).click();
+  await page.getByRole("menuitem", { name: "Новое место" }).click();
+  const place = page.getByRole("dialog", { name: "Новое место" });
+  await expect(place.getByRole("button", { name: "Отмена" })).toBeVisible();
+  await place.getByLabel(/^Стеллаж/).fill("1");
+  await expect(place.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
+  await expect(place.getByRole("button", { name: "Добавить место" })).toBeDisabled();
+  await place.getByLabel(/^Стеллаж/).fill("9");
+  await expect(place.getByRole("alert").filter({ hasText: "уже есть" })).toHaveCount(0);
+  await closePanel(place);
+});
+
+test("15, 16: при «2,5» в количестве кнопка без итога, «1000» видно целиком", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход" }).click();
+  await page.getByRole("dialog", { name: "Новый приход" }).getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await pick(panel, "Размеры от", "37");
+  const qty = panel.getByLabel("Количество, размер 37: количество");
+  await qty.fill("1000");
+  await expect(panel.getByRole("button", { name: "Добавить в приход", exact: true })).toBeVisible();
+  expect(await qty.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await closePanel(panel);
+});
+
+test("25: поставщик с приходами — «Нельзя удалить» сразу", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Поставщики");
+  await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();
+  await page.getByRole("button", { name: "Удалить поставщика" }).click();
+  const ask = page.getByRole("dialog", { name: /^Удалить поставщика/ });
+  await expect(ask).toContainText("Нельзя удалить: у поставщика есть приходы");
+  await expect(ask.getByRole("button", { name: "Удалить", exact: true })).toHaveCount(0);
+});

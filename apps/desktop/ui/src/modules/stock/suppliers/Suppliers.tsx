@@ -330,6 +330,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
         <SupplierPanel
           session={session}
           supplier={card === "new" ? null : card}
+          receipts={card === "new" ? 0 : (rows.find((r) => r.supplier.id === card.id)?.receipts ?? 0)}
           canEdit={canEdit}
           onSaved={() => {
             setCard(null);

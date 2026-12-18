@@ -115,6 +115,15 @@ export function PlacePanel({
   const [goodsView, setGoodsView] = useState({ order: ["name", "sizes", "qty"], hidden: [] as string[] });
   const letter = zone === "+" ? newZone.letter : (zones.find((z) => z.id === zone)?.letter ?? "");
   const code = placeCode(letter, rack, shelf);
+  // Такое место уже есть — ошибка у поля сразу, как в «Новом стеллаже»; смена зоны, стеллажа или полки её убирает
+  // (замечания 12, 13 к b1.5).
+  const rackNo = parseNumber(rack, RACK_RULES);
+  const shelfNo = shelf.trim() ? parseNumber(shelf, PLACE_SHELF_RULES) : null;
+  const taken =
+    zone !== "+" && rackNo !== null
+      ? zones.find((z) => z.id === zone)?.locations.find((l) => l.rack === rackNo && (l.shelf ?? null) === shelfNo && l.id !== row?.place.id)
+      : undefined;
+  const takenErr = taken ? `Место ${code} уже есть — выберите другой стеллаж или полку` : null;
 
   useEffect(() => {
     if (!row || row.qty === 0) return;
@@ -197,7 +206,7 @@ export function PlacePanel({
               Печать метки
             </button>
           )}
-          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => void save()}>
+          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy || Boolean(takenErr)} onClick={() => void save()}>
             {row ? "Сохранить" : "Добавить место"}
           </button>
         </>
@@ -210,7 +219,7 @@ export function PlacePanel({
       )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!row} />
       {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
-      <PanelRow label="Стеллаж" required error={numberError(rack, RACK_RULES)}>
+      <PanelRow label="Стеллаж" required error={numberError(rack, RACK_RULES) ?? takenErr}>
         {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
       </PanelRow>
       <PanelRow label="Полка" error={numberError(shelf, PLACE_SHELF_RULES)}>

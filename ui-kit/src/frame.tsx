@@ -171,7 +171,7 @@ export function TopBarSearch({
   children?: ReactNode;
 }) {
   return (
-    <div className="uk-tsearch" title={title}>
+    <div className="uk-tsearch" data-tip={title}>
       <label className="uk-tsearch__field" data-disabled={disabled ? "true" : undefined}>
         <Icon name="search" size={16} strokeWidth={2} />
         <input

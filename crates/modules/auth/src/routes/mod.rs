@@ -19,6 +19,11 @@ use crate::services::{login, roles as role_service};
 pub fn routes() -> Routes {
     Routes::new()
         .post("/devices/register", Access::Public, register_device)
+        .post(
+            "/devices/unlink",
+            Access::Permission(Permission::SettingsCompany),
+            unlink_device,
+        )
         .get("/lock-screen/users", Access::Device, lock_screen_users)
         .post("/login/pin", Access::Device, login_pin)
         .post("/login/badge", Access::Device, login_badge)
@@ -42,6 +47,32 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsRoles),
             delete_role,
         )
+}
+
+/// «Отвязать этот компьютер» из меню магазина — с PIN-кодом владельца (§8.3; замечание 5 к b1.5).
+async fn unlink_device(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<DeleteRoleRequest>,
+) -> AppResult<StatusCode> {
+    let who = crate::services::confirm::confirm_by_any(
+        &s.db,
+        &ctx,
+        Permission::SettingsCompany,
+        req.confirmation.as_ref(),
+        Utc::now(),
+    )
+    .await?;
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let owner = crate::services::authz::is_owner(&mut tx, who.user_id).await?;
+    tx.commit().await?;
+    if !owner {
+        return Err(platform::AppError::Validation(
+            "Отвязать компьютер может только владелец — его PIN-кодом".into(),
+        ));
+    }
+    module_core::devices::unlink(&s.db, ctx.device()?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn register_device(

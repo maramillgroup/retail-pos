@@ -160,6 +160,8 @@ export function ProductPanel({
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [error]);
+  /** Размеры, где количество набрано неверно. */
+  const [badQty, setBadQty] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(mode.kind === "edit" || Boolean(mode.kind === "add" && mode.scan));
   const photos = usePhotos(session, photoIds);
   // ⚙ таблицы размеров: «Код НКТ» по умолчанию выключен (ADR-0015 п. 5), выбор запоминается.
@@ -415,7 +417,7 @@ export function ProductPanel({
       });
       if (!card.name.trim()) e.name = "Введите название";
       if (!card.article.trim()) e.article = "Введите артикул";
-      if (!card.type_name.trim()) e.type = "Введите тип товара";
+      // «Тип» необязателен — одно правило с карточкой товара и загрузкой из Excel (ADR-0028 п. 2; замечание 18 к b1.5).
     }
     if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
     // Неверное число уже подсвечено у самого поля — здесь только «пусто» и «ноль».
@@ -600,6 +602,7 @@ export function ProductPanel({
       setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, qty: Math.max(0, v) } : x)));
       clearErr("sizes");
     },
+    onInvalid: (bad) => setBadQty((b) => (bad === b.has(s.key) ? b : bad ? new Set([...b, s.key]) : new Set([...b].filter((k) => k !== s.key)))),
   }));
 
   const title = mode.kind === "edit" ? "Изменить товар" : "Добавить товар";
@@ -609,7 +612,9 @@ export function ProductPanel({
       : found
         ? "Товар из базы: укажите размеры и количество"
         : "Новый товар: заполните карточку, размеры и цены";
-  const okLabel = mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
+  // Неверное количество в каком-то размере — итог не показывается, он был бы неправдой (замечание 15 к b1.5).
+  const okLabel =
+    badQty.size > 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
 
   return (
     <SidePanel
@@ -741,7 +746,7 @@ export function ProductPanel({
             </SelectBox>
           )}
         </PanelRow>
-        {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}
+        {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}
         {canChooseUnit && editable ? (
           <>
             <PanelRow label="Единица">

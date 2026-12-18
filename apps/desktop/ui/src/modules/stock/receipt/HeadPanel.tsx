@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ConfirmDialog, CountedInput, dateError, dmy, normalizeDate, PanelRow, PanelSection, parseDmy, PickList, scrollToFirstError, SidePanel, todayIso } from "@retail/ui-kit";
+import { ConfirmDialog, CountedInput, DateField, dateError, dmy, PanelRow, PanelSection, parseDmy, PickList, scrollToFirstError, SidePanel, todayIso } from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { SupplierPanel } from "../suppliers/SupplierPanel";
 
@@ -54,12 +54,21 @@ export function HeadPanel({
   const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
   const lateInvoice = d && nd && nd > d ? "Дата накладной позже даты прихода — проверьте" : null;
 
+  // Одни правила — и при выходе из поля, и при «Сохранить» (замечание 12 к b1.5).
+  const dateErr = (): string | null => {
+    const v = parseDmy(date);
+    if (!date.trim()) return "Введите дату прихода";
+    if (!v) return dateError(date) ?? "Дата — в виде дд.мм.гггг";
+    return v > today ? "Дата прихода — не позже сегодняшней" : null;
+  };
+  const docDateErr = (): string | null => (parseDmy(docDate) === null ? (dateError(docDate) ?? "Дата — в виде дд.мм.гггг") : null);
+
   const save = () => {
     const e: Record<string, string> = {};
-    if (!date.trim()) e.date = "Введите дату прихода";
-    else if (!d) e.date = dateError(date) ?? "Дата — в виде дд.мм.гггг";
-    else if (d > today) e.date = "Дата прихода — не позже сегодняшней";
-    if (nd === null) e.docDate = dateError(docDate) ?? "Дата — в виде дд.мм.гггг";
+    const de = dateErr();
+    if (de) e.date = de;
+    const dde = docDateErr();
+    if (dde) e.docDate = dde;
     setErrs(e);
     if (Object.keys(e).length > 0 || !d) return scrollToFirstError();
     if (d < yearAgo && !oldChecked.current) return setAskOld(true);
@@ -92,37 +101,29 @@ export function HeadPanel({
         <PanelRow label="№ накладной">
           {(id) => <CountedInput id={id} maxLength={40} placeholder="как в накладной поставщика" value={docNo} onChange={setDocNo} />}
         </PanelRow>
-        <PanelRow label="Дата накладной" error={errs.docDate} hint={lateInvoice}>
+        <PanelRow label="Дата накладной" error={errs.docDate} hint={lateInvoice} check={docDateErr}>
           {(id) => (
-            <input
+            <DateField
               id={id}
-              type="text"
-              inputMode="numeric"
-              placeholder="дд.мм.гггг"
               value={docDate}
-              onChange={(e) => {
-                setDocDate(e.target.value);
+              onChange={(v) => {
+                setDocDate(v);
                 clear("docDate");
               }}
-              onBlur={() => setDocDate(normalizeDate(docDate))}
             />
           )}
         </PanelRow>
       </PanelSection>
       <PanelSection title="Приход">
-        <PanelRow label="Дата прихода" required error={errs.date}>
+        <PanelRow label="Дата прихода" required error={errs.date} check={dateErr}>
           {(id) => (
-            <input
+            <DateField
               id={id}
-              type="text"
-              inputMode="numeric"
-              placeholder="дд.мм.гггг"
               value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
+              onChange={(v) => {
+                setDate(v);
                 clear("date");
               }}
-              onBlur={() => setDate(normalizeDate(date))}
             />
           )}
         </PanelRow>

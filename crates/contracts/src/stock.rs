@@ -649,7 +649,7 @@ pub struct ProductEvent {
     pub sizes: String,
     pub qty: Option<i32>,
     pub author: String,
-    /// «брак», «добавлен размер».
+    /// «добавлен размер»; причина списания — в `title` («Списание · Брак»).
     pub comment: Option<String>,
     /// Изменение цены: «24 000 → 22 000 ₸».
     #[ts(type = "number | null")]

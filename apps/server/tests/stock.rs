@@ -3964,3 +3964,33 @@ async fn number_settings_tiyn_and_revalue_step() {
     assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
     t.drop().await;
 }
+
+/// «Отвязать этот компьютер» из меню магазина — только PIN-кодом владельца (замечание 5 к b1.5).
+#[tokio::test]
+async fn unlink_device_needs_owner_pin() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let wrong = post(&app, &owner, "/api/v1/auth/devices/unlink", pin("0000")).await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", wrong.body);
+    let no_pin = post(
+        &app,
+        &owner,
+        "/api/v1/auth/devices/unlink",
+        json!({ "confirmation": null }),
+    )
+    .await;
+    assert_ne!(no_pin.status, StatusCode::NO_CONTENT, "{:?}", no_pin.body);
+    let ok = post(&app, &owner, "/api/v1/auth/devices/unlink", pin(PIN)).await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    // Компьютер отключён на сервере.
+    let mut conn = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let revoked: i64 = sqlx::query_scalar("SELECT count(*) FROM devices WHERE revoked_at IS NOT NULL")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    assert_eq!(revoked, 1);
+    t.drop().await;
+}

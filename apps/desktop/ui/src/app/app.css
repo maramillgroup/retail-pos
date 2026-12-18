@@ -98,3 +98,8 @@
 @media (max-width: 760px) { .set-row { grid-template-columns: minmax(0, 1fr); } .set-row__hint { grid-column: 1; } }
 .lock-other { align-self: center; margin-top: 8px; padding: 8px 12px; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 14px; cursor: pointer; }
 .lock-other:hover { text-decoration: underline; }
+.roles__name-err { display: block; min-height: 18px; margin: -6px 0 0; font-size: 13px; }
+.roles__name-err.uk-sp__err { margin-left: 0; }
+.roles__name-input[aria-invalid="true"] { border-color: var(--danger); }
+/* Полоса у левого края окна: наведение открывает скрытое меню поверх (§8.1). */
+.shell__edge { position: fixed; top: 48px; bottom: 0; left: 0; width: 10px; z-index: 45; }

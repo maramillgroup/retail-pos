@@ -141,9 +141,14 @@ export const ACTION_TEXT: Record<string, string> = {
 };
 export const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: "Бейдж", none: "—" };
 
-/** «17:52» — время последнего сохранения в часовом поясе компьютера. */
+/**
+ * «Сохранено · 17:52» — время последнего сохранения в часовом поясе компьютера; не сегодня — с датой
+ * «17.12.2026, 23:22» (замечание 20 к b1.5).
+ */
 export function hhmm(iso: string): string {
   const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() !== now.toDateString()) return formatDateTime(iso);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
@@ -409,7 +414,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const remove = async () => {
     await api.deleteDocument(env.session, "receipts", id);
-    window.location.hash = stockHref("receipts");
+    // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
+    window.location.replace(stockHref("receipts"));
   };
 
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
@@ -417,8 +423,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
-    { key: "place", title: "Место", render: (l) => locationCode(l.location_id) },
-    { key: "cost", title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
+    // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом
+    // «Закупочная цена»; «Сумма закупа» и «×» остаются видны.
+    { key: "place", hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
+    { key: "cost", hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
     { key: "price", title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
     { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
     {

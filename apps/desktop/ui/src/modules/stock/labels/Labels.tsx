@@ -354,17 +354,19 @@ export function Labels({
               {p.name} <span className="line-sub">арт. {p.article}</span>
             </span>
             <span className="found__sizes">
+              {/* Размер — та же таблетка ui-kit, что в поиске списания (замечание 23 к b1.5). */}
               {p.skus.map((x) => (
-                <Button
+                <button
                   key={x.sku_id}
-                  variant="secondary"
+                  type="button"
+                  className="uk-szp__p wo-size"
                   onClick={() => {
                     void addOne(x.sku_id, `${p.name}${x.size_label ? ` · ${x.size_label}` : ""}`);
                     done();
                   }}
                 >
                   {x.size_label ?? "Без размера"}
-                </Button>
+                </button>
               ))}
             </span>
           </span>

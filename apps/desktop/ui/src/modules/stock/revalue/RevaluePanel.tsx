@@ -316,6 +316,7 @@ export function RevaluePanel({
 
   return (
     <SidePanel
+      cancel={!view}
       title={title}
       subtitle={subtitle}
       onClose={onClose}

@@ -51,13 +51,27 @@ export function CountedInput({ value, onChange, maxLength, ...rest }: InputProps
 }
 
 /** Количество: «−», число (набирается цифрами) и «+»; неверное число — красная рамка, а не молчаливая правка. */
-export function QtyStepper({ label, value, onChange, rules = QTY_RULES, disabled }: { label: string; value: number; onChange: (v: number) => void; rules?: NumberRules; disabled?: boolean }) {
+export function QtyStepper({
+  label,
+  value,
+  onChange,
+  rules = QTY_RULES,
+  disabled,
+  onInvalid,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  rules?: NumberRules;
+  disabled?: boolean;
+  onInvalid?: (bad: boolean) => void;
+}) {
   return (
     <span className="stepper" role="group" aria-label={label}>
       <button type="button" className="stepper__btn" aria-label="Меньше" disabled={disabled || value <= (rules.min ?? 0)} onClick={() => onChange(value - 1)}>
         −
       </button>
-      <QtyInput className="stepper__value stepper__input uk-num" label={label} value={value} rules={rules} disabled={disabled} onChange={onChange} />
+      <QtyInput className="stepper__value stepper__input uk-num" label={label} value={value} rules={rules} disabled={disabled} onChange={onChange} onInvalid={onInvalid} />
       <button type="button" className="stepper__btn" aria-label="Больше" disabled={disabled || (rules.max !== undefined && value >= rules.max)} onClick={() => onChange(value + 1)}>
         +
       </button>
@@ -70,7 +84,24 @@ export function QtyStepper({ label, value, onChange, rules = QTY_RULES, disabled
  * остаётся в поле и после выхода из него — с ошибкой у поля («Только целое число», «Не больше 999»), а основная
  * кнопка панели не срабатывает, пока ошибка есть (замечание 1 к b1.4). «−» и «+» ставят верное число.
  */
-export function QtyInput({ label, value, rules, onChange, className, disabled }: { label: string; value: number; rules: NumberRules; onChange: (v: number) => void; className?: string; disabled?: boolean }) {
+export function QtyInput({
+  label,
+  value,
+  rules,
+  onChange,
+  onInvalid,
+  className,
+  disabled,
+}: {
+  label: string;
+  value: number;
+  rules: NumberRules;
+  onChange: (v: number) => void;
+  /** Текст в поле неверный (2,5, 1000) — форма не считает по нему итог «· 102 пары» (замечание 15 к b1.5). */
+  onInvalid?: (bad: boolean) => void;
+  className?: string;
+  disabled?: boolean;
+}) {
   const [text, setText] = useState(String(value));
   // Число поменяли снаружи («−», «+», сложение строк) — поле показывает его; свой неверный текст не трогается.
   useEffect(() => {
@@ -88,6 +119,7 @@ export function QtyInput({ label, value, rules, onChange, className, disabled }:
       onChange={(v) => {
         setText(v);
         const n = parseNumber(v, rules);
+        onInvalid?.(Boolean(v.trim()) && n === null);
         if (n !== null) onChange(n);
       }}
     />

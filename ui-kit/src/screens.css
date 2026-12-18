@@ -150,8 +150,6 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 @media (max-width: 800px) {
   .uk-crumbs__part:not(:last-child) { display: none; }
   .uk-crumbs { flex: 1 0 auto; max-width: 50%; }
-  .uk-tsearch { flex: 1 1 0; min-width: 44px; }
-  .uk-tsearch__kbd { display: none; }
 }
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -546,6 +544,8 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 /* Ошибка у поля (замечание 2 к b1.2): поле красным, текст под полем; подсказка — серым. */
 .uk-sp__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .uk-sp__err, .uk-sp__under { margin-left: 176px; font-size: 13px; line-height: 1.35; }
+/* Место под ошибку есть заранее — одна строка; длинная ошибка добавляет строки только себе (замечание 14 к b1.5). */
+.uk-sp__field > .uk-sp__err, .uk-sp__field > .uk-sp__under { min-height: 18px; }
 .uk-sp__err { color: var(--danger); }
 .uk-sp__under { color: var(--muted); }
 .uk-sp__field--err .uk-sp__row input, .uk-sp__field--err .uk-sp__row select, .uk-sp__field--err .uk-sp__row textarea { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
@@ -580,7 +580,8 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-pick__btn { min-width: 84px; min-height: 40px; padding: 0 34px 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px 16px; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .uk-pick__btn[aria-expanded="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .uk-pick__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; display: flex; flex-direction: column; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18)); overflow: hidden; }
-.uk-pick__list { max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; }
+.uk-pick__list { position: relative; max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; }
+.uk-pick__search { flex: 0 0 auto; }
 .uk-pick__search { margin: 6px 6px 0; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
 .uk-pick__search:focus { outline: none; border-color: var(--accent-ink); }
 .uk-pick__none { padding: 8px 12px; color: var(--muted); font-size: 14px; }
@@ -655,3 +656,18 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-szp__p--off { background: var(--neutral-soft); color: var(--faint); text-decoration: line-through; }
 .uk-szp__p--more { background: var(--neutral-soft); color: var(--ink-2); }
 .uk-szp__none { color: var(--muted); }
+.uk-datef { position: relative; display: inline-flex; width: 100%; }
+/* Поле количества: «1000» помещается целиком, ошибка — под ступенькой, ряд «− / +» не сдвигается (замечание 16 к b1.5). */
+.uk-stepper { position: relative; }
+.uk-stepper .uk-numf { position: static; flex: 0 0 auto; }
+.uk-stepper .uk-numf > input.uk-stepper__input { flex: 0 0 auto; width: 64px; min-height: 36px; padding: 0 4px; text-align: center; font-weight: 700; }
+.uk-stepper .uk-numf__err { position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; font-size: 12px; z-index: 2; background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.stepper .uk-numf > input.stepper__input { width: 64px; }
+/* Верхний поиск уже 1000 px — лупа (§8.5; замечание 4 к b1.5). */
+@media (max-width: 1000px) {
+  .uk-tsearch { flex: 0 0 44px; min-width: 44px; }
+  .uk-tsearch__field { width: 44px; padding: 0; justify-content: center; }
+  .uk-tsearch__field input, .uk-tsearch__kbd { display: none; }
+}
+/* Подсказка значка не закрывает его же открытое меню («+», ⚙; замечание 11 к b1.5). */
+[data-tip][aria-expanded="true"]::after, body:has(.uk-pop, [role="menu"], [role="listbox"]) [data-tip]::after { display: none; }

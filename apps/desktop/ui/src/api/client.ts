@@ -199,6 +199,8 @@ export const api = {
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
+  /** «Отвязать этот компьютер» из меню магазина — PIN-кодом владельца (замечание 5 к b1.5). */
+  unlinkDeviceByOwner: (session: string, confirmation: Confirmation) => request<undefined>("POST", "/auth/devices/unlink", { session }, { confirmation }),
   deleteRole: (session: string, roleId: string, confirmation: Confirmation | null) =>
     request<undefined>("POST", `/auth/roles/${roleId}/delete`, { session }, { confirmation }),
   renameRole: (session: string, roleId: string, name: string) =>

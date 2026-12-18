@@ -22,7 +22,7 @@ document: string | null,
  */
 sizes: string, qty: number | null, author: string, 
 /**
- * «брак», «добавлен размер».
+ * «добавлен размер»; причина списания — в `title` («Списание · Брак»).
  */
 comment: string | null, 
 /**

@@ -239,10 +239,17 @@ async fn events(
                 } else {
                     first.doc_type.clone()
                 },
+                // Причина списания — в названии события с заглавной («Списание · Брак»), а не в «Комментарии»
+                // (замечание 22 к b1.5; ADR-0018 п. 2).
                 title: if reversal {
                     "Отмена проведения".into()
-                } else {
+                } else if reasons.is_empty() {
                     title.into()
+                } else {
+                    format!(
+                        "{title} · {}",
+                        reasons.iter().map(|r| capital(r)).collect::<Vec<_>>().join(", ")
+                    )
                 },
                 doc_id: Some(doc_id),
                 doc_type: Some(first.doc_type.clone()),
@@ -250,7 +257,7 @@ async fn events(
                 sizes: size_range(&order, &labels),
                 qty: Some(list.iter().map(|m| m.qty).sum()),
                 author: author(first.first_name.clone(), first.last_name.clone()),
-                comment: (!reversal && !reasons.is_empty()).then(|| reasons.join(", ")),
+                comment: None,
                 old_price: None,
                 new_price: None,
             },
@@ -348,6 +355,14 @@ fn size_range(order: &[&str], labels: &[&str]) -> String {
         [first, .., last] if names.len() >= 3 && consecutive => format!("{first}–{last}"),
         _ => names.join(", "),
     }
+}
+
+/// Название из справочника — с заглавной буквы: «брак» → «Брак».
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

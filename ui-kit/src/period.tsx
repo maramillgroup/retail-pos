@@ -161,6 +161,62 @@ export function PeriodField({
   );
 }
 
+/**
+ * Одно поле даты на все формы (замечание 19 к b1.5): «дд.мм.гггг» с маской и значок календаря, как в фильтре
+ * периода. Ошибка даты — у поля сразу при выходе (`PanelRow check` + `dateError`).
+ */
+export function DateField({
+  id,
+  value,
+  onChange,
+  label,
+  invalid,
+}: {
+  id?: string;
+  /** «дд.мм.гггг». */
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  invalid?: boolean;
+}) {
+  const [cal, setCal] = useState(false);
+  const today = todayIsoLocal();
+  return (
+    <span className="uk-period__box uk-datef">
+      <input
+        id={id}
+        className="uk-fp__input"
+        inputMode="numeric"
+        placeholder="дд.мм.гггг"
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => onChange(normalizeDate(value))}
+      />
+      <button type="button" className="uk-period__cal" aria-label={label ? `Календарь: ${label}` : "Календарь"} aria-expanded={cal} onClick={() => setCal(!cal)}>
+        <Icon name="calendar" size={18} strokeWidth={1.8} />
+      </button>
+      {cal && (
+        <Calendar
+          value={parseDmy(value) || today}
+          today={today}
+          onPick={(d) => {
+            setCal(false);
+            onChange(dmy(d));
+          }}
+          onClose={() => setCal(false)}
+        />
+      )}
+    </span>
+  );
+}
+
+function todayIsoLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function Calendar({ value, today, onPick, onClose }: { value: string; today: string; onPick: (iso: string) => void; onClose: () => void }) {
   const [month, setMonth] = useState(() => value.slice(0, 7));
   const box = useRef<HTMLDivElement>(null);

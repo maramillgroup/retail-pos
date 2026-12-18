@@ -33,6 +33,7 @@ import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
+import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
 
@@ -396,10 +397,12 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const remove = async () => {
     await api.deleteDocument(session, "revaluations", id);
-    window.location.hash = stockHref("revaluations");
+    // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
+    window.location.replace(stockHref("revaluations"));
   };
 
-  const reasonOf = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
+  // Причина — с заглавной, как в списке переоценок (ADR-0018 п. 2; замечание 22 к b1.5).
+  const reasonOf = (l: Line) => reasonTitle(reasons.find((r) => r.id === l.reason_id)?.name ?? "");
   const pending = saveState !== "saved";
   const money = (v: number | null, sign = false) => (v === null ? (pending ? "…" : "—") : formatMoney(v, sign));
 
@@ -407,7 +410,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
-    { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
+    { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "old", title: "Было", render: (l) => <span className="rv-money">{formatMoney(l.sale_price)}</span> },
     { key: "new", title: "Стало", render: (l) => <b className="rv-money">{formatMoney(l.new_price)}</b> },
     // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
@@ -620,7 +623,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
                 .deleteDocument(session, "revaluations", id)
                 .catch(() => undefined)
                 .finally(() => {
-                  window.location.hash = stockHref("products", pid);
+                  // Удалённого черновика нет и в истории переходов: «Назад» не приведёт на «Переоценка не найдена»
+                  // (замечание 21 к b1.5).
+                  window.location.replace(stockHref("products", pid));
                 });
             }
           }}

@@ -67,8 +67,29 @@ export function PickList({
 
   useEffect(() => {
     if (!open) return;
-    list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
+    // Прокрутка только самого списка: scrollIntoView сдвигал и рамку с полем поиска — «Все» уходила под поиск
+    // (замечание 10 к b1.5).
+    const box = list.current;
+    const el = box?.querySelector<HTMLElement>(`[data-i="${active}"]`);
+    if (box && el) {
+      if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop - 4;
+      else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight + 4;
+    }
   }, [open, active]);
+  // Esc в раскрытом списке закрывает только список — не панель фильтров и не боковую панель (замечание 9 к b1.5).
+  // Ловится раньше всех: на Mac кнопка после щелчка мышью фокуса не получает, и клавиша уходила дальше.
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      btn.current?.focus();
+    };
+    window.addEventListener("keydown", esc, true);
+    return () => window.removeEventListener("keydown", esc, true);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
