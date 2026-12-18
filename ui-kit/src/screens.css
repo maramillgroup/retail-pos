@@ -150,8 +150,6 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 @media (max-width: 800px) {
   .uk-crumbs__part:not(:last-child) { display: none; }
   .uk-crumbs { flex: 1 0 auto; max-width: 50%; }
-  .uk-tsearch { flex: 1 1 0; min-width: 44px; }
-  .uk-tsearch__kbd { display: none; }
 }
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -664,3 +662,9 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-stepper .uk-numf > input.uk-stepper__input { flex: 0 0 auto; width: 64px; min-height: 36px; padding: 0 4px; text-align: center; font-weight: 700; }
 .uk-stepper .uk-numf__err { position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; font-size: 12px; z-index: 2; background: var(--surface); padding: 0 4px; border-radius: 4px; }
 .stepper .uk-numf > input.stepper__input { width: 64px; }
+/* Верхний поиск уже 1000 px — лупа (§8.5; замечание 4 к b1.5). */
+@media (max-width: 1000px) {
+  .uk-tsearch { flex: 0 0 44px; min-width: 44px; }
+  .uk-tsearch__field { width: 44px; padding: 0; justify-content: center; }
+  .uk-tsearch__field input, .uk-tsearch__kbd { display: none; }
+}

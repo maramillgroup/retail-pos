@@ -113,6 +113,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const toggleMenu = () => {
     if (narrow) return setDrawer((d) => !d);
     const m = nextMenuMode(menuMode);
+    // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1); скрытое не выезжает от самой кнопки
+    // (замечание 2 к b1.5) — только от левого края окна.
+    setPeek(false);
     setMenuMode(m);
     prefs.saveMenuMode(m);
   };
@@ -233,12 +236,13 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
 
   return (
     <div className="shell" data-menu={menuMode}>
+      {/* Скрытое меню выезжает при наведении на левый край окна (§8.1; замечание 1 к b1.5). */}
+      {menuMode === "hidden" && !narrow && !peek && <div className="shell__edge" aria-hidden="true" onMouseEnter={() => setPeek(true)} />}
       <AppFrame
         topbar={
           <TopBar
             crumbs={crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }]}
             onToggleMenu={toggleMenu}
-            onPeek={(v) => !narrow && setPeek(v)}
             onBack={() => window.history.back()}
             onForward={() => window.history.forward()}
             search={<TopBarSearch value="" onChange={() => undefined} disabled title="Поиск появится позже" />}
