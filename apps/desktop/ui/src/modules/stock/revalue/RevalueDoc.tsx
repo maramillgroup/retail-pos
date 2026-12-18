@@ -396,7 +396,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const remove = async () => {
     await api.deleteDocument(session, "revaluations", id);
-    window.location.hash = stockHref("revaluations");
+    // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
+    window.location.replace(stockHref("revaluations"));
   };
 
   const reasonOf = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
@@ -620,7 +621,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
                 .deleteDocument(session, "revaluations", id)
                 .catch(() => undefined)
                 .finally(() => {
-                  window.location.hash = stockHref("products", pid);
+                  // Удалённого черновика нет и в истории переходов: «Назад» не приведёт на «Переоценка не найдена»
+                  // (замечание 21 к b1.5).
+                  window.location.replace(stockHref("products", pid));
                 });
             }
           }}

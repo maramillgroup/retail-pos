@@ -141,9 +141,14 @@ export const ACTION_TEXT: Record<string, string> = {
 };
 export const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: "Бейдж", none: "—" };
 
-/** «17:52» — время последнего сохранения в часовом поясе компьютера. */
+/**
+ * «Сохранено · 17:52» — время последнего сохранения в часовом поясе компьютера; не сегодня — с датой
+ * «17.12.2026, 23:22» (замечание 20 к b1.5).
+ */
 export function hhmm(iso: string): string {
   const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() !== now.toDateString()) return formatDateTime(iso);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
@@ -409,7 +414,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const remove = async () => {
     await api.deleteDocument(env.session, "receipts", id);
-    window.location.hash = stockHref("receipts");
+    // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
+    window.location.replace(stockHref("receipts"));
   };
 
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
