@@ -69,7 +69,7 @@ export function TopBar({
           type="button"
           className="uk-topbar__ic"
           aria-label="Меню: полное, иконки или скрытое"
-          title="Меню: полное → иконки → скрытое (скрытое открывается при наведении на эту кнопку)"
+          data-tip="Меню: полное → значки → скрытое. Скрытое открывается при наведении на этот значок"
           onClick={onToggleMenu}
           onMouseEnter={() => onPeek?.(true)}
           onMouseLeave={() => onPeek?.(false)}

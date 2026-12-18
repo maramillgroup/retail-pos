@@ -21,7 +21,7 @@ async function stockTab(page: Page, tab: string) {
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
 }
 
-test("1, 2, 4: меню по кругу «полное → значки → скрытое», скрытое выезжает от левого края; поиск уже 1000 px — лупа", async ({ page }) => {
+test("1, 2, 4, 37: меню по кругу «полное → значки → скрытое», скрытое выезжает при наведении на значок меню; поиск уже 1000 px — лупа", async ({ page }) => {
   await enter(page);
   const shell = page.locator(".shell");
   const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
@@ -31,7 +31,11 @@ test("1, 2, 4: меню по кругу «полное → значки → ск
   await toggle.click();
   await expect(shell).toHaveAttribute("data-menu", "hidden");
   await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "false");
+  // Скрытое выезжает при наведении на значок меню (замечание 37 к b1.6), а не у края окна.
+  await page.mouse.move(900, 400);
   await page.mouse.move(3, 400);
+  await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "false");
+  await toggle.hover();
   await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "true");
   await page.mouse.move(900, 400);
   await toggle.click();

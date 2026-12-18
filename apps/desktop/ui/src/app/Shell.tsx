@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppFrame,
   Button,
@@ -85,6 +85,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const [peek, setPeek] = useState(false);
+  const justToggled = useRef(false);
   const [pinDialog, setPinDialog] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -116,6 +117,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1); скрытое не выезжает от самой кнопки
     // (замечание 2 к b1.5) — только от левого края окна.
     setPeek(false);
+    justToggled.current = true;
     setMenuMode(m);
     prefs.saveMenuMode(m);
   };
@@ -236,13 +238,19 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
 
   return (
     <div className="shell" data-menu={menuMode}>
-      {/* Скрытое меню выезжает при наведении на левый край окна (§8.1; замечание 1 к b1.5). */}
-      {menuMode === "hidden" && !narrow && !peek && <div className="shell__edge" aria-hidden="true" onMouseEnter={() => setPeek(true)} />}
       <AppFrame
         topbar={
           <TopBar
             crumbs={crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }]}
             onToggleMenu={toggleMenu}
+            // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
+            // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
+            onPeek={(v) => {
+              if (!v) {
+                justToggled.current = false;
+                setPeek(false);
+              } else if (!justToggled.current && menuMode === "hidden" && !narrow) setPeek(true);
+            }}
             onBack={() => window.history.back()}
             onForward={() => window.history.forward()}
             search={<TopBarSearch value="" onChange={() => undefined} disabled title="Поиск появится позже" />}
@@ -256,7 +264,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           <Sidebar
             mode={menuMode}
             peek={peek}
-            onPeek={setPeek}
+            onPeek={(v) => !narrow && setPeek(v)}
             drawer={narrow ? drawer : undefined}
             onCloseDrawer={() => setDrawer(false)}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
