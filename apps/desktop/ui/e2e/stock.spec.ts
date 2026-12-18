@@ -177,7 +177,9 @@ test.describe.serial("склад: приход, этикетки, списани
     // Закупочная необязательна (замечание 24 к b1.2) — первой ошибкой будет цена продажи.
     await expect(panel.getByRole("alert")).toContainText("Введите цену продажи");
     await panel.getByLabel("Закупочная цена, за ед.").fill("12000");
+    await expect(panel.getByLabel("Закупочная цена, за ед.")).toHaveValue("12 000");
     await panel.getByLabel("Цена продажи").fill("10000");
+    await expect(panel.getByLabel("Закупочная цена, за ед.")).toHaveValue("12 000");
     await expect(panel.getByText("Ниже закупочной на 2 000 ₸")).toBeVisible();
     await panel.getByLabel("Цена продажи").fill("24000");
     await panel.getByLabel("Место").fill("A1");
