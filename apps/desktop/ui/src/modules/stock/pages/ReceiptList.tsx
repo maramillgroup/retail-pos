@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  formatDateTime,
+  formatDate,
   SelectBox,
   buildXlsx,
   Button,
@@ -102,10 +104,9 @@ export function periodLabel(from: string, to: string, today: string): string {
 }
 
 /** «20.11, 11:40» — дата и время создания в часовом поясе компьютера. */
+/** Дата и время — один формат во всей программе: «17.12.2026, 14:45» (замечание 2 к b1.4). */
 export function shortDateTime(iso: string): string {
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return formatDateTime(iso);
 }
 
 function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
@@ -241,7 +242,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
       { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
-      { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
+      { key: "date", title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
       {
         key: "types",
         hideBelow: 1050,
@@ -253,7 +254,6 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       {
         key: "qty",
         title: "Кол-во",
-        wrap: true,
         sortValue: (d) => d.total_qty,
         render: (d) => docQtyText(units_, d),
       },

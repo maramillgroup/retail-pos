@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
+import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
 
 /**
@@ -170,7 +170,7 @@ export function PlacePanel({
         </span>
       ),
     },
-    { key: "sizes", title: "Размеры", render: (g) => g.sizes.join(", ") || "—" },
+    { key: "sizes", title: "Размеры", render: (g) => <SizePills sizes={g.sizes.map((label) => ({ label }))} /> },
     { key: "qty", title: "Кол-во", render: (g) => g.qty },
   ];
   const busyPlace = Boolean(row && row.qty > 0);

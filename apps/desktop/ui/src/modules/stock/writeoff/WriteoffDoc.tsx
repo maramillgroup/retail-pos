@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  SizePills,
   buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
@@ -419,7 +420,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const lineColumns: Column<Line>[] = [
     { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
-    { key: "size", title: "Размер", render: (l) => <b>{l.size_label ?? "—"}</b> },
+    { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
       title: "Кол-во",

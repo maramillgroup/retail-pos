@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  SizePills,
   buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
@@ -414,7 +415,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
   const lineColumns: Column<Line>[] = [
     { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
-    { key: "size", title: "Размер", render: (l) => <b>{l.size_label ?? "—"}</b> },
+    { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
     { key: "place", title: "Место", render: (l) => locationCode(l.location_id) },
     { key: "cost", title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },

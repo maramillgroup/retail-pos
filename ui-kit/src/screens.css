@@ -640,3 +640,18 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-ltb > .uk-tb[aria-label="Поиск"] { margin-right: auto; }
 /* «Вперёд» на узком окне скрыт (§8.5; замечание 12 к b1.4). */
 @media (max-width: 760px) { .uk-topbar__fwd { display: none; } }
+.uk-a4 [data-align="right"] { text-align: right; }
+.uk-a4 [data-align="center"] { text-align: center; }
+/*
+ * Одна высота строки во всех списках и документах — 44 px (§8.2; замечание 2 к b1.4): товары, приходы, списания,
+ * переоценки, места, поставщики. Миниатюра товара — 32 px, название и артикул — в две строки внутри 44 px.
+ */
+.uk-table tbody tr { height: 44px; }
+.uk-table td { padding: 4px 12px; line-height: 18px; vertical-align: middle; }
+.uk-pc__thumb { width: 32px; height: 32px; flex-basis: 32px; border-radius: 6px; }
+.uk-pc__name, .uk-pc__art { line-height: 17px; }
+.uk-szp { display: inline-flex; flex-wrap: nowrap; gap: 4px; align-items: center; }
+.uk-szp__p { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--accent-soft); color: var(--accent-soft-ink); font-variant-numeric: tabular-nums; }
+.uk-szp__p--off { background: var(--neutral-soft); color: var(--faint); text-decoration: line-through; }
+.uk-szp__p--more { background: var(--neutral-soft); color: var(--ink-2); }
+.uk-szp__none { color: var(--muted); }

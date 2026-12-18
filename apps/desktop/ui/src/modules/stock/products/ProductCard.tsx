@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  SizePills,
   ColumnsMenu,
   DataTable,
   DocHeader,
@@ -106,7 +107,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const photos = usePhotos(session, card?.photo_ids ?? []);
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
-      { key: "size", title: "Размер", render: (z) => <strong>{z.label ?? "—"}</strong> },
+      { key: "size", title: "Размер", render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: "Штрихкод", render: (z) => <span className="prod-code">{z.barcode ?? "—"}</span> },
       { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="prod-none">нет</span>) },
       { key: "sold", title: "Продано за 30 дн.", render: (z) => z.sold_30 },
@@ -119,7 +120,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       { key: "at", title: "Дата и время", width: 160, render: (e) => dateTime(e.at) },
       { key: "event", title: "Событие", render: (e) => <strong>{e.title}</strong> },
       { key: "doc", title: "Документ", render: (e) => (e.document ? <strong>{e.document}</strong> : "—") },
-      { key: "size", title: "Размер", render: (e) => e.sizes || "—" },
+      { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: "Кол-во", render: (e) => <span className={e.qty !== null && e.qty > 0 ? "prod-plus" : e.qty !== null && e.qty < 0 ? "prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
       { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
       { key: "comment", title: "Комментарий", wrap: true, render: (e) => eventComment(e) },
@@ -131,7 +132,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     () => [
       { key: "at", title: "Дата", render: (e) => shortDate(e.at) },
       { key: "event", title: "Событие", wrap: true, render: (e) => (e.document && e.kind !== "price" ? e.document : e.old_price !== null && e.new_price !== null ? `${e.title} ${eventComment(e).replace(/\s₸$/, "")}` : e.title) },
-      { key: "size", title: "Размер", render: (e) => e.sizes || "—" },
+      { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: "Кол-во", render: (e) => qtySigned(e.qty) },
       { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
     ],

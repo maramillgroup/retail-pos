@@ -306,7 +306,7 @@ export function WriteoffPanel({
                           <button
                             key={s.sku_id}
                             type="button"
-                            className="wo-size"
+                            className="uk-szp__p wo-size"
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => {
                               setProduct(p);

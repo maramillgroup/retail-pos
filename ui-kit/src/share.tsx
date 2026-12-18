@@ -2,7 +2,9 @@ import { SelectBox } from "./components";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
-import { phoneError, phoneText } from "./format";
+import { formatMoney, phoneError, phoneText } from "./format";
+import { alignOfTitle } from "./table";
+import { MoneyValue, sheetRows } from "./xlsx";
 
 /** Копии печати — целое от 1 до 99. */
 const COPIES: NumberRules = { decimals: 0, min: 1, max: 99 };
@@ -398,11 +400,14 @@ export function ShareSheet({
                 </td>
               ))}
             </tr>
-            {rows.map((r, i) => (
+            {/* Как в файле: суммы и строка «Итого» (замечание 13 к b1.4). */}
+            {sheetRows(head, total ? [...rows, total] : rows).map((r, i) => (
               <tr key={i}>
                 <td className="uk-xl__n">{i + 3}</td>
                 {r.map((v, j) => (
-                  <td key={j}>{v}</td>
+                  <td key={j} style={{ textAlign: alignOfTitle(head[j] ?? "") === "right" ? "right" : undefined }}>
+                    {v instanceof MoneyValue ? formatMoney(Math.round(v.tenge * 100)) : v === null ? "" : typeof v === "object" ? formatMoney(Math.round(v.tenge * 100)) : String(v)}
+                  </td>
                 ))}
               </tr>
             ))}
@@ -433,20 +438,27 @@ export function ShareSheet({
           <tbody>
             <tr>
               {head.map((h) => (
-                <th key={h}>{h}</th>
+                <th key={h} data-align={alignOfTitle(h)}>
+                  {h}
+                </th>
               ))}
             </tr>
+            {/* Числа и суммы — вправо, статус — по центру, как в списках (§8.4; замечание 3 к b1.4). */}
             {rows.map((r, i) => (
               <tr key={i}>
                 {r.map((v, j) => (
-                  <td key={j}>{v}</td>
+                  <td key={j} data-align={alignOfTitle(head[j] ?? "")}>
+                    {v}
+                  </td>
                 ))}
               </tr>
             ))}
             {total && (
               <tr className="uk-a4__total">
                 {total.map((v, j) => (
-                  <td key={j}>{v}</td>
+                  <td key={j} data-align={alignOfTitle(head[j] ?? "")}>
+                    {v}
+                  </td>
                 ))}
               </tr>
             )}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  formatDate,
   buildXlsx,
   Button,
   ColumnsMenu,
@@ -221,14 +222,15 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
       { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", title: "Дата", sortValue: (d) => d.created_at, render: (d) => shortDateTime(d.created_at) },
+      { key: "date", title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
       { key: "supplier", hideBelow: 1050, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "qty", title: "Кол-во", wrap: true, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
-        hideBelow: 900,
+        // На ~1360 px не помещаются все столбцы — «Товары» и «Фото» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).
+        hideBelow: 1100,
         title: "Товары",
         wrap: true,
         minWidth: 220,
@@ -255,13 +257,13 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "photo", hideBelow: 1050, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
+      { key: "photo", hideBelow: 1100, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
       {
         key: "status",
         title: "Статус",
         render: (d) => <DocStatus status={d.status} />,
       },
-      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 760, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [units, seeCost],
   );

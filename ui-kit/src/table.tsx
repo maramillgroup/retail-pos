@@ -26,6 +26,21 @@ export interface Column<T> {
   clamp?: boolean;
 }
 
+/**
+ * Выравнивание по §8.4 (замечание 3 к b1.4): цены, суммы, количества — вправо, статус — по центру; одинаково во всех
+ * списках, документах и печати. Столбец может задать своё `align`.
+ */
+const NUMERIC = /^(Кол-во|Количество|Остаток|На складе|Списать|Сколько этикеток|Цена|Закупочная цена|Цена продажи|Сумма|В ценах продажи|Было|Стало|Изменение|Продано|Приходов|Товаров|Наценка|Закуп|Мест)/;
+
+export function alignOfTitle(title: string): Align {
+  if (title === "Статус") return "center";
+  return NUMERIC.test(title) ? "right" : "left";
+}
+
+function alignOf<T>(c: Column<T>): Align {
+  return c.align ?? alignOfTitle(c.title);
+}
+
 export type SortDir = "asc" | "desc";
 export interface SortState {
   key: string;
@@ -183,7 +198,7 @@ export function DataTable<T>({
               return (
                 <th
                   key={c.key}
-                  data-align={c.align ?? "left"}
+                  data-align={alignOf(c)}
                   aria-sort={ariaSort}
                   scope="col"
                   style={c.width ? { width: c.width } : undefined}
@@ -250,7 +265,7 @@ export function DataTable<T>({
                   </td>
                 )}
                 {cols.map((c, i) => (
-                  <td key={c.key} data-align={c.align ?? "left"} data-wrap={c.wrap ? "true" : undefined} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
+                  <td key={c.key} data-align={alignOf(c)} data-wrap={c.wrap ? "true" : undefined} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
                     {i === 0 && href ? (
                       <a className="uk-rowlink" href={href} aria-label={rowLabel?.(r)}>
                         {cell(c, r)}

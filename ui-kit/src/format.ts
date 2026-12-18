@@ -43,12 +43,12 @@ export function formatDate(iso: string): string {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
 }
 
-/** Метка времени → «02.12.2026 17:52» в часовом поясе компьютера. */
+/** Метка времени → «02.12.2026, 17:52» в часовом поясе компьютера — один формат во всей программе (замечание 2 к b1.4). */
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const p = (x: number) => String(x).padStart(2, "0");
-  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /** Сегодня в формате API: «2026-12-02». */

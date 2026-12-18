@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SizePills,
   Button,
   ColumnsMenu,
   ConfirmDialog,
@@ -289,7 +290,7 @@ export function Labels({
           </button>
         ),
       },
-      { key: "size", title: "Размер", render: (r) => <b>{r.size_label ?? "—"}</b> },
+      { key: "size", title: "Размер", render: (r) => <SizePills sizes={[{ label: r.size_label ?? "—" }]} /> },
       { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
       { key: "place", hideBelow: 900, title: "Место", render: (r) => r.location_code ?? "—" },
       { key: "price", hideBelow: 700, title: "Цена", render: (r) => priceText(r) },
