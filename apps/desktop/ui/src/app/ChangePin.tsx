@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { Banner, Button, PinInput } from "@retail/ui-kit";
+import { Button, PinInput } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 
 const FOUR_DIGITS = /^\d{4}$/;
@@ -59,17 +59,29 @@ export function ChangePinForm({
     }
   };
 
+  // Ошибка — у своего поля (замечание 6 к b1.5): неверный текущий — у текущего, «не совпадают» — у повтора,
+  // остальное — у нового PIN-кода.
+  const at: "current" | "next" | "repeat" | null = !error
+    ? null
+    : /ещё раз|не совпада/i.test(error)
+      ? "repeat"
+      : /совпадает с текущ/i.test(error)
+        ? "next"
+      : knownCurrent === null && (/текущ|временн|неверн/i.test(error) || !/нов|0000|1234|прост|цифр/i.test(error))
+        ? "current"
+        : "next";
   return (
     <form className="pin-form" onSubmit={submit}>
-      {knownCurrent === null && <PinRow label={forced ? "Временный PIN-код" : "Текущий PIN-код"} value={current} onChange={setCurrent} autoFocus />}
-      <PinRow label="Новый PIN-код" value={next} onChange={setNext} autoFocus={knownCurrent !== null} />
-      <PinRow label="Новый PIN-код ещё раз" value={repeat} onChange={setRepeat} />
+      {knownCurrent === null && (
+        <PinRow label={forced ? "Временный PIN-код" : "Текущий PIN-код"} value={current} onChange={setCurrent} autoFocus error={at === "current" ? error : null} />
+      )}
+      <PinRow label="Новый PIN-код" value={next} onChange={setNext} autoFocus={knownCurrent !== null} error={at === "next" ? error : null} />
+      <PinRow label="Новый PIN-код ещё раз" value={repeat} onChange={setRepeat} error={at === "repeat" ? error : null} />
       <span className="uk-field__hint">
         4 цифры. Не используйте 0000, 1234 и дату рождения. Забыли текущий — попросите управляющего сбросить PIN-код.
       </span>
-      {error && <Banner kind="error">{error}</Banner>}
       <div className="uk-dialog__actions">
-        <Button onClick={onCancel}>{forced ? "Сменить пользователя" : "Отменить"}</Button>
+        <Button onClick={onCancel}>{forced ? "Сменить пользователя" : "Отмена"}</Button>
         <Button type="submit" variant="primary" disabled={busy}>
           {busy ? "Сохранение…" : "Сохранить"}
         </Button>
@@ -100,14 +112,18 @@ export function ForcedPinChange(props: { session: string; knownCurrent: string |
 }
 
 /** Подпись и поле PIN — как в остальных окнах PIN (четыре точки). */
-function PinRow({ label, value, onChange, autoFocus }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+function PinRow({ label, value, onChange, autoFocus, error }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; error?: string | null }) {
   const id = useId();
   return (
-    <div className="uk-field">
+    <div className={error ? "uk-field uk-field--err" : "uk-field"}>
       <label className="uk-field__label" htmlFor={id}>
         {label}
       </label>
       <PinInput id={id} value={value} onChange={onChange} autoFocus={autoFocus} />
+      {/* Место под ошибку есть всегда — окно не прыгает. */}
+      <span className={error ? "uk-field__error" : "uk-field__hint"} role={error ? "alert" : undefined} style={{ minHeight: 18 }}>
+        {error ?? ""}
+      </span>
     </div>
   );
 }
