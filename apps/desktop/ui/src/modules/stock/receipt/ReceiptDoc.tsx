@@ -31,6 +31,8 @@ import {
   type Column,
   type ConfirmBy,
   type ShareSettings,
+  DocumentScreen,
+  ScreenLoading,
 } from "@retail/ui-kit";
 import {
   api,
@@ -476,15 +478,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
 
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
-  if (!doc || !head) {
-    return (
-      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка прихода">
-        <Skeleton width="40%" />
-        <Skeleton />
-        <Skeleton />
-      </div>
-    );
-  }
+  if (!doc || !head) return <ScreenLoading label="Загрузка прихода" />;
 
   const supplier = suppliers.find((s) => s.id === head.supplier_id);
   const metaText = [dmy(head.doc_date), supplier?.name ?? doc.supplier_name ?? "поставщик не выбран", qtyText(doc.qty_units) || `0 ${plural(0, ["пара", "пары", "пар"])}`].join(" · ");
@@ -529,8 +523,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   return (
-    <>
-      <DocHeader
+    <DocumentScreen
+      header={
+<DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={
@@ -573,7 +568,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           )
         }
       />
-      {draft && doc.unposted_at && (
+      }
+      banners={
+        <>
+{draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
           {doc.unpost_reason ?? ""}
         </DoneBanner>
@@ -585,7 +583,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
-      <DocSection
+        </>
+      }
+      lines={
+<DocSection
         title={`Позиции · ${lines.length}`}
         label="Позиции"
         tools={
@@ -623,7 +624,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           />
         )}
       </DocSection>
-      <DocTotals
+      }
+      totals={
+<DocTotals
         items={[
           { label: "Количество", value: String(doc.total_qty) },
           ...(doc.total_cost !== null ? [{ label: "Сумма закупа", value: formatMoney(doc.total_cost) }] : []),
@@ -631,7 +634,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           ...(doc.markup_bp !== null ? [{ label: "Наценка", value: formatPercentBp(doc.markup_bp) }] : []),
         ]}
       />
-      <DocSection
+      }
+      history={
+<DocSection
         title="История"
         label="История"
         tools={
@@ -654,8 +659,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
         )}
       </DocSection>
-
-      {headPanel && refs && (
+      }
+      after={
+        <>
+{headPanel && refs && (
         <HeadPanel
           session={session}
           title={title}
@@ -801,7 +808,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           />,
           document.body,
         )}
-    </>
+        </>
+      }
+    />
   );
 }
 

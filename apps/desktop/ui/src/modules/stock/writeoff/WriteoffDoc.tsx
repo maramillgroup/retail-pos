@@ -26,6 +26,8 @@ import {
   type Column,
   type ConfirmBy,
   type ShareSettings,
+  DocumentScreen,
+  ScreenLoading,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -480,15 +482,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [histView, setHistView] = useStoredView("writeoff.history", histColumns);
 
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
-  if (!doc) {
-    return (
-      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка списания">
-        <Skeleton width="40%" />
-        <Skeleton />
-        <Skeleton />
-      </div>
-    );
-  }
+  if (!doc) return <ScreenLoading label="Загрузка списания" />;
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const totalCost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
@@ -523,8 +517,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   return (
-    <>
-      <DocHeader
+    <DocumentScreen
+      header={
+<DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
@@ -541,7 +536,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           )
         }
       />
-      {/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
+      }
+      banners={
+        <>
+{/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
       {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
       {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
@@ -559,7 +557,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
-      <DocSection
+        </>
+      }
+      lines={
+<DocSection
         title={`Позиции · ${lines.length}`}
         label="Позиции"
         tools={
@@ -597,14 +598,18 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           />
         )}
       </DocSection>
-      <DocTotals
+      }
+      totals={
+<DocTotals
         items={[
           { label: "Количество", value: String(totalQty) },
           // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
           ...(seeCost ? [{ label: "По себестоимости", value: lines.some((l) => l.amount === null) ? "…" : totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0) }] : []),
         ]}
       />
-      <DocSection
+      }
+      history={
+<DocSection
         title="История"
         label="История"
         tools={
@@ -627,8 +632,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
         )}
       </DocSection>
-
-      {panel && (
+      }
+      after={
+        <>
+{panel && (
         <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
       )}
       {dialog === "unpost" && (
@@ -700,6 +707,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           />,
           document.body,
         )}
-    </>
+        </>
+      }
+    />
   );
 }

@@ -39,7 +39,7 @@ export {
   type MoreItem,
   type PlusItem,
 } from "./list";
-export { DocHeader, DocSection, DocTotals, DoneBanner, ProductCell } from "./document";
+export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";

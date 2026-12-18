@@ -26,6 +26,8 @@ import {
   type Column,
   type ConfirmBy,
   type ShareSettings,
+  DocumentScreen,
+  ScreenLoading,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -444,15 +446,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const [histView, setHistView] = useStoredView("revalue.history", histColumns);
 
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
-  if (!doc) {
-    return (
-      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка переоценки">
-        <Skeleton width="40%" />
-        <Skeleton />
-        <Skeleton />
-      </div>
-    );
-  }
+  if (!doc) return <ScreenLoading label="Загрузка переоценки" />;
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
   const labelsHref = stockHref("labels", id);
@@ -486,8 +480,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   return (
-    <>
-      <DocHeader
+    <DocumentScreen
+      header={
+<DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
@@ -504,7 +499,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           )
         }
       />
-      {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
+      }
+      banners={
+        <>
+{/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
       {!draft && doc.posted_at && (
         <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
           Новые цены действуют в РМК, количество товара не изменилось.{" "}
@@ -523,7 +521,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
-      <DocSection
+        </>
+      }
+      lines={
+<DocSection
         title={`Позиции · ${lines.length}`}
         label="Позиции"
         tools={
@@ -568,7 +569,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           />
         )}
       </DocSection>
-      <DocTotals
+      }
+      totals={
+<DocTotals
         items={[
           { label: "Количество", value: String(totalQty) },
           // Итоги — расчёт сервера; пока черновик не сохранён — «…».
@@ -577,7 +580,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           { label: "Изменение", value: pending ? "…" : formatMoney(doc.total_change ?? 0, true) },
         ]}
       />
-      <DocSection
+      }
+      history={
+<DocSection
         title="История"
         label="История"
         tools={
@@ -600,8 +605,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
         )}
       </DocSection>
-
-      {panel && (
+      }
+      after={
+        <>
+{panel && (
         <RevaluePanel
           session={session}
           reasons={reasons}
@@ -699,6 +706,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           />,
           document.body,
         )}
-    </>
+        </>
+      }
+    />
   );
 }
