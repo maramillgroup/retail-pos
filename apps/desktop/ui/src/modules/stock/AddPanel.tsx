@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Banner, Button, EmptyState, QtyStepper, Select, SidePanel, Skeleton, SuggestInput, TextField, formatMoney, parseMoney, useScanner } from "@retail/ui-kit";
+import { Banner, Button, EmptyState, QtyStepper, Select, FormPanel, Skeleton, SuggestInput, TextField, formatMoney, parseMoney, useScanner } from "@retail/ui-kit";
 import { api, type DocKind, type NewProductInput, type References, type StockProduct, type ZoneView } from "../../api/client";
 import { errorText, type StockEnv } from "./env";
 import { GENDERS, SEASONS } from "./kinds";
@@ -70,7 +70,7 @@ export function AddPanel({
   const subtitle = picked ? `арт. ${picked.article} · ${picked.product_type}` : "Найдите товар или отсканируйте штрихкод";
 
   return (
-    <SidePanel title={title} subtitle={creating ? "Товар появится в продаже после проведения прихода" : subtitle} onClose={onClose}>
+    <FormPanel title={title} subtitle={creating ? "Товар появится в продаже после проведения прихода" : subtitle} onClose={onClose}>
       {creating && onNewProduct ? (
         <NewProductForm refs={refs} zones={zones} onCancel={() => setCreating(false)} onSubmit={onNewProduct} />
       ) : picked ? (
@@ -111,7 +111,7 @@ export function AddPanel({
           )}
         </>
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }
 

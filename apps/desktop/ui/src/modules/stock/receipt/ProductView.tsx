@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ColumnsMenu, DisclosureRow, PanelSection, PanelValue, ProductSummary, SidePanel, SizeTable, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, DisclosureRow, PanelSection, PanelValue, ProductSummary, FormPanel, SizeTable, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
 import { api, type ProductCard, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -87,17 +87,7 @@ export function ProductView({
     : [];
 
   return (
-    <SidePanel
-      cancel={false}
-      title="Товар"
-      subtitle={card ? `${card.name} · в этом приходе` : undefined}
-      onClose={onClose}
-      footer={
-        <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-          Закрыть
-        </button>
-      }
-    >
+    <FormPanel readOnly title="Товар" subtitle={card ? `${card.name} · в этом приходе` : undefined} onClose={onClose}>
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}
@@ -157,6 +147,6 @@ export function ProductView({
           </PanelSection>
         </>
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

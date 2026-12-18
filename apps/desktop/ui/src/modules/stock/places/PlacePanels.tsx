@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
+import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, FormPanel, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
 
 /**
@@ -185,32 +185,13 @@ export function PlacePanel({
   const busyPlace = Boolean(row && row.qty > 0);
 
   return (
-    <SidePanel
+    <FormPanel
       title={row ? `Место ${row.place.code}` : "Новое место"}
       onClose={onClose}
-      footerStart={
-        row ? (
-          busyPlace ? (
-            <span className="uk-sp__note">Чтобы убрать место, сначала переложите товар</span>
-          ) : (
-            <button type="button" className="uk-btn48 uk-btn48--warn" disabled={busy} onClick={() => void remove()}>
-              Убрать место
-            </button>
-          )
-        ) : undefined
-      }
-      footer={
-        <>
-          {row && (
-            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => onPrint(row)}>
-              Печать метки
-            </button>
-          )}
-          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy || Boolean(takenErr)} onClick={() => void save()}>
-            {row ? "Сохранить" : "Добавить место"}
-          </button>
-        </>
-      }
+      note={row && busyPlace ? "Чтобы убрать место, сначала переложите товар" : undefined}
+      remove={row && !busyPlace ? { label: "Убрать место", disabled: busy, onClick: () => void remove() } : undefined}
+      secondary={row ? { label: "Печать метки", onClick: () => onPrint(row) } : undefined}
+      primary={{ label: row ? "Сохранить" : "Добавить место", disabled: busy || Boolean(takenErr), onClick: () => void save() }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
@@ -259,7 +240,7 @@ export function PlacePanel({
           <DataTable caption="Товары на месте" columns={goodsCols} rows={goods} rowKey={(g) => g.product_id} order={goodsView.order} hidden={goodsView.hidden} />
         </div>
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }
 
@@ -311,14 +292,10 @@ export function RackPanel({
   };
 
   return (
-    <SidePanel
+    <FormPanel
       title="Новый стеллаж"
       onClose={onClose}
-      footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy || codes.length === 0} onClick={() => void save()}>
-          Создать места · {codes.length}
-        </button>
-      }
+      primary={{ label: `Создать места · ${codes.length}`, disabled: busy || codes.length === 0, onClick: () => void save() }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
@@ -350,7 +327,7 @@ export function RackPanel({
         <input type="checkbox" checked={print} onChange={(e) => setPrint(e.target.checked)} />
         Сразу напечатать метки
       </label>
-    </SidePanel>
+    </FormPanel>
   );
 }
 
@@ -373,14 +350,10 @@ export function PrintPanel({
   const [printer, setPrinter] = useState<LabelPrinter>("label");
   const chosen = which === "all" ? rows : which === "new" ? rows.filter((r) => !r.place.label_printed) : rows.filter((r) => r.zone_id === which);
   return (
-    <SidePanel
+    <FormPanel
       title="Печать меток"
       onClose={onClose}
-      footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={chosen.length === 0} onClick={() => onPrint(chosen, size, printer)}>
-          Напечатать · {chosen.length}
-        </button>
-      }
+      primary={{ label: `Напечатать · ${chosen.length}`, disabled: chosen.length === 0, onClick: () => onPrint(chosen, size, printer) }}
     >
       <PanelRow label="Какие места">
         {(id) => (
@@ -416,6 +389,6 @@ export function PrintPanel({
         <Code128 value={`L${chosen[0]?.place.code ?? "A1"}`} />
         <span className="uk-place-label__code">{chosen[0]?.place.code ?? "A1"}</span>
       </div>
-    </SidePanel>
+    </FormPanel>
   );
 }

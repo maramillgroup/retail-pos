@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog, PanelSection, SidePanel } from "@retail/ui-kit";
+import { ConfirmDialog, PanelSection, FormPanel } from "@retail/ui-kit";
 import { ChangePinForm } from "./ChangePin";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "./prefs";
 
@@ -53,7 +53,7 @@ export function ProfilePanel({
   };
   const [resetDone, setResetDone] = useState(false);
   return (
-    <SidePanel title="Мой профиль" subtitle={`${name} · ${role}`} onClose={onClose}>
+    <FormPanel title="Мой профиль" subtitle={`${name} · ${role}`} onClose={onClose}>
       <PanelSection title="Сменить свой PIN-код">
         <ChangePinForm
           key={pinKey}
@@ -133,6 +133,6 @@ export function ProfilePanel({
           onClose={() => setAskReset(false)}
         />
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

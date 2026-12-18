@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ConfirmDialog, CountedInput, DateField, dateError, dmy, PanelRow, PanelSection, parseDmy, PickList, scrollToFirstError, SidePanel, todayIso } from "@retail/ui-kit";
+import { ConfirmDialog, CountedInput, DateField, dateError, dmy, PanelRow, PanelSection, parseDmy, PickList, scrollToFirstError, FormPanel, todayIso } from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { SupplierPanel } from "../suppliers/SupplierPanel";
 
@@ -77,16 +77,12 @@ export function HeadPanel({
   };
 
   return (
-    <SidePanel
+    <FormPanel
       title={title}
       subtitle="Поставщик, накладная и дата прихода"
       onClose={onClose}
       dirty={dirty}
-      footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" onClick={save}>
-          Сохранить
-        </button>
-      }
+      primary={{ label: "Сохранить", onClick: save }}
     >
       <PanelSection title="Поставщик">
         {/* Список ui-kit с поиском, а не системный (замечание 16 к b1.3). */}
@@ -160,6 +156,6 @@ export function HeadPanel({
           onClose={() => setNewSupplier(false)}
         />
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

@@ -11,7 +11,7 @@ import {
   ErrorBanner,
   ShareDialog,
   ShareSheet,
-  SidePanel,
+  FormPanel,
   Skeleton,
   StatusPill,
   ToolButton,
@@ -386,8 +386,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {panel === "history" && (
-        <SidePanel
-          cancel={false}
+        <FormPanel
+          readOnly
           title="История товара"
           subtitle={`все события · ${data.history_count}`}
           onClose={() => setPanel(null)}
@@ -400,18 +400,13 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
               onReset={() => saveAllView(null)}
             />
           }
-          footer={
-            <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => setPanel(null)}>
-              Закрыть
-            </button>
-          }
         >
           {history === null ? (
             <Skeleton />
           ) : (
             <DataTable caption="Все события товара" columns={allColumns} rows={history} rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`} order={allView.order} hidden={allView.hidden} minWidth={560} />
           )}
-        </SidePanel>
+        </FormPanel>
       )}
       {share && (
         <ShareDialog

@@ -12,7 +12,7 @@ import {
   PanelValue,
   PhotoPicker,
   ProductSearch,
-  SidePanel,
+  FormPanel,
   SizeTable,
   Skeleton,
   SuggestInput,
@@ -639,27 +639,14 @@ export function ProductPanel({
     badQty.size > 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
 
   return (
-    <SidePanel
+    <FormPanel
       title={title}
       subtitle={subtitle}
       onClose={onClose}
-      footerStart={
-        mode.kind === "edit" ? (
-          <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(mode.productId)}>
-            Убрать из документа
-          </button>
-        ) : (
-          // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
-          <span>
-            Итого: <strong>{`${total} ${plural(total, forms)}`}</strong>
-          </span>
-        )
-      }
-      footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || busy || loading} onClick={() => void submit()}>
-          {okLabel}
-        </button>
-      }
+      // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
+      remove={mode.kind === "edit" ? { label: "Убрать из документа", onClick: () => onRemove(mode.productId) } : undefined}
+      total={`${total} ${plural(total, forms)}`}
+      primary={{ label: okLabel, disabled: total === 0 || busy || loading, onClick: () => void submit() }}
     >
       {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
       {loading && (
@@ -1031,6 +1018,6 @@ export function ProductPanel({
           onClose={() => setAskMarkup(null)}
         />
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

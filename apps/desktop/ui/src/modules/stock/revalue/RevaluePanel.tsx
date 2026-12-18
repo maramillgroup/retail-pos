@@ -8,7 +8,7 @@ import {
   PhotoPicker,
   PhotoViewer,
   ProductSummary,
-  SidePanel,
+  FormPanel,
   SizeTable,
   ConfirmDialog,
   formatMoney,
@@ -317,37 +317,19 @@ export function RevaluePanel({
   const subtitle = edit ? `${edit.name} · в этой переоценке` : product ? product.name : "Найдите товар на складе, отметьте размеры и причину";
 
   return (
-    <SidePanel
-      cancel={!view}
+    <FormPanel
+      readOnly={view}
       title={title}
       subtitle={subtitle}
       onClose={onClose}
-      footerStart={
-        view ? (
-          null
-        ) : edit ? (
-          <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(edit)}>
-            Убрать из документа
-          </button>
-        ) : (
-          // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
-          <span>
-            Итого: <strong>{`${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}</strong>
-          </span>
-        )
-      }
-      footer={
-        view ? (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-            Закрыть
-          </button>
-        ) : (
-          // Без новой цены добавлять нечего — кнопка неактивна; без причины — ошибка у поля «Причина» (замечание 52 к b1.6).
-          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!product || uploading || newPrice === null} onClick={submit}>
-            {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`}
-          </button>
-        )
-      }
+      // «Итого: 2 пары»; без новой цены добавлять нечего — кнопка неактивна (замечания 52, 80 к b1.6).
+      remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
+      total={view ? undefined : `${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}
+      primary={{
+        label: edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`,
+        disabled: !product || uploading || newPrice === null,
+        onClick: submit,
+      }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
@@ -580,6 +562,6 @@ export function RevaluePanel({
           onClose={() => setAskBig(null)}
         />
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

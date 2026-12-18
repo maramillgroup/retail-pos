@@ -7,7 +7,7 @@ import {
   PhotoPicker,
   PhotoViewer,
   ProductSummary,
-  SidePanel,
+  FormPanel,
   SizeTable,
   plural,
   type SizeRow,
@@ -249,36 +249,19 @@ export function WriteoffPanel({
   const subtitle = edit ? `${edit.name} · в этом списании` : product ? product.name : "Найдите товар на складе, отметьте размеры и причину";
 
   return (
-    <SidePanel
-      cancel={!view}
+    <FormPanel
+      readOnly={view}
       title={title}
       subtitle={subtitle}
       onClose={onClose}
-      footerStart={
-        view ? (
-          null
-        ) : edit ? (
-          <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(edit)}>
-            Убрать из документа
-          </button>
-        ) : (
-          // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
-          <span>
-            Итого: <strong>{`${total} ${plural(total, FORMS)}`}</strong>
-          </span>
-        )
-      }
-      footer={
-        view ? (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-            Закрыть
-          </button>
-        ) : (
-          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || uploading} onClick={submit}>
-            {badQty.size > 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`}
-          </button>
-        )
-      }
+      // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
+      remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
+      total={view ? undefined : `${total} ${plural(total, FORMS)}`}
+      primary={{
+        label: badQty.size > 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`,
+        disabled: total === 0 || uploading,
+        onClick: submit,
+      }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
@@ -468,6 +451,6 @@ export function WriteoffPanel({
           </PanelSection>
         </>
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

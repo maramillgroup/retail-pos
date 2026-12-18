@@ -275,3 +275,80 @@ export function DisclosureRow({ title, children }: { title: string; children: Re
     </div>
   );
 }
+
+/** Кнопка внизу панели: основная — зелёная, опасная — «Убрать из документа», обычная — серая. */
+export interface PanelAction {
+  label: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  /** Подпись для чтения с экрана, если на кнопке не только текст. */
+  ariaLabel?: string;
+  /** Подсказка при наведении — почему кнопка неактивна. */
+  tip?: string;
+  /** Вид кнопки слева: «Убрать из документа» — предупреждение, «Удалить поставщика» — обычная. */
+  kind?: "warn" | "grey";
+}
+
+/**
+ * Шаблон боковой панели-формы (§8.3; решение заказчика к b1.7): поля `PanelRow` с местом под ошибку, просмотр —
+ * `PanelValue`; внизу «Отмена · основная кнопка», слева — «Итого» или «Убрать из документа»; «Изменения не
+ * сохранены» при закрытии. Экран задаёт только содержание и действия — кнопки панель рисует сама.
+ */
+export function FormPanel({
+  primary,
+  secondary,
+  remove,
+  total,
+  note,
+  readOnly,
+  ...rest
+}: Omit<Parameters<typeof SidePanel>[0], "footer" | "footerStart" | "cancel"> & {
+  /** Основное действие: «Сохранить», «Добавить в приход · 5». */
+  primary?: PanelAction;
+  /** Второе действие справа: «Сохранить и добавить ещё». */
+  secondary?: PanelAction;
+  /** Слева: «Убрать из документа», «Удалить поставщика». */
+  remove?: PanelAction;
+  /** Слева: «Итого: 5 пар» — передаётся «5 пар». */
+  total?: string;
+  /** Слева серым: «Чтобы убрать место, сначала переложите товар». */
+  note?: string;
+  /** Только просмотр — одна кнопка «Закрыть». */
+  readOnly?: boolean;
+}) {
+  const btn = (a: PanelAction, kind: "primary" | "grey" | "warn") => {
+    const b = (
+      <button type="button" className={`uk-btn48 uk-btn48--${kind}`} disabled={a.disabled} aria-label={a.ariaLabel} onClick={a.onClick}>
+        {a.label}
+      </button>
+    );
+    return a.tip ? <span data-tip={a.tip}>{b}</span> : b;
+  };
+  return (
+    <SidePanel
+      {...rest}
+      cancel={!readOnly}
+      footerStart={
+        remove ? (
+          btn(remove, remove.kind ?? "warn")
+        ) : total !== undefined ? (
+          <span>
+            Итого: <strong>{total}</strong>
+          </span>
+        ) : note ? (
+          <span className="uk-sp__note">{note}</span>
+        ) : undefined
+      }
+      footer={
+        readOnly ? (
+          <PanelCancel label="Закрыть" />
+        ) : primary || secondary ? (
+          <>
+            {secondary && btn(secondary, "grey")}
+            {primary && btn(primary, "primary")}
+          </>
+        ) : undefined
+      }
+    />
+  );
+}

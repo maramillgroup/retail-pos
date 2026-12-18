@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { SelectBox, ConfirmDialog, PickList, SizePills, MoneyInput, PanelRow, PanelSection, PhotoPicker, scrollToFirstError, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { SelectBox, ConfirmDialog, PickList, SizePills, MoneyInput, PanelRow, PanelSection, PhotoPicker, scrollToFirstError, FormPanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -259,17 +259,11 @@ export function ProductEdit({
   const batches = data.batches.map((b) => `приход № ${b.number} — ${b.cost_known ? formatMoney(b.unit_cost) : "закупка не указана"} × ${b.qty} ${plural(b.qty, forms)}`).join(", ");
 
   return (
-    <SidePanel
+    <FormPanel
       title="Изменить товар"
       subtitle={`${c.name} · арт. ${c.article}`}
       onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={submit}>
-            Сохранить
-          </button>
-        </>
-      }
+      primary={{ label: "Сохранить", disabled: busy, onClick: submit }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
@@ -487,6 +481,6 @@ export function ProductEdit({
           onClose={() => setConfirm(false)}
         />
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

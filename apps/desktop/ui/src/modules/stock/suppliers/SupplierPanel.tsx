@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, PanelRow, PanelValue, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
+import { ConfirmDialog, CountedInput, PanelRow, PanelValue, FormPanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -131,34 +131,18 @@ export function SupplierPanel({
   );
 
   return (
-    <SidePanel
-      cancel={canEdit}
+    <FormPanel
+      readOnly={!canEdit}
       title={supplier ? supplier.name : "Новый поставщик"}
       onClose={onClose}
       dirty={canEdit && dirty}
-      footerStart={
-        canEdit && supplier && onDeleted ? (
-          // Есть приходы — кнопка неактивна, при наведении — почему (замечание 42 к b1.6).
-          <span data-tip={receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined}>
-            <button type="button" className="uk-btn48 uk-btn48--grey" disabled={Boolean(receipts)} onClick={() => setAsking(true)}>
-              Удалить поставщика
-            </button>
-          </span>
-        ) : undefined
+      // Есть приходы — «Удалить поставщика» неактивна, при наведении — почему (замечание 42 к b1.6).
+      remove={
+        canEdit && supplier && onDeleted
+          ? { label: "Удалить поставщика", kind: "grey", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
+          : undefined
       }
-      footer={
-        canEdit ? (
-          <>
-            <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => void save()}>
-              Сохранить
-            </button>
-          </>
-        ) : (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-            Закрыть
-          </button>
-        )
-      }
+      primary={canEdit ? { label: "Сохранить", disabled: busy, onClick: () => void save() } : undefined}
     >
       {similar && (
         <div className="uk-cf__error uk-sp__hit" role="alert">
@@ -218,6 +202,6 @@ export function SupplierPanel({
           Приходы этого поставщика ›
         </a>
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }
