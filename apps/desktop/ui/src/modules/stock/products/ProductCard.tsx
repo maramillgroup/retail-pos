@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  DocActions,
   SizePills,
   ColumnsMenu,
   DataTable,
@@ -254,12 +255,15 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         status={data.in_stock ? <StatusPill kind="ok">В продаже</StatusPill> : <StatusPill kind="mute">Нет в наличии</StatusPill>}
         meta={meta}
         actions={
-          <>
-            {canEdit && <ToolButton icon="pencil" label="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
-            {can(env, "stock.revalue.draft") && <ToolButton icon="percent" label="Уценить" onClick={() => void discount(data)} />}
-            {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" onClick={() => (window.location.hash = labelsHref(data))} />}
-            <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-          </>
+          // Узкое окно: «Изменить» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
+          <DocActions
+            primary={canEdit && <ToolButton icon="pencil" label="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
+            items={[
+              ...(can(env, "stock.revalue.draft") ? [{ icon: "percent" as const, label: "Уценить", onClick: () => void discount(data) }] : []),
+              ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
+              { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) },
+            ]}
+          />
         }
       />
       </div>

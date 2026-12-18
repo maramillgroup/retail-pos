@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  DocActions,
   formatDateTime,
   SizePills,
   buildXlsx,
@@ -519,29 +520,27 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         }
         saved={editable ? savedText : undefined}
         actions={
+          // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
-            <>
-              {can(env, INFO.post) && (
-                <ToolButton
-                  icon="checkCircle"
-                  kind="primary"
-                  label="Провести"
-                  text="Провести"
-                  disabled={noLines}
-                  title={noLines ? "Добавьте хотя бы один товар" : "Провести"}
-                  // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).
-                  onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
-                />
-              )}
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" disabled={lines.length === 0} title={lines.length === 0 ? "Добавьте хотя бы один товар" : undefined} onClick={() => setShare(true)} />
-              {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
-            </>
+            <DocActions
+              primary={
+                can(env, INFO.post) && (
+                  <ToolButton
+                    icon="checkCircle"
+                    kind="primary"
+                    label="Провести"
+                    text="Провести"
+                    disabled={noLines}
+                    title={noLines ? "Добавьте хотя бы один товар" : "Провести"}
+                    // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).
+                    onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
+                  />
+                )
+              }
+              items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : [])]}
+            />
           ) : (
-            <>
-              {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" href={stockHref("labels", id)} />}
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => void askUnpost()} />}
-            </>
+            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", href: stockHref("labels", id) }] : []), { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />

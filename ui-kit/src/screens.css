@@ -674,3 +674,8 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-sp__slot { display: block; min-height: 18px; }
 /* Подписи полей не рвутся («за / ед.»; замечание 46 к b1.6): в одну строку, ширина — по самой длинной. */
 .uk-sp__label { flex: 0 0 auto; min-width: 160px; white-space: nowrap; }
+/* Пункты «⋯» — значок и текст (замечание 61 к b1.6). */
+.uk-ltb__menu .uk-ltb__item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.uk-ltb__menu .uk-ltb__item:hover:not(:disabled) { background: var(--accent-soft); }
+.uk-ltb__menu .uk-ltb__item--danger { color: var(--danger); }
+.uk-ltb__menu .uk-ltb__item:disabled { color: var(--faint); cursor: not-allowed; }
