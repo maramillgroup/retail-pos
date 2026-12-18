@@ -8,16 +8,11 @@ import {
   DOC_STATUS,
   DocStatus,
   downloadFile,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
   FilterField,
   FilterPanel,
   formatMoney,
   FoundLine,
-  ListToolbar,
   outputSheet,
-  PageLead,
   Pager,
   periodError,
   PeriodField,
@@ -26,13 +21,13 @@ import {
   ShareDialog,
   ShareSheet,
   sheetPaper,
-  Skeleton,
   todayIso,
   XLSX_MIME,
   type Cell,
   type Column,
   type ShareSettings,
   sortRows,
+  ListScreen,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
@@ -365,17 +360,16 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const setRest = (p: Partial<Filters>) => setDraft({ ...draft, rest: { ...draft.rest, ...p } });
 
   return (
-    <>
-      <PageLead>{INFO.lead}</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: номер, товар, артикул, комментарий"
-        filterCount={chips.length}
-        filtersOpen={panel}
-        onToggleFilters={openPanel}
-        columns={
-          <ColumnsMenu
+    <ListScreen
+      lead={INFO.lead}
+      toolbar={{
+        search: search,
+        onSearch: setSearch,
+        placeholder: "Поиск: номер, товар, артикул, комментарий",
+        filterCount: chips.length,
+        filtersOpen: panel,
+        onToggleFilters: openPanel,
+        columns: <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
               .filter((c): c is Column<DocumentSummary> => Boolean(c))
@@ -385,13 +379,12 @@ export function RevalueList({ env }: { env: StockEnv }) {
             perPage={view.perPage}
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
             onReset={() => saveView(null)}
-          />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-        plus={can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined}
-      />
-      {panel && (
+          />,
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+        plus: can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined,
+      }}
+      filters={panel && (
         <FilterPanel
           onClose={openPanel}
           onReset={() => {
@@ -414,88 +407,28 @@ export function RevalueList({ env }: { env: StockEnv }) {
           <Choice label="Автор" all="Все" value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
         </FilterPanel>
       )}
-      <FilterChips chips={chips} />
-      {data && !error && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
-      <div ref={tableTop}>
-        {error ? (
-          <ErrorBanner message={error} onRetry={() => void load()} />
-        ) : data === null ? (
-          <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка переоценок">
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </div>
-        ) : rows.length === 0 && none ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Переоценок пока нет"
-              action={
-                can(env, INFO.draft) ? (
+      chips={chips}
+      found={data && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка переоценок"
+      empty={rows.length === 0}
+      filtered={!none}
+      emptyText="Переоценок пока нет"
+      emptyAction={can(env, INFO.draft) ? (
                   <Button variant="primary" disabled={creating} onClick={() => void create()}>
                     + {INFO.newLabel}
                   </Button>
-                ) : undefined
-              }
-            />
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                filtered ? (
-                  <button
-                    type="button"
-                    className="uk-fp__reset"
-                    onClick={() => {
-                      setSearch("");
+                ) : undefined}
+      onClear={filtered ? () => {
+        setSearch("");
                       setQ("");
                       setFilters(EMPTY);
-                    }}
-                  >
-                    {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
-                  </button>
-                ) : undefined
-              }
-            />
-          </div>
-        ) : (
-          <DataTable
-            caption="Переоценки"
-            sort={sort}
-            onSortChange={setSort}
-            columns={columns}
-            rows={pageRows}
-            rowKey={(d) => d.id}
-            rowHref={(d) => stockHref(LIST, d.id)}
-            rowLabel={(d) => `Переоценка${numSuffix(d.number)}`}
-            selected={selected}
-            onSelect={(s) => {
-              // «Выбрать все» на странице не снимает выбор на других страницах.
-              const others = [...selected].filter((id) => !pageRows.some((r) => r.id === id));
-              setSelected(new Set([...others, ...s]));
-            }}
-            order={view.order}
-            onReorder={(order) => saveView({ ...view, order })}
-            hidden={view.hidden}
-            minWidth={900}
-            footer={
-              <Pager
-                page={page}
-                pageSize={view.perPage}
-                total={rows.length}
-                unit={plural(rows.length, FORMS)}
-                onPage={(p) => {
-                  setPage(p);
-                  tableTop.current?.scrollIntoView({ block: "start" });
-                }}
-              />
-            }
-          />
-        )}
-      </div>
-      {share && (
+      } : undefined}
+      after={
+        <>
+{share && (
         <ShareDialog
           title="Переоценка"
           subtitle={subtitle}
@@ -538,6 +471,43 @@ export function RevalueList({ env }: { env: StockEnv }) {
               date={dmy(today)}
             />
           </PrintArea>}
-    </>
+        </>
+      }
+    >
+      <div ref={tableTop}>
+          <DataTable
+            caption="Переоценки"
+            sort={sort}
+            onSortChange={setSort}
+            columns={columns}
+            rows={pageRows}
+            rowKey={(d) => d.id}
+            rowHref={(d) => stockHref(LIST, d.id)}
+            rowLabel={(d) => `Переоценка${numSuffix(d.number)}`}
+            selected={selected}
+            onSelect={(s) => {
+              // «Выбрать все» на странице не снимает выбор на других страницах.
+              const others = [...selected].filter((id) => !pageRows.some((r) => r.id === id));
+              setSelected(new Set([...others, ...s]));
+            }}
+            order={view.order}
+            onReorder={(order) => saveView({ ...view, order })}
+            hidden={view.hidden}
+            minWidth={900}
+            footer={
+              <Pager
+                page={page}
+                pageSize={view.perPage}
+                total={rows.length}
+                unit={plural(rows.length, FORMS)}
+                onPage={(p) => {
+                  setPage(p);
+                  tableTop.current?.scrollIntoView({ block: "start" });
+                }}
+              />
+            }
+          />
+      </div>
+    </ListScreen>
   );
 }

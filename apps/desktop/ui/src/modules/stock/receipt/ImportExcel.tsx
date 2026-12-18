@@ -299,7 +299,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   if (error && !doc) return <ErrorBanner message={error} />;
   if (!doc || !refs) {
     return (
-      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка">
+      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка">
         <Skeleton />
         <Skeleton />
       </div>

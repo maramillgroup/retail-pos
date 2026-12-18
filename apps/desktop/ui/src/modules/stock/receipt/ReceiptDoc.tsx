@@ -478,7 +478,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
   if (!doc || !head) {
     return (
-      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка прихода">
+      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка прихода">
         <Skeleton width="40%" />
         <Skeleton />
         <Skeleton />
@@ -645,7 +645,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         }
       >
         {history === null ? (
-          <div className="list-skeleton">
+          <div className="uk-list-skeleton">
             <Skeleton />
           </div>
         ) : history.length === 0 ? (

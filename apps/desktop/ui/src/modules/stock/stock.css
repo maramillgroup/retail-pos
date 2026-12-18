@@ -149,7 +149,6 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 }
 
 /* Список: загрузка (ТЗ 8.6) — строки-заглушки в карточке таблицы. */
-.list-skeleton { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
 
 /* Печать листа «Поделиться» (макет ReceiptList, 05-share): лист без тени, поля задаёт @page. */
 @media print {

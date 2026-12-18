@@ -150,6 +150,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 
 .uk-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .uk-chips--empty { min-height: 32px; }
+.uk-list-skeleton { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
 .uk-chip { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--radius-lg); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--text-13); font-weight: 600; }
 .uk-chip__x { width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: var(--accent-soft-ink); font: inherit; cursor: pointer; }
 .uk-chip__x:hover { background: rgba(10, 79, 73, 0.12); }

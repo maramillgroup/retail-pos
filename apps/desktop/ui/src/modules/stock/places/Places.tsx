@@ -5,19 +5,13 @@ import {
   Code128,
   ColumnsMenu,
   DataTable,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
   FilterField,
   FilterPanel,
   FoundLine,
-  ListToolbar,
-  PageLead,
   Pager,
   PlusButton,
   ShareDialog,
   ShareSheet,
-  Skeleton,
   XLSX_MIME,
   buildXlsx,
   downloadFile,
@@ -31,6 +25,7 @@ import {
   labelPaper,
   sheetPaper,
   sortRows,
+  ListScreen,
 } from "@retail/ui-kit";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -219,20 +214,19 @@ export function Places({ env }: { env: StockEnv }) {
   );
 
   return (
-    <>
-      <PageLead>Места хранения в зале и на складе. Код места — зона, стеллаж, полка; метку места сканируют при раскладке и инвентаризации</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: код места или описание"
-        filterCount={chips.length}
-        filtersOpen={filtersOpen}
-        onToggleFilters={() => {
+    <ListScreen
+      lead="Места хранения в зале и на складе. Код места — зона, стеллаж, полка; метку места сканируют при раскладке и инвентаризации"
+      toolbar={{
+        search: search,
+        onSearch: setSearch,
+        placeholder: "Поиск: код места или описание",
+        filterCount: chips.length,
+        filtersOpen: filtersOpen,
+        onToggleFilters: () => {
           if (!filtersOpen) setDraft(filters);
           setFiltersOpen(!filtersOpen);
-        }}
-        columns={
-          <ColumnsMenu
+        },
+        columns: <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
               .filter((c): c is Column<PlaceRow> => Boolean(c))
@@ -241,12 +235,10 @@ export function Places({ env }: { env: StockEnv }) {
             hidden={view.hidden}
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
             onReset={() => saveView(null)}
-          />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-        plus={
-          canEdit ? (
+          />,
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+        plus: canEdit ? (
             <PlusButton
               label="Новое место"
               items={[
@@ -254,10 +246,9 @@ export function Places({ env }: { env: StockEnv }) {
                 { label: "Новый стеллаж", onClick: () => setPanel({ kind: "rack" }) },
               ]}
             />
-          ) : undefined
-        }
-      />
-      {filtersOpen && (
+          ) : undefined,
+      }}
+      filters={filtersOpen && (
         <FilterPanel
           onClose={() => setFiltersOpen(false)}
           onReset={() => setDraft(NONE)}
@@ -305,78 +296,39 @@ export function Places({ env }: { env: StockEnv }) {
           </FilterField>
         </FilterPanel>
       )}
-      <FilterChips chips={chips} />
-      {data && !error && (
+      chips={chips}
+      found={data && (
         <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, ["место", "места", "мест"])}`} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
       )}
-      {note && (
+      notice={
+        <>
+{note && (
         <div className="uk-ds__toast" role="status">
           {note}
         </div>
       )}
-      {error ? (
-        <ErrorBanner message={error} onRetry={() => void load()} />
-      ) : data === null ? (
-        <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка мест">
-          <Skeleton />
-          <Skeleton />
-          <Skeleton />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="uk-table-wrap">
-          {filtered ? (
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                <button
-                  type="button"
-                  className="uk-fp__reset"
-                  onClick={() => {
-                    setSearch("");
-                    setQ("");
-                    setFilters(NONE);
-                  }}
-                >
-                  {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
-                </button>
-              }
-            />
-          ) : (
-            <EmptyState
-              text="Мест пока нет"
-              action={
-                canEdit ? (
+        </>
+      }
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка мест"
+      empty={rows.length === 0}
+      filtered={filtered}
+      emptyText="Мест пока нет"
+      emptyAction={canEdit ? (
                   <Button variant="primary" onClick={() => setPanel({ kind: "rack" })}>
                     + Новый стеллаж
                   </Button>
-                ) : undefined
-              }
-            />
-          )}
-        </div>
-      ) : (
-        <DataTable
-          caption="Места хранения"
-          sort={sort}
-          onSortChange={setSort}
-          columns={columns}
-          rows={pageRows}
-          rowKey={(r) => r.place.id}
-          onRowClick={(r) => setPanel({ kind: "place", row: r })}
-          rowLabel={(r) => `Место ${r.place.code}`}
-          selected={selected}
-          onSelect={(s) => {
-            const others = [...selected].filter((id) => !pageRows.some((r) => r.place.id === id));
-            setSelected(new Set([...others, ...s]));
-          }}
-          order={view.order}
-          onReorder={(order) => saveView({ ...view, order })}
-          hidden={view.hidden}
-          minWidth={900}
-          footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
-        />
-      )}
-      {panel?.kind === "place" && (
+                ) : undefined}
+      onClear={() => {
+        setSearch("");
+                    setQ("");
+                    setFilters(NONE);
+      }}
+      after={
+        <>
+{panel?.kind === "place" && (
         <PlacePanel
           session={session}
           zones={zones}
@@ -448,6 +400,29 @@ export function Places({ env }: { env: StockEnv }) {
               </div>
             ))}
           </PrintArea>}
-    </>
+        </>
+      }
+    >
+        <DataTable
+          caption="Места хранения"
+          sort={sort}
+          onSortChange={setSort}
+          columns={columns}
+          rows={pageRows}
+          rowKey={(r) => r.place.id}
+          onRowClick={(r) => setPanel({ kind: "place", row: r })}
+          rowLabel={(r) => `Место ${r.place.code}`}
+          selected={selected}
+          onSelect={(s) => {
+            const others = [...selected].filter((id) => !pageRows.some((r) => r.place.id === id));
+            setSelected(new Set([...others, ...s]));
+          }}
+          order={view.order}
+          onReorder={(order) => saveView({ ...view, order })}
+          hidden={view.hidden}
+          minWidth={900}
+          footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
+        />
+    </ListScreen>
   );
 }

@@ -1,6 +1,9 @@
-/// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
-import css from "./tokens.css?raw";
+
+// Файл токенов читается как есть (тесты идут в папке ui-kit); типов Node в ui-kit нет — импорт по имени.
+const fs = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: string, enc: string): string };
+const proc = (globalThis as unknown as { process: { cwd(): string } }).process;
+const css = fs.readFileSync(`${proc.cwd()}/src/tokens.css`, "utf8");
 
 /**
  * Контраст текста не ниже 4,5:1 в обеих темах (§8.2, WCAG AA) — по значениям из `tokens.css`, а не на глаз.

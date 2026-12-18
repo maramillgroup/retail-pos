@@ -446,7 +446,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
   if (!doc) {
     return (
-      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка переоценки">
+      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка переоценки">
         <Skeleton width="40%" />
         <Skeleton />
         <Skeleton />
@@ -591,7 +591,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         }
       >
         {history === null ? (
-          <div className="list-skeleton">
+          <div className="uk-list-skeleton">
             <Skeleton />
           </div>
         ) : history.length === 0 ? (

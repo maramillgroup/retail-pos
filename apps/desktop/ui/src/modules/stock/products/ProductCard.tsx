@@ -188,7 +188,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!data || !card || !refs) {
     return (
-      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка товара">
+      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка товара">
         <Skeleton />
         <Skeleton />
         <Skeleton />

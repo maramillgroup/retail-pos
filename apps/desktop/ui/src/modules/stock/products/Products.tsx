@@ -4,18 +4,12 @@ import {
   SelectBox,
   ColumnsMenu,
   DataTable,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
   FilterField,
   FilterPanel,
   FoundLine,
-  ListToolbar,
-  PageLead,
   Pager,
   ShareDialog,
   ShareSheet,
-  Skeleton,
   XLSX_MIME,
   buildXlsx,
   downloadFile,
@@ -32,6 +26,7 @@ import {
   outputSheet,
   sheetPaper,
   sortRows,
+  ListScreen,
 } from "@retail/ui-kit";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -398,17 +393,16 @@ export function Products({ env }: { env: StockEnv }) {
   );
 
   return (
-    <>
-      <PageLead>Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: название, артикул или скан штрихкода"
-        filterCount={chips.length}
-        filtersOpen={panel}
-        onToggleFilters={openPanel}
-        columns={
-          <ColumnsMenu
+    <ListScreen
+      lead="Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения"
+      toolbar={{
+        search: search,
+        onSearch: setSearch,
+        placeholder: "Поиск: название, артикул или скан штрихкода",
+        filterCount: chips.length,
+        filtersOpen: panel,
+        onToggleFilters: openPanel,
+        columns: <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
               .filter((c): c is Column<ProductRow> => Boolean(c))
@@ -418,12 +412,11 @@ export function Products({ env }: { env: StockEnv }) {
             perPage={view.perPage}
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
             onReset={() => saveView(null)}
-          />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-      />
-      {panel && (
+          />,
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+      }}
+      filters={panel && (
         <FilterPanel
           onClose={openPanel}
           columns={4}
@@ -495,8 +488,8 @@ export function Products({ env }: { env: StockEnv }) {
           <Choice label="Без продаж" all="Все" value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
         </FilterPanel>
       )}
-      <FilterChips chips={chips} />
-      {data && !error && (
+      chips={chips}
+      found={data && (
         <FoundLine
           filtered={filtered}
           count={`${data.count} ${plural(data.count, FORMS)}`}
@@ -519,42 +512,41 @@ export function Products({ env }: { env: StockEnv }) {
           }
         />
       )}
-      <div ref={tableTop}>
-        {error ? (
-          <ErrorBanner message={error} onRetry={() => void load()} />
-        ) : data === null ? (
-          <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка товаров">
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </div>
-        ) : rows.length === 0 && none ? (
-          <div className="uk-table-wrap">
-            <EmptyState text="Товаров пока нет — они появятся после первого прихода" />
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                filtered ? (
-                  <button
-                    type="button"
-                    className="uk-fp__reset"
-                    onClick={() => {
-                      setSearch("");
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка товаров"
+      empty={rows.length === 0}
+      filtered={!none}
+      emptyText="Товаров пока нет — они появятся после первого прихода"
+      onClear={filtered ? () => {
+        setSearch("");
                       setQ("");
                       setFilters(EMPTY);
-                    }}
-                  >
-                    {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
-                  </button>
-                ) : undefined
-              }
-            />
-          </div>
-        ) : (
+      } : undefined}
+      after={
+        <>
+{share && (
+        <ShareDialog
+          title="Товары"
+          subtitle={subtitle}
+          defaultFileName={`Товары_${dmy(today)}`}
+          canExcel
+          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: openLabels }] : undefined}
+          preview={sheet}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing &&
+        <PrintArea className="print-area--sheet">
+            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
+            {sheet(printing)}
+          </PrintArea>}
+        </>
+      }
+    >
+      <div ref={tableTop}>
           <DataTable
             caption="Товары"
             sort={sort}
@@ -587,25 +579,7 @@ export function Products({ env }: { env: StockEnv }) {
               />
             }
           />
-        )}
       </div>
-      {share && (
-        <ShareDialog
-          title="Товары"
-          subtitle={subtitle}
-          defaultFileName={`Товары_${dmy(today)}`}
-          canExcel
-          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: openLabels }] : undefined}
-          preview={sheet}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            {sheet(printing)}
-          </PrintArea>}
-    </>
+    </ListScreen>
   );
 }
