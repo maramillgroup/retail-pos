@@ -277,7 +277,7 @@ export function SectionTabs({ label, tabs, current }: { label: string; tabs: Sec
   useLayoutEffect(() => {
     const el = nav.current;
     if (!el) return;
-    el.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    el.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     const check = () => {
       const l = el.scrollLeft > 2;
       const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;

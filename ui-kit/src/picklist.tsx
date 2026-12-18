@@ -67,7 +67,7 @@ export function PickList({
 
   useEffect(() => {
     if (!open) return;
-    list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
+    list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [open, active]);
   useEffect(() => {
     if (!open) return;

@@ -39,7 +39,7 @@ import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText } from "../kinds";
-import { Choice, dmy, parseDmy, periodLabel, shortDateTime } from "./ReceiptList";
+import { Choice, dmy, parseDmy, periodLabel } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
 import { PrintArea } from "../../../app/PrintArea";
 
