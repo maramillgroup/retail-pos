@@ -352,3 +352,48 @@ export function FormPanel({
     />
   );
 }
+
+/**
+ * Небольшая таблица внутри панели (размеры товара в «Изменить товар»): без сортировки и настройки столбцов.
+ * `kind` столбца: `pill` — таблетки размеров, `code` — штрихкод моноширинным.
+ */
+export function PanelTable({
+  caption,
+  columns,
+  rows,
+}: {
+  caption: string;
+  columns: { title: string; kind?: "pill" | "code" }[];
+  rows: { key: string; cells: ReactNode[] }[];
+}) {
+  return (
+    <div className="uk-szt-wrap">
+      <table className="uk-szt">
+        <caption className="uk-visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c.title} scope="col">
+                {c.title}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              {r.cells.map((cell, i) => {
+                const kind = columns[i]?.kind;
+                return (
+                  <td key={i} className={kind === "pill" ? "uk-szt__size" : kind === "code" ? "uk-szt__code" : undefined}>
+                    {cell}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

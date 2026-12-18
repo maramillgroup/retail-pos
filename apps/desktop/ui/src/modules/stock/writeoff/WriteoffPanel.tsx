@@ -13,6 +13,7 @@ import {
   type SizeRow,
   ProductSearch,
   fold,
+  Press,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -294,10 +295,9 @@ export function WriteoffPanel({
                       {p.skus
                         .filter((s) => s.qty > 0)
                         .map((s) => (
-                          <button
+                          <Press
+                            look="size-pill"
                             key={s.sku_id}
-                            type="button"
-                            className="uk-szp__p uk-wo-size"
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => {
                               setProduct(p);
@@ -305,7 +305,7 @@ export function WriteoffPanel({
                             }}
                           >
                             {s.size_label ?? "—"}
-                          </button>
+                          </Press>
                         ))}
                     </span>
                   </span>
@@ -392,19 +392,18 @@ export function WriteoffPanel({
                       </span>
                     ))
                 : choices.map((r) => (
-                    <button
+                    <Press
+                      look="reason"
                       key={r.id}
-                      type="button"
                       role="radio"
                       aria-checked={reason === r.id}
-                      className="uk-wo-reason"
                       onClick={() => {
                         setReason(r.id);
                         setReasonErr(null);
                       }}
                     >
                       {reasonTitle(r.name)}
-                    </button>
+                    </Press>
                   ))}
             </div>
             {/* Ошибка — у поля «Причина», место под неё есть заранее (замечание 38 к b1.6). */}

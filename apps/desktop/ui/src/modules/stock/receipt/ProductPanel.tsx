@@ -27,6 +27,7 @@ import {
   scrollToFirstError,
   useScanner,
   type SizeRow,
+  Press,
 } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -721,9 +722,8 @@ export function ProductPanel({
             <span>
               Артикул {articleHit.article} уже есть: «{articleHit.name}»
             </span>
-            <button
-              type="button"
-              className="uk-btn48 uk-btn48--grey"
+            <Press
+              look="panel-grey"
               onClick={() => {
                 const hit = articleHit;
                 setArticleHit(null);
@@ -731,7 +731,7 @@ export function ProductPanel({
               }}
             >
               Взять найденный товар
-            </button>
+            </Press>
           </div>
         )}
         {!editable ? (
@@ -811,9 +811,9 @@ export function ProductPanel({
                 onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
               />
               {editable && (
-                <button type="button" className="uk-rowx" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+                <Press look="row-remove" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
                   ×
-                </button>
+                </Press>
               )}
             </div>
             {errs[`attr:${i}`] && (
@@ -825,9 +825,9 @@ export function ProductPanel({
         ))}
         {editable && (
           <>
-            <button type="button" className="uk-sp__addchar" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
+            <Press look="add" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
               + Добавить характеристику
-            </button>
+            </Press>
             <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
           </>
         )}

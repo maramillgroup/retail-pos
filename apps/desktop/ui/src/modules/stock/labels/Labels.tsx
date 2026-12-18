@@ -25,6 +25,7 @@ import {
   type SystemPrinter,
   QtyStepper,
   PaperGrid,
+  Press,
 } from "@retail/ui-kit";
 import { api, type LabelItem } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -360,17 +361,16 @@ export function Labels({
             <span className="uk-scr-found__sizes">
               {/* Размер — та же таблетка ui-kit, что в поиске списания (замечание 23 к b1.5). */}
               {p.skus.map((x) => (
-                <button
+                <Press
+                  look="size-pill"
                   key={x.sku_id}
-                  type="button"
-                  className="uk-szp__p uk-wo-size"
                   onClick={() => {
                     void addOne(x.sku_id, `${p.name}${x.size_label ? ` · ${x.size_label}` : ""}`);
                     done();
                   }}
                 >
                   {x.size_label ?? "Без размера"}
-                </button>
+                </Press>
               ))}
             </span>
           </span>
@@ -393,9 +393,8 @@ export function Labels({
             <div className="uk-lbls__srcline">
               <span>{sourceLine}</span>
               <span className="uk-lbls__tools">
-                <button
-                  type="button"
-                  className="uk-lbls__clear"
+                <Press
+                  look="clear"
                   onClick={() => {
                     setCleared({ rows, off });
                     setRows([]);
@@ -403,7 +402,7 @@ export function Labels({
                   }}
                 >
                   Очистить список
-                </button>
+                </Press>
                 <ColumnsMenu
                   columns={[
                     { key: "name", title: "Товар", locked: true },
@@ -449,8 +448,8 @@ export function Labels({
       {cleared && (
         <div className="uk-undo" role="status">
           <span>Список очищен</span>
-          <button
-            type="button"
+          <Press
+            look="plain"
             onClick={() => {
               setRows(cleared.rows);
               setOff(cleared.off);
@@ -458,19 +457,18 @@ export function Labels({
             }}
           >
             Отменить
-          </button>
+          </Press>
         </div>
       )}
       <section aria-label="Вид и размер" className="uk-lbls__step">
         <h2 className="uk-lbls__h2">2. Вид и размер</h2>
         <div className="uk-lbls__kinds" role="radiogroup" aria-label="Вид этикетки">
           {LABEL_KINDS.map((k) => (
-            <button
+            <Press
+              look="tile"
               key={k.key}
-              type="button"
               role="radio"
               aria-checked={kindKey === k.key}
-              className="uk-lbls__kind"
               onClick={() => {
                 setKindKey(k.key);
                 setMode(null);
@@ -481,7 +479,7 @@ export function Labels({
                 {k.w} × {k.h} мм
               </span>
               <span className="uk-lbls__kind-desc">{k.desc}</span>
-            </button>
+            </Press>
           ))}
         </div>
       </section>
@@ -493,9 +491,9 @@ export function Labels({
             <span className="uk-lbls__label">Цена</span>
             <div className="uk-lbls__modes" role="radiogroup" aria-label="Цена">
               {PRICE_MODES.map(([m, t]) => (
-                <button key={m} type="button" role="radio" aria-checked={priceMode === m} className="uk-lbls__mode" onClick={() => setMode(m)}>
+                <Press look="mode" key={m} role="radio" aria-checked={priceMode === m} onClick={() => setMode(m)}>
                   {t}
-                </button>
+                </Press>
               ))}
             </div>
             <span className="uk-lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>

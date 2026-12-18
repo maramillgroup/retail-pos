@@ -22,6 +22,7 @@ import {
   type NumberSettings,
   type SidebarItem,
   type StoreMenuItem,
+  KitShowcase,
 } from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
 import { useLink, useReconnect } from "../api/link";
@@ -40,6 +41,8 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * Каркас окна (ТЗ 8.1, макеты TopBar и Sidebar): верхняя полоса с путём, общим поиском и меню магазина,
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
+const KIT_HASH = "#/kit";
+
 export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void> }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
@@ -97,9 +100,12 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const [peek, setPeek] = useState(false);
   const justToggled = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
+  // Витрина ui-kit — только владельцу, из меню магазина (решение заказчика к b1.7).
+  const [kit, setKit] = useState(() => window.location.hash === KIT_HASH);
 
   useEffect(() => {
     const onHash = () => {
+      setKit(window.location.hash === KIT_HASH);
       setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
       // Выбрали пункт выехавшего меню — переход, меню закрывается (замечание 37 к b1.6).
       setPeek(false);
@@ -329,6 +335,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
     { label: "Мой профиль", icon: "key", onClick: () => setProfile(true) },
+    ...(me.is_owner ? [{ label: "Витрина ui-kit", icon: "badge" as const, onClick: () => void (window.location.hash = KIT_HASH) }] : []),
     { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Смена пользователя") /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
     ...(noHelpMenu
       ? [
@@ -345,7 +352,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       <AppFrame
         topbar={
           <TopBar
-            crumbs={crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }]}
+            crumbs={kit && me.is_owner ? [{ label: "Витрина ui-kit" }] : (crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }])}
             onToggleMenu={toggleMenu}
             // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
             // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
@@ -391,6 +398,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           <Fragment key={epoch}>
           {!prefsReady ? (
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
+          ) : kit && me.is_owner ? (
+            <KitShowcase />
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (

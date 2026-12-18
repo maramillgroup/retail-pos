@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, PickList, plural, Select, Skeleton, TextField, Toast, useLeaveGuard, type ConfirmBy } from "@retail/ui-kit";
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  ErrorBanner,
+  Icon,
+  PickList,
+  plural,
+  Select,
+  Skeleton,
+  TextField,
+  Toast,
+  useLeaveGuard,
+  type ConfirmBy,
+  Press,
+} from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { SettingsTabs } from "./tabs";
 
@@ -370,29 +385,28 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                 {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечания 25 к b1.3, 84 к b1.6). */}
                 Включено прав: <b>{on.size}</b> из {total}
               </span>
-              <button type="button" className="uk-fp__reset" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
+              <Press look="reset" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
                 Развернуть все
-              </button>
-              <button type="button" className="uk-fp__reset" onClick={() => setOpen(new Set())}>
+              </Press>
+              <Press look="reset" onClick={() => setOpen(new Set())}>
                 Свернуть все
-              </button>
+              </Press>
             </div>
             {groups.map((g) => {
               const isOpen = open.has(g.title);
               return (
                 <div key={g.title} className="uk-roles__sec">
                   <div className="uk-roles__sec-head">
-                    <button
-                      type="button"
+                    <Press
+                      look="tri-check"
                       role="checkbox"
                       aria-checked={g.full ? "true" : g.none ? "false" : "mixed"}
                       aria-label={`Весь раздел «${g.title}»`}
-                      className="uk-roles__all"
                       data-state={g.full ? "full" : g.none ? "none" : "part"}
                       disabled={!g.canAll}
                       onClick={g.setAll}
                     />
-                    <button type="button" className="uk-roles__sec-title" aria-expanded={isOpen} onClick={(e) => flip(g.title, e.currentTarget)}>
+                    <Press look="section-toggle" aria-expanded={isOpen} onClick={(e) => flip(g.title, e.currentTarget)}>
                       <span className="uk-roles__sec-name">
                         <b>{g.title}</b>
                         {!isOpen && <span className="uk-roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
@@ -401,7 +415,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                         {g.countText}
                       </span>
                       <Icon name="chevronDown" size={18} strokeWidth={2} className="uk-roles__chev" data-open={isOpen ? "true" : undefined} />
-                    </button>
+                    </Press>
                   </div>
                   {isOpen && (
                     <div className="uk-roles__parts">
@@ -418,9 +432,9 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                               {e.scope && (
                                 <span className="uk-roles__scope" role="radiogroup" aria-label={`${e.label}: чьи`}>
                                   {(["own", "all"] as const).map((sc) => (
-                                    <button key={sc} type="button" role="radio" aria-checked={e.scope === sc} disabled={!rightsEditable} onClick={() => setScope(e.key, sc)}>
+                                    <Press look="plain" key={sc} role="radio" aria-checked={e.scope === sc} disabled={!rightsEditable} onClick={() => setScope(e.key, sc)}>
                                       {sc === "own" ? "свои" : "все"}
-                                    </button>
+                                    </Press>
                                   ))}
                                 </span>
                               )}

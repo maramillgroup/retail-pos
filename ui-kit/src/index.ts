@@ -16,7 +16,7 @@ export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Co
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, setCurrencySign, todayIso } from "./format";
-export { DisclosureRow, PanelCancel, PanelRow, PanelSection, PanelValue, ProductSummary, SidePanel, FormPanel, type PanelAction } from "./panel";
+export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
 export { AppFrame, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
@@ -41,6 +41,8 @@ export {
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
 export { CardScreen, MoreButton, type CardPhotos } from "./card-screen";
+export { PRESS_LOOKS, Press, type PressLook } from "./press";
+export { KitShowcase } from "./kit-showcase";
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";

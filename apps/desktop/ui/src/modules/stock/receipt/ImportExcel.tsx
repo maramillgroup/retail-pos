@@ -15,6 +15,7 @@ import {
   plural,
   type Column,
   type ColumnMapField,
+  Press,
 } from "@retail/ui-kit";
 import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -275,9 +276,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         minWidth: 220,
         render: (r) =>
           r.duplicate_of ? (
-            <button type="button" className="uk-imp-error uk-imp-link" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
+            <Press look="error-link" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
               {r.error}
-            </button>
+            </Press>
           ) : r.error ? (
             <span className="uk-imp-cell">
               <span className="uk-imp-error">{r.error}</span>
@@ -321,9 +322,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       <div className="uk-imp-head">
         <h1 className="uk-imp-title">{doc.number === null ? "Новый приход из Excel" : `Из Excel в приход${numSuffix(doc.number)}`}</h1>
         {fresh ? (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => location.replace(stockHref("receipts"))}>
+          <Press look="panel-grey" onClick={() => location.replace(stockHref("receipts"))}>
             Отмена
-          </button>
+          </Press>
         ) : (
           <a className="uk-btn48 uk-btn48--grey" href={stockHref("receipts", id)}>
             Назад к приходу
@@ -331,9 +332,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         )}
       </div>
       <div className="uk-imp-steps">
-        <button
-          type="button"
-          className="uk-imp-step"
+        <Press
+          look="step"
           data-done={downloaded || file ? "true" : undefined}
           onClick={() => {
             // ✓ — только когда файл сохранили, а не когда окно сохранения закрыли (замечание 57 к b1.2).
@@ -343,12 +343,12 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           <span className="uk-imp-step__no">Шаг 1{downloaded || file ? " ✓" : ""}</span>
           <b>Скачайте шаблон</b>
           <span>{TEMPLATE}</span>
-        </button>
-        <button type="button" className="uk-imp-step" data-done={file ? "true" : undefined} disabled={Boolean(busy)} onClick={() => input.current?.click()}>
+        </Press>
+        <Press look="step" data-done={file ? "true" : undefined} disabled={Boolean(busy)} onClick={() => input.current?.click()}>
           <span className="uk-imp-step__no">Шаг 2{file ? " ✓" : ""}</span>
           <b>Загрузите файл</b>
           <span>{file ? `${file.file_name} · ${file.rows.length} ${plural(file.rows.length, LINES)}` : ".xlsx или .csv, до 5 000 строк"}</span>
-        </button>
+        </Press>
         <div className="uk-imp-step" data-active={check ? "true" : undefined} aria-disabled={check ? undefined : "true"}>
           <span className="uk-imp-step__no">Шаг 3</span>
           <b>Проверьте и добавьте</b>
@@ -385,23 +385,23 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         <>
           <div className="uk-imp-tabs">
             <div className="uk-imp-tabs__list" role="radiogroup" aria-label="Строки">
-              <button type="button" role="radio" aria-checked={tab === "errors"} className="uk-imp-tab" onClick={() => {
+              <Press look="tab" role="radio" aria-checked={tab === "errors"} onClick={() => {
                   setTab("errors");
                   setPage(0);
                 }}>
                 С ошибками · {check.errors}
-              </button>
-              <button type="button" role="radio" aria-checked={tab === "all"} className="uk-imp-tab" onClick={() => {
+              </Press>
+              <Press look="tab" role="radio" aria-checked={tab === "all"} onClick={() => {
                   setTab("all");
                   setPage(0);
                 }}>
                 Все · {check.rows.length}
-              </button>
+              </Press>
             </div>
             <div className="uk-imp-tabs__tools">
-              <button type="button" className="uk-imp-link" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
+              <Press look="link" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
                 Сопоставление столбцов
-              </button>
+              </Press>
               <ColumnsMenu
                 columns={view.order.map((k) => ({ key: k, title: columns.find((c) => c.key === k)?.title ?? k, locked: k === "line" }))}
                 order={view.order}
@@ -431,9 +431,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           )}
           <div className="uk-imp-foot">
             <span>{check.errors ? "Строки с ошибками можно исправить здесь или пропустить" : `Готово: ${check.qty} ${plural(check.qty, ["пара", "пары", "пар"])}`}</span>
-            <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
+            <Press look="panel-primary" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
               Добавить {ready} {plural(ready, LINES)} в приход
-            </button>
+            </Press>
           </div>
         </>
       )}

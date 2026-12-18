@@ -1,5 +1,17 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, PanelRow, PanelValue, FormPanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
+import {
+  ConfirmDialog,
+  CountedInput,
+  PanelRow,
+  PanelValue,
+  FormPanel,
+  formatPhone,
+  phoneError,
+  phoneText,
+  scrollToFirstError,
+  taxIdError,
+  Press,
+} from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -148,13 +160,13 @@ export function SupplierPanel({
         <div className="uk-cf__error uk-sp__hit" role="alert">
           <span>{similar.text}</span>
           {similar.existing && (
-            <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => similar.existing && onSaved(similar.existing)}>
+            <Press look="panel-primary" disabled={busy} onClick={() => similar.existing && onSaved(similar.existing)}>
               Выбрать этого поставщика
-            </button>
+            </Press>
           )}
-          <button type="button" className="uk-btn48 uk-btn48--grey" disabled={busy} onClick={() => void save(true)}>
+          <Press look="panel-grey" disabled={busy} onClick={() => void save(true)}>
             Создать всё равно
-          </button>
+          </Press>
         </div>
       )}
       {error && (

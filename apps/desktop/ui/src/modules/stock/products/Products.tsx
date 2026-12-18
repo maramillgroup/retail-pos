@@ -27,6 +27,7 @@ import {
   sheetPaper,
   sortRows,
   ListScreen,
+  Press,
 } from "@retail/ui-kit";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -456,15 +457,14 @@ export function Products({ env }: { env: StockEnv }) {
                 {sizeChoices(data?.sizes ?? [], scales).map((z) => {
                   const on = sizesOf(draft.size).includes(z);
                   return (
-                    <button
+                    <Press
+                      look="size-pick" on={on}
                       key={z}
-                      type="button"
-                      className={on ? "uk-prod-size-pick__b uk-prod-size-pick__b--on" : "uk-prod-size-pick__b"}
                       aria-pressed={on}
                       onClick={() => setDraft({ ...draft, size: (on ? sizesOf(draft.size).filter((x) => x !== z) : [...sizesOf(draft.size), z]).join(";") })}
                     >
                       {z}
-                    </button>
+                    </Press>
                   );
                 })}
               </div>
@@ -500,13 +500,13 @@ export function Products({ env }: { env: StockEnv }) {
             chosen.length > 0 && (
               <>
                 {can(env, "stock.labels.print") && (
-                  <button type="button" className="uk-found__act" onClick={openLabels}>
+                  <Press look="act" onClick={openLabels}>
                     Печать этикеток
-                  </button>
+                  </Press>
                 )}
-                <button type="button" className="uk-found__act" onClick={() => setSelected(new Set())}>
+                <Press look="act" onClick={() => setSelected(new Set())}>
                   Снять выбор
-                </button>
+                </Press>
               </>
             )
           }

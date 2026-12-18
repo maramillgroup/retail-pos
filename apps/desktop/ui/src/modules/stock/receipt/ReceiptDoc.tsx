@@ -33,6 +33,7 @@ import {
   type ShareSettings,
   DocumentScreen,
   ScreenLoading,
+  Press,
 } from "@retail/ui-kit";
 import {
   api,
@@ -450,14 +451,13 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <button
-            type="button"
-            className="uk-rowx"
+          <Press
+            look="row-remove"
             aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
             onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
           >
             ×
-          </button>
+          </Press>
         ) : null,
     },
   ] as Column<Line>[]).filter((c) => seeCost || (c.key !== "cost" && c.key !== "sum"));
@@ -530,10 +530,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={
           editable ? (
-            <button type="button" className="uk-dh__meta-btn uk-dh__meta-btn--edit" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">
+            <Press look="doc-meta" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">
               {metaText}
               <Icon name="pencil" size={14} strokeWidth={2} />
-            </button>
+            </Press>
           ) : (
             metaText
           )

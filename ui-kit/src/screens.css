@@ -731,3 +731,24 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-contents { display: contents; }
 .uk-stack { display: flex; flex-direction: column; }
 .uk-field__hint, .uk-field__error { min-height: 18px; }
+
+/* Витрина ui-kit внутри приложения (решение заказчика к b1.7). */
+.uk-kit { display: flex; flex-direction: column; gap: var(--space-5); }
+.uk-kit__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.uk-kit__bar > .uk-seg2 { flex: 0 1 auto; }
+.uk-kit__h1 { margin: 0; font-size: var(--text-title); font-weight: var(--weight-bold); color: var(--ink); flex: 1 1 100%; }
+.uk-kit__block { display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); }
+.uk-kit__h2 { margin: 0; font-size: var(--text-section); font-weight: var(--weight-semibold); color: var(--ink); }
+.uk-kit__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.uk-kit__swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-3); }
+.uk-kit__swatch { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--text-12); color: var(--ink-2); }
+.uk-kit__chip { flex: 0 0 auto; width: var(--space-10); height: var(--space-10); border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.uk-kit__chip--line { background: var(--accent-soft); border-color: var(--accent); }
+.uk-kit__type { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+.uk-kit__space { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-12); color: var(--ink-2); }
+.uk-kit__space code { width: 90px; }
+.uk-kit__space span { height: var(--space-3); background: var(--accent); border-radius: var(--radius-sm); }
+.uk-kit__looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
+.uk-kit__look { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); font-size: var(--text-12); color: var(--muted); }
+.uk-kit__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
+.uk-kit__frame { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: var(--ground); }

@@ -1,5 +1,19 @@
 import { useRef, useState } from "react";
-import { ConfirmDialog, CountedInput, DateField, dateError, dmy, PanelRow, PanelSection, parseDmy, PickList, scrollToFirstError, FormPanel, todayIso } from "@retail/ui-kit";
+import {
+  ConfirmDialog,
+  CountedInput,
+  DateField,
+  dateError,
+  dmy,
+  PanelRow,
+  PanelSection,
+  parseDmy,
+  PickList,
+  scrollToFirstError,
+  FormPanel,
+  todayIso,
+  Press,
+} from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { SupplierPanel } from "../suppliers/SupplierPanel";
 
@@ -90,9 +104,9 @@ export function HeadPanel({
           {() => <PickList label="Поставщик" value={supplier} search options={[["", "— не выбран —"], ...suppliers.map((s): [string, string] => [s.id, s.name])]} onChange={setSupplier} />}
         </PanelRow>
         {canCreateSupplier && (
-          <button type="button" className="uk-sp__addchar" onClick={() => setNewSupplier(true)}>
+          <Press look="add" onClick={() => setNewSupplier(true)}>
             + Новый поставщик
-          </button>
+          </Press>
         )}
         <PanelRow label="№ накладной">
           {(id) => <CountedInput id={id} maxLength={40} placeholder="как в накладной поставщика" value={docNo} onChange={setDocNo} />}

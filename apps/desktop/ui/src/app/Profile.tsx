@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { ConfirmDialog, PanelSection, FormPanel } from "@retail/ui-kit";
+import {
+  ConfirmDialog,
+  PanelSection,
+  FormPanel,
+  Press,
+} from "@retail/ui-kit";
 import { ChangePinForm } from "./ChangePin";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "./prefs";
 
@@ -78,9 +83,9 @@ export function ProfilePanel({
           <span className="uk-sp__label">Тема</span>
           <div className="uk-seg2" role="radiogroup" aria-label="Тема" data-no-dirty>
             {THEMES.map(([t, label]) => (
-              <button key={t} type="button" role="radio" aria-checked={theme === t} className="uk-seg2__opt" onClick={() => look(t, scale)}>
+              <Press look="seg" key={t} role="radio" aria-checked={theme === t} onClick={() => look(t, scale)}>
                 {label}
-              </button>
+              </Press>
             ))}
           </div>
         </div>
@@ -88,9 +93,9 @@ export function ProfilePanel({
           <span className="uk-sp__label">Масштаб</span>
           <div className="uk-seg2" role="radiogroup" aria-label="Масштаб" data-no-dirty>
             {SCALES.map(([n, label]) => (
-              <button key={n} type="button" role="radio" aria-checked={scale === n} className="uk-seg2__opt" onClick={() => look(theme, n)}>
+              <Press look="seg" key={n} role="radio" aria-checked={scale === n} onClick={() => look(theme, n)}>
                 {label}
-              </button>
+              </Press>
             ))}
           </div>
         </div>
@@ -99,17 +104,17 @@ export function ProfilePanel({
           {/* Применяется сразу — не «несохранённая правка» панели. */}
           <div className="uk-seg2" role="radiogroup" aria-label="Меню слева" data-no-dirty>
             {MODES.map(([m, t]) => (
-              <button key={m} type="button" role="radio" aria-checked={menuMode === m} className="uk-seg2__opt" onClick={() => onMenuMode(m)}>
+              <Press look="seg" key={m} role="radio" aria-checked={menuMode === m} onClick={() => onMenuMode(m)}>
                 {t}
-              </button>
+              </Press>
             ))}
           </div>
         </div>
         <div className="uk-sp__row">
           <span className="uk-sp__label">Таблицы</span>
-          <button type="button" className="uk-btn48 uk-btn48--grey" data-no-dirty onClick={() => setAskReset(true)}>
+          <Press look="panel-grey" data-no-dirty onClick={() => setAskReset(true)}>
             Сбросить мои настройки таблиц
-          </button>
+          </Press>
         </div>
         <span className="uk-sp__note">Столбцы, фильтры и сортировка всех списков вернутся к виду по умолчанию — только у вас.</span>
         {resetDone && (

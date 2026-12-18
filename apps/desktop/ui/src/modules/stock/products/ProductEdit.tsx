@@ -1,5 +1,27 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { SelectBox, ConfirmDialog, PickList, SizePills, MoneyInput, PanelRow, PanelSection, PhotoPicker, scrollToFirstError, FormPanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import {
+  SelectBox,
+  ConfirmDialog,
+  PickList,
+  SizePills,
+  MoneyInput,
+  PanelRow,
+  PanelSection,
+  PhotoPicker,
+  scrollToFirstError,
+  FormPanel,
+  SuggestInput,
+  formatMoney,
+  moneyRules,
+  numberError,
+  numberField,
+  parseMoneyField,
+  plural,
+  useNumbers,
+  type ConfirmBy,
+  Press,
+  PanelTable,
+} from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -343,14 +365,14 @@ export function ProductEdit({
           <div key={i} className="uk-sp__charrow">
             <SuggestInput aria-label="Название характеристики" options={lists[`${ids}-attrs`]} value={a.name} onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })} />
             <input type="text" aria-label="Значение" value={a.value} onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })} />
-            <button type="button" className="uk-rowx" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+            <Press look="row-remove" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
               ×
-            </button>
+            </Press>
           </div>
         ))}
-        <button type="button" className="uk-sp__addchar" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
+        <Press look="add" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
           + Добавить характеристику
-        </button>
+        </Press>
         <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
       </PanelSection>
       <PanelSection title="Описание">
@@ -399,33 +421,22 @@ export function ProductEdit({
             </div>
           </div>
         )}
-        <div className="uk-szt-wrap">
-          <table className="uk-szt">
-            <caption className="uk-visually-hidden">Размеры товара</caption>
-            <thead>
-              <tr>
-                <th scope="col">Размер</th>
-                <th scope="col">Штрихкод</th>
-                <th scope="col">На складе</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.key}>
-                  <td className="uk-szt__size">
-                    {/* Размер — таблеткой, как во всех таблицах размеров (замечание 91 к b1.6). */}
-                    <SizePills sizes={[{ label: r.label }]} />
-                  </td>
-                  <td className="uk-szt__code">{r.barcode ?? <span className="uk-prod-muted">создастся сам</span>}</td>
-                  <td>
-                    {r.qty} {plural(r.qty, forms)}
-                    {r.kept && <span className="uk-prod-kept"> · не убрать: по размеру уже были приходы или продажи</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PanelTable
+          caption="Размеры товара"
+          columns={[{ title: "Размер", kind: "pill" }, { title: "Штрихкод", kind: "code" }, { title: "На складе" }]}
+          rows={rows.map((r) => ({
+            key: r.key,
+            cells: [
+              // Размер — таблеткой, как во всех таблицах размеров (замечание 91 к b1.6).
+              <SizePills key="s" sizes={[{ label: r.label }]} />,
+              r.barcode ?? <span key="b" className="uk-prod-muted">создастся сам</span>,
+              <span key="q">
+                {r.qty} {plural(r.qty, forms)}
+                {r.kept && <span className="uk-prod-kept"> · не убрать: по размеру уже были приходы или продажи</span>}
+              </span>,
+            ],
+          }))}
+        />
         {errs.sizes && (
           <div className="uk-sp__field uk-sp__field--err">
             <span className="uk-sp__err uk-sp__err--block" role="alert">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Press } from "@retail/ui-kit";
 
 /**
  * «Удалено · Отменить» после × у строки документа (замечание 18 к сборке b1.1): строка убирается сразу, 10 с можно
@@ -19,8 +20,8 @@ export function useUndoRemove<L>(setLines: (lines: L[]) => void, touch: () => vo
   const bar = undo && (
     <div className="uk-undo" role="status">
       <span>Удалено: {undo.text}</span>
-      <button
-        type="button"
+      <Press
+        look="plain"
         onClick={() => {
           setLines(undo.before);
           touch();
@@ -28,7 +29,7 @@ export function useUndoRemove<L>(setLines: (lines: L[]) => void, touch: () => vo
         }}
       >
         Отменить
-      </button>
+      </Press>
     </div>
   );
   return { remove, bar };

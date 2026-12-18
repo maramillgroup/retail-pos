@@ -28,6 +28,7 @@ import {
   type ShareSettings,
   DocumentScreen,
   ScreenLoading,
+  Press,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -429,9 +430,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <button type="button" className="uk-rowx" aria-label={`Убрать из документа: ${l.name}`} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
+          <Press look="row-remove" aria-label={`Убрать из документа: ${l.name}`} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
             ×
-          </button>
+          </Press>
         ) : null,
     },
   ];
