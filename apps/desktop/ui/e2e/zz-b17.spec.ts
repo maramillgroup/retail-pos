@@ -276,6 +276,8 @@ test("37: скрытое меню выезжает при наведении н�
   await toggle.hover();
   await expect(sb).toHaveAttribute("data-peek", "true");
   await expect(nav.getByRole("link", { name: "Склад" })).toBeVisible();
+  // Меню выезжает 0,18 с — положение берётся, когда оно на месте.
+  await page.waitForTimeout(400);
   const box = await nav.boundingBox();
   await page.mouse.move((box?.x ?? 0) + 40, (box?.y ?? 0) + 200, { steps: 5 });
   await page.waitForTimeout(800);

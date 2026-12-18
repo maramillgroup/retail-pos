@@ -818,7 +818,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     const share = page.getByRole("dialog", { name: "Переоценка" });
-    await expect(share).toContainText(/Весь список · 3 переоценки · /);
+    await expect(share).toContainText(/Период: \d\d\.\d\d\.\d{4}–\d\d\.\d\d\.\d{4} · 3 переоценки/);
     await pair(page, "RevalueList", "04-share");
     await share.getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "RevalueList", "06-share-save");
