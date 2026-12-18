@@ -87,8 +87,8 @@ test("12, 17, 19: шапка прихода — дата с календарём
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
   await expect(head.getByRole("button", { name: "Отмена" })).toBeVisible();
   await expect(head.getByRole("button", { name: "Календарь" }).first()).toBeVisible();
   // Проверка — при уходе из строки поля (Tab — на календарь той же строки, второй Tab — дальше).
@@ -122,8 +122,8 @@ test("15, 16: при «2,5» в количестве кнопка без ито�
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  await page.getByRole("dialog", { name: "Новый приход" }).getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("dialog", { name: "Новый приход", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await pick(panel, "Размеры от", "37");

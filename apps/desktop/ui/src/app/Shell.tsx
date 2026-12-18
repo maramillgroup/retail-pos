@@ -127,7 +127,15 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     justToggled.current = true;
     // Запрет снимает только движение мыши за пределами значка: сдвиг вёрстки при скрытии меню даёт «уход» и
     // «приход» курсора без движения — меню от этого не выезжает.
+    // Браузер после сдвига вёрстки сам присылает «движение» на том же месте — считается только настоящее, дальше
+    // нескольких пикселей от первой точки.
+    let origin: { x: number; y: number } | null = null;
     const off = (e: MouseEvent) => {
+      if (!origin) {
+        origin = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) return;
       if ((e.target as Element | null)?.closest?.(".uk-topbar__ic[data-menu-toggle]")) return;
       justToggled.current = false;
       window.removeEventListener("mousemove", off);

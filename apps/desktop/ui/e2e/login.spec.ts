@@ -118,6 +118,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await profile.getByRole("radio", { name: "Значки" }).click();
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
     await profile.getByRole("radio", { name: "Полное" }).click();
+    // Переключение меню применяется сразу — Esc закрывает панель без вопроса.
     await page.keyboard.press("Escape");
     await expect(profile).toHaveCount(0);
   });

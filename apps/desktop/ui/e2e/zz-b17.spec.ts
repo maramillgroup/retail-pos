@@ -28,6 +28,8 @@ test("66, 96, 109, 107: «Всего» без поиска, «Найдено» �
   await enter(page);
   await expect(page.locator(".uk-tsearch__kbd")).toHaveCount(0);
   await stockTab(page, "Товары");
+  // У товаров по умолчанию фильтр «В наличии» — это «Найдено»; без фильтров и поиска — «Всего».
+  for (const x of await page.getByRole("button", { name: /^Убрать фильтр/ }).all()) await x.click();
   await expect(found(page)).toContainText(/^Всего: \d+ товар/);
   await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("нет-такого-товара-xyz");
   await expect(found(page)).toHaveText("Найдено: 0 товаров");
@@ -119,7 +121,9 @@ test("122: «Поделиться» на 640 px — лист вписан в ш�
   await enter(page);
   await stockTab(page, "Товары");
   await page.setViewportSize({ width: 640, height: 800 });
-  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  // Узкое окно: «Поделиться» — в «⋯ Ещё» (замечание 61 к b1.6).
+  await page.getByRole("button", { name: /^Ещё/ }).first().click();
+  await page.getByRole("menuitem", { name: /^Поделиться/ }).click();
   const prev = page.getByLabel("Предпросмотр");
   await expect(prev).toBeVisible();
   const zoom = await prev.evaluate((el) => Number(getComputedStyle(el).zoom || "1"));

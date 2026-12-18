@@ -132,7 +132,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Приход›Новый приход");
 
     // Новый приход: панель шапки открывается сама — поставщика выбирают первым (ADR-0015).
-    const head = page.getByRole("dialog", { name: "Новый приход" });
+    const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
     await expect(head).toBeVisible();
     await pair(page, "Receipt", "01-default", "00-head");
     await pick(head, "Поставщик", "Обувь Опт");
@@ -462,7 +462,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны замша, чёрные, размер 37, Брак", exact: true }).click();
     const doneView = page.getByRole("dialog", { name: "Товар" });
-    await expect(doneView.getByRole("radio")).toHaveText(["Брак"]);
+    // В просмотре причина — таблеткой, без выбора (замечание 52 к b1.6).
+    await expect(doneView.getByRole("radio")).toHaveCount(0);
+    await expect(doneView.locator(".uk-pill", { hasText: "Брак" })).toBeVisible();
     await expect(doneView.getByRole("button", { name: "Больше" })).toHaveCount(0);
     // Только просмотр: фото и комментарий видны, добавить или убрать фото нельзя.
     await expect(doneView.getByRole("img", { name: "фото брака 1" })).toBeVisible();

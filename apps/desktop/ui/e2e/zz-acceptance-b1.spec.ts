@@ -67,10 +67,10 @@ test.describe.serial("приёмка В1: приход → этикетки → 
   test("владелец: приход вручную 37 × 2, 38 × 2 по 12 000 ₸ — проведён, 4 пары на 48 000 ₸; этикетки", async () => {
     await stock("receipts");
     await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Новый приход" }).click();
+    await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
     // Номер — при первом сохранении с товаром (замечание 34 к b1.2).
-    await expect(page.getByRole("heading", { level: 1, name: "Новый приход" })).toBeVisible();
-    const head = page.getByRole("dialog", { name: "Новый приход" });
+    await expect(page.getByRole("heading", { level: 1, name: "Новый приход", exact: true })).toBeVisible();
+    const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
     await pick(head, "Поставщик", "Обувь Опт");
     await head.getByLabel("№ накладной").fill("ЭТ-124");
     await head.getByRole("button", { name: "Сохранить" }).click();

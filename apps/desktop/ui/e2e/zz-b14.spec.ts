@@ -59,8 +59,8 @@ test("1–3, 9: цены в панели товара — ошибка у пол
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
   await head.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -105,8 +105,8 @@ test("шаг 2: «Настройки › Компания › Числа и ок
 
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  await page.getByRole("dialog", { name: "Новый приход" }).getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("dialog", { name: "Новый приход", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
@@ -128,8 +128,8 @@ test("16: поставщик в шапке прихода — список ui-ki
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
   await head.getByRole("button", { name: "Поставщик", exact: true }).click();
   await head.getByRole("searchbox", { name: "Поставщик: поиск" }).fill("сапоги");
   const list = head.getByRole("listbox", { name: "Поставщик" });

@@ -55,7 +55,8 @@ export function ProfilePanel({
       <PanelSection title="Внешний вид">
         <div className="uk-sp__row">
           <span className="uk-sp__label">Меню слева</span>
-          <div className="uk-seg2" role="radiogroup" aria-label="Меню слева">
+          {/* Применяется сразу — не «несохранённая правка» панели. */}
+          <div className="uk-seg2" role="radiogroup" aria-label="Меню слева" data-no-dirty>
             {MODES.map(([m, t]) => (
               <button key={m} type="button" role="radio" aria-checked={menuMode === m} className="uk-seg2__opt" onClick={() => onMenuMode(m)}>
                 {t}
@@ -65,7 +66,7 @@ export function ProfilePanel({
         </div>
         <div className="uk-sp__row">
           <span className="uk-sp__label">Таблицы</span>
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => setAskReset(true)}>
+          <button type="button" className="uk-btn48 uk-btn48--grey" data-no-dirty onClick={() => setAskReset(true)}>
             Сбросить мои настройки таблиц
           </button>
         </div>
