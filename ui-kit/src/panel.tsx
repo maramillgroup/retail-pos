@@ -3,8 +3,6 @@ import { createContext, useCallback, useContext, useEffect, useId, useState, typ
 
 /** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
 const PanelCloseContext = createContext<() => void>(() => undefined);
-/** Номер попытки «Сохранить» в панели: строки формы снова показывают свои ошибки. */
-const PanelAttemptContext = createContext(0);
 
 /** Кнопка «Отмена» боковой панели: при изменениях спрашивает «Закрыть?», как × и Esc. */
 export function PanelCancel({ label = "Отмена" }: { label?: string }) {
@@ -51,7 +49,6 @@ export function SidePanel({
   // Ввод в поле, нажатие ступеньки, выбор причины — изменения; панель сама это видит (замечание 9 к b1.3): ×, Esc,
   // щелчок мимо и «Отмена» спрашивают одинаково во всех панелях. `dirty` — если форма знает точнее.
   const [touched, setTouched] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const changed = Boolean(dirty) || touched;
   const tryClose = useCallback(() => (changed ? setAsking(true) : onClose()), [changed, onClose]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
@@ -92,7 +89,6 @@ export function SidePanel({
         }}
       >
         <PanelCloseContext.Provider value={tryClose}>
-        <PanelAttemptContext.Provider value={attempt}>
         <header className="uk-sp__head">
           <div className="uk-sp__titles">
             <h2 id={id} className="uk-sp__title">
@@ -128,7 +124,6 @@ export function SidePanel({
               className="uk-sp__foot-end"
               onClickCapture={(e) => {
                 const btn = (e.target as HTMLElement).closest("button");
-                if (btn?.classList.contains("uk-btn48--primary")) setAttempt((n) => n + 1);
                 const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
                 if (!btn || !btn.classList.contains("uk-btn48--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
                 e.preventDefault();
@@ -141,7 +136,6 @@ export function SidePanel({
             </span>
           </footer>
         )}
-        </PanelAttemptContext.Provider>
         </PanelCloseContext.Provider>
       </aside>
     </div>
@@ -175,20 +169,14 @@ export function PanelRow({
 }) {
   const id = useId();
   // Одна схема ошибок для всех форм (замечания 12–14 к b1.5): ошибка — под полем, место под неё есть заранее (форма
-  // не сдвигается и набор не теряется); ввод в поле убирает старую ошибку до следующей проверки.
+  // не сдвигается и набор не теряется). Своя проверка при выходе (`check`) убирается вводом в поле; ошибку формы
+  // форма убирает сама — живую ошибку («1,5» в «Полок») скрывать нельзя (замечание 73 к b1.6).
   const [own, setOwn] = useState<string | null>(null);
-  const [stale, setStale] = useState(false);
-  // Новая попытка «Сохранить» показывает ошибку формы снова, даже если текст тот же.
-  const attempt = useContext(PanelAttemptContext);
-  useEffect(() => setStale(false), [error, attempt]);
-  const shown = own ?? (stale ? null : (error ?? null));
+  const shown = own ?? error ?? null;
   return (
     <div
       className={shown ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}
-      onInput={() => {
-        setOwn(null);
-        setStale(true);
-      }}
+      onInput={() => setOwn(null)}
       onBlur={(e) => {
         if (!check || e.currentTarget.contains(e.relatedTarget as Node | null)) return;
         setOwn(check());
