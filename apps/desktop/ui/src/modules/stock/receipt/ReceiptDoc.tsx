@@ -549,7 +549,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                   />
                 )
               }
-              items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : [])]}
+              items={[
+                // Загрузка из Excel в открытый черновик (ADR-0028 п. 7; замечание 68 к b1.6).
+                ...(editable ? [{ icon: "file" as const, label: "Загрузить из Excel", href: `${stockHref("receipts", id)}/excel` }] : []),
+                { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : []),
+              ]}
             />
           ) : (
             <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", href: stockHref("labels", id) }] : []), { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />

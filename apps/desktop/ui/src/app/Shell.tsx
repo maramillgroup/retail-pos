@@ -291,7 +291,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           <Sidebar
             mode={menuMode}
             peek={peek}
-            onPeek={(v) => !narrow && setPeek(v)}
+            // Сразу после нажатия значка меню скрытое меню не выезжает и от своей полосы у края, пока мышь не сдвинулась.
+            onPeek={(v) => !narrow && (v ? !justToggled.current && setPeek(true) : setPeek(false))}
             drawer={narrow ? drawer : undefined}
             onCloseDrawer={() => setDrawer(false)}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}

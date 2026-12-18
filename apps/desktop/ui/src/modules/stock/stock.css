@@ -265,6 +265,7 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .uk-photos [draggable="true"] { cursor: grab; }
 
 /* «Из Excel в приход № N» (макет ImportExcel, ADR-0028). */
+.imp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .imp-title { margin: 0; font-size: var(--text-title); font-weight: 700; }
 .imp-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 760px) { .imp-steps { grid-template-columns: minmax(0, 1fr); } }

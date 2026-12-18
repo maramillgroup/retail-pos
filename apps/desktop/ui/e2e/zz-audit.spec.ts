@@ -164,7 +164,7 @@ test.describe.serial("аудит экранов склада «как прода
       await go(page, "#/stock/receipts");
       current = `Дарья · ${w} · Из Excel`;
       await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Из Excel" }).click();
+      await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (пусто)`, { rows: false, sort: false });
       const csv = ["Артикул;Название;Категория;Размеры;Розница", "AU-1;Аудит туфли;Обувь;37, 38;20000", "AU-2;;Обувь;99;"].join("\n");

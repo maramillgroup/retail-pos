@@ -81,7 +81,7 @@ export function App() {
       );
     case "lock":
       return device ? (
-        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} onLogin={onLogin} onDeviceRevoked={deviceRevoked} onUnlink={unlink} />
+        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
       ) : null;
     case "loading":
       return <div className="center-screen" aria-busy="true" />;

@@ -69,7 +69,7 @@ test.describe.serial("склад: приход, этикетки, списани
     }
     const suppliers = page.getByRole("table", { name: "Поставщики" });
     await expect(suppliers.getByRole("row")).toHaveCount(3);
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 2 поставщика · сумма закупок за год 0 ₸$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 2 поставщика · сумма закупок за год 0\s₸$/);
     await pair(page, "Suppliers", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Suppliers", "02-filters");
@@ -273,7 +273,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const row = page.getByRole("table", { name: "Поставщики" }).getByRole("row", { name: /Обувь Опт/ });
     await expect(row).toContainText("+7 701 111 22 33");
     await expect(row).toContainText("60 000 ₸");
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 2 поставщика · сумма закупок за год 60 000 ₸$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 2 поставщика · сумма закупок за год 60\s000\s₸$/);
     await shots(page, "08b-suppliers-after-receipt");
     await row.getByRole("button", { name: "Обувь Опт", exact: true }).click();
     await page.getByRole("link", { name: "Приходы этого поставщика ›" }).click();
@@ -342,7 +342,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(list).toContainText("Ботильоны 5 пар");
     await expect(list).toContainText("1 товар · 5 пар");
     await expect(list).toContainText("Напечатаны");
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 приход · 5 пар · сумма закупа 60 000 ₸$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 приход · 5 пар · сумма закупа 60\s000\s₸$/);
     await shots(page, "10-receipts");
 
     // Пары «макет | программа» в состояниях макета ReceiptList (§12.7, шаг 6).
@@ -518,7 +518,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(7)).toContainText("Черновик");
     await expect(row(7)).toContainText("−11 000 ₸");
     // Итог списка — все строки, с черновиком: 12 000 + 9 000 + 20 500 + 35 500 + 47 000 + 9 000 + 11 000.
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 7 списаний · 15 пар · −144 000 ₸ по себестоимости$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 7 списаний · 15 пар · −144\s000\s₸ по себестоимости$/);
     await pair(page, "Writeoff", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Writeoff", "02-filters");
@@ -776,7 +776,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(1).locator(".rv-up")).toHaveCount(1);
     await expect(row(3).locator(".rv-down")).toHaveCount(1);
     // Итог — все строки, с черновиком: −18 400 − 27 000 + 8 000.
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 3 переоценки · 13 пар · изменение −37 400 ₸ в ценах продажи$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 3 переоценки · 13 пар · изменение −37\s400\s₸ в ценах продажи$/);
     await pair(page, "RevalueList", "01-default");
 
     // Фильтры: «Причина» — по строкам, «Поставщик» — по партиям товаров, «Автор».
@@ -1523,11 +1523,13 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await scanCode(page, demo.barcode);
     await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
-    // Неизвестный штрихкод — окно «Создать товар с этим кодом» (замечание 50 к b1.2), карточка не меняется.
-    await scanCode(page, "2999999999990");
-    const unknown = page.getByRole("dialog", { name: "Штрихкод не найден" });
-    await expect(unknown).toContainText("2999999999990");
-    await unknown.getByRole("button", { name: "Закрыть" }).click();
+    // Свой код «2…» не найден — без «Создать товар»: такие коды выдаёт программа (замечание 115 к b1.6); карточка не меняется.
+    await scanCode(page, "2999999999991");
+    await expect(page.getByText("Штрихкод 2999999999991 не найден — проверьте этикетку")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Штрихкод не найден" })).toHaveCount(0);
+    // Код с ошибкой контрольной цифры — сразу «отсканируйте ещё раз».
+    await scanCode(page, "2000000000191");
+    await expect(page.getByText("Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз")).toBeVisible();
     await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
   });
 
@@ -1546,9 +1548,9 @@ test.describe.serial("склад: приход, этикетки, списани
       window.location.hash = "#/stock/receipts";
     });
     await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Из Excel" }).click();
+    await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
     await expect(crumbs).toHaveText(/^Склад›Приход›(Новый приход|Приход № \d+)›Из Excel$/);
-    await expect(page.getByRole("heading", { name: /^Из Excel в приход( № \d+)?$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^(Из Excel в приход № \d+|Новый приход из Excel)$/ })).toBeVisible();
     await expect(page.getByText("Загрузите файл — здесь появятся строки")).toBeVisible();
     await shots(page, "20a-import-empty");
 
@@ -1704,7 +1706,7 @@ test.describe.serial("склад: приход, этикетки, списани
       window.location.hash = "#/stock/receipts";
     });
     await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Из Excel" }).click();
+    await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
     await expect(crumbs).toHaveText(/^Склад›Приход›(Новый приход|Приход № \d+)›Из Excel$/);
     await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_21-40.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });
     await expect(page.getByText(/^\d+ готов/)).toHaveText("457 готовы · 43 с ошибками");

@@ -139,12 +139,13 @@ test("16: поставщик в шапке прихода — список ui-ki
   await closePanel(head);
 });
 
-test("38: «Подключить другой магазин» на экране входа — компьютер отвязан, снова «Регистрация компьютера»", async ({ page }) => {
+test("38, 69: на экране входа «Подключить другой магазин» нет — только в «Настройки › Связь и копии» с PIN владельца", async ({ page }) => {
   await enter(page);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-  await page.getByRole("button", { name: "Подключить другой магазин" }).click();
-  const ask = page.getByRole("dialog", { name: "Подключить другой магазин?" });
+  await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Подключить другой магазин" })).toHaveCount(0);
+});
   await expect(ask).toContainText("e-mail и пароль владельца");
   await ask.getByRole("button", { name: "Отвязать и подключить" }).click();
   await expect(page.getByRole("button", { name: "Зарегистрировать компьютер" })).toBeVisible();

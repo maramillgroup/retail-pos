@@ -461,7 +461,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               items={[
                 { label: INFO.newLabel, onClick: () => void create() },
                 // «Из Excel» — черновик прихода и экран загрузки в него (ADR-0028 п. 7).
-                { label: "Из Excel", onClick: () => void create(true) },
+                { label: "Новый приход из Excel", onClick: () => void create(true) },
               ]}
             />
           ) : undefined

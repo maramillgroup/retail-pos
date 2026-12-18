@@ -18,6 +18,7 @@ import {
 } from "@retail/ui-kit";
 import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { useDropEmptyDraft } from "../drafts";
 import { errorText, type StockEnv } from "../env";
 import { GENDERS, KINDS, SEASONS, docTitle, numSuffix, stockHref } from "../kinds";
 import { useStoredView } from "./ReceiptDoc";
@@ -124,6 +125,11 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const [page, setPage] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Пустой черновик, созданный «Новым приходом из Excel», удаляется, если уйти не загрузив («Назад», «Отмена»,
+  // переход в меню) — как пустые черновики везде (замечание 67 к b1.6, ADR-0031 п. 6).
+  const imported = useRef(false);
+  const fresh = doc !== null && doc.lines.length === 0;
+  useDropEmptyDraft(session, "receipts", id, () => fresh && !imported.current);
 
   useCrumbs([
     { label: "Склад", href: "#/stock" },
@@ -215,6 +221,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       // Выбор в окне сопоставления запоминается для магазина (ADR-0028 п. 11).
       const columns = file.headers.flatMap((h, i) => (map[i] ? [{ header: h, field: map[i] as string }] : []));
       await api.importApply(session, id, { version: doc.version, file_name: file.file_name, rows, columns });
+      imported.current = true;
       window.location.hash = stockHref("receipts", id);
     } catch (e) {
       const t = errorText(env, e, "Не удалось добавить строки");
@@ -309,7 +316,20 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
 
   return (
     <>
-      <h1 className="imp-title">Из Excel в приход{numSuffix(doc.number)}</h1>
+      {/* Номер прихода и выход: новый пустой приход — «Отмена» (черновик удаляется), открытый — «Назад к приходу»
+          (замечания 67, 68 к b1.6). */}
+      <div className="imp-head">
+        <h1 className="imp-title">{doc.number === null ? "Новый приход из Excel" : `Из Excel в приход${numSuffix(doc.number)}`}</h1>
+        {fresh ? (
+          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => location.replace(stockHref("receipts"))}>
+            Отмена
+          </button>
+        ) : (
+          <a className="uk-btn48 uk-btn48--grey" href={stockHref("receipts", id)}>
+            Назад к приходу
+          </a>
+        )}
+      </div>
       <div className="imp-steps">
         <button
           type="button"

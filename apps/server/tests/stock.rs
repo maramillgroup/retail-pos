@@ -1200,9 +1200,16 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
     let drafts = list("?status=draft".into()).await;
     assert_eq!(drafts["rows"][0]["total_cost"], 1_500_000);
-    assert_eq!(drafts["total_cost"], 1_500_000);
-    // Итог списка — все строки, с черновиком: проведённое (две пары по 15 000 ₸) + расчёт черновика.
-    assert_eq!(list(String::new()).await["total_cost"], 4_500_000);
+    // Итог — только проведённые; расчёт черновика — отдельной цифрой (замечание 121 к b1.6).
+    assert_eq!(
+        (drafts["total_cost"].clone(), drafts["draft_cost"].clone()),
+        (json!(0), json!(1_500_000))
+    );
+    let all = list(String::new()).await;
+    assert_eq!(
+        (all["total_cost"].clone(), all["draft_cost"].clone()),
+        (json!(3_000_000), json!(1_500_000))
+    );
     t.drop().await;
 }
 
@@ -1726,8 +1733,9 @@ async fn revalue_list_line_reasons_suppliers_and_size_ranges() {
     );
     assert_eq!(row(n2)["items"], json!(["Ботильоны лак · 36, 37 × 2"]));
     assert_eq!(row(n2)["reason_count"].as_i64(), Some(2));
-    // +2 000 × 5 пар; −4 000 × 3 пары; № 3 — товар целиком (ADR-0022 п. 2): −5 000 × 3 пары.
-    assert_eq!(list["total_change"].as_i64(), Some(1_000_000 - 1_200_000 - 1_500_000));
+    // Итог — только проведённая № 1: +2 000 × 5 пар; черновики № 2 и № 3 — отдельным счётчиком (замечание 121 к b1.6).
+    assert_eq!(list["total_change"].as_i64(), Some(1_000_000));
+    assert_eq!(list["draft_count"].as_i64(), Some(2));
 
     // Фильтр «Причина» — по строкам; «Поставщик» — по партиям товаров переоценки.
     let numbers = |path: String| {

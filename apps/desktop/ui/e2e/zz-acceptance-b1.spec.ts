@@ -154,7 +154,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await switchTo("Марина");
     await stock("receipts");
     await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Из Excel" }).click();
+    await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
     await expect(crumbs()).toHaveText("Склад›Приход›Новый приход›Из Excel");
     const csv = ["Артикул;Название;Категория;Размеры;Закупочная цена;Цена продажи", `${article};${name};Обувь;37;14000;24000`, "A-125;Туфли эталон;Обувь;36, 36,5;10000;20000"].join("\n");
     await page.getByLabel("Файл прихода").setInputFiles({ name: "приход_эталон.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
@@ -252,7 +252,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     // Остатки сходятся: 37 × 2 и 38 × 1 по 12 000 ₸ — 3 пары, в ценах продажи 66 000 ₸.
     await stock("products");
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill(article);
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 товар · 3 пары · на 66 000 ₸$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 товар · 3 пары · на 66\s000\s₸$/);
     const row = page.getByRole("table", { name: "Товары" }).locator("tbody tr").first();
     await expect(row).toContainText("37 ×2");
     await expect(row).toContainText("38");
