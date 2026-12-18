@@ -2224,11 +2224,20 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
             .clone()
     };
     assert_eq!(
-        (old_in_receipt("Товар А"), old_in_receipt("Товар Б"), old_in_receipt("Товар В")),
+        (
+            old_in_receipt("Товар А"),
+            old_in_receipt("Товар Б"),
+            old_in_receipt("Товар В")
+        ),
         (json!(2_000_000), Value::Null, Value::Null),
         "{by_receipt:?}"
     );
-    let single = get(&app, &owner, &format!("/api/v1/stock/labels?skus={}", sku_of("Товар А"))).await;
+    let single = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/labels?skus={}", sku_of("Товар А")),
+    )
+    .await;
     assert_eq!(single.body[0]["old_price"], json!(2_000_000), "{:?}", single.body);
     // Печать отмечается в документе — плашка «Этикетки напечатаны» (ADR-0023 п. 4).
     let printed = post(
