@@ -200,7 +200,8 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     const go = () => fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
     go();
     expect(screen.getByRole("alert").textContent).toBe("Выберите причину");
-    fireEvent.change(screen.getByLabelText(/^Причина отмены/), { target: { value: "Другое" } });
+    fireEvent.click(screen.getByRole("button", { name: "Причина отмены" }));
+    fireEvent.click(screen.getByRole("option", { name: "Другое" }));
     go();
     expect(screen.getByRole("alert").textContent).toBe("Напишите причину");
     fireEvent.change(screen.getByLabelText("Причина своими словами"), { target: { value: "  пересорт " } });

@@ -97,9 +97,10 @@ describe("выпадающий список (8.4)", () => {
         <option value="u1">Дарья С. — Владелец</option>
       </Select>,
     );
-    fireEvent.change(screen.getByLabelText("Сотрудник"), { target: { value: "u1" } });
+    // Список ui-kit, а не системный (замечание 10 к b1.4): подпись — у кнопки списка, выбор — щелчком.
+    fireEvent.click(screen.getByLabelText("Сотрудник"));
+    fireEvent.click(screen.getByRole("option", { name: "Дарья С. — Владелец" }));
     expect(picked).toEqual(["u1"]);
-    expect(screen.getByRole("option", { name: "Дарья С. — Владелец" })).toBeTruthy();
   });
 });
 

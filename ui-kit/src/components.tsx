@@ -136,7 +136,7 @@ export function SelectBox({
   const [named, setNamed] = useState(ariaLabel ?? "");
   useLayoutEffect(() => {
     if (ariaLabel || !id) return;
-    const l = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+    const l = [...document.querySelectorAll("label")].find((x) => x.htmlFor === id);
     if (l) setNamed((l.textContent ?? "").replace(/\s*\*\s*$/, "").trim());
   }, [id, ariaLabel]);
   const options = optionsOf(children);
