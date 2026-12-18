@@ -103,3 +103,15 @@
 .roles__name-input[aria-invalid="true"] { border-color: var(--danger); }
 
 
+/* Роли (ADR-0035): выбор роли списком, просмотр/правка, закреплённая строка кнопок, «свои / все». */
+.roles__pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.roles__pick-list .uk-pick__btn { min-width: 280px; }
+.roles__edit { margin-bottom: 72px; }
+.roles__dock { position: sticky; bottom: 0; z-index: 30; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.06); margin-top: -72px; }
+.roles__item { justify-content: space-between; gap: 12px; }
+.roles__item-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.roles__scope { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; flex: 0 0 auto; }
+.roles__scope button { border: 0; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; padding: 3px 10px; cursor: pointer; }
+.roles__scope button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); font-weight: 600; }
+.roles__scope button:disabled { cursor: default; }
+.roles .roles__preview { display: none; }

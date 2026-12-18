@@ -137,7 +137,7 @@ permissions! {
     StockLabelsPrint = "stock.labels.print", "Склад", "печать этикеток", Allow, Allow, Allow;
     MoneyCashView = "money.cash.view", "Деньги", "касса, смены", Allow, Allow, Deny;
     MoneyExpensesManage = "money.expenses.manage", "Деньги", "расходы", Allow, Allow, Deny;
-    MoneyProfitView = "money.profit.view", "Деньги", "прибыль (P&L)", Allow, Deny, Deny;
+    MoneyProfitView = "money.profit.view", "Деньги", "прибыль и убытки", Allow, Deny, Deny;
     MoneyMonthClose = "money.month.close", "Деньги", "закрыть месяц", AllowPin, Deny, Deny;
     AnalyticsView = "analytics.view", "Аналитика", "отчёты", Allow, Allow, Deny;
     AnalyticsViewCost = "analytics.view_cost", "Аналитика", "отчёты с себестоимостью и маржой", Allow, Deny, Deny;

@@ -1,6 +1,6 @@
 import { capital, menuOf, partsOf, sectionsOf } from "./Roles";
 
-const perm = (code: string, section: string, title: string) => ({ code, section, title, granted: false, require_pin: false });
+const perm = (code: string, section: string, title: string) => ({ code, section, title, granted: false, require_pin: false, scoped: false, scope: "all" });
 
 describe("Роли и права: разделы «N из M» и предпросмотр меню (п. 12)", () => {
   const perms = [perm("home.view", "Главная", "открыть Главную"), perm("stock.products.view", "Склад", "товары"), perm("stock.labels.print", "Склад", "печать этикеток")];

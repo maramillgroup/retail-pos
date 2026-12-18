@@ -63,18 +63,25 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
     await shots(page, "04-shell-owner");
     await menu.getByRole("link", { name: "Настройки" }).click();
-    // Роли слева (макет Roles): встроенные роли, у каждой — число прав.
-    const roles = page.getByRole("navigation", { name: "Роли" });
-    await expect(roles.getByRole("button")).toHaveText([/^Владелец/, /^Управляющий/, /^Продавец/, "+ Создать роль"]);
+    // Роль — выпадающим списком со счётчиком прав, рядом «+ Создать роль» (замечание 27 к b1.6).
+    const pickRole = async (re: RegExp) => {
+      await page.getByRole("button", { name: "Роль", exact: true }).click();
+      await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: re }).click();
+    };
+    await page.getByRole("button", { name: "Роль", exact: true }).click();
+    await expect(page.getByRole("listbox", { name: "Роль" }).getByRole("option")).toHaveText([/^Владелец · \d+ прав/, /^Управляющий/, /^Продавец/]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "+ Создать роль" })).toBeVisible();
     // Счёт прав одинаковый в списке ролей и в заголовке роли (замечание 25 к b1.3).
     const head = page.getByText(/Включено прав: \d+ из \d+/);
     await expect(head).toBeVisible();
-    const inList = (await roles.getByRole("button", { name: /^Владелец/ }).innerText()).match(/прав: (\d+)/)?.[1];
+    const inList = (await page.getByRole("button", { name: "Роль", exact: true }).innerText()).match(/(\d+) прав/)?.[1];
     expect((await head.innerText()).match(/прав: (\d+)/)?.[1]).toBe(inList);
     await shots(page, "05-roles");
     // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
-    await roles.getByRole("button", { name: /^Управляющий/ }).click();
+    await pickRole(/^Управляющий/);
     await expect(page.getByLabel("Название роли")).toHaveValue("Управляющий");
+    await page.getByRole("button", { name: "Изменить" }).click();
     const save = async (pin: string) => {
       await page.getByRole("button", { name: "Сохранить роль" }).click();
       const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
@@ -82,17 +89,18 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
       await dialog.getByRole("button", { name: "Сохранить роль" }).click();
       return dialog;
     };
+    // Занятое имя — ошибка под полем сразу, без окна PIN.
     await page.getByLabel("Название роли").fill("Продавец");
-    const dup = await save("4821");
-    await expect(dup.getByRole("alert")).toContainText("Роль «Продавец» уже есть");
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Сохранить роль" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Роль «Продавец» уже есть" })).toBeVisible();
     await page.getByLabel("Название роли").fill("Управляющая");
     await save("4821");
     await expect(page.getByRole("status")).toContainText("Роль «Управляющая» сохранена");
-    await expect(roles).toContainText("Управляющая");
+    await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющая");
+    await page.getByRole("button", { name: "Изменить" }).click();
     await page.getByLabel("Название роли").fill("Управляющий");
     await save("4821");
-    await expect(roles).toContainText("Управляющий");
+    await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");
   });
 
   test("меню значков; смена своего PIN — в «Настройки › PIN и защита»", async () => {
