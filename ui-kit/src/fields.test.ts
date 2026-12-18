@@ -14,7 +14,7 @@ describe("общее числовое поле (замечание 1 к b1.3)", 
     expect(parseMoneyField("15 000.75", money)).toBe(1_500_075);
   });
   it("ничего не исправляется молча — ошибка", () => {
-    expect(numberError("абв-12.5,7", money)).toBe("Только цифры и запятая");
+    expect(numberError("абв-12.5,7", money)).toBe("Только цифры и одна запятая или точка");
     expect(numberError("4 999,999", money)).toBe("Не больше 2 знаков после запятой");
     expect(numberError("1,2,3", money)).toBe("Один разделитель: запятая или точка");
     expect(numberError("7500,5", whole)).toBe("Только целое число");

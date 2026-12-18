@@ -24,11 +24,13 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
   });
 
   test("экран блокировки: сотрудник из списка (имя и роль) и вход по временному PIN", async () => {
-    const who = page.getByLabel("Сотрудник");
-    await expect(who.getByRole("option")).toHaveText(["Выберите себя", "Дарья С. — Владелец", "Марина — Управляющий", "Татьяна — Продавец"]);
+    // «Сотрудник» — список ui-kit (замечание 10 к b1.4).
     await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
     await shots(page, "02-lock");
-    await who.selectOption({ label: "Дарья С. — Владелец" });
+    await page.getByRole("button", { name: "Сотрудник", exact: true }).click();
+    const who = page.getByRole("listbox", { name: "Сотрудник" });
+    await expect(who.getByRole("option")).toHaveText(["Выберите себя", "Дарья С. — Владелец", "Марина — Управляющий", "Татьяна — Продавец"]);
+    await who.getByRole("option", { name: "Дарья С. — Владелец", exact: true }).click();
     await typePin(page, seed.users["Дарья"].pin === "0000" ? "1111" : "0000");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");

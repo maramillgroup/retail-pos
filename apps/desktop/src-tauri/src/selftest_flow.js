@@ -58,9 +58,14 @@
       await press("Зарегистрировать компьютер");
     }
     await until(() => heading("Вход в систему"), "экран входа");
-    const who = await until(() => field("Сотрудник"), "список сотрудников");
-    const owner = [...who.options].find((o) => o.text.startsWith("Дарья"));
-    fill(who, owner.value);
+    // «Сотрудник» — список ui-kit (замечание 10 к b1.4): открыть и выбрать, как человек.
+    (await until(() => document.querySelector('button[aria-label="Сотрудник"]'), "список сотрудников")).click();
+    (
+      await until(
+        () => [...document.querySelectorAll('[role=listbox][aria-label="Сотрудник"] [role=option]')].find((o) => text(o).startsWith("Дарья")),
+        "Дарья в списке",
+      )
+    ).click();
     for (const d of P.pin) await press(d);
     await press("Войти");
     await until(() => document.querySelector('nav[aria-label="Главное меню"]'), "главное меню");

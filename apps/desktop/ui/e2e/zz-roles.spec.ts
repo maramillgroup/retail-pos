@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { typePin } from "./helpers";
+import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -10,7 +10,7 @@ import { readSeed } from "./seed";
 const seed = readSeed();
 
 async function signIn(page: Page, who: string, pin: string) {
-  await page.getByLabel("Сотрудник").selectOption({ label: who });
+  await pick(page, "Сотрудник", who);
   await typePin(page, pin);
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();

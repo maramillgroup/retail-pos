@@ -19,6 +19,7 @@ export function ToolButton({
   expanded,
   popup,
   href,
+  text,
 }: {
   icon: IconName;
   label: string;
@@ -34,16 +35,22 @@ export function ToolButton({
   popup?: "menu" | "dialog";
   /** Кнопка-ссылка (печать этикеток). */
   href?: string;
+  /** Подпись рядом со значком на широком окне («Провести»); на узком — только значок с подсказкой (§8.2, замечание 11 к b1.4). */
+  text?: string;
 }) {
   const content = (
     <>
       <Icon name={icon} size={kind === "primary" && (icon === "plusBold" || icon === "plus") ? 22 : 20} strokeWidth={icon === "plusBold" ? 2.4 : 2} />
+      {text && <span className="uk-tb__text">{text}</span>}
       {badge ? <span className="uk-tb__badge">{badge}</span> : null}
     </>
   );
+  const cls = `uk-tb uk-tb--${kind}${text ? " uk-tb--text" : ""}`;
+  // Подсказка при наведении — своя: окно программы на Mac системные подсказки не показывает (замечание 11 к b1.4).
+  const tip = title ?? label;
   if (href) {
     return (
-      <a className={`uk-tb uk-tb--${kind}`} href={href} aria-label={label} title={title ?? label} data-active={active ? "true" : undefined}>
+      <a className={cls} href={href} aria-label={label} data-tip={tip} data-active={active ? "true" : undefined}>
         {content}
       </a>
     );
@@ -51,9 +58,9 @@ export function ToolButton({
   return (
     <button
       type="button"
-      className={`uk-tb uk-tb--${kind}`}
+      className={cls}
       aria-label={label}
-      title={title ?? label}
+      data-tip={tip}
       data-active={active ? "true" : undefined}
       aria-expanded={expanded}
       aria-haspopup={popup}
@@ -316,61 +323,29 @@ export function ListToolbar({
   plus?: ReactNode;
 }) {
   const id = useId();
-  const narrow = useNarrow(900);
-  const [more, setMore] = useState(false);
-  const moreRef = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!more) return;
-    const close = (e: Event) => {
-      if (!moreRef.current?.contains(e.target as Node)) setMore(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [more]);
-  const searchBox = (
-    <>
-      <label htmlFor={id} className="uk-visually-hidden">
-        Поиск
-      </label>
-      <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
-    </>
-  );
-  if (narrow) {
-    // Узкое окно (ADR-0031 п. 5): поиск на всё место, фильтр, ⚙ и «Поделиться» — в меню «…», «+» остаётся.
-    const pick = (f: () => void) => () => {
-      setMore(false);
-      f();
-    };
-    return (
-      <div className="uk-ltb uk-ltb--narrow">
-        {searchBox}
-        {/* Воронка с цифрой остаётся воронкой и на узком окне: ≡ путается с меню ☰ (замечание 31 к b1.3). */}
-        <ToolButton icon="filter" label="Фильтры" badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
-        <span ref={moreRef} className="uk-ltb__more">
-          <ToolButton icon="more" label="Ещё: столбцы, поделиться" badge={shareCount} expanded={more} popup="menu" onClick={() => setMore((m) => !m)} />
-          {/* ⚙ здесь же, невидимая: меню столбцов открывается на месте «…». */}
-          <span className="uk-ltb__ghost" aria-hidden="true">
-            {columns}
-          </span>
-          {more && (
-            <span className="uk-ltb__menu" role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={pick(() => moreRef.current?.querySelector<HTMLButtonElement>(".uk-ltb__ghost button")?.click())}
-              >
-                Столбцы
-              </button>
-              <button type="button" role="menuitem" onClick={pick(onShare)}>
-                Поделиться{shareCount ? ` · ${shareCount}` : ""}
-              </button>
-            </span>
-          )}
-        </span>
-        {plus}
-      </div>
+  // Узкое окно (§8.5; замечание 12 к b1.4): значки остаются в строке, поиск сворачивается в лупу.
+  const narrow = useNarrow(760);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchBox =
+    narrow && !searchOpen && !search ? (
+      <ToolButton icon="search" label="Поиск" onClick={() => setSearchOpen(true)} />
+    ) : (
+      <>
+        <label htmlFor={id} className="uk-visually-hidden">
+          Поиск
+        </label>
+        <input
+          id={id}
+          type="search"
+          className="uk-ltb__search"
+          placeholder={placeholder}
+          value={search}
+          autoFocus={narrow && searchOpen}
+          onChange={(e) => onSearch(e.target.value)}
+          onBlur={() => setSearchOpen(false)}
+        />
+      </>
     );
-  }
   return (
     <div className="uk-ltb">
       {searchBox}

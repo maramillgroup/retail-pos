@@ -7,6 +7,12 @@ import { expect, test, type Page } from "@playwright/test";
  * программа — showcase-out/app/…, пара — showcase-out/pairs/… (слева макет, справа программа).
  */
 const MOCKUPS = "../../../docs/mockups";
+
+/** Выбор в списке ui-kit (бывший системный список). */
+async function pick(page: Page, label: string, option: string) {
+  await page.getByRole("button", { name: label, exact: true }).and(page.locator('[aria-haspopup="listbox"]')).click();
+  await page.getByRole("listbox", { name: label }).getByRole("option", { name: option, exact: true }).click();
+}
 const OUT = "showcase-out";
 
 interface Shot {
@@ -97,13 +103,13 @@ test("витрина: ColumnMap — окно «ваш столбец → пол�
   await page.goto("/?s=ColumnMap");
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${OUT}/app/ColumnMap/01-unknown.png` });
-  await page.getByLabel("Поле для столбца «Кат.»").selectOption({ label: "Категория *" });
-  await page.getByLabel("Поле для столбца «Опт»").selectOption({ label: "Закупочная цена" });
-  await page.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+  await pick(page, "Поле для столбца «Кат.»", "Категория *");
+  await pick(page, "Поле для столбца «Опт»", "Закупочная цена");
+  await pick(page, "Поле для столбца «Розница»", "Цена продажи *");
   // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение; лишний столбец — пропустить.
-  await page.getByLabel("Поле для столбца «Подошва»").selectOption({ label: "Своя характеристика" });
-  await page.getByLabel("Поле для столбца «Подкладка»").selectOption({ label: "Своя характеристика" });
-  await page.getByLabel("Поле для столбца «Примечание»").selectOption({ label: "— пропустить —" });
+  await pick(page, "Поле для столбца «Подошва»", "Своя характеристика");
+  await pick(page, "Поле для столбца «Подкладка»", "Своя характеристика");
+  await pick(page, "Поле для столбца «Примечание»", "— пропустить —");
   await expect(page.getByLabel("Поле для столбца «Артикул»").locator("option", { hasText: "Своя характеристика" })).toHaveCount(0);
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${OUT}/app/ColumnMap/02-mapped.png` });

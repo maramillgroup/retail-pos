@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  SelectBox,
+  barcodeError,
   ColumnsMenu,
   ConfirmDialog,
   CountedInput,
@@ -423,6 +425,10 @@ export function ProductPanel({
     if (sizes.some((s) => s.qty > 999)) e.sizes = "Количество по размеру — не больше 999";
     if (place.trim() && !loc) e.place = `Места «${place.trim()}» нет. Выберите из списка`;
     for (const [k, m] of Object.entries(errs)) if (k.startsWith("code:")) e[k] = m;
+    for (const z of sizes) {
+      const bad = z.factory.trim() ? barcodeError(z.factory) : null;
+      if (bad && !e[`code:${z.key}`]) e[`code:${z.key}`] = `Размер ${z.label}: ${bad}`;
+    }
     setErrs(e);
     if (Object.keys(e).length > 0 || numErr) return scrollToFirstError();
     if (priceT === null) return;
@@ -466,7 +472,7 @@ export function ProductPanel({
       location_id: loc,
       sizes: sizes
         .filter((s) => s.qty > 0)
-        .map((s) => ({ size_value_id: s.size_value_id, qty: s.qty, factory_barcode: s.factory.trim() || null, ntin: s.ntin.trim() || null, gtin: null })),
+        .map((s) => ({ size_value_id: s.size_value_id, qty: s.qty, factory_barcode: s.factory.trim().toUpperCase() || null, ntin: s.ntin.trim() || null, gtin: null })),
       ...(canChooseUnit && unitChoice ? { unit_code: unitChoice } : {}),
     };
     setBusy(true);
@@ -474,7 +480,12 @@ export function ProductPanel({
       if (mode.kind === "edit") await onSubmitReplace(mode.productId, body);
       else await onSubmitNew(body);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось сохранить товар");
+      const msg = e instanceof Error ? e.message : "Не удалось сохранить товар";
+      // Ошибка штрихкода от сервера — у таблицы размеров, панель не прыгает наверх (замечание 8 к b1.4).
+      if (/штрихкод/i.test(msg)) {
+        setErrs((x) => ({ ...x, "code:server": msg }));
+        scrollToFirstError();
+      } else setError(msg);
     } finally {
       setBusy(false);
     }
@@ -517,13 +528,13 @@ export function ProductPanel({
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
     <PanelRow label={label} required>
       {(id) => (
-        <select id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
+        <SelectBox id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
           {options.map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
           ))}
-        </select>
+        </SelectBox>
       )}
     </PanelRow>
   );
@@ -532,6 +543,9 @@ export function ProductPanel({
   const checkCode = async (key: string, code: string) => {
     const c = code.trim();
     if (!c) return;
+    // Неверный код (контрольная цифра, кириллица, пробел) — у поля сразу при выходе (замечание 8 к b1.4).
+    const bad = barcodeError(c);
+    if (bad) return setErrs((e) => ({ ...e, [`code:${key}`]: `Размер ${sizes.find((x) => x.key === key)?.label ?? ""}: ${bad}` }));
     const twin = sizes.find((x) => x.key !== key && x.factory.trim() === c);
     if (twin) return setErrs((e) => ({ ...e, [`code:${key}`]: `Штрихкод ${c} уже введён у размера ${twin.label}` }));
     try {
@@ -563,8 +577,9 @@ export function ProductPanel({
         inputMode="numeric"
         aria-invalid={errs[`code:${s.key}`] ? true : undefined}
         onChange={(e) => {
-          setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, factory: e.target.value.replace(/\s/g, "") } : x)));
+          setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, factory: e.target.value } : x)));
           clearErr(`code:${s.key}`);
+          clearErr("code:server");
         }}
         onBlur={() => void checkCode(s.key, s.factory)}
       />
@@ -705,7 +720,7 @@ export function ProductPanel({
         )}
         <PanelRow label="Категория" required>
           {(id) => (
-            <select
+            <SelectBox
               id={id}
               value={ro ? "" : card.category_id}
               disabled={!editable}
@@ -723,7 +738,7 @@ export function ProductPanel({
                   </option>
                 ))
               )}
-            </select>
+            </SelectBox>
           )}
         </PanelRow>
         {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}

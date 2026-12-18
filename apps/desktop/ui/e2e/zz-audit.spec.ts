@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { check, note, paging, popups, report, screen, shot, sidebar, watchErrors } from "./audit";
-import { typePin } from "./helpers";
+import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -40,7 +40,7 @@ async function signIn(page: Page, who: string, pin: string, temporary?: string) 
     await page.locator(".uk-store__btn").first().click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
   }
-  await page.getByLabel("Сотрудник").selectOption({ label: who });
+  await pick(page, "Сотрудник", who);
   await typePin(page, temporary ?? pin);
   await page.getByRole("button", { name: "Войти" }).click();
   if (temporary) {
@@ -174,7 +174,7 @@ test.describe.serial("аудит экранов склада «как прода
       const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
       if (!(await map.isVisible().catch(() => false))) await page.getByRole("button", { name: "Сопоставление столбцов" }).click();
       await check(page, `Дарья · ${w} · Из Excel · окно сопоставления`);
-      await map.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+      await pick(map, "Поле для столбца «Розница»", "Цена продажи *");
       await map.getByRole("button", { name: "Проверить строки" }).click();
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });

@@ -6,6 +6,7 @@ import {
   DEFAULT_NUMBERS,
   Dialog,
   EmptyState,
+  LeaveGuardHost,
   NumbersContext,
   Sidebar,
   Toast,
@@ -318,6 +319,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           onClose={() => setAskUnlink(false)}
         />
       )}
+      <LeaveGuardHost />
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (
         <Dialog title="Штрихкод не найден" onClose={() => setUnknownCode(null)}>

@@ -228,3 +228,28 @@ export function PhotoViewer({ urls, start = 0, title, onClose }: { urls: (string
     </div>
   );
 }
+
+/**
+ * Таблетки размеров — одна деталь на все экраны (ответ заказчика 8 к b1.4): список товаров, строки документов,
+ * поиск товара. В одну строку, не помещаются — «+N» с подсказкой остальных. `off` — размера нет на складе
+ * (зачёркнут, серый).
+ */
+export function SizePills({ sizes, max = 6 }: { sizes: { label: string; off?: boolean; title?: string }[]; max?: number }) {
+  if (sizes.length === 0) return <span className="uk-szp__none">—</span>;
+  const shown = sizes.length > max ? sizes.slice(0, max - 1) : sizes;
+  const rest = sizes.slice(shown.length);
+  return (
+    <span className="uk-szp">
+      {shown.map((z, i) => (
+        <span key={`${z.label}-${i}`} className={z.off ? "uk-szp__p uk-szp__p--off" : "uk-szp__p"} title={z.title}>
+          {z.label}
+        </span>
+      ))}
+      {rest.length > 0 && (
+        <span className="uk-szp__p uk-szp__p--more" data-tip={rest.map((z) => z.label).join(", ")}>
+          +{rest.length}
+        </span>
+      )}
+    </span>
+  );
+}

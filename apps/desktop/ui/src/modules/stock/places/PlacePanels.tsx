@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
+import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
 
 /**
@@ -9,6 +9,7 @@ import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api
 
 const RACK_RULES: NumberRules = { decimals: 0, min: 1, max: 999 };
 const SHELF_RULES: NumberRules = { decimals: 0, min: 0, max: 99 };
+const PLACE_SHELF_RULES: NumberRules = { decimals: 0, min: 1, max: 99 };
 
 /** Код места: «A5» или «D1-4» (ТЗ 7.7) — как на сервере. */
 export function placeCode(letter: string, rack: string, shelf: string): string {
@@ -40,14 +41,14 @@ function ZoneField({
     <>
       <PanelRow label="Зона" required>
         {(id) => (
-          <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+          <SelectBox id={id} value={value} onChange={(e) => onChange(e.target.value)}>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
                 {z.letter} — {z.name}
               </option>
             ))}
             {canCreate && <option value="+">+ Новая зона…</option>}
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       {value === "+" && (
@@ -169,7 +170,7 @@ export function PlacePanel({
         </span>
       ),
     },
-    { key: "sizes", title: "Размеры", render: (g) => g.sizes.join(", ") || "—" },
+    { key: "sizes", title: "Размеры", render: (g) => <SizePills sizes={g.sizes.map((label) => ({ label }))} /> },
     { key: "qty", title: "Кол-во", render: (g) => g.qty },
   ];
   const busyPlace = Boolean(row && row.qty > 0);
@@ -208,11 +209,12 @@ export function PlacePanel({
         </span>
       )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!row} />
-      <PanelRow label="Стеллаж" required>
-        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
+      {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
+      <PanelRow label="Стеллаж" required error={numberError(rack, RACK_RULES)}>
+        {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
       </PanelRow>
-      <PanelRow label="Полка">
-        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" placeholder="нет" value={shelf} onChange={(e) => setShelf(e.target.value.replace(/\D/g, ""))} />}
+      <PanelRow label="Полка" error={numberError(shelf, PLACE_SHELF_RULES)}>
+        {(id) => <NumberField id={id} className="uk-sp__short" placeholder="нет" rules={PLACE_SHELF_RULES} showError={false} value={shelf} onChange={setShelf} />}
       </PanelRow>
       <span className="uk-sp__hint uk-sp__hint--wrap">Полка необязательна: без неё код короче — A5.</span>
       <div className="uk-sp__row">
@@ -368,7 +370,7 @@ export function PrintPanel({
     >
       <PanelRow label="Какие места">
         {(id) => (
-          <select id={id} value={which} onChange={(e) => setWhich(e.target.value)}>
+          <SelectBox id={id} value={which} onChange={(e) => setWhich(e.target.value)}>
             <option value="all">Все места · {rows.length}</option>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
@@ -376,23 +378,23 @@ export function PrintPanel({
               </option>
             ))}
             <option value="new">Только новые, без меток</option>
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       <PanelRow label="Размер метки">
         {(id) => (
-          <select id={id} value={size} onChange={(e) => setSize(e.target.value as LabelSize)}>
+          <SelectBox id={id} value={size} onChange={(e) => setSize(e.target.value as LabelSize)}>
             <option value="58x40">58×40 мм — на полку</option>
             <option value="100x50">100×50 мм — крупная, на стеллаж</option>
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       <PanelRow label="Принтер">
         {(id) => (
-          <select id={id} value={printer} onChange={(e) => setPrinter(e.target.value as LabelPrinter)}>
+          <SelectBox id={id} value={printer} onChange={(e) => setPrinter(e.target.value as LabelPrinter)}>
             <option value="label">Принтер этикеток</option>
             <option value="a4">Обычный принтер, А4</option>
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       <span className="uk-sp__note">На метке: крупный код места и штрихкод — видно издалека и легко сканировать.</span>

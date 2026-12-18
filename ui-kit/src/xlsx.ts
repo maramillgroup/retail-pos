@@ -83,15 +83,22 @@ export interface XlsxSheet {
  * затем названия столбцов (жирным), дальше — данные.
  */
 export function buildXlsx(sheet: string, header: string[], rows: Cell[][], title?: string): Uint8Array {
-  // Суммы «7 500 ₸» — числами с форматом денег, чтобы их можно было сложить; строка «Итого» по столбцам сумм
-  // (замечание 20 к b1.3). Таблица, где «Итого» уже есть, его не получает второй раз.
+  return buildXlsxBook([{ name: sheet, header, rows: sheetRows(header, rows), title }]);
+}
+
+/**
+ * Строки листа: суммы «7 500 ₸» — числами с форматом денег, чтобы их можно было сложить; строка «Итого» по столбцам
+ * сумм (замечание 20 к b1.3). Таблица, где «Итого» уже есть, его не получает второй раз. Тем же видит лист и
+ * просмотр «Поделиться» (замечание 13 к b1.4).
+ */
+export function sheetRows(header: string[], rows: Cell[][]): Cell[][] {
   const data: Cell[][] = rows.map((row) => row.map((v) => (typeof v === "string" ? (moneyCell(v) ?? v) : v)));
   const moneyCols = header.map((h, i) => /сумм|в ценах/i.test(h) && data.some((r) => r[i] instanceof MoneyValue));
   const hasTotal = data.some((r) => typeof r[0] === "string" && r[0].startsWith("Итого"));
   if (moneyCols.some(Boolean) && !hasTotal && data.length > 0) {
     data.push(header.map((_, i) => (i === 0 ? "Итого" : moneyCols[i] ? new MoneyValue(data.reduce((a, r) => a + (r[i] instanceof MoneyValue ? (r[i] as MoneyValue).tenge : 0), 0)) : null)));
   }
-  return buildXlsxBook([{ name: sheet, header, rows: data, title }]);
+  return data;
 }
 
 /** Сумма в книге: число тенге со своим форматом «# ##0,00 ₸». */

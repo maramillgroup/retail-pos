@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ConfirmDialog, PanelCancel, MoneyInput, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { SelectBox, ConfirmDialog, PanelCancel, MoneyInput, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -213,14 +213,14 @@ export function ProductEdit({
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
     <PanelRow label={label}>
       {(id) => (
-        <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectBox id={id} value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">не указан</option>
           {options.map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
           ))}
-        </select>
+        </SelectBox>
       )}
     </PanelRow>
   );
@@ -267,13 +267,13 @@ export function ProductEdit({
         {text("Артикул", card.article, (v) => set({ article: v }), { required: true })}
         <PanelRow label="Категория" required>
           {(id) => (
-            <select id={id} value={card.category_id} onChange={(e) => set({ category_id: e.target.value })}>
+            <SelectBox id={id} value={card.category_id} onChange={(e) => set({ category_id: e.target.value })}>
               {refs.categories.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
                 </option>
               ))}
-            </select>
+            </SelectBox>
           )}
         </PanelRow>
         {text("Тип", card.type_name, (v) => set({ type_name: v }), { list: `${ids}-types` })}
@@ -281,13 +281,13 @@ export function ProductEdit({
           <>
             <PanelRow label="Единица">
               {(id) => (
-                <select id={id} value={card.unit_code} onChange={(e) => set({ unit_code: e.target.value })}>
+                <SelectBox id={id} value={card.unit_code} onChange={(e) => set({ unit_code: e.target.value })}>
                   {refs.units.map((u) => (
                     <option key={u.code} value={u.code}>
                       {u.name_short}
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               )}
             </PanelRow>
             {/* Подсказка из макета Product 05-edit — и у владельца (замечание заказчика к PR #33). */}
@@ -338,23 +338,23 @@ export function ProductEdit({
             <div className="uk-sp__range">
               <label>
                 от
-                <select aria-label="Размеры от" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })}>
+                <SelectBox aria-label="Размеры от" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })}>
                   {scaleValues.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.label}
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               </label>
               <label>
                 до
-                <select aria-label="Размеры до" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })}>
+                <SelectBox aria-label="Размеры до" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })}>
                   {scaleValues.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.label}
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               </label>
               {scale.values.some((v) => v.label.includes(",")) && (
                 <label>

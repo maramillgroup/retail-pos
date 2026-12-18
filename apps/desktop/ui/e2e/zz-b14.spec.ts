@@ -10,7 +10,7 @@ async function enter(page: Page) {
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
-  await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -36,8 +36,10 @@ test("6, 7: поставщик — маска телефона при набор
   await card.getByLabel("БИН / ИИН").fill("123456789012");
   await card.getByRole("button", { name: "Сохранить" }).click();
   await expect(card).toContainText("Лишние цифры: +7 и 10 цифр");
+  // Панель сама ставит курсор в первое поле с ошибкой (БИН) — дождаться, как человек, потом исправлять телефон.
+  await expect(card.getByLabel("БИН / ИИН")).toBeFocused();
   await phone.fill("");
-  await phone.pressSequentially("7011112233");
+  await phone.pressSequentially("7011112233", { delay: 40 });
   await expect(phone).toHaveValue("+7 701 111 22 33");
   await card.getByRole("button", { name: "Сохранить" }).click();
   await expect(card).toContainText("не сходится контрольная цифра");
@@ -69,7 +71,7 @@ test("1–3, 9: цены в панели товара — ошибка у пол
     ["12,000,5", "Один разделитель: запятая или точка"],
     ["12-5", "Минус — только в начале"],
     ["-5", "Без минуса"],
-    ["12р", "Только цифры и запятая"],
+    ["12р", "Только цифры и одна запятая или точка"],
     ["200000000", /Не больше 100.000.000/],
   ]) {
     await cost.fill("");
@@ -151,8 +153,8 @@ test("10, 11, 30: товары — таблетки размеров целик�
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
-  await expect(table.locator(".prod-size").first()).toBeVisible();
-  for (const chip of await table.locator(".prod-size").all()) expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(table.locator(".uk-szp__p").first()).toBeVisible();
+  for (const chip of await table.locator(".uk-szp__p").all()) expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   await expect(page.getByRole("group", { name: "Размеры" }).getByRole("button", { name: /^37[,.]5$/ })).toBeVisible();
   await page.keyboard.press("Escape");

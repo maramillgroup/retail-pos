@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SizePills,
   Button,
   ColumnsMenu,
   ConfirmDialog,
@@ -14,6 +15,7 @@ import {
   PickList,
   plural,
   printPage,
+  scrollToFirstError,
   ProductSearch,
   Skeleton,
   Toast,
@@ -288,7 +290,7 @@ export function Labels({
           </button>
         ),
       },
-      { key: "size", title: "Размер", render: (r) => <b>{r.size_label ?? "—"}</b> },
+      { key: "size", title: "Размер", render: (r) => <SizePills sizes={[{ label: r.size_label ?? "—" }]} /> },
       { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
       { key: "place", hideBelow: 900, title: "Место", render: (r) => r.location_code ?? "—" },
       { key: "price", hideBelow: 700, title: "Цена", render: (r) => priceText(r) },
@@ -300,7 +302,7 @@ export function Labels({
             label={`Этикеток: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`}
             min={1}
             value={r.qty}
-            onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: Math.max(1, v) } : x)))}
+            onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: v } : x)))}
           />
         ),
       },
@@ -559,7 +561,12 @@ export function Labels({
           </b>{" "}
           · {kind.title} {kind.w} × {kind.h} мм
         </span>
-        <Button variant="primary" disabled={total === 0 || sending} onClick={() => (total > 200 ? setAskBig(true) : void print())}>
+        <Button variant="primary" disabled={total === 0 || sending} onClick={() => {
+            // Неверное «Сколько этикеток» (2,5, 1000) — не печатать, курсор к полю (замечание 1 к b1.4).
+            if (document.querySelector('.uk-table [aria-invalid="true"]')) return scrollToFirstError();
+            if (total > 200) setAskBig(true);
+            else void print();
+          }}>
           Печать · {total}
         </Button>
       </div>

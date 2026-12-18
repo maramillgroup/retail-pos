@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  SizePills,
   buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
@@ -264,6 +265,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   // «Уценить» из карточки товара (ADR-0027): черновик открывается сразу с панелью этого товара — цену вводит
   // сотрудник, пустую строку переоценки сервер не принимает.
   const preset = useRef(hashParam(window.location.hash, "product"));
+  // Черновик создан кнопкой «%» в карточке только ради этого товара: закрыли панель без «Добавить» — черновик
+  // удаляется, программа возвращается в карточку (замечание 7 к b1.4).
+  const fromCard = useRef(hashParam(window.location.hash, "fresh") === "1" ? hashParam(window.location.hash, "product") : null);
   useEffect(() => {
     const pid = preset.current;
     if (!pid || !doc || doc.status !== "draft") return;
@@ -401,7 +405,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const lineColumns: Column<Line>[] = [
     { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
-    { key: "size", title: "Размер", render: (l) => <b>{l.size_label ?? "—"}</b> },
+    { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
     { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "old", title: "Было", render: (l) => <span className="rv-money">{formatMoney(l.sale_price)}</span> },
@@ -485,7 +489,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         actions={
           draft ? (
             <>
-              {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
+              {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" text="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
               <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
               {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
             </>
@@ -602,9 +606,24 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           mode={panel}
           scanned={scanned}
           seeCost={seeCost}
-          onSave={setGroup}
+          onSave={(...args: Parameters<typeof setGroup>) => {
+            fromCard.current = null;
+            return setGroup(...args);
+          }}
           onRemove={(g) => removeProduct(g.product_id, g.name)}
-          onClose={() => setPanel(null)}
+          onClose={() => {
+            setPanel(null);
+            const pid = fromCard.current;
+            fromCard.current = null;
+            if (pid && doc && doc.status === "draft" && lines.length === 0) {
+              void api
+                .deleteDocument(session, "revaluations", id)
+                .catch(() => undefined)
+                .finally(() => {
+                  window.location.hash = stockHref("products", pid);
+                });
+            }
+          }}
         />
       )}
       {dialog === "unpost" && (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  SelectBox,
   Button,
   ColumnsMenu,
   DataTable,
@@ -233,24 +234,24 @@ export function Suppliers({ env }: { env: StockEnv }) {
         >
           <FilterField label="Город">
             {(id) => (
-              <select id={id} className="uk-fp__input" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
+              <SelectBox id={id} className="uk-fp__input" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
                 <option value="">Все</option>
                 {(data?.cities ?? []).map((c) => (
                   <option key={c}>{c}</option>
                 ))}
-              </select>
+              </SelectBox>
             )}
           </FilterField>
           <FilterField label="Приходы">
             {(id) => (
-              <select id={id} className="uk-fp__input" value={draft.receipts} onChange={(e) => setDraft({ ...draft, receipts: e.target.value })}>
+              <SelectBox id={id} className="uk-fp__input" value={draft.receipts} onChange={(e) => setDraft({ ...draft, receipts: e.target.value })}>
                 <option value="">Любые</option>
                 {RECEIPTS.map(([v, t]) => (
                   <option key={v} value={v}>
                     {t}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             )}
           </FilterField>
         </FilterPanel>

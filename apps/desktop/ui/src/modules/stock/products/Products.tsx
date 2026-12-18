@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SizePills,
+  SelectBox,
   ColumnsMenu,
   DataTable,
   EmptyState,
@@ -275,18 +277,8 @@ export function Products({ env }: { env: StockEnv }) {
       {
         key: "sizes",
         title: "Размеры в наличии",
-        wrap: true,
-        clamp: false,
-        minWidth: 200,
-        render: (r) => (
-          <span className="prod-sizes">
-            {r.sizes.map((z) => (
-              <span key={z.sku_id} className={z.qty > 0 ? "prod-size" : "prod-size prod-size--off"}>
-                {sizeText(z.label, z.qty)}
-              </span>
-            ))}
-          </span>
-        ),
+        // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4).
+        render: (r) => <SizePills sizes={r.sizes.map((z) => ({ label: sizeText(z.label, z.qty), off: z.qty <= 0 }))} />,
       },
       { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <span style={{ fontWeight: 600 }}>{r.qty}</span> },
       { key: "price", title: "Цена", sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
@@ -447,7 +439,7 @@ export function Products({ env }: { env: StockEnv }) {
           <Choice label="Наличие" all="Все" value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
           <FilterField label="Категория">
             {(id) => (
-              <select id={id} className="uk-fp__input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+              <SelectBox id={id} className="uk-fp__input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
                 <option value="">Все</option>
                 {categories
                   .filter((c) => c.types.length > 0)
@@ -461,7 +453,7 @@ export function Products({ env }: { env: StockEnv }) {
                       ))}
                     </optgroup>
                   ))}
-              </select>
+              </SelectBox>
             )}
           </FilterField>
           <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />

@@ -1,3 +1,4 @@
+import { SelectBox } from "./components";
 import { Dialog } from "./components";
 
 /** Поле программы, в которое загружается столбец файла. */
@@ -67,7 +68,7 @@ export function ColumnMapDialog({
               {samples[i] && <small>например: {samples[i]}</small>}
             </span>
             <span role="cell">
-              <select
+              <SelectBox
                 className="uk-fp__input"
                 aria-label={`Поле для столбца «${h || i + 1}»`}
                 value={value[i] === COLUMN_SKIP ? "" : (value[i] ?? "")}
@@ -85,7 +86,7 @@ export function ColumnMapDialog({
                     {f.required ? " *" : ""}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             </span>
           </div>
         ))}

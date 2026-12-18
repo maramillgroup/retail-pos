@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { resetViews, typePin } from "./helpers";
+import { pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.1, набор Б (одинаковость): тесты действий, чтобы не вернулось. */
@@ -10,7 +10,7 @@ async function enter(page: Page) {
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
-  await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -29,7 +29,7 @@ test("10: убрали последнюю таблетку фильтра — т
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await expect(page.getByLabel("Сотрудник")).toBeVisible();
   await resetViews(page, seed.users["Дарья"].badge);
-  await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();

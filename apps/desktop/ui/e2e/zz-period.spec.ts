@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { typePin } from "./helpers";
+import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечание 17 к сборке b1.1: период — неверная дата и «с» позже «по» красным, быстрые периоды, календарь. */
@@ -10,7 +10,7 @@ test("17: период в фильтрах приходов", async ({ page }) =
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
-  await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();

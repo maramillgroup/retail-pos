@@ -16,10 +16,13 @@ export function PickList({
   placeholder = "—",
   search,
   disabled,
+  id: buttonId,
+  invalid,
 }: {
   label: string;
   value: string;
-  options: [string, string][];
+  /** `[значение, текст]` или `[значение, текст, группа]` — группа выводится заголовком над своими пунктами. */
+  options: ([string, string] | [string, string, string])[];
   onChange: (v: string) => void;
   /** Где открыть список, если значения нет: последний выбор, середина. */
   anchor?: string | null;
@@ -27,6 +30,9 @@ export function PickList({
   /** Поле поиска; по умолчанию — когда вариантов больше 8. */
   search?: boolean;
   disabled?: boolean;
+  /** `id` кнопки — для `<label htmlFor>` поля формы. */
+  id?: string;
+  invalid?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -61,7 +67,7 @@ export function PickList({
 
   useEffect(() => {
     if (!open) return;
-    list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
+    list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [open, active]);
   useEffect(() => {
     if (!open) return;
@@ -107,7 +113,9 @@ export function PickList({
     <span className="uk-pick" ref={box}>
       <button
         ref={btn}
+        id={buttonId}
         type="button"
+        aria-invalid={invalid ? true : undefined}
         className="uk-pick__btn"
         aria-label={label}
         aria-haspopup="listbox"
@@ -142,7 +150,12 @@ export function PickList({
           )}
           <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label}>
             {shown.length === 0 && <li className="uk-pick__none">Ничего не найдено</li>}
-            {shown.map(([v, t], i) => (
+            {shown.map(([v, t, g], i) => [
+              g && g !== shown[i - 1]?.[2] ? (
+                <li key={`g:${g}:${i}`} role="presentation" className="uk-pick__group">
+                  {g}
+                </li>
+              ) : null,
               <li
                 key={v}
                 data-i={i}
@@ -154,8 +167,8 @@ export function PickList({
                 onClick={() => pick(i)}
               >
                 {t}
-              </li>
-            ))}
+              </li>,
+            ])}
           </ul>
         </span>
       )}

@@ -191,8 +191,9 @@ export async function clickPost(page: Page) {
 }
 
 /** Выбор в списке ui-kit (PickList, замечание 18 к b1.2): открыть список и щёлкнуть вариант. */
-export async function pick(scope: Locator | Page, label: string, option: string) {
-  await scope.getByRole("button", { name: label, exact: true }).click();
+export async function pick(scope: Locator | Page, label: string | RegExp, option: string) {
+  // Кнопка списка (aria-haspopup="listbox"), а не одноимённый заголовок столбца с сортировкой.
+  await scope.getByRole("button", { name: label, exact: true }).and(scope.locator('[aria-haspopup="listbox"]')).click();
   await scope.getByRole("listbox", { name: label }).getByRole("option", { name: option, exact: true }).click();
 }
 

@@ -1,3 +1,4 @@
+import { SelectBox } from "./components";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
 import { PinInput } from "./pin";
@@ -164,14 +165,14 @@ export function ConfirmDialog({
         )}
         {reasons && !blocked && (
           <div className="uk-cf__reason">
-            <label className="uk-cf__reason">
+            <div className="uk-cf__reason">
               <span className="uk-cf__label">
                 {reasonLabel ?? "Причина"}
                 <span className="uk-sp__req" aria-hidden="true">
                   *
                 </span>
               </span>
-              <select className="uk-cf__input" value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <SelectBox aria-label={reasonLabel ?? "Причина"} value={choice} onChange={(e) => setChoice(e.target.value)}>
                 <option value="">Выберите…</option>
                 {[...reasons, OTHER].map((r) => (
                   <option key={r} value={r}>
@@ -179,8 +180,8 @@ export function ConfirmDialog({
                     {r.charAt(0).toUpperCase() + r.slice(1)}
                   </option>
                 ))}
-              </select>
-            </label>
+              </SelectBox>
+            </div>
             {choice === OTHER && (
               <input className="uk-cf__input" aria-label="Причина своими словами" placeholder="Своими словами" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
             )}
