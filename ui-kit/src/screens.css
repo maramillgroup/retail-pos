@@ -678,3 +678,10 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-ltb__menu .uk-ltb__item:hover:not(:disabled) { background: var(--accent-soft); }
 .uk-ltb__menu .uk-ltb__item--danger { color: var(--danger); }
 .uk-ltb__menu .uk-ltb__item:disabled { color: var(--faint); cursor: not-allowed; }
+/*
+ * Как в программе, а не на сайте (замечание 57 к b1.6): подписи, заголовки, кнопки мышью не выделяются;
+ * выделяется только текст в полях ввода и в ячейках таблиц — для копирования.
+ */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webkit-user-select: text; user-select: text; }
+.uk-a4__summary { margin: 6px 0 0; font-size: 9px; font-weight: 600; text-align: right; }

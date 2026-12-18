@@ -342,6 +342,7 @@ export function ShareSheet({
   extra,
   total,
   mark,
+  summary,
 }: {
   settings: ShareSettings;
   storeName: string;
@@ -359,6 +360,8 @@ export function ShareSheet({
   extra?: { title: string; head: string[]; rows: string[][] }[];
   /** Строка «Итого» под таблицей (замечание 55 к b1.2). */
   total?: string[];
+  /** Итоги строкой под таблицей: «В ценах продажи: … · Наценка: …» (замечание 59 к b1.6). */
+  summary?: string;
   /** Отметка рядом с заголовком: «Черновик». */
   mark?: string;
 }) {
@@ -467,6 +470,7 @@ export function ShareSheet({
       ) : (
         <p className="uk-a4__sub">Нет строк</p>
       )}
+      {summary && rows.length > 0 && <p className="uk-a4__summary">{summary}</p>}
       {extra?.map((t) => (
         <div key={t.title}>
           <h4 className="uk-a4__h4">{t.title}</h4>

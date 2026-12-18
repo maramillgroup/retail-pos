@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  Icon,
   DocActions,
   SizePills,
   ColumnsMenu,
@@ -270,7 +271,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       <section className="prod-card" aria-label="Фото и данные">
         <div className="prod-card__photos">
           <div className="prod-card__main" aria-label="Главное фото">
-            {photos[photo] ? <img src={photos[photo] ?? ""} alt={card.name} /> : <span>фото товара</span>}
+            {photos[photo] ? <img src={photos[photo] ?? ""} alt={card.name} /> : <Icon name="photo" size={32} strokeWidth={1.5} />}
           </div>
           {(card.photo_ids.length > 1 || canEdit) && (
             <div className="prod-card__thumbs">
