@@ -11,16 +11,11 @@ import {
   DOC_STATUS,
   DocStatus,
   downloadFile,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
   FilterField,
   FilterPanel,
   formatMoney,
   FoundLine,
-  ListToolbar,
   outputSheet,
-  PageLead,
   Pager,
   parseDmy,
   periodError,
@@ -30,12 +25,13 @@ import {
   ShareDialog,
   ShareSheet,
   sheetPaper,
-  Skeleton,
   todayIso,
   XLSX_MIME,
   type Cell,
   type Column,
   type ShareSettings,
+  sortRows,
+  ListScreen,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
@@ -83,7 +79,7 @@ const LABELS: [string, string][] = [
 const SOURCES: [string, string][] = [
   ["manual", "Вручную"],
   ["excel", "Из Excel"],
-  ["photo_ai", "По фото (ИИ)"],
+  ["photo_ai", "Распознан по фото"],
 ];
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 
@@ -101,6 +97,13 @@ export function periodLabel(from: string, to: string, today: string): string {
   if (from && to && from === to) return dmy(from);
   if (from && to) return `${dmy(from)} – ${dmy(to)}`;
   return from ? `с ${dmy(from)}` : `по ${dmy(to)}`;
+}
+
+/** Период на печати — всегда датами: «Период: 01.12.2026–18.12.2026» (замечание 120 к b1.6). */
+export function printPeriod(on: boolean, from: string, to: string): string {
+  if (!on || (!from && !to)) return "За всё время";
+  if (from && to) return `Период: ${dmy(from)}–${dmy(to)}`;
+  return from ? `Период: с ${dmy(from)}` : `Период: по ${dmy(to)}`;
 }
 
 /** «20.11, 11:40» — дата и время создания в часовом поясе компьютера. */
@@ -124,7 +127,8 @@ function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
 
 const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({
   order: columns.map((c) => c.key),
-  hidden: ["supplier", "author"],
+  // «Поставщик» виден по умолчанию (замечания 82, 120 к b1.6).
+  hidden: ["author"],
   perPage: 50,
 });
 
@@ -248,12 +252,14 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         hideBelow: 1050,
         title: "Типы товаров",
         wrap: true,
+        // Целиком, без «…» (замечание 82 к b1.6).
+        clamp: false,
         minWidth: 160,
         render: (d) => (d.type_qty.length ? d.type_qty.map((t) => `${t.name} ${qtyText(units_, t.qty, t.unit_code)}`).join(" · ") : "—"),
       },
       {
         key: "qty",
-        title: "Кол-во",
+        title: "Количество",
         sortValue: (d) => d.total_qty,
         render: (d) => docQtyText(units_, d),
       },
@@ -263,11 +269,11 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               key: "cost",
               title: "Сумма закупа",
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
-              render: (d: DocumentSummary) => <span style={{ fontWeight: 600 }}>{d.total_cost === null ? "—" : formatMoney(d.total_cost)}</span>,
+              render: (d: DocumentSummary) => <b>{d.total_cost === null ? "—" : formatMoney(d.total_cost)}</b>,
             },
           ]
         : []),
-      { key: "price", hideBelow: 1050, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
+      { key: "price", hideBelow: 1150, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
       { key: "labels", hideBelow: 1050, title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
       {
         key: "status",
@@ -275,7 +281,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         render: (d) => <DocStatus status={d.status} />,
       },
       { key: "supplier", hideBelow: 900, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 1200, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [units_, seeCost],
   );
@@ -295,7 +301,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
   const periodOn = Boolean(filters.from || filters.to);
@@ -344,10 +351,29 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     c.key === "status" ? DOC_STATUS[d.status === "posted" ? "posted" : "draft"] : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : d.total_cost / 100) : c.key === "price" ? d.total_sale / 100 : cellText(c, d);
-  const period = periodOn ? periodLabel(filters.from, filters.to, today) : "За всё время";
-  const subtitle = chosen.length
-    ? `Выбрано: ${chosen.length} · ${period}`
-    : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)} · ${period}`;
+  const subtitle = `${chosen.length ? "Выбранные приходы" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
+  const postedRows = sheetRows.filter((d) => d.status === "posted");
+  const draftRows = sheetRows.filter((d) => d.status !== "posted");
+  const sheetTotal = shown.map((c, i) =>
+    i === 0
+      ? "Итого"
+      : c.key === "qty"
+        ? unitsText(
+            units,
+            Object.entries(
+              postedRows.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {}),
+            ).map(([unit_code, qty]) => ({ unit_code, qty })),
+          )
+        : c.key === "cost"
+          ? formatMoney(postedRows.reduce((a, d) => a + (d.total_cost ?? 0), 0))
+          : c.key === "price"
+            ? formatMoney(postedRows.reduce((a, d) => a + d.total_sale, 0))
+            : "",
+  );
+  const sheetNote = draftRows.length
+    ? `Черновики (${draftRows.length}) в «Итого» не входят${seeCost ? `: сумма закупа ${formatMoney(draftRows.reduce((a, d) => a + (d.total_cost ?? 0), 0))}` : ""}`
+    : undefined;
   const fileBase = `Приходы_${dmy(today)}`;
 
   const done = (s: ShareSettings) => {
@@ -375,7 +401,12 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   }, [printing]);
 
   const foundRest = data
-    ? [unitsText(units, data.qty), data.total_cost !== null && seeCost ? `сумма закупа ${formatMoney(data.total_cost)}` : ""].filter(Boolean)
+    ? [
+        unitsText(units, data.qty),
+        data.total_cost !== null && seeCost ? `сумма закупа ${formatMoney(data.total_cost)}` : "",
+        // Черновики — отдельной цифрой, в сумму не входят (замечание 121 к b1.6).
+        data.draft_count > 0 ? (data.draft_cost !== null && seeCost ? `в черновиках: ${formatMoney(data.draft_cost)}` : `черновиков: ${data.draft_count}`) : "",
+      ].filter(Boolean)
     : [];
   const selectedLine = chosen.length
     ? [
@@ -394,17 +425,16 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const tableTop = useRef<HTMLDivElement>(null);
 
   return (
-    <>
-      <PageLead>{INFO.lead}</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: номер, поставщик, товар, артикул"
-        filterCount={chips.length}
-        filtersOpen={panel}
-        onToggleFilters={openPanel}
-        columns={
-          <ColumnsMenu
+    <ListScreen
+      lead={INFO.lead}
+      toolbar={{
+        search: search,
+        onSearch: setSearch,
+        placeholder: "Поиск: номер, поставщик, товар, артикул",
+        filterCount: chips.length,
+        filtersOpen: panel,
+        onToggleFilters: openPanel,
+        columns: <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
               .filter((c): c is Column<DocumentSummary> => Boolean(c))
@@ -414,24 +444,21 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             perPage={view.perPage}
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
             onReset={() => saveView(null)}
-          />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-        plus={
-          can(env, INFO.draft) && !creating ? (
+          />,
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+        plus: can(env, INFO.draft) && !creating ? (
             <PlusButton
               label={INFO.newLabel}
               items={[
                 { label: INFO.newLabel, onClick: () => void create() },
                 // «Из Excel» — черновик прихода и экран загрузки в него (ADR-0028 п. 7).
-                { label: "Из Excel", onClick: () => void create(true) },
+                { label: "Новый приход из Excel", onClick: () => void create(true) },
               ]}
             />
-          ) : undefined
-        }
-      />
-      {panel && (
+          ) : undefined,
+      }}
+      filters={panel && (
         <FilterPanel
           onClose={openPanel}
           onReset={() => {
@@ -443,7 +470,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             setFilters(draftFilters);
             setPanel(false);
           }}
-          showLabel={draftFilters ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}` : "Проверьте даты периода"}
+          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
         >
           <FilterField label="Период">
             {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
@@ -456,8 +483,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, supplier: v } })}
           />
           <Choice label="Статус" all="Все" value={draft.rest.status} options={STATUSES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, status: v } })} />
-          <Choice label="Этикетки" all="Не важно" value={draft.rest.labels} options={LABELS} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, labels: v } })} />
-          <Choice label="Как внесён" all="Все" value={draft.rest.source} options={SOURCES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, source: v } })} />
+          <Choice label="Этикетки" all="Все" value={draft.rest.labels} options={LABELS} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, labels: v } })} />
+          <Choice label="Способ ввода" all="Все" value={draft.rest.source} options={SOURCES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, source: v } })} />
           <Choice
             label="Автор"
             all="Все"
@@ -467,53 +494,75 @@ export function ReceiptList({ env }: { env: StockEnv }) {
           />
         </FilterPanel>
       )}
-      <FilterChips chips={chips} />
-      {data && !error && <FoundLine count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
-      <div ref={tableTop}>
-        {error ? (
-          <ErrorBanner message={error} onRetry={() => void load()} />
-        ) : data === null ? (
-          <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка приходов">
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </div>
-        ) : rows.length === 0 && none ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Приходов пока нет"
-              action={
-                can(env, INFO.draft) ? (
+      chips={chips}
+      found={data && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка приходов"
+      empty={rows.length === 0}
+      filtered={!none}
+      emptyText="Приходов пока нет"
+      emptyAction={can(env, INFO.draft) ? (
                   <Button variant="primary" disabled={creating} onClick={() => void create()}>
                     + {INFO.newLabel}
                   </Button>
-                ) : undefined
-              }
-            />
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                filtered ? (
-                  <button
-                    type="button"
-                    className="uk-fp__reset"
-                    onClick={() => {
-                      setSearch("");
+                ) : undefined}
+      onClear={filtered ? () => {
+        setSearch("");
                       setQ("");
                       setFilters(EMPTY);
-                    }}
-                  >
-                    Сбросить фильтры
-                  </button>
-                ) : undefined
-              }
+      } : undefined}
+      after={
+        <>
+{share && (
+        <ShareDialog
+          title="Приходы"
+          subtitle={subtitle}
+          defaultFileName={fileBase}
+          canExcel
+          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: () => void (window.location.hash = stockHref("labels")) }] : undefined}
+          preview={(s) => (
+            <ShareSheet
+              settings={s}
+              storeName={env.me.store_name}
+              storeLine=""
+              title="Приходы"
+              subtitle={subtitle}
+              head={shown.map((c) => c.title)}
+              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
+              date={dmy(today)}
+              sheetName="Приходы"
             />
-          </div>
-        ) : (
+          )}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing &&
+        <PrintArea className="uk-print-area--sheet">
+            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
+            <ShareSheet
+              settings={printing}
+              storeName={env.me.store_name}
+              storeLine=""
+              title="Приходы"
+              subtitle={subtitle}
+              head={shown.map((c) => c.title)}
+              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
+              date={dmy(today)}
+            />
+          </PrintArea>}
+        </>
+      }
+    >
+      <div ref={tableTop}>
           <DataTable
             caption="Приходы"
             sort={sort}
@@ -546,47 +595,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               />
             }
           />
-        )}
       </div>
-      {share && (
-        <ShareDialog
-          title="Приходы"
-          subtitle={subtitle}
-          defaultFileName={fileBase}
-          canExcel
-          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: () => void (window.location.hash = stockHref("labels")) }] : undefined}
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
-              storeName={env.me.store_name}
-              storeLine=""
-              title="Приходы"
-              subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              date={dmy(today)}
-              sheetName="Приходы"
-            />
-          )}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            <ShareSheet
-              settings={printing}
-              storeName={env.me.store_name}
-              storeLine=""
-              title="Приходы"
-              subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              date={dmy(today)}
-            />
-          </PrintArea>}
-    </>
+    </ListScreen>
   );
 }
 

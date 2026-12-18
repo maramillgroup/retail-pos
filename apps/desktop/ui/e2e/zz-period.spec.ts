@@ -23,7 +23,8 @@ test("17: период в фильтрах приходов", async ({ page }) =
   await expect(from).toHaveAttribute("aria-invalid", "true");
   // Понятный текст ошибки (замечание 27 к b1.2).
   await expect(page.getByRole("alert")).toContainText("Такой даты нет");
-  await expect(page.getByRole("button", { name: "Проверьте даты периода" })).toBeVisible();
+  // Кнопка не меняется (замечание 81 к b1.6): «Показать …», нажатие не применяет неверный период.
+  await expect(page.getByRole("button", { name: /^Показать / })).toBeVisible();
 
   await from.fill("17.12.2026");
   await to.fill("01.12.2026");

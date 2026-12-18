@@ -112,7 +112,7 @@ async function pageCss(page: Page): Promise<string> {
   );
 }
 
-/** Снимок того, что уходит в печать: элемент `.print-area` в режиме печати, `dotsPerMm` точек на мм. */
+/** Снимок того, что уходит в печать: элемент `.uk-print-area` в режиме печати, `dotsPerMm` точек на мм. */
 export async function printShot(page: Page, selector: string, path: string, dotsPerMm: number): Promise<Buffer> {
   const html = await page.locator(selector).first().evaluate((el) => el.outerHTML);
   const css = await pageCss(page);
@@ -127,7 +127,7 @@ export async function printShot(page: Page, selector: string, path: string, dots
   await tmp.route(url, (r) =>
     r.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: `<html><head><style>${css}</style></head><body style="margin:0;background:#fff"><div class="print-area print-area--thermal" style="display:block;position:static">${html}</div></body></html>`,
+      body: `<html><head><style>${css}</style></head><body style="margin:0;background:#fff"><div class="uk-print-area uk-print-area--thermal" style="display:block;position:static">${html}</div></body></html>`,
     }),
   );
   await tmp.goto(url);
@@ -135,7 +135,7 @@ export async function printShot(page: Page, selector: string, path: string, dots
   // Снимок с запасным шрифтом — не печать программы: проверка, что Inter загружен.
   const inter = await tmp.evaluate(() => [...document.fonts].some((f) => f.family.replace(/"/g, "") === "Inter" && f.status === "loaded"));
   if (!inter) throw new Error("снимок печати: шрифт Inter не загрузился");
-  const shot = await tmp.locator(".print-area > *").first().screenshot({ path, animations: "disabled" });
+  const shot = await tmp.locator(".uk-print-area > *").first().screenshot({ path, animations: "disabled" });
   await tmp.close();
   return shot;
 }

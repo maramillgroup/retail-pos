@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tenants SET tax_id = $2, timezone = $3, updated_at = now(), updated_by = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f79c390ed3a58dee7716174dfe8b289037f04f782aba6b551b65d6a09244797e"
+}

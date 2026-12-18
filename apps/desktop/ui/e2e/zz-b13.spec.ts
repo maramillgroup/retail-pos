@@ -58,13 +58,13 @@ test("50: неизвестный штрихкод — «Создать това�
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await expect(page.getByRole("navigation", { name: "Разделы склада" })).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await scanCode(page, "4870000000017");
+  await scanCode(page, "4870000000012");
   const dialog = page.getByRole("dialog", { name: "Штрихкод не найден" });
   await dialog.getByRole("button", { name: "Создать товар с этим кодом" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await expect(panel).toBeVisible();
   await pick(panel, "Размеры от", "37");
-  await expect(panel.getByLabel("Заводской штрихкод, размер 37")).toHaveValue("4870000000017");
+  await expect(panel.getByLabel("Заводской штрихкод, размер 37")).toHaveValue("4870000000012");
   await closePanel(panel);
 });
 
@@ -73,9 +73,9 @@ test("43: на узком окне меню открывается кнопко�
   await page.setViewportSize({ width: 700, height: 800 });
   const sb = page.locator(".uk-sb");
   await expect(sb).toHaveAttribute("data-drawer", "closed");
-  // Наведение не открывает.
+  // Наведение открывает (замечание 37 к b1.6 — одинаково на любой ширине), нажатие закрепляет.
   await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).hover();
-  await expect(sb).toHaveAttribute("data-drawer", "closed");
+  await expect(sb).toHaveAttribute("data-drawer", "open");
   await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
   await expect(sb).toHaveAttribute("data-drawer", "open");
   await expect(page.locator(".uk-sb__dim")).toBeVisible();

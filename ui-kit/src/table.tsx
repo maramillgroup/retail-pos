@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useReorder } from "./reorder";
 
 export type Align = "left" | "right" | "center";
@@ -30,7 +30,7 @@ export interface Column<T> {
  * Выравнивание по §8.4 (замечание 3 к b1.4): цены, суммы, количества — вправо, статус — по центру; одинаково во всех
  * списках, документах и печати. Столбец может задать своё `align`.
  */
-const NUMERIC = /^(Кол-во|Количество|Остаток|На складе|Списать|Сколько этикеток|Цена|Закупочная цена|Цена продажи|Сумма|В ценах продажи|Было|Стало|Изменение|Продано|Приходов|Товаров|Наценка|Закуп|Мест)/;
+const NUMERIC = /^(Кол-во|Количество|Остаток|На складе|Списать|Сколько этикеток|Цена|Закупочная цена|Цена продажи|Сумма|В ценах продажи|Было|Стало|Изменение|Продано|Приходов|Товаров|Наценка|Закуп|Мест$|Мест:)/;
 
 export function alignOfTitle(title: string): Align {
   if (title === "Статус") return "center";
@@ -159,6 +159,28 @@ export function DataTable<T>({
   // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
   const autoHiddenWidth = ordered.filter((c) => !hidden?.includes(c.key) && narrowHidden(c)).reduce((n, c) => n + (c.width ?? 120), 0);
   const tableMin = minWidth ? Math.max(0, minWidth - autoHiddenWidth) : 0;
+  // Ширины столбцов не «скачут» от сортировки и поиска: столбец без переноса только растёт до самой широкой
+  // показанной строки; сбрасывается при смене столбцов и ширины окна (замечания 108, 119 к b1.6).
+  const grown = useRef<{ layout: string; w: Record<string, number> }>({ layout: "", w: {} });
+  const [, setGrownTick] = useState(0);
+  const layoutKey = `${cols.map((c) => c.key).join(",")}|${boxWidth}`;
+  if (grown.current.layout !== layoutKey) grown.current = { layout: layoutKey, w: {} };
+  useLayoutEffect(() => {
+    const head = wrap.current?.querySelectorAll<HTMLElement>("thead th[data-col]");
+    if (!head) return;
+    let changed = false;
+    head.forEach((th) => {
+      const key = th.dataset.col ?? "";
+      const cs = getComputedStyle(th);
+      const w = th.getBoundingClientRect().width - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
+      // Вниз: растянутая по окну ширина с округлением вверх делала таблицу шире окна на 1–2 px (аудит b1.7).
+      if (w > (grown.current.w[key] ?? 0) + 1) {
+        grown.current.w[key] = Math.floor(w);
+        changed = true;
+      }
+    });
+    if (changed) setGrownTick((n) => n + 1);
+  }, [shown, layoutKey]);
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);
   const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));
@@ -188,7 +210,7 @@ export function DataTable<T>({
                   ref={(el) => {
                     if (el) el.indeterminate = some && !all;
                   }}
-                  onChange={() => onSelect?.(all ? new Set() : new Set(keys))}
+                  onChange={() => onSelect?.(some ? new Set() : new Set(keys))}
                 />
               </th>
             )}
@@ -201,7 +223,8 @@ export function DataTable<T>({
                   data-align={alignOf(c)}
                   aria-sort={ariaSort}
                   scope="col"
-                  style={c.width ? { width: c.width } : undefined}
+                  style={c.width ? { width: c.width } : grown.current.w[c.key] ? { minWidth: grown.current.w[c.key] } : undefined}
+                  data-col={c.width || c.wrap ? undefined : c.key}
                   data-reorder={onReorder && c.key !== allKeys[0] ? c.key : undefined}
                   data-drag={reorder.drag === c.key ? "true" : reorder.over === c.key ? "over" : undefined}
                   onPointerDown={onReorder && c.key !== allKeys[0] ? reorder.start(c.key) : undefined}

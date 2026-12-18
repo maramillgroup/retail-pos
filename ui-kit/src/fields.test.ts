@@ -19,7 +19,7 @@ describe("общее числовое поле (замечание 1 к b1.3)", 
     expect(numberError("1,2,3", money)).toBe("Один разделитель: запятая или точка");
     expect(numberError("7500,5", whole)).toBe("Только целое число");
     expect(numberError("−3", money)).toBe("Без минуса");
-    expect(numberError("100 000 001", money)).toBe("Не больше 100 000 000");
+    expect(numberError("100 000 001", money)).toBe("Не больше 100 000 000 ₸");
     expect(parseMoneyField("абв", money)).toBeNull();
   });
   it("количество — целое от 1 до 999", () => {

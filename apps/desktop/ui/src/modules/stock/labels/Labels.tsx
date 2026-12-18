@@ -23,11 +23,13 @@ import {
   type Column,
   type PrintResult,
   type SystemPrinter,
+  QtyStepper,
+  PaperGrid,
+  Press,
 } from "@retail/ui-kit";
 import { api, type LabelItem } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { prefs, type ListView } from "../../../app/prefs";
-import { Stepper } from "../AddPanel";
 import { errorText, type StockEnv } from "../env";
 import { KIND_BY_TYPE, numSuffix, stockHref } from "../kinds";
 import { LABEL_FIELDS, LABEL_KINDS, PRICE_MODES, REQUIRED_FIELD, fitsKind, isLabelPrinter, kindOf, sheetFor, type LabelField, type LabelKindKey, type PriceMode } from "./kinds";
@@ -46,6 +48,7 @@ interface Row extends LabelItem {
 }
 
 const FORMS: [string, string, string] = ["этикетка", "этикетки", "этикеток"];
+const LABEL_QTY = { decimals: 0, min: 1, max: 999 };
 /** Образец для превью, пока список пуст (макет LabelsFree). */
 const SAMPLE: Row = {
   key: "sample",
@@ -64,7 +67,7 @@ const SAMPLE: Row = {
   barcode: "2000000000015",
   location_code: "A1",
   material: "Верх: натуральная кожа",
-  brand: "Производитель",
+  brand: "Бренд",
   price: 2_200_000,
   old_price: 2_400_000,
   qty: 1,
@@ -218,6 +221,11 @@ export function Labels({
 
   const printing = rows.filter((r) => !off.has(r.key));
   const total = printing.reduce((n, r) => n + r.qty, 0);
+  const noSale = (() => {
+    const all = new Set(printing.map((r) => r.product_id));
+    const withSale = new Set(printing.filter((r) => r.old_price !== null && r.old_price > r.price).map((r) => r.product_id));
+    return { total: all.size, without: all.size - withSale.size };
+  })();
   // Список пуст — превью на образце, как в макете LabelsFree.
   const shown = rows.find((r) => r.key === preview) ?? rows[0] ?? SAMPLE;
   const sample = shown === SAMPLE;
@@ -284,23 +292,20 @@ export function Labels({
         key: "name",
         title: "Товар",
         wrap: true,
-        render: (r) => (
-          <button type="button" className="lbls__name" onClick={() => setPreview(r.key)}>
-            {r.name}
-          </button>
-        ),
+        // Строка целиком — кнопка превью (DataTable `onRowClick`).
+        render: (r) => <span className="uk-lbls__name">{r.name}</span>,
       },
       { key: "size", title: "Размер", render: (r) => <SizePills sizes={[{ label: r.size_label ?? "—" }]} /> },
-      { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
+      { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="uk-lbls__code">{r.barcode ?? "—"}</span> },
       { key: "place", hideBelow: 900, title: "Место", render: (r) => r.location_code ?? "—" },
       { key: "price", hideBelow: 700, title: "Цена", render: (r) => priceText(r) },
       {
         key: "qty",
         title: "Сколько этикеток",
         render: (r) => (
-          <Stepper
+          <QtyStepper
             label={`Этикеток: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`}
-            min={1}
+            rules={LABEL_QTY}
             value={r.qty}
             onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: v } : x)))}
           />
@@ -329,10 +334,10 @@ export function Labels({
   const sourceLine = src && doc ? `Из ${src[0]}${numSuffix(doc.number)} — по количеству штук` : rows.length ? "Отдельные товары" : null;
 
   return (
-    <div className="lbls">
+    <div className="uk-lbls">
       <header>
-        <h1 className="doc__h1">Печать этикеток</h1>
-        <p className="page__lead">{lead}</p>
+        <h1 className="uk-scr-doc__h1">Печать этикеток</h1>
+        <p className="uk-scr-page__lead">{lead}</p>
       </header>
 
       {/* Один поиск товара во всех экранах (замечание 26 к b1.2): при вводе, ↓ и Enter, скан — сразу этикетка. */}
@@ -349,49 +354,47 @@ export function Labels({
         }}
         onCode={(code) => void find(code, true)}
         renderRow={(p, done) => (
-          <span className="found__row">
-            <span className="found__name">
-              {p.name} <span className="line-sub">арт. {p.article}</span>
+          <span className="uk-scr-found__row">
+            <span className="uk-scr-found__name">
+              {p.name} <span className="uk-line-sub">арт. {p.article}</span>
             </span>
-            <span className="found__sizes">
+            <span className="uk-scr-found__sizes">
               {/* Размер — та же таблетка ui-kit, что в поиске списания (замечание 23 к b1.5). */}
               {p.skus.map((x) => (
-                <button
+                <Press
+                  look="size-pill"
                   key={x.sku_id}
-                  type="button"
-                  className="uk-szp__p wo-size"
                   onClick={() => {
                     void addOne(x.sku_id, `${p.name}${x.size_label ? ` · ${x.size_label}` : ""}`);
                     done();
                   }}
                 >
                   {x.size_label ?? "Без размера"}
-                </button>
+                </Press>
               ))}
             </span>
           </span>
         )}
       />
 
-      <section aria-label="Что печатаем" className="lbls__step">
-        <h2 className="lbls__h2">1. Что печатаем</h2>
+      <section aria-label="Что печатаем" className="uk-lbls__step">
+        <h2 className="uk-lbls__h2">1. Что печатаем</h2>
         {error ? (
           <ErrorBanner message={error} onRetry={() => void load()} />
         ) : loading ? (
           <Skeleton />
         ) : rows.length === 0 ? (
-          <div className="uk-card lbls__empty">
+          <div className="uk-card uk-lbls__empty">
             <b>Список пуст</b>
             <span>Отсканируйте товар — добавится одна этикетка. Повторное сканирование добавит ещё одну.</span>
           </div>
         ) : (
           <>
-            <div className="lbls__srcline">
+            <div className="uk-lbls__srcline">
               <span>{sourceLine}</span>
-              <span className="lbls__tools">
-                <button
-                  type="button"
-                  className="lbls__clear"
+              <span className="uk-lbls__tools">
+                <Press
+                  look="clear"
                   onClick={() => {
                     setCleared({ rows, off });
                     setRows([]);
@@ -399,7 +402,7 @@ export function Labels({
                   }}
                 >
                   Очистить список
-                </button>
+                </Press>
                 <ColumnsMenu
                   columns={[
                     { key: "name", title: "Товар", locked: true },
@@ -432,6 +435,9 @@ export function Labels({
               onSelect={(s) => setOff(new Set(rows.filter((r) => !s.has(r.key)).map((r) => r.key)))}
               order={[...view.order, "remove"]}
               rowTone={(r) => (r.key === shown.key ? "active" : undefined)}
+              // Вся строка показывает свою этикетку в превью, не только название (замечание 88 к b1.6).
+              onRowClick={(r) => setPreview(r.key)}
+              rowLabel={(r) => `Показать этикетку: ${r.name}${r.size_label ? `, размер ${r.size_label}` : ""}`}
               hidden={view.hidden}
               minWidth={900}
             />
@@ -442,8 +448,8 @@ export function Labels({
       {cleared && (
         <div className="uk-undo" role="status">
           <span>Список очищен</span>
-          <button
-            type="button"
+          <Press
+            look="plain"
             onClick={() => {
               setRows(cleared.rows);
               setOff(cleared.off);
@@ -451,65 +457,70 @@ export function Labels({
             }}
           >
             Отменить
-          </button>
+          </Press>
         </div>
       )}
-      <section aria-label="Вид и размер" className="lbls__step">
-        <h2 className="lbls__h2">2. Вид и размер</h2>
-        <div className="lbls__kinds" role="radiogroup" aria-label="Вид этикетки">
+      <section aria-label="Вид и размер" className="uk-lbls__step">
+        <h2 className="uk-lbls__h2">2. Вид и размер</h2>
+        <div className="uk-lbls__kinds" role="radiogroup" aria-label="Вид этикетки">
           {LABEL_KINDS.map((k) => (
-            <button
+            <Press
+              look="tile"
               key={k.key}
-              type="button"
               role="radio"
               aria-checked={kindKey === k.key}
-              className="lbls__kind"
               onClick={() => {
                 setKindKey(k.key);
                 setMode(null);
               }}
             >
-              <span className="lbls__kind-title">{k.title}</span>
-              <span className="lbls__kind-size">
+              <span className="uk-lbls__kind-title">{k.title}</span>
+              <span className="uk-lbls__kind-size">
                 {k.w} × {k.h} мм
               </span>
-              <span className="lbls__kind-desc">{k.desc}</span>
-            </button>
+              <span className="uk-lbls__kind-desc">{k.desc}</span>
+            </Press>
           ))}
         </div>
       </section>
 
-      <section aria-label="Что на этикетке" className="lbls__step">
-        <h2 className="lbls__h2">3. Что на этикетке</h2>
-        <div className="uk-card lbls__setup">
-          <div className="lbls__opts">
-            <span className="lbls__label">Цена</span>
-            <div className="lbls__modes" role="radiogroup" aria-label="Цена">
+      <section aria-label="Что на этикетке" className="uk-lbls__step">
+        <h2 className="uk-lbls__h2">3. Что на этикетке</h2>
+        <div className="uk-card uk-lbls__setup">
+          <div className="uk-lbls__opts">
+            <span className="uk-lbls__label">Цена</span>
+            <div className="uk-lbls__modes" role="radiogroup" aria-label="Цена">
               {PRICE_MODES.map(([m, t]) => (
-                <button key={m} type="button" role="radio" aria-checked={priceMode === m} className="lbls__mode" onClick={() => setMode(m)}>
+                <Press look="mode" key={m} role="radio" aria-checked={priceMode === m} onClick={() => setMode(m)}>
                   {t}
-                </button>
+                </Press>
               ))}
             </div>
-            <span className="lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>
-            <span className="lbls__label">Поля</span>
-            <div className="lbls__fields">
+            <span className="uk-lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>
+            {/* «Цена по акции» у товаров без уценки — сразу видно, сколько напечатаются по обычной цене (замечание 129 к b1.6). */}
+            {priceMode === "sale" && noSale.total > 0 && noSale.without > 0 && (
+              <span className="uk-lbls__warn" role="status">
+                {`У ${noSale.without} из ${noSale.total} ${plural(noSale.total, ["товара", "товаров", "товаров"])} нет акции — на ${noSale.without === 1 ? "него" : "них"} напечатается обычная цена`}
+              </span>
+            )}
+            <span className="uk-lbls__label">Поля</span>
+            <div className="uk-lbls__fields">
               {LABEL_FIELDS.map(([f, t]) => {
                 const fits = fitsKind(kind, f);
                 return (
-                  <label key={f} className="lbls__field" title={f === REQUIRED_FIELD ? "Штрихкод нужен всегда — по нему товар находит касса" : fits ? undefined : `Не помещается на «${kind.title}» ${kind.w} × ${kind.h} мм`}>
+                  <label key={f} className="uk-lbls__field" title={f === REQUIRED_FIELD ? "Штрихкод нужен всегда — по нему товар находит касса" : fits ? undefined : `Не помещается на «${kind.title}» ${kind.w} × ${kind.h} мм`}>
                     <input type="checkbox" checked={fields.includes(f)} disabled={f === REQUIRED_FIELD || !fits} onChange={() => void toggleField(f)} />
                     {t}
                   </label>
                 );
               })}
             </div>
-            <span className="lbls__hint">
+            <span className="uk-lbls__hint">
               Выбор полей запоминается для этого вида этикетки.{kind.fits ? ` На «${kind.title}» помещаются только размер и штрихкод${kind.fits.includes("sku") ? " и артикул" : ""}.` : ""}
             </span>
-            {emptyFields.length > 0 && !sample && <span className="lbls__hint">{`У «${shown.name}» не заполнено: ${emptyFields.join(", ")} — на этикетке этих строк не будет.`}</span>}
+            {emptyFields.length > 0 && !sample && <span className="uk-lbls__hint">{`У «${shown.name}» не заполнено: ${emptyFields.join(", ")} — на этикетке этих строк не будет.`}</span>}
             {printers && (
-              <span className="lbls__printer">
+              <span className="uk-lbls__printer">
                 <span>Принтер</span>
                 <PickList
                   label="Принтер"
@@ -522,7 +533,7 @@ export function Labels({
                 />
               </span>
             )}
-            <span className="lbls__printer">
+            <span className="uk-lbls__printer">
               <span>Бумага</span>
               <PickList
                 label="Бумага"
@@ -534,19 +545,20 @@ export function Labels({
                 onChange={(v) => setPrinter(v as "thermal" | "a4")}
               />
             </span>
-            {printer === "a4" && <span className="lbls__hint">Нужен {sheet.title}; этикетка печатается по центру каждой наклейки.</span>}
+            {printer === "a4" && <span className="uk-lbls__hint">Нужен {sheet.title}; этикетка печатается по центру каждой наклейки.</span>}
           </div>
           {shown && (
-            <div className="lbls__preview">
-              <div aria-label="Превью этикетки" className="lbls__zoom">
-                <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />
+            <div className="uk-lbls__preview">
+              <div aria-label="Превью этикетки" className="uk-lbls__zoom">
+                {/* Пустой список — серый контур без выдуманных данных (замечание 126 к b1.6). */}
+                {sample ? <div className="uk-lbls__blank">Выберите товар</div> : <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />}
               </div>
-              <span className="lbls__hint">
-                {sample ? "Пример этикетки — отсканируйте товар, чтобы увидеть его" : `Превью: ${shown.name}${shown.size_label ? ` · ${shown.size_label}` : ""}`}
+              <span className="uk-lbls__hint">
+                {sample ? "Отсканируйте товар или найдите его в поиске — здесь появится его этикетка" : `Превью: ${shown.name}${shown.size_label ? ` · ${shown.size_label}` : ""}`}
                 {!sample && (
                   <>
                     <br />
-                    нажмите на товар в списке, чтобы посмотреть другой
+                    нажмите на строку другого товара — этикетка покажется здесь
                   </>
                 )}
               </span>
@@ -555,7 +567,7 @@ export function Labels({
         </div>
       </section>
 
-      <div className="uk-card lbls__bar">
+      <div className="uk-card uk-lbls__bar">
         <span>
           К печати:{" "}
           <b>
@@ -573,17 +585,17 @@ export function Labels({
         </Button>
       </div>
 
-      <PrintArea className={`print-area--${printer}`}>
+      <PrintArea className={`uk-print-area--${printer}`}>
         {printer === "a4" ? (
-          <div className="lbls-sheet" style={{ gridTemplateColumns: `repeat(${sheet.cols}, ${sheet.w}mm)`, gridAutoRows: `${sheet.h}mm`, paddingTop: `${sheet.top}mm` }}>
+          <PaperGrid className="uk-lbls-sheet" cols={sheet.cols} w={sheet.w} h={sheet.h} top={sheet.top}>
             {printing.flatMap((r) =>
               Array.from({ length: r.qty }, (_, i) => (
-                <span key={`${r.key}-${i}`} className="lbls-sheet__cell">
+                <span key={`${r.key}-${i}`} className="uk-lbls-sheet__cell">
                   <LabelView item={r} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} />
                 </span>
               )),
             )}
-          </div>
+          </PaperGrid>
         ) : (
           printing.flatMap((r) =>
             Array.from({ length: r.qty }, (_, i) => <LabelView key={`${r.key}-${i}`} item={r} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} />),

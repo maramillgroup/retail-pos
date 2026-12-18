@@ -8,6 +8,7 @@ import { buildXlsx } from "./xlsx";
 import { formatPhone, phoneError, phoneText } from "./format";
 import { code128Modules } from "./barcode";
 import { PhotoViewer } from "./sizes";
+import { FormPanel } from "./panel";
 
 type Row = { id: string; no: string };
 const rows: Row[] = [
@@ -370,7 +371,38 @@ describe("коды у поля (замечание 8 к b1.4) — как на с
     expect(barcodeError("2001")).toContain("EAN-13");
     expect(taxIdError("123456789013")).toBeNull();
     expect(taxIdError("123456789012")).toContain("контрольная цифра");
-    expect(taxIdError("12345abc")).toBe("БИН — 12 цифр");
+    expect(taxIdError("12345abc")).toBe("БИН или ИИН — 12 цифр");
     expect(taxIdError("000000000000")).toContain("нулей");
+  });
+});
+
+describe("FormPanel", () => {
+  it("только просмотр: щелчок по выбору не делает панель «изменённой» — Esc закрывает без вопроса", () => {
+    const close = vi.fn();
+    render(
+      <FormPanel readOnly title="Товар" onClose={close}>
+        <span role="radio" aria-checked="true">
+          Брак
+        </span>
+      </FormPanel>,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Брак" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(close).toHaveBeenCalled();
+    expect(screen.queryByText("Изменения не сохранены. Закрыть?")).toBeNull();
+  });
+  it("изменение: после выбора Esc спрашивает «Изменения не сохранены»", () => {
+    const close = vi.fn();
+    render(
+      <FormPanel title="Изменить" onClose={close} primary={{ label: "Сохранить", onClick: () => undefined }}>
+        <span role="radio" aria-checked="false">
+          Брак
+        </span>
+      </FormPanel>,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Брак" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.getByText(/Изменения не сохранены/)).toBeTruthy();
   });
 });

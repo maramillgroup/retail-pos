@@ -58,23 +58,30 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(menu.getByRole("link")).toHaveText(["РМК", "Главная", "Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки"]);
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
     await page.setViewportSize({ width: 960, height: 900 });
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "full");
     await shots(page, "04-shell-owner");
     await menu.getByRole("link", { name: "Настройки" }).click();
-    // Роли слева (макет Roles): встроенные роли, у каждой — число прав.
-    const roles = page.getByRole("navigation", { name: "Роли" });
-    await expect(roles.getByRole("button")).toHaveText([/^Владелец/, /^Управляющий/, /^Продавец/, "+ Создать роль"]);
+    // Роль — выпадающим списком со счётчиком прав, рядом «+ Создать роль» (замечание 27 к b1.6).
+    const pickRole = async (re: RegExp) => {
+      await page.getByRole("button", { name: "Роль", exact: true }).click();
+      await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: re }).click();
+    };
+    await page.getByRole("button", { name: "Роль", exact: true }).click();
+    await expect(page.getByRole("listbox", { name: "Роль" }).getByRole("option")).toHaveText([/^Владелец · \d+ прав/, /^Управляющий/, /^Продавец/]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "+ Создать роль" })).toBeVisible();
     // Счёт прав одинаковый в списке ролей и в заголовке роли (замечание 25 к b1.3).
     const head = page.getByText(/Включено прав: \d+ из \d+/);
     await expect(head).toBeVisible();
-    const inList = (await roles.getByRole("button", { name: /^Владелец/ }).innerText()).match(/прав: (\d+)/)?.[1];
+    const inList = (await page.getByRole("button", { name: "Роль", exact: true }).innerText()).match(/(\d+) прав/)?.[1];
     expect((await head.innerText()).match(/прав: (\d+)/)?.[1]).toBe(inList);
     await shots(page, "05-roles");
     // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
-    await roles.getByRole("button", { name: /^Управляющий/ }).click();
+    await pickRole(/^Управляющий/);
     await expect(page.getByLabel("Название роли")).toHaveValue("Управляющий");
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
     const save = async (pin: string) => {
       await page.getByRole("button", { name: "Сохранить роль" }).click();
       const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
@@ -82,30 +89,38 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
       await dialog.getByRole("button", { name: "Сохранить роль" }).click();
       return dialog;
     };
+    // Занятое имя — ошибка под полем сразу, без окна PIN.
     await page.getByLabel("Название роли").fill("Продавец");
-    const dup = await save("4821");
-    await expect(dup.getByRole("alert")).toContainText("Роль «Продавец» уже есть");
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Сохранить роль" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Роль «Продавец» уже есть" })).toBeVisible();
     await page.getByLabel("Название роли").fill("Управляющая");
     await save("4821");
     await expect(page.getByRole("status")).toContainText("Роль «Управляющая» сохранена");
-    await expect(roles).toContainText("Управляющая");
+    await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющая");
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
     await page.getByLabel("Название роли").fill("Управляющий");
     await save("4821");
-    await expect(roles).toContainText("Управляющий");
+    await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");
   });
 
-  test("меню значков и смена своего PIN из меню магазина", async () => {
+  test("меню значков; меню магазина — «Мой профиль» (свой PIN-код, внешний вид), «Сменить пользователя», версия", async () => {
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "full");
+    // Замечания 62, 139 к b1.6: свой PIN-код и внешний вид — в «Мой профиль», у всех сотрудников.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
-    await page.getByRole("menuitem", { name: "Сменить свой PIN-код" }).click();
-    await expect(page.getByRole("dialog", { name: "Сменить свой PIN-код" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Сменить свой PIN-код" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Мой профиль" }).click();
+    const profile = page.getByRole("dialog", { name: "Мой профиль" });
+    await expect(profile.getByText("Сменить свой PIN-код")).toBeVisible();
+    await profile.getByRole("radio", { name: "Значки" }).click();
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
+    await profile.getByRole("radio", { name: "Полное" }).click();
+    // Переключение меню применяется сразу — Esc закрывает панель без вопроса.
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(profile).toHaveCount(0);
   });
 
   test("смена пользователя: продавец входит по бейджу (сканер) и видит только свои разделы", async () => {

@@ -14,4 +14,4 @@ pub mod text;
 
 pub use db::Db;
 pub use error::{AppError, AppResult};
-pub use http::{Access, AppState, Authenticator, Ctx, DeviceCtx, Granted, Routes};
+pub use http::{Access, AppState, Authenticator, Ctx, DeviceCtx, Granted, RouteSpec, Routes};

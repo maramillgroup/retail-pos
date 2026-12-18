@@ -3,14 +3,15 @@ import { api, type DocKind } from "../../api/client";
 
 /**
  * Пустой черновик (без строк) удаляется сам, когда с него уходят (ADR-0031 п. 6) — одинаково для всех документов:
- * «Уценить», «+ Новый…», ушли не добавив товар — пустые черновики не копятся в списке.
+ * «Переоценить», «+ Новый…», ушли не добавив товар — пустые черновики не копятся в списке.
  */
-export function useDropEmptyDraft(session: string, kind: DocKind, id: string, empty: boolean) {
+export function useDropEmptyDraft(session: string, kind: DocKind, id: string, empty: boolean | (() => boolean)) {
   const latest = useRef(empty);
   latest.current = empty;
   useEffect(
     () => () => {
-      if (!latest.current) return;
+      // Функция — проверка в момент ухода (загрузка из Excel только что добавила строки, а экран не перерисовался).
+      if (!(typeof latest.current === "function" ? latest.current() : latest.current)) return;
       const p = api.deleteDocument(session, kind, id).catch(() => undefined);
       dropping.add(p);
       void p.finally(() => dropping.delete(p));

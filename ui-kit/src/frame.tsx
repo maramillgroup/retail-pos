@@ -26,6 +26,8 @@ export function TopBar({
   onPeek,
   onBack,
   onForward,
+  canBack = true,
+  canForward = true,
   search,
   storeName,
   userName,
@@ -37,6 +39,9 @@ export function TopBar({
   onPeek?: (on: boolean) => void;
   onBack: () => void;
   onForward: () => void;
+  /** Есть куда вернуться / идти вперёд — иначе кнопка неактивна (замечание 153 к b1.6). */
+  canBack?: boolean;
+  canForward?: boolean;
   /** Поле поиска (вместе с выпадающими результатами) — даёт экран-владелец. */
   search?: ReactNode;
   storeName: string;
@@ -69,17 +74,18 @@ export function TopBar({
           type="button"
           className="uk-topbar__ic"
           aria-label="Меню: полное, иконки или скрытое"
-          title="Меню: полное → иконки → скрытое (скрытое открывается при наведении на эту кнопку)"
+          data-menu-toggle=""
+          data-tip="Меню: полное → значки → скрытое. Скрытое открывается при наведении на этот значок"
           onClick={onToggleMenu}
           onMouseEnter={() => onPeek?.(true)}
           onMouseLeave={() => onPeek?.(false)}
         >
           <Icon name="menu" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic" aria-label="Назад" data-tip="Назад" onClick={onBack}>
+        <button type="button" className="uk-topbar__ic" aria-label="Назад" data-tip="Назад" disabled={!canBack} onClick={onBack}>
           <Icon name="back" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label="Вперёд" data-tip="Вперёд" onClick={onForward}>
+        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label="Вперёд" data-tip="Вперёд" disabled={!canForward} onClick={onForward}>
           <Icon name="forward" size={18} strokeWidth={2} />
         </button>
       </div>
@@ -178,14 +184,14 @@ export function TopBarSearch({
           ref={inputRef}
           type="search"
           aria-label="Поиск по всему приложению"
-          placeholder={disabled ? "Поиск по всему — скоро" : "Товар, чек, клиент, документ"}
+          placeholder={disabled ? "Поиск по всему приложению" : "Товар, чек, клиент, документ"}
           value={value}
           disabled={disabled}
           onFocus={onFocus}
           onChange={(e) => onChange(e.target.value)}
         />
-        {/* На Mac — ⌘K, на Windows — Ctrl K (замечание 30 к b1.2). */}
-        <kbd className="uk-tsearch__kbd">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+        {/* На Mac — ⌘K, на Windows — Ctrl K (замечание 30 к b1.2); пока поиск не работает — без значка (замечание 107 к b1.6). */}
+        {!disabled && <kbd className="uk-tsearch__kbd">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>}
       </label>
       {children}
     </div>
@@ -235,8 +241,8 @@ export function Sidebar({
       <nav
         aria-label="Главное меню"
         className="uk-sb__nav"
-        onMouseEnter={() => drawer === undefined && onPeek(true)}
-        onMouseLeave={() => drawer === undefined && onPeek(false)}
+        onMouseEnter={() => onPeek(true)}
+        onMouseLeave={() => onPeek(false)}
         onClick={(e) => {
           if (drawer && (e.target as HTMLElement).closest("a")) onCloseDrawer?.();
         }}

@@ -9,11 +9,10 @@ const OTHER = "Другое";
 export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string };
 
 /**
- * Окно подтверждения (макеты). Два вида:
- * - `pin` — проведение (WriteoffDoc, 06-confirm-post): значок бейджа, заголовок по центру,
- *   «Отсканируйте свой бейдж или введите PIN-код», поле PIN, «Отмена» / «Подтвердить»;
- * - `text` — опасное действие (ReceiptDone, 05-confirm-unpost): заголовок, пояснение, серый блок с PIN,
- *   «Отмена» / красная кнопка действия.
+ * Окно подтверждения — один вид для всех (замечание 103 к b1.6): значок, заголовок и текст по центру,
+ * причина (если нужна) — до PIN-кода, «Отсканируйте свой бейдж или введите PIN-код» и поле PIN в сером блоке,
+ * под ними — место под ошибку, «Отмена» / кнопка действия (красная — для опасного). Значок: бейдж — подтверждение
+ * PIN-кодом, треугольник — предупреждение. `variant` оставлен для совместимости и на вид не влияет.
  * Скан бейджа подтверждает сразу. Ошибку сервера окно показывает и остаётся открытым.
  * Причина — текстом (`reasonLabel`) или из справочника (`reasons`, «Другое» — своими словами, ТЗ 7.6).
  * `blocked` — действие заранее невозможно: окно показывает причину и одну кнопку «Закрыть», без PIN (ADR-0017).
@@ -109,12 +108,20 @@ export function ConfirmDialog({
     void run({ by: "pin", pin: code, user_id: null });
   };
 
-  const pinInput = <PinInput inputRef={pinRef} big={variant === "pin"} value={code} onChange={setCode} />;
+  const typed = (v: string) => {
+    setCode(v);
+    // Набор убирает старую ошибку (замечание 104 к b1.6).
+    if (error) setError(null);
+  };
+  const pinInput = (
+    <PinInput inputRef={pinRef} big value={code} onChange={typed} onReject={() => setError("В PIN-коде только цифры")} />
+  );
 
+  // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
   return (
     <div className="uk-cf-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
-        className={`uk-cf uk-cf--${variant}`}
+        className={`uk-cf uk-cf--pin uk-cf--${variant}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
@@ -123,7 +130,12 @@ export function ConfirmDialog({
           submit();
         }}
       >
-        {variant === "pin" && (
+        {danger || !pin ? (
+          <svg className={danger ? "uk-cf__icon uk-cf__icon--danger" : "uk-cf__icon"} aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3.5 2.8 19.5h18.4L12 3.5Z" />
+            <path d="M12 10v4.5M12 17.2v.1" />
+          </svg>
+        ) : (
           <svg className="uk-cf__icon" aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <rect x="4" y="3" width="16" height="18" rx="2" />
             <circle cx="12" cy="9" r="2.5" />
@@ -133,34 +145,24 @@ export function ConfirmDialog({
         <h2 id={id} className="uk-cf__title">
           {title}
         </h2>
-        {blocked ? (
-          <>
-            {text && <span className="uk-cf__text">{text}</span>}
-            <span className="uk-cf__error" role="alert">
-              {blocked}
-            </span>
-          </>
-        ) : variant === "pin" ? (
-          <>
-            {text && <span className="uk-cf__text">{text}</span>}
-            {pin && <span className="uk-cf__text">Отсканируйте свой бейдж или введите PIN-код</span>}
-            {pin && pinInput}
-          </>
-        ) : (
-          <>
-            {text && <span className="uk-cf__text">{text}</span>}
-            {pin && (
-              <div className="uk-cf__pinbox">
-                <span className="uk-cf__hint">Отсканируйте свой бейдж или введите PIN-код</span>
-                {pinInput}
-              </div>
-            )}
-          </>
+        {text && <span className="uk-cf__text">{text}</span>}
+        {blocked && (
+          <span className="uk-cf__error uk-cf__error--box" role="alert">
+            {blocked}
+          </span>
         )}
         {reasonLabel && !blocked && !reasons && (
           <label className="uk-cf__reason">
             <span className="uk-cf__label">{reasonLabel}</span>
-            <input className="uk-cf__input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+            <input
+              className="uk-cf__input"
+              value={reason}
+              maxLength={500}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (error) setError(null);
+              }}
+            />
           </label>
         )}
         {reasons && !blocked && (
@@ -172,7 +174,14 @@ export function ConfirmDialog({
                   *
                 </span>
               </span>
-              <SelectBox aria-label={reasonLabel ?? "Причина"} value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <SelectBox
+                aria-label={reasonLabel ?? "Причина"}
+                value={choice}
+                onChange={(e) => {
+                  setChoice(e.target.value);
+                  if (error) setError(null);
+                }}
+              >
                 <option value="">Выберите…</option>
                 {[...reasons, OTHER].map((r) => (
                   <option key={r} value={r}>
@@ -183,11 +192,33 @@ export function ConfirmDialog({
               </SelectBox>
             </div>
             {choice === OTHER && (
-              <input className="uk-cf__input" aria-label="Причина своими словами" placeholder="Своими словами" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+              <input
+                className="uk-cf__input"
+                aria-label="Причина своими словами"
+                placeholder="Своими словами"
+                value={reason}
+                maxLength={500}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  if (error) setError(null);
+                }}
+              />
             )}
           </div>
         )}
-        {error && !blocked && (
+        {pin && !blocked && (
+          <div className="uk-cf__pinbox">
+            <span className="uk-cf__hint">Отсканируйте свой бейдж или введите PIN-код</span>
+            {pinInput}
+          </div>
+        )}
+        {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}
+        {!blocked && (pin || reasonLabel || reasons) && (
+          <span className="uk-cf__error" role="alert">
+            {error ?? ""}
+          </span>
+        )}
+        {!blocked && !pin && !reasonLabel && !reasons && error && (
           <span className="uk-cf__error" role="alert">
             {error}
           </span>

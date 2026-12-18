@@ -9,9 +9,10 @@ import {
   PanelRow,
   PickList,
   PanelSection,
+  PanelValue,
   PhotoPicker,
   ProductSearch,
-  SidePanel,
+  FormPanel,
   SizeTable,
   Skeleton,
   SuggestInput,
@@ -26,6 +27,7 @@ import {
   scrollToFirstError,
   useScanner,
   type SizeRow,
+  Press,
 } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -111,6 +113,7 @@ export function ProductPanel({
   onClose,
   linesOf,
   canChooseUnit,
+  seeCost = true,
 }: {
   session: string;
   refs: References;
@@ -128,6 +131,8 @@ export function ProductPanel({
   linesOf: (productId: string) => ExistingLine[];
   /** Владелец: единица нового товара выбирается (как в «Изменить товар»), остальным — по типу или категории. */
   canChooseUnit: boolean;
+  /** Право «видеть себестоимость»: без него поля закупки и наценки нет (замечания 132, 133 к b1.6). */
+  seeCost?: boolean;
 }) {
   const ids = useId();
   const shoes = refs.categories[0]?.id ?? "";
@@ -137,6 +142,7 @@ export function ProductPanel({
   const [sizes, setSizes] = useState<Size[]>([]);
   const [range, setRange] = useState<{ from: string; to: string; half: boolean }>({ from: "", to: "", half: false });
   const [cost, setCost] = useState("");
+  const [costTouched, setCostTouched] = useState(false);
   const [price, setPrice] = useState("");
   const [place, setPlace] = useState("");
   const [photoIds, setPhotoIds] = useState<string[]>([]);
@@ -295,6 +301,10 @@ export function ProductPanel({
     const code = found ? found.card.unit_code : (unitChoice ?? type?.unit_code ?? category?.unit_code ?? "pcs");
     return refs.units.find((u) => u.code === code);
   })();
+  const stockText = (n: number, code: string) => {
+    const u = refs.units.find((x) => x.code === code);
+    return u && u.plural_forms.length === 3 ? `${n} ${plural(n, u.plural_forms as [string, string, string])}` : `${n} ${u?.name_short ?? ""}`.trim();
+  };
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
   const total = sizes.reduce((a, s) => a + s.qty, 0);
   // Общее числовое поле: правила магазина (тиыны, до 100 000 000 ₸), ошибка у поля (замечание 1 к b1.3).
@@ -399,6 +409,7 @@ export function ProductPanel({
 
   const submit = async () => {
     setError(null);
+    if (!cost.trim()) setCostTouched(true);
     if (!found && articleHit) {
       articleRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
       articleRef.current?.focus();
@@ -422,7 +433,7 @@ export function ProductPanel({
     if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
     // Неверное число уже подсвечено у самого поля — здесь только «пусто» и «ноль».
     const numErr = Boolean(numberError(cost, mr) || numberError(price, mr));
-    if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена — больше нуля или пусто";
+    if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена должна быть больше нуля — или оставьте поле пустым";
     if (!numberError(price, mr) && priceT === null) e.price = "Введите цену продажи";
     if (sizes.some((s) => s.qty > 999)) e.sizes = "Количество по размеру — не больше 999";
     if (place.trim() && !loc) e.place = `Места «${place.trim()}» нет. Выберите из списка`;
@@ -515,8 +526,16 @@ export function ProductPanel({
       change(v);
       if (opts.err) clearErr(opts.err);
     };
+    // Товар из базы — поля только для чтения: «подпись — значение» (замечание 43 к b1.6).
+    if (!editable) return <PanelValue label={label} value={value.trim()} />;
     return (
-      <PanelRow label={label} required={opts.required} error={opts.err ? errs[opts.err] : null}>
+      <PanelRow
+        label={label}
+        required={opts.required}
+        error={opts.err ? errs[opts.err] : null}
+        // Пустое обязательное поле — ошибка сразу при выходе (замечание 38 к b1.6).
+        check={opts.required ? () => (value.trim() ? null : `Введите ${label.toLowerCase()}`) : undefined}
+      >
         {(id) =>
           opts.list ? (
             <SuggestInput id={id} value={value} placeholder={opts.placeholder} options={lists[opts.list] ?? []} disabled={!editable} maxLength={opts.max} onChange={onChange} />
@@ -527,7 +546,10 @@ export function ProductPanel({
       </PanelRow>
     );
   };
-  const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
+  const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) =>
+    !editable ? (
+      <PanelValue label={label} value={options.find(([v]) => v === value)?.[1] ?? ""} />
+    ) : (
     <PanelRow label={label} required>
       {(id) => (
         <SelectBox id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
@@ -539,7 +561,7 @@ export function ProductPanel({
         </SelectBox>
       )}
     </PanelRow>
-  );
+    );
 
   // Повтор штрихкода — сразу у поля, с товаром, у которого он уже есть (замечание 52 к b1.2).
   const checkCode = async (key: string, code: string) => {
@@ -608,7 +630,8 @@ export function ProductPanel({
   const title = mode.kind === "edit" ? "Изменить товар" : "Добавить товар";
   const subtitle =
     mode.kind === "edit"
-      ? `${ro?.name ?? card.name} · в этом приходе`
+      ? // Стёрли название — без «· в этом приходе» с точкой в начале (замечание 45 к b1.6).
+        [ro?.name ?? card.name.trim(), "в этом приходе"].filter(Boolean).join(" · ")
       : found
         ? "Товар из базы: укажите размеры и количество"
         : "Новый товар: заполните карточку, размеры и цены";
@@ -617,26 +640,14 @@ export function ProductPanel({
     badQty.size > 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
 
   return (
-    <SidePanel
+    <FormPanel
       title={title}
       subtitle={subtitle}
       onClose={onClose}
-      footerStart={
-        mode.kind === "edit" ? (
-          <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(mode.productId)}>
-            Убрать из документа
-          </button>
-        ) : (
-          <span>
-            Выбрано: <strong>{total}</strong>
-          </span>
-        )
-      }
-      footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || busy || loading} onClick={() => void submit()}>
-          {okLabel}
-        </button>
-      }
+      // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
+      remove={mode.kind === "edit" ? { label: "Убрать из документа", onClick: () => onRemove(mode.productId) } : undefined}
+      total={`${total} ${plural(total, forms)}`}
+      primary={{ label: okLabel, disabled: total === 0 || busy || loading, onClick: () => void submit() }}
     >
       {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
       {loading && (
@@ -661,10 +672,11 @@ export function ProductPanel({
             empty="Не нашли — заполните карточку нового товара ниже"
             renderRow={(p) => (
               <span className="uk-sp__result">
-                <span style={{ display: "flex", flexDirection: "column" }}>
+                <span className="uk-stack">
                   <b>{p.name}</b>
                   <small>
-                    арт. {p.article} · на складе {p.skus.reduce((a, x) => a + x.qty, 0)}
+                    {/* С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6). */}
+                    арт. {p.article} · на складе {stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code)}
                   </small>
                 </span>
                 <span aria-hidden="true">›</span>
@@ -710,9 +722,8 @@ export function ProductPanel({
             <span>
               Артикул {articleHit.article} уже есть: «{articleHit.name}»
             </span>
-            <button
-              type="button"
-              className="uk-btn48 uk-btn48--grey"
+            <Press
+              look="panel-grey"
               onClick={() => {
                 const hit = articleHit;
                 setArticleHit(null);
@@ -720,9 +731,12 @@ export function ProductPanel({
               }}
             >
               Взять найденный товар
-            </button>
+            </Press>
           </div>
         )}
+        {!editable ? (
+          <PanelValue label="Категория" value={ro?.category ?? refs.categories.find((c) => c.id === card.category_id)?.name ?? ""} />
+        ) : (
         <PanelRow label="Категория" required>
           {(id) => (
             <SelectBox
@@ -746,13 +760,14 @@ export function ProductPanel({
             </SelectBox>
           )}
         </PanelRow>
+        )}
         {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}
         {canChooseUnit && editable ? (
           <>
             <PanelRow label="Единица">
               {() => <PickList label="Единица" value={unit?.code ?? "pcs"} options={refs.units.map((u): [string, string] => [u.code, u.name_short])} onChange={setUnitChoice} />}
             </PanelRow>
-            <span className="uk-sp__note prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
+            <span className="uk-sp__note uk-prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
           </>
         ) : (
           <div className="uk-sp__row">
@@ -771,8 +786,8 @@ export function ProductPanel({
       <PanelSection title="Характеристики">
         {text("Цвет", ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: "например, чёрный", list: `${ids}-colors` })}
         {text("Материал", ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: "например, натуральная кожа", list: `${ids}-materials` })}
-        {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
-        {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "можно оставить пустым", list: `${ids}-countries` })}
+        {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { placeholder: "например, Ecco", list: `${ids}-brands` })}
+        {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "например, Турция", list: `${ids}-countries` })}
         {(ro ? ro.attributes : card.attributes).map((a, i) => (
           <div key={i} className={errs[`attr:${i}`] ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}>
             <div className="uk-sp__charrow">
@@ -796,9 +811,9 @@ export function ProductPanel({
                 onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
               />
               {editable && (
-                <button type="button" className="uk-rowx" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+                <Press look="row-remove" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
                   ×
-                </button>
+                </Press>
               )}
             </div>
             {errs[`attr:${i}`] && (
@@ -810,9 +825,9 @@ export function ProductPanel({
         ))}
         {editable && (
           <>
-            <button type="button" className="uk-sp__addchar" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
+            <Press look="add" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
               + Добавить характеристику
-            </button>
+            </Press>
             <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
           </>
         )}
@@ -822,7 +837,7 @@ export function ProductPanel({
           className="uk-sp__textarea"
           rows={3}
           aria-label="Описание"
-          placeholder="например: маломерит на полразмера; уход — сухой щёткой"
+          placeholder="например, особенности размера и ухода"
           maxLength={4000}
           disabled={!editable}
           value={ro ? (ro.description ?? "") : card.description}
@@ -928,7 +943,18 @@ export function ProductPanel({
         )}
       </PanelSection>
       <PanelSection title="Цена и место">
-        <PanelRow label="Закупочная цена, за ед." error={errs.cost}>
+        {seeCost && (
+          <>
+        {/* «Закупка не указана» — только когда поле оставили пустым или сохранили без закупки (замечание 79 к b1.6). */}
+        <PanelRow
+          label="Закупочная цена, за ед."
+          error={errs.cost}
+          hint={costTouched && !cost.trim() ? "Закупка не указана — прибыль по товару не считается" : null}
+          check={() => {
+            if (!cost.trim()) setCostTouched(true);
+            return null;
+          }}
+        >
           {(id) => (
             <MoneyInput
               id={id}
@@ -941,7 +967,9 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
-        <PanelRow label="Цена продажи" required error={errs.price}>
+          </>
+        )}
+        <PanelRow label="Цена продажи" required error={errs.price} check={() => (price.trim() ? null : "Введите цену продажи")}>
           {(id) => (
             <MoneyInput
               id={id}
@@ -954,8 +982,7 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
-        {markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
-        {!cost.trim() && <span className="uk-sp__hint">Закупка не указана — прибыль по товару не считается</span>}
+        {seeCost && markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
         {costT !== null && priceT !== null && priceT < costT && (
           <span className="uk-sp__warn" role="status">
             Ниже закупочной на {formatMoney(costT - priceT)}
@@ -991,6 +1018,6 @@ export function ProductPanel({
           onClose={() => setAskMarkup(null)}
         />
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

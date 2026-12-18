@@ -112,6 +112,17 @@ export const prefs = {
     return m === "full" || m === "icons" || m === "hidden" ? m : null;
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
+  /** Тема и масштаб сотрудника (§8.2; «Мой профиль › Внешний вид»): тема — светлая, тёмная или как в системе. */
+  theme: (): Theme => {
+    const v = mine.get("look.theme");
+    return v === "light" || v === "dark" ? v : "system";
+  },
+  saveTheme: (t: Theme) => setMine("look.theme", t),
+  scale: (): Scale => {
+    const v = mine.get("look.scale");
+    return v === 90 || v === 115 ? v : 100;
+  },
+  saveScale: (n: Scale) => setMine("look.scale", n),
   /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
   sizeFrom: (category: string): string | null => {
     const v = mine.get(`sizefrom.${category}`);
@@ -155,6 +166,16 @@ export interface ListView {
 
 /** Режимы бокового меню (ТЗ 8.1): полное → значки → скрытое → полное. */
 export type MenuMode = "full" | "icons" | "hidden";
+export type Theme = "light" | "dark" | "system";
+export type Scale = 90 | 100 | 115;
+
+/** Тема и масштаб — атрибуты корня страницы: значения токенов меняет только `tokens.css` (§8.2). */
+export function applyLook(theme: Theme, scale: Scale) {
+  const root = document.documentElement;
+  if (theme === "system") delete root.dataset.theme;
+  else root.dataset.theme = theme;
+  root.dataset.scale = String(scale);
+}
 
 export function nextMenuMode(m: MenuMode): MenuMode {
   return m === "full" ? "icons" : m === "icons" ? "hidden" : "full";

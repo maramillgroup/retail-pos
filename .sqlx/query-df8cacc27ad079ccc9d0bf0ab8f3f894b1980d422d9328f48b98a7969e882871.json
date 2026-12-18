@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT permission, require_pin FROM role_permissions WHERE role_id = $1",
+  "query": "SELECT rp.permission, rp.scope FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id WHERE u.id = $1",
   "describe": {
     "columns": [
       {
@@ -10,8 +10,8 @@
       },
       {
         "ordinal": 1,
-        "name": "require_pin",
-        "type_info": "Bool"
+        "name": "scope",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "db2b6634470a310e3d417958bc2177f1d1ecff896dde5918dee45303672d3db8"
+  "hash": "df8cacc27ad079ccc9d0bf0ab8f3f894b1980d422d9328f48b98a7969e882871"
 }

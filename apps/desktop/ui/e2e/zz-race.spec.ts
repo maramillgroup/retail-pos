@@ -27,9 +27,9 @@ test("поиск сразу после открытия списка: поздн
     window.location.hash = "#/stock/products";
   });
   await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("A-124");
-  const found = page.getByRole("status").filter({ hasText: "Найдено:" });
-  await expect(found).toContainText("Найдено: 1 товар");
+  const found = page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
+  await expect(found).toContainText(/^(Найдено|Всего): 1 товар/);
   await page.waitForTimeout(2500);
-  await expect(found).toContainText("Найдено: 1 товар");
+  await expect(found).toContainText(/^(Найдено|Всего): 1 товар/);
   await expect(page.getByRole("table", { name: "Товары" }).locator("tbody tr")).toHaveCount(1);
 });

@@ -140,14 +140,15 @@ pub async fn user_profile(conn: &mut PgConnection, user_id: Uuid) -> AppResult<O
     Ok(row)
 }
 
-pub async fn role_permission_codes(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+/// Права роли сотрудника с областью: `(код, "own" | "all")`.
+pub async fn role_permission_codes(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<(String, String)>> {
     let rows = sqlx::query!(
-        "SELECT rp.permission FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id WHERE u.id = $1",
+        "SELECT rp.permission, rp.scope FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id WHERE u.id = $1",
         user_id
     )
     .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().map(|r| r.permission).collect())
+    Ok(rows.into_iter().map(|r| (r.permission, r.scope)).collect())
 }
 
 /// Требует ли роль сотрудника бейдж или PIN для действия (`role_permissions.require_pin`).
@@ -347,16 +348,6 @@ pub async fn role_head(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Ro
     )
     .fetch_optional(conn)
     .await?)
-}
-
-pub async fn role_grants(conn: &mut PgConnection, role_id: Uuid) -> AppResult<Vec<(String, bool)>> {
-    let rows = sqlx::query!(
-        "SELECT permission, require_pin FROM role_permissions WHERE role_id = $1",
-        role_id
-    )
-    .fetch_all(conn)
-    .await?;
-    Ok(rows.into_iter().map(|r| (r.permission, r.require_pin)).collect())
 }
 
 /// Права роли целиком (для копирования в новую роль и сохранения): код, область, PIN.

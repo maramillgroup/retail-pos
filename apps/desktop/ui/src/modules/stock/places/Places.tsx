@@ -5,19 +5,13 @@ import {
   Code128,
   ColumnsMenu,
   DataTable,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
   FilterField,
   FilterPanel,
   FoundLine,
-  ListToolbar,
-  PageLead,
   Pager,
   PlusButton,
   ShareDialog,
   ShareSheet,
-  Skeleton,
   XLSX_MIME,
   buildXlsx,
   downloadFile,
@@ -30,6 +24,8 @@ import {
   printPage,
   labelPaper,
   sheetPaper,
+  sortRows,
+  ListScreen,
 } from "@retail/ui-kit";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -129,10 +125,10 @@ export function Places({ env }: { env: StockEnv }) {
     { key: "zone", title: "Зона", sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
     { key: "rack", title: "Стеллаж", sortValue: (r) => r.place.rack, render: (r) => r.place.rack },
     { key: "shelf", title: "Полка", render: (r) => r.place.shelf ?? "—" },
-    { key: "desc", title: "Описание", render: (r) => r.place.description ?? "—" },
-    { key: "products", title: "Товаров", sortValue: (r) => r.products, render: (r) => r.products || "—" },
-    { key: "qty", title: "Кол-во", sortValue: (r) => r.qty, render: (r) => r.qty || "—" },
-    { key: "counted", title: "Последняя инвентаризация", sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
+    { key: "desc", hideBelow: 1050, title: "Описание", render: (r) => r.place.description ?? "—" },
+    { key: "products", title: "Товаров", sortValue: (r) => r.products, render: (r) => r.products },
+    { key: "qty", title: "Количество", sortValue: (r) => r.qty, render: (r) => r.qty },
+    { key: "counted", hideBelow: 1050, title: "Последняя инвентаризация", sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
     const d = { order: columns.map((c) => c.key), hidden: [] as string[], perPage: 50 };
@@ -145,7 +141,8 @@ export function Places({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.place.id));
   // «Выбрано: 1 · 11 пар» (макет Places).
@@ -164,7 +161,7 @@ export function Places({ env }: { env: StockEnv }) {
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<PlaceRow>, r: PlaceRow) => String(c.render(r) ?? "");
   const cellValue = (c: Column<PlaceRow>, r: PlaceRow): Cell => (c.key === "products" ? r.products : c.key === "qty" ? r.qty : c.key === "rack" ? r.place.rack : cellText(c, r));
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
+  const subtitle = chosen.length ? "Выбранные места" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
 
   const done = (s: ShareSettings) => {
     setShare(false);
@@ -211,25 +208,25 @@ export function Places({ env }: { env: StockEnv }) {
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
+      stamp
       sheetName="Места"
     />
   );
 
   return (
-    <>
-      <PageLead>Места хранения в зале и на складе. Код места — зона, стеллаж, полка; метку места сканируют при раскладке и инвентаризации</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: код места или описание"
-        filterCount={chips.length}
-        filtersOpen={filtersOpen}
-        onToggleFilters={() => {
+    <ListScreen
+      lead="Места хранения в зале и на складе. Код места — зона, стеллаж, полка; метку места сканируют при раскладке и инвентаризации"
+      toolbar={{
+        search: search,
+        onSearch: setSearch,
+        placeholder: "Поиск: код места или описание",
+        filterCount: chips.length,
+        filtersOpen: filtersOpen,
+        onToggleFilters: () => {
           if (!filtersOpen) setDraft(filters);
           setFiltersOpen(!filtersOpen);
-        }}
-        columns={
-          <ColumnsMenu
+        },
+        columns: <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
               .filter((c): c is Column<PlaceRow> => Boolean(c))
@@ -238,12 +235,10 @@ export function Places({ env }: { env: StockEnv }) {
             hidden={view.hidden}
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
             onReset={() => saveView(null)}
-          />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-        plus={
-          canEdit ? (
+          />,
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+        plus: canEdit ? (
             <PlusButton
               label="Новое место"
               items={[
@@ -251,10 +246,9 @@ export function Places({ env }: { env: StockEnv }) {
                 { label: "Новый стеллаж", onClick: () => setPanel({ kind: "rack" }) },
               ]}
             />
-          ) : undefined
-        }
-      />
-      {filtersOpen && (
+          ) : undefined,
+      }}
+      filters={filtersOpen && (
         <FilterPanel
           onClose={() => setFiltersOpen(false)}
           onReset={() => setDraft(NONE)}
@@ -302,78 +296,39 @@ export function Places({ env }: { env: StockEnv }) {
           </FilterField>
         </FilterPanel>
       )}
-      <FilterChips chips={chips} />
-      {data && !error && (
-        <FoundLine count={`${data.count} ${plural(data.count, ["место", "места", "мест"])}`} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
+      chips={chips}
+      found={data && (
+        <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, ["место", "места", "мест"])}`} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
       )}
-      {note && (
+      notice={
+        <>
+{note && (
         <div className="uk-ds__toast" role="status">
           {note}
         </div>
       )}
-      {error ? (
-        <ErrorBanner message={error} onRetry={() => void load()} />
-      ) : data === null ? (
-        <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка мест">
-          <Skeleton />
-          <Skeleton />
-          <Skeleton />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="uk-table-wrap">
-          {filtered ? (
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                <button
-                  type="button"
-                  className="uk-fp__reset"
-                  onClick={() => {
-                    setSearch("");
-                    setQ("");
-                    setFilters(NONE);
-                  }}
-                >
-                  Сбросить фильтры
-                </button>
-              }
-            />
-          ) : (
-            <EmptyState
-              text="Мест пока нет"
-              action={
-                canEdit ? (
+        </>
+      }
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка мест"
+      empty={rows.length === 0}
+      filtered={filtered}
+      emptyText="Мест пока нет"
+      emptyAction={canEdit ? (
                   <Button variant="primary" onClick={() => setPanel({ kind: "rack" })}>
                     + Новый стеллаж
                   </Button>
-                ) : undefined
-              }
-            />
-          )}
-        </div>
-      ) : (
-        <DataTable
-          caption="Места хранения"
-          sort={sort}
-          onSortChange={setSort}
-          columns={columns}
-          rows={pageRows}
-          rowKey={(r) => r.place.id}
-          onRowClick={(r) => setPanel({ kind: "place", row: r })}
-          rowLabel={(r) => `Место ${r.place.code}`}
-          selected={selected}
-          onSelect={(s) => {
-            const others = [...selected].filter((id) => !pageRows.some((r) => r.place.id === id));
-            setSelected(new Set([...others, ...s]));
-          }}
-          order={view.order}
-          onReorder={(order) => saveView({ ...view, order })}
-          hidden={view.hidden}
-          minWidth={900}
-          footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
-        />
-      )}
-      {panel?.kind === "place" && (
+                ) : undefined}
+      onClear={() => {
+        setSearch("");
+                    setQ("");
+                    setFilters(NONE);
+      }}
+      after={
+        <>
+{panel?.kind === "place" && (
         <PlacePanel
           session={session}
           zones={zones}
@@ -429,22 +384,45 @@ export function Places({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
           </PrintArea>}
       {labels &&
-        <PrintArea className={`print-area--places print-area--${labels.printer}`}>
+        <PrintArea className={`uk-print-area--places uk-print-area--${labels.printer}`}>
             <style>
               {labels.printer === "label" ? `@page { size: ${labels.size === "58x40" ? "58mm 40mm" : "100mm 50mm"}; margin: 0; }` : "@page { size: A4 portrait; margin: 10mm; }"}
             </style>
             {labels.rows.map((r) => (
-              <div key={r.place.id} className={`place-label place-label--${labels.size}`}>
-                <span className="place-label__code">{r.place.code}</span>
+              <div key={r.place.id} className={`uk-scr-place-label uk-scr-place-label--${labels.size}`}>
+                <span className="uk-scr-place-label__code">{r.place.code}</span>
                 <Code128 value={r.place.label_code} width={labels.size === "58x40" ? 180 : 300} height={labels.size === "58x40" ? 50 : 70} />
               </div>
             ))}
           </PrintArea>}
-    </>
+        </>
+      }
+    >
+        <DataTable
+          caption="Места хранения"
+          sort={sort}
+          onSortChange={setSort}
+          columns={columns}
+          rows={pageRows}
+          rowKey={(r) => r.place.id}
+          onRowClick={(r) => setPanel({ kind: "place", row: r })}
+          rowLabel={(r) => `Место ${r.place.code}`}
+          selected={selected}
+          onSelect={(s) => {
+            const others = [...selected].filter((id) => !pageRows.some((r) => r.place.id === id));
+            setSelected(new Set([...others, ...s]));
+          }}
+          order={view.order}
+          onReorder={(order) => saveView({ ...view, order })}
+          hidden={view.hidden}
+          minWidth={900}
+          footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
+        />
+    </ListScreen>
   );
 }

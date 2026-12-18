@@ -14,7 +14,7 @@ const rows: Row[] = [
 ];
 const columns: Column<Row>[] = [
   { key: "name", title: "Товар", sortValue: (r) => r.name, render: (r) => r.name },
-  { key: "qty", title: "Кол-во", align: "right", sortValue: (r) => r.qty, render: (r) => r.qty },
+  { key: "qty", title: "Количество", align: "right", sortValue: (r) => r.qty, render: (r) => r.qty },
 ];
 
 describe("сортировка таблицы (8.4)", () => {
@@ -35,10 +35,10 @@ describe("сортировка таблицы (8.4)", () => {
 
   it("DataTable сортирует по клику и выравнивает числа вправо", () => {
     render(<DataTable caption="Товары" columns={columns} rows={rows} rowKey={(r) => r.id} />);
-    fireEvent.click(screen.getByRole("button", { name: /Кол-во/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Количество/ }));
     const cells = screen.getAllByRole("cell").filter((c) => c.getAttribute("data-align") === "right");
     expect(cells.map((c) => c.textContent)).toEqual(["2", "6", "12"]);
-    expect(screen.getByRole("columnheader", { name: /Кол-во/ }).getAttribute("aria-sort")).toBe("ascending");
+    expect(screen.getByRole("columnheader", { name: /Количество/ }).getAttribute("aria-sort")).toBe("ascending");
   });
 });
 

@@ -1,5 +1,19 @@
 import { useRef, useState } from "react";
-import { ConfirmDialog, CountedInput, DateField, dateError, dmy, PanelRow, PanelSection, parseDmy, PickList, scrollToFirstError, SidePanel, todayIso } from "@retail/ui-kit";
+import {
+  ConfirmDialog,
+  CountedInput,
+  DateField,
+  dateError,
+  dmy,
+  PanelRow,
+  PanelSection,
+  parseDmy,
+  PickList,
+  scrollToFirstError,
+  FormPanel,
+  todayIso,
+  Press,
+} from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { SupplierPanel } from "../suppliers/SupplierPanel";
 
@@ -58,10 +72,10 @@ export function HeadPanel({
   const dateErr = (): string | null => {
     const v = parseDmy(date);
     if (!date.trim()) return "Введите дату прихода";
-    if (!v) return dateError(date) ?? "Дата — в виде дд.мм.гггг";
-    return v > today ? "Дата прихода — не позже сегодняшней" : null;
+    if (!v) return dateError(date) ?? "Введите дату в формате дд.мм.гггг";
+    return v > today ? "Дата прихода не может быть позже сегодняшней" : null;
   };
-  const docDateErr = (): string | null => (parseDmy(docDate) === null ? (dateError(docDate) ?? "Дата — в виде дд.мм.гггг") : null);
+  const docDateErr = (): string | null => (parseDmy(docDate) === null ? (dateError(docDate) ?? "Введите дату в формате дд.мм.гггг") : null);
 
   const save = () => {
     const e: Record<string, string> = {};
@@ -77,16 +91,12 @@ export function HeadPanel({
   };
 
   return (
-    <SidePanel
+    <FormPanel
       title={title}
       subtitle="Поставщик, накладная и дата прихода"
       onClose={onClose}
       dirty={dirty}
-      footer={
-        <button type="button" className="uk-btn48 uk-btn48--primary" onClick={save}>
-          Сохранить
-        </button>
-      }
+      primary={{ label: "Сохранить", onClick: save }}
     >
       <PanelSection title="Поставщик">
         {/* Список ui-kit с поиском, а не системный (замечание 16 к b1.3). */}
@@ -94,9 +104,9 @@ export function HeadPanel({
           {() => <PickList label="Поставщик" value={supplier} search options={[["", "— не выбран —"], ...suppliers.map((s): [string, string] => [s.id, s.name])]} onChange={setSupplier} />}
         </PanelRow>
         {canCreateSupplier && (
-          <button type="button" className="uk-sp__addchar" onClick={() => setNewSupplier(true)}>
+          <Press look="add" onClick={() => setNewSupplier(true)}>
             + Новый поставщик
-          </button>
+          </Press>
         )}
         <PanelRow label="№ накладной">
           {(id) => <CountedInput id={id} maxLength={40} placeholder="как в накладной поставщика" value={docNo} onChange={setDocNo} />}
@@ -119,6 +129,7 @@ export function HeadPanel({
           {(id) => (
             <DateField
               id={id}
+              max={today}
               value={date}
               onChange={(v) => {
                 setDate(v);
@@ -159,6 +170,6 @@ export function HeadPanel({
           onClose={() => setNewSupplier(false)}
         />
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

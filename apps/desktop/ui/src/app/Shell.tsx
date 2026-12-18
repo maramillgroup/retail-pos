@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppFrame,
   Button,
@@ -12,7 +12,9 @@ import {
   Toast,
   TopBar,
   TopBarSearch,
+  isValidGtin,
   openSupportChat,
+  setCurrencySign,
   setSupportMenu,
   todayIso,
   useScanner,
@@ -20,16 +22,18 @@ import {
   type NumberSettings,
   type SidebarItem,
   type StoreMenuItem,
+  KitShowcase,
 } from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
+import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
-import { ChangePinForm } from "./ChangePin";
 import { CrumbsProvider } from "./crumbs";
+import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
-import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
@@ -37,6 +41,8 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * Каркас окна (ТЗ 8.1, макеты TopBar и Sidebar): верхняя полоса с путём, общим поиском и меню магазина,
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
+const KIT_HASH = "#/kit";
+
 export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void> }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
@@ -49,6 +55,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       .numbers(session)
       .then(setNumbers)
       .catch(() => undefined);
+    // Знак валюты — из пакета страны магазина (замечание 64 к b1.6), не вписан в экраны.
+    void api
+      .company(session)
+      .then((c) => setCurrencySign(c.region.currency_sign))
+      .catch(() => undefined);
   }, [session]);
   useEffect(() => {
     let live = true;
@@ -60,6 +71,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       .catch(() => undefined)
       .finally(() => {
         window.clearTimeout(t);
+        // Тема и масштаб сотрудника — «Мой профиль › Внешний вид» (§8.2).
+        applyLook(prefs.theme(), prefs.scale());
         done();
       });
     return () => {
@@ -85,17 +98,24 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const [peek, setPeek] = useState(false);
-  const [pinDialog, setPinDialog] = useState(false);
+  const justToggled = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
+  // Витрина ui-kit — только владельцу, из меню магазина (решение заказчика к b1.7).
+  const [kit, setKit] = useState(() => window.location.hash === KIT_HASH);
 
   useEffect(() => {
-    const onHash = () => setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
+    const onHash = () => {
+      setKit(window.location.hash === KIT_HASH);
+      setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
+      // Выбрали пункт выехавшего меню — переход, меню закрывается (замечание 37 к b1.6).
+      setPeek(false);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [allowed]);
 
   useEffect(() => {
-    if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(null, "", `#/${section}`);
+    if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(window.history.state, "", `#/${section}`);
   }, [section, allowed]);
 
   // Уже 760 px меню скрыто всегда — открывается кнопкой поверх затемнения (замечание 43 к b1.2).
@@ -110,20 +130,104 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [drawer]);
+  // Скрытое меню (и меню узкого окна) выезжает при наведении на значок меню слева вверху, без нажатия; пока мышь на
+  // значке или на меню — открыто, увели — закрывается через полсекунды (замечание 37 к b1.6). У края окна — нет:
+  // там на Mac выезжает Dock. Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
+  const closeTimer = useRef<number | null>(null);
+  const hoverMenu = (on: boolean) => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+    if (on) {
+      if (!justToggled.current && (narrow || menuMode === "hidden")) setPeek(true);
+      return;
+    }
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      // Мышь уже на меню или снова на значке — меню остаётся открытым.
+      if (document.querySelector(".uk-sb__nav:hover, [data-menu-toggle]:hover")) return;
+      setPeek(false);
+    }, 500);
+  };
   const toggleMenu = () => {
-    if (narrow) return setDrawer((d) => !d);
+    if (narrow) {
+      // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
+      setDrawer(!drawer);
+      setPeek(false);
+      justToggled.current = true;
+      return;
+    }
     const m = nextMenuMode(menuMode);
     // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1); скрытое не выезжает от самой кнопки
     // (замечание 2 к b1.5) — только от левого края окна.
     setPeek(false);
+    justToggled.current = true;
+    // Запрет снимает только движение мыши за пределами значка: сдвиг вёрстки при скрытии меню даёт «уход» и
+    // «приход» курсора без движения — меню от этого не выезжает.
+    // Браузер после сдвига вёрстки сам присылает «движение» на том же месте — считается только настоящее, дальше
+    // нескольких пикселей от первой точки.
+    let origin: { x: number; y: number } | null = null;
+    const off = (e: MouseEvent) => {
+      if (!origin) {
+        origin = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) return;
+      if ((e.target as Element | null)?.closest?.(".uk-topbar__ic[data-menu-toggle]")) return;
+      justToggled.current = false;
+      window.removeEventListener("mousemove", off);
+    };
+    window.addEventListener("mousemove", off);
     setMenuMode(m);
     prefs.saveMenuMode(m);
   };
 
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  const [profile, setProfile] = useState(false);
+  // «Назад» и «Вперёд» неактивны, когда идти некуда (замечание 153 к b1.6): номер записи истории — в её state.
+  const [nav, setNav] = useState({ pos: 0, max: 0 });
+  useEffect(() => {
+    let pos = 0;
+    let max = 0;
+    let len = window.history.length;
+    window.history.replaceState({ ...(window.history.state ?? {}), retailNav: 0 }, "");
+    const on = () => {
+      const n = (window.history.state as { retailNav?: number } | null)?.retailNav;
+      if (typeof n === "number") pos = n;
+      else {
+        // Новая запись — дальше на одну; замена текущей (location.replace) — номер прежний.
+        pos = window.history.length > len ? pos + 1 : pos;
+        max = pos;
+        window.history.replaceState({ ...(window.history.state ?? {}), retailNav: pos }, "");
+      }
+      len = window.history.length;
+      setNav({ pos, max: Math.max(max, pos) });
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  // Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах, данные остаются; связь вернулась — экран
+  // загружается заново сам, если не открыта панель или окно с введёнными данными.
+  const link = useLink();
+  const [epoch, setEpoch] = useState(0);
+  useReconnect(
+    useCallback(() => {
+      if (!document.querySelector('[aria-modal="true"]')) setEpoch((n) => n + 1);
+    }, []),
+  );
+  const unknownOpen = useRef(false);
+  unknownOpen.current = unknownCode !== null;
   // Скан штрихкода товара открывает его карточку (ТЗ 8.8, ADR-0027 п. 6). Пока открыто окно (подтверждение PIN
   // или бейджем, панель) — скан ему, а не карточке. Ввод в поля сканом не считается (useScanner).
   useScanner(
     (code) => {
+      // Следующий скан закрывает «Штрихкод не найден» и сразу отрабатывается (замечание 116 к b1.6).
+      setUnknownCode(null);
+      // Код с ошибкой контрольной цифры — не искать и не предлагать создать товар (замечание 115 к b1.6).
+      const bad = /^\d+$/.test(code) && [8, 12, 13, 14].includes(code.length) && !isValidGtin(code);
+      if (bad) {
+        setToast("Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз");
+        return;
+      }
       void api
       .barcode(session, code)
       .then((b) => {
@@ -132,15 +236,19 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) onLock(null);
         // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
-        else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft")) setUnknownCode(code);
+        // Коды «2…» из 13 цифр выдаёт сама программа — товар с таким кодом не создаётся (замечание 115 к b1.6).
+        else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft") && !/^2\d{12}$/.test(code)) setUnknownCode(code);
         else setToast(e instanceof RequestError && e.status === 404 ? `Штрихкод ${code} не найден — проверьте этикетку` : "Не удалось найти товар по штрихкоду");
       });
     },
     true,
-    (code) => scanOpensCard(window.location.hash, code) && me.permissions.includes("stock.products.view") && !document.querySelector('[aria-modal="true"]'),
+    (code) =>
+      scanOpensCard(window.location.hash, code) &&
+      me.permissions.includes("stock.products.view") &&
+      // Открыто только «Штрихкод не найден» — скан ему не мешает.
+      document.querySelectorAll('[aria-modal="true"]').length <= (unknownOpen.current ? 1 : 0),
   );
 
-  const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const createWithCode = async (code: string) => {
     setUnknownCode(null);
     try {
@@ -153,7 +261,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     }
   };
 
-  const closePin = useCallback(() => setPinDialog(false), []);
   const clearToast = useCallback(() => setToast(null), []);
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
 
@@ -172,7 +279,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, []);
   // Перед отправкой — окно: что уходит и чего в журнале нет (замечание 35 к b1.3).
   const [askJournal, setAskJournal] = useState(false);
-  const [askUnlink, setAskUnlink] = useState(false);
   const sendJournal = async () => {
     const device = prefs.deviceToken();
     if (!device) return;
@@ -204,10 +310,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if ((mod && e.key.toLowerCase() === "r") || e.key === "F5") {
+      // ⌘R / F5 окно не перезагружают, без сообщения (замечание 66 к b1.6). ⌘F — по клавише, а не по букве:
+      // так же и в русской раскладке.
+      if ((mod && e.code === "KeyR") || e.key === "F5") {
         e.preventDefault();
-        setToast("Обновлять окно не нужно — данные обновляются сами");
-      } else if (mod && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "а")) {
+      } else if (mod && e.code === "KeyF") {
         const box = document.querySelector<HTMLInputElement>('[aria-modal="true"] input[type="search"], .uk-frame__main input[type="search"]');
         if (box) {
           e.preventDefault();
@@ -221,31 +328,40 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, []);
 
   const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
+  // Меню магазина — имя и роль, «Мой профиль», «Сменить пользователя» и версия (замечания 62, 139 к b1.6):
+  // «Отвязать» — в «Настройки › Связь и копии», журнал и поддержка — в «Справке» macOS.
+  // На Windows и в браузере «Справки» нет — эти два пункта остаются здесь до «Помощника».
+  const noHelpMenu = detectPlatform(navigator.userAgent) !== "macos";
+  // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
-    { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Сменить пользователя: отсканируйте бейдж или введите PIN-код") },
-    { label: "Сменить свой PIN-код", icon: "key", onClick: () => setPinDialog(true) },
-    ...(allowed.includes("settings") ? [{ label: "Настройки", icon: "settings" as const, onClick: () => void (window.location.hash = "#/settings") }] : []),
-    { label: "Другие магазины — позже", later: true },
-    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => setAskJournal(true) },
-    ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
-    // Отвязать компьютер может владелец (замечание 38 к b1.3); с экрана входа — «Подключить другой магазин».
-    ...(me.permissions.includes("settings.company") ? [{ label: "Отвязать этот компьютер", icon: "xCircle" as const, onClick: () => setAskUnlink(true) }] : []),
+    { label: "Мой профиль", icon: "key", onClick: () => setProfile(true) },
+    ...(me.is_owner ? [{ label: "Витрина ui-kit", icon: "badge" as const, onClick: () => void (window.location.hash = KIT_HASH) }] : []),
+    { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Смена пользователя") /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
+    ...(noHelpMenu
+      ? [
+          { label: "Отправить журнал в поддержку", icon: "file" as const, onClick: () => setAskJournal(true) },
+          ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
+        ]
+      : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
     { label: `Версия ${__APP_VERSION__}`, later: true },
   ];
 
   return (
-    <div className="shell" data-menu={menuMode}>
-      {/* Скрытое меню выезжает при наведении на левый край окна (§8.1; замечание 1 к b1.5). */}
-      {menuMode === "hidden" && !narrow && !peek && <div className="shell__edge" aria-hidden="true" onMouseEnter={() => setPeek(true)} />}
+    <div className="uk-shell" data-menu={menuMode} data-offline={link.offline ? "true" : undefined}>
       <AppFrame
         topbar={
           <TopBar
-            crumbs={crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }]}
+            crumbs={kit && me.is_owner ? [{ label: "Витрина ui-kit" }] : (crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }])}
             onToggleMenu={toggleMenu}
+            // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
+            // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
+            onPeek={hoverMenu}
             onBack={() => window.history.back()}
+            canBack={nav.pos > 0}
+            canForward={nav.pos < nav.max}
             onForward={() => window.history.forward()}
-            search={<TopBarSearch value="" onChange={() => undefined} disabled title="Поиск появится позже" />}
+            search={<TopBarSearch value="" onChange={() => undefined} disabled />}
             storeName={me.store_name}
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}
@@ -256,9 +372,13 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           <Sidebar
             mode={menuMode}
             peek={peek}
-            onPeek={setPeek}
-            drawer={narrow ? drawer : undefined}
-            onCloseDrawer={() => setDrawer(false)}
+            // Пока мышь на значке или на самом меню — меню открыто (замечание 37 к b1.6).
+            onPeek={hoverMenu}
+            drawer={narrow ? drawer || peek : undefined}
+            onCloseDrawer={() => {
+              setDrawer(false);
+              setPeek(false);
+            }}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
             items={items}
@@ -268,12 +388,22 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       >
         <NumbersContext.Provider value={numbers}>
         <CrumbsProvider set={setScreenCrumbs}>
+          {link.offline && (
+            <div className="uk-shell__offline" role="status">
+              <b>Нет связи с сервером</b>
+              {link.lastOk ? ` — данные на ${String(link.lastOk.getHours()).padStart(2, "0")}:${String(link.lastOk.getMinutes()).padStart(2, "0")}` : ""}. Изменения
+              недоступны, пока связь не вернётся — программа подключится сама
+            </div>
+          )}
+          <Fragment key={epoch}>
           {!prefsReady ? (
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
+          ) : kit && me.is_owner ? (
+            <KitShowcase />
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
-            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} />
+            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} isOwner={me.is_owner} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : (
@@ -281,24 +411,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
               <EmptyState text={SECTION_PLAN[section]} />
             </div>
           )}
+          </Fragment>
         </CrumbsProvider>
         </NumbersContext.Provider>
       </AppFrame>
 
-      {pinDialog && (
-        <Dialog title="Сменить свой PIN-код" onClose={closePin}>
-          <ChangePinForm
-            session={session}
-            knownCurrent={null}
-            forced={false}
-            onDone={() => {
-              setPinDialog(false);
-              setToast("PIN-код изменён");
-            }}
-            onCancel={closePin}
-          />
-        </Dialog>
-      )}
       {askJournal && (
         <ConfirmDialog
           title="Отправить журнал в поддержку?"
@@ -313,25 +430,24 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           onClose={() => setAskJournal(false)}
         />
       )}
-      {askUnlink && (
-        <ConfirmDialog
-          variant="pin"
-          title="Отвязать этот компьютер?"
-          text={`Компьютер перестанет входить в магазин «${me.store_name}». Подтвердите PIN-кодом владельца. Чтобы подключить снова, понадобятся e-mail и пароль владельца.`}
-          okLabel="Отвязать"
-          onConfirm={async (by) => {
-            // Опасное действие — PIN владельца (§8.3; замечание 5 к b1.5).
-            await api.unlinkDeviceByOwner(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
-            await onUnlink(true);
+      {profile && (
+        <ProfilePanel
+          session={session}
+          name={me.display_name}
+          role={me.role_name}
+          menuMode={menuMode}
+          onMenuMode={(m) => {
+            setMenuMode(m);
+            prefs.saveMenuMode(m);
           }}
-          onClose={() => setAskUnlink(false)}
+          onClose={() => setProfile(false)}
         />
       )}
       <LeaveGuardHost />
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (
         <Dialog title="Штрихкод не найден" onClose={() => setUnknownCode(null)}>
-          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — код встанет в первый размер.`}</p>
+          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — штрихкод будет привязан к первому размеру, проверьте его при добавлении.`}</p>
           <div className="uk-dialog__actions">
             <Button onClick={() => setUnknownCode(null)}>Закрыть</Button>
             <Button variant="primary" onClick={() => void createWithCode(unknownCode)}>

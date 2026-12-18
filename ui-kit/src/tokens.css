@@ -62,6 +62,8 @@
   --rmk-strong: #a51e1e;
   --on-rmk: #ffffff;
   --danger: #b3261e;
+  --danger-strong: #b3261e;
+  --on-danger: #ffffff;
   --danger-soft: #fbebeb;
   --warn: #8a4208;
   --warn-soft: #fdf1e4;
@@ -75,13 +77,80 @@
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
   --shadow-rmk: 0 6px 16px rgba(198, 40, 40, 0.28);
   --scrim: rgba(27, 27, 25, 0.45);
+  /* Тени и затемнения (решение заказчика к b1.7: без цветов вне токенов). */
+  --scrim-soft: rgba(20, 20, 18, 0.32);
+  --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-paper: 0 2px 10px rgba(0, 0, 0, 0.12);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.3);
+  --shadow-panel: -8px 0 24px rgba(0, 0, 0, 0.12);
+  --shadow-drawer: 8px 0 24px rgba(0, 0, 0, 0.16);
+  --shadow-dock: 0 -6px 16px rgba(0, 0, 0, 0.06);
+  --fade-edge: rgba(0, 0, 0, 0.12);
+  --on-dark-hover: rgba(255, 255, 255, 0.12);
+  --accent-press: rgba(10, 79, 73, 0.12);
+  --wa-att: rgba(255, 255, 255, 0.6);
+  --tooltip-bg: #1b1b19;
+  --tooltip-ink: #ffffff;
+  /* Печать — цвета бумаги, одинаковые в обеих темах (§8.2: печать из тех же токенов). */
+  --paper: #ffffff;
+  --paper-ink: #1b1b19;
+  --paper-muted: #5c5c55;
+  --paper-line: #9a9a92;
+  --paper-head: #f1f1ec;
+  /* Размеры текста на бумаге (превью и печать A4, этикетки): от того же масштаба листа. */
+  --paper-text-7: 7px;
+  --paper-text-8: 8px;
+  --paper-text-9: 9px;
+  --paper-text-11: 11px;
+  --paper-text-13: 13px;
+  /* Печать (§8.2; решение заказчика к b1.7): шрифты, размеры и цифры одной ширины — для листов, PDF, этикеток и меток. */
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --print-digits: tabular-nums;
+  --print-text: 9pt;
+  --print-table: 8pt;
+  --print-place-s: 22pt;
+  --print-place-l: 36pt;
+  /* Этикетка — в мм, как в превью макета (ADR-0025). */
+  --label-text-xs: 2mm;
+  --label-text-s: 2.2mm;
+  --label-text-sm: 2.4mm;
+  --label-text-m: 2.6mm;
+  --label-text-chip: 2.8mm;
+  --label-text-price: 4mm;
+  --label-text-l: 4.8mm;
+  --label-text-price-big: 6mm;
+  --label-text-xl: 6.8mm;
+  /* Превью «Сохранить как Excel» и «WhatsApp» — цвета этих программ, одинаковые в обеих темах. */
+  --excel-grid: #dadad4;
+  --excel-name-ink: #1b5e20;
+  --excel-name-bg: #f1f7f1;
+  --excel-name-line: #d7e4d7;
+  --wa-bg: #e5ddd5;
+  --wa-bubble: #dcf8c6;
+  --wa-file: #a3341c;
 
   --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --text-caption: 13px;
-  --text-table: 14px;
-  --text-body: 15px;
-  --text-section: 17px;
-  --text-title: 28px;
+  /* Шкала текста §8.2: 12 / 13 / 14 / 16 / 22 / 24–32. Других размеров нет. */
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-16: 16px;
+  --text-22: 22px;
+  --text-24: 24px;
+  --text-28: 28px;
+  --text-32: 32px;
+  /* Имена по назначению — для компонентов. */
+  --text-caption: var(--text-13);
+  --text-table: var(--text-14);
+  --text-body: var(--text-14);
+  --text-section: var(--text-16);
+  --text-dialog: var(--text-22);
+  --text-title: var(--text-28);
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
   --font-scale: 1;
 
   --space-1: 4px;
@@ -92,12 +161,21 @@
   --space-6: 24px;
   --space-8: 32px;
 
+  /* Скругления §8.2 — 8 и 12; таблетка — полностью круглая. */
   --radius-sm: 8px;
-  --radius-md: 10px;
+  --radius-md: 8px;
   --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-xl: 12px;
   --radius-pill: 999px;
 
+  --space-7: 28px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-11: 44px;
+  --space-12: 48px;
+
+  --icon: 20px;
+  --icon-sm: 16px;
   --hit-min: 44px;
   --control-h: 40px;
   --row-h: 44px;
@@ -133,7 +211,13 @@
     --accent-soft: #163330;
     --accent-soft-ink: #8adbd0;
     --danger: #f08a80;
+    --danger-strong: #c0392b;
+    --on-danger: #ffffff;
     --danger-soft: #3a1d1b;
+    --rmk: #c62828;
+    --rmk-strong: #e04848;
+    --tooltip-bg: #ededE8;
+    --tooltip-ink: #1b1b19;
     --warn: #f0b27a;
     --warn-soft: #3a2614;
   --row-error: #2a1f17;
@@ -144,6 +228,18 @@
     --hover: #2a2a27;
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
     --scrim: rgba(0, 0, 0, 0.6);
+    --scrim-soft: rgba(0, 0, 0, 0.55);
+    --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-paper: 0 2px 10px rgba(0, 0, 0, 0.5);
+    --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
+    --shadow-panel: -8px 0 24px rgba(0, 0, 0, 0.5);
+    --shadow-drawer: 8px 0 24px rgba(0, 0, 0, 0.5);
+    --shadow-dock: 0 -6px 16px rgba(0, 0, 0, 0.4);
+    --fade-edge: rgba(0, 0, 0, 0.4);
+    --on-dark-hover: rgba(255, 255, 255, 0.12);
+    --accent-press: rgba(120, 200, 190, 0.18);
+    --wa-att: rgba(255, 255, 255, 0.6);
     color-scheme: dark;
   }
 }
@@ -171,7 +267,13 @@
   --accent-soft: #163330;
   --accent-soft-ink: #8adbd0;
   --danger: #f08a80;
+  --danger-strong: #c0392b;
+  --on-danger: #ffffff;
   --danger-soft: #3a1d1b;
+  --rmk: #c62828;
+  --rmk-strong: #e04848;
+  --tooltip-bg: #ededE8;
+  --tooltip-ink: #1b1b19;
   --warn: #f0b27a;
   --warn-soft: #3a2614;
   --row-error: #2a1f17;
@@ -182,8 +284,24 @@
   --hover: #2a2a27;
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
   --scrim: rgba(0, 0, 0, 0.6);
+  --scrim-soft: rgba(0, 0, 0, 0.55);
+  --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-paper: 0 2px 10px rgba(0, 0, 0, 0.5);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
+  --shadow-panel: -8px 0 24px rgba(0, 0, 0, 0.5);
+  --shadow-drawer: 8px 0 24px rgba(0, 0, 0, 0.5);
+  --shadow-dock: 0 -6px 16px rgba(0, 0, 0, 0.4);
+  --fade-edge: rgba(0, 0, 0, 0.4);
+  --on-dark-hover: rgba(255, 255, 255, 0.12);
+  --accent-press: rgba(120, 200, 190, 0.18);
+  --wa-att: rgba(255, 255, 255, 0.6);
   color-scheme: dark;
 }
 
 :root[data-density="compact"] { --row-h: 36px; }
 :root[data-density="comfortable"] { --row-h: 52px; }
+
+/* Масштаб §8.2 — 90 / 100 / 115 % («Мой профиль › Внешний вид»): весь интерфейс целиком. */
+:root[data-scale="90"] body { zoom: 0.9; }
+:root[data-scale="115"] body { zoom: 1.15; }

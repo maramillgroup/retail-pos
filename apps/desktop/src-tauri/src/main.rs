@@ -141,6 +141,7 @@ fn main() {
                 let window = builder.build()?;
                 app_window::restore(&window);
                 keep_on_screen(&window);
+                app_window::restore_state(&window);
                 app_window::remember(&window);
             }
             Ok(())

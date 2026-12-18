@@ -22,4 +22,9 @@ markup_bp: number | null, posted_at: string | null, unposted_at: string | null, 
 /**
  * Последнее сохранение — «Сохранено · 17:52».
  */
-updated_at: string, author: string, version: number, lines: Array<LineView>, };
+updated_at: string, author: string, version: number, 
+/**
+ * Черновик, который этот сотрудник может править и удалять: право черновика и, при области «свои», — автор
+ * (замечание 134 к b1.6).
+ */
+editable: boolean, lines: Array<LineView>, };

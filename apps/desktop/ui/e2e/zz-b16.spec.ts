@@ -21,9 +21,9 @@ async function stockTab(page: Page, tab: string) {
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
 }
 
-test("1, 2, 4: меню по кругу «полное → значки → скрытое», скрытое выезжает от левого края; поиск уже 1000 px — лупа", async ({ page }) => {
+test("1, 2, 4, 37: меню по кругу «полное → значки → скрытое», скрытое выезжает при наведении на значок меню; поиск уже 1000 px — лупа", async ({ page }) => {
   await enter(page);
-  const shell = page.locator(".shell");
+  const shell = page.locator(".uk-shell");
   const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
   await expect(shell).toHaveAttribute("data-menu", "full");
   await toggle.click();
@@ -31,7 +31,11 @@ test("1, 2, 4: меню по кругу «полное → значки → ск
   await toggle.click();
   await expect(shell).toHaveAttribute("data-menu", "hidden");
   await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "false");
+  // Скрытое выезжает при наведении на значок меню (замечание 37 к b1.6), а не у края окна.
+  await page.mouse.move(900, 400);
   await page.mouse.move(3, 400);
+  await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "false");
+  await toggle.hover();
   await expect(page.locator(".uk-sb")).toHaveAttribute("data-peek", "true");
   await page.mouse.move(900, 400);
   await toggle.click();
@@ -43,18 +47,23 @@ test("1, 2, 4: меню по кругу «полное → значки → ск
 
 test("5, 6: «Отвязать этот компьютер» — с PIN-кодом; «Сменить свой PIN-код» — «Отмена» и ошибка у поля", async ({ page }) => {
   await enter(page);
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
-  await page.getByRole("menuitem", { name: "Отвязать этот компьютер" }).click();
+  // Оба — в «Настройках» (замечание 62 к b1.6).
+  const settings = async (tab: string) => {
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+    await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: tab }).click();
+  };
+  await settings("Связь и копии");
+  await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
   await expect(ask.getByLabel("PIN-код")).toBeVisible();
   await ask.getByRole("button", { name: "Отмена" }).click();
+  // Свой PIN-код — «Мой профиль» в меню магазина (замечание 139 к b1.6).
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
-  await page.getByRole("menuitem", { name: "Сменить свой PIN-код" }).click();
-  const pin = page.getByRole("dialog");
+  await page.getByRole("menuitem", { name: "Мой профиль" }).click();
+  const pin = page.getByRole("dialog", { name: "Мой профиль" });
   await expect(pin.getByRole("button", { name: "Отмена" })).toBeVisible();
   await pin.getByRole("button", { name: "Сохранить" }).click();
   await expect(pin.getByRole("alert")).toHaveText("Введите текущий PIN-код — 4 цифры");
-  await pin.getByRole("button", { name: "Отмена" }).click();
 });
 
 test("8: «Приходы этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Месяц»", async ({ page }) => {
@@ -78,8 +87,8 @@ test("12, 17, 19: шапка прихода — дата с календарём
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
   await expect(head.getByRole("button", { name: "Отмена" })).toBeVisible();
   await expect(head.getByRole("button", { name: "Календарь" }).first()).toBeVisible();
   // Проверка — при уходе из строки поля (Tab — на календарь той же строки, второй Tab — дальше).
@@ -90,7 +99,7 @@ test("12, 17, 19: шапка прихода — дата с календарём
   await head.getByLabel("Дата прихода").fill("01.01.2099");
   await head.getByLabel("Дата прихода").press("Tab");
   await page.keyboard.press("Tab");
-  await expect(head.getByRole("alert").filter({ hasText: "не позже сегодняшней" })).toBeVisible();
+  await expect(head.getByRole("alert").filter({ hasText: "не может быть позже сегодняшней" })).toBeVisible();
   await closePanel(head);
 });
 
@@ -113,8 +122,8 @@ test("15, 16: при «2,5» в количестве кнопка без ито�
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  await page.getByRole("dialog", { name: "Новый приход" }).getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("dialog", { name: "Новый приход", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await pick(panel, "Размеры от", "37");
@@ -129,8 +138,7 @@ test("25: поставщик с приходами — «Нельзя удали
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();
-  await page.getByRole("button", { name: "Удалить поставщика" }).click();
-  const ask = page.getByRole("dialog", { name: /^Удалить поставщика/ });
-  await expect(ask).toContainText("Нельзя удалить: у поставщика есть приходы");
-  await expect(ask.getByRole("button", { name: "Удалить", exact: true })).toHaveCount(0);
+  // Кнопка неактивна, подсказка — почему (замечание 42 к b1.6).
+  await expect(page.getByRole("button", { name: "Удалить поставщика" })).toBeDisabled();
+  await expect(page.locator('[data-tip^="Нельзя удалить: есть приходы"]')).toHaveCount(1);
 });

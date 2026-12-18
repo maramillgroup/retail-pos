@@ -77,7 +77,7 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
     }
     let rows = docs::history(&mut tx, id).await?;
     tx.commit().await?;
-    Ok(rows
+    Ok(collapse_edits(rows)
         .into_iter()
         .map(|h| HistoryEntry {
             at: h.at.to_rfc3339(),
@@ -88,6 +88,36 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
             labels: h.labels,
         })
         .collect())
+}
+
+/// Автосохранения черновика — в историю записью «Изменение» (§8.7; замечание 50 к b1.6), но не каждое: подряд идущие
+/// правки одного сотрудника в пределах 15 минут — одна строка, по последней правке, «позиций: N».
+fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
+    let mut out: Vec<docs::HistoryRow> = Vec::new();
+    for mut h in rows {
+        let auto = h.action == "update" && h.comment.is_none();
+        if auto {
+            // Строки — от новых к старым: эта правка старше уже взятой в историю той же серии.
+            if let Some(last) = out.last()
+                && last.action == "update"
+                && last.user_id == h.user_id
+                && last.at - h.at <= chrono::Duration::minutes(15)
+                && last.labels.is_none()
+                && last
+                    .comment
+                    .as_deref()
+                    .is_some_and(|c| c.starts_with("позиций") || c == "изменены позиции")
+            {
+                continue;
+            }
+            h.comment = Some(
+                h.lines
+                    .map_or_else(|| "изменены позиции".to_owned(), |n| format!("позиций: {n}")),
+            );
+        }
+        out.push(h);
+    }
+    out
 }
 
 /// Этикетки по проведённому приходу (количество = количеству в строке) или переоценке
@@ -128,17 +158,17 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
         .filter(|l| l.qty > 0)
         .filter_map(|l| {
             let r = rows.get(&l.sku_id)?;
-            let price = if revalue {
-                l.new_price.unwrap_or(r.price)
-            } else {
-                l.sale_price
-            };
+            // Цена на этикетке — всегда текущая цена продажи из карточки, а не цена строки документа: после
+            // переоценки этикетка по старому приходу печаталась по старой цене (замечание 87 к b1.6).
+            let price = r.price;
             let old_price = (revalue
-                && l.new_price.is_some_and(|n| n < l.sale_price)
+                && l.new_price.is_some_and(|n| n < l.sale_price && n == r.price)
                 && !l
                     .reason_id
                     .is_some_and(|r| price_error.get(&r).copied().unwrap_or(false)))
             .then_some(l.sale_price);
+            // Не из переоценки — «было» по последней уценке товара (`label_rows`).
+            let old_price = if revalue { old_price } else { r.old_price };
             Some(LabelItem {
                 price,
                 old_price,
@@ -184,6 +214,14 @@ pub async fn labels_of(db: &Db, ctx: &Ctx, sku_ids: &[Uuid], by_stock: bool) -> 
 async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) -> AppResult<HashMap<Uuid, LabelItem>> {
     let rows = module_catalog::label_rows(conn, ids).await?;
     let products: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
+    // «Было» на этикетке «Акция» — у товара, последнее изменение цены которого — уценка переоценкой (не «ошибка в
+    // цене») и цена с тех пор не менялась: где бы ни печатали этикетку (замечание 128 к b1.6, ADR-0023 п. 3).
+    let markdown: HashMap<Uuid, i64> = ledger::last_prices(conn, &products, PRICE_ERROR)
+        .await?
+        .into_iter()
+        .filter(|p| p.source_type == "revalue" && p.old_price > p.new_price && !p.price_error)
+        .map(|p| (p.product_id, p.old_price))
+        .collect();
     let mut sizes: HashMap<Uuid, Vec<LabelSize>> = HashMap::new();
     for z in ledger::product_sizes(conn, store, &products).await? {
         sizes.entry(z.product_id).or_default().push(LabelSize {
@@ -210,7 +248,7 @@ async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) ->
                     material: r.material,
                     brand: r.brand,
                     price: r.sale_price,
-                    old_price: None,
+                    old_price: markdown.get(&r.product_id).copied().filter(|old| *old > r.sale_price),
                     qty: 1,
                 },
             )

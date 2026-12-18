@@ -53,7 +53,7 @@ export async function overlaps(page: Page): Promise<{ el: string; by: string }[]
       'a[href], button, [role="button"], [role="radio"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], input:not([type="hidden"]), select, textarea, tr.uk-row > td';
     const out: { el: string; by: string }[] = [];
     for (const el of root.querySelectorAll(sel)) {
-      if (el.closest('[aria-hidden="true"]') || el.closest(".print-area")) continue;
+      if (el.closest('[aria-hidden="true"]') || el.closest(".uk-print-area")) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 4 || r.height < 4) continue;
       const cs = getComputedStyle(el);

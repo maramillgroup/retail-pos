@@ -6,7 +6,7 @@
  */
 export type ProductEvent = { at: string, kind: string, 
 /**
- * «Приход», «Списание», «Изменена цена», «Создан товар» …
+ * «Приход», «Списание», «Изменение цены», «Создание товара» …
  */
 title: string, doc_id: string | null, 
 /**

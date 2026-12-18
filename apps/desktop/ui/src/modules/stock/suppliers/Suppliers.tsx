@@ -4,19 +4,14 @@ import {
   Button,
   ColumnsMenu,
   DataTable,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
+  ListScreen,
+  FoundLine,
   FilterField,
   FilterPanel,
-  FoundLine,
-  ListToolbar,
-  PageLead,
   Pager,
   PlusButton,
   ShareDialog,
   ShareSheet,
-  Skeleton,
   XLSX_MIME,
   buildXlsx,
   downloadFile,
@@ -29,6 +24,7 @@ import {
   type ShareSettings,
   outputSheet,
   sheetPaper,
+  sortRows,
 } from "@retail/ui-kit";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -131,7 +127,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
             key: "cost",
             title: "Закуп за год",
             sortValue: (r: SupplierRow) => r.year_cost ?? 0,
-            render: (r: SupplierRow) => <span style={{ fontWeight: 600 }}>{r.year_cost ? formatMoney(r.year_cost) : "—"}</span>,
+            render: (r: SupplierRow) => <b>{r.year_cost ? formatMoney(r.year_cost) : "—"}</b>,
           },
         ]
       : []),
@@ -148,7 +144,8 @@ export function Suppliers({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.supplier.id));
   const chips = [
@@ -160,7 +157,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<SupplierRow>, r: SupplierRow): string => (c.key === "cost" ? (r.year_cost ? formatMoney(r.year_cost) : "—") : String(c.render(r) ?? ""));
   const cellValue = (c: Column<SupplierRow>, r: SupplierRow): Cell => (c.key === "cost" ? (r.year_cost === null ? null : r.year_cost / 100) : c.key === "receipts" ? r.receipts : cellText(c, r));
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
+  const subtitle = chosen.length ? "Выбранные поставщики" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
 
   const done = (s: ShareSettings) => {
     setShare(false);
@@ -188,24 +185,25 @@ export function Suppliers({ env }: { env: StockEnv }) {
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
+      stamp
       sheetName="Поставщики"
     />
   );
 
   return (
-    <>
-      <PageLead>Поставщики товара: реквизиты и контакты. Поставщик выбирается в приходе; по нему видны приходы и сумма закупа</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: название, БИН, контакт, телефон"
-        filterCount={chips.length}
-        filtersOpen={panelOpen}
-        onToggleFilters={() => {
+    <ListScreen
+      lead="Поставщики товара: реквизиты и контакты. Поставщик выбирается в приходе; по нему видны приходы и сумма закупа"
+      toolbar={{
+        search,
+        onSearch: setSearch,
+        placeholder: "Поиск: название, БИН, контакт, телефон",
+        filterCount: chips.length,
+        filtersOpen: panelOpen,
+        onToggleFilters: () => {
           if (!panelOpen) setDraft(filters);
           setPanelOpen(!panelOpen);
-        }}
-        columns={
+        },
+        columns: (
           <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
@@ -217,115 +215,79 @@ export function Suppliers({ env }: { env: StockEnv }) {
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
             onReset={() => saveView(null)}
           />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-        plus={canEdit ? <PlusButton label="Новый поставщик" items={[{ label: "Новый поставщик", onClick: () => setCard("new") }]} /> : undefined}
-      />
-      {panelOpen && (
-        <FilterPanel
-          onClose={() => setPanelOpen(false)}
-          onReset={() => setDraft({ city: "", receipts: "" })}
-          onShow={() => {
-            setFilters(draft);
-            setPanelOpen(false);
-          }}
-          showLabel={`Показать ${draftCount ?? data?.rows.length ?? 0} ${plural(draftCount ?? data?.rows.length ?? 0, FORMS)}`}
-        >
-          <FilterField label="Город">
-            {(id) => (
-              <SelectBox id={id} className="uk-fp__input" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
-                <option value="">Все</option>
-                {(data?.cities ?? []).map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </SelectBox>
-            )}
-          </FilterField>
-          <FilterField label="Приходы">
-            {(id) => (
-              <SelectBox id={id} className="uk-fp__input" value={draft.receipts} onChange={(e) => setDraft({ ...draft, receipts: e.target.value })}>
-                <option value="">Любые</option>
-                {RECEIPTS.map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </SelectBox>
-            )}
-          </FilterField>
-        </FilterPanel>
-      )}
-      <FilterChips chips={chips} />
-      {data && !error && (
-        <FoundLine
-          count={`${data.count} ${plural(data.count, FORMS)}`}
-          rest={data.year_cost !== null && seeCost ? [`закуп за год ${formatMoney(data.year_cost)}`] : []}
-          selected={chosen.length ? [String(chosen.length)] : null}
-        />
-      )}
-      {error ? (
-        <ErrorBanner message={error} onRetry={() => void load()} />
-      ) : data === null ? (
-        <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка поставщиков">
-          <Skeleton />
-          <Skeleton />
-          <Skeleton />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="uk-table-wrap">
-          {filtered ? (
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                <button
-                  type="button"
-                  className="uk-fp__reset"
-                  onClick={() => {
-                    setSearch("");
-                    setQ("");
-                    setFilters({ city: "", receipts: "" });
-                  }}
-                >
-                  Сбросить фильтры
-                </button>
-              }
-            />
-          ) : (
-            <EmptyState
-              text="Поставщиков пока нет"
-              action={
-                canEdit ? (
-                  <Button variant="primary" onClick={() => setCard("new")}>
-                    + Новый поставщик
-                  </Button>
-                ) : undefined
-              }
-            />
-          )}
-        </div>
-      ) : (
-        <DataTable
-          caption="Поставщики"
-          sort={sort}
-          onSortChange={setSort}
-          columns={columns}
-          rows={pageRows}
-          rowKey={(r) => r.supplier.id}
-          onRowClick={(r) => setCard(r.supplier)}
-          rowLabel={(r) => r.supplier.name}
-          selected={selected}
-          onSelect={(s) => {
-            const others = [...selected].filter((id) => !pageRows.some((r) => r.supplier.id === id));
-            setSelected(new Set([...others, ...s]));
-          }}
-          order={view.order}
-          onReorder={(order) => saveView({ ...view, order })}
-          hidden={view.hidden}
-          minWidth={900}
-          footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
-        />
-      )}
+        ),
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+        plus: canEdit ? <PlusButton label="Новый поставщик" items={[{ label: "Новый поставщик", onClick: () => setCard("new") }]} /> : undefined,
+      }}
+      filters={
+        panelOpen && (
+          <FilterPanel
+            onClose={() => setPanelOpen(false)}
+            onReset={() => setDraft({ city: "", receipts: "" })}
+            onShow={() => {
+              setFilters(draft);
+              setPanelOpen(false);
+            }}
+            showLabel={`Показать ${draftCount ?? data?.rows.length ?? 0} ${plural(draftCount ?? data?.rows.length ?? 0, FORMS)}`}
+          >
+            <FilterField label="Город">
+              {(id) => (
+                <SelectBox id={id} className="uk-fp__input" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
+                  <option value="">Все</option>
+                  {(data?.cities ?? []).map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </SelectBox>
+              )}
+            </FilterField>
+            <FilterField label="Приходы">
+              {(id) => (
+                <SelectBox id={id} className="uk-fp__input" value={draft.receipts} onChange={(e) => setDraft({ ...draft, receipts: e.target.value })}>
+                  <option value="">Любые</option>
+                  {RECEIPTS.map(([v, t]) => (
+                    <option key={v} value={v}>
+                      {t}
+                    </option>
+                  ))}
+                </SelectBox>
+              )}
+            </FilterField>
+          </FilterPanel>
+        )
+      }
+      chips={chips}
+      found={
+        data && (
+          <FoundLine
+            filtered={filtered}
+            count={`${data.count} ${plural(data.count, FORMS)}`}
+            rest={data.year_cost !== null && seeCost ? [`сумма закупок за год ${formatMoney(data.year_cost)}`] : []}
+            selected={chosen.length ? [String(chosen.length)] : null}
+          />
+        )
+      }
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка поставщиков"
+      empty={rows.length === 0}
+      filtered={filtered}
+      emptyText="Поставщиков пока нет"
+      emptyAction={
+        canEdit ? (
+          <Button variant="primary" onClick={() => setCard("new")}>
+            + Новый поставщик
+          </Button>
+        ) : undefined
+      }
+      onClear={() => {
+        setSearch("");
+        setQ("");
+        setFilters({ city: "", receipts: "" });
+      }}
+      after={
+        <>
       {card && (
         <SupplierPanel
           session={session}
@@ -347,10 +309,33 @@ export function Suppliers({ env }: { env: StockEnv }) {
         <ShareDialog title="Поставщики" subtitle={subtitle} defaultFileName={`Поставщики_${dmy(today)}`} canExcel preview={sheet} onDone={done} onClose={() => setShare(false)} />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
           </PrintArea>}
-    </>
+        </>
+      }
+    >
+        <DataTable
+          caption="Поставщики"
+          sort={sort}
+          onSortChange={setSort}
+          columns={columns}
+          rows={pageRows}
+          rowKey={(r) => r.supplier.id}
+          onRowClick={(r) => setCard(r.supplier)}
+          rowLabel={(r) => r.supplier.name}
+          selected={selected}
+          onSelect={(s) => {
+            const others = [...selected].filter((id) => !pageRows.some((r) => r.supplier.id === id));
+            setSelected(new Set([...others, ...s]));
+          }}
+          order={view.order}
+          onReorder={(order) => saveView({ ...view, order })}
+          hidden={view.hidden}
+          minWidth={900}
+          footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
+        />
+    </ListScreen>
   );
 }

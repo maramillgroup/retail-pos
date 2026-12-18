@@ -66,13 +66,20 @@ export function QtyStepper({
   disabled?: boolean;
   onInvalid?: (bad: boolean) => void;
 }) {
+  const [bad, setBad] = useState(false);
   return (
     <span className="stepper" role="group" aria-label={label}>
-      <button type="button" className="stepper__btn" aria-label="Меньше" disabled={disabled || value <= (rules.min ?? 0)} onClick={() => onChange(value - 1)}>
+      <button type="button" className="stepper__btn" aria-label="Меньше" disabled={disabled || bad || value <= (rules.min ?? 0)} onClick={() => onChange(value - 1)}>
         −
       </button>
-      <QtyInput className="stepper__value stepper__input uk-num" label={label} value={value} rules={rules} disabled={disabled} onChange={onChange} onInvalid={onInvalid} />
-      <button type="button" className="stepper__btn" aria-label="Больше" disabled={disabled || (rules.max !== undefined && value >= rules.max)} onClick={() => onChange(value + 1)}>
+      <QtyInput className="stepper__value stepper__input uk-num" label={label} value={value} rules={rules} disabled={disabled}
+        onChange={onChange}
+        onInvalid={(b) => {
+          setBad(b);
+          onInvalid?.(b);
+        }}
+      />
+      <button type="button" className="stepper__btn" aria-label="Больше" disabled={disabled || bad || (rules.max !== undefined && value >= rules.max)} onClick={() => onChange(value + 1)}>
         +
       </button>
     </span>

@@ -40,7 +40,7 @@ test("18: строка убрана крестиком — «Удалено · �
   const rows = page.getByRole("table", { name: "Позиции документа" }).locator("tbody tr");
   await expect(rows).toHaveCount(1);
   await rows.first().getByRole("button", { name: /^Убрать из документа/ }).click();
-  await expect(page.getByText("Позиций пока нет", { exact: false })).toBeVisible();
+  await expect(page.getByText("Позиций нет", { exact: false })).toBeVisible();
   const undo = page.getByRole("status").filter({ hasText: "Удалено:" });
   await undo.getByRole("button", { name: "Отменить" }).click();
   await expect(rows).toHaveCount(1);

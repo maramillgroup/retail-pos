@@ -58,6 +58,13 @@ pub struct PermissionDef {
 }
 
 impl PermissionDef {
+    /// У права есть область «свои / все» (ТЗ 5.1): хотя бы у одной роли по матрице — «свои».
+    pub fn scoped(&self) -> bool {
+        [self.owner, self.manager, self.seller]
+            .iter()
+            .any(|g| matches!(g, Grant::Own))
+    }
+
     pub fn default_for(&self, role: RoleCode) -> Grant {
         match role {
             RoleCode::Owner => self.owner,
@@ -116,9 +123,9 @@ permissions! {
     StockProductsView = "stock.products.view", "Склад", "товары и остатки", Allow, Allow, Allow;
     StockProductsViewCost = "stock.products.view_cost", "Склад", "видеть закупочную цену и себестоимость", Allow, Allow, Deny;
     StockProductsEdit = "stock.products.edit", "Склад", "изменить карточку товара", Allow, Allow, Deny;
-    StockReceiptDraft = "stock.receipt.draft", "Склад", "создать и править черновик прихода", Allow, Allow, Allow;
+    StockReceiptDraft = "stock.receipt.draft", "Склад", "создать и править черновик прихода", Allow, Allow, Own;
     StockReceiptPost = "stock.receipt.post", "Склад", "провести приход", AllowPin, AllowPin, Deny;
-    StockWriteoffDraft = "stock.writeoff.draft", "Склад", "черновик списания", Allow, Allow, Allow;
+    StockWriteoffDraft = "stock.writeoff.draft", "Склад", "черновик списания", Allow, Allow, Own;
     StockWriteoffPost = "stock.writeoff.post", "Склад", "провести списание", AllowPin, AllowPin, Deny;
     StockInventoryCount = "stock.inventory.count", "Склад", "считать по местам", Allow, Allow, Allow;
     StockInventoryPost = "stock.inventory.post", "Склад", "начать и провести инвентаризацию", AllowPin, AllowPin, Deny;
@@ -130,7 +137,7 @@ permissions! {
     StockLabelsPrint = "stock.labels.print", "Склад", "печать этикеток", Allow, Allow, Allow;
     MoneyCashView = "money.cash.view", "Деньги", "касса, смены", Allow, Allow, Deny;
     MoneyExpensesManage = "money.expenses.manage", "Деньги", "расходы", Allow, Allow, Deny;
-    MoneyProfitView = "money.profit.view", "Деньги", "прибыль (P&L)", Allow, Deny, Deny;
+    MoneyProfitView = "money.profit.view", "Деньги", "прибыль и убытки", Allow, Deny, Deny;
     MoneyMonthClose = "money.month.close", "Деньги", "закрыть месяц", AllowPin, Deny, Deny;
     AnalyticsView = "analytics.view", "Аналитика", "отчёты", Allow, Allow, Deny;
     AnalyticsViewCost = "analytics.view_cost", "Аналитика", "отчёты с себестоимостью и маржой", Allow, Deny, Deny;
@@ -143,7 +150,7 @@ permissions! {
     AiChat = "ai.chat", "Помощник", "пользоваться чатом, поручать черновики", Allow, Allow, Allow;
     AiDialogsAll = "ai.dialogs.all", "Помощник", "видеть диалоги сотрудников", Allow, Deny, Deny;
     AiKbEdit = "ai.kb.edit", "Помощник", "добавлять и менять статьи базы знаний", Allow, Allow, Deny;
-    AiTicketsAll = "ai.tickets.all", "Помощник", "видеть обращения всех сотрудников", Allow, Allow, Own;
+    AiTicketsAll = "ai.tickets.all", "Помощник", "видеть обращения сотрудников", Allow, Allow, Own;
     SettingsCompany = "settings.company", "Настройки", "Компания, Печать, Клиенты, Связь и копии", Allow, Allow, Deny;
     SettingsRoles = "settings.roles", "Настройки", "Роли и права", Allow, Deny, Deny;
     SettingsSecurity = "settings.security", "Настройки", "PIN и защита", Allow, Deny, Deny;

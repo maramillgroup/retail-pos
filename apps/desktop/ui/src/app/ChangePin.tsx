@@ -1,5 +1,9 @@
 import { useId, useState, type FormEvent } from "react";
-import { Button, PinInput } from "@retail/ui-kit";
+import {
+  Button,
+  PinInput,
+  EntryScreen,
+} from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 
 const FOUR_DIGITS = /^\d{4}$/;
@@ -71,7 +75,7 @@ export function ChangePinForm({
         ? "current"
         : "next";
   return (
-    <form className="pin-form" onSubmit={submit}>
+    <form className="uk-pin-form" onSubmit={submit}>
       {knownCurrent === null && (
         <PinRow label={forced ? "Временный PIN-код" : "Текущий PIN-код"} value={current} onChange={setCurrent} autoFocus error={at === "current" ? error : null} />
       )}
@@ -93,11 +97,8 @@ export function ChangePinForm({
 /** Экран после входа по временному PIN: без нового PIN-кода дальше нельзя (ТЗ 6.2 `pin_temporary`). */
 export function ForcedPinChange(props: { session: string; knownCurrent: string | null; onDone: () => void; onSwitchUser: () => void }) {
   return (
-    <div className="center-screen">
-      <main className="narrow">
-        <h1 className="screen-title">Задайте свой PIN-код</h1>
-        <p className="screen-lead">Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.</p>
-        <div className="uk-card form-card">
+    <EntryScreen brand={false} title="Задайте свой PIN-код" lead="Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.">
+        <div className="uk-card uk-form-card">
           <ChangePinForm
             session={props.session}
             knownCurrent={props.knownCurrent}
@@ -106,8 +107,7 @@ export function ForcedPinChange(props: { session: string; knownCurrent: string |
             onCancel={props.onSwitchUser}
           />
         </div>
-      </main>
-    </div>
+    </EntryScreen>
   );
 }
 
@@ -121,7 +121,7 @@ function PinRow({ label, value, onChange, autoFocus, error }: { label: string; v
       </label>
       <PinInput id={id} value={value} onChange={onChange} autoFocus={autoFocus} />
       {/* Место под ошибку есть всегда — окно не прыгает. */}
-      <span className={error ? "uk-field__error" : "uk-field__hint"} role={error ? "alert" : undefined} style={{ minHeight: 18 }}>
+      <span className={error ? "uk-field__error" : "uk-field__hint"} role={error ? "alert" : undefined}>
         {error ?? ""}
       </span>
     </div>

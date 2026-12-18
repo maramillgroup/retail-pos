@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.unit_code, COALESCE(sum(l.qty), 0)::bigint AS \"qty!\"\n           FROM document_lines l\n           JOIN skus k ON k.id = l.sku_id\n           JOIN products p ON p.id = k.product_id\n           WHERE l.document_id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))\n           GROUP BY p.unit_code\n           ORDER BY p.unit_code",
+  "query": "SELECT p.unit_code, COALESCE(sum(l.qty), 0)::bigint AS \"qty!\"\n           FROM document_lines l\n           JOIN skus k ON k.id = l.sku_id\n           JOIN products p ON p.id = k.product_id\n           JOIN documents d ON d.id = l.document_id AND d.status = 'posted'\n           WHERE l.document_id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))\n           GROUP BY p.unit_code\n           ORDER BY p.unit_code",
   "describe": {
     "columns": [
       {
@@ -36,5 +36,5 @@
       null
     ]
   },
-  "hash": "aafd8e21d3571fde506d47333a303a3492e6a0ecf41a43d8f808ee7fc35683d4"
+  "hash": "ceb737148a835926bdd181b4733e07d5e614440828522a10ecdc0a00d3852f30"
 }

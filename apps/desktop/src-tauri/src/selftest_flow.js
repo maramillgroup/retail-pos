@@ -87,7 +87,7 @@
     );
     option.click();
     await wait(800);
-    const bar = await until(() => [...document.querySelectorAll(".lbls__bar span")].find((s) => text(s).startsWith("К печати")), "строка «К печати»");
+    const bar = await until(() => [...document.querySelectorAll(".uk-lbls__bar span")].find((s) => text(s).startsWith("К печати")), "строка «К печати»");
     const total = Number(/К печати: (\d+)/.exec(text(bar))[1]);
     const paper = printer.startsWith("Лист") ? "a4" : "thermal";
     log(`печать: ${file} — ${text(bar)}, бумага «${printer}»`);
@@ -129,11 +129,12 @@
     await wait(1000);
     log(`ожидание печати: ${JSON.stringify(window.__retailPrints)}`);
 
-    // Шаблон прихода: «+» → «Из Excel» → «Скачайте шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.
+    // Шаблон прихода: «+» → «Новый приход из Excel» → «Скачайте шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.
     await stock("Приход");
     await press("Новый приход");
-    await press("Из Excel");
-    await until(() => heading("Из Excel в приход"), "экран «Из Excel в приход»");
+    // Пункт «+» — «Новый приход из Excel»; заголовок экрана — «Новый приход из Excel» или «Из Excel в приход № N».
+    await press("Новый приход из Excel");
+    await until(() => heading("Из Excel в приход") || heading("Новый приход из Excel"), "экран «Из Excel в приход»");
     log("экран: Из Excel в приход");
     await press(/Скачайте шаблон/);
     log("файл: шаблон_прихода.xlsx — окно сохранения открыто");

@@ -1,0 +1,96 @@
+import type { ReactNode } from "react";
+import { Icon } from "./icons";
+
+/** Фото карточки: главное крупно, под ним миниатюры и «+» (до `max`). */
+export type CardPhotos = {
+  /** Адреса загруженных фото; `null` — ещё грузится. */
+  urls: (string | null)[];
+  alt: string;
+  current: number;
+  onPick: (i: number) => void;
+  /** «+» — добавить фото (нет — кнопки нет). */
+  onAdd?: () => void;
+  max?: number;
+};
+
+/**
+ * Шаблон экрана-карточки (§8.3, §8.5; решение заказчика к b1.7): шапка с названием, статусом и кнопками с подписями
+ * и «⋯» (`DocHeader` + `DocActions`), фото, поля «подпись — значение» в 3 колонки (2 — на 960, 1 — на узком окне),
+ * описание, затем таблицы и история (`DocSection`). Экран передаёт только содержание.
+ */
+export function CardScreen({
+  header,
+  photos,
+  fields,
+  description,
+  children,
+  after,
+}: {
+  header: ReactNode;
+  photos?: CardPhotos;
+  fields: [string, ReactNode][];
+  description?: string | null;
+  /** Таблицы и история. */
+  children?: ReactNode;
+  /** Панели, окна и сообщения экрана. */
+  after?: ReactNode;
+}) {
+  return (
+    <>
+      <div className="uk-card-head">{header}</div>
+      <section className={photos ? "uk-card-scr" : "uk-card-scr uk-card-scr--nophoto"} aria-label={photos ? "Фото и данные" : "Данные"}>
+        {photos && <CardPhotoBlock {...photos} />}
+        <dl className="uk-card-scr__fields">
+          {fields.map(([k, v]) => (
+            <div key={k} className="uk-card-scr__field">
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {description && (
+          <div className="uk-card-scr__desc">
+            <span>Описание</span>
+            <p>{description}</p>
+          </div>
+        )}
+      </section>
+      {children}
+      {after}
+    </>
+  );
+}
+
+function CardPhotoBlock({ urls, alt, current, onPick, onAdd, max = 4 }: CardPhotos) {
+  const src = urls[current];
+  return (
+    <div className="uk-card-scr__photos">
+      <div className="uk-card-scr__main" aria-label="Главное фото">
+        {src ? <img src={src} alt={alt} /> : <Icon name="photo" size={32} strokeWidth={1.5} />}
+      </div>
+      {(urls.length > 1 || onAdd) && (
+        <div className="uk-card-scr__thumbs">
+          {urls.map((u, i) => (
+            <button key={i} type="button" className={i === current ? "uk-card-scr__thumb uk-card-scr__thumb--on" : "uk-card-scr__thumb"} aria-label={`Фото ${i + 1}`} onClick={() => onPick(i)}>
+              {u && <img src={u} alt="" />}
+            </button>
+          ))}
+          {onAdd && urls.length < max && (
+            <button type="button" className="uk-card-scr__thumb uk-card-scr__add" aria-label="Добавить фото" onClick={onAdd}>
+              +
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Кнопка под таблицей: «Показать всю историю · 42 ›». */
+export function MoreButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" className="uk-more" onClick={onClick}>
+      {children}
+    </button>
+  );
+}

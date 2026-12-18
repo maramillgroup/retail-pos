@@ -1,20 +1,29 @@
+import { createContext, useContext } from "react";
 import { SectionTabs } from "@retail/ui-kit";
 
-/** Вкладки «Настроек» (макет Roles): настоящие — «Компания» и «Роли и права», остальные — «скоро». */
-export function SettingsTabs({ current, company, roles }: { current: "company" | "roles"; company: boolean; roles: boolean }) {
+/** Сотрудник — владелец: вкладка «Связь и копии» (замечание 140 к b1.6). */
+export const OwnerContext = createContext(false);
+
+export type SettingsTab = "company" | "roles" | "sync";
+
+/**
+ * Вкладки «Настроек» (макет Roles). Вкладка без права не показывается вовсе (замечание 138 к b1.6); «скоро» — только
+ * у того, чего в программе ещё нет. Свой PIN-код и внешний вид — в «Мой профиль» меню магазина (замечание 139),
+ * «Связь и копии» («Отвязать этот компьютер») — только владельцу (замечание 140).
+ */
+export function SettingsTabs({ current, company, roles }: { current: SettingsTab; company: boolean; roles: boolean }) {
+  const owner = useContext(OwnerContext);
   return (
     <SectionTabs
       label="Разделы настроек"
       current={current}
       tabs={[
-        { key: "company", label: "Компания", href: company ? "#/settings/company" : undefined },
-        { key: "roles", label: "Роли и права", href: roles ? "#/settings" : undefined },
-        { key: "security", label: "PIN и защита" },
+        ...(company ? [{ key: "company", label: "Компания", href: "#/settings/company" }] : []),
+        ...(roles ? [{ key: "roles", label: "Роли и права", href: "#/settings" }] : []),
         { key: "print", label: "Печать" },
         { key: "customers", label: "Клиенты" },
         { key: "assist", label: "Помощник" },
-        { key: "sync", label: "Связь и копии" },
-        { key: "look", label: "Внешний вид" },
+        ...(owner ? [{ key: "sync", label: "Связь и копии", href: "#/settings/sync" }] : []),
         { key: "modules", label: "Модули" },
       ]}
     />

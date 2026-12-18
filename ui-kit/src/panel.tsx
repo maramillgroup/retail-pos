@@ -3,8 +3,6 @@ import { createContext, useCallback, useContext, useEffect, useId, useState, typ
 
 /** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
 const PanelCloseContext = createContext<() => void>(() => undefined);
-/** Номер попытки «Сохранить» в панели: строки формы снова показывают свои ошибки. */
-const PanelAttemptContext = createContext(0);
 
 /** Кнопка «Отмена» боковой панели: при изменениях спрашивает «Закрыть?», как × и Esc. */
 export function PanelCancel({ label = "Отмена" }: { label?: string }) {
@@ -51,8 +49,8 @@ export function SidePanel({
   // Ввод в поле, нажатие ступеньки, выбор причины — изменения; панель сама это видит (замечание 9 к b1.3): ×, Esc,
   // щелчок мимо и «Отмена» спрашивают одинаково во всех панелях. `dirty` — если форма знает точнее.
   const [touched, setTouched] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const changed = Boolean(dirty) || touched;
+  // Только просмотр (без «Отмены») — менять нечего: закрывается без вопроса, даже после щелчка по фото.
+  const changed = cancel && (Boolean(dirty) || touched);
   const tryClose = useCallback(() => (changed ? setAsking(true) : onClose()), [changed, onClose]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
   // (замечание 20 к b1.2).
@@ -86,11 +84,12 @@ export function SidePanel({
           if (t.type !== "search" && !t.closest("[data-no-dirty]")) setTouched(true);
         }}
         onClick={(e) => {
+          // Выбор товара в поиске — не изменение: «Отмена» сразу после него не спрашивает (замечание 44 к b1.6).
+          if ((e.target as Element).closest("[data-no-dirty]")) return;
           if ((e.target as Element).closest(".uk-stepper__btn, .stepper__btn, [role=radio], [role=checkbox], [role=option], .uk-photos, [data-dirty]")) setTouched(true);
         }}
       >
         <PanelCloseContext.Provider value={tryClose}>
-        <PanelAttemptContext.Provider value={attempt}>
         <header className="uk-sp__head">
           <div className="uk-sp__titles">
             <h2 id={id} className="uk-sp__title">
@@ -126,7 +125,6 @@ export function SidePanel({
               className="uk-sp__foot-end"
               onClickCapture={(e) => {
                 const btn = (e.target as HTMLElement).closest("button");
-                if (btn?.classList.contains("uk-btn48--primary")) setAttempt((n) => n + 1);
                 const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
                 if (!btn || !btn.classList.contains("uk-btn48--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
                 e.preventDefault();
@@ -139,7 +137,6 @@ export function SidePanel({
             </span>
           </footer>
         )}
-        </PanelAttemptContext.Provider>
         </PanelCloseContext.Provider>
       </aside>
     </div>
@@ -173,20 +170,14 @@ export function PanelRow({
 }) {
   const id = useId();
   // Одна схема ошибок для всех форм (замечания 12–14 к b1.5): ошибка — под полем, место под неё есть заранее (форма
-  // не сдвигается и набор не теряется); ввод в поле убирает старую ошибку до следующей проверки.
+  // не сдвигается и набор не теряется). Своя проверка при выходе (`check`) убирается вводом в поле; ошибку формы
+  // форма убирает сама — живую ошибку («1,5» в «Полок») скрывать нельзя (замечание 73 к b1.6).
   const [own, setOwn] = useState<string | null>(null);
-  const [stale, setStale] = useState(false);
-  // Новая попытка «Сохранить» показывает ошибку формы снова, даже если текст тот же.
-  const attempt = useContext(PanelAttemptContext);
-  useEffect(() => setStale(false), [error, attempt]);
-  const shown = own ?? (stale ? null : (error ?? null));
+  const shown = own ?? error ?? null;
   return (
     <div
       className={shown ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}
-      onInput={() => {
-        setOwn(null);
-        setStale(true);
-      }}
+      onInput={() => setOwn(null)}
       onBlur={(e) => {
         if (!check || e.currentTarget.contains(e.relatedTarget as Node | null)) return;
         setOwn(check());
@@ -210,6 +201,22 @@ export function PanelRow({
       ) : (
         <span className="uk-sp__under">{hint ?? ""}</span>
       )}
+    </div>
+  );
+}
+
+/**
+ * Поле только для чтения: «подпись — значение», пустое — «—», без звёздочки и подсказок (замечание 43 к b1.6).
+ * Одинаково для текста, списка и числа.
+ */
+export function PanelValue({ label, value }: { label: string; value: ReactNode }) {
+  const empty = value === null || value === undefined || value === "";
+  return (
+    <div className="uk-sp__field">
+      <div className="uk-sp__row">
+        <span className="uk-sp__label">{label}</span>
+        <span className="uk-sp__value">{empty ? "—" : value}</span>
+      </div>
     </div>
   );
 }
@@ -266,6 +273,128 @@ export function DisclosureRow({ title, children }: { title: string; children: Re
         </span>
       </button>
       {open && <dl className="uk-disc__body">{children}</dl>}
+    </div>
+  );
+}
+
+/** Кнопка внизу панели: основная — зелёная, опасная — «Убрать из документа», обычная — серая. */
+export interface PanelAction {
+  label: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  /** Подпись для чтения с экрана, если на кнопке не только текст. */
+  ariaLabel?: string;
+  /** Подсказка при наведении — почему кнопка неактивна. */
+  tip?: string;
+  /** Вид кнопки слева: «Убрать из документа» — предупреждение, «Удалить поставщика» — обычная. */
+  kind?: "warn" | "grey";
+}
+
+/**
+ * Шаблон боковой панели-формы (§8.3; решение заказчика к b1.7): поля `PanelRow` с местом под ошибку, просмотр —
+ * `PanelValue`; внизу «Отмена · основная кнопка», слева — «Итого» или «Убрать из документа»; «Изменения не
+ * сохранены» при закрытии. Экран задаёт только содержание и действия — кнопки панель рисует сама.
+ */
+export function FormPanel({
+  primary,
+  secondary,
+  remove,
+  total,
+  note,
+  readOnly,
+  ...rest
+}: Omit<Parameters<typeof SidePanel>[0], "footer" | "footerStart" | "cancel"> & {
+  /** Основное действие: «Сохранить», «Добавить в приход · 5». */
+  primary?: PanelAction;
+  /** Второе действие справа: «Сохранить и добавить ещё». */
+  secondary?: PanelAction;
+  /** Слева: «Убрать из документа», «Удалить поставщика». */
+  remove?: PanelAction;
+  /** Слева: «Итого: 5 пар» — передаётся «5 пар». */
+  total?: string;
+  /** Слева серым: «Чтобы убрать место, сначала переложите товар». */
+  note?: string;
+  /** Только просмотр — одна кнопка «Закрыть». */
+  readOnly?: boolean;
+}) {
+  const btn = (a: PanelAction, kind: "primary" | "grey" | "warn") => {
+    const b = (
+      <button type="button" className={`uk-btn48 uk-btn48--${kind}`} disabled={a.disabled} aria-label={a.ariaLabel} onClick={a.onClick}>
+        {a.label}
+      </button>
+    );
+    return a.tip ? <span data-tip={a.tip}>{b}</span> : b;
+  };
+  return (
+    <SidePanel
+      {...rest}
+      cancel={!readOnly}
+      footerStart={
+        remove ? (
+          btn(remove, remove.kind ?? "warn")
+        ) : total !== undefined ? (
+          <span>
+            Итого: <strong>{total}</strong>
+          </span>
+        ) : note ? (
+          <span className="uk-sp__note">{note}</span>
+        ) : undefined
+      }
+      footer={
+        readOnly ? (
+          <PanelCancel label="Закрыть" />
+        ) : primary || secondary ? (
+          <>
+            {secondary && btn(secondary, "grey")}
+            {primary && btn(primary, "primary")}
+          </>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/**
+ * Небольшая таблица внутри панели (размеры товара в «Изменить товар»): без сортировки и настройки столбцов.
+ * `kind` столбца: `pill` — таблетки размеров, `code` — штрихкод моноширинным.
+ */
+export function PanelTable({
+  caption,
+  columns,
+  rows,
+}: {
+  caption: string;
+  columns: { title: string; kind?: "pill" | "code" }[];
+  rows: { key: string; cells: ReactNode[] }[];
+}) {
+  return (
+    <div className="uk-szt-wrap">
+      <table className="uk-szt">
+        <caption className="uk-visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c.title} scope="col">
+                {c.title}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              {r.cells.map((cell, i) => {
+                const kind = columns[i]?.kind;
+                return (
+                  <td key={i} className={kind === "pill" ? "uk-szt__size" : kind === "code" ? "uk-szt__code" : undefined}>
+                    {cell}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

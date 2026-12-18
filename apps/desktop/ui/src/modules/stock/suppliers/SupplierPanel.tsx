@@ -1,5 +1,17 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, PanelRow, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
+import {
+  ConfirmDialog,
+  CountedInput,
+  PanelRow,
+  PanelValue,
+  FormPanel,
+  formatPhone,
+  phoneError,
+  phoneText,
+  scrollToFirstError,
+  taxIdError,
+  Press,
+} from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -102,7 +114,11 @@ export function SupplierPanel({
     }
   };
 
-  const field = (label: string, key: keyof SupplierInput, value: string | null, onChange: (v: string) => void, placeholder = "", opts: { type?: string; max?: number; required?: boolean; mode?: "numeric" | "tel"; check?: (v: string) => string | null } = {}) => (
+  // Без права править — «подпись — значение» текстом, пустое — «—», как в «Добавить товар» (замечание 136 к b1.6).
+  const field = (label: string, key: keyof SupplierInput, value: string | null, onChange: (v: string) => void, placeholder = "", opts: { type?: string; max?: number; required?: boolean; mode?: "numeric" | "tel"; check?: (v: string) => string | null } = {}) =>
+    !canEdit ? (
+      <PanelValue label={label} value={text(value) || "—"} />
+    ) : (
     <PanelRow label={label} wide required={opts.required} error={errs[key]}>
       {(id) => (
         <CountedInput
@@ -127,43 +143,30 @@ export function SupplierPanel({
   );
 
   return (
-    <SidePanel
-      cancel={canEdit}
+    <FormPanel
+      readOnly={!canEdit}
       title={supplier ? supplier.name : "Новый поставщик"}
       onClose={onClose}
       dirty={canEdit && dirty}
-      footerStart={
-        canEdit && supplier && onDeleted ? (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => setAsking(true)}>
-            Удалить поставщика
-          </button>
-        ) : undefined
+      // Есть приходы — «Удалить поставщика» неактивна, при наведении — почему (замечание 42 к b1.6).
+      remove={
+        canEdit && supplier && onDeleted
+          ? { label: "Удалить поставщика", kind: "grey", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
+          : undefined
       }
-      footer={
-        canEdit ? (
-          <>
-            <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => void save()}>
-              Сохранить
-            </button>
-          </>
-        ) : (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-            Закрыть
-          </button>
-        )
-      }
+      primary={canEdit ? { label: "Сохранить", disabled: busy, onClick: () => void save() } : undefined}
     >
       {similar && (
         <div className="uk-cf__error uk-sp__hit" role="alert">
           <span>{similar.text}</span>
           {similar.existing && (
-            <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => similar.existing && onSaved(similar.existing)}>
+            <Press look="panel-primary" disabled={busy} onClick={() => similar.existing && onSaved(similar.existing)}>
               Выбрать этого поставщика
-            </button>
+            </Press>
           )}
-          <button type="button" className="uk-btn48 uk-btn48--grey" disabled={busy} onClick={() => void save(true)}>
+          <Press look="panel-grey" disabled={busy} onClick={() => void save(true)}>
             Создать всё равно
-          </button>
+          </Press>
         </div>
       )}
       {error && (
@@ -178,6 +181,9 @@ export function SupplierPanel({
       {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel", check: phoneError })}
       {field("Город", "city", f.city, (v) => set({ city: opt(v) }), "", { max: 60 })}
       {field("Адрес", "address", f.address, (v) => set({ address: opt(v) }), "", { max: 200 })}
+      {!canEdit ? (
+        <PanelValue label="Условия" value={text(f.delivery_terms) || "—"} />
+      ) : (
       <PanelRow label="Условия" wide>
         {(id) => (
           <textarea
@@ -191,6 +197,7 @@ export function SupplierPanel({
           />
         )}
       </PanelRow>
+      )}
       {asking && supplier && (
         <ConfirmDialog
           title={`Удалить поставщика «${supplier.name}»?`}
@@ -207,6 +214,6 @@ export function SupplierPanel({
           Приходы этого поставщика ›
         </a>
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

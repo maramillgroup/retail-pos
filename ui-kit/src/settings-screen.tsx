@@ -1,0 +1,98 @@
+import type { ReactNode } from "react";
+
+/**
+ * Шаблон экрана настроек (§8.3; решение заказчика к b1.7): вкладки, описание, карточки с заголовком, строки
+ * «подпись — поле — пояснение» и кнопки внизу карточки. На узком окне строка — в столбик. Своего оформления у экрана нет.
+ */
+export function SettingsScreen({ tabs, lead, label, children, after }: { tabs?: ReactNode; lead?: ReactNode; label?: string; children: ReactNode; after?: ReactNode }) {
+  return (
+    <section className="uk-scr-page" aria-label={label}>
+      {tabs}
+      {lead && <p className="uk-scr-page__lead">{lead}</p>}
+      {children}
+      {after}
+    </section>
+  );
+}
+
+export function SettingsCard({ title, busy, foot, children }: { title?: string; busy?: boolean; foot?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="uk-card uk-set-card" aria-busy={busy || undefined}>
+      {title && <h2 className="uk-set-card__title">{title}</h2>}
+      {children}
+      {foot && <div className="uk-set-card__foot">{foot}</div>}
+    </div>
+  );
+}
+
+/**
+ * Строка настройки: подпись слева, поле справа, пояснение или ошибка под полем. `htmlFor` — подпись связана с полем;
+ * `reserve` — место под ошибку есть заранее, строка не прыгает.
+ */
+export function SettingsRow({
+  label,
+  htmlFor,
+  hint,
+  error,
+  reserve,
+  children,
+}: {
+  label?: ReactNode;
+  htmlFor?: string;
+  hint?: ReactNode;
+  error?: string | null;
+  reserve?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={error ? "uk-set-row uk-field--err" : "uk-set-row"}>
+      {label !== undefined &&
+        (htmlFor ? (
+          <label className="uk-set-row__label" htmlFor={htmlFor}>
+            {label}
+          </label>
+        ) : (
+          <span className="uk-set-row__label">{label}</span>
+        ))}
+      {children}
+      {error ? (
+        <span className="uk-set-row__hint uk-sp__err" role="alert">
+          {error}
+        </span>
+      ) : (
+        (hint || reserve) && <span className="uk-set-row__hint">{hint}</span>
+      )}
+    </div>
+  );
+}
+
+/** Кнопки внизу карточки настроек: «Сохранено», «Сохранить». */
+export function SettingsFoot({ children }: { children: ReactNode }) {
+  return <div className="uk-set-card__foot">{children}</div>;
+}
+
+/** Пояснение в карточке настроек без поля. */
+export function SettingsNote({ children }: { children: ReactNode }) {
+  return <p className="uk-set-row__hint">{children}</p>;
+}
+
+/**
+ * Шаблон экрана входа (§8.3): знак магазина, заголовок, строка под ним и карточка — регистрация компьютера, вход
+ * по бейджу или PIN-коду, смена временного PIN-кода.
+ */
+export function EntryScreen({ title, lead, brand = true, children }: { title: string; lead?: ReactNode; brand?: boolean; children: ReactNode }) {
+  return (
+    <div className="uk-center-screen">
+      <main className="uk-scr-narrow">
+        {brand && (
+          <div className="uk-brand-mark" aria-hidden="true">
+            У
+          </div>
+        )}
+        <h1 className="uk-screen-title">{title}</h1>
+        {lead && <p className="uk-screen-lead">{lead}</p>}
+        {children}
+      </main>
+    </div>
+  );
+}

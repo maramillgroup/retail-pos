@@ -325,3 +325,31 @@ pub async fn insert_price_history(conn: &mut PgConnection, p: PriceChange) -> Ap
     .await?;
     Ok(())
 }
+
+pub struct LastPrice {
+    pub product_id: Uuid,
+    pub old_price: i64,
+    pub new_price: i64,
+    pub source_type: String,
+    pub price_error: bool,
+}
+
+/// Последнее изменение цены каждого товара; `price_error` — переоценка с причиной «ошибка в цене» у его строки.
+pub async fn last_prices(conn: &mut PgConnection, products: &[Uuid], price_error: &str) -> AppResult<Vec<LastPrice>> {
+    Ok(sqlx::query_as!(
+        LastPrice,
+        r#"SELECT DISTINCT ON (h.product_id) h.product_id, h.old_price, h.new_price, h.source_type,
+                  EXISTS (SELECT 1 FROM document_lines l
+                          JOIN skus k ON k.id = l.sku_id
+                          JOIN reasons r ON r.id = l.reason_id
+                          WHERE l.document_id = h.source_id AND k.product_id = h.product_id
+                            AND r.name = $2) AS "price_error!"
+           FROM price_history h
+           WHERE h.product_id = ANY($1)
+           ORDER BY h.product_id, h.at DESC"#,
+        products,
+        price_error
+    )
+    .fetch_all(conn)
+    .await?)
+}

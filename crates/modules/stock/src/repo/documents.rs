@@ -54,13 +54,14 @@ pub struct Header {
     pub currency: String,
     pub supplier_id: Option<Uuid>,
     pub version: i32,
+    pub created_by: Option<Uuid>,
 }
 
 /// Шапка документа с блокировкой до конца транзакции: проведение и правка идут по одному.
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Header>> {
     Ok(sqlx::query_as!(
         Header,
-        r#"SELECT store_id, doc_type, number, status, currency AS "currency!", supplier_id, version
+        r#"SELECT store_id, doc_type, number, status, currency AS "currency!", supplier_id, version, created_by
            FROM documents WHERE id = $1 FOR UPDATE"#,
         id
     )
@@ -345,6 +346,7 @@ pub struct ViewRow {
     pub author_first: Option<String>,
     pub author_last: Option<String>,
     pub version: i32,
+    pub created_by: Option<Uuid>,
 }
 
 pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow>> {
@@ -353,7 +355,7 @@ pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow
         r#"SELECT d.id, d.store_id, d.doc_type, d.number, d.doc_date, d.status, d.supplier_id, s.name AS "supplier_name?",
                   d.supplier_doc_no, d.supplier_doc_date, d.reason_id, d.comment, d.total_qty, d.total_cost,
                   d.total_sale, d.total_sale_new, d.posted_at, d.unposted_at, d.unpost_reason, d.labels_printed_at, d.updated_at,
-                  u.first_name AS "author_first?", u.last_name AS "author_last?", d.version
+                  u.first_name AS "author_first?", u.last_name AS "author_last?", d.version, d.created_by
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by
@@ -509,15 +511,22 @@ pub struct ListTotals {
     pub total_cost: i64,
     pub total_sale: i64,
     pub total_sale_new: i64,
+    pub draft_count: i64,
+    pub draft_cost: i64,
 }
 
-/// Итоги по всем найденным (не только по первым 500 строкам); списания — вместе с расчётом черновиков.
+/// Итоги по всем найденным (не только по первым 500 строкам): суммы — только проведённых; черновики — отдельной
+/// цифрой, списания — по расчёту (замечание 121 к b1.6).
 pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<ListTotals> {
     Ok(sqlx::query_as!(
         ListTotals,
-        r#"SELECT count(*) AS "count!", COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END), 0)::bigint AS "total_cost!",
-                  COALESCE(sum(d.total_sale), 0)::bigint AS "total_sale!",
-                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS "total_sale_new!"
+        r#"SELECT count(*) AS "count!",
+                  COALESCE(sum(d.total_cost) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_cost!",
+                  COALESCE(sum(d.total_sale) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_sale!",
+                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_sale_new!",
+                  count(*) FILTER (WHERE d.status = 'draft') AS "draft_count!",
+                  COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END)
+                           FILTER (WHERE d.status = 'draft'), 0)::bigint AS "draft_cost!"
            FROM documents d
            WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))"#,
         f.store_id,
@@ -543,7 +552,7 @@ pub struct UnitQty {
     pub qty: i64,
 }
 
-/// Количество найденного по единицам: пары отдельно от штук (ТЗ 7.7).
+/// Количество найденного по единицам: пары отдельно от штук (ТЗ 7.7); только проведённые (замечание 121 к b1.6).
 pub async fn list_qty(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<UnitQty>> {
     Ok(sqlx::query_as!(
         UnitQty,
@@ -551,6 +560,7 @@ pub async fn list_qty(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<
            FROM document_lines l
            JOIN skus k ON k.id = l.sku_id
            JOIN products p ON p.id = k.product_id
+           JOIN documents d ON d.id = l.document_id AND d.status = 'posted'
            WHERE l.document_id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))
            GROUP BY p.unit_code
            ORDER BY p.unit_code"#,
@@ -639,17 +649,21 @@ pub struct HistoryRow {
     pub confirmed_by: String,
     pub comment: Option<String>,
     pub labels: Option<i32>,
+    /// Позиций после автосохранения черновика.
+    pub lines: Option<i32>,
+    pub user_id: Option<Uuid>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
 }
 
-/// «История» документа: журнал аудита без автосохранений черновика.
+/// «История» документа: журнал аудита; автосохранения черновика сворачивает `lookup::history`.
 pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<HistoryRow>> {
     Ok(sqlx::query_as!(
         HistoryRow,
-        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels, u.first_name AS "first_name?", u.last_name AS "last_name?"
+        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels,
+                  (a.diff->>'lines')::int AS lines, a.user_id, u.first_name AS "first_name?", u.last_name AS "last_name?"
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-           WHERE a.entity = 'documents' AND a.entity_id = $1 AND (a.action <> 'update' OR a.comment IS NOT NULL)
+           WHERE a.entity = 'documents' AND a.entity_id = $1
            ORDER BY a.at DESC"#,
         id
     )

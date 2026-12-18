@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  DocActions,
   SizePills,
   buildXlsx,
   ColumnsMenu,
@@ -25,6 +26,9 @@ import {
   type Column,
   type ConfirmBy,
   type ShareSettings,
+  DocumentScreen,
+  ScreenLoading,
+  Press,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -186,7 +190,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       setReasons(refs.reasons.filter((r) => r.operation === "writeoff"));
       setUnpostReasons(refs.reasons.filter((r) => r.operation === "unpost").map((r) => r.name));
     } catch (e) {
-      if (e instanceof RequestError && e.status === 404) setLoadError("Списание не найдено");
+      // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
+      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("writeoffs"));
       else {
         const t = errorText(envRef.current, e, "Не удалось загрузить списание");
         if (t) setLoadError(t);
@@ -250,7 +255,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const draft = doc?.status === "draft";
   useDropEmptyDraft(env.session, "writeoffs", id, draft && lines.length === 0);
-  const editable = draft && can(env, INFO.draft);
+  // Чужой черновик при праве «свои» — только просмотр (замечание 134 к b1.6): решает сервер.
+  const editable = draft && can(env, INFO.draft) && doc.editable;
 
   // Сканер: размер товара открывается в панели с количеством 1 (макет WriteoffDoc 02-add).
   // Сканер (ввод с клавиатуры и Enter, ADR-0019 п. 7): размера нет в черновике — панель с этим размером, 1 пара;
@@ -419,16 +425,17 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const short = useMemo(() => shortages(lines), [lines]);
   const shortSku = new Set(short.map((s) => s.sku));
 
-  const lineColumns: Column<Line>[] = [
+  // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
+  const lineColumns: Column<Line>[] = ([
     { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
-      title: "Кол-во",
+      title: "Количество",
       render: (l) => (
-        <span className="wo-qty">
+        <span className="uk-wo-qty">
           <b>{l.qty}</b>
-          {shortSku.has(l.sku_id) && l.available !== null && <span className="wo-short">на складе {l.available}</span>}
+          {shortSku.has(l.sku_id) && l.available !== null && <span className="uk-wo-short">на складе {l.available}</span>}
         </span>
       ),
     },
@@ -454,46 +461,37 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <button
-            type="button"
-            className="uk-rowx"
+          <Press
+            look="row-remove"
             aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
             onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
           >
             ×
-          </button>
+          </Press>
         ) : null,
     },
-  ];
+  ] as Column<Line>[]).filter((c) => can(env, "stock.products.view_cost") || c.key !== "cost");
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
-    { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
+    { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{h.comment || "—"}</span> },
+    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("writeoff.lines", lineColumns);
   const [histView, setHistView] = useStoredView("writeoff.history", histColumns);
 
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
-  if (!doc) {
-    return (
-      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка списания">
-        <Skeleton width="40%" />
-        <Skeleton />
-        <Skeleton />
-      </div>
-    );
-  }
+  if (!doc) return <ScreenLoading label="Загрузка списания" />;
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const totalCost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
-  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}${draft ? "" : " · только просмотр"}`;
-  const savedText = saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
+  const savedText = saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
   const seeCost = doc.total_cost !== null;
   const postBlocked = noLines ? "Добавьте хотя бы один товар" : short.length ? "Исправьте количество" : null;
 
-  const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Поставщик", "Причина", "Фото", ...(seeCost ? ["Себестоимость"] : [])];
+  const sheetHead = ["Товар", "Размер", "Количество", "Место", "Поставщик", "Причина", "Фото", ...(seeCost ? ["Себестоимость"] : [])];
   const sheetLines = lines.map((l) => [
     `${l.name} · арт. ${l.article}`,
     l.size_label ?? "—",
@@ -519,28 +517,29 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   return (
-    <>
-      <DocHeader
+    <DocumentScreen
+      header={
+<DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
         saved={editable ? savedText : undefined}
         actions={
+          // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
-            <>
-              {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" text="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-              {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
-            </>
+            <DocActions
+              primary={can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" text="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
+              items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : [])]}
+            />
           ) : (
-            <>
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => void askUnpost()} />}
-            </>
+            <DocActions items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />
-      {/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
+      }
+      banners={
+        <>
+{/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
       {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
       {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
@@ -558,7 +557,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
-      <DocSection
+        </>
+      }
+      lines={
+<DocSection
         title={`Позиции · ${lines.length}`}
         label="Позиции"
         tools={
@@ -581,7 +583,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
+          <div className="uk-ds__empty">Позиций нет. Отсканируйте товар или нажмите «+»</div>
         ) : (
           <DataTable
             caption="Позиции документа"
@@ -596,14 +598,18 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           />
         )}
       </DocSection>
-      <DocTotals
+      }
+      totals={
+<DocTotals
         items={[
           { label: "Количество", value: String(totalQty) },
           // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
           ...(seeCost ? [{ label: "По себестоимости", value: lines.some((l) => l.amount === null) ? "…" : totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0) }] : []),
         ]}
       />
-      <DocSection
+      }
+      history={
+<DocSection
         title="История"
         label="История"
         tools={
@@ -617,7 +623,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         }
       >
         {history === null ? (
-          <div className="list-skeleton">
+          <div className="uk-list-skeleton">
             <Skeleton />
           </div>
         ) : history.length === 0 ? (
@@ -626,14 +632,16 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
         )}
       </DocSection>
-
-      {panel && (
+      }
+      after={
+        <>
+{panel && (
         <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
       )}
       {dialog === "unpost" && (
         <ConfirmDialog
           title="Отменить проведение списания?"
-          text="Товары вернутся на склад, документ станет черновиком."
+          text="Остатки вернутся к прежним, документ станет черновиком."
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
           reasons={unpostReasons}
@@ -643,10 +651,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ConfirmDialog variant="pin" title="Провести списание" text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? ` · ${formatMoney(doc.total_cost)} по себестоимости` : ""}`} okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text="Позиции и фото брака удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text="Черновик будет удалён вместе с фото брака. Остатки не изменятся." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog
@@ -699,6 +707,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           />,
           document.body,
         )}
-    </>
+        </>
+      }
+    />
   );
 }

@@ -47,7 +47,8 @@ export function ToolButton({
   );
   const cls = `uk-tb uk-tb--${kind}${text ? " uk-tb--text" : ""}`;
   // Подсказка при наведении — своя: окно программы на Mac системные подсказки не показывает (замечание 11 к b1.4).
-  const tip = title ?? label;
+  // С подписью на кнопке подсказка не нужна — кроме пояснения, почему кнопка неактивна (замечание 89 к b1.6).
+  const tip = text ? title : (title ?? label);
   if (href) {
     return (
       <a className={cls} href={href} aria-label={label} data-tip={tip} data-active={active ? "true" : undefined}>
@@ -323,28 +324,38 @@ export function ListToolbar({
   plus?: ReactNode;
 }) {
   const id = useId();
-  // Узкое окно (§8.5; замечание 12 к b1.4): значки остаются в строке, поиск сворачивается в лупу.
-  const narrow = useNarrow(760);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchBox =
-    narrow && !searchOpen && !search ? (
-      <ToolButton icon="search" label="Поиск" onClick={() => setSearchOpen(true)} />
-    ) : (
-      <>
-        <label htmlFor={id} className="uk-visually-hidden">
-          Поиск
-        </label>
-        <input
-          id={id}
-          type="search"
-          className="uk-ltb__search"
-          placeholder={placeholder}
-          value={search}
-          autoFocus={narrow && searchOpen}
-          onChange={(e) => onSearch(e.target.value)}
-          onBlur={() => setSearchOpen(false)}
-        />
-      </>
+  // Узкое окно (§8.5 в редакции заказчика, замечание 61 к b1.6): строка поиска видна всегда, «Фильтры», ⚙ и
+  // «Поделиться» уходят в «⋯» (пункты со значком и текстом), зелёный «+» остаётся.
+  const narrow = useNarrow(900);
+  const ghost = useRef<HTMLSpanElement>(null);
+  const searchBox = (
+    <>
+      <label htmlFor={id} className="uk-visually-hidden">
+        Поиск
+      </label>
+      <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
+    </>
+  );
+  if (narrow)
+    return (
+      <div className="uk-ltb">
+        {searchBox}
+        <MoreMenu
+          label="Ещё: фильтры, столбцы, поделиться"
+          badge={filterCount || undefined}
+          items={[
+            { icon: "filter", label: filterCount ? `Фильтры · ${filterCount}` : "Фильтры", onClick: onToggleFilters },
+            { icon: "gear", label: "Столбцы", onClick: () => ghost.current?.querySelector<HTMLButtonElement>("button")?.click() },
+            { icon: "share", label: shareCount ? `Поделиться · ${shareCount}` : "Поделиться", onClick: onShare },
+          ]}
+        >
+          {/* ⚙ — невидимый, его меню открывается на месте «⋯». */}
+          <span ref={ghost} className="uk-ltb__ghost" aria-hidden="true">
+            {columns}
+          </span>
+        </MoreMenu>
+        {plus}
+      </div>
     );
   return (
     <div className="uk-ltb">
@@ -357,8 +368,116 @@ export function ListToolbar({
   );
 }
 
+export interface MoreItem {
+  icon: IconName;
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  /** Почему пункт неактивен. */
+  title?: string;
+  /** Короткая подпись на кнопке в широком окне: «Переоценить», «Этикетки» (замечание 89 к b1.6). */
+  text?: string;
+}
+
+/**
+ * «⋯» — второстепенные действия на узком окне (§8.5, замечание 61 к b1.6): пункты со значком и текстом. Одна деталь для
+ * списков, документов и карточки товара.
+ */
+export function MoreMenu({ label = "Ещё", items, badge, children }: { label?: string; items: MoreItem[]; badge?: number; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  return (
+    <span ref={box} className="uk-ltb__more">
+      <ToolButton icon="more" label={label} badge={badge} expanded={open} popup="menu" onClick={() => setOpen((o) => !o)} />
+      {children}
+      {open && (
+        <span className="uk-ltb__menu" role="menu">
+          {items.map((it) =>
+            it.href && !it.disabled ? (
+              <a key={it.label} role="menuitem" href={it.href} className={it.danger ? "uk-ltb__item uk-ltb__item--danger" : "uk-ltb__item"} onClick={() => setOpen(false)}>
+                <Icon name={it.icon} size={18} strokeWidth={2} />
+                {it.label}
+              </a>
+            ) : (
+              <button
+                key={it.label}
+                type="button"
+                role="menuitem"
+                className={it.danger ? "uk-ltb__item uk-ltb__item--danger" : "uk-ltb__item"}
+                disabled={it.disabled}
+                data-tip={it.disabled ? it.title : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  it.onClick?.();
+                }}
+              >
+                <Icon name={it.icon} size={18} strokeWidth={2} />
+                {it.label}
+              </button>
+            ),
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Действия шапки документа и карточки (§8.5 в редакции заказчика, замечание 61 к b1.6): на широком окне — значки,
+ * на узком главное действие («Провести», «Изменить») остаётся, остальное — в «⋯» со значком и текстом.
+ */
+export function DocActions({ primary, items }: { primary?: ReactNode; items: (MoreItem & { popup?: "dialog" | "menu" })[] }) {
+  const narrow = useNarrow(900);
+  const shown = items.filter(Boolean);
+  if (narrow)
+    return (
+      <>
+        {primary}
+        {shown.length > 0 && <MoreMenu label="Ещё" items={shown} />}
+      </>
+    );
+  return (
+    <>
+      {primary}
+      {shown.map((it) => (
+        <ToolButton
+          key={it.label}
+          icon={it.icon}
+          kind={it.danger ? "danger" : "grey"}
+          label={it.label}
+          href={it.disabled ? undefined : it.href}
+          popup={it.popup}
+          disabled={it.disabled}
+          title={it.title}
+          text={it.text}
+          onClick={it.onClick}
+        />
+      ))}
+    </>
+  );
+}
+
 /** Окно уже `px` (медиа-запрос; без него — не узкое). */
-function useNarrow(px: number) {
+export function useNarrow(px: number) {
   const q = `(max-width: ${px}px)`;
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(q).matches);
   useEffect(() => {
@@ -449,7 +568,25 @@ export function FilterChips({ chips }: { chips: { key: string; label: string; on
  * «Найдено: **6 приходов** · 64 пары · сумма закупа 1 051 000 ₸» и под ней «Выбрано: …» (макеты списков).
  * Числа и суммы — от сервера; здесь только вывод.
  */
-export function FoundLine({ count, rest, selected, label = "Найдено" }: { count: string; rest: string[]; selected?: string[] | null; label?: string }) {
+export function FoundLine({
+  count,
+  rest,
+  selected,
+  filtered = true,
+  label = filtered ? "Найдено" : "Всего",
+  actions,
+}: {
+  count: string;
+  rest: string[];
+  selected?: string[] | null;
+  /** Есть поиск или фильтр — «Найдено», нет — «Всего» (замечание 66 к b1.6). */
+  filtered?: boolean;
+  label?: string;
+  /** Действия с выбранными строками — справа от «Выбрано: …». */
+  actions?: ReactNode;
+}) {
+  // Пустой результат — без нулевых итогов «· на 0 ₸» (замечания 96, 109 к b1.6).
+  const parts = /^0(\s|$)/.test(count) ? [] : rest.filter(Boolean);
   return (
     <div className="uk-found">
       <span role="status">
@@ -457,14 +594,17 @@ export function FoundLine({ count, rest, selected, label = "Найдено" }: {
           {label}: <strong>{count}</strong>
         </span>
         {/* Переносится между частями, а не внутри «48 000 ₸» (замечание 44 к b1.2). */}
-        {rest.filter(Boolean).map((r) => (
+        {parts.map((r) => (
           <span key={r}>
             {" "}
             <span className="uk-found__part">· {r}</span>
           </span>
         ))}
       </span>
-      <div className="uk-found__sel">{selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}</div>
+      <div className="uk-found__sel">
+        {selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}
+        {selected && selected.length > 0 && actions}
+      </div>
     </div>
   );
 }

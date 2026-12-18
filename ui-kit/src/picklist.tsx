@@ -18,6 +18,7 @@ export function PickList({
   disabled,
   id: buttonId,
   invalid,
+  off,
 }: {
   label: string;
   value: string;
@@ -33,9 +34,13 @@ export function PickList({
   /** `id` кнопки — для `<label htmlFor>` поля формы. */
   id?: string;
   invalid?: boolean;
+  /** Пункты, которые выбрать нельзя: значение → почему. Видны серыми с пояснением (замечание 90 к b1.6). */
+  off?: Record<string, string>;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  // Внизу нет места — список открывается вверх (замечание 75 к b1.6).
+  const [up, setUp] = useState(false);
   const [active, setActive] = useState(-1);
   const [q, setQ] = useState("");
   const box = useRef<HTMLSpanElement>(null);
@@ -53,6 +58,9 @@ export function PickList({
     const at = options.findIndex(([v]) => v === (value || anchor));
     setQ("");
     setActive(at >= 0 ? at : Math.floor(options.length / 2));
+    const r = btn.current?.getBoundingClientRect();
+    // Высота списка — до ~320 px; нижняя кромка боковой панели с кнопками — около 90 px.
+    setUp(Boolean(r && window.innerHeight - r.bottom < 330 && r.top > window.innerHeight - r.bottom));
     setOpen(true);
   };
   const close = () => {
@@ -61,6 +69,7 @@ export function PickList({
   };
   const pick = (i: number) => {
     const o = shown[i];
+    if (o && off?.[o[0]]) return;
     if (o) onChange(o[0]);
     close();
   };
@@ -149,7 +158,9 @@ export function PickList({
         {current ? current[1] : placeholder}
       </button>
       {open && (
-        <span className="uk-pick__pop">
+        // Щелчок в списке не доходит до <label> вокруг поля: иначе метка «нажимала» кнопку и список открывался снова
+        // (замечание 75 к b1.6: «до» не закрывался после выбора).
+        <span className={up ? "uk-pick__pop uk-pick__pop--up" : "uk-pick__pop"} onClick={(e) => e.preventDefault()}>
           {withSearch && (
             <input
               className="uk-pick__search"
@@ -182,12 +193,15 @@ export function PickList({
                 data-i={i}
                 role="option"
                 aria-selected={v === value}
-                className={i === active ? "uk-pick__opt uk-pick__opt--active" : "uk-pick__opt"}
+                aria-disabled={off?.[v] ? true : undefined}
+                title={off?.[v]}
+                className={`uk-pick__opt${i === active ? " uk-pick__opt--active" : ""}${off?.[v] ? " uk-pick__opt--off" : ""}`}
                 onMouseEnter={() => setActive(i)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(i)}
               >
                 {t}
+                {off?.[v] && <small className="uk-pick__why"> · {off[v]}</small>}
               </li>,
             ])}
           </ul>

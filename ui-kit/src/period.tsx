@@ -34,7 +34,7 @@ function dateProblem([d, mo, y]: [number, number, number]): string | null {
 export function dateError(text: string): string | null {
   const p = splitDate(text);
   if (p === "") return null;
-  if (!p) return "Дата — в виде дд.мм.гггг, например 05.12.2026";
+  if (!p) return "Введите дату в формате дд.мм.гггг, например 05.12.2026";
   return dateProblem(p);
 }
 
@@ -171,7 +171,10 @@ export function DateField({
   onChange,
   label,
   invalid,
+  max,
 }: {
+  /** Последний разрешённый день «гггг-мм-дд»: позже — в календаре серым. */
+  max?: string;
   id?: string;
   /** «дд.мм.гггг». */
   value: string;
@@ -201,6 +204,7 @@ export function DateField({
         <Calendar
           value={parseDmy(value) || today}
           today={today}
+          max={max}
           onPick={(d) => {
             setCal(false);
             onChange(dmy(d));
@@ -217,7 +221,7 @@ function todayIsoLocal(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function Calendar({ value, today, onPick, onClose }: { value: string; today: string; onPick: (iso: string) => void; onClose: () => void }) {
+function Calendar({ value, today, max, onPick, onClose }: { value: string; today: string; max?: string; onPick: (iso: string) => void; onClose: () => void }) {
   const [month, setMonth] = useState(() => value.slice(0, 7));
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -264,7 +268,8 @@ function Calendar({ value, today, onPick, onClose }: { value: string; today: str
         ))}
         {cells.map((d, i) =>
           d ? (
-            <button key={d} type="button" className="uk-cal__day" aria-pressed={d === value} aria-current={d === today ? "date" : undefined} onClick={() => onPick(d)}>
+            // Запрещённые дни (позже `max`, например будущие для даты прихода) — серые, не выбираются (замечание 40 к b1.6).
+            <button key={d} type="button" className="uk-cal__day" aria-pressed={d === value} aria-current={d === today ? "date" : undefined} disabled={max !== undefined && d > max} onClick={() => onPick(d)}>
               {Number(d.slice(8))}
             </button>
           ) : (

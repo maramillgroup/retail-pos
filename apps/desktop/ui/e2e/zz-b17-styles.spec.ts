@@ -1,0 +1,224 @@
+import { expect, test, type Page } from "@playwright/test";
+import { pick, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/**
+ * Стили по ТЗ §8 (решение заказчика к b1.7): тема и масштаб в «Мой профиль», витрина ui-kit внутри приложения —
+ * только владельцу; на 1440, 960 и 640 px в обеих темах окно не прокручивается вбок. Проверки — действиями, без снимков.
+ */
+const seed = readSeed();
+const root = (page: Page) => page.locator("html");
+
+async function enter(page: Page, who = "Дарья С. — Владелец", pin = "4821") {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await pick(page, "Сотрудник", who);
+  await typePin(page, pin);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+async function storeMenu(page: Page) {
+  // В узком окне у кнопки магазина видна только буква — по классу.
+  await page.locator(".uk-store__btn").first().click();
+}
+
+async function noSideScroll(page: Page, where: string) {
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(over, `${where}: окно прокручивается вбок на ${over} px`).toBeLessThanOrEqual(0);
+}
+
+test("тема и масштаб в «Мой профиль»: светлая, тёмная, как в системе; 90 / 100 / 115 %", async ({ page }) => {
+  await enter(page);
+  await storeMenu(page);
+  await page.getByRole("menuitem", { name: "Мой профиль" }).click();
+  const profile = page.getByRole("dialog", { name: "Мой профиль" });
+  const theme = profile.getByRole("radiogroup", { name: "Тема" });
+  const scale = profile.getByRole("radiogroup", { name: "Масштаб" });
+
+  await theme.getByRole("radio", { name: "Тёмная" }).click();
+  await expect(root(page)).toHaveAttribute("data-theme", "dark");
+  await expect(theme.getByRole("radio", { name: "Тёмная" })).toHaveAttribute("aria-checked", "true");
+  // Цвета берутся из второго набора токенов: фон окна в тёмной теме тёмный.
+  const dark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+  await theme.getByRole("radio", { name: "Как в системе" }).click();
+  await expect(root(page)).not.toHaveAttribute("data-theme", /.+/);
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(dark);
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(dark);
+
+  await scale.getByRole("radio", { name: /^115/ }).click();
+  await expect(root(page)).toHaveAttribute("data-scale", "115");
+  await scale.getByRole("radio", { name: /^90/ }).click();
+  await expect(root(page)).toHaveAttribute("data-scale", "90");
+
+  // Вернуть как было: светлая, 100 % — тема и масштаб применяются сразу, Esc закрывает без вопроса.
+  await theme.getByRole("radio", { name: "Светлая" }).click();
+  await scale.getByRole("radio", { name: /^100/ }).click();
+  await expect(root(page)).toHaveAttribute("data-theme", "light");
+  await expect(root(page)).toHaveAttribute("data-scale", "100");
+  await page.keyboard.press("Escape");
+  await expect(profile).toHaveCount(0);
+});
+
+test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, обе темы, 1440 / 960 / 640 px", async ({ page }) => {
+  await enter(page);
+  // Тема сотрудника до витрины («как в системе» — без атрибута): после ухода с витрины — она же.
+  const before = await root(page).getAttribute("data-theme");
+  await storeMenu(page);
+  await page.getByRole("menuitem", { name: "Витрина ui-kit" }).click();
+  await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toBeVisible();
+  const parts = page.getByRole("radiogroup", { name: "Раздел витрины" });
+  const themes = page.getByRole("radiogroup", { name: "Тема" });
+
+  for (const width of [1440, 960, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const t of ["Светлая", "Тёмная"]) {
+      await themes.getByRole("radio", { name: t }).click();
+      await expect(root(page)).toHaveAttribute("data-theme", t === "Тёмная" ? "dark" : "light");
+
+      await parts.getByRole("radio", { name: "Токены" }).click();
+      await expect(page.getByRole("region", { name: "Цвета" })).toContainText("--accent");
+      await noSideScroll(page, `токены, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Детали" }).click();
+      await expect(page.getByRole("region", { name: "Другие виды кнопок" })).toContainText("row-remove");
+      await noSideScroll(page, `детали, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Список" }).click();
+      const list = page.getByRole("radiogroup", { name: "Состояние списка" });
+      await expect(page.getByRole("table", { name: "Приходы" })).toBeVisible();
+      await list.getByRole("radio", { name: "Загрузка" }).click();
+      await expect(page.getByLabel("Загрузка приходов")).toBeVisible();
+      await list.getByRole("radio", { name: "Пусто" }).click();
+      await expect(page.getByText("Приходов пока нет")).toBeVisible();
+      await list.getByRole("radio", { name: "Ничего не найдено" }).click();
+      await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+      await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+      await expect(page.getByRole("table", { name: "Приходы" })).toBeVisible();
+      await list.getByRole("radio", { name: "Ошибка" }).click();
+      await expect(page.getByText("Не удалось загрузить приходы. Проверьте связь")).toBeVisible();
+      await noSideScroll(page, `список, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Документ" }).click();
+      const doc = page.getByRole("radiogroup", { name: "Состояние документа" });
+      await expect(page.getByRole("heading", { name: "Приход № 14" })).toBeVisible();
+      await doc.getByRole("radio", { name: "Проведён" }).click();
+      await doc.getByRole("radio", { name: "Отменён" }).click();
+      await doc.getByRole("radio", { name: "Загрузка" }).click();
+      await expect(page.getByLabel("Загрузка прихода")).toBeVisible();
+      await noSideScroll(page, `документ, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Карточка" }).click();
+      await expect(page.getByRole("region", { name: "Фото и данные" })).toContainText("Остаток");
+      await page.getByRole("radiogroup", { name: "Состояние карточки" }).getByRole("radio", { name: "Без фото" }).click();
+      await expect(page.getByRole("region", { name: "Данные", exact: true })).toContainText("Поставщик");
+      await noSideScroll(page, `карточка, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Настройки" }).click();
+      await page.getByRole("radiogroup", { name: "Состояние настроек" }).getByRole("radio", { name: "Ошибка в поле" }).click();
+      await expect(page.getByRole("alert").filter({ hasText: "Введите название магазина" })).toBeVisible();
+      await noSideScroll(page, `настройки, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Вход" }).click();
+      await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+      await noSideScroll(page, `вход, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Панель" }).click();
+      const panel = page.getByRole("dialog", { name: "Изменить поставщика" });
+      await page.getByRole("button", { name: "Изменение" }).click();
+      await panel.getByRole("button", { name: "Сохранить" }).click();
+      await expect(panel).toHaveCount(0);
+      await page.getByRole("button", { name: "С ошибкой" }).click();
+      await expect(panel.getByText("Укажите название")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      await page.getByRole("button", { name: "Только просмотр" }).click();
+      await page.getByRole("dialog", { name: "Поставщик" }).getByRole("button", { name: "Закрыть" }).last().click();
+      await expect(page.getByRole("dialog", { name: "Поставщик" })).toHaveCount(0);
+
+      await parts.getByRole("radio", { name: "Окна" }).click();
+      await page.getByRole("button", { name: "С PIN-кодом" }).click();
+      await expect(page.getByRole("dialog", { name: "Провести приход № 14?" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog", { name: "Провести приход № 14?" })).toHaveCount(0);
+    }
+  }
+
+  // Ушли с витрины — тема снова из «Мой профиль».
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+  await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toHaveCount(0);
+  if (before) await expect(root(page)).toHaveAttribute("data-theme", before);
+  else await expect(root(page)).not.toHaveAttribute("data-theme", /.+/);
+});
+
+test("витрины ui-kit нет у продавца — ни в меню магазина, ни по прямому адресу", async ({ page }) => {
+  await enter(page, "Татьяна — Продавец", "5937");
+  await storeMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Мой профиль" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Витрина ui-kit" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    window.location.hash = "#/kit";
+  });
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toHaveCount(0);
+});
+
+/** Таблицы, которые прокручиваются вбок: подпись, на сколько px шире, ширины столбцов — для поиска причины. */
+async function wideTables(page: Page): Promise<string[]> {
+  return page.locator(".uk-table-wrap").evaluateAll((ws) =>
+    ws
+      .filter((w) => w.scrollWidth > w.clientWidth + 1)
+      .map((w) => {
+        const cols = [...w.querySelectorAll("thead th")].map((th) => `${(th.textContent ?? "").trim() || "□"} ${Math.round(th.getBoundingClientRect().width)}`);
+        return `«${w.querySelector("caption")?.textContent ?? "таблица"}»: шире на ${w.scrollWidth - w.clientWidth} px (окно ${w.clientWidth}; ${cols.join(", ")})`;
+      }),
+  );
+}
+
+test("аудит b1.7: на 1440 и 1280 таблицы списков и карточки товара не прокручиваются вбок", async ({ page }) => {
+  await enter(page);
+  const tabs = ["Товары", "Приход", "Списание", "Переоценка", "Места хранения", "Поставщики"];
+  const found: string[] = [];
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const tab of tabs) {
+      await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+      await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.locator(".uk-table-wrap").first()).toBeVisible();
+      for (const w of await wideTables(page)) found.push(`${width} · ${tab}: ${w}`);
+      if (tab === "Товары") {
+        await page.locator("table.uk-table tbody a.uk-rowlink").first().click();
+        await expect(page.getByRole("region", { name: "Фото и данные" })).toBeVisible();
+        for (const w of await wideTables(page)) found.push(`${width} · карточка товара: ${w}`);
+      }
+    }
+  }
+  expect(found).toEqual([]);
+});
+
+test("аудит b1.7: на 640 меню магазина открывается поверх выехавшего меню и затемнения", async ({ page }) => {
+  await enter(page);
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
+  await expect(page.locator(".uk-sb__dim")).toBeVisible();
+  await storeMenu(page);
+  const item = page.getByRole("menuitem", { name: "Мой профиль" });
+  await expect(item).toBeVisible();
+  // Сверху в точке пункта — сам пункт, а не затемнение.
+  const top = await item.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return Boolean(at && (at === el || el.contains(at)));
+  });
+  expect(top, "пункт меню магазина закрыт затемнением").toBe(true);
+  await item.click();
+  await expect(page.getByRole("dialog", { name: "Мой профиль" })).toBeVisible();
+});

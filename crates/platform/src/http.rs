@@ -48,11 +48,18 @@ pub struct DeviceCtx {
 #[derive(Clone, Debug, Default)]
 pub struct Granted {
     pub permissions: Vec<Permission>,
+    /// Права с областью «свои»: только свои документы (ТЗ 5.2; замечания 31, 134 к b1.6).
+    pub own: Vec<Permission>,
 }
 
 impl Granted {
     pub fn has(&self, p: Permission) -> bool {
         self.permissions.contains(&p)
+    }
+
+    /// Право на все записи, а не только свои.
+    pub fn all(&self, p: Permission) -> bool {
+        self.has(p) && !self.own.contains(&p)
     }
 }
 
@@ -113,9 +120,18 @@ pub struct AppState {
 
 pub const DEVICE_HEADER: &str = "x-device-token";
 
+/// Маршрут модуля: метод, путь и доступ — для проверок по всем маршрутам (замечание 132 к b1.6).
+#[derive(Clone, Debug)]
+pub struct RouteSpec {
+    pub method: &'static str,
+    pub path: String,
+    pub access: Access,
+}
+
 /// Маршруты одного модуля.
 pub struct Routes {
     router: Router<AppState>,
+    specs: Vec<RouteSpec>,
 }
 
 impl Default for Routes {
@@ -126,7 +142,10 @@ impl Default for Routes {
 
 impl Routes {
     pub fn new() -> Self {
-        Routes { router: Router::new() }
+        Routes {
+            router: Router::new(),
+            specs: Vec::new(),
+        }
     }
 
     pub fn get<H, T>(self, path: &str, access: Access, handler: H) -> Self
@@ -134,7 +153,7 @@ impl Routes {
         H: Handler<T, AppState>,
         T: 'static,
     {
-        self.add(path, access, get(handler))
+        self.add("GET", path, access, get(handler))
     }
 
     pub fn post<H, T>(self, path: &str, access: Access, handler: H) -> Self
@@ -142,15 +161,26 @@ impl Routes {
         H: Handler<T, AppState>,
         T: 'static,
     {
-        self.add(path, access, post(handler))
+        self.add("POST", path, access, post(handler))
     }
 
-    fn add(self, path: &str, access: Access, method: MethodRouter<AppState>) -> Self {
+    /// Все маршруты модуля — список для тестов прав.
+    pub fn specs(&self) -> &[RouteSpec] {
+        &self.specs
+    }
+
+    fn add(mut self, verb: &'static str, path: &str, access: Access, method: MethodRouter<AppState>) -> Self {
+        self.specs.push(RouteSpec {
+            method: verb,
+            path: path.to_owned(),
+            access,
+        });
         let guarded = method.route_layer(middleware::from_fn(move |req: Request, next: Next| {
             check(access, req, next)
         }));
         Routes {
             router: self.router.route(path, guarded),
+            specs: self.specs,
         }
     }
 

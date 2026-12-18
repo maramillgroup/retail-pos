@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  DocActions,
   formatDateTime,
   SizePills,
   buildXlsx,
@@ -30,6 +31,9 @@ import {
   type Column,
   type ConfirmBy,
   type ShareSettings,
+  DocumentScreen,
+  ScreenLoading,
+  Press,
 } from "@retail/ui-kit";
 import {
   api,
@@ -145,6 +149,14 @@ export const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: 
  * «Сохранено · 17:52» — время последнего сохранения в часовом поясе компьютера; не сегодня — с датой
  * «17.12.2026, 23:22» (замечание 20 к b1.5).
  */
+/** «Черновик будет удалён…» и какие новые товары уйдут вместе с ним (замечания 66, 105 к b1.6). */
+function deleteText(lines: { product_id: string; name: string; new_in_draft: boolean }[]): string {
+  const names = [...new Map(lines.filter((l) => l.new_in_draft).map((l) => [l.product_id, l.name])).values()];
+  return names.length
+    ? `Черновик будет удалён. Остатки не изменятся. Будут удалены новые товары (${names.length}): ${names.join("; ")}.`
+    : "Черновик будет удалён. Остатки не изменятся.";
+}
+
 export function hhmm(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
@@ -231,7 +243,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       setZones(z);
       if (g) setSuggestions(g);
     } catch (e) {
-      if (e instanceof RequestError && e.status === 404) setLoadError("Приход не найден");
+      // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
+      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("receipts"));
       else {
         const t = errorText(envRef.current, e, "Не удалось загрузить приход");
         if (t) setLoadError(t);
@@ -299,11 +312,12 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     const code = presetCode.current;
     if (!code || !draft) return;
     presetCode.current = null;
-    window.history.replaceState(null, "", stockHref("receipts", id));
+    window.history.replaceState(window.history.state, "", stockHref("receipts", id));
     setPanel({ kind: "add", code });
   }, [draft, id]);
   useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);
-  const editable = draft && can(env, INFO.draft);
+  // Чужой черновик при праве «свои» — только просмотр (замечание 134 к b1.6): решает сервер.
+  const editable = draft && can(env, INFO.draft) && doc.editable;
 
   // Сканер: товар из базы открывается в панели с размером 1 (ТЗ 9.4).
   useScanner(
@@ -419,14 +433,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
-  const lineColumns: Column<Line>[] = [
+  // Без права «видеть себестоимость» закупки нет ни в столбцах, ни в ⚙, ни в печати (замечания 132, 135 к b1.6).
+  const seeCost = can(env, "stock.products.view_cost");
+  const lineColumns: Column<Line>[] = ([
     { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
-    { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
+    { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
     // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом
     // «Закупочная цена»; «Сумма закупа» и «×» остаются видны.
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
-    { key: "cost", hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
+    { key: "cost", hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="uk-imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
     { key: "price", title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
     { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
     {
@@ -435,17 +451,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <button
-            type="button"
-            className="uk-rowx"
+          <Press
+            look="row-remove"
             aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
             onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
           >
             ×
-          </button>
+          </Press>
         ) : null,
     },
-  ];
+  ] as Column<Line>[]).filter((c) => seeCost || (c.key !== "cost" && c.key !== "sum"));
   // Печать этикеток — «5 пар» в единице документа (макет ReceiptDone); у прочих записей — комментарий.
   const histNote = (h: HistoryEntry) => {
     if (h.labels === null) return h.comment || "—";
@@ -454,32 +469,32 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
-    { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
+    { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{histNote(h)}</span> },
+    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
 
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
-  if (!doc || !head) {
-    return (
-      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка прихода">
-        <Skeleton width="40%" />
-        <Skeleton />
-        <Skeleton />
-      </div>
-    );
-  }
+  if (!doc || !head) return <ScreenLoading label="Загрузка прихода" />;
 
   const supplier = suppliers.find((s) => s.id === head.supplier_id);
   const metaText = [dmy(head.doc_date), supplier?.name ?? doc.supplier_name ?? "поставщик не выбран", qtyText(doc.qty_units) || `0 ${plural(0, ["пара", "пары", "пар"])}`].join(" · ");
   const savedText =
-    saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+    saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
-  const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.cost_unknown ? "закупка не указана" : l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
-  const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
+  const sheetLines = lines.map((l) => [
+    `${l.name} · арт. ${l.article}`,
+    l.size_label ?? "—",
+    String(l.qty),
+    locationCode(l.location_id),
+    ...(seeCost ? [l.cost_unknown ? "закупка не указана" : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)] : []),
+    formatMoney(l.sale_price),
+    ...(seeCost ? [l.amount === null ? "—" : formatMoney(l.amount)] : []),
+  ]);
+  const sheetHead = ["Товар", "Размер", "Количество", "Место", ...(seeCost ? ["Закупочная цена"] : []), "Цена продажи", ...(seeCost ? ["Сумма закупа"] : [])];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
   // В печати — № и дата накладной, строка «Итого», отметка «Черновик» (замечание 55 к b1.2).
@@ -487,14 +502,19 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const subtitle = [metaText, invoice].filter(Boolean).join(" · ");
   // «Итого»: количество, сумма в ценах продажи (под «Ценой продажи») и сумма закупа (замечание 19 к b1.3).
   const saleTotal = lines.reduce((a, l) => a + l.sale_price * l.qty, 0);
-  const sheetTotal = ["Итого", "", String(doc.total_qty), "", "", `в ценах продажи ${formatMoney(saleTotal)}`, doc.total_cost === null ? "—" : formatMoney(doc.total_cost)];
+  const sheetTotal = seeCost
+    ? ["Итого", "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)]
+    : ["Итого", "", String(doc.total_qty), "", formatMoney(saleTotal)];
+  // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
+  const markupPct = doc.total_cost ? Math.round(((saleTotal - doc.total_cost) * 100) / doc.total_cost) : null;
+  const sheetSummary = [`В ценах продажи: ${formatMoney(saleTotal)}`, markupPct !== null ? `Наценка: ${markupPct} %` : ""].filter(Boolean).join(" · ");
   const sheetMark = draft ? "Черновик" : undefined;
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output === "save" && s.file === "xlsx") {
-      const rows = [...sheetLines, sheetTotal, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
+      const rows = [...sheetLines, sheetTotal, [sheetSummary], ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
       downloadFile(s.fileName, buildXlsx("Приход", sheetHead, rows, `${title} · ${subtitle}`), XLSX_MIME);
       return;
     }
@@ -503,49 +523,55 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   return (
-    <>
-      <DocHeader
+    <DocumentScreen
+      header={
+<DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={
           editable ? (
-            <button type="button" className="uk-dh__meta-btn uk-dh__meta-btn--edit" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">
+            <Press look="doc-meta" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">
               {metaText}
               <Icon name="pencil" size={14} strokeWidth={2} />
-            </button>
+            </Press>
           ) : (
-            `${metaText} · только просмотр`
+            metaText
           )
         }
         saved={editable ? savedText : undefined}
         actions={
+          // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
-            <>
-              {can(env, INFO.post) && (
-                <ToolButton
-                  icon="checkCircle"
-                  kind="primary"
-                  label="Провести"
-                  text="Провести"
-                  disabled={noLines}
-                  title={noLines ? "Добавьте хотя бы один товар" : "Провести"}
-                  // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).
-                  onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
-                />
-              )}
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-              {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
-            </>
+            <DocActions
+              primary={
+                can(env, INFO.post) && (
+                  <ToolButton
+                    icon="checkCircle"
+                    kind="primary"
+                    label="Провести"
+                    text="Провести"
+                    disabled={noLines}
+                    title={noLines ? "Добавьте хотя бы один товар" : "Провести"}
+                    // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).
+                    onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
+                  />
+                )
+              }
+              items={[
+                // Загрузка из Excel в открытый черновик (ADR-0028 п. 7; замечание 68 к b1.6).
+                ...(editable ? [{ icon: "file" as const, label: "Загрузить из Excel", href: `${stockHref("receipts", id)}/excel` }] : []),
+                { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : []),
+              ]}
+            />
           ) : (
-            <>
-              {can(env, "stock.labels.print") && <ToolButton icon="tag" label="Печать этикеток" href={stockHref("labels", id)} />}
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
-              {can(env, "stock.unpost") && <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => void askUnpost()} />}
-            </>
+            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", href: stockHref("labels", id) }] : []), { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />
-      {draft && doc.unposted_at && (
+      }
+      banners={
+        <>
+{draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
           {doc.unpost_reason ?? ""}
         </DoneBanner>
@@ -557,7 +583,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
-      <DocSection
+        </>
+      }
+      lines={
+<DocSection
         title={`Позиции · ${lines.length}`}
         label="Позиции"
         tools={
@@ -580,7 +609,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
+          <div className="uk-ds__empty">Позиций нет. Отсканируйте товар или нажмите «+»</div>
         ) : (
           <DataTable
             caption="Позиции документа"
@@ -595,7 +624,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           />
         )}
       </DocSection>
-      <DocTotals
+      }
+      totals={
+<DocTotals
         items={[
           { label: "Количество", value: String(doc.total_qty) },
           ...(doc.total_cost !== null ? [{ label: "Сумма закупа", value: formatMoney(doc.total_cost) }] : []),
@@ -603,7 +634,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           ...(doc.markup_bp !== null ? [{ label: "Наценка", value: formatPercentBp(doc.markup_bp) }] : []),
         ]}
       />
-      <DocSection
+      }
+      history={
+<DocSection
         title="История"
         label="История"
         tools={
@@ -617,7 +650,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         }
       >
         {history === null ? (
-          <div className="list-skeleton">
+          <div className="uk-list-skeleton">
             <Skeleton />
           </div>
         ) : history.length === 0 ? (
@@ -626,8 +659,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
         )}
       </DocSection>
-
-      {headPanel && refs && (
+      }
+      after={
+        <>
+{headPanel && refs && (
         <HeadPanel
           session={session}
           title={title}
@@ -644,7 +679,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {panel && panel.kind === "edit" && !draft && (
-        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} />
+        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} seeCost={seeCost} />
       )}
       {panel && refs && (draft || panel.kind !== "edit") && (
         <ProductPanel
@@ -661,6 +696,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onClose={() => setPanel(null)}
           linesOf={productLines}
           canChooseUnit={can(env, "stock.unpost")}
+          seeCost={seeCost}
         />
       )}
       {dialog === "no-supplier" && (
@@ -675,12 +711,27 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title="Провести приход" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ConfirmDialog
+          variant="pin"
+          title="Провести приход"
+          // Что проводим — одной строкой (замечание 103 к b1.6).
+          text={[
+            qtyText(doc.qty_units),
+            formatMoney(doc.total_cost ?? doc.total_sale),
+            supplier?.name ?? doc.supplier_name,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          okLabel="Подтвердить"
+          danger={false}
+          onConfirm={post}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === "unpost" && (
         <ConfirmDialog
           title="Отменить проведение прихода?"
-          text="Остатки уменьшатся обратно, документ станет черновиком. Если товар уже продан — отменить нельзя."
+          text="Остатки уменьшатся на количество из прихода, документ станет черновиком. Если товар уже продан — отменить нельзя."
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
           reasons={(refs?.reasons ?? []).filter((r) => r.operation === "unpost").map((r) => r.name)}
@@ -692,7 +743,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       {dialog === "delete" && (
         <ConfirmDialog
           title={`Удалить черновик прихода${numSuffix(doc.number)}?`}
-          text="Новые товары, заведённые в этом черновике, удалятся вместе с ним."
+          text={deleteText(doc.lines)}
           okLabel="Удалить"
           pin={false}
           onConfirm={remove}
@@ -722,6 +773,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               head={sheetHead}
               rows={sheetLines}
               total={sheetTotal}
+              summary={sheetSummary}
               mark={sheetMark}
               extra={extra(s)}
               date={dmy(doc.doc_date)}
@@ -747,6 +799,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                 head={sheetHead}
                 rows={sheetLines}
                 total={sheetTotal}
+                summary={sheetSummary}
                 mark={sheetMark}
                 extra={extra(printing)}
                 date={dmy(doc.doc_date)}
@@ -755,7 +808,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           />,
           document.body,
         )}
-    </>
+        </>
+      }
+    />
   );
 }
 
@@ -774,7 +829,7 @@ export function PrintSheet({ settings, sheet, onDone }: { settings: ShareSetting
     return () => window.clearTimeout(t);
   }, [onDone, settings]);
   return (
-    <PrintArea className="print-area--sheet">
+    <PrintArea className="uk-print-area--sheet">
       <style>{`@page { size: ${settings.format} ${settings.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[settings.margins]}; }`}</style>
       {sheet}
     </PrintArea>

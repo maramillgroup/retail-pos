@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
 use calamine::{Reader, Xlsx};
+use contracts::permissions::Permission;
 use contracts::stock::{
     DocumentView, ImportApplyInput, ImportCheck, ImportColumn, ImportFile, ImportRowInput, ImportRowView,
 };
@@ -394,10 +395,26 @@ pub async fn check(db: &Db, ctx: &Ctx, rows: &[ImportRowInput]) -> AppResult<Imp
     if rows.len() > MAX_ROWS {
         return Err(AppError::Validation(format!("Не больше {MAX_ROWS} строк")));
     }
+    let rows = without_cost(ctx, rows);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let c = check_in(&mut tx, None, rows).await?;
+    let c = check_in(&mut tx, None, &rows).await?;
     tx.commit().await?;
     Ok(c.view)
+}
+
+/// Без права «видеть себестоимость» закупка из файла не читается и не показывается в проверке (замечание 132
+/// к b1.6): строки идут как «закупка не указана».
+fn without_cost(ctx: &Ctx, rows: &[ImportRowInput]) -> Vec<ImportRowInput> {
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
+    rows.iter()
+        .cloned()
+        .map(|mut r| {
+            if !see_cost {
+                r.cost = String::new();
+            }
+            r
+        })
+        .collect()
 }
 
 async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowInput]) -> AppResult<Checked> {
@@ -582,7 +599,11 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 "cost",
                 format!("Закупочная цена «{}» — не число", row.cost.trim()),
             ),
-            Ok(Some(0)) => fail(&mut v, "cost", "Закупочная цена — больше нуля или пусто".into()),
+            Ok(Some(0)) => fail(
+                &mut v,
+                "cost",
+                "Закупочная цена должна быть больше нуля — или оставьте поле пустым".into(),
+            ),
             Ok(c) => v.cost = c,
         }
         match price {
@@ -660,13 +681,15 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
 
 /// «Добавить N строк в приход»: готовые строки — в черновик прихода одной транзакцией; строки с ошибками пропускаются.
 pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> AppResult<DocumentView> {
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let by = ctx.user()?;
     if input.rows.len() > MAX_ROWS {
         return Err(AppError::Validation(format!("Не больше {MAX_ROWS} строк")));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(input.version)).await?;
-    let checked = check_in(&mut tx, Some(id), &input.rows).await?;
+    let rows = without_cost(ctx, &input.rows);
+    let checked = check_in(&mut tx, Some(id), &rows).await?;
     if checked.ready.is_empty() {
         return Err(AppError::Validation(
             "Нет готовых строк — исправьте ошибки или загрузите другой файл".into(),
@@ -778,7 +801,8 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
                     line_no,
                     sku_id: sku,
                     qty,
-                    unit_cost: r.cost,
+                    // Закупку из файла берут только с правом «видеть себестоимость» (замечание 132 к b1.6).
+                    unit_cost: r.cost.filter(|_| see_cost),
                     sale_price: r.price,
                     new_price: None,
                     location_id: None,

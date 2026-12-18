@@ -176,6 +176,8 @@ pub struct Me {
     pub permissions: Vec<String>,
     pub menu: Vec<MenuItem>,
     pub must_change_pin: bool,
+    /// Владелец магазина: только ему видно «Отвязать этот компьютер» (замечание 140 к b1.6).
+    pub is_owner: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -194,7 +196,8 @@ pub struct FileRef {
     pub id: Uuid,
 }
 
-/// Право в карточке роли: раздел и название — из матрицы 5.2.
+/// Право в карточке роли: раздел и название — из матрицы 5.2. `scoped` — у права есть область «свои / все»
+/// (ТЗ 5.1: чеки, табель, обращения), `scope` — выбранная: `own` или `all` (замечание 31 к b1.6).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RolePermissionView {
@@ -203,6 +206,8 @@ pub struct RolePermissionView {
     pub title: String,
     pub granted: bool,
     pub require_pin: bool,
+    pub scoped: bool,
+    pub scope: String,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).
@@ -227,6 +232,7 @@ pub struct CreateRoleRequest {
 }
 
 /// «Сохранить роль»: название, права и блоки Главной; подтверждение PIN-кодом или бейджем сотрудника сессии.
+/// `own` — права с областью «свои» (остальные с областью — «все»).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SaveRoleRequest {
@@ -234,6 +240,8 @@ pub struct SaveRoleRequest {
     pub permissions: Vec<String>,
     pub home_blocks: Vec<String>,
     pub confirmation: Option<Confirmation>,
+    #[serde(default)]
+    pub own: Vec<String>,
 }
 
 /// «Удалить роль»: только своя роль магазина без сотрудников; подтверждение PIN-кодом или бейджем сотрудника сессии.
@@ -241,4 +249,39 @@ pub struct SaveRoleRequest {
 #[ts(export)]
 pub struct DeleteRoleRequest {
     pub confirmation: Option<Confirmation>,
+}
+
+/// Страна и валюта магазина — из пакета страны (ТЗ §3.9): «Казахстан, тенге (KZT)», знак «₸», мелкая единица «тиын».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RegionInfo {
+    pub country: String,
+    pub currency_code: String,
+    pub currency_name: String,
+    pub currency_sign: String,
+    pub minor_unit: String,
+    pub timezones: Vec<String>,
+}
+
+/// «Настройки › Компания › Магазин и регион» (ТЗ §9.9; замечание 36 к b1.6): название, БИН/ИИН, адрес, часовой пояс;
+/// страна и валюта — только просмотр; язык программы и чека — русский (казахский — позже).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompanyView {
+    pub name: String,
+    pub tax_id: String,
+    pub address: Option<String>,
+    pub timezone: String,
+    pub ui_lang: String,
+    pub region: RegionInfo,
+}
+
+/// Сохранить «Магазин и регион»: название, БИН/ИИН, адрес, часовой пояс.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompanyInput {
+    pub name: String,
+    pub tax_id: String,
+    pub address: Option<String>,
+    pub timezone: String,
 }

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Banner, ConfirmDialog, ErrorBanner, PinDots, PinPad, Select, Skeleton, useScanner } from "@retail/ui-kit";
+import {
+  Banner,
+  ErrorBanner,
+  PinDots,
+  PinPad,
+  Select,
+  Skeleton,
+  useScanner,
+  EntryScreen,
+} from "@retail/ui-kit";
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "../api/client";
 
 /**
@@ -13,16 +22,13 @@ export function LockScreen({
   reason,
   onLogin,
   onDeviceRevoked,
-  onUnlink,
 }: {
   deviceToken: string;
   storeName: string;
   reason: string | null;
   onLogin: (r: LoginResponse, enteredPin: string | null) => void;
   onDeviceRevoked: () => void;
-  onUnlink: (revoked?: boolean) => Promise<void>;
 }) {
-  const [askUnlink, setAskUnlink] = useState(false);
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<LockScreenUser | null>(null);
@@ -81,24 +87,18 @@ export function LockScreen({
   });
 
   return (
-    <div className="center-screen">
-      <main className="narrow">
-        <div className="brand-mark" aria-hidden="true">
-          У
-        </div>
-        <h1 className="screen-title">Вход в систему</h1>
-        <p className="screen-lead">{reason ?? storeName}</p>
-        <section className="uk-card lock-card" aria-label="Вход">
-          <span className="lock-card__title">Отсканируйте свой бейдж</span>
-          <span className="lock-card__sub">или выберите себя и введите PIN-код</span>
+    <EntryScreen title="Вход в систему" lead={reason ?? storeName}>
+        <section className="uk-card uk-lock-card" aria-label="Вход">
+          <span className="uk-lock-card__title">Отсканируйте свой бейдж</span>
+          <span className="uk-lock-card__sub">или выберите себя и введите PIN-код</span>
           {loadError ? (
             <ErrorBanner message={loadError} onRetry={() => void load()} />
           ) : users === null ? (
-            <div className="lock-card__user" aria-busy="true">
+            <div className="uk-lock-card__user" aria-busy="true">
               <Skeleton />
             </div>
           ) : (
-            <div className="lock-card__user">
+            <div className="uk-lock-card__user">
               <Select
                 label="Сотрудник"
                 value={selected?.user_id ?? ""}
@@ -121,20 +121,8 @@ export function LockScreen({
           {error && <Banner kind="error">{error}</Banner>}
           <PinPad value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
         </section>
-        <button type="button" className="lock-other" onClick={() => setAskUnlink(true)}>
-          Подключить другой магазин
-        </button>
-      </main>
-      {askUnlink && (
-        <ConfirmDialog
-          title="Подключить другой магазин?"
-          text={`Компьютер будет отвязан от магазина «${storeName}». Для подключения понадобятся e-mail и пароль владельца магазина.`}
-          okLabel="Отвязать и подключить"
-          pin={false}
-          onConfirm={() => onUnlink()}
-          onClose={() => setAskUnlink(false)}
-        />
-      )}
-    </div>
+        {/* «Подключить другой магазин» — только в «Настройки › Связь и копии» с PIN владельца: экран входа доступен
+            любому у компьютера (замечание 69 к b1.6). */}
+    </EntryScreen>
   );
 }

@@ -159,6 +159,8 @@ pub struct LineView {
     pub change_bp: Option<i64>,
     /// Приход: закупочная цена не указана (загрузка из Excel, ADR-0028 п. 4).
     pub cost_unknown: bool,
+    /// Товар заведён в этом черновике — удалится вместе с ним (замечание 105 к b1.6).
+    pub new_in_draft: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -200,6 +202,9 @@ pub struct DocumentView {
     pub updated_at: String,
     pub author: String,
     pub version: i32,
+    /// Черновик, который этот сотрудник может править и удалять: право черновика и, при области «свои», — автор
+    /// (замечание 134 к b1.6).
+    pub editable: bool,
     pub lines: Vec<LineView>,
 }
 
@@ -419,11 +424,15 @@ pub struct PersonRef {
 pub struct DocumentList {
     pub rows: Vec<DocumentSummary>,
     pub count: i32,
+    /// Количество — только проведённых (замечание 121 к b1.6).
     pub qty: Vec<QtyByUnit>,
-    /// Сумма закупа (приход) или себестоимость (списание: проведённые и расчёт черновиков — итог списка,
-    /// не расходы магазина, ADR-0018); без права — пусто.
+    /// Сумма закупа (приход) или себестоимость (списание) проведённых; без права — пусто.
     #[ts(type = "number | null")]
     pub total_cost: Option<i64>,
+    /// Найдено черновиков и их сумма закупа / расчёт себестоимости — отдельной цифрой (замечание 121 к b1.6).
+    pub draft_count: i32,
+    #[ts(type = "number | null")]
+    pub draft_cost: Option<i64>,
     #[ts(type = "number")]
     pub total_sale: i64,
     /// Переоценка: изменение в ценах продажи.
@@ -638,7 +647,7 @@ pub struct ProductBatchView {
 pub struct ProductEvent {
     pub at: String,
     pub kind: String,
-    /// «Приход», «Списание», «Изменена цена», «Создан товар» …
+    /// «Приход», «Списание», «Изменение цены», «Создание товара» …
     pub title: String,
     pub doc_id: Option<Uuid>,
     /// `receipt` / `writeoff` / `revalue`.

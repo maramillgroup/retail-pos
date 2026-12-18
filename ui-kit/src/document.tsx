@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Skeleton } from "./components";
 
 // Документ по макетам Receipt / ReceiptDone / WriteoffDoc / RevalueDoc.
 
@@ -91,5 +92,48 @@ export function ProductCell({ name, article, photo }: { name: string; article: s
         <span className="uk-pc__art">арт. {article}</span>
       </span>
     </span>
+  );
+}
+
+/** Загрузка экрана документа или карточки — одна деталь для всех (§8.6). */
+export function ScreenLoading({ label }: { label: string }) {
+  return (
+    <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label={label}>
+      <Skeleton width="40%" />
+      <Skeleton />
+      <Skeleton />
+    </div>
+  );
+}
+
+/**
+ * Шаблон экрана документа (§8.3; решение заказчика к b1.7): шапка со статусом и «Сохранено», главная кнопка и «⋯»
+ * (`DocHeader` + `DocActions`), плашки (проведён, отменён, ошибка сохранения, конфликт версий), позиции, итоги,
+ * история; окна «Провести», «Отменить проведение», «Удалить» и панели — после. Экран задаёт только содержание.
+ */
+export function DocumentScreen({
+  header,
+  banners,
+  lines,
+  totals,
+  history,
+  after,
+}: {
+  header: ReactNode;
+  banners?: ReactNode;
+  lines: ReactNode;
+  totals?: ReactNode;
+  history?: ReactNode;
+  after?: ReactNode;
+}) {
+  return (
+    <>
+      {header}
+      {banners}
+      {lines}
+      {totals}
+      {history}
+      {after}
+    </>
   );
 }

@@ -4,18 +4,12 @@ import {
   SelectBox,
   ColumnsMenu,
   DataTable,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
   FilterField,
   FilterPanel,
   FoundLine,
-  ListToolbar,
-  PageLead,
   Pager,
   ShareDialog,
   ShareSheet,
-  Skeleton,
   XLSX_MIME,
   buildXlsx,
   downloadFile,
@@ -31,12 +25,15 @@ import {
   type ShareSettings,
   outputSheet,
   sheetPaper,
+  sortRows,
+  ListScreen,
+  Press,
 } from "@retail/ui-kit";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { stockHref } from "../kinds";
+import { SEASONS as SEASON_LIST, stockHref } from "../kinds";
 import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
 import { PrintArea } from "../../../app/PrintArea";
@@ -60,13 +57,8 @@ const IDLE: [string, string][] = [
   ["60", "60+ дней"],
   ["90", "90+ дней"],
 ];
-/** Сезон в фильтре — полностью, в таблице — коротко, как в макете («О/В»). */
-const SEASONS: [string, string, string][] = [
-  ["winter", "Зима", "Зима"],
-  ["demi", "Осень/весна", "О/В"],
-  ["summer", "Лето", "Лето"],
-  ["all", "Всесезон", "Всесезон"],
-];
+/** Сезон — одним словом везде: «Осень-весна», без «О/В» (замечание 71 к b1.6); список — общий для склада. */
+const SEASONS: [string, string, string][] = SEASON_LIST.map(([k, t]) => [k, t, t]);
 
 interface Filters {
   stock: string;
@@ -161,7 +153,7 @@ function ProductCellView({ session, row }: { session: string; row: ProductRow })
   const [photo] = usePhotos(session, [row.photo_file_id]);
   return (
     <span className="uk-pc">
-      <span className="uk-pc__thumb prod-thumb" aria-hidden="true">
+      <span className="uk-pc__thumb uk-prod-thumb" aria-hidden="true">
         {photo && <img src={photo} alt="" />}
       </span>
       <span className="uk-pc__text">
@@ -272,7 +264,7 @@ export function Products({ env }: { env: StockEnv }) {
   const columns: Column<ProductRow>[] = useMemo(
     () => [
       { key: "name", title: "Товар", wrap: true, minWidth: 220, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
-      { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="prod-muted">{r.article}</span> },
+      { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
       { key: "season", hideBelow: 1050, title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
       {
         key: "sizes",
@@ -280,7 +272,7 @@ export function Products({ env }: { env: StockEnv }) {
         // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4).
         render: (r) => <SizePills sizes={r.sizes.map((z) => ({ label: sizeText(z.label, z.qty), off: z.qty <= 0 }))} />,
       },
-      { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <span style={{ fontWeight: 600 }}>{r.qty}</span> },
+      { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <b>{r.qty}</b> },
       { key: "price", title: "Цена", sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
       { key: "place", hideBelow: 900, title: "Место", sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
     ],
@@ -300,7 +292,8 @@ export function Products({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.product_id));
   const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
@@ -344,7 +337,7 @@ export function Products({ env }: { env: StockEnv }) {
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<ProductRow>, r: ProductRow): string =>
     c.key === "name"
-      ? `${r.name} · ${r.product_type}`
+      ? r.name
       : c.key === "article"
         ? r.article
         : c.key === "sizes"
@@ -358,7 +351,7 @@ export function Products({ env }: { env: StockEnv }) {
               ? formatMoney(r.price)
               : String(c.render(r) ?? "");
   const cellValue = (c: Column<ProductRow>, r: ProductRow): Cell => (c.key === "qty" ? r.qty : c.key === "price" ? r.price / 100 : cellText(c, r));
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}${filters.stock ? ` · ${name(STOCK, filters.stock)}` : ""}`;
+  const subtitle = chosen.length ? "Выбранные товары" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}${filters.stock ? ` · ${name(STOCK, filters.stock)}` : ""}`;
 
   const done = (s: ShareSettings) => {
     setShare(false);
@@ -394,22 +387,23 @@ export function Products({ env }: { env: StockEnv }) {
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
+      stamp
+      summary={`Итого: ${sheetRows.length} ${plural(sheetRows.length, FORMS)}${unitsText(sumUnits(sheetRows)) ? ` · ${unitsText(sumUnits(sheetRows))}` : ""} · на ${formatMoney(sheetRows.reduce((a, r) => a + r.amount, 0))}`}
       sheetName="Товары"
     />
   );
 
   return (
-    <>
-      <PageLead>Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: название, артикул или скан штрихкода"
-        filterCount={chips.length}
-        filtersOpen={panel}
-        onToggleFilters={openPanel}
-        columns={
-          <ColumnsMenu
+    <ListScreen
+      lead="Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения"
+      toolbar={{
+        search: search,
+        onSearch: setSearch,
+        placeholder: "Поиск: название, артикул или скан штрихкода",
+        filterCount: chips.length,
+        filtersOpen: panel,
+        onToggleFilters: openPanel,
+        columns: <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
               .filter((c): c is Column<ProductRow> => Boolean(c))
@@ -419,12 +413,11 @@ export function Products({ env }: { env: StockEnv }) {
             perPage={view.perPage}
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
             onReset={() => saveView(null)}
-          />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-      />
-      {panel && (
+          />,
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+      }}
+      filters={panel && (
         <FilterPanel
           onClose={openPanel}
           columns={4}
@@ -434,7 +427,8 @@ export function Products({ env }: { env: StockEnv }) {
             setFilters(draft);
             setPanel(false);
           }}
-          showLabel={pricesOk(draft) ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}` : "Проверьте цену"}
+          // Кнопка не меняется — ошибка у полей цены (замечание 81 к b1.6).
+          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
         >
           <Choice label="Наличие" all="Все" value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
           <FilterField label="Категория">
@@ -459,19 +453,18 @@ export function Products({ env }: { env: StockEnv }) {
           <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
           <FilterField label="Размер">
             {() => (
-              <div className="prod-size-pick" role="group" aria-label="Размеры">
+              <div className="uk-prod-size-pick" role="group" aria-label="Размеры">
                 {sizeChoices(data?.sizes ?? [], scales).map((z) => {
                   const on = sizesOf(draft.size).includes(z);
                   return (
-                    <button
+                    <Press
+                      look="size-pick" on={on}
                       key={z}
-                      type="button"
-                      className={on ? "prod-size-pick__b prod-size-pick__b--on" : "prod-size-pick__b"}
                       aria-pressed={on}
                       onClick={() => setDraft({ ...draft, size: (on ? sizesOf(draft.size).filter((x) => x !== z) : [...sizesOf(draft.size), z]).join(";") })}
                     >
                       {z}
-                    </button>
+                    </Press>
                   );
                 })}
               </div>
@@ -480,10 +473,10 @@ export function Products({ env }: { env: StockEnv }) {
           <Choice label="Поставщик" all="Все" value={draft.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setDraft({ ...draft, supplier: v })} />
           <FilterField label="Цена, ₸">
             {(id) => (
-              <div className="uk-fp__pair">
+              <div className="uk-fp__pair uk-fp__pair--row">
                 {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
-                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
-                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
+                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
+                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
                 {rangeError(draft) && (
                   <span className="uk-field__error" role="alert">
                     {rangeError(draft)}
@@ -492,47 +485,68 @@ export function Products({ env }: { env: StockEnv }) {
               </div>
             )}
           </FilterField>
-          <Choice label="Без продаж" all="Не важно" value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
+          <Choice label="Без продаж" all="Все" value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
         </FilterPanel>
       )}
-      <FilterChips chips={chips} />
-      {data && !error && <FoundLine count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
-      <div ref={tableTop}>
-        {error ? (
-          <ErrorBanner message={error} onRetry={() => void load()} />
-        ) : data === null ? (
-          <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка товаров">
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </div>
-        ) : rows.length === 0 && none ? (
-          <div className="uk-table-wrap">
-            <EmptyState text="Товаров пока нет — они появятся после первого прихода" />
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                filtered ? (
-                  <button
-                    type="button"
-                    className="uk-fp__reset"
-                    onClick={() => {
-                      setSearch("");
+      chips={chips}
+      found={data && (
+        <FoundLine
+          filtered={filtered}
+          count={`${data.count} ${plural(data.count, FORMS)}`}
+          rest={foundRest}
+          selected={selectedLine}
+          // Этикетки выбранных — рядом с «Выбрано», а не только в «Поделиться» (замечание 100 к b1.6, ADR-0026 п. 6).
+          actions={
+            chosen.length > 0 && (
+              <>
+                {can(env, "stock.labels.print") && (
+                  <Press look="act" onClick={openLabels}>
+                    Печать этикеток
+                  </Press>
+                )}
+                <Press look="act" onClick={() => setSelected(new Set())}>
+                  Снять выбор
+                </Press>
+              </>
+            )
+          }
+        />
+      )}
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка товаров"
+      empty={rows.length === 0}
+      filtered={!none}
+      emptyText="Товаров пока нет — они появятся после первого прихода"
+      onClear={filtered ? () => {
+        setSearch("");
                       setQ("");
                       setFilters(EMPTY);
-                    }}
-                  >
-                    Сбросить фильтры
-                  </button>
-                ) : undefined
-              }
-            />
-          </div>
-        ) : (
+      } : undefined}
+      after={
+        <>
+{share && (
+        <ShareDialog
+          title="Товары"
+          subtitle={subtitle}
+          defaultFileName={`Товары_${dmy(today)}`}
+          canExcel
+          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: openLabels }] : undefined}
+          preview={sheet}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing &&
+        <PrintArea className="uk-print-area--sheet">
+            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
+            {sheet(printing)}
+          </PrintArea>}
+        </>
+      }
+    >
+      <div ref={tableTop}>
           <DataTable
             caption="Товары"
             sort={sort}
@@ -565,25 +579,7 @@ export function Products({ env }: { env: StockEnv }) {
               />
             }
           />
-        )}
       </div>
-      {share && (
-        <ShareDialog
-          title="Товары"
-          subtitle={subtitle}
-          defaultFileName={`Товары_${dmy(today)}`}
-          canExcel
-          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: openLabels }] : undefined}
-          preview={sheet}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            {sheet(printing)}
-          </PrintArea>}
-    </>
+    </ListScreen>
   );
 }

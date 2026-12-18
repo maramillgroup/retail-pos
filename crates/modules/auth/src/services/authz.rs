@@ -22,9 +22,14 @@ pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid) -> AppResult<Grant
     }
     let codes = repo::role_permission_codes(&mut tx, user_id).await?;
     tx.commit().await?;
-    let mut permissions: Vec<Permission> = codes.iter().filter_map(|c| Permission::from_code(c)).collect();
+    let mut permissions: Vec<Permission> = codes.iter().filter_map(|(c, _)| Permission::from_code(c)).collect();
     permissions.sort();
-    Ok(Granted { permissions })
+    let own: Vec<Permission> = codes
+        .iter()
+        .filter(|(_, scope)| scope == "own")
+        .filter_map(|(c, _)| Permission::from_code(c))
+        .collect();
+    Ok(Granted { permissions, own })
 }
 
 /// Сотрудник — владелец магазина (встроенная роль `owner`): то, что ТЗ разрешает только владельцу без отдельного

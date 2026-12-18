@@ -94,7 +94,7 @@ export function ProductSearch<T>({
   };
 
   return (
-    <div className="uk-ps">
+    <div className="uk-ps" data-no-dirty>
       <input
         ref={input}
         type="search"

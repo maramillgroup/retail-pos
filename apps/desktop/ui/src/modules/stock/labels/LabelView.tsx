@@ -1,4 +1,4 @@
-import { Ean13, formatMoney } from "@retail/ui-kit";
+import { Ean13, PaperBox, formatMoney } from "@retail/ui-kit";
 import type { LabelItem } from "../../../api/client";
 import { SEASONS } from "../kinds";
 import type { LabelField, LabelKind, PriceMode } from "./kinds";
@@ -30,30 +30,30 @@ export function LabelView({
   // «Цена по акции»: «было» из переоценки — старая цена зачёркнута; нет «было» — обычная цена (ADR-0025 п. 3).
   const showOld = mode === "sale" && item.old_price !== null && item.old_price !== item.price;
   const showPrice = mode !== "none";
-  const cls = ["lbl", `lbl--${kind.key}`, frame ? "lbl--frame" : "", kind.vertical ? "lbl--vertical" : ""].filter(Boolean).join(" ");
+  const cls = ["uk-lbl", `uk-lbl--${kind.key}`, frame ? "uk-lbl--frame" : "", kind.vertical ? "uk-lbl--vertical" : ""].filter(Boolean).join(" ");
   return (
-    <div className={cls} style={{ width: `${kind.w}mm`, height: `${kind.h}mm`, ["--lbl-h" as string]: `${kind.h}mm` }} data-kind={kind.key}>
-      {on("shop") && <span className="lbl__shop">{storeName}</span>}
-      {on("name") && <span className="lbl__name">{item.name}</span>}
-      {meta && <span className="lbl__meta">{meta}</span>}
-      {on("mat") && item.material && <span className="lbl__mat">{item.material}</span>}
-      {on("maker") && item.brand && <span className="lbl__meta">Производитель: {item.brand}</span>}
-      <div className="lbl__mid">
-        {on("size") && item.size_label && <span className={kind.bigSize ? "lbl__size lbl__size--big" : "lbl__size"}>{item.size_label}</span>}
-        {on("place") && item.location_code && <span className="lbl__place">{item.location_code}</span>}
+    <PaperBox className={cls} w={kind.w} h={kind.h} kind={kind.key}>
+      {on("shop") && <span className="uk-lbl__shop">{storeName}</span>}
+      {on("name") && <span className="uk-lbl__name">{item.name}</span>}
+      {meta && <span className="uk-lbl__meta">{meta}</span>}
+      {on("mat") && item.material && <span className="uk-lbl__mat">{item.material}</span>}
+      {on("maker") && item.brand && <span className="uk-lbl__meta">Бренд: {item.brand}</span>}
+      <div className="uk-lbl__mid">
+        {on("size") && item.size_label && <span className={kind.bigSize ? "uk-lbl__size uk-lbl__size--big" : "uk-lbl__size"}>{item.size_label}</span>}
+        {on("place") && item.location_code && <span className="uk-lbl__place">{item.location_code}</span>}
         {showPrice && (
-          <span className="lbl__prices">
-            {showOld && <s className="lbl__old">{formatMoney(item.old_price ?? 0)}</s>}
-            <span className={kind.price === "big" ? "lbl__price lbl__price--big" : "lbl__price"}>{formatMoney(item.price)}</span>
+          <span className="uk-lbl__prices">
+            {showOld && <s className="uk-lbl__old">{formatMoney(item.old_price ?? 0)}</s>}
+            <span className={kind.price === "big" ? "uk-lbl__price uk-lbl__price--big" : "uk-lbl__price"}>{formatMoney(item.price)}</span>
           </span>
         )}
       </div>
       {on("range") && item.sizes.length > 0 && (
-        <div className="lbl__range">
-          <span className="lbl__meta">Размеры в наличии</span>
-          <span className="lbl__chips">
+        <div className="uk-lbl__range">
+          <span className="uk-lbl__meta">Размеры в наличии</span>
+          <span className="uk-lbl__chips">
             {item.sizes.map((z) => (
-              <span key={z.label} className={z.in_stock ? "lbl__chip" : "lbl__chip lbl__chip--off"}>
+              <span key={z.label} className={z.in_stock ? "uk-lbl__chip" : "uk-lbl__chip uk-lbl__chip--off"}>
                 {z.label}
               </span>
             ))}
@@ -62,12 +62,12 @@ export function LabelView({
       )}
       {on("code") && item.barcode && (
         <>
-          <span className="lbl__bars">
+          <span className="uk-lbl__bars">
             <Ean13 code={item.barcode} bare />
           </span>
-          <span className="lbl__digits">{item.barcode}</span>
+          <span className="uk-lbl__digits">{item.barcode}</span>
         </>
       )}
-    </div>
+    </PaperBox>
   );
 }

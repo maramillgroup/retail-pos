@@ -1,10 +1,20 @@
 import { SelectBox } from "./components";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
-import { formatMoney, phoneError, phoneText } from "./format";
+import { formatDateTime, formatMoney, phoneError, phoneText } from "./format";
 import { alignOfTitle } from "./table";
 import { MoneyValue, sheetRows } from "./xlsx";
+
+/** Номер, дата и числа на печати — в одну строку: «№ 3» не разрывается (замечание 120 к b1.6). */
+const NOWRAP = /^(№|Дата|Кол-во|Количество|Остаток|Цена|Сумма|В ценах продажи|Изменение|Статус)/;
+
+/** Сегодня «дд.мм.гггг»: лист печатается сегодня — к дате добавляется время. */
+function dmyNow(): string {
+  const d = new Date();
+  const p = (x: number) => String(x).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
 
 /** Копии печати — целое от 1 до 99. */
 const COPIES: NumberRules = { decimals: 0, min: 1, max: 99 };
@@ -123,8 +133,28 @@ export function ShareDialog({
   const fileName = `${s.fileName.trim()}${ext}`;
   // Имя файла без расширения: пусто и знаки / \ : * ? " < > | — ошибка; копии 1–99 — ошибка, а не молчаливая правка
   // (замечания 18, 21 к b1.3).
-  const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Без знаков / \\ : * ? \" < > |" : null;
+  const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Имя файла не должно содержать знаки / \\ : * ? \" < > |" : null;
   const [copiesText, setCopiesText] = useState("1");
+  // Предпросмотр на узком окне: лист уменьшается под ширину области, а не обрезается (замечание 122 к b1.6).
+  const prevRef = useRef<HTMLDivElement>(null);
+  const [prevZoom, setPrevZoom] = useState(1);
+  useLayoutEffect(() => {
+    const box = prevRef.current?.parentElement;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      // Лист A4 — постоянной ширины (560 px, альбомный — 680 px) плюс поля области; Excel прокручивается.
+      const sheet = prevRef.current?.querySelector<HTMLElement>(".uk-a4");
+      const need = sheet ? (sheet.classList.contains("uk-a4--land") ? 680 : 560) + 36 : 0;
+      setPrevZoom((z) => {
+        const next = need ? Math.min(1, box.clientWidth / need) : 1;
+        return Math.abs(next - z) > 0.01 ? next : z;
+      });
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [s.orientation, s.output, s.file]);
   const copiesError = s.output === "print" ? numberError(copiesText, COPIES) : null;
   const phoneErr = s.output === "wa" ? (s.phone.trim() ? phoneError(s.phone) : "Введите номер") : null;
   const blocked = Boolean(nameError || copiesError || phoneErr);
@@ -273,7 +303,8 @@ export function ShareDialog({
                     ]}
                   />
                   <span className="uk-sh__hint">{MARGIN_HINT[s.margins]}</span>
-                  <Check label="Логотип и реквизиты магазина" checked={s.logo} onChange={(v) => set({ logo: v })} />
+                  {/* «Логотип и реквизиты магазина» скрыта, пока в «Компании» нельзя задать логотип и печать реквизитов
+                      (замечание 124 к b1.6): название магазина на листе есть всегда. */}
                   {signatures && <Check label="Строки для подписей" checked={s.signatures} onChange={(v) => set({ signatures: v })} />}
                 </>
               )}
@@ -295,14 +326,26 @@ export function ShareDialog({
             <button type="button" className="uk-sh__cancel" onClick={onClose}>
               Отмена
             </button>
-            <button type="button" className="uk-sh__ok" disabled={blocked} onClick={() => onDone({ ...s, fileName })}>
+            {/* Кнопка не гаснет — как в остальных формах: с ошибкой нажатие ведёт к полю с ошибкой (замечание 123 к b1.6). */}
+            <button
+              type="button"
+              className="uk-sh__ok"
+              onClick={(e) => {
+                if (blocked) {
+                  e.currentTarget.closest(".uk-sh")?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+                  return;
+                }
+                onDone({ ...s, fileName });
+              }}
+            >
               {okLabel}
             </button>
           </footer>
         </div>
         <div className="uk-sh__right">
-          <span className="uk-sh__prev-title">Предварительный просмотр</span>
-          <div className="uk-sh__prev" aria-label="Предварительный просмотр">
+          <span className="uk-sh__prev-title">Предпросмотр</span>
+          {/* Лист вписывается в ширину окна целиком — уменьшается, а не обрезается (замечание 122 к b1.6). */}
+          <div className="uk-sh__prev" aria-label="Предпросмотр" ref={prevRef} style={prevZoom < 1 ? ({ zoom: prevZoom } as CSSProperties) : undefined}>
             {s.output === "wa" && (
               <div className="uk-wa">
                 <div className="uk-wa__bub">
@@ -342,6 +385,8 @@ export function ShareSheet({
   extra,
   total,
   mark,
+  summary,
+  stamp,
 }: {
   settings: ShareSettings;
   storeName: string;
@@ -359,8 +404,12 @@ export function ShareSheet({
   extra?: { title: string; head: string[]; rows: string[][] }[];
   /** Строка «Итого» под таблицей (замечание 55 к b1.2). */
   total?: string[];
+  /** Итоги строкой под таблицей: «В ценах продажи: … · Наценка: …» (замечание 59 к b1.6). */
+  summary?: string;
   /** Отметка рядом с заголовком: «Черновик». */
   mark?: string;
+  /** Печать списка: «… · напечатано 18.12.2026, 13:12» под заголовком вместо даты внизу (замечание 120 к b1.6). */
+  stamp?: boolean;
 }) {
   const page = useRef<HTMLDivElement>(null);
   const [padding, setPadding] = useState<string | undefined>(undefined);
@@ -432,13 +481,13 @@ export function ShareSheet({
         {title}
         {mark && <span className="uk-a4__mark">{mark}</span>}
       </h3>
-      <div className="uk-a4__sub">{subtitle}</div>
+      <div className="uk-a4__sub">{stamp ? `${subtitle} · напечатано ${formatDateTime(new Date().toISOString())}` : subtitle}</div>
       {rows.length > 0 ? (
         <table>
           <tbody>
             <tr>
               {head.map((h) => (
-                <th key={h} data-align={alignOfTitle(h)}>
+                <th key={h} data-align={alignOfTitle(h)} data-nowrap={NOWRAP.test(h) || undefined}>
                   {h}
                 </th>
               ))}
@@ -447,7 +496,7 @@ export function ShareSheet({
             {rows.map((r, i) => (
               <tr key={i}>
                 {r.map((v, j) => (
-                  <td key={j} data-align={alignOfTitle(head[j] ?? "")}>
+                  <td key={j} data-align={alignOfTitle(head[j] ?? "")} data-nowrap={NOWRAP.test(head[j] ?? "") || undefined}>
                     {v}
                   </td>
                 ))}
@@ -467,6 +516,7 @@ export function ShareSheet({
       ) : (
         <p className="uk-a4__sub">Нет строк</p>
       )}
+      {summary && rows.length > 0 && <p className="uk-a4__summary">{summary}</p>}
       {extra?.map((t) => (
         <div key={t.title}>
           <h4 className="uk-a4__h4">{t.title}</h4>
@@ -494,7 +544,8 @@ export function ShareSheet({
           <span>Принял ____________ / ____________</span>
         </div>
       )}
-      <div className="uk-a4__date">{date}</div>
+      {/* Дата и время печати — видно на бумаге (замечание 99 к b1.6). */}
+      <div className="uk-a4__date" hidden={stamp}>Дата печати: {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}</div>
     </div>
   );
 }

@@ -15,9 +15,11 @@ import {
   plural,
   type Column,
   type ColumnMapField,
+  Press,
 } from "@retail/ui-kit";
 import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { useDropEmptyDraft } from "../drafts";
 import { errorText, type StockEnv } from "../env";
 import { GENDERS, KINDS, SEASONS, docTitle, numSuffix, stockHref } from "../kinds";
 import { useStoredView } from "./ReceiptDoc";
@@ -65,6 +67,8 @@ const ROW_KEY: Record<string, keyof ImportRowInput> = {
 };
 const TEMPLATE = "шаблон_прихода.xlsx";
 const LINES: [string, string, string] = ["строка", "строки", "строк"];
+/** «Добавить 1 строку в приход» — винительный падеж. */
+const LINES_ACC: [string, string, string] = ["строку", "строки", "строк"];
 
 function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
   return file.rows.map((cells, i) => {
@@ -124,6 +128,11 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const [page, setPage] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Пустой черновик, созданный «Новым приходом из Excel», удаляется, если уйти не загрузив («Назад», «Отмена»,
+  // переход в меню) — как пустые черновики везде (замечание 67 к b1.6, ADR-0031 п. 6).
+  const imported = useRef(false);
+  const fresh = doc !== null && doc.lines.length === 0;
+  useDropEmptyDraft(session, "receipts", id, () => fresh && !imported.current);
 
   useCrumbs([
     { label: "Склад", href: "#/stock" },
@@ -215,6 +224,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       // Выбор в окне сопоставления запоминается для магазина (ADR-0028 п. 11).
       const columns = file.headers.flatMap((h, i) => (map[i] ? [{ header: h, field: map[i] as string }] : []));
       await api.importApply(session, id, { version: doc.version, file_name: file.file_name, rows, columns });
+      imported.current = true;
       window.location.hash = stockHref("receipts", id);
     } catch (e) {
       const t = errorText(env, e, "Не удалось добавить строки");
@@ -226,7 +236,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const fix = (r: ImportRowView, field: string, label: string, value: string) => (
     <input
       key={`${r.line}-${field}-${value}`}
-      className="imp-input"
+      className="uk-imp-input"
       aria-label={`${label}, строка ${r.line}`}
       placeholder="введите"
       defaultValue={value}
@@ -258,8 +268,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           ),
       },
       { key: "sizes", title: "Размер", wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", "Размер", raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
-      { key: "qty", title: "Кол-во", render: (r) => (r.qty || "—") },
-      { key: "cost", title: "Закупочная цена", render: (r) => (r.error_field === "cost" ? fix(r, "cost", "Закупочная цена", raw(r.line)?.cost ?? "") : r.cost === null ? <span className="imp-muted">не указана</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
+      { key: "qty", title: "Количество", render: (r) => (r.qty || "—") },
+      { key: "cost", title: "Закупочная цена", render: (r) => (r.error_field === "cost" ? fix(r, "cost", "Закупочная цена", raw(r.line)?.cost ?? "") : r.cost === null ? <span className="uk-imp-muted">не указана</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
       { key: "price", title: "Цена продажи", render: (r) => (r.error_field === "price" ? fix(r, "price", "Цена", raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
       {
         key: "error",
@@ -268,18 +278,18 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         minWidth: 220,
         render: (r) =>
           r.duplicate_of ? (
-            <button type="button" className="imp-error imp-link" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
+            <Press look="error-link" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
               {r.error}
-            </button>
+            </Press>
           ) : r.error ? (
-            <span className="imp-cell">
-              <span className="imp-error">{r.error}</span>
+            <span className="uk-imp-cell">
+              <span className="uk-imp-error">{r.error}</span>
               {r.error_field && ["category", "gender", "season", "barcode", "material", "country"].includes(r.error_field) && fix(r, r.error_field, FIELDS.find((f) => f.key === r.error_field)?.title ?? "", String(raw(r.line)?.[ROW_KEY[r.error_field]] ?? ""))}
             </span>
           ) : r.warning ? (
-            <span className="imp-warn">{r.warning}</span>
+            <span className="uk-imp-warn">{r.warning}</span>
           ) : (
-            <span className="imp-muted">{r.status === "found" ? "найден по артикулу" : "новый товар"}</span>
+            <span className="uk-imp-muted">{r.status === "found" ? "найден по артикулу" : "новый товар"}</span>
           ),
       },
     ],
@@ -292,7 +302,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   if (error && !doc) return <ErrorBanner message={error} />;
   if (!doc || !refs) {
     return (
-      <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка">
+      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка">
         <Skeleton />
         <Skeleton />
       </div>
@@ -309,28 +319,40 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
 
   return (
     <>
-      <h1 className="imp-title">Из Excel в приход{numSuffix(doc.number)}</h1>
-      <div className="imp-steps">
-        <button
-          type="button"
-          className="imp-step"
+      {/* Номер прихода и выход: новый пустой приход — «Отмена» (черновик удаляется), открытый — «Назад к приходу»
+          (замечания 67, 68 к b1.6). */}
+      <div className="uk-imp-head">
+        <h1 className="uk-imp-title">{doc.number === null ? "Новый приход из Excel" : `Из Excel в приход${numSuffix(doc.number)}`}</h1>
+        {fresh ? (
+          <Press look="panel-grey" onClick={() => location.replace(stockHref("receipts"))}>
+            Отмена
+          </Press>
+        ) : (
+          <a className="uk-btn48 uk-btn48--grey" href={stockHref("receipts", id)}>
+            Назад к приходу
+          </a>
+        )}
+      </div>
+      <div className="uk-imp-steps">
+        <Press
+          look="step"
           data-done={downloaded || file ? "true" : undefined}
           onClick={() => {
             // ✓ — только когда файл сохранили, а не когда окно сохранения закрыли (замечание 57 к b1.2).
             void saveFile(TEMPLATE, template(refs), XLSX_MIME).then((saved) => saved && setDownloaded(true));
           }}
         >
-          <span className="imp-step__no">Шаг 1{downloaded || file ? " ✓" : ""}</span>
+          <span className="uk-imp-step__no">Шаг 1{downloaded || file ? " ✓" : ""}</span>
           <b>Скачайте шаблон</b>
           <span>{TEMPLATE}</span>
-        </button>
-        <button type="button" className="imp-step" data-done={file ? "true" : undefined} disabled={Boolean(busy)} onClick={() => input.current?.click()}>
-          <span className="imp-step__no">Шаг 2{file ? " ✓" : ""}</span>
+        </Press>
+        <Press look="step" data-done={file ? "true" : undefined} disabled={Boolean(busy)} onClick={() => input.current?.click()}>
+          <span className="uk-imp-step__no">Шаг 2{file ? " ✓" : ""}</span>
           <b>Загрузите файл</b>
           <span>{file ? `${file.file_name} · ${file.rows.length} ${plural(file.rows.length, LINES)}` : ".xlsx или .csv, до 5 000 строк"}</span>
-        </button>
-        <div className="imp-step" data-active={check ? "true" : undefined} aria-disabled={check ? undefined : "true"}>
-          <span className="imp-step__no">Шаг 3</span>
+        </Press>
+        <div className="uk-imp-step" data-active={check ? "true" : undefined} aria-disabled={check ? undefined : "true"}>
+          <span className="uk-imp-step__no">Шаг 3</span>
           <b>Проверьте и добавьте</b>
           <span>
             {check
@@ -353,7 +375,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       </div>
       {error && <ErrorBanner message={error} />}
       {busy && (
-        <div className="imp-busy" role="status">
+        <div className="uk-imp-busy" role="status">
           {busy}
         </div>
       )}
@@ -363,25 +385,25 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         </div>
       ) : (
         <>
-          <div className="imp-tabs">
-            <div className="imp-tabs__list" role="radiogroup" aria-label="Строки">
-              <button type="button" role="radio" aria-checked={tab === "errors"} className="imp-tab" onClick={() => {
+          <div className="uk-imp-tabs">
+            <div className="uk-imp-tabs__list" role="radiogroup" aria-label="Строки">
+              <Press look="tab" role="radio" aria-checked={tab === "errors"} onClick={() => {
                   setTab("errors");
                   setPage(0);
                 }}>
                 С ошибками · {check.errors}
-              </button>
-              <button type="button" role="radio" aria-checked={tab === "all"} className="imp-tab" onClick={() => {
+              </Press>
+              <Press look="tab" role="radio" aria-checked={tab === "all"} onClick={() => {
                   setTab("all");
                   setPage(0);
                 }}>
                 Все · {check.rows.length}
-              </button>
+              </Press>
             </div>
-            <div className="imp-tabs__tools">
-              <button type="button" className="imp-link" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
+            <div className="uk-imp-tabs__tools">
+              <Press look="link" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
                 Сопоставление столбцов
-              </button>
+              </Press>
               <ColumnsMenu
                 columns={view.order.map((k) => ({ key: k, title: columns.find((c) => c.key === k)?.title ?? k, locked: k === "line" }))}
                 order={view.order}
@@ -409,11 +431,11 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
               footer={<Pager page={page} pageSize={perPage} total={shown.length} unit={plural(shown.length, LINES)} onPage={setPage} />}
             />
           )}
-          <div className="imp-foot">
+          <div className="uk-imp-foot">
             <span>{check.errors ? "Строки с ошибками можно исправить здесь или пропустить" : `Готово: ${check.qty} ${plural(check.qty, ["пара", "пары", "пар"])}`}</span>
-            <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
-              Добавить {ready} {plural(ready, LINES)} в приход
-            </button>
+            <Press look="panel-primary" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
+              Добавить {ready} {plural(ready, LINES_ACC)} в приход
+            </Press>
           </div>
         </>
       )}

@@ -9,7 +9,6 @@ use platform::{AppError, AppResult, Ctx, Db};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::drafts::like_pattern;
 use crate::repo::products as r;
 
 /// «Заканчивается»: всего 1–2 пары (штуки) в наличии; порог — настройкой на вехе В8 (ADR-0026 п. 4).
@@ -44,7 +43,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
     let store = ctx.device()?.store_id;
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let found = r::list(&mut tx, store, q.map(like_pattern).as_deref(), q).await?;
+    let found = r::list(&mut tx, store, q, q).await?;
     tx.commit().await?;
 
     let today = Utc::now().date_naive();

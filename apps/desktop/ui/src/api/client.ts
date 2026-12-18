@@ -1,7 +1,10 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import { journal, pathOf } from "../app/journal";
+import { markOffline, markOnline, setLinkBase } from "./link";
 import type { ApiError } from "./generated/ApiError";
 import type { NumberSettings } from "./generated/NumberSettings";
+import type { CompanyInput } from "./generated/CompanyInput";
+import type { CompanyView } from "./generated/CompanyView";
 import type { SupportInfo } from "./generated/SupportInfo";
 import type { SupportLogInput } from "./generated/SupportLogInput";
 import type { UserPref } from "./generated/UserPref";
@@ -70,7 +73,7 @@ import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 
-export type { LockScreenUser, LoginResponse, Me, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   Confirmation,
   DocumentInput,
@@ -132,6 +135,7 @@ export type DocKind = "receipts" | "writeoffs" | "revaluations";
 // Адрес сервера задаётся при сборке (VITE_API_BASE; установщики — из переменной Actions API_BASE, ADR-0024);
 // без него — локальный сервер разработки.
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "");
+setLinkBase(API_BASE);
 
 /** Ошибка запроса: код сервера или `offline`, если сервер недоступен. */
 export class RequestError extends Error {
@@ -163,8 +167,14 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     });
   } catch {
     journal("api", `${method} ${pathOf(path)} — нет связи`);
-    throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+    markOffline();
+    // Нет связи — чтение отдаёт последний ответ сервера: список и карточка остаются на экране, плашка «Нет связи —
+    // данные на 13:49» — в каркасе (замечание 142 к b1.6). Изменения не уходят.
+    const cached = method === "GET" ? lastGet.get(cacheKey(path, auth)) : undefined;
+    if (cached !== undefined) return cached as T;
+    throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
   }
+  markOnline();
   if (resp.status === 204) return undefined as T;
   const text = await resp.text();
   const data: unknown = text ? JSON.parse(text) : null;
@@ -174,8 +184,18 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     journal("api", `${method} ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
     throw new RequestError(resp.status, e.code ?? "error", e.message ?? `Ошибка сервера (${resp.status})`);
   }
+  if (method === "GET") {
+    const k = cacheKey(path, auth);
+    lastGet.delete(k);
+    lastGet.set(k, data);
+    if (lastGet.size > 300) lastGet.delete(lastGet.keys().next().value as string);
+  }
   return data as T;
 }
+
+/** Последние ответы чтения — только в памяти, на время работы программы; у каждого сотрудника свои. */
+const lastGet = new Map<string, unknown>();
+const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ?? ""} ${path}`;
 
 export const api = {
   registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req),
@@ -191,6 +211,8 @@ export const api = {
   /** «Числа и округление» магазина (ADR-0033). */
   numbers: (session: string) => request<NumberSettings>("GET", "/core/settings/numbers", { session }),
   saveNumbers: (session: string, n: NumberSettings) => request<NumberSettings>("POST", "/core/settings/numbers", { session }, n),
+  company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
+  saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
   supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
   sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
@@ -306,7 +328,7 @@ export const api = {
         body: file,
       });
     } catch {
-      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
     }
     const text = await resp.text();
     const data: unknown = text ? JSON.parse(text) : null;
@@ -326,7 +348,7 @@ export const api = {
         body: file,
       });
     } catch {
-      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
     }
     const text = await resp.text();
     const data: unknown = text ? JSON.parse(text) : null;

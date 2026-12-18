@@ -32,6 +32,24 @@ pub fn routes() -> Routes {
         .get("/support", Access::Device, support_info)
         .post("/support/logs", Access::Device, support_log)
         .post("/devices/unlink", Access::Device, unlink_device)
+        .get("/company", Access::Session, get_company)
+        .post(
+            "/company",
+            Access::Permission(Permission::SettingsCompany),
+            save_company,
+        )
+}
+
+async fn get_company(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<contracts::api::CompanyView>> {
+    Ok(Json(crate::company::get(&s.db, &ctx).await?))
+}
+
+async fn save_company(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(input): Json<contracts::api::CompanyInput>,
+) -> AppResult<Json<contracts::api::CompanyView>> {
+    Ok(Json(crate::company::save(&s.db, &ctx, &input).await?))
 }
 
 async fn unlink_device(State(s): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {

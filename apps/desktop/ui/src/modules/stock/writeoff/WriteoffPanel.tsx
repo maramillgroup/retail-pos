@@ -7,12 +7,13 @@ import {
   PhotoPicker,
   PhotoViewer,
   ProductSummary,
-  SidePanel,
+  FormPanel,
   SizeTable,
   plural,
   type SizeRow,
   ProductSearch,
   fold,
+  Press,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -83,6 +84,8 @@ export function WriteoffPanel({
   const [card, setCard] = useState<ProductCard | null>(null);
   const [qty, setQty] = useState<Record<string, number>>(edit?.qty ?? (mode.kind === "add" && mode.scan ? { [mode.scan.skuId]: 1 } : {}));
   const [reason, setReason] = useState(edit?.reason_id ?? "");
+  const [reasonErr, setReasonErr] = useState<string | null>(null);
+  const [reasonTextErr, setReasonTextErr] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState(edit?.reason_text ?? "");
   const [comment, setComment] = useState(edit?.comment ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
@@ -98,6 +101,7 @@ export function WriteoffPanel({
     return reasons.filter((r) => r.operation === "writeoff" && r.name !== SYSTEM_ONLY).sort((a, b) => rank(a.name) - rank(b.name));
   }, [reasons]);
   const isOther = choices.find((r) => r.id === reason)?.name === OTHER;
+  const withPhoto = ["брак", "порча"].includes((choices.find((r) => r.id === reason)?.name ?? "").toLowerCase()) || photoIds.length > 0;
 
   // Товар группы: остатки по размерам — из поиска по складу, карточка — для сводки и характеристик.
   const productId = edit?.product_id ?? product?.product_id ?? null;
@@ -204,8 +208,8 @@ export function WriteoffPanel({
     setError(null);
     if (!product) return;
     if (total === 0) return setError("Укажите количество хотя бы у одного размера");
-    if (!reason) return setError("Выберите причину");
-    if (isOther && !reasonText.trim()) return setError("Напишите причину своими словами");
+    if (!reason) return setReasonErr("Выберите причину");
+    if (isOther && !reasonText.trim()) return setReasonTextErr("Напишите причину своими словами");
     onSave(edit, {
       product_id: product.product_id,
       name: product.name,
@@ -243,38 +247,22 @@ export function WriteoffPanel({
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
   const title = view ? "Товар" : edit ? "Изменить товар" : "Добавить товар";
-  const subtitle = edit ? `${edit.name} · в этом списании` : product ? `${product.name} · новая строка` : "Найдите товар на складе, отметьте размеры и причину";
+  const subtitle = edit ? `${edit.name} · в этом списании` : product ? product.name : "Найдите товар на складе, отметьте размеры и причину";
 
   return (
-    <SidePanel
-      cancel={!view}
+    <FormPanel
+      readOnly={view}
       title={title}
       subtitle={subtitle}
       onClose={onClose}
-      footerStart={
-        view ? (
-          <span className="uk-sp__note">Документ проведён — только просмотр</span>
-        ) : edit ? (
-          <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(edit)}>
-            Убрать из документа
-          </button>
-        ) : (
-          <span>
-            Выбрано: <strong>{total}</strong>
-          </span>
-        )
-      }
-      footer={
-        view ? (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
-            Закрыть
-          </button>
-        ) : (
-          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || uploading} onClick={submit}>
-            {badQty.size > 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`}
-          </button>
-        )
-      }
+      // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
+      remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
+      total={view ? undefined : `${total} ${plural(total, FORMS)}`}
+      primary={{
+        label: badQty.size > 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`,
+        disabled: total === 0 || uploading,
+        onClick: submit,
+      }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
@@ -296,21 +284,20 @@ export function WriteoffPanel({
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
-                <div className="wo-result">
-                  <span className="wo-result__thumb" aria-hidden="true" />
-                  <span className="wo-result__text">
+                <div className="uk-wo-result">
+                  <span className="uk-wo-result__thumb" aria-hidden="true" />
+                  <span className="uk-wo-result__text">
                     <b>{p.name}</b>
                     <small>
                       арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
                     </small>
-                    <span className="wo-result__sizes">
+                    <span className="uk-wo-result__sizes">
                       {p.skus
                         .filter((s) => s.qty > 0)
                         .map((s) => (
-                          <button
+                          <Press
+                            look="size-pill"
                             key={s.sku_id}
-                            type="button"
-                            className="uk-szp__p wo-size"
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => {
                               setProduct(p);
@@ -318,7 +305,7 @@ export function WriteoffPanel({
                             }}
                           >
                             {s.size_label ?? "—"}
-                          </button>
+                          </Press>
                         ))}
                     </span>
                   </span>
@@ -326,10 +313,9 @@ export function WriteoffPanel({
               );
             }}
           />
-          <div className="wo-scan">
+          <div className="uk-wo-scan">
             <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
           </div>
-          <span className="uk-sp__note">Нажмите размер — откроется окно списания этого размера.</span>
         </PanelSection>
       ) : (
         <>
@@ -358,7 +344,7 @@ export function WriteoffPanel({
                 )
                   .filter(([, v]) => v)
                   .map(([k, v]) => (
-                    <div key={k} style={{ display: "contents" }}>
+                    <div key={k} className="uk-contents">
                       <dt>{k}</dt>
                       <dd>{v}</dd>
                     </div>
@@ -394,21 +380,57 @@ export function WriteoffPanel({
             <SizeTable rows={rows} qtyHead={view ? "Списано" : "Списать"} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
           <PanelSection title="Причина">
-            <div className="wo-reasons" role="radiogroup" aria-label="Причина">
+            <div className="uk-wo-reasons" role="radiogroup" aria-label="Причина">
               {/* Проведённое — только выбранная причина (макет WriteoffDone). */}
-              {choices.filter((r) => !view || r.id === reason).map((r) => (
-                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" disabled={view} onClick={() => setReason(r.id)}>
-                  {reasonTitle(r.name)}
-                </button>
-              ))}
+              {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
+              {view
+                ? choices
+                    .filter((r) => r.id === reason)
+                    .map((r) => (
+                      <span key={r.id} className="uk-pill uk-pill--mute">
+                        {reasonTitle(r.name)}
+                      </span>
+                    ))
+                : choices.map((r) => (
+                    <Press
+                      look="reason"
+                      key={r.id}
+                      role="radio"
+                      aria-checked={reason === r.id}
+                      onClick={() => {
+                        setReason(r.id);
+                        setReasonErr(null);
+                      }}
+                    >
+                      {reasonTitle(r.name)}
+                    </Press>
+                  ))}
             </div>
+            {/* Ошибка — у поля «Причина», место под неё есть заранее (замечание 38 к b1.6). */}
+            {!view && (
+              <span className={reasonErr ? "uk-sp__err uk-sp__err--block uk-sp__slot" : "uk-sp__under uk-sp__err--block uk-sp__slot"} role={reasonErr ? "alert" : undefined}>
+                {reasonErr ?? ""}
+              </span>
+            )}
             {isOther && (
-              <PanelRow label="Причина — своими словами" required wide>
-                {(id) => <input id={id} maxLength={200} value={reasonText} readOnly={view} onChange={(e) => setReasonText(e.target.value)} />}
+              // Ошибка — у этого поля, а не полосой вверху (замечание 72 к b1.6).
+              <PanelRow label="Причина — своими словами" required wide error={reasonTextErr}>
+                {(id) => (
+                  <input
+                    id={id}
+                    maxLength={200}
+                    value={reasonText}
+                    readOnly={view}
+                    onChange={(e) => {
+                      setReasonText(e.target.value);
+                      setReasonTextErr(null);
+                    }}
+                  />
+                )}
               </PanelRow>
             )}
-            {/* Проведённое без фото — блока нет: добавлять уже нельзя. */}
-            {(!view || photos.length > 0) && (
+            {/* Фото брака — при причинах «Брак» и «Порча» (замечание 86 к b1.6); проведённое без фото — блока нет. */}
+            {(view ? photos.length > 0 : withPhoto) && (
             <PhotoPicker
               urls={photos}
               busy={uploading}
@@ -428,6 +450,6 @@ export function WriteoffPanel({
           </PanelSection>
         </>
       )}
-    </SidePanel>
+    </FormPanel>
   );
 }

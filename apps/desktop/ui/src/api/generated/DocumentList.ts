@@ -6,12 +6,19 @@ import type { QtyByUnit } from "./QtyByUnit";
 /**
  * Список документов с итогами по найденному: «Найдено: 6 приходов · 64 пары · сумма закупа 1 051 000 ₸».
  */
-export type DocumentList = { rows: Array<DocumentSummary>, count: number, qty: Array<QtyByUnit>, 
+export type DocumentList = { rows: Array<DocumentSummary>, count: number, 
 /**
- * Сумма закупа (приход) или себестоимость (списание: проведённые и расчёт черновиков — итог списка,
- * не расходы магазина, ADR-0018); без права — пусто.
+ * Количество — только проведённых (замечание 121 к b1.6).
  */
-total_cost: number | null, total_sale: number, 
+qty: Array<QtyByUnit>, 
+/**
+ * Сумма закупа (приход) или себестоимость (списание) проведённых; без права — пусто.
+ */
+total_cost: number | null, 
+/**
+ * Найдено черновиков и их сумма закупа / расчёт себестоимости — отдельной цифрой (замечание 121 к b1.6).
+ */
+draft_count: number, draft_cost: number | null, total_sale: number, 
 /**
  * Переоценка: изменение в ценах продажи.
  */

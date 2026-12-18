@@ -8,16 +8,11 @@ import {
   DOC_STATUS,
   DocStatus,
   downloadFile,
-  EmptyState,
-  ErrorBanner,
-  FilterChips,
   FilterField,
   FilterPanel,
   formatMoney,
   FoundLine,
-  ListToolbar,
   outputSheet,
-  PageLead,
   Pager,
   periodError,
   PeriodField,
@@ -26,12 +21,13 @@ import {
   ShareDialog,
   ShareSheet,
   sheetPaper,
-  Skeleton,
   todayIso,
   XLSX_MIME,
   type Cell,
   type Column,
   type ShareSettings,
+  sortRows,
+  ListScreen,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
@@ -39,7 +35,7 @@ import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText } from "../kinds";
-import { Choice, dmy, parseDmy, periodLabel } from "./ReceiptList";
+import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { PrintArea } from "../../../app/PrintArea";
 
 /**
@@ -226,7 +222,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
       { key: "supplier", hideBelow: 1050, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "qty", title: "Количество", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
         // На ~1360 px не помещаются все столбцы — «Товары» и «Фото» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).
@@ -236,7 +232,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         minWidth: 220,
         render: (d) =>
           d.items.length ? (
-            <span className="wo-items">
+            <span className="uk-wo-items">
               {itemsCell(d.items).map((t, i) => (
                 // Строка переносится между размерами, а «38 × 3» не разрывается.
                 <span key={i}>{t.replace(/ × /g, "\u00a0×\u00a0")}</span>
@@ -253,7 +249,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               title: "Сумма",
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
               // У черновика — расчёт сервера по самым старым партиям, как спишется при проведении (ADR-0018 п. 5).
-              render: (d: DocumentSummary) => <b className="wo-sum">{d.total_cost === null ? "—" : minus(d.total_cost)}</b>,
+              render: (d: DocumentSummary) => <b className="uk-wo-sum">{d.total_cost === null ? "—" : minus(d.total_cost)}</b>,
             },
           ]
         : []),
@@ -283,7 +279,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
   const periodOn = Boolean(filters.from || filters.to);
@@ -329,6 +326,10 @@ export function WriteoffList({ env }: { env: StockEnv }) {
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
+  const sumUnits = (list: DocumentSummary[]) =>
+    Object.entries(list.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {})).map(
+      ([unit_code, qty]) => ({ unit_code, qty }),
+    );
   const sheetRows = chosen.length ? chosen : rows;
   // В печати и Excel — все товары списания, не только первые три.
   const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
@@ -345,8 +346,14 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : -d.total_cost / 100) : c.key === "qty" ? d.total_qty : cellText(c, d);
-  const period = periodOn ? periodLabel(filters.from, filters.to, today) : "За всё время";
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length} · ${period}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)} · ${period}`;
+  const subtitle = `${chosen.length ? "Выбранные списания" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
+  const postedRows = sheetRows.filter((d) => d.status === "posted");
+  const draftRows = sheetRows.filter((d) => d.status !== "posted");
+  const sheetTotal = shown.map((c, i) =>
+    i === 0 ? "Итого" : c.key === "qty" ? unitsText(units, sumUnits(postedRows)) : c.key === "cost" ? minus(postedRows.reduce((a, d) => a + (d.total_cost ?? 0), 0)) : "",
+  );
+  const sheetNote = draftRows.length ? `Черновики (${draftRows.length}) в «Итого» не входят` : undefined;
   const fileBase = `Списания_${dmy(today)}`;
 
   const done = (s: ShareSettings) => {
@@ -373,11 +380,14 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [printing]);
 
-  const sumUnits = (list: DocumentSummary[]) =>
-    Object.entries(list.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {})).map(
-      ([unit_code, qty]) => ({ unit_code, qty }),
-    );
-  const foundRest = data ? [unitsText(units, data.qty), data.total_cost !== null && seeCost ? `${minus(data.total_cost)} по себестоимости` : ""].filter(Boolean) : [];
+  const foundRest = data
+    ? [
+        unitsText(units, data.qty),
+        data.total_cost !== null && seeCost ? `${minus(data.total_cost)} по себестоимости` : "",
+        // Черновики — отдельной цифрой, в сумму не входят (замечание 121 к b1.6).
+        data.draft_count > 0 ? (data.draft_cost !== null && seeCost ? `в черновиках: ${minus(data.draft_cost)}` : `черновиков: ${data.draft_count}`) : "",
+      ].filter(Boolean)
+    : [];
   const selectedLine = chosen.length
     ? [String(chosen.length), unitsText(units, sumUnits(chosen)), ...(seeCost ? [`${minus(chosen.reduce((a, d) => a + (d.total_cost ?? 0), 0))} по себестоимости`] : [])].filter(
         Boolean,
@@ -389,17 +399,16 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const setRest = (p: Partial<Filters>) => setDraft({ ...draft, rest: { ...draft.rest, ...p } });
 
   return (
-    <>
-      <PageLead>{INFO.lead}</PageLead>
-      <ListToolbar
-        search={search}
-        onSearch={setSearch}
-        placeholder="Поиск: номер, товар, артикул, комментарий"
-        filterCount={chips.length}
-        filtersOpen={panel}
-        onToggleFilters={openPanel}
-        columns={
-          <ColumnsMenu
+    <ListScreen
+      lead={INFO.lead}
+      toolbar={{
+        search: search,
+        onSearch: setSearch,
+        placeholder: "Поиск: номер, товар, артикул, комментарий",
+        filterCount: chips.length,
+        filtersOpen: panel,
+        onToggleFilters: openPanel,
+        columns: <ColumnsMenu
             columns={view.order
               .map((k) => columns.find((c) => c.key === k))
               .filter((c): c is Column<DocumentSummary> => Boolean(c))
@@ -409,13 +418,12 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             perPage={view.perPage}
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
             onReset={() => saveView(null)}
-          />
-        }
-        onShare={() => setShare(true)}
-        shareCount={chosen.length || undefined}
-        plus={can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined}
-      />
-      {panel && (
+          />,
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
+        plus: can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined,
+      }}
+      filters={panel && (
         <FilterPanel
           onClose={openPanel}
           onReset={() => {
@@ -427,7 +435,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             setFilters(draftFilters);
             setPanel(false);
           }}
-          showLabel={draftFilters ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}` : "Проверьте даты периода"}
+          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
         >
           <FilterField label="Период">
             {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
@@ -436,56 +444,77 @@ export function WriteoffList({ env }: { env: StockEnv }) {
           <Choice label="Поставщик" all="Все" value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
           <Choice label="Статус" all="Все" value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
           <Choice label="Автор" all="Все" value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
-          <Choice label="С фото" all="Не важно" value={draft.rest.photos} options={PHOTOS} onChange={(v) => setRest({ photos: v })} />
+          <Choice label="С фото" all="Все" value={draft.rest.photos} options={PHOTOS} onChange={(v) => setRest({ photos: v })} />
         </FilterPanel>
       )}
-      <FilterChips chips={chips} />
-      {data && !error && <FoundLine count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
-      <div ref={tableTop}>
-        {error ? (
-          <ErrorBanner message={error} onRetry={() => void load()} />
-        ) : data === null ? (
-          <div className="uk-table-wrap list-skeleton" aria-busy="true" aria-label="Загрузка списаний">
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </div>
-        ) : rows.length === 0 && none ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Списаний пока нет"
-              action={
-                can(env, INFO.draft) ? (
+      chips={chips}
+      found={data && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      error={error}
+      onRetry={() => void load()}
+      loading={data === null}
+      loadingLabel="Загрузка списаний"
+      empty={rows.length === 0}
+      filtered={!none}
+      emptyText="Списаний пока нет"
+      emptyAction={can(env, INFO.draft) ? (
                   <Button variant="primary" disabled={creating} onClick={() => void create()}>
                     + {INFO.newLabel}
                   </Button>
-                ) : undefined
-              }
-            />
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="uk-table-wrap">
-            <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
-              action={
-                filtered ? (
-                  <button
-                    type="button"
-                    className="uk-fp__reset"
-                    onClick={() => {
-                      setSearch("");
+                ) : undefined}
+      onClear={filtered ? () => {
+        setSearch("");
                       setQ("");
                       setFilters(EMPTY);
-                    }}
-                  >
-                    Сбросить фильтры
-                  </button>
-                ) : undefined
-              }
+      } : undefined}
+      after={
+        <>
+{share && (
+        <ShareDialog
+          title="Списания"
+          subtitle={subtitle}
+          defaultFileName={fileBase}
+          canExcel
+          preview={(s) => (
+            <ShareSheet
+              settings={s}
+              storeName={env.me.store_name}
+              storeLine=""
+              title="Списания"
+              subtitle={subtitle}
+              head={shown.map((c) => c.title)}
+              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
+              date={dmy(today)}
+              sheetName="Списания"
             />
-          </div>
-        ) : (
+          )}
+          onDone={done}
+          onClose={() => setShare(false)}
+        />
+      )}
+      {printing &&
+        <PrintArea className="uk-print-area--sheet">
+            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
+            <ShareSheet
+              settings={printing}
+              storeName={env.me.store_name}
+              storeLine=""
+              title="Списания"
+              subtitle={subtitle}
+              head={shown.map((c) => c.title)}
+              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
+              date={dmy(today)}
+            />
+          </PrintArea>}
+        </>
+      }
+    >
+      <div ref={tableTop}>
           <DataTable
             caption="Списания"
             sort={sort}
@@ -518,45 +547,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               />
             }
           />
-        )}
       </div>
-      {share && (
-        <ShareDialog
-          title="Списания"
-          subtitle={subtitle}
-          defaultFileName={fileBase}
-          canExcel
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
-              storeName={env.me.store_name}
-              storeLine=""
-              title="Списания"
-              subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              date={dmy(today)}
-              sheetName="Списания"
-            />
-          )}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            <ShareSheet
-              settings={printing}
-              storeName={env.me.store_name}
-              storeLine=""
-              title="Списания"
-              subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              date={dmy(today)}
-            />
-          </PrintArea>}
-    </>
+    </ListScreen>
   );
 }

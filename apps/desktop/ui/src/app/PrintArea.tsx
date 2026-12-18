@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
  */
 export function PrintArea({ className, children }: { className: string; children: ReactNode }) {
   return createPortal(
-    <div className={`print-area ${className}`} aria-hidden="true">
+    <div className={`uk-print-area ${className}`} aria-hidden="true">
       {children}
     </div>,
     document.body,

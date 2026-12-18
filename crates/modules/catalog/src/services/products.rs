@@ -580,21 +580,14 @@ pub struct FoundSkuView {
     pub barcode: Option<String>,
 }
 
-/// Поиск действующих товаров: часть названия или артикула, либо штрихкод целиком (ТЗ 9.4 «Уже есть в базе?»).
+/// Поиск действующих товаров: слова из названия, типа или артикула, либо штрихкод целиком (ТЗ 9.4 «Уже есть в базе?»).
 /// Черновые товары не находятся (ТЗ 9.4).
 pub async fn search_products(conn: &mut PgConnection, query: &str, limit: i64) -> AppResult<Vec<FoundProduct>> {
     let q = query.trim();
     if q.chars().count() < 2 {
         return Ok(Vec::new());
     }
-    let escaped: String = q
-        .chars()
-        .flat_map(|c| match c {
-            '%' | '_' | '\\' => vec!['\\', c],
-            c => vec![c],
-        })
-        .collect();
-    let rows = r::search(conn, &format!("%{escaped}%"), q, limit).await?;
+    let rows = r::search(conn, q, q, limit).await?;
     let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
     let skus = r::skus_of(conn, &ids).await?;
     Ok(rows
@@ -682,6 +675,12 @@ pub async fn price_and_version(conn: &mut PgConnection, id: Uuid) -> AppResult<O
 }
 
 /// `confirmed` — чем подтверждена смена цены (PIN, бейдж), для аудита.
+/// Размерная сетка категории (`None` — категории нет): смена категории у товара с движением — только на категорию с
+/// той же сеткой (замечание 91 к b1.6, ADR-0035).
+pub async fn category_scale(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Option<Uuid>>> {
+    Ok(r::category(conn, id).await?.map(|c| c.size_scale_id))
+}
+
 pub async fn update_product(
     conn: &mut PgConnection,
     ctx: &Ctx,

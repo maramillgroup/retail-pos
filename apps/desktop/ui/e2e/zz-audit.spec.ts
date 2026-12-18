@@ -164,7 +164,7 @@ test.describe.serial("аудит экранов склада «как прода
       await go(page, "#/stock/receipts");
       current = `Дарья · ${w} · Из Excel`;
       await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Из Excel" }).click();
+      await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (пусто)`, { rows: false, sort: false });
       const csv = ["Артикул;Название;Категория;Размеры;Розница", "AU-1;Аудит туфли;Обувь;37, 38;20000", "AU-2;;Обувь;99;"].join("\n");
@@ -178,13 +178,7 @@ test.describe.serial("аудит экранов склада «как прода
       await map.getByRole("button", { name: "Проверить строки" }).click();
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });
-      // Черновик удаляем, чтобы не копились.
-      await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: /^(Новый приход|Приход № )/ }).click();
-      // У нового прихода открыта панель шапки (ADR-0015) — Esc закрывает её.
-      await page.waitForTimeout(600);
-      if (await page.locator('[aria-modal="true"]').count()) await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: "Удалить черновик" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+      // Строки не добавлены — пустой черновик удаляется сам при уходе с экрана (ADR-0031 п. 6), не копится.
       // Печать этикеток без документа (LabelsFree).
       await go(page, "#/stock/labels");
       await screen(page, `Дарья · ${w} · Печать этикеток без документа`, { rows: false });

@@ -59,8 +59,8 @@ test("1–3, 9: цены в панели товара — ошибка у пол
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
   await head.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -97,15 +97,16 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
-  await pick(page, "Цены с тиынами", "Нет — только целые тенге");
+  await pick(page, "Цены: знаков после запятой", "0 — 12 500 ₸");
   await pick(page, "Цена по проценту округляется до", "10 ₸");
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+  const numbers = page.locator(".uk-set-card").filter({ hasText: "Числа и округление" });
+  await numbers.getByRole("button", { name: "Сохранить" }).click();
+  await expect(numbers.getByText("Сохранено", { exact: true })).toBeVisible();
 
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  await page.getByRole("dialog", { name: "Новый приход" }).getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("dialog", { name: "Новый приход", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
@@ -116,18 +117,19 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   // Вернуть как было: другие сценарии считают с тиынами.
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  await pick(page, "Цены с тиынами", "Да — до 2 знаков после запятой");
+  await pick(page, "Цены: знаков после запятой", "2 — 12 500,50 ₸");
   await pick(page, "Цена по проценту округляется до", "1 ₸");
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+  const again = page.locator(".uk-set-card").filter({ hasText: "Числа и округление" });
+  await again.getByRole("button", { name: "Сохранить" }).click();
+  await expect(again.getByText("Сохранено", { exact: true })).toBeVisible();
 });
 
 test("16: поставщик в шапке прихода — список ui-kit с поиском", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход" }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход" });
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
   await head.getByRole("button", { name: "Поставщик", exact: true }).click();
   await head.getByRole("searchbox", { name: "Поставщик: поиск" }).fill("сапоги");
   const list = head.getByRole("listbox", { name: "Поставщик" });
@@ -137,16 +139,12 @@ test("16: поставщик в шапке прихода — список ui-ki
   await closePanel(head);
 });
 
-test("38: «Подключить другой магазин» на экране входа — компьютер отвязан, снова «Регистрация компьютера»", async ({ page }) => {
+test("38, 69: на экране входа «Подключить другой магазин» нет — только в «Настройки › Связь и копии» с PIN владельца", async ({ page }) => {
   await enter(page);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-  await page.getByRole("button", { name: "Подключить другой магазин" }).click();
-  const ask = page.getByRole("dialog", { name: "Подключить другой магазин?" });
-  await expect(ask).toContainText("e-mail и пароль владельца");
-  await ask.getByRole("button", { name: "Отвязать и подключить" }).click();
-  await expect(page.getByRole("button", { name: "Зарегистрировать компьютер" })).toBeVisible();
-  expect(await page.evaluate(() => window.localStorage.getItem("retail.device_token"))).toBeNull();
+  await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Подключить другой магазин" })).toHaveCount(0);
 });
 
 test("10, 11, 30: товары — таблетки размеров целиком, фильтр с полуразмерами; на 640 px «Цена» — прокруткой вбок", async ({ page }) => {
@@ -171,10 +169,10 @@ test("24: новый стеллаж с занятым номером — оши�
   await page.getByRole("button", { name: "Новое место" }).click();
   await page.getByRole("menuitem", { name: "Новый стеллаж" }).click();
   const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
-  await rack.getByLabel(/^Номер стеллажа/).fill("1");
+  await rack.getByLabel(/^Стеллаж/).fill("1");
   await expect(rack.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
   await expect(rack.getByRole("button", { name: /^Создать места/ })).toBeDisabled();
-  await rack.getByLabel(/^Номер стеллажа/).fill("7");
+  await rack.getByLabel(/^Стеллаж/).fill("7");
   await rack.getByLabel(/^Полок/).fill("999");
   await expect(rack.getByLabel(/^Полок/)).toHaveValue("999");
   await expect(rack.getByRole("alert").filter({ hasText: "Не больше 99" })).toBeVisible();
