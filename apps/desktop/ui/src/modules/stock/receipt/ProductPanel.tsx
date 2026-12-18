@@ -112,6 +112,7 @@ export function ProductPanel({
   onClose,
   linesOf,
   canChooseUnit,
+  seeCost = true,
 }: {
   session: string;
   refs: References;
@@ -129,6 +130,8 @@ export function ProductPanel({
   linesOf: (productId: string) => ExistingLine[];
   /** Владелец: единица нового товара выбирается (как в «Изменить товар»), остальным — по типу или категории. */
   canChooseUnit: boolean;
+  /** Право «видеть себестоимость»: без него поля закупки и наценки нет (замечания 132, 133 к b1.6). */
+  seeCost?: boolean;
 }) {
   const ids = useId();
   const shoes = refs.categories[0]?.id ?? "";
@@ -953,6 +956,8 @@ export function ProductPanel({
         )}
       </PanelSection>
       <PanelSection title="Цена и место">
+        {seeCost && (
+          <>
         {/* «Закупка не указана» — только когда поле оставили пустым или сохранили без закупки (замечание 79 к b1.6). */}
         <PanelRow
           label="Закупочная цена, за ед."
@@ -975,6 +980,8 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
+          </>
+        )}
         <PanelRow label="Цена продажи" required error={errs.price} check={() => (price.trim() ? null : "Введите цену продажи")}>
           {(id) => (
             <MoneyInput
@@ -988,7 +995,7 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
-        {markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
+        {seeCost && markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
         {costT !== null && priceT !== null && priceT < costT && (
           <span className="uk-sp__warn" role="status">
             Ниже закупочной на {formatMoney(costT - priceT)}

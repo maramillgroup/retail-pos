@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, PanelRow, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
+import { ConfirmDialog, CountedInput, PanelRow, PanelValue, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -102,7 +102,11 @@ export function SupplierPanel({
     }
   };
 
-  const field = (label: string, key: keyof SupplierInput, value: string | null, onChange: (v: string) => void, placeholder = "", opts: { type?: string; max?: number; required?: boolean; mode?: "numeric" | "tel"; check?: (v: string) => string | null } = {}) => (
+  // Без права править — «подпись — значение» текстом, пустое — «—», как в «Добавить товар» (замечание 136 к b1.6).
+  const field = (label: string, key: keyof SupplierInput, value: string | null, onChange: (v: string) => void, placeholder = "", opts: { type?: string; max?: number; required?: boolean; mode?: "numeric" | "tel"; check?: (v: string) => string | null } = {}) =>
+    !canEdit ? (
+      <PanelValue label={label} value={text(value) || "—"} />
+    ) : (
     <PanelRow label={label} wide required={opts.required} error={errs[key]}>
       {(id) => (
         <CountedInput
@@ -181,6 +185,9 @@ export function SupplierPanel({
       {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel", check: phoneError })}
       {field("Город", "city", f.city, (v) => set({ city: opt(v) }), "", { max: 60 })}
       {field("Адрес", "address", f.address, (v) => set({ address: opt(v) }), "", { max: 200 })}
+      {!canEdit ? (
+        <PanelValue label="Условия" value={text(f.delivery_terms) || "—"} />
+      ) : (
       <PanelRow label="Условия" wide>
         {(id) => (
           <textarea
@@ -194,6 +201,7 @@ export function SupplierPanel({
           />
         )}
       </PanelRow>
+      )}
       {asking && supplier && (
         <ConfirmDialog
           title={`Удалить поставщика «${supplier.name}»?`}

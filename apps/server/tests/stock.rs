@@ -4133,3 +4133,121 @@ async fn company_settings_region_from_country_pack() {
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
     t.drop().await;
 }
+
+/// Замечание 132 к b1.6 (ТЗ §5.2): у продавца нет «видеть себестоимость» — сервер не отдаёт закупку ни в одном
+/// ответе склада (черновик и проведённый приход, списки, карточка, поиск, поставщики), а сохранение продавцом не
+/// стирает закупку, которую указал владелец.
+#[tokio::test]
+async fn seller_never_gets_purchase_cost() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let (posted_doc, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = posted["lines"][0]["product_id"].as_str().unwrap().to_owned();
+
+    // Черновик с закупкой — от владельца.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 2, "unit_cost": 1_100_000 }] }),
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    let doc = id(&d.body["id"]);
+
+    let no_cost = |v: &Value, what: &str| {
+        assert!(v["total_cost"].is_null(), "{what}: {v:?}");
+        assert!(v["markup_bp"].is_null(), "{what}: {v:?}");
+        for l in v["lines"].as_array().unwrap() {
+            assert!(l["unit_cost"].is_null(), "{what}: {l:?}");
+            assert!(l["amount"].is_null(), "{what}: {l:?}");
+            assert!(l["cost_amount"].is_null(), "{what}: {l:?}");
+            assert_eq!(l["cost_unknown"], json!(false), "{what}: {l:?}");
+        }
+    };
+    let draft = get(&app, &seller, &format!("/api/v1/stock/documents/{doc}")).await;
+    assert_eq!(draft.status, StatusCode::OK);
+    no_cost(&draft.body, "черновик");
+    let done = get(&app, &seller, &format!("/api/v1/stock/documents/{posted_doc}")).await;
+    no_cost(&done.body, "проведённый");
+
+    // Продавец сохраняет черновик — с закупкой или без — закупка владельца остаётся.
+    let saved = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": d.body["version"], "doc_date": DATE,
+            "lines": [{ "sku_id": sku37, "qty": 3, "unit_cost": 100 }] }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    no_cost(&saved.body, "после сохранения");
+    let by_owner = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}")).await;
+    assert_eq!(by_owner.body["lines"][0]["unit_cost"], json!(1_100_000));
+    assert_eq!(by_owner.body["lines"][0]["qty"], json!(3));
+
+    // Новый товар с закупкой от продавца — нельзя; без закупки — можно.
+    let card = |cost: Value, article: &str| {
+        json!({
+            "version": saved.body["version"], "name": "Кеды", "article": article, "category_id": r.shoes,
+            "type_name": "Кеды", "gender": "female", "season": "summer", "unit_cost": cost, "sale_price": 2_000_000,
+            "sizes": [{ "size_value_id": r.s37, "qty": 1 }]
+        })
+    };
+    let with_cost = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        card(json!(900_000), "KD-1"),
+    )
+    .await;
+    assert_eq!(
+        with_cost.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        with_cost.body
+    );
+    let without = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/receipts/{doc}/products"),
+        card(Value::Null, "KD-1"),
+    )
+    .await;
+    assert_eq!(without.status, StatusCode::OK, "{:?}", without.body);
+    no_cost(&without.body, "новый товар");
+
+    // Списки, карточка, поиск, поставщики.
+    let receipts = get(&app, &seller, "/api/v1/stock/receipts").await;
+    assert!(
+        receipts.body["total_cost"].is_null() && receipts.body["draft_cost"].is_null(),
+        "{:?}",
+        receipts.body
+    );
+    for row in receipts.body["rows"].as_array().unwrap() {
+        assert!(row["total_cost"].is_null(), "{row:?}");
+    }
+    let writeoffs = get(&app, &seller, "/api/v1/stock/writeoffs").await;
+    assert!(writeoffs.body["total_cost"].is_null(), "{:?}", writeoffs.body);
+    let screen = get(&app, &seller, &format!("/api/v1/stock/products/{product}/card")).await;
+    assert_eq!(screen.status, StatusCode::OK, "{:?}", screen.body);
+    assert!(
+        screen.body["avg_cost"].is_null() && screen.body["last_cost"].is_null(),
+        "{:?}",
+        screen.body
+    );
+    assert_eq!(screen.body["batches"], json!([]));
+    let found = get(&app, &seller, "/api/v1/stock/products?q=BT-001").await;
+    assert!(
+        found.body[0]["last_cost"].is_null() && found.body[0]["avg_cost"].is_null(),
+        "{:?}",
+        found.body
+    );
+    let suppliers = get(&app, &seller, "/api/v1/stock/suppliers").await;
+    assert!(suppliers.body["year_cost"].is_null(), "{:?}", suppliers.body);
+    t.drop().await;
+}

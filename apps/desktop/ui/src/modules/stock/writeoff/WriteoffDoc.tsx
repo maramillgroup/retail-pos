@@ -421,7 +421,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const short = useMemo(() => shortages(lines), [lines]);
   const shortSku = new Set(short.map((s) => s.sku));
 
-  const lineColumns: Column<Line>[] = [
+  // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
+  const lineColumns: Column<Line>[] = ([
     { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
@@ -466,7 +467,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           </button>
         ) : null,
     },
-  ];
+  ] as Column<Line>[]).filter((c) => can(env, "stock.products.view_cost") || c.key !== "cost");
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },

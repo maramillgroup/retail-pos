@@ -92,6 +92,7 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
 pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) -> AppResult<DocumentView> {
     let by = ctx.user()?;
     check_new_product(p)?;
+    check_cost_right(ctx, p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_new_product_tiyn(&mut tx, p).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
@@ -125,10 +126,23 @@ pub async fn replace_new_product(
 ) -> AppResult<DocumentView> {
     let by = ctx.user()?;
     check_new_product(p)?;
+    check_cost_right(ctx, p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_new_product_tiyn(&mut tx, p).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
     check_unit_owner(&mut tx, by, p).await?;
+    // Без права «видеть себестоимость» закупка товара остаётся прежней (замечание 132 к b1.6).
+    let mut p = p.clone();
+    if !ctx.granted.has(Permission::StockProductsViewCost) {
+        let lines = r::lines(&mut tx, id).await?;
+        let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+        let infos = module_catalog::sku_infos(&mut tx, &skus).await?;
+        p.unit_cost = lines
+            .iter()
+            .find(|l| infos.iter().any(|i| i.sku_id == l.sku_id && i.product_id == product_id))
+            .and_then(|l| l.unit_cost);
+    }
+    let p = &p;
     r::delete_product_lines(&mut tx, id, product_id).await?;
     if !module_catalog::delete_draft_product(&mut tx, ctx, id, product_id).await? {
         return Err(AppError::Validation(
@@ -158,6 +172,16 @@ async fn check_unit_owner(tx: &mut PgConnection, by: Uuid, p: &NewProductInput) 
     if p.unit_code.is_some() && !module_auth::is_owner(&mut *tx, by).await? {
         return Err(AppError::Validation(
             "Единицу измерения выбирает только владелец".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Закупочную цену нового товара указывает только тот, кто её видит (замечание 132 к b1.6).
+fn check_cost_right(ctx: &Ctx, p: &NewProductInput) -> AppResult<()> {
+    if p.unit_cost.is_some() && !ctx.granted.has(Permission::StockProductsViewCost) {
+        return Err(AppError::Validation(
+            "Закупочную цену указывает владелец или управляющий".into(),
         ));
     }
     Ok(())
@@ -501,6 +525,18 @@ async fn write_draft(
         .into_iter()
         .map(|b| (b.sku_id, b.qty))
         .collect();
+    // Без права «видеть себестоимость» закупку не вводят и не стирают: у строки остаётся закупка, которую указал
+    // владелец или управляющий (замечания 132, 133 к b1.6).
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
+    let kept_cost: HashMap<Uuid, Option<i64>> = if t == DocType::Receipt && !see_cost {
+        r::lines(conn, id)
+            .await?
+            .into_iter()
+            .map(|l| (l.sku_id, l.unit_cost))
+            .collect()
+    } else {
+        HashMap::new()
+    };
     let mut seen = HashSet::new();
     let mut product_price: HashMap<Uuid, i64> = HashMap::new();
     let mut rows = Vec::with_capacity(input.lines.len());
@@ -530,7 +566,7 @@ async fn write_draft(
         if let Some(loc) = l.location_id {
             module_catalog::check_location(conn, store, loc).await?;
         }
-        let row = line_for(
+        let mut row = line_for(
             conn,
             t,
             l,
@@ -540,6 +576,9 @@ async fn write_draft(
             tiyn,
         )
         .await?;
+        if t == DocType::Receipt && !see_cost {
+            row.unit_cost = kept_cost.get(&l.sku_id).copied().flatten();
+        }
         // Цена продажи — у товара, поэтому одна на все его размеры.
         let price = match t {
             DocType::Receipt => Some(row.sale_price),
@@ -820,7 +859,8 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         .collect();
     // Закупочную цену видит право «видеть себестоимость»; в черновике прихода её вводят — там видна всем.
     let is_receipt = d.doc_type == DocType::Receipt.code();
-    let see_cost = ctx.granted.has(Permission::StockProductsViewCost) || (is_receipt && d.status == "draft");
+    // Закупку видит только право «видеть себестоимость» — и в черновике прихода тоже (замечание 132 к b1.6, ТЗ §5.2).
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let place_ids: Vec<Uuid> = lines
         .iter()
         .filter_map(|l| l.location_id.or(infos.get(&l.sku_id).and_then(|i| i.location_id)))
@@ -884,7 +924,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     size_label: info.and_then(|i| i.size_label.clone()),
                     unit_code: info.map(|i| i.unit_code.clone()).unwrap_or_default(),
                     qty: l.qty,
-                    cost_unknown: d.doc_type == DocType::Receipt.code() && l.unit_cost.is_none(),
+                    cost_unknown: see_cost && d.doc_type == DocType::Receipt.code() && l.unit_cost.is_none(),
                     new_in_draft: info.is_some_and(|i| i.draft_doc_id == Some(id)),
                     unit_cost: l
                         .unit_cost

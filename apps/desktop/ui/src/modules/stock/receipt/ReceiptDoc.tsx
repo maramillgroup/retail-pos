@@ -429,7 +429,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
-  const lineColumns: Column<Line>[] = [
+  // Без права «видеть себестоимость» закупки нет ни в столбцах, ни в ⚙, ни в печати (замечания 132, 135 к b1.6).
+  const seeCost = can(env, "stock.products.view_cost");
+  const lineColumns: Column<Line>[] = ([
     { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
@@ -455,7 +457,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           </button>
         ) : null,
     },
-  ];
+  ] as Column<Line>[]).filter((c) => seeCost || (c.key !== "cost" && c.key !== "sum"));
   // Печать этикеток — «5 пар» в единице документа (макет ReceiptDone); у прочих записей — комментарий.
   const histNote = (h: HistoryEntry) => {
     if (h.labels === null) return h.comment || "—";
@@ -488,8 +490,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const savedText =
     saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
-  const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.cost_unknown ? "закупка не указана" : l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
-  const sheetHead = ["Товар", "Размер", "Количество", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
+  const sheetLines = lines.map((l) => [
+    `${l.name} · арт. ${l.article}`,
+    l.size_label ?? "—",
+    String(l.qty),
+    locationCode(l.location_id),
+    ...(seeCost ? [l.cost_unknown ? "закупка не указана" : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)] : []),
+    formatMoney(l.sale_price),
+    ...(seeCost ? [l.amount === null ? "—" : formatMoney(l.amount)] : []),
+  ]);
+  const sheetHead = ["Товар", "Размер", "Количество", "Место", ...(seeCost ? ["Закупочная цена"] : []), "Цена продажи", ...(seeCost ? ["Сумма закупа"] : [])];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
   // В печати — № и дата накладной, строка «Итого», отметка «Черновик» (замечание 55 к b1.2).
@@ -497,7 +507,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const subtitle = [metaText, invoice].filter(Boolean).join(" · ");
   // «Итого»: количество, сумма в ценах продажи (под «Ценой продажи») и сумма закупа (замечание 19 к b1.3).
   const saleTotal = lines.reduce((a, l) => a + l.sale_price * l.qty, 0);
-  const sheetTotal = ["Итого", "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)];
+  const sheetTotal = seeCost
+    ? ["Итого", "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)]
+    : ["Итого", "", String(doc.total_qty), "", formatMoney(saleTotal)];
   // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
   const markupPct = doc.total_cost ? Math.round(((saleTotal - doc.total_cost) * 100) / doc.total_cost) : null;
   const sheetSummary = [`В ценах продажи: ${formatMoney(saleTotal)}`, markupPct !== null ? `Наценка: ${markupPct} %` : ""].filter(Boolean).join(" · ");
@@ -659,7 +671,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {panel && panel.kind === "edit" && !draft && (
-        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} />
+        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} seeCost={seeCost} />
       )}
       {panel && refs && (draft || panel.kind !== "edit") && (
         <ProductPanel
@@ -676,6 +688,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onClose={() => setPanel(null)}
           linesOf={productLines}
           canChooseUnit={can(env, "stock.unpost")}
+          seeCost={seeCost}
         />
       )}
       {dialog === "no-supplier" && (

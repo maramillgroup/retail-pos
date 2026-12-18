@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
 use calamine::{Reader, Xlsx};
+use contracts::permissions::Permission;
 use contracts::stock::{
     DocumentView, ImportApplyInput, ImportCheck, ImportColumn, ImportFile, ImportRowInput, ImportRowView,
 };
@@ -664,6 +665,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
 
 /// «Добавить N строк в приход»: готовые строки — в черновик прихода одной транзакцией; строки с ошибками пропускаются.
 pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> AppResult<DocumentView> {
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let by = ctx.user()?;
     if input.rows.len() > MAX_ROWS {
         return Err(AppError::Validation(format!("Не больше {MAX_ROWS} строк")));
@@ -782,7 +784,8 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
                     line_no,
                     sku_id: sku,
                     qty,
-                    unit_cost: r.cost,
+                    // Закупку из файла берут только с правом «видеть себестоимость» (замечание 132 к b1.6).
+                    unit_cost: r.cost.filter(|_| see_cost),
                     sale_price: r.price,
                     new_price: None,
                     location_id: None,

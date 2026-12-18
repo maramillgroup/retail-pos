@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ColumnsMenu, DisclosureRow, PanelRow, PanelSection, ProductSummary, SidePanel, SizeTable, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, DisclosureRow, PanelSection, PanelValue, ProductSummary, SidePanel, SizeTable, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
 import { api, type ProductCard, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -21,12 +21,14 @@ export function ProductView({
   lines,
   placeCode,
   onClose,
+  seeCost = true,
 }: {
   session: string;
   productId: string;
   lines: ExistingLine[];
   placeCode: (id: string | null) => string;
   onClose: () => void;
+  seeCost?: boolean;
 }) {
   const [card, setCard] = useState<ProductCard | null>(null);
   const [stock, setStock] = useState<StockProduct | null>(null);
@@ -148,9 +150,10 @@ export function ProductView({
             <SizeTable rows={rows} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
           <PanelSection title="Цена и место">
-            <PanelRow label="Закупочная цена, за ед.">{(id) => <input id={id} readOnly value={first?.unit_cost === null || !first ? "—" : formatMoney(first.unit_cost)} />}</PanelRow>
-            <PanelRow label="Цена продажи">{(id) => <input id={id} readOnly value={first ? formatMoney(first.sale_price) : "—"} />}</PanelRow>
-            <PanelRow label="Место">{(id) => <input id={id} readOnly value={placeCode(first?.location_id ?? null) || "—"} />}</PanelRow>
+            {/* Только просмотр — «подпись — значение»; без права «видеть себестоимость» строки закупки нет (замечания 135, 136). */}
+            {seeCost && <PanelValue label="Закупочная цена, за ед." value={first?.unit_cost === null || !first ? "—" : formatMoney(first.unit_cost)} />}
+            <PanelValue label="Цена продажи" value={first ? formatMoney(first.sale_price) : "—"} />
+            <PanelValue label="Место" value={placeCode(first?.location_id ?? null) || "—"} />
           </PanelSection>
         </>
       )}
