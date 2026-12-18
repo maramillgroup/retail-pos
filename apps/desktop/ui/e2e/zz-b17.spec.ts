@@ -144,7 +144,7 @@ test("126: пустой список этикеток — серый конту�
   await page.evaluate(() => {
     window.location.hash = "#/stock/labels?from=products";
   });
-  await expect(page.locator(".lbls__blank")).toHaveText("Выберите товар");
+  await expect(page.locator(".uk-lbls__blank")).toHaveText("Выберите товар");
   await expect(page.getByLabel("Превью этикетки")).not.toContainText("Название товара");
 });
 
@@ -177,11 +177,11 @@ test("§8.6 «нет связи», 141–143: данные остаются с �
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики", exact: true }).click();
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Товары", exact: true }).click();
-  const banner = page.locator(".shell__offline");
+  const banner = page.locator(".uk-shell__offline");
   await expect(banner).toContainText(/Нет связи с сервером — данные на \d\d:\d\d/);
   // Последние данные — на экране; кнопки, которые меняют данные, неактивны.
   await expect(table).toBeVisible();
-  await expect(page.locator(".shell")).toHaveAttribute("data-offline", "true");
+  await expect(page.locator(".uk-shell")).toHaveAttribute("data-offline", "true");
   // Связь вернулась — без «Повторить»: проверка раз в 5 секунд.
   await page.unroute("**/api/v1/**");
   await expect(banner).toHaveCount(0, { timeout: 15_000 });
@@ -201,7 +201,7 @@ test("144: связь пропала на «Сохранить» — панел�
   await expect(panel.getByLabel(/^Название/)).toHaveValue(name);
   await expect(panel).toContainText("Нет связи с сервером");
   await page.unroute("**/api/v1/catalog/suppliers");
-  await expect(page.locator(".shell__offline")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator(".uk-shell__offline")).toHaveCount(0, { timeout: 15_000 });
   await panel.getByRole("button", { name: /^Сохранить/ }).click();
   await expect(panel).toHaveCount(0);
   await page.getByPlaceholder("Поиск: название, БИН, контакт, телефон").fill(name);
@@ -225,7 +225,7 @@ test("144: связь пропала на «Провести» с PIN — окн
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Нет связи с сервером");
   await page.unroute("**/api/v1/stock/receipts/*/post");
-  await expect(page.locator(".shell__offline")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator(".uk-shell__offline")).toHaveCount(0, { timeout: 15_000 });
   await dialog.getByLabel("PIN-код").fill("4821");
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -259,7 +259,7 @@ test("153: «Назад» и «Вперёд» неактивны, когда и�
 
 test("37: скрытое меню выезжает при наведении на значок меню, держится на меню, увели мышь — закрывается; у края окна — нет", async ({ page }) => {
   await enter(page);
-  const shell = page.locator(".shell");
+  const shell = page.locator(".uk-shell");
   const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
   const sb = page.locator(".uk-sb");
   const nav = page.getByRole("navigation", { name: "Главное меню" });

@@ -58,9 +58,9 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(menu.getByRole("link")).toHaveText(["РМК", "Главная", "Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки"]);
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
     await page.setViewportSize({ width: 960, height: 900 });
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "full");
     await shots(page, "04-shell-owner");
     await menu.getByRole("link", { name: "Настройки" }).click();
     // Роль — выпадающим списком со счётчиком прав, рядом «+ Создать роль» (замечание 27 к b1.6).
@@ -105,10 +105,10 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
 
   test("меню значков; меню магазина — «Мой профиль» (свой PIN-код, внешний вид), «Сменить пользователя», версия", async () => {
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "full");
     // Замечания 62, 139 к b1.6: свой PIN-код и внешний вид — в «Мой профиль», у всех сотрудников.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await expect(page.getByRole("menuitem", { name: "Сменить свой PIN-код" })).toHaveCount(0);
@@ -116,7 +116,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     const profile = page.getByRole("dialog", { name: "Мой профиль" });
     await expect(profile.getByText("Сменить свой PIN-код")).toBeVisible();
     await profile.getByRole("radio", { name: "Значки" }).click();
-    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await profile.getByRole("radio", { name: "Полное" }).click();
     // Переключение меню применяется сразу — Esc закрывает панель без вопроса.
     await page.keyboard.press("Escape");

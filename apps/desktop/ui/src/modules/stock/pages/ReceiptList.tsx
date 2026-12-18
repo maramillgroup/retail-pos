@@ -269,7 +269,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               key: "cost",
               title: "Сумма закупа",
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
-              render: (d: DocumentSummary) => <span style={{ fontWeight: 600 }}>{d.total_cost === null ? "—" : formatMoney(d.total_cost)}</span>,
+              render: (d: DocumentSummary) => <b>{d.total_cost === null ? "—" : formatMoney(d.total_cost)}</b>,
             },
           ]
         : []),
@@ -543,7 +543,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             <ShareSheet
               settings={printing}

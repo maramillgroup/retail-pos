@@ -232,7 +232,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         minWidth: 220,
         render: (d) =>
           d.items.length ? (
-            <span className="wo-items">
+            <span className="uk-wo-items">
               {itemsCell(d.items).map((t, i) => (
                 // Строка переносится между размерами, а «38 × 3» не разрывается.
                 <span key={i}>{t.replace(/ × /g, "\u00a0×\u00a0")}</span>
@@ -249,7 +249,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               title: "Сумма",
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
               // У черновика — расчёт сервера по самым старым партиям, как спишется при проведении (ADR-0018 п. 5).
-              render: (d: DocumentSummary) => <b className="wo-sum">{d.total_cost === null ? "—" : minus(d.total_cost)}</b>,
+              render: (d: DocumentSummary) => <b className="uk-wo-sum">{d.total_cost === null ? "—" : minus(d.total_cost)}</b>,
             },
           ]
         : []),
@@ -495,7 +495,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             <ShareSheet
               settings={printing}

@@ -78,24 +78,24 @@ export function LockScreen({
   });
 
   return (
-    <div className="center-screen">
-      <main className="narrow">
-        <div className="brand-mark" aria-hidden="true">
+    <div className="uk-center-screen">
+      <main className="uk-scr-narrow">
+        <div className="uk-brand-mark" aria-hidden="true">
           У
         </div>
-        <h1 className="screen-title">Вход в систему</h1>
-        <p className="screen-lead">{reason ?? storeName}</p>
-        <section className="uk-card lock-card" aria-label="Вход">
-          <span className="lock-card__title">Отсканируйте свой бейдж</span>
-          <span className="lock-card__sub">или выберите себя и введите PIN-код</span>
+        <h1 className="uk-screen-title">Вход в систему</h1>
+        <p className="uk-screen-lead">{reason ?? storeName}</p>
+        <section className="uk-card uk-lock-card" aria-label="Вход">
+          <span className="uk-lock-card__title">Отсканируйте свой бейдж</span>
+          <span className="uk-lock-card__sub">или выберите себя и введите PIN-код</span>
           {loadError ? (
             <ErrorBanner message={loadError} onRetry={() => void load()} />
           ) : users === null ? (
-            <div className="lock-card__user" aria-busy="true">
+            <div className="uk-lock-card__user" aria-busy="true">
               <Skeleton />
             </div>
           ) : (
-            <div className="lock-card__user">
+            <div className="uk-lock-card__user">
               <Select
                 label="Сотрудник"
                 value={selected?.user_id ?? ""}

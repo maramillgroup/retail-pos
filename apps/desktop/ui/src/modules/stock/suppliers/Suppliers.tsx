@@ -127,7 +127,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
             key: "cost",
             title: "Закуп за год",
             sortValue: (r: SupplierRow) => r.year_cost ?? 0,
-            render: (r: SupplierRow) => <span style={{ fontWeight: 600 }}>{r.year_cost ? formatMoney(r.year_cost) : "—"}</span>,
+            render: (r: SupplierRow) => <b>{r.year_cost ? formatMoney(r.year_cost) : "—"}</b>,
           },
         ]
       : []),
@@ -309,7 +309,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
         <ShareDialog title="Поставщики" subtitle={subtitle} defaultFileName={`Поставщики_${dmy(today)}`} canExcel preview={sheet} onDone={done} onClose={() => setShare(false)} />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
           </PrintArea>}

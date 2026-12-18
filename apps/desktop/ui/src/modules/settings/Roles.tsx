@@ -302,16 +302,16 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   const pickRole = (id: string) => (dirty && id !== roleId ? setLeaveTo(id) : setRoleId(id));
 
   return (
-    <section className="page">
+    <section className="uk-scr-page">
       <SettingsTabs current="roles" company={canCompany} roles />
-      <p className="page__lead">Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены</p>
+      <p className="uk-scr-page__lead">Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены</p>
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
       {/* Роль — выпадающим списком со счётчиком прав и «+ Создать роль» рядом, на всех ширинах (замечание 27 к b1.6). */}
-      <div className="roles__pick" role="group" aria-label="Роли">
+      <div className="uk-roles__pick" role="group" aria-label="Роли">
         {roles === null ? (
           <Skeleton />
         ) : (
-          <span className="roles__pick-list">
+          <span className="uk-roles__pick-list">
             <PickList
               label="Роль"
               value={roleId ?? ""}
@@ -325,7 +325,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         </Button>
       </div>
 
-      <div className="roles__edit uk-card">
+      <div className="uk-roles__edit uk-card">
         {!detail ? (
           <div aria-busy="true" aria-label="Загрузка роли">
             <Skeleton />
@@ -334,10 +334,10 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
           </div>
         ) : (
           <>
-            <div className="roles__name">
+            <div className="uk-roles__name">
               <input
                 aria-label="Название роли"
-                className="roles__name-input"
+                className="uk-roles__name-input"
                 value={name}
                 maxLength={40}
                 readOnly={!editing}
@@ -361,11 +361,11 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                 </Button>
               )}
             </div>
-            <span className={nameErr ? "uk-sp__err roles__name-err" : "roles__name-err"} role={nameErr ? "alert" : undefined}>
+            <span className={nameErr ? "uk-sp__err uk-roles__name-err" : "uk-roles__name-err"} role={nameErr ? "alert" : undefined}>
               {nameErr ?? ""}
             </span>
-            {!detail.editable && <p className="page__lead">У владельца все права — их не снять. Можно изменить название и блоки Главной.</p>}
-            <div className="roles__bar">
+            {!detail.editable && <p className="uk-scr-page__lead">У владельца все права — их не снять. Можно изменить название и блоки Главной.</p>}
+            <div className="uk-roles__bar">
               <span>
                 {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечания 25 к b1.3, 84 к b1.6). */}
                 Включено прав: <b>{on.size}</b> из {total}
@@ -380,43 +380,43 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
             {groups.map((g) => {
               const isOpen = open.has(g.title);
               return (
-                <div key={g.title} className="roles__sec">
-                  <div className="roles__sec-head">
+                <div key={g.title} className="uk-roles__sec">
+                  <div className="uk-roles__sec-head">
                     <button
                       type="button"
                       role="checkbox"
                       aria-checked={g.full ? "true" : g.none ? "false" : "mixed"}
                       aria-label={`Весь раздел «${g.title}»`}
-                      className="roles__all"
+                      className="uk-roles__all"
                       data-state={g.full ? "full" : g.none ? "none" : "part"}
                       disabled={!g.canAll}
                       onClick={g.setAll}
                     />
-                    <button type="button" className="roles__sec-title" aria-expanded={isOpen} onClick={(e) => flip(g.title, e.currentTarget)}>
-                      <span className="roles__sec-name">
+                    <button type="button" className="uk-roles__sec-title" aria-expanded={isOpen} onClick={(e) => flip(g.title, e.currentTarget)}>
+                      <span className="uk-roles__sec-name">
                         <b>{g.title}</b>
-                        {!isOpen && <span className="roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
+                        {!isOpen && <span className="uk-roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
                       </span>
-                      <span className="roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
+                      <span className="uk-roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
                         {g.countText}
                       </span>
-                      <Icon name="chevronDown" size={18} strokeWidth={2} className="roles__chev" data-open={isOpen ? "true" : undefined} />
+                      <Icon name="chevronDown" size={18} strokeWidth={2} className="uk-roles__chev" data-open={isOpen ? "true" : undefined} />
                     </button>
                   </div>
                   {isOpen && (
-                    <div className="roles__parts">
+                    <div className="uk-roles__parts">
                       {g.parts.map((pt) => (
-                        <div key={pt.title} className="roles__part" role="group" aria-label={pt.title}>
-                          <span className="roles__part-title">{pt.title}</span>
+                        <div key={pt.title} className="uk-roles__part" role="group" aria-label={pt.title}>
+                          <span className="uk-roles__part-title">{pt.title}</span>
                           {pt.entries.map((e) => (
-                            <span key={e.key} className="roles__item">
-                              <label className="roles__item-label">
+                            <span key={e.key} className="uk-roles__item">
+                              <label className="uk-roles__item-label">
                                 <input type="checkbox" checked={e.checked} disabled={e.disabled} onChange={e.toggle} />
                                 <span>{e.label}</span>
                               </label>
                               {/* Область «свои / все» у чеков, табеля, обращений (ТЗ 5.1; замечание 31 к b1.6). */}
                               {e.scope && (
-                                <span className="roles__scope" role="radiogroup" aria-label={`${e.label}: чьи`}>
+                                <span className="uk-roles__scope" role="radiogroup" aria-label={`${e.label}: чьи`}>
                                   {(["own", "all"] as const).map((sc) => (
                                     <button key={sc} type="button" role="radio" aria-checked={e.scope === sc} disabled={!rightsEditable} onClick={() => setScope(e.key, sc)}>
                                       {sc === "own" ? "свои" : "все"}
@@ -434,7 +434,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               );
             })}
             {!editing && detail.code === "custom" && (
-              <div className="roles__actions">
+              <div className="uk-roles__actions">
                 <Button variant="ghost" onClick={() => setDeleting(true)}>
                   Удалить роль
                 </Button>
@@ -445,7 +445,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       </div>
       {/* Правка — строка «Отмена · Сохранить роль» закреплена внизу экрана (замечание 30 к b1.6). */}
       {detail && editing && (
-        <div className="roles__dock">
+        <div className="uk-roles__dock">
           <Button
             onClick={() => {
               show(detail);
@@ -551,7 +551,7 @@ function CreateForm({
     }
   };
   return (
-    <form className="pin-form" onSubmit={(e) => void submit(e)}>
+    <form className="uk-pin-form" onSubmit={(e) => void submit(e)}>
       {/* Счётчик «12/40», ошибка «уже есть» уходит при изменении имени (замечание 28 к b1.3). */}
       <TextField
         label="Название роли"
@@ -575,7 +575,7 @@ function CreateForm({
           ))}
         <option value="">Без прав</option>
       </Select>
-      <p className="page__lead">После создания нажмите «Изменить» и отметьте, что роль может делать.</p>
+      <p className="uk-scr-page__lead">После создания нажмите «Изменить» и отметьте, что роль может делать.</p>
       <div className="uk-dialog__actions">
         <Button onClick={onCancel}>Отмена</Button>
         <Button variant="primary" type="submit" disabled={busy}>

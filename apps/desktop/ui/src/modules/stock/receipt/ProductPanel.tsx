@@ -671,7 +671,7 @@ export function ProductPanel({
             empty="Не нашли — заполните карточку нового товара ниже"
             renderRow={(p) => (
               <span className="uk-sp__result">
-                <span style={{ display: "flex", flexDirection: "column" }}>
+                <span className="uk-stack">
                   <b>{p.name}</b>
                   <small>
                     {/* С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6). */}
@@ -767,7 +767,7 @@ export function ProductPanel({
             <PanelRow label="Единица">
               {() => <PickList label="Единица" value={unit?.code ?? "pcs"} options={refs.units.map((u): [string, string] => [u.code, u.name_short])} onChange={setUnitChoice} />}
             </PanelRow>
-            <span className="uk-sp__note prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
+            <span className="uk-sp__note uk-prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
           </>
         ) : (
           <div className="uk-sp__row">

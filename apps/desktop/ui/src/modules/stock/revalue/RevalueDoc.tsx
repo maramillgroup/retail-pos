@@ -414,13 +414,13 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "old", title: "Было", render: (l) => <span className="rv-money">{formatMoney(l.sale_price)}</span> },
-    { key: "new", title: "Стало", render: (l) => <b className="rv-money">{formatMoney(l.new_price)}</b> },
+    { key: "old", title: "Было", render: (l) => <span className="uk-rv-money">{formatMoney(l.sale_price)}</span> },
+    { key: "new", title: "Стало", render: (l) => <b className="uk-rv-money">{formatMoney(l.new_price)}</b> },
     // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
     { key: "reason", title: "Причина", wrap: true, render: (l) => reasonOf(l) || "—" },
     // Плашка «−58,3 %» не обрезается: столбец не уже её (замечание 11).
     { key: "pct", title: "Изменение", minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
-    { key: "sum", title: "Сумма изменения", align: "right", render: (l) => <b className="rv-money">{money(l.amount, true)}</b> },
+    { key: "sum", title: "Сумма изменения", align: "right", render: (l) => <b className="uk-rv-money">{money(l.amount, true)}</b> },
     {
       key: "x",
       title: "",
@@ -435,10 +435,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   ];
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
-    { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
+    { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{h.comment || "—"}</span> },
+    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("revalue.lines", lineColumns);
   const [histView, setHistView] = useStoredView("revalue.history", histColumns);

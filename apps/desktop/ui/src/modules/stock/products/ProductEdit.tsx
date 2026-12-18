@@ -318,7 +318,7 @@ export function ProductEdit({
               )}
             </PanelRow>
             {/* Подсказка из макета Product 05-edit — и у владельца (замечание заказчика к PR #33). */}
-            <span className="uk-sp__note prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
+            <span className="uk-sp__note uk-prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
           </>
         ) : (
           <div className="uk-sp__row">
@@ -416,10 +416,10 @@ export function ProductEdit({
                     {/* Размер — таблеткой, как во всех таблицах размеров (замечание 91 к b1.6). */}
                     <SizePills sizes={[{ label: r.label }]} />
                   </td>
-                  <td className="uk-szt__code">{r.barcode ?? <span className="prod-muted">создастся сам</span>}</td>
+                  <td className="uk-szt__code">{r.barcode ?? <span className="uk-prod-muted">создастся сам</span>}</td>
                   <td>
                     {r.qty} {plural(r.qty, forms)}
-                    {r.kept && <span className="prod-kept"> · не убрать: по размеру уже были приходы или продажи</span>}
+                    {r.kept && <span className="uk-prod-kept"> · не убрать: по размеру уже были приходы или продажи</span>}
                   </td>
                 </tr>
               ))}

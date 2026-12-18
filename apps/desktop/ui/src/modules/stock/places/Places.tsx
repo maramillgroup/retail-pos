@@ -384,18 +384,18 @@ export function Places({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
           </PrintArea>}
       {labels &&
-        <PrintArea className={`print-area--places print-area--${labels.printer}`}>
+        <PrintArea className={`uk-print-area--places uk-print-area--${labels.printer}`}>
             <style>
               {labels.printer === "label" ? `@page { size: ${labels.size === "58x40" ? "58mm 40mm" : "100mm 50mm"}; margin: 0; }` : "@page { size: A4 portrait; margin: 10mm; }"}
             </style>
             {labels.rows.map((r) => (
-              <div key={r.place.id} className={`place-label place-label--${labels.size}`}>
-                <span className="place-label__code">{r.place.code}</span>
+              <div key={r.place.id} className={`uk-scr-place-label uk-scr-place-label--${labels.size}`}>
+                <span className="uk-scr-place-label__code">{r.place.code}</span>
                 <Code128 value={r.place.label_code} width={labels.size === "58x40" ? 180 : 300} height={labels.size === "58x40" ? 50 : 70} />
               </div>
             ))}

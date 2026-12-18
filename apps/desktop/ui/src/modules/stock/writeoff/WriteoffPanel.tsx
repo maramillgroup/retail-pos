@@ -283,21 +283,21 @@ export function WriteoffPanel({
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
-                <div className="wo-result">
-                  <span className="wo-result__thumb" aria-hidden="true" />
-                  <span className="wo-result__text">
+                <div className="uk-wo-result">
+                  <span className="uk-wo-result__thumb" aria-hidden="true" />
+                  <span className="uk-wo-result__text">
                     <b>{p.name}</b>
                     <small>
                       арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
                     </small>
-                    <span className="wo-result__sizes">
+                    <span className="uk-wo-result__sizes">
                       {p.skus
                         .filter((s) => s.qty > 0)
                         .map((s) => (
                           <button
                             key={s.sku_id}
                             type="button"
-                            className="uk-szp__p wo-size"
+                            className="uk-szp__p uk-wo-size"
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => {
                               setProduct(p);
@@ -313,7 +313,7 @@ export function WriteoffPanel({
               );
             }}
           />
-          <div className="wo-scan">
+          <div className="uk-wo-scan">
             <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
           </div>
         </PanelSection>
@@ -344,7 +344,7 @@ export function WriteoffPanel({
                 )
                   .filter(([, v]) => v)
                   .map(([k, v]) => (
-                    <div key={k} style={{ display: "contents" }}>
+                    <div key={k} className="uk-contents">
                       <dt>{k}</dt>
                       <dd>{v}</dd>
                     </div>
@@ -380,7 +380,7 @@ export function WriteoffPanel({
             <SizeTable rows={rows} qtyHead={view ? "Списано" : "Списать"} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
           <PanelSection title="Причина">
-            <div className="wo-reasons" role="radiogroup" aria-label="Причина">
+            <div className="uk-wo-reasons" role="radiogroup" aria-label="Причина">
               {/* Проведённое — только выбранная причина (макет WriteoffDone). */}
               {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
               {view
@@ -397,7 +397,7 @@ export function WriteoffPanel({
                       type="button"
                       role="radio"
                       aria-checked={reason === r.id}
-                      className="wo-reason"
+                      className="uk-wo-reason"
                       onClick={() => {
                         setReason(r.id);
                         setReasonErr(null);

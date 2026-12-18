@@ -23,7 +23,7 @@ async function stockTab(page: Page, tab: string) {
 
 test("1, 2, 4, 37: меню по кругу «полное → значки → скрытое», скрытое выезжает при наведении на значок меню; поиск уже 1000 px — лупа", async ({ page }) => {
   await enter(page);
-  const shell = page.locator(".shell");
+  const shell = page.locator(".uk-shell");
   const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
   await expect(shell).toHaveAttribute("data-menu", "full");
   await toggle.click();

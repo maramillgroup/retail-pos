@@ -341,7 +341,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   ];
 
   return (
-    <div className="shell" data-menu={menuMode} data-offline={link.offline ? "true" : undefined}>
+    <div className="uk-shell" data-menu={menuMode} data-offline={link.offline ? "true" : undefined}>
       <AppFrame
         topbar={
           <TopBar
@@ -382,7 +382,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
         <NumbersContext.Provider value={numbers}>
         <CrumbsProvider set={setScreenCrumbs}>
           {link.offline && (
-            <div className="shell__offline" role="status">
+            <div className="uk-shell__offline" role="status">
               <b>Нет связи с сервером</b>
               {link.lastOk ? ` — данные на ${String(link.lastOk.getHours()).padStart(2, "0")}:${String(link.lastOk.getMinutes()).padStart(2, "0")}` : ""}. Изменения
               недоступны, пока связь не вернётся — программа подключится сама

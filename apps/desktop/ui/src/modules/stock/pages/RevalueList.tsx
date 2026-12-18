@@ -212,7 +212,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         minWidth: 220,
         render: (d) =>
           d.items.length ? (
-            <span className="wo-items">
+            <span className="uk-wo-items">
               {itemsCell(d.items).map((t, i) => (
                 <span key={i}>{t}</span>
               ))}
@@ -225,7 +225,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         key: "change",
         title: "Изменение",
         sortValue: (d) => change(d),
-        render: (d) => <b className={change(d) > 0 ? "rv-up" : "rv-down"}>{signed(change(d))}</b>,
+        render: (d) => <b className={change(d) > 0 ? "uk-rv-up" : "uk-rv-down"}>{signed(change(d))}</b>,
       },
       {
         key: "status",
@@ -455,7 +455,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             <ShareSheet
               settings={printing}

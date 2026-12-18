@@ -32,14 +32,14 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
   };
 
   return (
-    <div className="center-screen">
-      <main className="narrow">
-        <div className="brand-mark" aria-hidden="true">
+    <div className="uk-center-screen">
+      <main className="uk-scr-narrow">
+        <div className="uk-brand-mark" aria-hidden="true">
           У
         </div>
-        <h1 className="screen-title">Регистрация компьютера</h1>
-        <p className="screen-lead">Один раз на этом компьютере. Войдите как владелец магазина.</p>
-        <form className="uk-card form-card" onSubmit={submit}>
+        <h1 className="uk-screen-title">Регистрация компьютера</h1>
+        <p className="uk-screen-lead">Один раз на этом компьютере. Войдите как владелец магазина.</p>
+        <form className="uk-card uk-form-card" onSubmit={submit}>
           <TextField
             label="E-mail владельца"
             type="email"

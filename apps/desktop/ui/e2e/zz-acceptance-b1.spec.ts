@@ -111,7 +111,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
       await page.getByRole("radio", { name: new RegExp(`^${title}`) }).click();
       await expect(page.getByText(`К печати: 4 этикетки · ${title} ${w} × ${h} мм`)).toBeVisible();
       await page.emulateMedia({ media: "print" });
-      const boxes = await page.locator(".print-area .lbl").evaluateAll((els) =>
+      const boxes = await page.locator(".uk-print-area .uk-lbl").evaluateAll((els) =>
         els.map((el) => {
           const r = el.getBoundingClientRect();
           const over = [...el.querySelectorAll("*")].some((c) => {
@@ -170,7 +170,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await openProduct();
     const sizes = page.getByRole("table", { name: "Размеры" });
     await expect(sizes.getByRole("row").filter({ hasText: /^37/ })).toContainText("3");
-    const code = (await sizes.getByRole("row").filter({ hasText: /^37/ }).locator(".prod-code").innerText()).trim();
+    const code = (await sizes.getByRole("row").filter({ hasText: /^37/ }).locator(".uk-prod-code").innerText()).trim();
     await stock("receipts");
     await expect(crumbs()).toHaveText("Склад›Приход");
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

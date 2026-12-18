@@ -152,7 +152,7 @@ function ProductCellView({ session, row }: { session: string; row: ProductRow })
   const [photo] = usePhotos(session, [row.photo_file_id]);
   return (
     <span className="uk-pc">
-      <span className="uk-pc__thumb prod-thumb" aria-hidden="true">
+      <span className="uk-pc__thumb uk-prod-thumb" aria-hidden="true">
         {photo && <img src={photo} alt="" />}
       </span>
       <span className="uk-pc__text">
@@ -263,7 +263,7 @@ export function Products({ env }: { env: StockEnv }) {
   const columns: Column<ProductRow>[] = useMemo(
     () => [
       { key: "name", title: "Товар", wrap: true, minWidth: 220, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
-      { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="prod-muted">{r.article}</span> },
+      { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
       { key: "season", hideBelow: 1050, title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
       {
         key: "sizes",
@@ -271,7 +271,7 @@ export function Products({ env }: { env: StockEnv }) {
         // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4).
         render: (r) => <SizePills sizes={r.sizes.map((z) => ({ label: sizeText(z.label, z.qty), off: z.qty <= 0 }))} />,
       },
-      { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <span style={{ fontWeight: 600 }}>{r.qty}</span> },
+      { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <b>{r.qty}</b> },
       { key: "price", title: "Цена", sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
       { key: "place", hideBelow: 900, title: "Место", sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
     ],
@@ -452,14 +452,14 @@ export function Products({ env }: { env: StockEnv }) {
           <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
           <FilterField label="Размер">
             {() => (
-              <div className="prod-size-pick" role="group" aria-label="Размеры">
+              <div className="uk-prod-size-pick" role="group" aria-label="Размеры">
                 {sizeChoices(data?.sizes ?? [], scales).map((z) => {
                   const on = sizesOf(draft.size).includes(z);
                   return (
                     <button
                       key={z}
                       type="button"
-                      className={on ? "prod-size-pick__b prod-size-pick__b--on" : "prod-size-pick__b"}
+                      className={on ? "uk-prod-size-pick__b uk-prod-size-pick__b--on" : "uk-prod-size-pick__b"}
                       aria-pressed={on}
                       onClick={() => setDraft({ ...draft, size: (on ? sizesOf(draft.size).filter((x) => x !== z) : [...sizesOf(draft.size), z]).join(";") })}
                     >
@@ -539,7 +539,7 @@ export function Products({ env }: { env: StockEnv }) {
         />
       )}
       {printing &&
-        <PrintArea className="print-area--sheet">
+        <PrintArea className="uk-print-area--sheet">
             <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
             {sheet(printing)}
           </PrintArea>}

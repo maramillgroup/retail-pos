@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { SectionTabs, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
-import { DocPage } from "./pages/DocPage";
 import { Labels } from "./labels/Labels";
 import { ReceiptList } from "./pages/ReceiptList";
 import { RevalueList } from "./pages/RevalueList";
@@ -16,7 +15,6 @@ import { ProductCard } from "./products/ProductCard";
 import { Products } from "./products/Products";
 import { can, type StockEnv } from "./env";
 import { KINDS, hashParam, stockHref, stockRoute } from "./kinds";
-import "./stock.css";
 
 /**
  * Раздел «Склад» (ТЗ 9.4, макет SectionTabs): вкладки как на холсте; экраны, которых ещё нет, — с плашкой
@@ -53,7 +51,7 @@ export function StockSection(env: StockEnv) {
   );
 
   return (
-    <section className="page">
+    <section className="uk-scr-page">
       {!route.id && open !== "labels" && <SectionTabs label="Разделы склада" tabs={tabs} current={open ?? ""} />}
       {open === "labels" ? (
         <Labels
@@ -80,8 +78,6 @@ export function StockSection(env: StockEnv) {
         <WriteoffDoc key={route.id} env={env} id={route.id} />
       ) : route.id && open === "revaluations" ? (
         <RevalueDoc key={route.id} env={env} id={route.id} />
-      ) : route.id ? (
-        <DocPage key={route.id} env={env} kind={open} id={route.id} />
       ) : open === "receipts" ? (
         <ReceiptList env={env} />
       ) : open === "writeoffs" ? (

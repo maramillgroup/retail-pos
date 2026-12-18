@@ -776,8 +776,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(1)).toContainText("Новая закупочная цена");
     await expect(row(1)).toContainText("Кроссовки кожа, белые · 36–39");
     await expect(row(1)).toContainText("+8 000 ₸");
-    await expect(row(1).locator(".rv-up")).toHaveCount(1);
-    await expect(row(3).locator(".rv-down")).toHaveCount(1);
+    await expect(row(1).locator(".uk-rv-up")).toHaveCount(1);
+    await expect(row(3).locator(".uk-rv-down")).toHaveCount(1);
     // Итог — все строки, с черновиком: −18 400 − 27 000 + 8 000.
     await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 3 переоценки · 10 пар · изменение −19\s000\s₸ в ценах продажи · черновиков: 1$/);
     await pair(page, "RevalueList", "01-default");
@@ -1162,7 +1162,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const boxes = table.getByRole("checkbox", { name: "Выбрать строку" });
     for (let i = 1; i < 7; i++) await boxes.nth(i).uncheck();
     await expect(page.getByText("К печати: 1 этикетка")).toBeVisible();
-    const code = (await table.getByRole("row").nth(1).locator(".lbls__code").textContent())?.trim() ?? "";
+    const code = (await table.getByRole("row").nth(1).locator(".uk-lbls__code").textContent())?.trim() ?? "";
     expect(code).toMatch(/^\d{13}$/);
     mkdirSync("e2e/screenshots/labels-print", { recursive: true });
     const expected: Record<string, string> = {};
@@ -1180,8 +1180,8 @@ test.describe.serial("склад: приход, этикетки, списани
       await page.getByRole("radio", { name: new RegExp(`^${title}`) }).click();
       await expect(page.getByText(`К печати: 1 этикетка · ${title} ${w} × ${h} мм`)).toBeVisible();
       // Размер на всех видах, где он включён (ADR-0025 п. 1).
-      const label = page.getByLabel("Превью этикетки").locator(".lbl");
-      if (key !== "showcase") await expect(label.locator(".lbl__size")).toHaveText("38");
+      const label = page.getByLabel("Превью этикетки").locator(".uk-lbl");
+      if (key !== "showcase") await expect(label.locator(".uk-lbl__size")).toHaveText("38");
       const shot = await printShot(page, ".print-area .lbl", `e2e/screenshots/labels-print/${key}.png`, 8);
       expected[`${key}.png`] = code;
       await labelPair(page, key, title, w, h, shot);
@@ -1189,16 +1189,16 @@ test.describe.serial("склад: приход, этикетки, списани
     writeFileSync("e2e/screenshots/labels-print/expected.json", JSON.stringify(expected, null, 2));
     // «Образец на витрину»: размеры в наличии, 39 зачёркнут; «С названием магазина» — название сверху.
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
-    await expect(page.getByLabel("Превью этикетки").locator(".lbl__chip--off")).toHaveText(["39"]);
+    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__chip--off")).toHaveText(["39"]);
     await expect(page.getByLabel("Превью этикетки")).toContainText("Бренд: Обувь Опт");
     await page.getByRole("radio", { name: /^С названием магазина/ }).click();
-    await expect(page.getByLabel("Превью этикетки").locator(".lbl__shop")).toHaveText("Демо-магазин обуви");
+    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__shop")).toHaveText("Демо-магазин обуви");
     await shots(page, "17a-labels-kinds");
 
     // Поля вида запоминаются для магазина (на сервере): «Место хранения» у «Классики» остаётся после ухода с экрана.
     await page.getByRole("radio", { name: /^Классика/ }).click();
     await page.getByRole("checkbox", { name: "Место хранения" }).check();
-    await expect(page.getByLabel("Превью этикетки").locator(".lbl__place")).toBeVisible();
+    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__place")).toBeVisible();
     await page.waitForTimeout(500);
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Переоценка" }).click();
     await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: `Переоценка № ${mixedNo}`, exact: true }).click();
@@ -1672,7 +1672,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(card).toContainText("Подошварезина");
     await expect(card).toContainText("Подкладкабайка");
     await expect(card).toContainText("Каблук6 см");
-    const code = (await half.locator(".prod-code").innerText()).trim();
+    const code = (await half.locator(".uk-prod-code").innerText()).trim();
     await shots(page, "20f-import-half-size-card");
     await page.getByRole("button", { name: "Печать этикеток", exact: true }).click();
     await expect(page.getByRole("table", { name: "Этикетки к печати" })).toContainText("36,5");

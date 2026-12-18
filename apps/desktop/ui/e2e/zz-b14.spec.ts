@@ -99,7 +99,7 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
   await pick(page, "Цены: знаков после запятой", "0 — 12 500 ₸");
   await pick(page, "Цена по проценту округляется до", "10 ₸");
-  const numbers = page.locator(".set-card").filter({ hasText: "Числа и округление" });
+  const numbers = page.locator(".uk-set-card").filter({ hasText: "Числа и округление" });
   await numbers.getByRole("button", { name: "Сохранить" }).click();
   await expect(numbers.getByText("Сохранено", { exact: true })).toBeVisible();
 
@@ -119,7 +119,7 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
   await pick(page, "Цены: знаков после запятой", "2 — 12 500,50 ₸");
   await pick(page, "Цена по проценту округляется до", "1 ₸");
-  const again = page.locator(".set-card").filter({ hasText: "Числа и округление" });
+  const again = page.locator(".uk-set-card").filter({ hasText: "Числа и округление" });
   await again.getByRole("button", { name: "Сохранить" }).click();
   await expect(again.getByText("Сохранено", { exact: true })).toBeVisible();
 });

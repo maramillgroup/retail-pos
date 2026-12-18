@@ -110,8 +110,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
       { key: "size", title: "Размер", render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
-      { key: "barcode", title: "Штрихкод", render: (z) => <span className="prod-code">{z.barcode ?? "—"}</span> },
-      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="prod-none">нет</span>) },
+      { key: "barcode", title: "Штрихкод", render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
+      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">нет</span>) },
       { key: "sold", title: "Продано за 30 дней", render: (z) => z.sold_30 },
     ],
     [],
@@ -124,7 +124,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       { key: "event", title: "Событие", render: (e) => e.title },
       { key: "doc", title: "Документ", render: (e) => e.document ?? "—" },
       { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
-      { key: "qty", title: "Количество", render: (e) => <span className={e.qty !== null && e.qty > 0 ? "prod-plus" : e.qty !== null && e.qty < 0 ? "prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
+      { key: "qty", title: "Количество", render: (e) => <span className={e.qty !== null && e.qty > 0 ? "uk-prod-plus" : e.qty !== null && e.qty < 0 ? "uk-prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
       { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
       { key: "comment", title: "Комментарий", wrap: true, render: (e) => eventComment(e) },
     ],
@@ -250,7 +250,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   return (
     <>
-      <div className="prod-head">
+      <div className="uk-prod-head">
       <DocHeader
         title={card.name}
         status={data.in_stock ? <StatusPill kind="ok">В продаже</StatusPill> : <StatusPill kind="mute">Нет в наличии</StatusPill>}
@@ -268,37 +268,37 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         }
       />
       </div>
-      <section className="prod-card" aria-label="Фото и данные">
-        <div className="prod-card__photos">
-          <div className="prod-card__main" aria-label="Главное фото">
+      <section className="uk-prod-card" aria-label="Фото и данные">
+        <div className="uk-prod-card__photos">
+          <div className="uk-prod-card__main" aria-label="Главное фото">
             {photos[photo] ? <img src={photos[photo] ?? ""} alt={card.name} /> : <Icon name="photo" size={32} strokeWidth={1.5} />}
           </div>
           {(card.photo_ids.length > 1 || canEdit) && (
-            <div className="prod-card__thumbs">
+            <div className="uk-prod-card__thumbs">
               {card.photo_ids.map((p, i) => (
-                <button key={p} type="button" className={i === photo ? "prod-card__thumb prod-card__thumb--on" : "prod-card__thumb"} aria-label={`Фото ${i + 1}`} onClick={() => setPhoto(i)}>
+                <button key={p} type="button" className={i === photo ? "uk-prod-card__thumb uk-prod-card__thumb--on" : "uk-prod-card__thumb"} aria-label={`Фото ${i + 1}`} onClick={() => setPhoto(i)}>
                   {photos[i] && <img src={photos[i] ?? ""} alt="" />}
                 </button>
               ))}
               {/* «+» — фото добавляются в панели «Изменить товар» (до 4). */}
               {canEdit && card.photo_ids.length < 4 && (
-                <button type="button" className="prod-card__thumb prod-card__add" aria-label="Добавить фото" onClick={() => setPanel("edit")}>
+                <button type="button" className="uk-prod-card__thumb uk-prod-card__add" aria-label="Добавить фото" onClick={() => setPanel("edit")}>
                   +
                 </button>
               )}
             </div>
           )}
         </div>
-        <dl className="prod-card__fields">
+        <dl className="uk-prod-card__fields">
           {fields.map(([k, v]) => (
-            <div key={k} className="prod-card__field">
+            <div key={k} className="uk-prod-card__field">
               <dt>{k}</dt>
               <dd>{v}</dd>
             </div>
           ))}
         </dl>
         {card.description && (
-          <div className="prod-card__desc">
+          <div className="uk-prod-card__desc">
             <span>Описание</span>
             <p>{card.description}</p>
           </div>
@@ -354,7 +354,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           minWidth={900}
           footer={
             data.history_count > data.history.length ? (
-              <button type="button" className="prod-more" onClick={() => void openHistory()}>
+              <button type="button" className="uk-prod-more" onClick={() => void openHistory()}>
                 Показать всю историю · {data.history_count} ›
               </button>
             ) : undefined
@@ -362,7 +362,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         />
       </DocSection>
       {toast && (
-        <div className="uk-toast prod-toast" role="status">
+        <div className="uk-toast uk-prod-toast" role="status">
           {toast.text}
           {toast.labels && can(env, "stock.labels.print") && (
             <>

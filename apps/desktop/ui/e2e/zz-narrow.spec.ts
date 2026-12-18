@@ -21,7 +21,7 @@ test("890 px: поиск виден, «Фильтры», ⚙ и «Поделит
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход", exact: true }).click();
   await page.setViewportSize({ width: 890, height: 800 });
-  await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+  await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
   // §8.5 в редакции заказчика (замечание 61 к b1.6): строка поиска видна всегда, остальное — в «⋯».
   await expect(page.locator(".uk-ltb__search")).toBeVisible();
   await expect(page.getByRole("button", { name: "Новый приход", exact: true })).toBeVisible();
@@ -36,7 +36,7 @@ test("890 px: поиск виден, «Фильтры», ⚙ и «Поделит
   await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 640, height: 800 });
-  await expect(page.locator(".shell")).toHaveAttribute("data-menu", "hidden");
+  await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "hidden");
   await expect(page.locator(".uk-ltb__search")).toBeVisible();
   await expect(page.getByRole("button", { name: "Вперёд" })).toBeHidden();
   const tabs = page.getByRole("navigation", { name: "Разделы склада" });

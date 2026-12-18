@@ -725,3 +725,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-cal__day:disabled { color: var(--faint); background: transparent; cursor: not-allowed; text-decoration: line-through; opacity: 0.6; }
 /* Узкое окно: кнопка магазина — кружок с буквой, без стрелки, на одном месте справа (замечание 62 к b1.6). */
 @media (max-width: 1150px) { .uk-store__btn > svg { display: none; } .uk-store__btn { padding: 0 var(--space-1); } .uk-store { margin-left: auto; } }
+
+/* Вспомогательные детали вместо оформления в разметке экранов (решение заказчика к b1.7). */
+.uk-text-soft { color: var(--ink-2); }
+.uk-contents { display: contents; }
+.uk-stack { display: flex; flex-direction: column; }
+.uk-field__hint, .uk-field__error { min-height: 18px; }

@@ -430,9 +430,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       key: "qty",
       title: "Количество",
       render: (l) => (
-        <span className="wo-qty">
+        <span className="uk-wo-qty">
           <b>{l.qty}</b>
-          {shortSku.has(l.sku_id) && l.available !== null && <span className="wo-short">на складе {l.available}</span>}
+          {shortSku.has(l.sku_id) && l.available !== null && <span className="uk-wo-short">на складе {l.available}</span>}
         </span>
       ),
     },
@@ -471,10 +471,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   ] as Column<Line>[]).filter((c) => can(env, "stock.products.view_cost") || c.key !== "cost");
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
-    { key: "what", title: "Действие", render: (h) => <span style={{ fontWeight: 600 }}>{ACTION_TEXT[h.action] ?? h.action}</span> },
+    { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span style={{ color: "var(--ink-2)" }}>{h.comment || "—"}</span> },
+    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("writeoff.lines", lineColumns);
   const [histView, setHistView] = useStoredView("writeoff.history", histColumns);

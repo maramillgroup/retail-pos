@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@retail/ui-kit";
-import "./app/app.css";
+
 import { App } from "./app/App";
 import { installJournal } from "./app/journal";
 import { prefs } from "./app/prefs";

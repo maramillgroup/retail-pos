@@ -106,7 +106,7 @@ export function ProductView({
             {traits
               .filter(([, v]) => v)
               .map(([k, v]) => (
-                <div key={k} style={{ display: "contents" }}>
+                <div key={k} className="uk-contents">
                   <dt>{k}</dt>
                   <dd>{v}</dd>
                 </div>

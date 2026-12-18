@@ -351,21 +351,21 @@ export function RevaluePanel({
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
-                <div className="wo-result">
-                  <span className="wo-result__thumb" aria-hidden="true" />
-                  <span className="wo-result__text">
+                <div className="uk-wo-result">
+                  <span className="uk-wo-result__thumb" aria-hidden="true" />
+                  <span className="uk-wo-result__text">
                     <b>{p.name}</b>
                     <small>
                       арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
                     </small>
-                    <span className="wo-result__sizes">
+                    <span className="uk-wo-result__sizes">
                       {p.skus
                         .filter((s) => s.qty > 0)
                         .map((s) => (
                           <button
                             key={s.sku_id}
                             type="button"
-                            className="wo-size"
+                            className="uk-wo-size"
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => setProduct(p)}
                           >
@@ -378,7 +378,7 @@ export function RevaluePanel({
               );
             }}
           />
-          <div className="wo-scan">
+          <div className="uk-wo-scan">
             <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
           </div>
         </PanelSection>
@@ -409,7 +409,7 @@ export function RevaluePanel({
                 )
                   .filter(([, v]) => v)
                   .map(([k, v]) => (
-                    <div key={k} style={{ display: "contents" }}>
+                    <div key={k} className="uk-contents">
                       <dt>{k}</dt>
                       <dd>{v}</dd>
                     </div>
@@ -445,17 +445,17 @@ export function RevaluePanel({
             <SizeTable rows={rows} qtyHead="Количество" showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
           <PanelSection title="Новая цена">
-            <div className="rv-price">
-              <span className="rv-price__old">
+            <div className="uk-rv-price">
+              <span className="uk-rv-price__old">
                 Сейчас <strong>{formatMoney(oldPrice)}</strong>
               </span>
-              <span aria-hidden="true" className="rv-price__arrow">
+              <span aria-hidden="true" className="uk-rv-price__arrow">
                 →
               </span>
               {/* «₸» у цены — как «%» у процента (замечание 52 к b1.6). */}
-              <span className="rv-money-field">
+              <span className="uk-rv-money-field">
                 <MoneyInput
-                  className="rv-price__new"
+                  className="uk-rv-price__new"
                   aria-label="Новая цена"
                   aria-invalid={priceErr ? true : undefined}
                   value={price}
@@ -467,7 +467,7 @@ export function RevaluePanel({
                 />
                 <span aria-hidden="true">{currencySign()}</span>
               </span>
-              <span className={`rv-pct${bp !== null && bp > 0 ? " rv-pct--up" : ""}`}>
+              <span className={`uk-rv-pct${bp !== null && bp > 0 ? " uk-rv-pct--up" : ""}`}>
                 <PercentInput
                   aria-label="Изменение, %"
                   value={pct}
@@ -479,7 +479,7 @@ export function RevaluePanel({
                 />
                 <span aria-hidden="true">%</span>
               </span>
-              {seeCost && cost !== null && <span className="rv-price__cost">Последняя закупочная: {formatMoney(cost)}</span>}
+              {seeCost && cost !== null && <span className="uk-rv-price__cost">Последняя закупочная: {formatMoney(cost)}</span>}
             </div>
             {priceErr && !view && (
               <span className="uk-sp__err uk-sp__err--block" role="alert">
@@ -494,7 +494,7 @@ export function RevaluePanel({
             {seeCost && avgCost !== null && <span className="uk-sp__hint">Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
           </PanelSection>
           <PanelSection title="Причина">
-            <div className="wo-reasons" role="radiogroup" aria-label="Причина">
+            <div className="uk-wo-reasons" role="radiogroup" aria-label="Причина">
               {/* Проведённая — только выбранная причина (макет RevalueDone). */}
               {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
               {view
@@ -511,7 +511,7 @@ export function RevaluePanel({
                       type="button"
                       role="radio"
                       aria-checked={reason === r.id}
-                      className="wo-reason"
+                      className="uk-wo-reason"
                       onClick={() => {
                         setReason(r.id);
                         setReasonErr(null);

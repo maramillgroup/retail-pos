@@ -84,11 +84,11 @@ export function App() {
         <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
       ) : null;
     case "loading":
-      return <div className="center-screen" aria-busy="true" />;
+      return <div className="uk-center-screen" aria-busy="true" />;
     case "error":
       return (
-        <div className="center-screen">
-          <main className="narrow">
+        <div className="uk-center-screen">
+          <main className="uk-scr-narrow">
             <Banner kind="error" action={<Button onClick={() => void loadMe(phase.session, phase.pin)}>Повторить</Button>}>
               {phase.message}
             </Banner>
