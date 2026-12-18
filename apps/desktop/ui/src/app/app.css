@@ -115,3 +115,7 @@
 .roles__scope button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); font-weight: 600; }
 .roles__scope button:disabled { cursor: default; }
 .roles .roles__preview { display: none; }
+
+/* Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах; кнопки, которые меняют данные, неактивны. */
+.shell__offline { position: sticky; top: 0; z-index: 20; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; background: var(--warn-soft, #fdf0d5); color: var(--warn-ink, #6b4a00); font-size: 14px; }
+.shell[data-offline="true"] :is(.uk-tb--primary, .uk-btn48--primary, .uk-sh__ok, .uk-cf__btn--ok, .uk-cf__btn--danger, .uk-found__act) { opacity: 0.45; pointer-events: none; }

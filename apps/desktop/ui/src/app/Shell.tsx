@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppFrame,
   Button,
@@ -24,6 +24,7 @@ import {
   type StoreMenuItem,
 } from "@retail/ui-kit";
 import { RequestError, api, type Me } from "../api/client";
+import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
@@ -138,6 +139,15 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
 
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [profile, setProfile] = useState(false);
+  // Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах, данные остаются; связь вернулась — экран
+  // загружается заново сам, если не открыта панель или окно с введёнными данными.
+  const link = useLink();
+  const [epoch, setEpoch] = useState(0);
+  useReconnect(
+    useCallback(() => {
+      if (!document.querySelector('[aria-modal="true"]')) setEpoch((n) => n + 1);
+    }, []),
+  );
   const unknownOpen = useRef(false);
   unknownOpen.current = unknownCode !== null;
   // Скан штрихкода товара открывает его карточку (ТЗ 8.8, ADR-0027 п. 6). Пока открыто окно (подтверждение PIN
@@ -271,7 +281,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   ];
 
   return (
-    <div className="shell" data-menu={menuMode}>
+    <div className="shell" data-menu={menuMode} data-offline={link.offline ? "true" : undefined}>
       <AppFrame
         topbar={
           <TopBar
@@ -308,6 +318,14 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       >
         <NumbersContext.Provider value={numbers}>
         <CrumbsProvider set={setScreenCrumbs}>
+          {link.offline && (
+            <div className="shell__offline" role="status">
+              <b>Нет связи с сервером</b>
+              {link.lastOk ? ` — данные на ${String(link.lastOk.getHours()).padStart(2, "0")}:${String(link.lastOk.getMinutes()).padStart(2, "0")}` : ""}. Изменения
+              недоступны, пока связь не вернётся — программа подключится сама
+            </div>
+          )}
+          <Fragment key={epoch}>
           {!prefsReady ? (
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
           ) : section === null ? (
@@ -321,6 +339,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
               <EmptyState text={SECTION_PLAN[section]} />
             </div>
           )}
+          </Fragment>
         </CrumbsProvider>
         </NumbersContext.Provider>
       </AppFrame>

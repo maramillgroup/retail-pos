@@ -159,13 +159,42 @@ test("89: карточка товара — «Изменить», «Переоц
   for (const t of ["Изменить", "Переоценить", "Этикетки"]) await expect(page.locator(".uk-tb__text", { hasText: t })).toBeVisible();
 });
 
-test("§8.6 «нет связи»: список товаров — «Нет связи с сервером. Проверьте интернет» и «Повторить»; связь вернулась — список", async ({ page }) => {
+test("§8.6 «нет связи», 141–143: данные остаются с плашкой «Нет связи — данные на …», связь вернулась — экран загружается сам", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  const table = page.getByRole("table", { name: "Товары" });
+  await expect(table).toBeVisible();
+  // Сервер недоступен целиком: и запросы экрана, и проверка связи.
+  await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
+  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Товары", exact: true }).click();
+  const banner = page.locator(".shell__offline");
+  await expect(banner).toContainText(/Нет связи с сервером — данные на \d\d:\d\d/);
+  // Последние данные — на экране; кнопки, которые меняют данные, неактивны.
+  await expect(table).toBeVisible();
+  await expect(page.locator(".shell")).toHaveAttribute("data-offline", "true");
+  // Связь вернулась — без «Повторить»: проверка раз в 5 секунд.
+  await page.unroute("**/api/v1/**");
+  await expect(banner).toHaveCount(0, { timeout: 15_000 });
+  await expect(table).toBeVisible();
+});
+
+test("144: связь пропала на «Сохранить» — панель остаётся с введённым, повтор после возврата связи сохраняет один раз", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Поставщики");
-  await page.route("**/api/v1/stock/catalog**", (r) => r.abort("internetdisconnected"));
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Товары", exact: true }).click();
-  await expect(page.getByText("Нет связи с сервером. Проверьте интернет")).toBeVisible();
-  await page.unroute("**/api/v1/stock/catalog**");
-  await page.getByRole("button", { name: "Повторить" }).click();
-  await expect(page.getByRole("table", { name: "Товары" })).toBeVisible();
+  await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Новый поставщик" });
+  const name = `ТОО «Связь ${Date.now() % 100000}»`;
+  await panel.getByLabel(/^Название/).fill(name);
+  await page.route("**/api/v1/catalog/suppliers", (r) => (r.request().method() === "POST" ? r.abort("internetdisconnected") : r.continue()));
+  await panel.getByRole("button", { name: /^Сохранить/ }).click();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByLabel(/^Название/)).toHaveValue(name);
+  await expect(panel).toContainText("Нет связи с сервером");
+  await page.unroute("**/api/v1/catalog/suppliers");
+  await expect(page.locator(".shell__offline")).toHaveCount(0, { timeout: 15_000 });
+  await panel.getByRole("button", { name: /^Сохранить/ }).click();
+  await expect(panel).toHaveCount(0);
+  await page.getByPlaceholder(/Поиск/).first().fill(name);
+  await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText("Найдено: 1 поставщик");
 });
