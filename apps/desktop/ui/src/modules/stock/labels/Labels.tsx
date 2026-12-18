@@ -218,6 +218,11 @@ export function Labels({
 
   const printing = rows.filter((r) => !off.has(r.key));
   const total = printing.reduce((n, r) => n + r.qty, 0);
+  const noSale = (() => {
+    const all = new Set(printing.map((r) => r.product_id));
+    const withSale = new Set(printing.filter((r) => r.old_price !== null && r.old_price > r.price).map((r) => r.product_id));
+    return { total: all.size, without: all.size - withSale.size };
+  })();
   // Список пуст — превью на образце, как в макете LabelsFree.
   const shown = rows.find((r) => r.key === preview) ?? rows[0] ?? SAMPLE;
   const sample = shown === SAMPLE;
@@ -492,6 +497,12 @@ export function Labels({
               ))}
             </div>
             <span className="lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>
+            {/* «Цена по акции» у товаров без уценки — сразу видно, сколько напечатаются по обычной цене (замечание 129 к b1.6). */}
+            {priceMode === "sale" && noSale.total > 0 && noSale.without > 0 && (
+              <span className="lbls__warn" role="status">
+                {`У ${noSale.without} из ${noSale.total} ${plural(noSale.total, ["товара", "товаров", "товаров"])} нет акции — на ${noSale.without === 1 ? "него" : "них"} напечатается обычная цена`}
+              </span>
+            )}
             <span className="lbls__label">Поля</span>
             <div className="lbls__fields">
               {LABEL_FIELDS.map(([f, t]) => {
@@ -539,10 +550,11 @@ export function Labels({
           {shown && (
             <div className="lbls__preview">
               <div aria-label="Превью этикетки" className="lbls__zoom">
-                <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />
+                {/* Пустой список — серый контур без выдуманных данных (замечание 126 к b1.6). */}
+                {sample ? <div className="lbls__blank">Выберите товар</div> : <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />}
               </div>
               <span className="lbls__hint">
-                {sample ? "Пример этикетки — отсканируйте товар, чтобы увидеть его" : `Превью: ${shown.name}${shown.size_label ? ` · ${shown.size_label}` : ""}`}
+                {sample ? "Отсканируйте товар или найдите его в поиске — здесь появится его этикетка" : `Превью: ${shown.name}${shown.size_label ? ` · ${shown.size_label}` : ""}`}
                 {!sample && (
                   <>
                     <br />

@@ -303,7 +303,8 @@ export function ShareDialog({
                     ]}
                   />
                   <span className="uk-sh__hint">{MARGIN_HINT[s.margins]}</span>
-                  <Check label="Логотип и реквизиты магазина" checked={s.logo} onChange={(v) => set({ logo: v })} />
+                  {/* «Логотип и реквизиты магазина» скрыта, пока в «Компании» нельзя задать логотип и печать реквизитов
+                      (замечание 124 к b1.6): название магазина на листе есть всегда. */}
                   {signatures && <Check label="Строки для подписей" checked={s.signatures} onChange={(v) => set({ signatures: v })} />}
                 </>
               )}
@@ -325,7 +326,18 @@ export function ShareDialog({
             <button type="button" className="uk-sh__cancel" onClick={onClose}>
               Отмена
             </button>
-            <button type="button" className="uk-sh__ok" disabled={blocked} onClick={() => onDone({ ...s, fileName })}>
+            {/* Кнопка не гаснет — как в остальных формах: с ошибкой нажатие ведёт к полю с ошибкой (замечание 123 к b1.6). */}
+            <button
+              type="button"
+              className="uk-sh__ok"
+              onClick={(e) => {
+                if (blocked) {
+                  e.currentTarget.closest(".uk-sh")?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+                  return;
+                }
+                onDone({ ...s, fileName });
+              }}
+            >
               {okLabel}
             </button>
           </footer>

@@ -255,7 +255,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // На Windows и в браузере «Справки» нет — эти два пункта остаются здесь до «Помощника».
   const noHelpMenu = detectPlatform(navigator.userAgent) !== "macos";
   const menu: StoreMenuItem[] = [
-    { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Сменить пользователя: отсканируйте бейдж или введите PIN-код") },
+    { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Смена пользователя") /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
     ...(noHelpMenu
       ? [
           { label: "Отправить журнал в поддержку", icon: "file" as const, onClick: () => setAskJournal(true) },

@@ -2212,6 +2212,24 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
         (Some(1_600_000), Some(2_200_000)),
         "{by_receipt:?}"
     );
+    // «Было» у уценки — и при печати не из переоценки: из прихода и поштучно; у «ошибки в цене» и наценки — нет
+    // (замечание 128 к b1.6).
+    let old_in_receipt = |name: &str| {
+        by_receipt
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == name)
+            .unwrap()["old_price"]
+            .clone()
+    };
+    assert_eq!(
+        (old_in_receipt("Товар А"), old_in_receipt("Товар Б"), old_in_receipt("Товар В")),
+        (json!(2_000_000), Value::Null, Value::Null),
+        "{by_receipt:?}"
+    );
+    let single = get(&app, &owner, &format!("/api/v1/stock/labels?skus={}", sku_of("Товар А"))).await;
+    assert_eq!(single.body[0]["old_price"], json!(2_000_000), "{:?}", single.body);
     // Печать отмечается в документе — плашка «Этикетки напечатаны» (ADR-0023 п. 4).
     let printed = post(
         &app,

@@ -167,6 +167,8 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
                     .reason_id
                     .is_some_and(|r| price_error.get(&r).copied().unwrap_or(false)))
             .then_some(l.sale_price);
+            // Не из переоценки — «было» по последней уценке товара (`label_rows`).
+            let old_price = if revalue { old_price } else { r.old_price };
             Some(LabelItem {
                 price,
                 old_price,
@@ -212,6 +214,14 @@ pub async fn labels_of(db: &Db, ctx: &Ctx, sku_ids: &[Uuid], by_stock: bool) -> 
 async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) -> AppResult<HashMap<Uuid, LabelItem>> {
     let rows = module_catalog::label_rows(conn, ids).await?;
     let products: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
+    // «Было» на этикетке «Акция» — у товара, последнее изменение цены которого — уценка переоценкой (не «ошибка в
+    // цене») и цена с тех пор не менялась: где бы ни печатали этикетку (замечание 128 к b1.6, ADR-0023 п. 3).
+    let markdown: HashMap<Uuid, i64> = ledger::last_prices(conn, &products, PRICE_ERROR)
+        .await?
+        .into_iter()
+        .filter(|p| p.source_type == "revalue" && p.old_price > p.new_price && !p.price_error)
+        .map(|p| (p.product_id, p.old_price))
+        .collect();
     let mut sizes: HashMap<Uuid, Vec<LabelSize>> = HashMap::new();
     for z in ledger::product_sizes(conn, store, &products).await? {
         sizes.entry(z.product_id).or_default().push(LabelSize {
@@ -238,7 +248,7 @@ async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) ->
                     material: r.material,
                     brand: r.brand,
                     price: r.sale_price,
-                    old_price: None,
+                    old_price: markdown.get(&r.product_id).copied().filter(|old| *old > r.sale_price),
                     qty: 1,
                 },
             )

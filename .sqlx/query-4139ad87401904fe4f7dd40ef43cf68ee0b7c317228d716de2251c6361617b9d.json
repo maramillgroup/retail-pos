@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (h.product_id) h.product_id, h.old_price, h.new_price, h.source_type,\n                  EXISTS (SELECT 1 FROM document_lines l\n                          JOIN skus k ON k.id = l.sku_id\n                          JOIN reasons r ON r.id = l.reason_id\n                          WHERE l.document_id = h.source_id AND k.product_id = h.product_id\n                            AND r.name = $2) AS \"price_error!\"\n           FROM price_history h\n           WHERE h.product_id = ANY($1)\n           ORDER BY h.product_id, h.at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "old_price",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "new_price",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "source_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "price_error!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "4139ad87401904fe4f7dd40ef43cf68ee0b7c317228d716de2251c6361617b9d"
+}
