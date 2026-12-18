@@ -126,21 +126,21 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // значке или на меню — открыто, увели — закрывается через полсекунды (замечание 37 к b1.6). У края окна — нет:
   // там на Mac выезжает Dock. Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
   const closeTimer = useRef<number | null>(null);
-  const toggledAt = useRef(0);
   const hoverMenu = (on: boolean) => {
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
     closeTimer.current = null;
     if (on) {
-      if (!justToggled.current && Date.now() - toggledAt.current > 400 && (narrow || menuMode === "hidden")) setPeek(true);
+      if (!justToggled.current && (narrow || menuMode === "hidden")) setPeek(true);
       return;
     }
     closeTimer.current = window.setTimeout(() => {
       closeTimer.current = null;
+      // Мышь уже на меню или снова на значке — меню остаётся открытым.
+      if (document.querySelector(".uk-sb__nav:hover, [data-menu-toggle]:hover")) return;
       setPeek(false);
     }, 500);
   };
   const toggleMenu = () => {
-    toggledAt.current = Date.now();
     if (narrow) {
       // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
       setDrawer(!drawer);

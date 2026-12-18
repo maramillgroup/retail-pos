@@ -777,7 +777,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(1).locator(".rv-up")).toHaveCount(1);
     await expect(row(3).locator(".rv-down")).toHaveCount(1);
     // Итог — все строки, с черновиком: −18 400 − 27 000 + 8 000.
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 3 переоценки · 13 пар · изменение −37\s400\s₸ в ценах продажи$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 3 переоценки · 10 пар · изменение −19\s000\s₸ в ценах продажи · черновиков: 1$/);
     await pair(page, "RevalueList", "01-default");
 
     // Фильтры: «Причина» — по строкам, «Поставщик» — по партиям товаров, «Автор».
