@@ -35,7 +35,7 @@ test("890 px: меню — значки, воронка, ⚙ и «Поделит
   // Поиск — лупой, значки — в строке; «Вперёд» на узком окне скрыт (§8.5).
   await expect(page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" })).toBeVisible();
   await page.getByRole("button", { name: "Поиск", exact: true }).click();
-  await expect(page.getByRole("searchbox")).toBeFocused();
+  await expect(page.locator(".uk-ltb__search")).toBeFocused();
   await expect(page.getByRole("button", { name: "Вперёд" })).toBeHidden();
   const tabs = page.getByRole("navigation", { name: "Разделы склада" });
   // Вкладки — прокруткой вбок, без «Ещё ▾» (§8.5).

@@ -45,9 +45,9 @@ function dateTime(iso: string): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** «24.11, 15:40» — в панели «История товара». */
+/** Один формат даты и времени во всей программе (замечание 2 к b1.4), и в панели «История товара». */
 function shortDate(iso: string): string {
-  return dateTime(iso).replace(/\.\d{4},/, ",");
+  return dateTime(iso);
 }
 
 /** «+8», «−1». */

@@ -37,8 +37,8 @@ test("1: количество 2,5 и 1000 не исправляется молч
   await panel.getByLabel(/^Название\*?$/).fill("Проверка количества");
   await panel.getByLabel(/^Артикул\*?$/).fill("Q-B15-1");
   await panel.getByLabel(/^Тип\*?$/).fill("Ботильоны");
+  // «до» начинается с выбранного «от» (замечание 19 к b1.1) — один размер.
   await pick(panel, "Размеры от", "37");
-  await pick(panel, "Размеры до", "37");
   const qty = panel.getByLabel("Количество, размер 37: количество");
   for (const [typed, error] of <[string, string][]>[
     ["2,5", "Только целое число"],
@@ -62,7 +62,6 @@ test("8: неверная контрольная цифра штрихкода �
   await enter(page);
   const panel = await newReceiptPanel(page);
   await pick(panel, "Размеры от", "38");
-  await pick(panel, "Размеры до", "38");
   await panel.getByLabel("Заводской штрихкод, размер 38").fill("2000000000017");
   await panel.getByLabel("Цена продажи").click();
   await expect(panel.getByRole("alert").filter({ hasText: "не сходится контрольная цифра" })).toBeVisible();

@@ -37,7 +37,7 @@ test("6, 7: поставщик — маска телефона при набор
   await card.getByRole("button", { name: "Сохранить" }).click();
   await expect(card).toContainText("Лишние цифры: +7 и 10 цифр");
   await phone.fill("");
-  await phone.pressSequentially("7011112233");
+  await phone.pressSequentially("7011112233", { delay: 40 });
   await expect(phone).toHaveValue("+7 701 111 22 33");
   await card.getByRole("button", { name: "Сохранить" }).click();
   await expect(card).toContainText("не сходится контрольная цифра");
