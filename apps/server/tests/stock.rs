@@ -786,7 +786,8 @@ async fn search_history_and_labels_for_screens() {
     let wl = get(&app, &owner, &format!("/api/v1/stock/documents/{wid}/labels")).await;
     assert_eq!(wl.status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // История: создание, проведение с PIN, печать — без автосохранений; новое сверху.
+    // История: создание, правки черновика одной записью «Изменение» (замечание 50 к b1.6), проведение с PIN,
+    // печать; новое сверху.
     let h = get(&app, &owner, &format!("/api/v1/stock/documents/{receipt}/history")).await;
     let actions: Vec<&str> = h
         .body
@@ -795,7 +796,8 @@ async fn search_history_and_labels_for_screens() {
         .iter()
         .map(|e| e["action"].as_str().unwrap())
         .collect();
-    assert_eq!(actions, ["print", "post", "create"]);
+    assert_eq!(actions, ["print", "post", "update", "create"], "{:?}", h.body);
+    assert!(h.body[2]["comment"].as_str().is_some(), "{:?}", h.body);
     assert_eq!(
         (h.body[1]["confirmed_by"].as_str(), h.body[1]["author"].as_str()),
         (Some("pin"), Some("Дарья С."))

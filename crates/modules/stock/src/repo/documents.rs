@@ -639,17 +639,21 @@ pub struct HistoryRow {
     pub confirmed_by: String,
     pub comment: Option<String>,
     pub labels: Option<i32>,
+    /// Позиций после автосохранения черновика.
+    pub lines: Option<i32>,
+    pub user_id: Option<Uuid>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
 }
 
-/// «История» документа: журнал аудита без автосохранений черновика.
+/// «История» документа: журнал аудита; автосохранения черновика сворачивает `lookup::history`.
 pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<HistoryRow>> {
     Ok(sqlx::query_as!(
         HistoryRow,
-        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels, u.first_name AS "first_name?", u.last_name AS "last_name?"
+        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels,
+                  (a.diff->>'lines')::int AS lines, a.user_id, u.first_name AS "first_name?", u.last_name AS "last_name?"
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-           WHERE a.entity = 'documents' AND a.entity_id = $1 AND (a.action <> 'update' OR a.comment IS NOT NULL)
+           WHERE a.entity = 'documents' AND a.entity_id = $1
            ORDER BY a.at DESC"#,
         id
     )

@@ -77,7 +77,7 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
     }
     let rows = docs::history(&mut tx, id).await?;
     tx.commit().await?;
-    Ok(rows
+    Ok(collapse_edits(rows)
         .into_iter()
         .map(|h| HistoryEntry {
             at: h.at.to_rfc3339(),
@@ -88,6 +88,36 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
             labels: h.labels,
         })
         .collect())
+}
+
+/// Автосохранения черновика — в историю записью «Изменение» (§8.7; замечание 50 к b1.6), но не каждое: подряд идущие
+/// правки одного сотрудника в пределах 15 минут — одна строка, по последней правке, «позиций: N».
+fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
+    let mut out: Vec<docs::HistoryRow> = Vec::new();
+    for mut h in rows {
+        let auto = h.action == "update" && h.comment.is_none();
+        if auto {
+            // Строки — от новых к старым: эта правка старше уже взятой в историю той же серии.
+            if let Some(last) = out.last()
+                && last.action == "update"
+                && last.user_id == h.user_id
+                && last.at - h.at <= chrono::Duration::minutes(15)
+                && last.labels.is_none()
+                && last
+                    .comment
+                    .as_deref()
+                    .is_some_and(|c| c.starts_with("позиций") || c == "изменены позиции")
+            {
+                continue;
+            }
+            h.comment = Some(
+                h.lines
+                    .map_or_else(|| "изменены позиции".to_owned(), |n| format!("позиций: {n}")),
+            );
+        }
+        out.push(h);
+    }
+    out
 }
 
 /// Этикетки по проведённому приходу (количество = количеству в строке) или переоценке
