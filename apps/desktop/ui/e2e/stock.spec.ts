@@ -237,7 +237,7 @@ test.describe.serial("склад: приход, этикетки, списани
 
     // Проведённый приход по макету ReceiptDone: история — старые записи сверху, панель товара — только просмотр.
     await expect(history.getByRole("row").nth(1)).toContainText("Создание");
-    await expect(history.getByRole("row").nth(2)).toContainText("Проведение");
+    await expect(history.getByRole("row").last()).toContainText("Проведение");
     await pair(page, "ReceiptDone", "01-default");
     await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
     await pair(page, "ReceiptDone", "02-columns");

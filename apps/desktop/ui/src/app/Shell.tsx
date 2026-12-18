@@ -122,6 +122,14 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     // (замечание 2 к b1.5) — только от левого края окна.
     setPeek(false);
     justToggled.current = true;
+    // Запрет снимает только движение мыши за пределами значка: сдвиг вёрстки при скрытии меню даёт «уход» и
+    // «приход» курсора без движения — меню от этого не выезжает.
+    const off = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.(".uk-topbar__ic[data-menu-toggle]")) return;
+      justToggled.current = false;
+      window.removeEventListener("mousemove", off);
+    };
+    window.addEventListener("mousemove", off);
     setMenuMode(m);
     prefs.saveMenuMode(m);
   };
@@ -252,10 +260,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
             // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
             onPeek={(v) => {
-              if (!v) {
-                justToggled.current = false;
-                setPeek(false);
-              } else if (!justToggled.current && menuMode === "hidden" && !narrow) setPeek(true);
+              if (!v) setPeek(false); else if (!justToggled.current && menuMode === "hidden" && !narrow) setPeek(true);
             }}
             onBack={() => window.history.back()}
             onForward={() => window.history.forward()}

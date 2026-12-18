@@ -81,7 +81,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
     await pickRole(/^Управляющий/);
     await expect(page.getByLabel("Название роли")).toHaveValue("Управляющий");
-    await page.getByRole("button", { name: "Изменить" }).click();
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
     const save = async (pin: string) => {
       await page.getByRole("button", { name: "Сохранить роль" }).click();
       const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
@@ -97,7 +97,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await save("4821");
     await expect(page.getByRole("status")).toContainText("Роль «Управляющая» сохранена");
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющая");
-    await page.getByRole("button", { name: "Изменить" }).click();
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
     await page.getByLabel("Название роли").fill("Управляющий");
     await save("4821");
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");

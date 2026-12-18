@@ -28,7 +28,7 @@ async function setLabelsRight(page: Page, on: boolean) {
   await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: /^Продавец/ }).click();
   await expect(page.getByLabel("Название роли")).toHaveValue("Продавец");
   // Роль открывается для просмотра — «Изменить» включает правку (замечание 29 к b1.6).
-  await page.getByRole("button", { name: "Изменить" }).click();
+  await page.getByRole("button", { name: "Изменить", exact: true }).click();
   await page.getByRole("button", { name: "Развернуть все" }).click();
   const box = page.getByRole("checkbox", { name: "печать этикеток" });
   if (on) await box.check();
