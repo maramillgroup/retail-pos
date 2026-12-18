@@ -73,9 +73,9 @@ test("43: на узком окне меню открывается кнопко�
   await page.setViewportSize({ width: 700, height: 800 });
   const sb = page.locator(".uk-sb");
   await expect(sb).toHaveAttribute("data-drawer", "closed");
-  // Наведение не открывает.
+  // Наведение открывает (замечание 37 к b1.6 — одинаково на любой ширине), нажатие закрепляет.
   await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).hover();
-  await expect(sb).toHaveAttribute("data-drawer", "closed");
+  await expect(sb).toHaveAttribute("data-drawer", "open");
   await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
   await expect(sb).toHaveAttribute("data-drawer", "open");
   await expect(page.locator(".uk-sb__dim")).toBeVisible();
