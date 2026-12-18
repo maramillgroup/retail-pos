@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, scanCode, typePin } from "./helpers";
+import { call, type Json } from "./demo-writeoffs";
+import { clickPost, pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.6 (части 1–8): тесты действий. */
@@ -197,4 +198,37 @@ test("144: связь пропала на «Сохранить» — панел�
   await expect(panel).toHaveCount(0);
   await page.getByPlaceholder(/Поиск/).first().fill(name);
   await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText("Найдено: 1 поставщик");
+});
+
+test("144: связь пропала на «Провести» с PIN — окно остаётся, повтор проводит один раз", async ({ page }) => {
+  await enter(page);
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  const session = (await call(page.request, "POST", "/auth/login/badge", { device: device ?? "" }, { code: seed.users["Дарья"].badge })).session_token as string;
+  const catalog = await call(page.request, "GET", "/stock/catalog", { session });
+  const sku = ((catalog.rows as Json[])[0].sizes as Json[])[0].sku_id as string;
+  const doc = await call(page.request, "POST", "/stock/receipts", { session }, { doc_date: new Date().toISOString().slice(0, 10), lines: [{ sku_id: sku, qty: 1 }] });
+  await page.evaluate((id) => {
+    window.location.hash = `#/stock/receipts/${id}`;
+  }, doc.id as string);
+  await clickPost(page);
+  const dialog = page.getByRole("dialog", { name: "Провести приход" });
+  await page.route("**/api/v1/stock/receipts/*/post", (r) => r.abort("internetdisconnected"));
+  await dialog.getByLabel("PIN-код").fill("4821");
+  await dialog.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Нет связи с сервером");
+  await page.unroute("**/api/v1/stock/receipts/*/post");
+  await expect(page.locator(".shell__offline")).toHaveCount(0, { timeout: 15_000 });
+  await dialog.getByLabel("PIN-код").fill("4821");
+  await dialog.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
+  // Проведено один раз: в истории одна запись «Проведение», повторное проведение сервер не принимает.
+  const history = (await call(page.request, "GET", `/stock/documents/${doc.id as string}/history`, { session })) as unknown as Json[];
+  expect(history.filter((h) => h.action === "post")).toHaveLength(1);
+  const again = await page.request.fetch(`${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1/stock/receipts/${doc.id as string}/post`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${session}`, "x-device-token": device ?? "" },
+    data: { confirmation: { by: "pin", pin: "4821", user_id: null } },
+  });
+  expect(again.ok()).toBe(false);
 });
