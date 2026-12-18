@@ -67,6 +67,8 @@ const ROW_KEY: Record<string, keyof ImportRowInput> = {
 };
 const TEMPLATE = "шаблон_прихода.xlsx";
 const LINES: [string, string, string] = ["строка", "строки", "строк"];
+/** «Добавить 1 строку в приход» — винительный падеж. */
+const LINES_ACC: [string, string, string] = ["строку", "строки", "строк"];
 
 function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
   return file.rows.map((cells, i) => {
@@ -432,7 +434,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           <div className="uk-imp-foot">
             <span>{check.errors ? "Строки с ошибками можно исправить здесь или пропустить" : `Готово: ${check.qty} ${plural(check.qty, ["пара", "пары", "пар"])}`}</span>
             <Press look="panel-primary" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
-              Добавить {ready} {plural(ready, LINES)} в приход
+              Добавить {ready} {plural(ready, LINES_ACC)} в приход
             </Press>
           </div>
         </>

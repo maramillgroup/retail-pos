@@ -67,6 +67,8 @@ test("тема и масштаб в «Мой профиль»: светлая, �
 
 test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, обе темы, 1440 / 960 / 640 px", async ({ page }) => {
   await enter(page);
+  // Тема сотрудника до витрины («как в системе» — без атрибута): после ухода с витрины — она же.
+  const before = await root(page).getAttribute("data-theme");
   await storeMenu(page);
   await page.getByRole("menuitem", { name: "Витрина ui-kit" }).click();
   await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toBeVisible();
@@ -151,7 +153,8 @@ test("витрина ui-kit у владельца: токены, детали, �
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toHaveCount(0);
-  await expect(root(page)).toHaveAttribute("data-theme", "light");
+  if (before) await expect(root(page)).toHaveAttribute("data-theme", before);
+  else await expect(root(page)).not.toHaveAttribute("data-theme", /.+/);
 });
 
 test("витрины ui-kit нет у продавца — ни в меню магазина, ни по прямому адресу", async ({ page }) => {
@@ -165,4 +168,57 @@ test("витрины ui-kit нет у продавца — ни в меню ма
   });
   await page.waitForTimeout(500);
   await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toHaveCount(0);
+});
+
+/** Таблицы, которые прокручиваются вбок: подпись, на сколько px шире, ширины столбцов — для поиска причины. */
+async function wideTables(page: Page): Promise<string[]> {
+  return page.locator(".uk-table-wrap").evaluateAll((ws) =>
+    ws
+      .filter((w) => w.scrollWidth > w.clientWidth + 1)
+      .map((w) => {
+        const cols = [...w.querySelectorAll("thead th")].map((th) => `${(th.textContent ?? "").trim() || "□"} ${Math.round(th.getBoundingClientRect().width)}`);
+        return `«${w.querySelector("caption")?.textContent ?? "таблица"}»: шире на ${w.scrollWidth - w.clientWidth} px (окно ${w.clientWidth}; ${cols.join(", ")})`;
+      }),
+  );
+}
+
+test("аудит b1.7: на 1440 и 1280 таблицы списков и карточки товара не прокручиваются вбок", async ({ page }) => {
+  await enter(page);
+  const tabs = ["Товары", "Приход", "Списание", "Переоценка", "Места хранения", "Поставщики"];
+  const found: string[] = [];
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const tab of tabs) {
+      await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+      await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.locator(".uk-table-wrap").first()).toBeVisible();
+      for (const w of await wideTables(page)) found.push(`${width} · ${tab}: ${w}`);
+      if (tab === "Товары") {
+        await page.locator("table.uk-table tbody a.uk-rowlink").first().click();
+        await expect(page.getByRole("region", { name: "Фото и данные" })).toBeVisible();
+        for (const w of await wideTables(page)) found.push(`${width} · карточка товара: ${w}`);
+      }
+    }
+  }
+  expect(found).toEqual([]);
+});
+
+test("аудит b1.7: на 640 меню магазина открывается поверх выехавшего меню и затемнения", async ({ page }) => {
+  await enter(page);
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
+  await expect(page.locator(".uk-sb__dim")).toBeVisible();
+  await storeMenu(page);
+  const item = page.getByRole("menuitem", { name: "Мой профиль" });
+  await expect(item).toBeVisible();
+  // Сверху в точке пункта — сам пункт, а не затемнение.
+  const top = await item.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return Boolean(at && (at === el || el.contains(at)));
+  });
+  expect(top, "пункт меню магазина закрыт затемнением").toBe(true);
+  await item.click();
+  await expect(page.getByRole("dialog", { name: "Мой профиль" })).toBeVisible();
 });
