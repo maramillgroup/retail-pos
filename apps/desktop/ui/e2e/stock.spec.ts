@@ -520,7 +520,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(7)).toContainText("Черновик");
     await expect(row(7)).toContainText("−11 000 ₸");
     // Итог списка — все строки, с черновиком: 12 000 + 9 000 + 20 500 + 35 500 + 47 000 + 9 000 + 11 000.
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 7 списаний · 15 пар · −144\s000\s₸ по себестоимости$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 7 списаний · 14 пар · −133\s000\s₸ по себестоимости · в черновиках: −11\s000\s₸$/);
     await pair(page, "Writeoff", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Writeoff", "02-filters");

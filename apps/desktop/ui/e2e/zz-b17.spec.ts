@@ -28,8 +28,10 @@ test("66, 96, 109, 107: «Всего» без поиска, «Найдено» �
   await enter(page);
   await expect(page.locator(".uk-tsearch__kbd")).toHaveCount(0);
   await stockTab(page, "Товары");
-  // У товаров по умолчанию фильтр «В наличии» — это «Найдено»; без фильтров и поиска — «Всего».
-  for (const x of await page.getByRole("button", { name: /^Убрать фильтр/ }).all()) await x.click();
+  // У товаров по умолчанию фильтр «В наличии» — это «Найдено»; без фильтров и поиска — «Всего». Поиск и фильтры
+  // сотрудника хранятся на сервере и могли остаться от прошлых тестов.
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
+  for (let i = 0; i < 5 && (await page.getByRole("button", { name: /^Убрать фильтр/ }).count()); i++) await page.getByRole("button", { name: /^Убрать фильтр/ }).first().click();
   await expect(found(page)).toContainText(/^Всего: \d+ товар/);
   await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("нет-такого-товара-xyz");
   await expect(found(page)).toHaveText("Найдено: 0 товаров");
@@ -37,7 +39,7 @@ test("66, 96, 109, 107: «Всего» без поиска, «Найдено» �
   await expect(found(page)).toContainText(/^Всего: /);
 
   await stockTab(page, "Поставщики");
-  await page.getByPlaceholder(/Поиск/).first().fill("нет-такого-поставщика-xyz");
+  await page.getByPlaceholder("Поиск: название, БИН, контакт, телефон").fill("нет-такого-поставщика-xyz");
   await expect(found(page)).toHaveText("Найдено: 0 поставщиков");
   await expect(page.getByRole("button", { name: "Очистить поиск" })).toBeVisible();
 });
@@ -126,8 +128,10 @@ test("122: «Поделиться» на 640 px — лист вписан в ш�
   await page.getByRole("menuitem", { name: /^Поделиться/ }).click();
   const prev = page.getByLabel("Предпросмотр");
   await expect(prev).toBeVisible();
-  const zoom = await prev.evaluate((el) => Number(getComputedStyle(el).zoom || "1"));
-  expect(zoom).toBeLessThan(1);
+  // Лист виден целиком по ширине — уменьшен или помещается, но не обрезан.
+  const sheet = await page.locator(".uk-sh__prev .uk-a4").boundingBox();
+  expect((sheet?.x ?? 0) + (sheet?.width ?? 9999)).toBeLessThanOrEqual(640);
+  expect(sheet?.x ?? -1).toBeGreaterThanOrEqual(0);
   const foot = await page.locator(".uk-sh__foot").boundingBox();
   expect((foot?.y ?? 0) + (foot?.height ?? 0)).toBeLessThanOrEqual(800);
   expect(foot?.y ?? 0).toBeGreaterThan(600);
@@ -200,7 +204,7 @@ test("144: связь пропала на «Сохранить» — панел�
   await expect(page.locator(".shell__offline")).toHaveCount(0, { timeout: 15_000 });
   await panel.getByRole("button", { name: /^Сохранить/ }).click();
   await expect(panel).toHaveCount(0);
-  await page.getByPlaceholder(/Поиск/).first().fill(name);
+  await page.getByPlaceholder("Поиск: название, БИН, контакт, телефон").fill(name);
   await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText("Найдено: 1 поставщик");
 });
 
