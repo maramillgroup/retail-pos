@@ -233,40 +233,41 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 
 /* Карточка товара (макет Product, ADR-0027): фото слева (ТЗ 8.5: 280 / 220 / 180, над данными на узком экране),
    данные в 4 колонки, описание под ними. */
-.uk-prod-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--space-4) var(--space-6); container-type: inline-size; }
-.uk-prod-card__photos { display: flex; flex-direction: column; gap: var(--space-2); }
-.uk-prod-card__main { width: 100%; aspect-ratio: 1; border-radius: var(--radius-lg); background: var(--key); display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: var(--text-14); overflow: hidden; }
-.uk-prod-card__main img { width: 100%; height: 100%; object-fit: cover; }
-.uk-prod-card__thumbs { display: flex; gap: var(--space-2); }
-.uk-prod-card__thumb { width: 68px; height: 68px; border-radius: var(--radius-sm); border: 2px solid transparent; background: var(--key); padding: 0; overflow: hidden; cursor: pointer; }
-.uk-prod-card__thumb--on { border-color: var(--accent); }
-.uk-prod-card__thumb img { width: 100%; height: 100%; object-fit: cover; }
-.uk-prod-card__fields { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-4); align-content: start; }
-.uk-prod-card__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.uk-prod-card__field dt { font-size: var(--text-13); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.uk-prod-card__field dd { margin: 0; font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
-.uk-prod-card__desc { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
-.uk-prod-card__desc span { font-size: var(--text-13); color: var(--muted); }
-.uk-prod-card__desc p { margin: 0; font-size: var(--text-14); }
+.uk-card-scr { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--space-4) var(--space-6); container-type: inline-size; }
+.uk-card-scr__photos { display: flex; flex-direction: column; gap: var(--space-2); }
+.uk-card-scr__main { width: 100%; aspect-ratio: 1; border-radius: var(--radius-lg); background: var(--key); display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: var(--text-14); overflow: hidden; }
+.uk-card-scr__main img { width: 100%; height: 100%; object-fit: cover; }
+.uk-card-scr__thumbs { display: flex; gap: var(--space-2); }
+.uk-card-scr__thumb { width: 68px; height: 68px; border-radius: var(--radius-sm); border: 2px solid transparent; background: var(--key); padding: 0; overflow: hidden; cursor: pointer; }
+.uk-card-scr__thumb--on { border-color: var(--accent); }
+.uk-card-scr__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.uk-card-scr__fields { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-4); align-content: start; }
+.uk-card-scr__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.uk-card-scr__field dt { font-size: var(--text-13); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uk-card-scr__field dd { margin: 0; font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
+.uk-card-scr__desc { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+.uk-card-scr__desc span { font-size: var(--text-13); color: var(--muted); }
+.uk-card-scr__desc p { margin: 0; font-size: var(--text-14); }
 /* Ширину самой карточки задаёт окно (контейнер не может опрашивать сам себя), поля внутри — ширина карточки.
    Узкое окно (§8.5; замечание 12 к b1.4): фото — над данными. */
-@media (max-width: 1280px) { .uk-prod-card { grid-template-columns: 220px minmax(0, 1fr); } }
-@container (max-width: 720px) { .uk-prod-card__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1280px) { .uk-card-scr { grid-template-columns: 220px minmax(0, 1fr); } }
+@container (max-width: 720px) { .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Карточка: данные в 3 колонки (замечание 92 к b1.6); 760–899 px — фото 180 px рядом, данные в 1 колонку; уже 760 —
    фото 180 px над данными (§8.5, замечание 102 к b1.6). */
-@media (max-width: 899px) { .uk-prod-card { grid-template-columns: 180px minmax(0, 1fr); } .uk-prod-card__fields { grid-template-columns: minmax(0, 1fr); } .uk-prod-card__thumbs { flex-wrap: wrap; } .uk-prod-card__thumb { width: 52px; height: 52px; } }
-@media (max-width: 759px) { .uk-prod-card { grid-template-columns: minmax(0, 1fr); } .uk-prod-card__main { max-width: 180px; } .uk-prod-card__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 899px) { .uk-card-scr { grid-template-columns: 180px minmax(0, 1fr); } .uk-card-scr__fields { grid-template-columns: minmax(0, 1fr); } .uk-card-scr__thumbs { flex-wrap: wrap; } .uk-card-scr__thumb { width: 52px; height: 52px; } }
+@media (max-width: 759px) { .uk-card-scr { grid-template-columns: minmax(0, 1fr); } .uk-card-scr__main { max-width: 180px; } .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.uk-card-scr.uk-card-scr--nophoto { grid-template-columns: minmax(0, 1fr); }
 .uk-prod-code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--text-13); }
 .uk-prod-none { color: var(--warn); font-weight: 600; }
 .uk-prod-plus { color: var(--accent-ink); font-weight: 600; }
 .uk-prod-minus { color: var(--danger); font-weight: 600; }
-.uk-prod-more { display: block; width: 100%; min-height: 48px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; font: inherit; font-size: var(--text-14); font-weight: 600; color: var(--ink); cursor: pointer; }
-.uk-prod-more:hover { background: var(--hover); }
+.uk-more { display: block; width: 100%; min-height: 48px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; font: inherit; font-size: var(--text-14); font-weight: 600; color: var(--ink); cursor: pointer; }
+.uk-more:hover { background: var(--hover); }
 .uk-prod-kept { color: var(--warn); font-size: var(--text-13); }
 .uk-prod-toast a { color: inherit; font-weight: 700; }
 /* Шапка карточки товара — в рамке, как в макете Product. */
-.uk-prod-head { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5); }
-.uk-prod-card__add { border: 2px dashed var(--line-strong); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--text-22); }
+.uk-card-head { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5); }
+.uk-card-scr__add { border: 2px dashed var(--line-strong); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--text-22); }
 .uk-photos [draggable="true"] { cursor: grab; }
 
 /* «Из Excel в приход № N» (макет ImportExcel, ADR-0028). */

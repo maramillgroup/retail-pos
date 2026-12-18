@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Icon,
   DocActions,
   SizePills,
   ColumnsMenu,
@@ -23,6 +22,9 @@ import {
   todayIso,
   type Column,
   type ShareSettings,
+  CardScreen,
+  MoreButton,
+  ScreenLoading,
 } from "@retail/ui-kit";
 import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -187,13 +189,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!data || !card || !refs) {
-    return (
-      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка товара">
-        <Skeleton />
-        <Skeleton />
-        <Skeleton />
-      </div>
-    );
+    return <ScreenLoading label="Загрузка товара" />;
   }
 
   const unit = refs.units.find((u) => u.code === card.unit_code);
@@ -250,117 +246,92 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   return (
     <>
-      <div className="uk-prod-head">
-      <DocHeader
-        title={card.name}
-        status={data.in_stock ? <StatusPill kind="ok">В продаже</StatusPill> : <StatusPill kind="mute">Нет в наличии</StatusPill>}
-        meta={meta}
-        actions={
-          // Узкое окно: «Изменить» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
-          <DocActions
-            primary={canEdit && <ToolButton icon="pencil" label="Изменить" text="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
-            items={[
-              ...(can(env, "stock.revalue.draft") ? [{ icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }] : []),
-              ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
-              { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) },
-            ]}
+      <CardScreen
+        header={
+          <DocHeader
+            title={card.name}
+            status={data.in_stock ? <StatusPill kind="ok">В продаже</StatusPill> : <StatusPill kind="mute">Нет в наличии</StatusPill>}
+            meta={meta}
+            actions={
+              // Узкое окно: «Изменить» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
+              <DocActions
+                primary={canEdit && <ToolButton icon="pencil" label="Изменить" text="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
+                items={[
+                  ...(can(env, "stock.revalue.draft") ? [{ icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }] : []),
+                  ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
+                  { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) },
+                ]}
+              />
+            }
           />
         }
-      />
-      </div>
-      <section className="uk-prod-card" aria-label="Фото и данные">
-        <div className="uk-prod-card__photos">
-          <div className="uk-prod-card__main" aria-label="Главное фото">
-            {photos[photo] ? <img src={photos[photo] ?? ""} alt={card.name} /> : <Icon name="photo" size={32} strokeWidth={1.5} />}
-          </div>
-          {(card.photo_ids.length > 1 || canEdit) && (
-            <div className="uk-prod-card__thumbs">
-              {card.photo_ids.map((p, i) => (
-                <button key={p} type="button" className={i === photo ? "uk-prod-card__thumb uk-prod-card__thumb--on" : "uk-prod-card__thumb"} aria-label={`Фото ${i + 1}`} onClick={() => setPhoto(i)}>
-                  {photos[i] && <img src={photos[i] ?? ""} alt="" />}
-                </button>
-              ))}
-              {/* «+» — фото добавляются в панели «Изменить товар» (до 4). */}
-              {canEdit && card.photo_ids.length < 4 && (
-                <button type="button" className="uk-prod-card__thumb uk-prod-card__add" aria-label="Добавить фото" onClick={() => setPanel("edit")}>
-                  +
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        <dl className="uk-prod-card__fields">
-          {fields.map(([k, v]) => (
-            <div key={k} className="uk-prod-card__field">
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {card.description && (
-          <div className="uk-prod-card__desc">
-            <span>Описание</span>
-            <p>{card.description}</p>
-          </div>
-        )}
-      </section>
-      <DocSection
-        title="Размеры"
-        label="Размеры"
-        tools={
-          <ColumnsMenu
-            columns={sizeView.order.map((k) => ({ key: k, title: sizeColumns.find((c) => c.key === k)?.title ?? k, locked: k === "size" }))}
+        photos={{
+          urls: card.photo_ids.map((_, i) => photos[i] ?? null),
+          alt: card.name,
+          current: photo,
+          onPick: setPhoto,
+          // «+» — фото добавляются в панели «Изменить товар» (до 4).
+          onAdd: canEdit ? () => setPanel("edit") : undefined,
+        }}
+        fields={fields}
+        description={card.description}
+      >
+        <DocSection
+          title="Размеры"
+          label="Размеры"
+          tools={
+            <ColumnsMenu
+              columns={sizeView.order.map((k) => ({ key: k, title: sizeColumns.find((c) => c.key === k)?.title ?? k, locked: k === "size" }))}
+              order={sizeView.order}
+              hidden={sizeView.hidden}
+              onChange={(n) => saveSizeView({ order: n.order, hidden: n.hidden, perPage: sizeView.perPage })}
+              onReset={() => saveSizeView(null)}
+            />
+          }
+        >
+          <DataTable
+            caption="Размеры"
+            columns={sizeColumns}
+            rows={data.sizes}
+            rowKey={(z) => z.sku_id}
             order={sizeView.order}
             hidden={sizeView.hidden}
-            onChange={(n) => saveSizeView({ order: n.order, hidden: n.hidden, perPage: sizeView.perPage })}
-            onReset={() => saveSizeView(null)}
+            minWidth={600}
+            // Открыли сканом — отсканированный размер подсвечен (замечание 50 к b1.2).
+            rowTone={(z) => (z.sku_id === hashParam(window.location.hash, "sku") ? "active" : undefined)}
           />
-        }
-      >
-        <DataTable
-          caption="Размеры"
-          columns={sizeColumns}
-          rows={data.sizes}
-          rowKey={(z) => z.sku_id}
-          order={sizeView.order}
-          hidden={sizeView.hidden}
-          minWidth={600}
-          // Открыли сканом — отсканированный размер подсвечен (замечание 50 к b1.2).
-          rowTone={(z) => (z.sku_id === hashParam(window.location.hash, "sku") ? "active" : undefined)}
-        />
-      </DocSection>
-      <DocSection
-        title="История"
-        label="История"
-        tools={
-          <ColumnsMenu
-            columns={eventView.order.map((k) => ({ key: k, title: eventColumns.find((c) => c.key === k)?.title ?? k, locked: k === "at" }))}
+        </DocSection>
+        <DocSection
+          title="История"
+          label="История"
+          tools={
+            <ColumnsMenu
+              columns={eventView.order.map((k) => ({ key: k, title: eventColumns.find((c) => c.key === k)?.title ?? k, locked: k === "at" }))}
+              order={eventView.order}
+              hidden={eventView.hidden}
+              onChange={(n) => saveEventView({ order: n.order, hidden: n.hidden, perPage: eventView.perPage })}
+              onReset={() => saveEventView(null)}
+            />
+          }
+        >
+          <DataTable
+            caption="История товара"
+            columns={eventColumns}
+            rows={data.history}
+            rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`}
+            rowHref={docHref}
+            rowLabel={(e) => e.document ?? e.title}
             order={eventView.order}
             hidden={eventView.hidden}
-            onChange={(n) => saveEventView({ order: n.order, hidden: n.hidden, perPage: eventView.perPage })}
-            onReset={() => saveEventView(null)}
+            minWidth={900}
+            footer={
+              data.history_count > data.history.length ? (
+                <MoreButton onClick={() => void openHistory()}>Показать всю историю · {data.history_count} ›</MoreButton>
+              ) : undefined
+            }
           />
-        }
-      >
-        <DataTable
-          caption="История товара"
-          columns={eventColumns}
-          rows={data.history}
-          rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`}
-          rowHref={docHref}
-          rowLabel={(e) => e.document ?? e.title}
-          order={eventView.order}
-          hidden={eventView.hidden}
-          minWidth={900}
-          footer={
-            data.history_count > data.history.length ? (
-              <button type="button" className="uk-prod-more" onClick={() => void openHistory()}>
-                Показать всю историю · {data.history_count} ›
-              </button>
-            ) : undefined
-          }
-        />
-      </DocSection>
+        </DocSection>
+      </CardScreen>
       {toast && (
         <div className="uk-toast uk-prod-toast" role="status">
           {toast.text}
