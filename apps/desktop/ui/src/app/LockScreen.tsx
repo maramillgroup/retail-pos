@@ -20,7 +20,7 @@ export function LockScreen({
   reason: string | null;
   onLogin: (r: LoginResponse, enteredPin: string | null) => void;
   onDeviceRevoked: () => void;
-  onUnlink: () => Promise<void>;
+  onUnlink: (revoked?: boolean) => Promise<void>;
 }) {
   const [askUnlink, setAskUnlink] = useState(false);
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
@@ -131,7 +131,7 @@ export function LockScreen({
           text={`Компьютер будет отвязан от магазина «${storeName}». Для подключения понадобятся e-mail и пароль владельца магазина.`}
           okLabel="Отвязать и подключить"
           pin={false}
-          onConfirm={onUnlink}
+          onConfirm={() => onUnlink()}
           onClose={() => setAskUnlink(false)}
         />
       )}

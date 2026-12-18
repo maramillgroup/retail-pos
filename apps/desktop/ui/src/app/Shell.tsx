@@ -37,7 +37,7 @@ import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
  * Каркас окна (ТЗ 8.1, макеты TopBar и Sidebar): верхняя полоса с путём, общим поиском и меню магазина,
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
-export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: () => Promise<void> }) {
+export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void> }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
@@ -315,11 +315,15 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       )}
       {askUnlink && (
         <ConfirmDialog
+          variant="pin"
           title="Отвязать этот компьютер?"
-          text={`Компьютер перестанет входить в магазин «${me.store_name}». Чтобы подключить его снова, понадобятся e-mail и пароль владельца.`}
+          text={`Компьютер перестанет входить в магазин «${me.store_name}». Подтвердите PIN-кодом владельца. Чтобы подключить снова, понадобятся e-mail и пароль владельца.`}
           okLabel="Отвязать"
-          pin={false}
-          onConfirm={onUnlink}
+          onConfirm={async (by) => {
+            // Опасное действие — PIN владельца (§8.3; замечание 5 к b1.5).
+            await api.unlinkDeviceByOwner(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+            await onUnlink(true);
+          }}
           onClose={() => setAskUnlink(false)}
         />
       )}

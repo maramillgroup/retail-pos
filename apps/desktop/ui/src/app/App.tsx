@@ -34,11 +34,15 @@ export function App() {
 
   // «Отвязать этот компьютер» / «Подключить другой магазин» (замечание 38 к b1.3): токен отзывается на сервере
   // и удаляется с компьютера. Нет связи — удаляется только здесь; на сервере владелец отключит компьютер сам.
-  const unlink = useCallback(async () => {
-    const token = prefs.deviceToken();
-    if (token) await api.unlinkDevice(token).catch(() => undefined);
-    deviceRevoked();
-  }, [deviceRevoked]);
+  // `revoked` — токен уже отозван на сервере (из меню магазина с PIN владельца).
+  const unlink = useCallback(
+    async (revoked = false) => {
+      const token = prefs.deviceToken();
+      if (token && !revoked) await api.unlinkDevice(token).catch(() => undefined);
+      deviceRevoked();
+    },
+    [deviceRevoked],
+  );
 
   const loadMe = useCallback(
     async (session: string, pin: string | null) => {
