@@ -37,7 +37,7 @@ export function LabelView({
       {on("name") && <span className="lbl__name">{item.name}</span>}
       {meta && <span className="lbl__meta">{meta}</span>}
       {on("mat") && item.material && <span className="lbl__mat">{item.material}</span>}
-      {on("maker") && item.brand && <span className="lbl__meta">Производитель: {item.brand}</span>}
+      {on("maker") && item.brand && <span className="lbl__meta">Бренд: {item.brand}</span>}
       <div className="lbl__mid">
         {on("size") && item.size_label && <span className={kind.bigSize ? "lbl__size lbl__size--big" : "lbl__size"}>{item.size_label}</span>}
         {on("place") && item.location_code && <span className="lbl__place">{item.location_code}</span>}

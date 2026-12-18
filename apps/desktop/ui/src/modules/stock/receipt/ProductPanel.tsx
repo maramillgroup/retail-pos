@@ -9,6 +9,7 @@ import {
   PanelRow,
   PickList,
   PanelSection,
+  PanelValue,
   PhotoPicker,
   ProductSearch,
   SidePanel,
@@ -515,8 +516,16 @@ export function ProductPanel({
       change(v);
       if (opts.err) clearErr(opts.err);
     };
+    // Товар из базы — поля только для чтения: «подпись — значение» (замечание 43 к b1.6).
+    if (!editable) return <PanelValue label={label} value={value.trim()} />;
     return (
-      <PanelRow label={label} required={opts.required} error={opts.err ? errs[opts.err] : null}>
+      <PanelRow
+        label={label}
+        required={opts.required}
+        error={opts.err ? errs[opts.err] : null}
+        // Пустое обязательное поле — ошибка сразу при выходе (замечание 38 к b1.6).
+        check={opts.required ? () => (value.trim() ? null : `Введите ${label.toLowerCase()}`) : undefined}
+      >
         {(id) =>
           opts.list ? (
             <SuggestInput id={id} value={value} placeholder={opts.placeholder} options={lists[opts.list] ?? []} disabled={!editable} maxLength={opts.max} onChange={onChange} />
@@ -527,7 +536,10 @@ export function ProductPanel({
       </PanelRow>
     );
   };
-  const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
+  const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) =>
+    !editable ? (
+      <PanelValue label={label} value={options.find(([v]) => v === value)?.[1] ?? ""} />
+    ) : (
     <PanelRow label={label} required>
       {(id) => (
         <SelectBox id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
@@ -539,7 +551,7 @@ export function ProductPanel({
         </SelectBox>
       )}
     </PanelRow>
-  );
+    );
 
   // Повтор штрихкода — сразу у поля, с товаром, у которого он уже есть (замечание 52 к b1.2).
   const checkCode = async (key: string, code: string) => {
@@ -608,7 +620,8 @@ export function ProductPanel({
   const title = mode.kind === "edit" ? "Изменить товар" : "Добавить товар";
   const subtitle =
     mode.kind === "edit"
-      ? `${ro?.name ?? card.name} · в этом приходе`
+      ? // Стёрли название — без «· в этом приходе» с точкой в начале (замечание 45 к b1.6).
+        [ro?.name ?? card.name.trim(), "в этом приходе"].filter(Boolean).join(" · ")
       : found
         ? "Товар из базы: укажите размеры и количество"
         : "Новый товар: заполните карточку, размеры и цены";
@@ -723,6 +736,9 @@ export function ProductPanel({
             </button>
           </div>
         )}
+        {!editable ? (
+          <PanelValue label="Категория" value={ro?.category ?? refs.categories.find((c) => c.id === card.category_id)?.name ?? ""} />
+        ) : (
         <PanelRow label="Категория" required>
           {(id) => (
             <SelectBox
@@ -746,6 +762,7 @@ export function ProductPanel({
             </SelectBox>
           )}
         </PanelRow>
+        )}
         {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}
         {canChooseUnit && editable ? (
           <>
@@ -771,8 +788,8 @@ export function ProductPanel({
       <PanelSection title="Характеристики">
         {text("Цвет", ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: "например, чёрный", list: `${ids}-colors` })}
         {text("Материал", ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: "например, натуральная кожа", list: `${ids}-materials` })}
-        {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
-        {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "можно оставить пустым", list: `${ids}-countries` })}
+        {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { placeholder: "например, Ecco", list: `${ids}-brands` })}
+        {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "например, Турция", list: `${ids}-countries` })}
         {(ro ? ro.attributes : card.attributes).map((a, i) => (
           <div key={i} className={errs[`attr:${i}`] ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}>
             <div className="uk-sp__charrow">
@@ -941,7 +958,7 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
-        <PanelRow label="Цена продажи" required error={errs.price}>
+        <PanelRow label="Цена продажи" required error={errs.price} check={() => (price.trim() ? null : "Введите цену продажи")}>
           {(id) => (
             <MoneyInput
               id={id}

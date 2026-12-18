@@ -672,3 +672,5 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 /* Подсказка значка не закрывает его же открытое меню («+», ⚙; замечание 11 к b1.5). */
 [data-tip][aria-expanded="true"]::after, body:has(.uk-pop, [role="menu"], [role="listbox"]) [data-tip]::after { display: none; }
 .uk-sp__slot { display: block; min-height: 18px; }
+/* Подписи полей не рвутся («за / ед.»; замечание 46 к b1.6): в одну строку, ширина — по самой длинной. */
+.uk-sp__label { flex: 0 0 auto; min-width: 160px; white-space: nowrap; }

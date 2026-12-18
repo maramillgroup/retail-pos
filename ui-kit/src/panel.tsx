@@ -86,6 +86,8 @@ export function SidePanel({
           if (t.type !== "search" && !t.closest("[data-no-dirty]")) setTouched(true);
         }}
         onClick={(e) => {
+          // Выбор товара в поиске — не изменение: «Отмена» сразу после него не спрашивает (замечание 44 к b1.6).
+          if ((e.target as Element).closest("[data-no-dirty]")) return;
           if ((e.target as Element).closest(".uk-stepper__btn, .stepper__btn, [role=radio], [role=checkbox], [role=option], .uk-photos, [data-dirty]")) setTouched(true);
         }}
       >
@@ -210,6 +212,22 @@ export function PanelRow({
       ) : (
         <span className="uk-sp__under">{hint ?? ""}</span>
       )}
+    </div>
+  );
+}
+
+/**
+ * Поле только для чтения: «подпись — значение», пустое — «—», без звёздочки и подсказок (замечание 43 к b1.6).
+ * Одинаково для текста, списка и числа.
+ */
+export function PanelValue({ label, value }: { label: string; value: ReactNode }) {
+  const empty = value === null || value === undefined || value === "";
+  return (
+    <div className="uk-sp__field">
+      <div className="uk-sp__row">
+        <span className="uk-sp__label">{label}</span>
+        <span className="uk-sp__value">{empty ? "—" : value}</span>
+      </div>
     </div>
   );
 }

@@ -1191,7 +1191,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // «Образец на витрину»: размеры в наличии, 39 зачёркнут; «С названием магазина» — название сверху.
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
     await expect(page.getByLabel("Превью этикетки").locator(".lbl__chip--off")).toHaveText(["39"]);
-    await expect(page.getByLabel("Превью этикетки")).toContainText("Производитель: Обувь Опт");
+    await expect(page.getByLabel("Превью этикетки")).toContainText("Бренд: Обувь Опт");
     await page.getByRole("radio", { name: /^С названием магазина/ }).click();
     await expect(page.getByLabel("Превью этикетки").locator(".lbl__shop")).toHaveText("Демо-магазин обуви");
     await shots(page, "17a-labels-kinds");
@@ -1446,15 +1446,15 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(data).toContainText("Цена продажи22 000 ₸");
     await expect(sizes.getByRole("row").filter({ hasText: /^41/ })).toContainText("нет");
     const history = page.getByRole("table", { name: "История товара" });
-    await expect(history.getByRole("row").filter({ hasText: "Изменена цена" })).toContainText("24 000 → 22 000 ₸");
-    await expect(history.getByRole("row").filter({ hasText: "Изменена цена" })).toContainText("Дарья С.");
+    await expect(history.getByRole("row").filter({ hasText: "Изменение цены" })).toContainText("24 000 → 22 000 ₸");
+    await expect(history.getByRole("row").filter({ hasText: "Изменение цены" })).toContainText("Дарья С.");
     await pair(page, "Product", "07-edit-saved");
     await shots(page, "19b-product-price-changed");
 
     // Вся история — панель.
     await page.getByRole("button", { name: /^Показать всю историю · \d+ ›$/ }).click();
     const all = page.getByRole("dialog", { name: "История товара" });
-    await expect(all.getByRole("table", { name: "Все события товара" })).toContainText("Создан товар");
+    await expect(all.getByRole("table", { name: "Все события товара" })).toContainText("Создание товара");
     await pair(page, "Product", "06-history");
     await all.getByRole("button", { name: "Закрыть" }).last().click();
 

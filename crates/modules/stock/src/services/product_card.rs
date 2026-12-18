@@ -274,7 +274,7 @@ async fn events(
                 title: if revalue {
                     "Переоценка".into()
                 } else {
-                    "Изменена цена".into()
+                    "Изменение цены".into()
                 },
                 doc_id: p.doc_id,
                 document: match (p.doc_type.as_deref(), p.number) {
@@ -310,9 +310,9 @@ async fn events(
                 at: c.at.to_rfc3339(),
                 kind: if created { "created".into() } else { "edited".into() },
                 title: if created {
-                    "Создан товар".into()
+                    "Создание товара".into()
                 } else {
-                    "Изменён товар".into()
+                    "Изменение товара".into()
                 },
                 doc_id: None,
                 doc_type: None,

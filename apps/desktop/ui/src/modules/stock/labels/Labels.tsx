@@ -64,7 +64,7 @@ const SAMPLE: Row = {
   barcode: "2000000000015",
   location_code: "A1",
   material: "Верх: натуральная кожа",
-  brand: "Производитель",
+  brand: "Бренд",
   price: 2_200_000,
   old_price: 2_400_000,
   qty: 1,

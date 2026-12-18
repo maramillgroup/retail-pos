@@ -638,7 +638,7 @@ pub struct ProductBatchView {
 pub struct ProductEvent {
     pub at: String,
     pub kind: String,
-    /// «Приход», «Списание», «Изменена цена», «Создан товар» …
+    /// «Приход», «Списание», «Изменение цены», «Создание товара» …
     pub title: String,
     pub doc_id: Option<Uuid>,
     /// `receipt` / `writeoff` / `revalue`.

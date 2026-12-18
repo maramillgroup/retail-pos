@@ -80,7 +80,7 @@ export const LABEL_FIELDS: [LabelField, string][] = [
   ["sku", "Артикул"],
   ["color", "Цвет"],
   ["mat", "Материал"],
-  ["maker", "Производитель"],
+  ["maker", "Бренд"],
   ["season", "Сезон"],
   ["size", "Размер"],
   ["range", "Размеры в наличии"],

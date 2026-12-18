@@ -2688,7 +2688,7 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
         .clone();
     assert_eq!(
         (ev["title"].as_str(), ev["old_price"].as_i64(), ev["new_price"].as_i64()),
-        (Some("Изменена цена"), Some(2_200_000), Some(2_000_000))
+        (Some("Изменение цены"), Some(2_200_000), Some(2_000_000))
     );
     assert_eq!(
         scalar(

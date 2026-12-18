@@ -118,8 +118,9 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const eventColumns: Column<ProductEvent>[] = useMemo(
     () => [
       { key: "at", title: "Дата и время", width: 160, render: (e) => dateTime(e.at) },
-      { key: "event", title: "Событие", render: (e) => <strong>{e.title}</strong> },
-      { key: "doc", title: "Документ", render: (e) => (e.document ? <strong>{e.document}</strong> : "—") },
+      // Все строки истории — одинаковым начертанием (замечание 49 к b1.6).
+      { key: "event", title: "Событие", render: (e) => e.title },
+      { key: "doc", title: "Документ", render: (e) => e.document ?? "—" },
       { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: "Кол-во", render: (e) => <span className={e.qty !== null && e.qty > 0 ? "prod-plus" : e.qty !== null && e.qty < 0 ? "prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
       { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
