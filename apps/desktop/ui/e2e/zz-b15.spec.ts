@@ -46,7 +46,7 @@ test("1: количество 2,5 и 1000 не исправляется молч
   ]) {
     await qty.fill("");
     await qty.pressSequentially(typed);
-    await panel.getByLabel("Цена продажи").click();
+    await qty.press("Tab");
     await expect(qty).toHaveValue(typed === "1000" ? /^1\s000$/ : typed);
     await expect(panel.getByRole("alert").filter({ hasText: error })).toBeVisible();
   }
@@ -63,7 +63,7 @@ test("8: неверная контрольная цифра штрихкода �
   const panel = await newReceiptPanel(page);
   await pick(panel, "Размеры от", "38");
   await panel.getByLabel("Заводской штрихкод, размер 38").fill("2000000000017");
-  await panel.getByLabel("Цена продажи").click();
+  await panel.getByLabel("Заводской штрихкод, размер 38").press("Tab");
   await expect(panel.getByRole("alert").filter({ hasText: "не сходится контрольная цифра" })).toBeVisible();
   await closePanel(panel);
 });
