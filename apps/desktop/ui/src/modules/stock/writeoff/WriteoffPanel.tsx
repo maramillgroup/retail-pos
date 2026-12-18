@@ -244,6 +244,7 @@ export function WriteoffPanel({
 
   return (
     <SidePanel
+      cancel={!view}
       title={title}
       subtitle={subtitle}
       onClose={onClose}

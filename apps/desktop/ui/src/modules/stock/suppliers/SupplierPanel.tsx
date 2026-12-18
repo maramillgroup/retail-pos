@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog, PanelCancel, CountedInput, PanelRow, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
+import { ConfirmDialog, CountedInput, PanelRow, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -125,6 +125,7 @@ export function SupplierPanel({
 
   return (
     <SidePanel
+      cancel={canEdit}
       title={supplier ? supplier.name : "Новый поставщик"}
       onClose={onClose}
       dirty={canEdit && dirty}
@@ -138,7 +139,6 @@ export function SupplierPanel({
       footer={
         canEdit ? (
           <>
-            <PanelCancel />
             <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={() => void save()}>
               Сохранить
             </button>

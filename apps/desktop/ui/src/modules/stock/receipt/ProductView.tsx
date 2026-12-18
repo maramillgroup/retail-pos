@@ -86,6 +86,7 @@ export function ProductView({
 
   return (
     <SidePanel
+      cancel={false}
       title="Товар"
       subtitle={card ? `${card.name} · в этом приходе` : undefined}
       onClose={onClose}

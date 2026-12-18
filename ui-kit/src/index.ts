@@ -10,7 +10,7 @@ export { PIN_LENGTH, PinDots, PinInput, PinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
 export { ProductSearch } from "./search";
-export { PeriodField, dateError, dmy, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
+export { DateField, PeriodField, dateError, dmy, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";

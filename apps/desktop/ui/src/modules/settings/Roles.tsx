@@ -110,6 +110,9 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Ошибка названия — под полем, а не плашкой вверху (замечания 12, 13 к b1.5). */
+  const [nameErr, setNameErr] = useState<string | null>(null);
+  useEffect(() => setNameErr(null), [roleId]);
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -225,6 +228,8 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     if (!detail) return;
     const n = name.trim();
     if (!n || n === detail.name) return setName(detail.name);
+    const twin = roles?.find((r) => r.role_id !== detail.role_id && r.name.trim().toLowerCase() === n.toLowerCase());
+    if (twin) return setNameErr(`Роль «${twin.name}» уже есть — выберите другое название`);
     try {
       await api.renameRole(session, detail.role_id, n);
       setDetail({ ...detail, name: n });
@@ -232,7 +237,8 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       setToast(`Роль «${n}» сохранена`);
       void loadRoles();
     } catch (e) {
-      fail(e, "Не удалось переименовать роль");
+      if (e instanceof RequestError && e.status !== 401) setNameErr(e.message);
+      else fail(e, "Не удалось переименовать роль");
     }
   };
 
@@ -319,7 +325,11 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                   className="roles__name-input"
                   value={name}
                   maxLength={40}
-                  onChange={(e) => setName(e.target.value)}
+                  aria-invalid={nameErr ? true : undefined}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNameErr(null);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -327,6 +337,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                     } else if (e.key === "Escape") {
                       e.preventDefault();
                       setName(detail.name);
+                      setNameErr(null);
                       e.currentTarget.blur();
                     }
                   }}
@@ -335,6 +346,9 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                   <Icon name="pencil" size={18} strokeWidth={2} />
                 </button>
               </div>
+              <span className={nameErr ? "uk-sp__err roles__name-err" : "roles__name-err"} role={nameErr ? "alert" : undefined}>
+                {nameErr ?? ""}
+              </span>
               {!editable && <p className="page__lead">У владельца все права — их не снять. Можно изменить название и блоки Главной.</p>}
               <div className="roles__bar">
                 <span>

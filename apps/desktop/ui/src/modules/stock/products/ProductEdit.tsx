@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { SelectBox, ConfirmDialog, PanelCancel, MoneyInput, PanelRow, PanelSection, PhotoPicker, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { SelectBox, ConfirmDialog, MoneyInput, PanelRow, PanelSection, PhotoPicker, scrollToFirstError, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -136,22 +136,30 @@ export function ProductEdit({
     }
   };
 
+  // Ошибки — у своих полей, сразу при выходе и все сразу при «Сохранить» (замечание 12 к b1.5).
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const placeErr = () => (place.trim() && locations.length && !placeId(place) ? `Места «${place.trim()}» нет. Выберите из списка` : null);
+  const fieldErrs = (): Record<string, string> => {
+    const e: Record<string, string> = {};
+    if (!card.name.trim()) e.name = "Введите название";
+    if (!card.article.trim()) e.article = "Введите артикул";
+    if (!numberError(price, mr) && priceT === null) e.price = "Введите цену продажи";
+    const pe = placeErr();
+    if (pe) e.place = pe;
+    if (rows.length === 0) e.sizes = "Выберите размеры «от — до»";
+    return e;
+  };
   const check = (): string | null => {
-    if (!card.name.trim()) return "Введите название";
-    if (!card.article.trim()) return "Введите артикул";
-    if (numberError(price, mr)) return `Цена продажи: ${numberError(price, mr)?.toLowerCase()}`;
-    if (priceT === null) return "Введите цену продажи";
-    if (place.trim() && locations.length && !placeId(place)) return `Места «${place.trim()}» нет. Выберите из списка`;
-    if (rows.length === 0) return "Выберите размеры «от — до»";
-    return null;
+    const e = fieldErrs();
+    setErrs(e);
+    if (Object.keys(e).length === 0 && !numberError(price, mr)) return null;
+    scrollToFirstError();
+    return Object.values(e)[0] ?? "Исправьте поля с ошибкой";
   };
 
   const save = async (by: ConfirmBy | null) => {
     const bad = check();
-    if (bad) {
-      setError(bad);
-      throw new Error(bad);
-    }
+    if (bad) throw new Error(bad);
     setBusy(true);
     setError(null);
     try {
@@ -188,8 +196,7 @@ export function ProductEdit({
   };
 
   const submit = () => {
-    const bad = check();
-    if (bad) return setError(bad);
+    if (check()) return;
     // Новая цена — с подтверждением PIN или бейджем, как проведение переоценки (ADR-0027 п. 1).
     if (priceChanged) setConfirm(true);
     else void save(null).catch(() => undefined);
@@ -205,8 +212,8 @@ export function ProductEdit({
     [`${ids}-attrs`]: suggestions?.attribute_names ?? [],
     [`${ids}-places`]: locations.map((l) => l.code),
   };
-  const text = (label: string, value: string, onChange: (v: string) => void, opts: { required?: boolean; list?: string } = {}) => (
-    <PanelRow label={label} required={opts.required}>
+  const text = (label: string, value: string, onChange: (v: string) => void, opts: { required?: boolean; list?: string; key?: string } = {}) => (
+    <PanelRow label={label} required={opts.required} error={opts.key ? errs[opts.key] : null} check={opts.required ? () => (value.trim() ? null : `Введите ${label.toLowerCase()}`) : undefined}>
       {(id) => (opts.list ? <SuggestInput id={id} value={value} options={lists[opts.list] ?? []} onChange={onChange} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />)}
     </PanelRow>
   );
@@ -233,7 +240,6 @@ export function ProductEdit({
       onClose={onClose}
       footer={
         <>
-          <PanelCancel />
           <button type="button" className="uk-btn48 uk-btn48--primary" disabled={busy} onClick={submit}>
             Сохранить
           </button>
@@ -263,8 +269,8 @@ export function ProductEdit({
         <span className="uk-sp__note">Первое фото — главное: оно в списке товаров и в чеке. Перетащите, чтобы поменять порядок.</span>
       </PanelSection>
       <PanelSection title="Товар">
-        {text("Название", card.name, (v) => set({ name: v }), { required: true })}
-        {text("Артикул", card.article, (v) => set({ article: v }), { required: true })}
+        {text("Название", card.name, (v) => set({ name: v }), { required: true, key: "name" })}
+        {text("Артикул", card.article, (v) => set({ article: v }), { required: true, key: "article" })}
         <PanelRow label="Категория" required>
           {(id) => (
             <SelectBox id={id} value={card.category_id} onChange={(e) => set({ category_id: e.target.value })}>
@@ -389,10 +395,17 @@ export function ProductEdit({
             </tbody>
           </table>
         </div>
+        {errs.sizes && (
+          <div className="uk-sp__field uk-sp__field--err">
+            <span className="uk-sp__err uk-sp__err--block" role="alert">
+              {errs.sizes}
+            </span>
+          </div>
+        )}
         <span className="uk-sp__note">Количество здесь не меняется — только приходом, списанием, продажей или инвентаризацией. Новый размер получит штрихкод сам.</span>
       </PanelSection>
       <PanelSection title="Цена и место">
-        <PanelRow label="Цена продажи">
+        <PanelRow label="Цена продажи" required error={errs.price}>
           {(id) => <MoneyInput id={id} value={price} onChange={setPrice} />}
         </PanelRow>
         {seeCost && (data.last_cost !== null || data.cost_unknown) && (
@@ -405,7 +418,7 @@ export function ProductEdit({
             </span>
           </div>
         )}
-        <PanelRow label="Место">
+        <PanelRow label="Место" error={errs.place} check={placeErr}>
           {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2" value={place} onChange={setPlace} />}
         </PanelRow>
         <span className="uk-sp__note">Новая цена сразу действует в РМК. Этикетки с новой ценой можно напечатать после сохранения.</span>

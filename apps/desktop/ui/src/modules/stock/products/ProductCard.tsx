@@ -381,6 +381,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       )}
       {panel === "history" && (
         <SidePanel
+          cancel={false}
           title="История товара"
           subtitle={`все события · ${data.history_count}`}
           onClose={() => setPanel(null)}

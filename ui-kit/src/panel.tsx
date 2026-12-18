@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useId, useState, typ
 
 /** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
 const PanelCloseContext = createContext<() => void>(() => undefined);
+/** Номер попытки «Сохранить» в панели: строки формы снова показывают свои ошибки. */
+const PanelAttemptContext = createContext(0);
 
 /** Кнопка «Отмена» боковой панели: при изменениях спрашивает «Закрыть?», как × и Esc. */
 export function PanelCancel({ label = "Отмена" }: { label?: string }) {
@@ -26,8 +28,11 @@ export function SidePanel({
   footerStart,
   tools,
   dirty,
+  cancel = true,
   children,
 }: {
+  /** «Отмена» слева от основной кнопки (§8.3; замечание 17 к b1.5) — во всех панелях; без неё — только просмотр. */
+  cancel?: boolean;
   title: string;
   subtitle?: string;
   onClose: () => void;
@@ -46,6 +51,7 @@ export function SidePanel({
   // Ввод в поле, нажатие ступеньки, выбор причины — изменения; панель сама это видит (замечание 9 к b1.3): ×, Esc,
   // щелчок мимо и «Отмена» спрашивают одинаково во всех панелях. `dirty` — если форма знает точнее.
   const [touched, setTouched] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const changed = Boolean(dirty) || touched;
   const tryClose = useCallback(() => (changed ? setAsking(true) : onClose()), [changed, onClose]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
@@ -84,6 +90,7 @@ export function SidePanel({
         }}
       >
         <PanelCloseContext.Provider value={tryClose}>
+        <PanelAttemptContext.Provider value={attempt}>
         <header className="uk-sp__head">
           <div className="uk-sp__titles">
             <h2 id={id} className="uk-sp__title">
@@ -119,6 +126,7 @@ export function SidePanel({
               className="uk-sp__foot-end"
               onClickCapture={(e) => {
                 const btn = (e.target as HTMLElement).closest("button");
+                if (btn?.classList.contains("uk-btn48--primary")) setAttempt((n) => n + 1);
                 const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
                 if (!btn || !btn.classList.contains("uk-btn48--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
                 e.preventDefault();
@@ -126,10 +134,12 @@ export function SidePanel({
                 scrollToFirstError(body);
               }}
             >
+              {cancel && footer && <PanelCancel />}
               {footer}
             </span>
           </footer>
         )}
+        </PanelAttemptContext.Provider>
         </PanelCloseContext.Provider>
       </aside>
     </div>
@@ -146,6 +156,7 @@ export function PanelRow({
   wide,
   error,
   hint,
+  check,
   children,
 }: {
   label: string;
@@ -153,11 +164,34 @@ export function PanelRow({
   wide?: boolean;
   error?: string | null;
   hint?: string | null;
+  /**
+   * Проверка поля сразу при выходе из него (замечание 12 к b1.5): дата, занятое имя, код. Ошибка формы (`error`) и
+   * своя проверка показываются в одном месте — под полем.
+   */
+  check?: () => string | null;
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
+  // Одна схема ошибок для всех форм (замечания 12–14 к b1.5): ошибка — под полем, место под неё есть заранее (форма
+  // не сдвигается и набор не теряется); ввод в поле убирает старую ошибку до следующей проверки.
+  const [own, setOwn] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  // Новая попытка «Сохранить» показывает ошибку формы снова, даже если текст тот же.
+  const attempt = useContext(PanelAttemptContext);
+  useEffect(() => setStale(false), [error, attempt]);
+  const shown = own ?? (stale ? null : (error ?? null));
   return (
-    <div className={error ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}>
+    <div
+      className={shown ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}
+      onInput={() => {
+        setOwn(null);
+        setStale(true);
+      }}
+      onBlur={(e) => {
+        if (!check || e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setOwn(check());
+      }}
+    >
       <div className={wide ? "uk-sp__row uk-sp__row--wide" : "uk-sp__row"}>
         <label htmlFor={id} className="uk-sp__label">
           {label}
@@ -169,12 +203,12 @@ export function PanelRow({
         </label>
         {children(id)}
       </div>
-      {error ? (
+      {shown ? (
         <span className="uk-sp__err" id={`${id}-err`} role="alert">
-          {error}
+          {shown}
         </span>
       ) : (
-        hint && <span className="uk-sp__under">{hint}</span>
+        <span className="uk-sp__under">{hint ?? ""}</span>
       )}
     </div>
   );

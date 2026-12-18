@@ -546,6 +546,8 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 /* Ошибка у поля (замечание 2 к b1.2): поле красным, текст под полем; подсказка — серым. */
 .uk-sp__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .uk-sp__err, .uk-sp__under { margin-left: 176px; font-size: 13px; line-height: 1.35; }
+/* Место под ошибку есть заранее — одна строка; длинная ошибка добавляет строки только себе (замечание 14 к b1.5). */
+.uk-sp__field > .uk-sp__err, .uk-sp__field > .uk-sp__under { min-height: 18px; }
 .uk-sp__err { color: var(--danger); }
 .uk-sp__under { color: var(--muted); }
 .uk-sp__field--err .uk-sp__row input, .uk-sp__field--err .uk-sp__row select, .uk-sp__field--err .uk-sp__row textarea { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
@@ -655,3 +657,4 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-szp__p--off { background: var(--neutral-soft); color: var(--faint); text-decoration: line-through; }
 .uk-szp__p--more { background: var(--neutral-soft); color: var(--ink-2); }
 .uk-szp__none { color: var(--muted); }
+.uk-datef { position: relative; display: inline-flex; width: 100%; }
