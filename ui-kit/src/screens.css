@@ -32,7 +32,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-store__btn:hover, .uk-store__btn[aria-expanded="true"] { background: var(--hover); }
 .uk-store__mark { width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-13); }
 .uk-store__name { font-weight: 600; white-space: nowrap; }
-.uk-store__menu { position: absolute; right: 0; top: 44px; width: 280px; padding: var(--space-2); box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14); display: flex; flex-direction: column; gap: 2px; }
+.uk-store__menu { position: absolute; right: 0; top: 44px; width: 280px; padding: var(--space-2); box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); display: flex; flex-direction: column; gap: 2px; }
 .uk-store__who { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3) var(--space-2); border-bottom: 1px solid var(--line-soft); margin-bottom: var(--space-1); }
 .uk-store__user { font-size: var(--text-14); font-weight: 700; }
 .uk-store__line { font-size: var(--text-13); color: var(--muted); }
@@ -65,11 +65,11 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 /* Спрятанное меню мышь не ловит — ни у края окна, ни под курсором, пока уезжает (замечание 37 к b1.6). */
 .uk-sb[data-mode="hidden"]:not([data-drawer]):not([data-peek="true"]) > .uk-sb__nav, .uk-sb[data-drawer="closed"] > .uk-sb__nav { pointer-events: none; }
 /* Выезжает только по наведению на значок меню (data-peek) или с клавиатуры — не от края окна (замечание 37 к b1.6). */
-.uk-sb[data-mode="hidden"]:not([data-drawer])[data-peek="true"] > .uk-sb__nav, .uk-sb[data-mode="hidden"]:not([data-drawer]):focus-within > .uk-sb__nav { transform: translateX(0); box-shadow: 8px 0 24px rgba(0, 0, 0, 0.14); }
+.uk-sb[data-mode="hidden"]:not([data-drawer])[data-peek="true"] > .uk-sb__nav, .uk-sb[data-mode="hidden"]:not([data-drawer]):focus-within > .uk-sb__nav { transform: translateX(0); box-shadow: var(--shadow-drawer); }
 /* Узкое окно: меню кнопкой поверх затемнения (замечание 43 к b1.2). */
-.uk-sb[data-drawer="open"] > .uk-sb__nav { transform: translateX(0); box-shadow: 8px 0 24px rgba(0, 0, 0, 0.18); z-index: 31; }
+.uk-sb[data-drawer="open"] > .uk-sb__nav { transform: translateX(0); box-shadow: var(--shadow-drawer); z-index: 31; }
 /* Ниже верхней полосы: значок меню остаётся под мышью, меню открытое наведением не мигает (замечание 37 к b1.6). */
-.uk-sb__dim { position: fixed; inset: 48px 0 0 0; z-index: 30; background: rgba(20, 20, 18, 0.32); }
+.uk-sb__dim { position: fixed; inset: 48px 0 0 0; z-index: 30; background: var(--scrim-soft); }
 
 /* Вкладки раздела (SectionTabs). */
 .uk-stabs { position: relative; display: flex; flex-wrap: nowrap; gap: var(--space-1); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -83,7 +83,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-stabs__measure { position: absolute; visibility: hidden; pointer-events: none; display: flex; gap: var(--space-1); white-space: nowrap; height: 0; overflow: hidden; }
 .uk-stabs__more { position: relative; }
 .uk-stabs__more > button { border: 0; background: transparent; font: inherit; cursor: pointer; }
-.uk-stabs__menu { position: absolute; right: 0; top: 100%; z-index: 60; display: flex; flex-direction: column; min-width: 200px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgb(0 0 0 / 14%); }
+.uk-stabs__menu { position: absolute; right: 0; top: 100%; z-index: 60; display: flex; flex-direction: column; min-width: 200px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-menu); }
 .uk-stabs__menu .uk-stabs__item { min-height: 40px; border-bottom: 0; border-radius: var(--radius-sm); margin: 0; }
 .uk-stabs__menu .uk-stabs__item:hover { background: var(--accent-soft); }
 .uk-stabs__tab { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; padding: 0 var(--space-4); font-size: var(--text-14); font-weight: 500; color: var(--ink-2); text-decoration: none; margin-bottom: -1px; white-space: nowrap; border-bottom: 3px solid transparent; box-sizing: content-box; }
@@ -109,7 +109,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-tb__badge { position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 var(--space-1); box-sizing: border-box; border-radius: var(--radius-lg); border: 2px solid var(--ground); background: var(--accent); color: var(--on-accent); font-size: var(--text-12); font-weight: 700; line-height: 1; }
 .uk-pop-box { position: relative; flex: 0 0 auto; }
 /* Положение задаёт Popover (fixed по координатам кнопки, в body); слой — над панелями и окнами-листами. */
-.uk-pop { position: fixed; z-index: 80; box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16); }
+.uk-pop { position: fixed; z-index: 80; box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); }
 .uk-pop__title { display: block; margin: var(--space-1) var(--space-2) var(--space-2); font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-plusmenu { min-width: 220px; padding: var(--space-1); display: flex; flex-direction: column; }
 .uk-plusmenu__item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; white-space: nowrap; }
@@ -125,7 +125,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-cols__reset { display: block; width: 100%; margin-top: var(--space-1); min-height: 40px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
 .uk-seg { display: flex; gap: var(--space-1); padding: 3px; margin: 0 var(--space-1) var(--space-1); border-radius: var(--radius-sm); background: var(--seg); }
 .uk-seg__opt { flex: 1 1 0; min-height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
-.uk-seg__opt[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.uk-seg__opt[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-low); }
 
 .uk-fp { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .uk-fp__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
@@ -153,7 +153,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-list-skeleton { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
 .uk-chip { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--radius-lg); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--text-13); font-weight: 600; }
 .uk-chip__x { width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: var(--accent-soft-ink); font: inherit; cursor: pointer; }
-.uk-chip__x:hover { background: rgba(10, 79, 73, 0.12); }
+.uk-chip__x:hover { background: var(--accent-press); }
 .uk-found { display: flex; flex-direction: column; gap: 2px; margin-top: -8px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-found__sel { min-height: 21px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .uk-found__act { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 500; color: var(--accent); cursor: pointer; }
@@ -242,7 +242,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-pc__art { font-size: var(--text-13); color: var(--muted); font-weight: 400; }
 
 /* ── Боковая панель (680 px) ────────────────────────────────────────── */
-.uk-sp-bg { position: fixed; inset: 0; z-index: 25; background: rgba(27, 27, 25, 0.35); display: flex; justify-content: flex-end; }
+.uk-sp-bg { position: fixed; inset: 0; z-index: 25; background: var(--scrim-soft); display: flex; justify-content: flex-end; }
 .uk-sp { width: 680px; max-width: 100%; height: 100%; background: var(--surface); color: var(--ink); display: flex; flex-direction: column; }
 .uk-sp__head { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--line-soft); }
 .uk-sp__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -298,8 +298,8 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-cf__btn:disabled { opacity: 0.6; cursor: wait; }
 
 /* ── «Поделиться» (макет: окно 1100 × 760, слева 380 px настроек, справа просмотр на #EDEDE8) ── */
-.uk-sh-bg { position: fixed; inset: 0; z-index: 70; background: rgba(20, 20, 18, 0.32); display: flex; align-items: center; justify-content: center; padding: var(--space-3); box-sizing: border-box; }
-.uk-sh { width: min(1100px, 100%); height: min(760px, calc(100vh - 24px)); display: flex; background: var(--surface); border-radius: var(--radius-lg); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.24); overflow: hidden; color: var(--ink); }
+.uk-sh-bg { position: fixed; inset: 0; z-index: 70; background: var(--scrim-soft); display: flex; align-items: center; justify-content: center; padding: var(--space-3); box-sizing: border-box; }
+.uk-sh { width: min(1100px, 100%); height: min(760px, calc(100vh - 24px)); display: flex; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-dialog); overflow: hidden; color: var(--ink); }
 .uk-sh__side { flex: 0 0 380px; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line-soft); }
 .uk-sh__head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: 1px solid var(--line-soft); }
 .uk-sh__doc { flex: 0 0 auto; width: 44px; height: 52px; border-radius: var(--radius-sm); background: var(--neutral-soft); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); box-sizing: border-box; }
@@ -349,10 +349,10 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
 }
 .uk-seg2 { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 3px; border-radius: var(--radius-sm); background: var(--seg); }
 .uk-seg2__opt { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 40px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-13); font-weight: 600; cursor: pointer; white-space: nowrap; }
-.uk-seg2__opt[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.uk-seg2__opt[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-low); }
 
 /* Лист A4 и лист Excel в предварительном просмотре — цвета бумаги, не темы. */
-.uk-a4 { width: 100%; max-width: 560px; aspect-ratio: 1 / 1.414; flex: 0 0 auto; box-sizing: border-box; background: var(--paper); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); padding: 28px 30px; font-family: var(--font); font-size: var(--paper-text-9); font-variant-numeric: var(--print-digits); color: var(--paper-ink); display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.uk-a4 { width: 100%; max-width: 560px; aspect-ratio: 1 / 1.414; flex: 0 0 auto; box-sizing: border-box; background: var(--paper); box-shadow: var(--shadow-paper); padding: 28px 30px; font-family: var(--font); font-size: var(--paper-text-9); font-variant-numeric: var(--print-digits); color: var(--paper-ink); display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
 .uk-a4--land { max-width: 680px; aspect-ratio: 1.414 / 1; }
 .uk-a4__hd { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--paper-ink); }
 .uk-a4__logo { width: 34px; height: 20px; border-radius: 4px; background: var(--accent); color: var(--paper); font-size: var(--paper-text-7); display: flex; align-items: center; justify-content: center; }
@@ -370,7 +370,7 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
 .uk-a4__mark { margin-left: 10px; padding: 1px 8px; border: 1px solid currentColor; border-radius: var(--radius-sm); font-size: 0.7em; font-weight: 600; vertical-align: middle; }
 .uk-a4 [data-nowrap] { white-space: nowrap; }
 .uk-a4__date { margin-top: auto; padding-top: 8px; text-align: right; color: var(--paper-muted); font-size: var(--paper-text-9); }
-.uk-xl { width: 100%; overflow: auto; background: var(--paper); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
+.uk-xl { width: 100%; overflow: auto; background: var(--paper); box-shadow: var(--shadow-paper); }
 .uk-xl table { border-collapse: collapse; font-size: var(--paper-text-11); }
 .uk-xl th, .uk-xl td { border: 1px solid var(--excel-grid); padding: 4px 8px; white-space: nowrap; }
 .uk-xl th, .uk-xl td.uk-xl__n { background: var(--paper-head); color: var(--muted); font-weight: 400; text-align: center; }
@@ -383,7 +383,7 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
 /* Просмотр сообщения WhatsApp (макет Receipt, 08-share-whatsapp). */
 .uk-wa { width: 100%; max-width: 420px; padding: 14px; border-radius: var(--radius-lg); background: var(--wa-bg); box-sizing: border-box; }
 .uk-wa__bub { margin-left: auto; max-width: 300px; background: var(--wa-bubble); border-radius: var(--radius-sm); padding: 8px 10px; font-size: var(--paper-text-13); color: var(--paper-ink); display: flex; flex-direction: column; gap: 6px; }
-.uk-wa__att { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.6); font-size: var(--paper-text-11); color: var(--wa-file); }
+.uk-wa__att { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-sm); background: var(--wa-att); font-size: var(--paper-text-11); color: var(--wa-file); }
 .uk-wa__att span { color: var(--paper-ink); }
 
 /* ── Панель товара (макет Receipt 02-add / 05-row-panel) ───────────── */
@@ -446,7 +446,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-sp__textarea { width: 100%; min-height: 88px; box-sizing: border-box; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); padding: var(--space-2) var(--space-3); font: inherit; font-size: var(--text-14); resize: vertical; background: var(--surface); color: var(--ink); }
 /* Сообщение в разделе документа: «Товар добавлен в приход» (макет Receipt). */
 /* «Добавлено в приход…» — поверх, внизу окна: таблица не сдвигается (замечание 15 к b1.3, 13 к b1.2). */
-.uk-ds__toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-soft-ink); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); font-size: var(--text-14); font-weight: 600; }
+.uk-ds__toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-soft-ink); border: 1px solid var(--accent); box-shadow: var(--shadow-menu); font-size: var(--text-14); font-weight: 600; }
 /* Карточки справочников (макет Suppliers): подпись 180 px, поле переносится под подпись на узком окне. */
 .uk-sp__row--wide { flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
 .uk-sp__row--wide > .uk-sp__label { flex-basis: 180px; }
@@ -483,7 +483,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-psum__link[aria-disabled="true"] { color: var(--faint); font-weight: 500; cursor: not-allowed; }
 /* Подсказка неактивного элемента: видна при наведении и при фокусе с клавиатуры. */
 .uk-tip { position: relative; }
-.uk-tip:hover::after, .uk-tip:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; white-space: nowrap; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--tooltip-bg); color: var(--tooltip-ink); font-size: var(--text-13); font-weight: 500; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16); }
+.uk-tip:hover::after, .uk-tip:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; white-space: nowrap; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--tooltip-bg); color: var(--tooltip-ink); font-size: var(--text-13); font-weight: 500; box-shadow: var(--shadow-menu); }
 .uk-disc { border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .uk-disc__head { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 48px; padding: 0 var(--space-3); border: 0; background: none; font: inherit; font-size: var(--text-14); font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
 .uk-disc__chev { font-size: var(--text-22); transition: transform 0.15s; }
@@ -496,7 +496,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* Фото крупно (ADR-0020 п. 3). */
 .uk-photos__open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .uk-pv-bg { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
-.uk-pv { display: flex; flex-direction: column; width: min(920px, 100%); max-height: 100%; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); overflow: hidden; }
+.uk-pv { display: flex; flex-direction: column; width: min(920px, 100%); max-height: 100%; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-dialog); overflow: hidden; }
 .uk-pv__head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); font-size: var(--text-16); }
 .uk-pv__count { color: var(--muted); font-size: var(--text-14); }
 .uk-pv__close { margin-left: auto; min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-sm); border: 0; background: var(--seg); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
@@ -521,7 +521,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 [data-reorder][data-dragging="true"] { opacity: 0.5; cursor: grabbing; }
 .uk-photos [data-over="true"] { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 /* Подсказки поля (SuggestInput): свой список поверх панелей, с фоном (datalist в WKWebView — без фона). */
-.uk-suggest { position: fixed; z-index: 1000; margin: 0; padding: var(--space-1); list-style: none; max-height: 280px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgb(0 0 0 / 16%); }
+.uk-suggest { position: fixed; z-index: 1000; margin: 0; padding: var(--space-1); list-style: none; max-height: 280px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-menu); }
 .uk-suggest li { padding: var(--space-2) var(--space-2); border-radius: var(--radius-sm); font-size: var(--text-14); color: var(--ink); cursor: pointer; }
 .uk-suggest li:hover, .uk-suggest li[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
 /* Боковая панель: товар грузится — заглушка поверх формы на всю высоту, щелчки не проходят. */
@@ -537,7 +537,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-ltb--narrow .uk-ltb__search { flex: 1 1 auto; min-width: 0; }
 .uk-ltb__more { position: relative; display: inline-flex; }
 .uk-ltb__ghost { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-.uk-ltb__menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; display: flex; flex-direction: column; min-width: 200px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgb(0 0 0 / 14%); }
+.uk-ltb__menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; display: flex; flex-direction: column; min-width: 200px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-menu); }
 .uk-ltb__menu button { min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .uk-ltb__menu button:hover { background: var(--accent-soft); }
 /* Таблица шире карточки (замечание 13): полоса прокрутки видна всегда (на Mac с мышью иначе не прокрутить),
@@ -546,7 +546,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* Таблица документа шире карточки — прокрутка вбок внутри карточки, «›» не обрезается (замечание 98 к b1.6). */
 .uk-ds { max-width: 100%; box-sizing: border-box; }
 .uk-ds > .uk-table-shell, .uk-ds .uk-table-wrap { max-width: 100%; }
-.uk-table-shell[data-more-right]::after { content: ""; position: absolute; top: 1px; right: 1px; bottom: 11px; width: 28px; pointer-events: none; border-top-right-radius: var(--radius-lg); background: linear-gradient(to right, transparent, rgb(0 0 0 / 12%)); }
+.uk-table-shell[data-more-right]::after { content: ""; position: absolute; top: 1px; right: 1px; bottom: 11px; width: 28px; pointer-events: none; border-top-right-radius: var(--radius-lg); background: linear-gradient(to right, transparent, var(--fade-edge)); }
 .uk-table-wrap::-webkit-scrollbar { height: 10px; }
 .uk-table-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 .uk-table-wrap::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: var(--radius-sm); border: 2px solid var(--surface-2); }
@@ -562,7 +562,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-period__quick { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .uk-period__chip { min-height: 30px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-13); cursor: pointer; }
 .uk-period__chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-soft-ink); }
-.uk-cal { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; width: 252px; padding: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgb(0 0 0 / 16%); }
+.uk-cal { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; width: 252px; padding: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); }
 .uk-cal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-1); }
 .uk-cal__head button { width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: transparent; font-size: var(--text-16); cursor: pointer; color: var(--ink); }
 .uk-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
@@ -610,7 +610,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-pick { position: relative; display: inline-flex; }
 .uk-pick__btn { min-width: 84px; min-height: 40px; padding: 0 var(--space-8) 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px 16px; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
 .uk-pick__btn[aria-expanded="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
-.uk-pick__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; display: flex; flex-direction: column; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18)); overflow: hidden; }
+.uk-pick__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; display: flex; flex-direction: column; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop); overflow: hidden; }
 .uk-pick__pop--up { top: auto; bottom: calc(100% + 4px); }
 .uk-pick__opt--off { color: var(--faint); cursor: not-allowed; }
 .uk-pick__why { font-size: var(--text-12); }
@@ -672,7 +672,7 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 [data-tip]:hover::after, [data-tip]:focus-visible::after {
   content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 90; pointer-events: none;
   width: max-content; max-width: 280px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--tooltip-bg); color: var(--tooltip-ink);
-  font-size: var(--text-12); font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  font-size: var(--text-12); font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: var(--shadow-menu);
 }
 .uk-topbar__ic[data-tip]:hover::after, .uk-topbar__ic[data-tip]:focus-visible::after { left: 0; right: auto; }
 .uk-ltb > .uk-tb[aria-label="Поиск"] { margin-right: auto; }

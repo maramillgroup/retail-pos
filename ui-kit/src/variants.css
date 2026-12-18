@@ -305,7 +305,7 @@ div.imp-step { cursor: default; }
 /* «Отменить» — там же и того же вида, что все сообщения о результате: внизу по центру (замечание 127 к b1.6). */
 .uk-undo { position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: var(--space-3); max-width: calc(100vw - 32px); padding: var(--space-3) var(--space-5); border-radius: var(--radius-md); background: var(--tooltip-bg); color: var(--tooltip-ink); box-shadow: var(--shadow-pop); font-size: var(--text-table); }
 .uk-undo button { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: var(--space-1) var(--space-1); border-radius: var(--radius-sm); }
-.uk-undo button:hover { background: rgba(255, 255, 255, 0.12); }
+.uk-undo button:hover { background: var(--on-dark-hover); }
 
 /* Фильтр «Размер» — несколько размеров кнопками (замечание 49 к b1.2). */
 .uk-prod-size-pick { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -427,7 +427,7 @@ div.imp-step { cursor: default; }
 .uk-roles__pick { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .uk-roles__pick-list .uk-pick__btn { min-width: 280px; }
 .uk-roles__edit { margin-bottom: 72px; }
-.uk-roles__dock { position: sticky; bottom: 0; z-index: 30; display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.06); margin-top: -72px; }
+.uk-roles__dock { position: sticky; bottom: 0; z-index: 30; display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow-dock); margin-top: -72px; }
 .uk-roles__item { justify-content: space-between; gap: var(--space-3); }
 .uk-roles__item-label { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .uk-roles__scope { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); overflow: hidden; flex: 0 0 auto; }

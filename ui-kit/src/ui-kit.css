@@ -161,10 +161,10 @@ h1, h2, h3 { margin: 0; }
 .uk-confirm__text { color: var(--ink-2); }
 
 /* Боковая панель (8.3). */
-.uk-panel-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(20, 20, 18, 0.28); display: flex; justify-content: flex-end; }
+.uk-panel-scrim { position: fixed; inset: 0; z-index: 40; background: var(--scrim-soft); display: flex; justify-content: flex-end; }
 .uk-panel {
   width: min(560px, 100%); height: 100%; display: flex; flex-direction: column;
-  background: var(--surface); color: var(--ink); box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-panel);
 }
 .uk-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: 1px solid var(--line); }
 .uk-panel__title { margin: 0; font-size: var(--text-16); font-weight: 700; }
