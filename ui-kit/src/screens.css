@@ -69,6 +69,8 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 /* Вкладки раздела (SectionTabs). */
 .uk-stabs { position: relative; display: flex; flex-wrap: nowrap; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .uk-stabs::-webkit-scrollbar { display: none; }
+/* Рамка фокуса — внутри вкладки: полоса вкладок прокручивается и обрезает внешнюю рамку (замечание 118 к b1.6). */
+.uk-stabs .uk-stabs__tab:focus-visible, .uk-stabs .uk-stabs__more > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 6px; }
 .uk-stabs[data-more="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
 .uk-stabs[data-more="left"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
 .uk-stabs[data-more="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }

@@ -12,6 +12,7 @@ import {
   Toast,
   TopBar,
   TopBarSearch,
+  isValidGtin,
   openSupportChat,
   setCurrencySign,
   setSupportMenu,
@@ -134,10 +135,21 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     prefs.saveMenuMode(m);
   };
 
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  const unknownOpen = useRef(false);
+  unknownOpen.current = unknownCode !== null;
   // Скан штрихкода товара открывает его карточку (ТЗ 8.8, ADR-0027 п. 6). Пока открыто окно (подтверждение PIN
   // или бейджем, панель) — скан ему, а не карточке. Ввод в поля сканом не считается (useScanner).
   useScanner(
     (code) => {
+      // Следующий скан закрывает «Штрихкод не найден» и сразу отрабатывается (замечание 116 к b1.6).
+      setUnknownCode(null);
+      // Код с ошибкой контрольной цифры — не искать и не предлагать создать товар (замечание 115 к b1.6).
+      const bad = /^\d+$/.test(code) && [8, 12, 13, 14].includes(code.length) && !isValidGtin(code);
+      if (bad) {
+        setToast("Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз");
+        return;
+      }
       void api
       .barcode(session, code)
       .then((b) => {
@@ -146,15 +158,19 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) onLock(null);
         // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
-        else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft")) setUnknownCode(code);
+        // Коды «2…» из 13 цифр выдаёт сама программа — товар с таким кодом не создаётся (замечание 115 к b1.6).
+        else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft") && !/^2\d{12}$/.test(code)) setUnknownCode(code);
         else setToast(e instanceof RequestError && e.status === 404 ? `Штрихкод ${code} не найден — проверьте этикетку` : "Не удалось найти товар по штрихкоду");
       });
     },
     true,
-    (code) => scanOpensCard(window.location.hash, code) && me.permissions.includes("stock.products.view") && !document.querySelector('[aria-modal="true"]'),
+    (code) =>
+      scanOpensCard(window.location.hash, code) &&
+      me.permissions.includes("stock.products.view") &&
+      // Открыто только «Штрихкод не найден» — скан ему не мешает.
+      document.querySelectorAll('[aria-modal="true"]').length <= (unknownOpen.current ? 1 : 0),
   );
 
-  const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const createWithCode = async (code: string) => {
     setUnknownCode(null);
     try {
@@ -322,7 +338,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (
         <Dialog title="Штрихкод не найден" onClose={() => setUnknownCode(null)}>
-          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — код встанет в первый размер.`}</p>
+          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — штрихкод будет привязан к первому размеру, проверьте его при добавлении.`}</p>
           <div className="uk-dialog__actions">
             <Button onClick={() => setUnknownCode(null)}>Закрыть</Button>
             <Button variant="primary" onClick={() => void createWithCode(unknownCode)}>
