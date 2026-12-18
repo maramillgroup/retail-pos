@@ -72,7 +72,7 @@ async fn create(conn: &mut PgConnection, tenant_id: Uuid, code: RoleCode, name: 
 pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::api::RoleDetail> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
-    let grants = repo::role_grants(&mut tx, role_id).await?;
+    let grants = repo::role_grants_full(&mut tx, role_id).await?;
     tx.commit().await?;
     let editable = head.code != RoleCode::Owner.as_str();
     Ok(contracts::api::RoleDetail {
@@ -83,13 +83,15 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
         permissions: MATRIX
             .iter()
             .map(|d| {
-                let g = grants.iter().find(|(c, _)| c == d.permission.code());
+                let g = grants.iter().find(|(c, _, _)| c == d.permission.code());
                 contracts::api::RolePermissionView {
                     code: d.permission.code().to_owned(),
                     section: d.section.to_owned(),
                     title: d.title.to_owned(),
                     granted: g.is_some(),
-                    require_pin: g.is_some_and(|(_, p)| *p),
+                    require_pin: g.is_some_and(|(_, _, p)| *p),
+                    scoped: d.scoped(),
+                    scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
                 }
             })
             .collect(),
@@ -245,6 +247,16 @@ pub async fn save_role(
             .find(|(c, _, _)| c == code)
             .map(|(_, s, p)| (s.clone(), *p))
             .unwrap_or_else(|| (w.owner.scope().to_owned(), w.owner.require_pin()));
+        // Область «свои / все» — как выбрал владелец на экране роли (замечание 31 к b1.6).
+        let scope = if w.scoped() {
+            if req.own.iter().any(|o| o == code) {
+                "own".to_owned()
+            } else {
+                "all".to_owned()
+            }
+        } else {
+            scope
+        };
         repo::insert_role_permission(&mut tx, ctx.tenant_id, role_id, code, &scope, pin).await?;
     }
     repo::set_role_home_blocks(&mut tx, role_id, &req.home_blocks, by).await?;

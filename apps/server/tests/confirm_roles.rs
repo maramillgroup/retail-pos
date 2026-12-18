@@ -301,6 +301,15 @@ async fn role_permissions_are_saved_with_pin_and_checked_on_server() {
     assert_eq!(granted(&created.body), granted(&seller.body));
     assert_eq!(created.body["home_blocks"], seller.body["home_blocks"]);
     assert_eq!(created.body["editable"], true);
+    // Область «свои / все» (замечание 31 к b1.6): у продавца чеки — «свои».
+    let receipts = seller.body["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["code"] == "sales.receipts.view")
+        .unwrap()
+        .clone();
+    assert_eq!((receipts["scoped"].as_bool(), receipts["scope"].as_str()), (Some(true), Some("own")));
 
     // Татьяна (продавец) печатает этикетки; сняли галочку у «Продавца» — сервер ей отказывает сразу.
     assert_eq!(

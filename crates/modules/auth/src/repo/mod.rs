@@ -349,16 +349,6 @@ pub async fn role_head(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Ro
     .await?)
 }
 
-pub async fn role_grants(conn: &mut PgConnection, role_id: Uuid) -> AppResult<Vec<(String, bool)>> {
-    let rows = sqlx::query!(
-        "SELECT permission, require_pin FROM role_permissions WHERE role_id = $1",
-        role_id
-    )
-    .fetch_all(conn)
-    .await?;
-    Ok(rows.into_iter().map(|r| (r.permission, r.require_pin)).collect())
-}
-
 /// Права роли целиком (для копирования в новую роль и сохранения): код, область, PIN.
 pub async fn role_grants_full(conn: &mut PgConnection, role_id: Uuid) -> AppResult<Vec<(String, String, bool)>> {
     let rows = sqlx::query!(

@@ -3,5 +3,6 @@ import type { Confirmation } from "./Confirmation";
 
 /**
  * «Сохранить роль»: название, права и блоки Главной; подтверждение PIN-кодом или бейджем сотрудника сессии.
+ * `own` — права с областью «свои» (остальные с областью — «все»).
  */
-export type SaveRoleRequest = { name: string, permissions: Array<string>, home_blocks: Array<string>, confirmation: Confirmation | null, };
+export type SaveRoleRequest = { name: string, permissions: Array<string>, home_blocks: Array<string>, confirmation: Confirmation | null, own: Array<string>, };

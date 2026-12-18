@@ -194,7 +194,8 @@ pub struct FileRef {
     pub id: Uuid,
 }
 
-/// Право в карточке роли: раздел и название — из матрицы 5.2.
+/// Право в карточке роли: раздел и название — из матрицы 5.2. `scoped` — у права есть область «свои / все»
+/// (ТЗ 5.1: чеки, табель, обращения), `scope` — выбранная: `own` или `all` (замечание 31 к b1.6).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RolePermissionView {
@@ -203,6 +204,8 @@ pub struct RolePermissionView {
     pub title: String,
     pub granted: bool,
     pub require_pin: bool,
+    pub scoped: bool,
+    pub scope: String,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).
@@ -227,6 +230,7 @@ pub struct CreateRoleRequest {
 }
 
 /// «Сохранить роль»: название, права и блоки Главной; подтверждение PIN-кодом или бейджем сотрудника сессии.
+/// `own` — права с областью «свои» (остальные с областью — «все»).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SaveRoleRequest {
@@ -234,6 +238,8 @@ pub struct SaveRoleRequest {
     pub permissions: Vec<String>,
     pub home_blocks: Vec<String>,
     pub confirmation: Option<Confirmation>,
+    #[serde(default)]
+    pub own: Vec<String>,
 }
 
 /// «Удалить роль»: только своя роль магазина без сотрудников; подтверждение PIN-кодом или бейджем сотрудника сессии.

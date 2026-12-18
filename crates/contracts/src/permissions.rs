@@ -58,6 +58,13 @@ pub struct PermissionDef {
 }
 
 impl PermissionDef {
+    /// У права есть область «свои / все» (ТЗ 5.1): хотя бы у одной роли по матрице — «свои».
+    pub fn scoped(&self) -> bool {
+        [self.owner, self.manager, self.seller]
+            .iter()
+            .any(|g| matches!(g, Grant::Own))
+    }
+
     pub fn default_for(&self, role: RoleCode) -> Grant {
         match role {
             RoleCode::Owner => self.owner,
@@ -143,7 +150,7 @@ permissions! {
     AiChat = "ai.chat", "Помощник", "пользоваться чатом, поручать черновики", Allow, Allow, Allow;
     AiDialogsAll = "ai.dialogs.all", "Помощник", "видеть диалоги сотрудников", Allow, Deny, Deny;
     AiKbEdit = "ai.kb.edit", "Помощник", "добавлять и менять статьи базы знаний", Allow, Allow, Deny;
-    AiTicketsAll = "ai.tickets.all", "Помощник", "видеть обращения всех сотрудников", Allow, Allow, Own;
+    AiTicketsAll = "ai.tickets.all", "Помощник", "видеть обращения сотрудников", Allow, Allow, Own;
     SettingsCompany = "settings.company", "Настройки", "Компания, Печать, Клиенты, Связь и копии", Allow, Allow, Deny;
     SettingsRoles = "settings.roles", "Настройки", "Роли и права", Allow, Deny, Deny;
     SettingsSecurity = "settings.security", "Настройки", "PIN и защита", Allow, Deny, Deny;
