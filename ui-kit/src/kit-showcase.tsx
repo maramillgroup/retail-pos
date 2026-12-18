@@ -8,6 +8,7 @@ import { ListScreen } from "./list-screen";
 import { DocActions, FoundLine, StatusPill, ToolButton } from "./list";
 import { FormPanel, PanelRow, PanelSection, PanelTable } from "./panel";
 import { PRESS_LOOKS, Press } from "./press";
+import { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 import { SizePills } from "./sizes";
 import { DataTable, type Column } from "./table";
 
@@ -35,6 +36,8 @@ const PARTS = [
   ["doc", "Документ"],
   ["card", "Карточка"],
   ["panel", "Панель"],
+  ["settings", "Настройки"],
+  ["entry", "Вход"],
   ["dialogs", "Окна"],
 ] as const;
 type Part = (typeof PARTS)[number][0];
@@ -82,6 +85,8 @@ export function KitShowcase() {
       {part === "doc" && <DocDemo />}
       {part === "card" && <CardDemo />}
       {part === "panel" && <PanelDemo />}
+      {part === "settings" && <SettingsDemo />}
+      {part === "entry" && <EntryDemo />}
       {part === "dialogs" && <DialogDemo />}
     </div>
   );
@@ -396,6 +401,59 @@ function DialogDemo() {
           onClose={() => setOpen(null)}
         />
       )}
+    </Block>
+  );
+}
+
+function SettingsDemo() {
+  const [state, setState] = useState<"data" | "error" | "loading">("data");
+  return (
+    <Block title="Шаблон «Настройки»">
+      <Seg label="Состояние настроек" value={state} onChange={setState} options={[["data", "С данными"], ["error", "Ошибка в поле"], ["loading", "Загрузка"]] as const} />
+      <div className="uk-kit__frame">
+        <SettingsScreen lead="Настройки магазина, общие для всех сотрудников и компьютеров">
+          <SettingsCard title="Магазин и регион">
+            {state === "loading" ? (
+              <Skeleton />
+            ) : (
+              <>
+                <SettingsRow label="Название магазина" htmlFor="kit-name" error={state === "error" ? "Введите название магазина" : null} reserve>
+                  <input id="kit-name" className="uk-fp__input" defaultValue={state === "error" ? "" : "Обувь у дома"} aria-invalid={state === "error" || undefined} />
+                </SettingsRow>
+                <SettingsRow label="Страна и валюта" hint="Несколько валют — во втором этапе">
+                  <span>Казахстан, тенге (KZT)</span>
+                </SettingsRow>
+                <SettingsFoot>
+                  <Button variant="primary">Сохранить</Button>
+                </SettingsFoot>
+              </>
+            )}
+          </SettingsCard>
+          <SettingsCard title="Этот компьютер">
+            <SettingsNote>Компьютер подключён к магазину «Обувь у дома».</SettingsNote>
+            <SettingsFoot>
+              <Button variant="danger">Отвязать этот компьютер</Button>
+            </SettingsFoot>
+          </SettingsCard>
+        </SettingsScreen>
+      </div>
+    </Block>
+  );
+}
+
+function EntryDemo() {
+  return (
+    <Block title="Шаблон «Вход»">
+      <div className="uk-kit__frame">
+        <EntryScreen title="Вход в систему" lead="Обувь у дома">
+          <div className="uk-card uk-form-card">
+            <TextField label="PIN-код" type="password" inputMode="numeric" />
+            <Button variant="primary" block>
+              Войти
+            </Button>
+          </div>
+        </EntryScreen>
+      </div>
     </Block>
   );
 }

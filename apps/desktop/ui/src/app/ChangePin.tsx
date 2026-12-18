@@ -1,5 +1,9 @@
 import { useId, useState, type FormEvent } from "react";
-import { Button, PinInput } from "@retail/ui-kit";
+import {
+  Button,
+  PinInput,
+  EntryScreen,
+} from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 
 const FOUR_DIGITS = /^\d{4}$/;
@@ -93,10 +97,7 @@ export function ChangePinForm({
 /** Экран после входа по временному PIN: без нового PIN-кода дальше нельзя (ТЗ 6.2 `pin_temporary`). */
 export function ForcedPinChange(props: { session: string; knownCurrent: string | null; onDone: () => void; onSwitchUser: () => void }) {
   return (
-    <div className="uk-center-screen">
-      <main className="uk-scr-narrow">
-        <h1 className="uk-screen-title">Задайте свой PIN-код</h1>
-        <p className="uk-screen-lead">Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.</p>
+    <EntryScreen brand={false} title="Задайте свой PIN-код" lead="Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.">
         <div className="uk-card uk-form-card">
           <ChangePinForm
             session={props.session}
@@ -106,8 +107,7 @@ export function ForcedPinChange(props: { session: string; knownCurrent: string |
             onCancel={props.onSwitchUser}
           />
         </div>
-      </main>
-    </div>
+    </EntryScreen>
   );
 }
 

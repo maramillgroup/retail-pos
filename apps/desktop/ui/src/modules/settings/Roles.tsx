@@ -14,6 +14,7 @@ import {
   useLeaveGuard,
   type ConfirmBy,
   Press,
+  SettingsScreen,
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { SettingsTabs } from "./tabs";
@@ -317,9 +318,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   const pickRole = (id: string) => (dirty && id !== roleId ? setLeaveTo(id) : setRoleId(id));
 
   return (
-    <section className="uk-scr-page">
-      <SettingsTabs current="roles" company={canCompany} roles />
-      <p className="uk-scr-page__lead">Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены</p>
+    <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead="Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены">
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
       {/* Роль — выпадающим списком со счётчиком прав и «+ Создать роль» рядом, на всех ширинах (замечание 27 к b1.6). */}
       <div className="uk-roles__pick" role="group" aria-label="Роли">
@@ -535,7 +534,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         </Dialog>
       )}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
-    </section>
+    </SettingsScreen>
   );
 }
 

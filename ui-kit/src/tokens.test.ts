@@ -101,6 +101,27 @@ describe("шрифты экрана и печати — только из ток
       expect(code.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).toEqual([]);
     });
   }
+  it("отступы — по шкале 4 px, скругления — токены 8 и 12 (§8.2)", () => {
+    expect(light["radius-sm"]).toBe("8px");
+    expect(light["radius-md"]).toBe("8px");
+    expect(light["radius-lg"]).toBe("12px");
+    expect(light["radius-xl"]).toBe("12px");
+    for (let i = 1; i <= 12; i++) expect(light[`space-${i}`]).toBe(`${i * 4}px`);
+    const bad: string[] = [];
+    for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {
+      const code = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const m of code.matchAll(/(?<![\w-])(padding(?:-[a-z]+)?|margin(?:-[a-z]+)?|gap|row-gap|column-gap|border-radius)\s*:\s*([^;}]+)/g)) {
+        const [, prop, value] = m;
+        // Этикетки и метки мест — в мм по размеру бумаги (ADR-0025); 1 px — толщина линии (стык рамок).
+        for (const px of value.matchAll(/(-?[\d.]+)px/g)) {
+          const n = Math.abs(Number(px[1]));
+          const ok = prop === "border-radius" ? n === 999 : n === 0 || n === 1 || n % 4 === 0;
+          if (!ok) bad.push(`${file}: ${prop}: ${value.trim()}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
   it("лист, PDF, этикетки и метки мест — цифры одной ширины", () => {
     const v = fs.readFileSync(`${proc.cwd()}/src/variants.css`, "utf8");
     const s = fs.readFileSync(`${proc.cwd()}/src/screens.css`, "utf8");

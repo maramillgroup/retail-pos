@@ -117,6 +117,15 @@ test("витрина ui-kit у владельца: токены, детали, �
       await expect(page.getByRole("region", { name: "Данные", exact: true })).toContainText("Поставщик");
       await noSideScroll(page, `карточка, ${width}, ${t}`);
 
+      await parts.getByRole("radio", { name: "Настройки" }).click();
+      await page.getByRole("radiogroup", { name: "Состояние настроек" }).getByRole("radio", { name: "Ошибка в поле" }).click();
+      await expect(page.getByRole("alert").filter({ hasText: "Введите название магазина" })).toBeVisible();
+      await noSideScroll(page, `настройки, ${width}, ${t}`);
+
+      await parts.getByRole("radio", { name: "Вход" }).click();
+      await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+      await noSideScroll(page, `вход, ${width}, ${t}`);
+
       await parts.getByRole("radio", { name: "Панель" }).click();
       const panel = page.getByRole("dialog", { name: "Изменить поставщика" });
       await page.getByRole("button", { name: "Изменение" }).click();

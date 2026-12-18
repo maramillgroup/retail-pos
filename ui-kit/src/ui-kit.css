@@ -45,7 +45,7 @@ h1, h2, h3 { margin: 0; }
 
 .uk-icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 40px; height: 40px; margin: 2px;
+  width: 40px; height: 40px; margin: 4px;
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-2);
   cursor: pointer; font: inherit;
 }
@@ -188,7 +188,7 @@ input[type="checkbox"] {
   height: 18px;
   margin: 0;
   border: 1.5px solid var(--line-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--surface) no-repeat center / 12px 12px;
   cursor: pointer;
   vertical-align: middle;

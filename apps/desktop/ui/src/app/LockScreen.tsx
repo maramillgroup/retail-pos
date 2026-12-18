@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Banner, ErrorBanner, PinDots, PinPad, Select, Skeleton, useScanner } from "@retail/ui-kit";
+import {
+  Banner,
+  ErrorBanner,
+  PinDots,
+  PinPad,
+  Select,
+  Skeleton,
+  useScanner,
+  EntryScreen,
+} from "@retail/ui-kit";
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "../api/client";
 
 /**
@@ -78,13 +87,7 @@ export function LockScreen({
   });
 
   return (
-    <div className="uk-center-screen">
-      <main className="uk-scr-narrow">
-        <div className="uk-brand-mark" aria-hidden="true">
-          У
-        </div>
-        <h1 className="uk-screen-title">Вход в систему</h1>
-        <p className="uk-screen-lead">{reason ?? storeName}</p>
+    <EntryScreen title="Вход в систему" lead={reason ?? storeName}>
         <section className="uk-card uk-lock-card" aria-label="Вход">
           <span className="uk-lock-card__title">Отсканируйте свой бейдж</span>
           <span className="uk-lock-card__sub">или выберите себя и введите PIN-код</span>
@@ -120,7 +123,6 @@ export function LockScreen({
         </section>
         {/* «Подключить другой магазин» — только в «Настройки › Связь и копии» с PIN владельца: экран входа доступен
             любому у компьютера (замечание 69 к b1.6). */}
-      </main>
-    </div>
+    </EntryScreen>
   );
 }

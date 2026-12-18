@@ -1,5 +1,21 @@
 import { useEffect, useState } from "react";
-import { Button, ConfirmDialog, currencySign, ErrorBanner, PickList, scrollToFirstError, Skeleton, taxIdError, useLeaveGuard, type NumberSettings } from "@retail/ui-kit";
+import {
+  Button,
+  ConfirmDialog,
+  currencySign,
+  ErrorBanner,
+  PickList,
+  scrollToFirstError,
+  Skeleton,
+  taxIdError,
+  useLeaveGuard,
+  type NumberSettings,
+  SettingsScreen,
+  SettingsCard,
+  SettingsRow,
+  SettingsFoot,
+  SettingsNote,
+} from "@retail/ui-kit";
 import { api, type CompanyView, type UnitView } from "../../api/client";
 import { RolesPage } from "./Roles";
 import { OwnerContext, SettingsTabs } from "./tabs";
@@ -98,20 +114,16 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
   };
 
   return (
-    <section className="uk-scr-page">
-      <SettingsTabs current="company" company roles={canRoles} />
-      <p className="uk-scr-page__lead">Настройки магазина, общие для всех сотрудников и компьютеров</p>
+    <SettingsScreen tabs={<SettingsTabs current="company" company roles={canRoles} />} lead="Настройки магазина, общие для всех сотрудников и компьютеров">
       {error && <ErrorBanner message={error} onRetry={load} />}
       <RegionCard session={session} />
-      <div className="uk-card uk-set-card">
-        <h2 className="uk-set-card__title">Числа и округление</h2>
+      <SettingsCard title="Числа и округление">
         {!n ? (
           <Skeleton />
         ) : (
           <>
-            <div className="uk-set-row">
               {/* Без «тиын» в тексте: знаки после запятой, знак валюты — из настроек (замечание 35 к b1.6). */}
-              <span className="uk-set-row__label">Цены: знаков после запятой</span>
+            <SettingsRow label="Цены: знаков после запятой" hint="Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются">
               <PickList
                 label="Цены: знаков после запятой"
                 value={n.tiyn ? "yes" : "no"}
@@ -121,10 +133,8 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
                 ]}
                 onChange={(v) => set({ tiyn: v === "yes" })}
               />
-              <span className="uk-set-row__hint">Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются</span>
-            </div>
-            <div className="uk-set-row">
-              <span className="uk-set-row__label">Проценты: знаков после запятой</span>
+            </SettingsRow>
+            <SettingsRow label="Проценты: знаков после запятой" hint="Наценка, переоценка, скидка">
               <PickList
                 label="Проценты: знаков после запятой"
                 value={String(n.percent_decimals)}
@@ -135,16 +145,12 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
                 ]}
                 onChange={(v) => set({ percent_decimals: Number(v) })}
               />
-              <span className="uk-set-row__hint">Наценка, переоценка, скидка</span>
-            </div>
-            <div className="uk-set-row">
-              <span className="uk-set-row__label">Цена по проценту округляется до</span>
+            </SettingsRow>
+            <SettingsRow label="Цена по проценту округляется до" hint="Только цена, посчитанная из процента в переоценке. Цена, введённая вручную, сохраняется как введена — с дробной частью тоже">
               <PickList label="Цена по проценту округляется до" value={String(n.revalue_step)} options={STEPS()} onChange={(v) => set({ revalue_step: Number(v) })} />
               {/* Шаг округления не спорит с «знаками после запятой» (замечание 106 к b1.6). */}
-              <span className="uk-set-row__hint">Только цена, посчитанная из процента в переоценке. Цена, введённая вручную, сохраняется как введена — с дробной частью тоже</span>
-            </div>
-            <div className="uk-set-row">
-              <span className="uk-set-row__label">Количество: знаков после запятой</span>
+            </SettingsRow>
+            <SettingsRow label="Количество: знаков после запятой" hint="У пары, штуки и комплекта — только целые, не меняется">
               <span className="uk-set-units" aria-label="Знаки количества по единицам">
                 {units.map((u) => (
                   <span key={u.code}>
@@ -153,18 +159,17 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
                   </span>
                 ))}
               </span>
-              <span className="uk-set-row__hint">У пары, штуки и комплекта — только целые, не меняется</span>
-            </div>
-            <div className="uk-set-card__foot">
+            </SettingsRow>
+            <SettingsFoot>
               {done && !changed && <span aria-live="polite">Сохранено</span>}
               <Button variant="primary" disabled={!changed || busy} onClick={() => void save()}>
                 Сохранить
               </Button>
-            </div>
+            </SettingsFoot>
           </>
         )}
-      </div>
-    </section>
+      </SettingsCard>
+    </SettingsScreen>
   );
 }
 
@@ -172,18 +177,15 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
 function SyncPage({ session, roles, storeName, onUnlink }: { session: string; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
   const [ask, setAsk] = useState(false);
   return (
-    <section className="uk-scr-page">
-      <SettingsTabs current="sync" company roles={roles} />
-      <p className="uk-scr-page__lead">Подключение этого компьютера к магазину</p>
-      <div className="uk-card uk-set-card">
-        <h2 className="uk-set-card__title">Этот компьютер</h2>
-        <p className="uk-set-row__hint">Компьютер подключён к магазину «{storeName}». Отвязать может только владелец своим PIN-кодом; подключить снова — e-mail и паролем владельца.</p>
-        <div className="uk-set-card__foot">
+    <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead="Подключение этого компьютера к магазину">
+      <SettingsCard title="Этот компьютер">
+        <SettingsNote>Компьютер подключён к магазину «{storeName}». Отвязать может только владелец своим PIN-кодом; подключить снова — e-mail и паролем владельца.</SettingsNote>
+        <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>
             Отвязать этот компьютер
           </Button>
-        </div>
-      </div>
+        </SettingsFoot>
+      </SettingsCard>
       {ask && (
         <ConfirmDialog
           variant="pin"
@@ -197,7 +199,7 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
           onClose={() => setAsk(false)}
         />
       )}
-    </section>
+    </SettingsScreen>
   );
 }
 
@@ -261,10 +263,7 @@ function RegionCard({ session }: { session: string }) {
     }
   };
   const field = (k: "name" | "tax_id" | "address", label: string, max: number) => (
-    <div className={errs[k] ? "uk-set-row uk-field--err" : "uk-set-row"}>
-      <label className="uk-set-row__label" htmlFor={`co-${k}`}>
-        {label}
-      </label>
+    <SettingsRow label={label} htmlFor={`co-${k}`} error={errs[k] || null} reserve>
       <input
         id={`co-${k}`}
         className="uk-fp__input"
@@ -274,14 +273,10 @@ function RegionCard({ session }: { session: string }) {
         onChange={(e) => set(k, e.target.value)}
         onBlur={() => setErrs((x) => ({ ...x, [k]: check(k) ?? "" }))}
       />
-      <span className={errs[k] ? "uk-set-row__hint uk-sp__err" : "uk-set-row__hint"} role={errs[k] ? "alert" : undefined}>
-        {errs[k] || ""}
-      </span>
-    </div>
+    </SettingsRow>
   );
   return (
-    <div className="uk-card uk-set-card">
-      <h2 className="uk-set-card__title">Магазин и регион</h2>
+    <SettingsCard title="Магазин и регион">
       {error && <span className="uk-sp__err" role="alert">{error}</span>}
       {!c ? (
         <Skeleton />
@@ -290,31 +285,25 @@ function RegionCard({ session }: { session: string }) {
           {field("name", "Название магазина", 120)}
           {field("tax_id", "БИН / ИИН", 12)}
           {field("address", "Адрес", 200)}
-          <div className="uk-set-row">
-            <span className="uk-set-row__label">Страна и валюта</span>
+          <SettingsRow label="Страна и валюта" hint="Несколько валют — во втором этапе">
             <span>
               {c.region.country}, {c.region.currency_name} ({c.region.currency_code})
             </span>
-            <span className="uk-set-row__hint">Несколько валют — во втором этапе</span>
-          </div>
-          <div className="uk-set-row">
-            <span className="uk-set-row__label">Часовой пояс</span>
+          </SettingsRow>
+          <SettingsRow label="Часовой пояс" reserve>
             <PickList label="Часовой пояс" value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
-            <span className="uk-set-row__hint" />
-          </div>
-          <div className="uk-set-row">
-            <span className="uk-set-row__label">Язык программы и чека</span>
+          </SettingsRow>
+          <SettingsRow label="Язык программы и чека" hint="Казахский — скоро. Язык по умолчанию для магазина">
             <span>Русский</span>
-            <span className="uk-set-row__hint">Казахский — скоро. Язык по умолчанию для магазина</span>
-          </div>
-          <div className="uk-set-card__foot">
+          </SettingsRow>
+          <SettingsFoot>
             {done && !changed && <span aria-live="polite">Сохранено</span>}
             <Button variant="primary" disabled={!changed || busy} onClick={() => void save()}>
               Сохранить
             </Button>
-          </div>
+          </SettingsFoot>
         </>
       )}
-    </div>
+    </SettingsCard>
   );
 }

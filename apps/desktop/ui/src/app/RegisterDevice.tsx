@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { Banner, Button, TextField } from "@retail/ui-kit";
+import {
+  Banner,
+  Button,
+  TextField,
+  EntryScreen,
+} from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 import { detectPlatform } from "./prefs";
 
@@ -32,13 +37,7 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
   };
 
   return (
-    <div className="uk-center-screen">
-      <main className="uk-scr-narrow">
-        <div className="uk-brand-mark" aria-hidden="true">
-          У
-        </div>
-        <h1 className="uk-screen-title">Регистрация компьютера</h1>
-        <p className="uk-screen-lead">Один раз на этом компьютере. Войдите как владелец магазина.</p>
+    <EntryScreen title="Регистрация компьютера" lead="Один раз на этом компьютере. Войдите как владелец магазина.">
         <form className="uk-card uk-form-card" onSubmit={submit}>
           <TextField
             label="E-mail владельца"
@@ -69,7 +68,6 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
             {busy ? "Регистрация…" : "Зарегистрировать компьютер"}
           </Button>
         </form>
-      </main>
-    </div>
+    </EntryScreen>
   );
 }
