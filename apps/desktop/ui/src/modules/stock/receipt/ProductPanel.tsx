@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  SelectBox,
   barcodeError,
   ColumnsMenu,
   ConfirmDialog,
@@ -527,13 +528,13 @@ export function ProductPanel({
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
     <PanelRow label={label} required>
       {(id) => (
-        <select id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
+        <SelectBox id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
           {options.map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
           ))}
-        </select>
+        </SelectBox>
       )}
     </PanelRow>
   );
@@ -719,7 +720,7 @@ export function ProductPanel({
         )}
         <PanelRow label="Категория" required>
           {(id) => (
-            <select
+            <SelectBox
               id={id}
               value={ro ? "" : card.category_id}
               disabled={!editable}
@@ -737,7 +738,7 @@ export function ProductPanel({
                   </option>
                 ))
               )}
-            </select>
+            </SelectBox>
           )}
         </PanelRow>
         {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { required: true, placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}

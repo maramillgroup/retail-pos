@@ -1,3 +1,4 @@
+import { SelectBox } from "./components";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
@@ -175,9 +176,9 @@ export function ShareDialog({
                 <>
                   <Field label="Принтер">
                     {(fid) => (
-                      <select id={fid} className="uk-sh__input" disabled title="Принтер выбирается в окне печати системы">
-                        <option>Выбирается в окне печати системы</option>
-                      </select>
+                      <span id={fid} className="uk-sh__input uk-sh__fixed" title="Принтер выбирается в окне печати системы">
+                        Выбирается в окне печати системы
+                      </span>
                     )}
                   </Field>
                   <div className="uk-sh__two">
@@ -502,10 +503,10 @@ function FormatField({ value, onChange }: { value: "A4" | "A5"; onChange: (v: "A
   return (
     <Field label="Формат">
       {(fid) => (
-        <select id={fid} className="uk-sh__input" value={value} onChange={(e) => onChange(e.target.value as "A4" | "A5")}>
+        <SelectBox id={fid} className="uk-sh__input" value={value} onChange={(e) => onChange(e.target.value as "A4" | "A5")}>
           <option value="A4">А4</option>
           <option value="A5">А5</option>
-        </select>
+        </SelectBox>
       )}
     </Field>
   );

@@ -1,12 +1,19 @@
 import {
+  Children,
+  Fragment,
+  isValidElement,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
+  type ChangeEvent,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
 } from "react";
+import { PickList } from "./picklist";
 
 type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
@@ -69,29 +76,38 @@ export function TextField({
   );
 }
 
-/** Выпадающий список с подписью (поле формы, 8.4). Пункты — `<option>` в `children`. */
+/**
+ * Выпадающий список с подписью (поле формы, 8.4). Пункты — `<option>` (и `<optgroup>`) в `children`, как раньше, но
+ * рисуется списком ui-kit, а не системным: своя стрелка, поиск у длинных справочников, Esc не закрывает панель
+ * (§8.3; замечания 16 к b1.3, 10 к b1.4). `onChange` получает `{ target: { value } }`, как у `<select>`.
+ */
 export function Select({
   label,
   hint,
   error,
   children,
-  ...rest
+  value,
+  onChange,
+  disabled,
+  "aria-label": ariaLabel,
 }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; hint?: string; error?: string }) {
   const id = useId();
+  const options = optionsOf(children);
   return (
     <div className="uk-field">
       <label className="uk-field__label" htmlFor={id}>
         {label}
       </label>
-      <select
+      <PickList
         id={id}
-        className="uk-input uk-select"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error || hint ? `${id}-note` : undefined}
-        {...rest}
-      >
-        {children}
-      </select>
+        label={ariaLabel ?? label.replace(/\s*\*$/, "")}
+        value={value === undefined || value === null ? "" : String(value)}
+        options={options}
+        disabled={disabled}
+        invalid={Boolean(error)}
+        placeholder={options.find(([v]) => v === "")?.[1] ?? "—"}
+        onChange={(v) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as ChangeEvent<HTMLSelectElement>)}
+      />
       {error ? (
         <span id={`${id}-note`} className="uk-field__error" role="alert">
           {error}
@@ -103,6 +119,59 @@ export function Select({
       ) : null}
     </div>
   );
+}
+
+/**
+ * Замена `<select>` один-в-один (те же `id`, `value`, `onChange`, `<option>` внутри), но список ui-kit. Подпись берётся
+ * из `aria-label` или из `<label for>` поля формы (PanelRow, FilterField).
+ */
+export function SelectBox({
+  id,
+  value,
+  onChange,
+  children,
+  disabled,
+  "aria-label": ariaLabel,
+}: SelectHTMLAttributes<HTMLSelectElement>) {
+  const [named, setNamed] = useState(ariaLabel ?? "");
+  useLayoutEffect(() => {
+    if (ariaLabel || !id) return;
+    const l = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+    if (l) setNamed((l.textContent ?? "").replace(/\s*\*\s*$/, "").trim());
+  }, [id, ariaLabel]);
+  const options = optionsOf(children);
+  return (
+    <PickList
+      id={id}
+      label={ariaLabel ?? named}
+      value={value === undefined || value === null ? "" : String(value)}
+      options={options}
+      disabled={disabled}
+      placeholder={options.find(([v]) => v === "")?.[1] ?? "—"}
+      onChange={(v) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as ChangeEvent<HTMLSelectElement>)}
+    />
+  );
+}
+
+/** `<option>` и `<optgroup>` из `children` — в пункты списка ui-kit (группа — заголовком). */
+function optionsOf(children: ReactNode, group?: string): [string, string, string][] {
+  const out: [string, string, string][] = [];
+  Children.forEach(children, (ch) => {
+    if (!isValidElement(ch)) return;
+    const p = ch.props as { value?: unknown; children?: ReactNode; label?: string; disabled?: boolean };
+    if (ch.type === "optgroup") out.push(...optionsOf(p.children, p.label));
+    else if (ch.type === "option" && !p.disabled) out.push([String(p.value ?? textOf(p.children)), textOf(p.children), group ?? ""]);
+    else if (ch.type === Fragment) out.push(...optionsOf(p.children, group));
+  });
+  return out;
+}
+
+function textOf(n: ReactNode): string {
+  if (n === null || n === undefined || typeof n === "boolean") return "";
+  if (typeof n === "string" || typeof n === "number") return String(n);
+  if (Array.isArray(n)) return n.map(textOf).join("");
+  if (isValidElement(n)) return textOf((n.props as { children?: ReactNode }).children);
+  return "";
 }
 
 export function Banner({

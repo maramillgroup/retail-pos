@@ -615,3 +615,10 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .stepper .uk-numf { position: static; flex: 0 0 auto; }
 .stepper .uk-numf__err { position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; font-size: 12px; z-index: 2; background: var(--surface); padding: 0 4px; border-radius: 4px; }
 .stepper .uk-numf > input.stepper__input { flex: 0 0 auto; width: 56px; min-height: 32px; padding: 0 4px; border-radius: 6px; font-size: 14px; font-weight: 600; text-align: center; }
+.uk-pick__group { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.uk-field .uk-pick, .uk-field .uk-pick__btn { width: 100%; }
+.uk-pick__btn[aria-invalid="true"] { border-color: var(--danger); }
+.uk-sh__fixed { display: flex; align-items: center; color: var(--ink-2); background: var(--neutral-soft); }
+/* Список ui-kit на месте бывших системных: во всю ширину поля (фильтры, панели, окна). */
+.uk-fp__field .uk-pick, .uk-fp__field .uk-pick__btn, .uk-sp__field .uk-pick, .uk-sp__field .uk-pick__btn, .uk-sh__set .uk-pick, .uk-sh__set .uk-pick__btn, .uk-cf__reason .uk-pick, .uk-cf__reason .uk-pick__btn, .uk-cm__row .uk-pick, .uk-cm__row .uk-pick__btn { width: 100%; min-width: 0; }
+.uk-pick__btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

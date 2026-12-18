@@ -24,7 +24,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByLabel("E-mail владельца").fill(seed.email);
     await page.getByLabel("Пароль").fill(seed.password);
     await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
-    await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+    await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -73,7 +73,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Suppliers", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Suppliers", "02-filters");
-    await page.getByLabel("Город").selectOption("Алматы");
+    await pick(page, "Город", "Алматы");
     // «Показать N поставщиков», как в других списках (замечание 71 к b1.2).
     await page.getByRole("button", { name: "Показать 1 поставщик", exact: true }).click();
     await expect(suppliers.getByRole("row")).toHaveCount(2);
@@ -108,7 +108,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "05d-places-empty");
     await page.getByRole("button", { name: "+ Новый стеллаж" }).click();
     const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
-    await rack.getByLabel(/^Зона/).selectOption({ label: "+ Новая зона…" });
+    await pick(rack, /^Зона/, "+ Новая зона…");
     await rack.getByLabel(/^Буква зоны/).fill("A");
     await rack.getByLabel(/^Название зоны/).fill("Торговый зал");
     await rack.getByLabel(/^Номер стеллажа/).fill("1");
@@ -291,7 +291,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Places", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Places", "02-filters");
-    await page.getByLabel("Товар на месте").selectOption({ label: "Пустые" });
+    await pick(page, "Товар на месте", "Пустые");
     await page.getByRole("button", { name: "Показать", exact: true }).click();
     await expect(places.getByRole("row")).toHaveCount(2);
     await page.getByRole("button", { name: "Убрать фильтр «Пустые»" }).click();
@@ -365,7 +365,7 @@ test.describe.serial("склад: приход, этикетки, списани
 
     // Фильтр «Статус: Черновик» — ничего не найдено; таблетка снимает фильтр.
     await page.getByRole("button", { name: "Фильтры" }).click();
-    await page.getByLabel("Статус").selectOption({ label: "Черновик" });
+    await pick(page, "Статус", "Черновик");
     await expect(page.getByRole("button", { name: "Показать 0 приходов" })).toBeVisible();
     await page.getByRole("button", { name: "Показать 0 приходов" }).click();
     await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
@@ -525,12 +525,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Writeoff", "02-filters");
     // С фото — № 1, № 3, № 4.
-    await page.getByLabel("С фото").selectOption({ label: "Без фото" });
+    await pick(page, "С фото", "Без фото");
     await expect(page.getByRole("button", { name: "Показать 4 списания" })).toBeVisible();
-    await page.getByLabel("С фото").selectOption({ label: "С фото" });
+    await pick(page, "С фото", "С фото");
     await expect(page.getByRole("button", { name: "Показать 3 списания" })).toBeVisible();
-    await page.getByLabel("Причина").selectOption({ label: "Брак" });
-    await page.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
+    await pick(page, "Причина", "Брак");
+    await pick(page, "Поставщик", "Обувь Опт");
     await page.getByRole("button", { name: "Показать 1 списание" }).click();
     await expect(list.getByRole("row")).toHaveCount(2);
     await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
@@ -704,7 +704,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("heading", { name: "Списание № 1", level: 1 })).toBeVisible();
     await page.getByRole("button", { name: "Отменить проведение" }).click();
     const wo = page.getByRole("dialog", { name: "Отменить проведение списания?" });
-    await wo.getByLabel(/^Причина отмены/).selectOption("ошибка в количестве");
+    await pick(wo, /^Причина отмены/, "Ошибка в количестве");
     await wo.getByLabel("PIN-код").fill("4821");
     await wo.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -725,10 +725,10 @@ test.describe.serial("склад: приход, этикетки, списани
     await cancel.getByLabel("PIN-код").fill("4821");
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(cancel.getByRole("alert")).toHaveText("Выберите причину");
-    await cancel.getByLabel(/^Причина отмены/).selectOption("Другое");
+    await pick(cancel, /^Причина отмены/, "Другое");
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(cancel.getByRole("alert")).toHaveText("Напишите причину");
-    await cancel.getByLabel(/^Причина отмены/).selectOption("ошибка в цене");
+    await pick(cancel, /^Причина отмены/, "Ошибка в цене");
     await cancel.getByLabel("PIN-код").fill("4821");
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -788,10 +788,10 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Фильтры" }).click();
     await expect(page.getByRole("button", { name: "Показать 3 переоценки" })).toBeVisible();
     await pair(page, "RevalueList", "02-filters");
-    await page.getByLabel("Причина").selectOption({ label: "Мелкий дефект" });
+    await pick(page, "Причина", "Мелкий дефект");
     await expect(page.getByRole("button", { name: "Показать 1 переоценку" })).toBeVisible();
-    await page.getByLabel("Причина").selectOption({ label: "Залежался" });
-    await page.getByLabel("Поставщик").selectOption({ label: "Обувь Опт" });
+    await pick(page, "Причина", "Залежался");
+    await pick(page, "Поставщик", "Обувь Опт");
     await page.getByRole("button", { name: "Показать 1 переоценку" }).click();
     await expect(list.getByRole("row")).toHaveCount(2);
     await expect(row(2)).toBeVisible();
@@ -800,7 +800,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(list.getByRole("row")).toHaveCount(3);
     await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
     await page.getByRole("button", { name: "Фильтры" }).click();
-    await page.getByLabel("Автор").selectOption({ label: "Марина" });
+    await pick(page, "Автор", "Марина");
     await page.getByRole("button", { name: "Показать 1 переоценку" }).click();
     await expect(list.getByRole("row")).toHaveCount(2);
     await expect(row(3)).toBeVisible();
@@ -1111,7 +1111,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await open(3);
     await page.getByRole("button", { name: "Отменить проведение" }).click();
     const undo = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
-    await undo.getByLabel(/^Причина отмены/).selectOption("ошибка в цене");
+    await pick(undo, /^Причина отмены/, "Ошибка в цене");
     await undo.getByLabel("PIN-код").fill("4821");
     await undo.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1263,7 +1263,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Фильтры" }).click();
     await expect(page.getByRole("button", { name: /^Показать \d+ товар/ })).toBeVisible();
     await pair(page, "Products", "02-filters");
-    await page.getByLabel("Наличие").selectOption({ label: "Заканчивается" });
+    await pick(page, "Наличие", "Заканчивается");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
     await expect(page.getByRole("button", { name: "Убрать фильтр «Заканчивается»" })).toBeVisible();
     // Таблица обновляется после ответа сервера — ждём, пока во всех строках останется 1–2 пары.
@@ -1273,13 +1273,13 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Убрать фильтр «Заканчивается»" }).click();
     // «Нет в наличии» — три товара, списанные целиком, среди них.
     await page.getByRole("button", { name: "Фильтры" }).click();
-    await page.getByLabel("Наличие").selectOption({ label: "Нет в наличии" });
+    await pick(page, "Наличие", "Нет в наличии");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
     for (const name of demo.soldOut) await expect(table).toContainText(name);
     // «Без продаж 90+»: приход 100 дней назад, продаж нет.
     await page.getByRole("button", { name: "Фильтры" }).click();
     await page.getByRole("button", { name: "Сбросить" }).click();
-    await page.getByLabel("Без продаж").selectOption({ label: "90+ дней" });
+    await pick(page, "Без продаж", "90+ дней");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
     await expect(page.getByRole("button", { name: "Убрать фильтр «Без продаж 90+ дней»" })).toBeVisible();
     for (const a of demo.idle90.slice(0, 3)) await expect(table).toContainText(a);
@@ -1287,7 +1287,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Категория → тип «Лоферы», размер, цена.
     await page.getByRole("button", { name: "Фильтры" }).click();
     await page.getByRole("button", { name: "Сбросить" }).click();
-    await page.getByLabel("Категория").selectOption({ label: "Лоферы" });
+    await pick(page, "Категория", "Лоферы");
     await page.getByRole("group", { name: "Размеры" }).getByRole("button", { name: "38", exact: true }).click();
     // Замечание 49 к b1.2: «от» больше «до» — ошибка у полей, фильтр не применяется.
     await page.getByLabel("Цена от").fill("30 000");
@@ -1310,7 +1310,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Убрать фильтр «Размеры 37, 38»" }).click();
     await page.getByRole("button", { name: /^Убрать фильтр «от 20.000.₸»$/ }).click();
     await page.getByRole("button", { name: "Фильтры" }).click();
-    await page.getByLabel("Наличие").selectOption({ label: "В наличии" });
+    await pick(page, "Наличие", "В наличии");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
 
     // Поиск по артикулу и скан штрихкода размера.
@@ -1435,7 +1435,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(panel).toBeVisible();
     await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
     await panel.getByLabel("Цена продажи").fill("22 000");
-    await panel.getByLabel("Размеры до").selectOption({ label: "41" });
+    await pick(panel, "Размеры до", "41");
     await expect(panel.getByRole("table", { name: "Размеры товара" })).toContainText("создастся сам");
     await panel.getByRole("button", { name: "Сохранить" }).click();
     const confirm = page.getByRole("dialog", { name: "Изменить цену продажи" });
@@ -1485,7 +1485,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Управляющий (Марина): в «Изменить товар» единица — текстом, как в макете 05-edit.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-    await page.getByLabel("Сотрудник").selectOption({ label: "Марина — Управляющий" });
+    await pick(page, "Сотрудник", "Марина — Управляющий");
     await typePin(page, "7395");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -1546,7 +1546,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Прошлый тест закончился под продавцом — загружает и проводит приход владелец.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-    await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+    await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -1595,12 +1595,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByLabel("Файл прихода").setInputFiles({ name: "ИТ_1-20.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: importXlsx() });
     const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
     await expect(map).toContainText("программа не узнала 4 столбца");
-    await expect(map.getByLabel("Поле для столбца «Материал»")).toHaveValue("material");
+    await expect(map.getByLabel("Поле для столбца «Материал»")).toHaveText("Материал");
     await expect(map.getByRole("button", { name: "Проверить строки" })).toBeDisabled();
     await shots(page, "20b-import-column-map");
-    await map.getByLabel("Поле для столбца «Розница»").selectOption({ label: "Цена продажи *" });
+    await pick(map, "Поле для столбца «Розница»", "Цена продажи *");
     // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение.
-    for (const h of ["Подошва", "Подкладка", "Каблук"]) await map.getByLabel(`Поле для столбца «${h}»`).selectOption({ label: "Своя характеристика" });
+    for (const h of ["Подошва", "Подкладка", "Каблук"]) await pick(map, `Поле для столбца «${h}»`, "Своя характеристика");
     await expect(map.getByLabel("Поле для столбца «Артикул»").locator("option", { hasText: "Своя характеристика" })).toHaveCount(0);
     await map.getByLabel("Поле для столбца «Каблук»").scrollIntoViewIfNeeded();
     await shots(page, "20b2-import-column-map-attrs");
@@ -1722,8 +1722,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Сопоставление столбцов" }).click();
     const again = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
     await expect(again).toContainText("все столбцы узнаны");
-    await expect(again.getByLabel("Поле для столбца «Розница»")).toHaveValue("price");
-    await expect(again.getByLabel("Поле для столбца «Подошва»")).toHaveValue("attr");
+    await expect(again.getByLabel("Поле для столбца «Розница»")).toHaveText("Цена продажи *");
+    await expect(again.getByLabel("Поле для столбца «Подошва»")).toHaveText("Своя характеристика");
     await again.getByLabel("Поле для столбца «Каблук»").scrollIntoViewIfNeeded();
     await shots(page, "20i-import-second-file-columns");
     await again.getByRole("button", { name: "Отмена" }).click();

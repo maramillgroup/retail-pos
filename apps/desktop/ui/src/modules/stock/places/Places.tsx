@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  SelectBox,
   Button,
   Code128,
   ColumnsMenu,
@@ -265,38 +266,38 @@ export function Places({ env }: { env: StockEnv }) {
         >
           <FilterField label="Зона">
             {(id) => (
-              <select id={id} className="uk-fp__input" value={draft.zone} onChange={(e) => setDraft({ ...draft, zone: e.target.value })}>
+              <SelectBox id={id} className="uk-fp__input" value={draft.zone} onChange={(e) => setDraft({ ...draft, zone: e.target.value })}>
                 <option value="">Все</option>
                 {zones.map((z) => (
                   <option key={z.id} value={z.id}>
                     {z.letter} — {z.name}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             )}
           </FilterField>
           <FilterField label="Товар на месте">
             {(id) => (
-              <select id={id} className="uk-fp__input" value={draft.goods} onChange={(e) => setDraft({ ...draft, goods: e.target.value })}>
+              <SelectBox id={id} className="uk-fp__input" value={draft.goods} onChange={(e) => setDraft({ ...draft, goods: e.target.value })}>
                 <option value="">Любые</option>
                 {GOODS.map(([v, t]) => (
                   <option key={v} value={v}>
                     {t}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             )}
           </FilterField>
           <FilterField label="Инвентаризация">
             {(id) => (
-              <select id={id} className="uk-fp__input" value={draft.counted} onChange={(e) => setDraft({ ...draft, counted: e.target.value })}>
+              <SelectBox id={id} className="uk-fp__input" value={draft.counted} onChange={(e) => setDraft({ ...draft, counted: e.target.value })}>
                 <option value="">Любая</option>
                 {COUNTED.map(([v, t]) => (
                   <option key={v} value={v}>
                     {t}
                   </option>
                 ))}
-              </select>
+              </SelectBox>
             )}
           </FilterField>
         </FilterPanel>

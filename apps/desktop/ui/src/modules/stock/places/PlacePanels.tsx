@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
+import { SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, SidePanel, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
 
 /**
@@ -41,14 +41,14 @@ function ZoneField({
     <>
       <PanelRow label="Зона" required>
         {(id) => (
-          <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+          <SelectBox id={id} value={value} onChange={(e) => onChange(e.target.value)}>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
                 {z.letter} — {z.name}
               </option>
             ))}
             {canCreate && <option value="+">+ Новая зона…</option>}
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       {value === "+" && (
@@ -370,7 +370,7 @@ export function PrintPanel({
     >
       <PanelRow label="Какие места">
         {(id) => (
-          <select id={id} value={which} onChange={(e) => setWhich(e.target.value)}>
+          <SelectBox id={id} value={which} onChange={(e) => setWhich(e.target.value)}>
             <option value="all">Все места · {rows.length}</option>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
@@ -378,23 +378,23 @@ export function PrintPanel({
               </option>
             ))}
             <option value="new">Только новые, без меток</option>
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       <PanelRow label="Размер метки">
         {(id) => (
-          <select id={id} value={size} onChange={(e) => setSize(e.target.value as LabelSize)}>
+          <SelectBox id={id} value={size} onChange={(e) => setSize(e.target.value as LabelSize)}>
             <option value="58x40">58×40 мм — на полку</option>
             <option value="100x50">100×50 мм — крупная, на стеллаж</option>
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       <PanelRow label="Принтер">
         {(id) => (
-          <select id={id} value={printer} onChange={(e) => setPrinter(e.target.value as LabelPrinter)}>
+          <SelectBox id={id} value={printer} onChange={(e) => setPrinter(e.target.value as LabelPrinter)}>
             <option value="label">Принтер этикеток</option>
             <option value="a4">Обычный принтер, А4</option>
-          </select>
+          </SelectBox>
         )}
       </PanelRow>
       <span className="uk-sp__note">На метке: крупный код места и штрихкод — видно издалека и легко сканировать.</span>

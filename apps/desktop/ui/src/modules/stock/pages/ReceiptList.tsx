@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SelectBox,
   buildXlsx,
   Button,
   ColumnsMenu,
@@ -593,14 +594,14 @@ export function Choice({ label, all, value, options, onChange }: { label: string
   return (
     <FilterField label={label}>
       {(id) => (
-        <select id={id} className="uk-fp__input" value={value} onChange={(e) => onChange(e.target.value)}>
+        <SelectBox id={id} className="uk-fp__input" value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">{all}</option>
           {options.map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
           ))}
-        </select>
+        </SelectBox>
       )}
     </FilterField>
   );

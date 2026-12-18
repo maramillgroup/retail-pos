@@ -28,7 +28,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
   const switchTo = async (who: "Дарья" | "Марина") => {
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-    await page.getByLabel("Сотрудник").selectOption({ label: who === "Дарья" ? "Дарья С. — Владелец" : "Марина — Управляющий" });
+    await pick(page, "Сотрудник", who === "Дарья" ? "Дарья С. — Владелец" : "Марина — Управляющий");
     await typePin(page, who === "Дарья" ? "4821" : "7395");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -58,7 +58,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     // Виды списков — на сервере (замечание 73 к b1.2): фильтры прошлых тестов сбрасываются до входа.
     await expect(page.getByLabel("Сотрудник")).toBeVisible();
     for (const who of ["Дарья", "Марина"]) await resetViews(page, seed.users[who].badge);
-    await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+    await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -243,7 +243,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await open(excelNo);
     await page.getByRole("button", { name: "Отменить проведение" }).click();
     const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
-    await cancel.getByLabel(/^Причина отмены/).selectOption("ошибка в количестве");
+    await pick(cancel, /^Причина отмены/, "Ошибка в количестве");
     await cancel.getByLabel("PIN-код").fill("4821");
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

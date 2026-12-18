@@ -3,7 +3,7 @@ import "./tokens.css";
 import "./ui-kit.css";
 import "./screens.css";
 
-export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, Skeleton, TextField, Toast } from "./components";
+export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, SelectBox, Skeleton, TextField, Toast } from "./components";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinDots, PinInput, PinPad, pinPush } from "./pin";

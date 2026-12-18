@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { typePin } from "./helpers";
+import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -14,7 +14,7 @@ test("поиск сразу после открытия списка: поздн
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
-  await page.getByLabel("Сотрудник").selectOption({ label: "Дарья С. — Владелец" });
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();

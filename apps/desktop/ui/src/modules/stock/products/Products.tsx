@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  SelectBox,
   ColumnsMenu,
   DataTable,
   EmptyState,
@@ -447,7 +448,7 @@ export function Products({ env }: { env: StockEnv }) {
           <Choice label="Наличие" all="Все" value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
           <FilterField label="Категория">
             {(id) => (
-              <select id={id} className="uk-fp__input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+              <SelectBox id={id} className="uk-fp__input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
                 <option value="">Все</option>
                 {categories
                   .filter((c) => c.types.length > 0)
@@ -461,7 +462,7 @@ export function Products({ env }: { env: StockEnv }) {
                       ))}
                     </optgroup>
                   ))}
-              </select>
+              </SelectBox>
             )}
           </FilterField>
           <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
