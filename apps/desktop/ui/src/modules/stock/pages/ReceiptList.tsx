@@ -257,6 +257,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         hideBelow: 1050,
         title: "Типы товаров",
         wrap: true,
+        // Целиком, без «…» (замечание 82 к b1.6).
+        clamp: false,
         minWidth: 160,
         render: (d) => (d.type_qty.length ? d.type_qty.map((t) => `${t.name} ${qtyText(units_, t.qty, t.unit_code)}`).join(" · ") : "—"),
       },

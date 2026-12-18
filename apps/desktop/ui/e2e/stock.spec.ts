@@ -1396,7 +1396,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(data).toContainText("Размеры36–40");
     const sizes = page.getByRole("table", { name: "Размеры" });
     await expect(sizes.getByRole("row").filter({ hasText: /^37/ })).toContainText("нет");
-    for (const b of ["Изменить", "Уценить", "Печать этикеток"]) await expect(page.getByRole("button", { name: b, exact: true })).toBeVisible();
+    for (const b of ["Изменить", "Переоценить", "Печать этикеток"]) await expect(page.getByRole("button", { name: b, exact: true })).toBeVisible();
     // Фото загружены и показаны под политикой безопасности окна приложения (CSP из tauri.conf.json, img-src blob:).
     const photo = page.getByLabel("Главное фото").locator("img");
     await expect.poll(() => photo.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -1463,9 +1463,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await crumbs.getByRole("link", { name: demo.name }).click();
     await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
 
-    // «Уценить» — новый черновик переоценки сразу с панелью этого товара (ADR-0022, ADR-0027); закрыли панель без
+    // «Переоценить» — новый черновик переоценки сразу с панелью этого товара (ADR-0022, ADR-0027); закрыли панель без
     // «Добавить» — черновик удаляется сам, снова карточка (замечание 7 к b1.4).
-    await page.getByRole("button", { name: "Уценить", exact: true }).click();
+    await page.getByRole("button", { name: "Переоценить", exact: true }).click();
     await expect(crumbs).toHaveText(/^Склад›Переоценка›(Новая переоценка|Переоценка № \d+)$/);
     const add = page.getByRole("dialog", { name: "Добавить товар" });
     await expect(add).toContainText(demo.name);
@@ -1492,7 +1492,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Product", "05-edit", "05-edit-manager");
     await managerPanel.getByRole("button", { name: "Отмена" }).click();
 
-    // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Уценить» нет, «Печать этикеток» есть.
+    // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Переоценить» нет, «Печать этикеток» есть.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await scanCode(page, seed.users["Татьяна"].badge);
@@ -1505,7 +1505,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(data).not.toContainText("Закупочная");
     await expect(data).not.toContainText("Наценка");
     await expect(page.getByRole("button", { name: "Изменить", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Уценить", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Переоценить", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Печать этикеток", exact: true })).toBeVisible();
     await pair(page, "Product", "01-default", "01-default-seller");
     await shots(page, "19d-product-seller");

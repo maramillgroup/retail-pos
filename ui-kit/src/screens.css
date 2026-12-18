@@ -536,7 +536,10 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-ltb__menu button:hover { background: var(--accent-soft); }
 /* Таблица шире карточки (замечание 13): полоса прокрутки видна всегда (на Mac с мышью иначе не прокрутить),
    справа тень «есть ещё», пока таблица не докручена до конца. */
-.uk-table-shell { position: relative; }
+.uk-table-shell { position: relative; min-width: 0; max-width: 100%; }
+/* Таблица документа шире карточки — прокрутка вбок внутри карточки, «›» не обрезается (замечание 98 к b1.6). */
+.uk-ds { max-width: 100%; box-sizing: border-box; }
+.uk-ds > .uk-table-shell, .uk-ds .uk-table-wrap { max-width: 100%; }
 .uk-table-shell[data-more-right]::after { content: ""; position: absolute; top: 1px; right: 1px; bottom: 11px; width: 28px; pointer-events: none; border-top-right-radius: 12px; background: linear-gradient(to right, transparent, rgb(0 0 0 / 12%)); }
 .uk-table-wrap::-webkit-scrollbar { height: 10px; }
 .uk-table-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 0 0 12px 12px; }
@@ -602,6 +605,9 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-pick__btn { min-width: 84px; min-height: 40px; padding: 0 34px 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px 16px; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .uk-pick__btn[aria-expanded="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .uk-pick__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; display: flex; flex-direction: column; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18)); overflow: hidden; }
+.uk-pick__pop--up { top: auto; bottom: calc(100% + 4px); }
+.uk-pick__opt--off { color: var(--faint, #9a9a92); cursor: not-allowed; }
+.uk-pick__why { font-size: 12px; }
 .uk-pick__list { position: relative; max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; }
 .uk-pick__search { flex: 0 0 auto; }
 .uk-pick__search { margin: 6px 6px 0; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
@@ -689,7 +695,7 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
    списка (замечание 63 к b1.6). */
 @media (max-width: 1000px) { .uk-tsearch { display: none; } }
 /* Подсказка значка не закрывает его же открытое меню («+», ⚙; замечание 11 к b1.5). */
-[data-tip][aria-expanded="true"]::after, body:has(.uk-pop, [role="menu"], [role="listbox"]) [data-tip]::after { display: none; }
+[data-tip][aria-expanded="true"]::after, body:has(.uk-pop, [role="menu"], [role="listbox"], [aria-modal="true"]) [data-tip]::after { display: none; }
 .uk-sp__slot { display: block; min-height: 18px; }
 /* Подписи полей не рвутся («за / ед.»; замечание 46 к b1.6): в одну строку, ширина — по самой длинной. */
 .uk-sp__label { flex: 0 0 auto; min-width: 160px; white-space: nowrap; }

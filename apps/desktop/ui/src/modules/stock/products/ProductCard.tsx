@@ -36,7 +36,7 @@ import { ProductEdit } from "./ProductEdit";
 
 /**
  * Карточка товара (макет Product, ТЗ 9.4, ADR-0027): шапка с плашкой «В продаже» / «Нет в наличии» и значками
- * «Изменить», «Уценить», «Печать этикеток», «Поделиться» (по правам); фото, данные, закупочная и наценка (по праву),
+ * «Изменить», «Переоценить», «Печать этикеток», «Поделиться» (по правам); фото, данные, закупочная и наценка (по праву),
  * «Размеры» и «История» с ⚙, панели «Изменить товар» и «История товара».
  */
 
@@ -159,7 +159,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     return `${stockHref("labels")}?from=product&product=${d.card.id}${skus.length ? `&skus=${skus.join(",")}` : ""}`;
   };
 
-  // «Уценить» — черновик переоценки сразу с панелью этого товара (товар целиком, ADR-0022, ADR-0027).
+  // «Переоценить» — черновик переоценки сразу с панелью этого товара (товар целиком, ADR-0022, ADR-0027).
   // Открытый черновик переоценки этого сотрудника есть — товар добавляется в него (ADR-0031 п. 6).
   const discount = async (d: ProductScreen) => {
     try {
@@ -236,7 +236,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     ...(s.parts.includes("hist") ? [{ title: "История товара", head: shownEvents.map((c) => c.title), rows: data.history.map((e) => shownEvents.map((c) => eventText(c, e))) }] : []),
   ];
   const sheet = (s: ShareSettings) => (
-    <ShareSheet settings={s} storeName={env.me.store_name} storeLine="" title={card.name} subtitle={meta} head={["", ""]} rows={cardRows} extra={extra(s)} date={dmy(todayIso())} sheetName="Товар" />
+    <ShareSheet settings={s} storeName={env.me.store_name} storeLine="" title={card.name} subtitle={meta} head={["Показатель", "Значение"]} rows={cardRows} extra={extra(s)} date={dmy(todayIso())} sheetName="Товар" />
   );
   const done = (s: ShareSettings) => {
     setShare(false);
@@ -258,10 +258,10 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         actions={
           // Узкое окно: «Изменить» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           <DocActions
-            primary={canEdit && <ToolButton icon="pencil" label="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
+            primary={canEdit && <ToolButton icon="pencil" label="Изменить" text="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
             items={[
-              ...(can(env, "stock.revalue.draft") ? [{ icon: "percent" as const, label: "Уценить", onClick: () => void discount(data) }] : []),
-              ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
+              ...(can(env, "stock.revalue.draft") ? [{ icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }] : []),
+              ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
               { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) },
             ]}
           />
@@ -420,7 +420,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           defaultFileName={`Товар_${card.article}`}
           canExcel
           parts={[
-            { key: "card", label: "Карточка — основные данные", on: true, form: true, locked: true },
+            { key: "card", label: "Основные данные товара", on: true, form: true, locked: true },
             { key: "sizes", label: "Размеры и остатки", on: true },
             { key: "hist", label: "История товара" },
           ]}

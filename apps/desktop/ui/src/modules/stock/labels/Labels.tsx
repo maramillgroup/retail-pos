@@ -284,11 +284,8 @@ export function Labels({
         key: "name",
         title: "Товар",
         wrap: true,
-        render: (r) => (
-          <button type="button" className="lbls__name" onClick={() => setPreview(r.key)}>
-            {r.name}
-          </button>
-        ),
+        // Строка целиком — кнопка превью (DataTable `onRowClick`).
+        render: (r) => <span className="lbls__name">{r.name}</span>,
       },
       { key: "size", title: "Размер", render: (r) => <SizePills sizes={[{ label: r.size_label ?? "—" }]} /> },
       { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="lbls__code">{r.barcode ?? "—"}</span> },
@@ -432,6 +429,9 @@ export function Labels({
               onSelect={(s) => setOff(new Set(rows.filter((r) => !s.has(r.key)).map((r) => r.key)))}
               order={[...view.order, "remove"]}
               rowTone={(r) => (r.key === shown.key ? "active" : undefined)}
+              // Вся строка показывает свою этикетку в превью, не только название (замечание 88 к b1.6).
+              onRowClick={(r) => setPreview(r.key)}
+              rowLabel={(r) => `Показать этикетку: ${r.name}${r.size_label ? `, размер ${r.size_label}` : ""}`}
               hidden={view.hidden}
               minWidth={900}
             />
@@ -546,7 +546,7 @@ export function Labels({
                 {!sample && (
                   <>
                     <br />
-                    нажмите на товар в списке, чтобы посмотреть другой
+                    нажмите на строку другого товара — этикетка покажется здесь
                   </>
                 )}
               </span>

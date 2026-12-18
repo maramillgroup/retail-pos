@@ -47,7 +47,8 @@ export function ToolButton({
   );
   const cls = `uk-tb uk-tb--${kind}${text ? " uk-tb--text" : ""}`;
   // Подсказка при наведении — своя: окно программы на Mac системные подсказки не показывает (замечание 11 к b1.4).
-  const tip = title ?? label;
+  // С подписью на кнопке подсказка не нужна — кроме пояснения, почему кнопка неактивна (замечание 89 к b1.6).
+  const tip = text ? title : (title ?? label);
   if (href) {
     return (
       <a className={cls} href={href} aria-label={label} data-tip={tip} data-active={active ? "true" : undefined}>
@@ -376,6 +377,8 @@ export interface MoreItem {
   disabled?: boolean;
   /** Почему пункт неактивен. */
   title?: string;
+  /** Короткая подпись на кнопке в широком окне: «Переоценить», «Этикетки» (замечание 89 к b1.6). */
+  text?: string;
 }
 
 /**
@@ -465,6 +468,7 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
           popup={it.popup}
           disabled={it.disabled}
           title={it.title}
+          text={it.text}
           onClick={it.onClick}
         />
       ))}

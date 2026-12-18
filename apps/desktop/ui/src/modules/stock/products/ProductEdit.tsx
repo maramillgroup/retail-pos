@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { SelectBox, ConfirmDialog, MoneyInput, PanelRow, PanelSection, PhotoPicker, scrollToFirstError, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { SelectBox, ConfirmDialog, PickList, SizePills, MoneyInput, PanelRow, PanelSection, PhotoPicker, scrollToFirstError, SidePanel, SuggestInput, formatMoney, moneyRules, numberError, numberField, parseMoneyField, plural, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
@@ -109,6 +109,14 @@ export function ProductEdit({
       };
     });
   }, [scale, scaleValues, range.from, range.to, existing]);
+  // Границы диапазона, которые убрали бы размер с приходами или продажами, — недоступны (замечание 90 к b1.6).
+  const lockedIdx = scaleValues.flatMap((v, i) => (existing.some((x) => x.size_value_id === v.id && !x.removable) ? [i] : []));
+  const offFrom: Record<string, string> = lockedIdx.length
+    ? Object.fromEntries(scaleValues.flatMap((v, i) => (i > Math.min(...lockedIdx) ? [[v.id, "есть приходы или продажи меньших размеров"]] : [])))
+    : {};
+  const offTo: Record<string, string> = lockedIdx.length
+    ? Object.fromEntries(scaleValues.flatMap((v, i) => (i < Math.max(...lockedIdx) ? [[v.id, "есть приходы или продажи больших размеров"]] : [])))
+    : {};
   const addSizes = rows.filter((r) => !r.sku_id && r.size_value_id).map((r) => r.size_value_id as string);
   const removeSkus = existing.filter((s) => s.removable && !rows.some((r) => r.sku_id === s.sku_id)).map((s) => s.sku_id);
 
@@ -244,7 +252,7 @@ export function ProductEdit({
   return (
     <SidePanel
       title="Изменить товар"
-      subtitle={`${c.name} · арт. ${c.article} · карточка товара`}
+      subtitle={`${c.name} · арт. ${c.article}`}
       onClose={onClose}
       footer={
         <>
@@ -350,25 +358,32 @@ export function ProductEdit({
               Размеры<span className="uk-sp__req" aria-hidden="true">*</span>
             </span>
             <div className="uk-sp__range">
+              {/* Как в приходе: списки ui-kit; «до» — не меньше «от»; размеры с движением убрать нельзя — их границы
+                  серые с пояснением, а не «· не убрать» после выбора (замечание 90 к b1.6). */}
               <label>
                 от
-                <SelectBox aria-label="Размеры от" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })}>
-                  {scaleValues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </SelectBox>
+                <PickList
+                  label="Размеры от"
+                  value={range.from}
+                  options={scaleValues.map((v) => [v.id, v.label])}
+                  off={offFrom}
+                  onChange={(from) => {
+                    const fi = scaleValues.findIndex((v) => v.id === from);
+                    const ti = scaleValues.findIndex((v) => v.id === range.to);
+                    setRange({ ...range, from, to: ti >= fi ? range.to : from });
+                  }}
+                />
               </label>
               <label>
                 до
-                <SelectBox aria-label="Размеры до" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })}>
-                  {scaleValues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </SelectBox>
+                <PickList
+                  label="Размеры до"
+                  value={range.to}
+                  options={scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => [v.id, v.label])}
+                  search={scaleValues.length > 8}
+                  off={offTo}
+                  onChange={(to) => setRange({ ...range, to })}
+                />
               </label>
               {scale.values.some((v) => v.label.includes(",")) && (
                 <label>
@@ -392,7 +407,10 @@ export function ProductEdit({
             <tbody>
               {rows.map((r) => (
                 <tr key={r.key}>
-                  <td className="uk-szt__size">{r.label}</td>
+                  <td className="uk-szt__size">
+                    {/* Размер — таблеткой, как во всех таблицах размеров (замечание 91 к b1.6). */}
+                    <SizePills sizes={[{ label: r.label }]} />
+                  </td>
                   <td className="uk-szt__code">{r.barcode ?? <span className="prod-muted">создастся сам</span>}</td>
                   <td>
                     {r.qty} {plural(r.qty, forms)}

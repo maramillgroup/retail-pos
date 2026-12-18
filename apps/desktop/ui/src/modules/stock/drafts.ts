@@ -3,7 +3,7 @@ import { api, type DocKind } from "../../api/client";
 
 /**
  * Пустой черновик (без строк) удаляется сам, когда с него уходят (ADR-0031 п. 6) — одинаково для всех документов:
- * «Уценить», «+ Новый…», ушли не добавив товар — пустые черновики не копятся в списке.
+ * «Переоценить», «+ Новый…», ушли не добавив товар — пустые черновики не копятся в списке.
  */
 export function useDropEmptyDraft(session: string, kind: DocKind, id: string, empty: boolean) {
   const latest = useRef(empty);
