@@ -122,6 +122,16 @@ describe("шрифты экрана и печати — только из ток
     }
     expect(bad).toEqual([]);
   });
+  it("каждый var(--…) в стилях ui-kit есть в токенах (кроме размеров бумаги, их задаёт PaperBox)", () => {
+    const known = new Set(Object.keys(light));
+    const missing: string[] = [];
+    for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {
+      const code = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8");
+      for (const m of code.matchAll(/--([a-z0-9-]+)\s*:/g)) known.add(m[1]);
+      for (const m of code.matchAll(/var\(--([a-z0-9-]+)/g)) if (!known.has(m[1]) && !m[1].startsWith("lbl-")) missing.push(`${file}: --${m[1]}`);
+    }
+    expect(missing).toEqual([]);
+  });
   it("лист, PDF, этикетки и метки мест — цифры одной ширины", () => {
     const v = fs.readFileSync(`${proc.cwd()}/src/variants.css`, "utf8");
     const s = fs.readFileSync(`${proc.cwd()}/src/screens.css`, "utf8");

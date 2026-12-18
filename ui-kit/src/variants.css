@@ -66,7 +66,7 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-lbls__srcline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink-2); font-size: var(--paper-text-13); }
 .uk-lbls__tools { display: inline-flex; align-items: center; gap: 12px; }
 .uk-lbls__clear { border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; min-height: 44px; padding: 0 8px; }
-.uk-lbls__warn { font-size: var(--paper-text-13); color: var(--warn-ink); }
+.uk-lbls__warn { font-size: var(--paper-text-13); color: var(--warn); }
 .uk-lbls__blank { width: 220px; max-width: 100%; aspect-ratio: 58 / 40; border: 2px dashed var(--line-strong); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: var(--paper-text-13); box-sizing: border-box; }
 .uk-lbls__name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer; }
 .uk-lbls__code { font-family: var(--font-mono); }
@@ -437,5 +437,5 @@ div.imp-step { cursor: default; }
 .uk-roles .uk-roles__preview { display: none; }
 
 /* Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах; кнопки, которые меняют данные, неактивны. */
-.uk-shell__offline { position: sticky; top: 0; z-index: 20; margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn-ink); font-size: var(--text-14); }
+.uk-shell__offline { position: sticky; top: 0; z-index: 20; margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--text-14); }
 .uk-shell[data-offline="true"] :is(.uk-tb--primary, .uk-btn48--primary, .uk-sh__ok, .uk-cf__btn--ok, .uk-cf__btn--danger, .uk-found__act) { opacity: 0.45; pointer-events: none; }
