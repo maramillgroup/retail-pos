@@ -35,6 +35,8 @@ export function SettingsSection({
   return <RolesPage session={session} onLock={onLock} canCompany={company} />;
 }
 
+const UNIT_WORDS: Record<string, string> = { pair: "пары", pcs: "штуки", set: "комплекты" };
+
 const STEPS = (): [string, string][] => [
   ["100", `1 ${currencySign()}`],
   ["1000", `10 ${currencySign()}`],
@@ -131,14 +133,16 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
             <div className="set-row">
               <span className="set-row__label">Цена по проценту округляется до</span>
               <PickList label="Цена по проценту округляется до" value={String(n.revalue_step)} options={STEPS()} onChange={(v) => set({ revalue_step: Number(v) })} />
-              <span className="set-row__hint">Переоценка процентом. Цена, введённая вручную, хранится как введена</span>
+              {/* Шаг округления не спорит с «знаками после запятой» (замечание 106 к b1.6). */}
+              <span className="set-row__hint">Только цена, посчитанная из процента в переоценке. Цена, введённая вручную, сохраняется как введена — с дробной частью тоже</span>
             </div>
             <div className="set-row">
               <span className="set-row__label">Количество: знаков после запятой</span>
               <span className="set-units" aria-label="Знаки количества по единицам">
                 {units.map((u) => (
                   <span key={u.code}>
-                    {u.name_short} — 0
+                    {/* Полными словами: «штуки», «комплекты» (замечание 106 к b1.6). */}
+                    {UNIT_WORDS[u.code] ?? u.name_short} — 0
                   </span>
                 ))}
               </span>

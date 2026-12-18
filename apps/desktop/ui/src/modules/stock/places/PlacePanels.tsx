@@ -222,23 +222,28 @@ export function PlacePanel({
       <PanelRow label="Стеллаж" required error={numberError(rack, RACK_RULES) ?? takenErr}>
         {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
       </PanelRow>
-      <PanelRow label="Полка" error={numberError(shelf, PLACE_SHELF_RULES)}>
+      {/* Подсказка — под своим полем (замечание 74 к b1.6). */}
+      <PanelRow label="Полка" error={numberError(shelf, PLACE_SHELF_RULES)} hint="Необязательна: без неё код короче — A5">
         {(id) => <NumberField id={id} className="uk-sp__short" placeholder="нет" rules={PLACE_SHELF_RULES} showError={false} value={shelf} onChange={setShelf} />}
       </PanelRow>
-      <span className="uk-sp__hint uk-sp__hint--wrap">Полка необязательна: без неё код короче — A5.</span>
       <div className="uk-sp__row">
         <span className="uk-sp__label">Код места</span>
-        <span className="uk-place-code">{code}</span>
-        <span className="uk-sp__note">собирается сам</span>
+        {/* Пока нет зоны и стеллажа — не «——», а пояснение (замечание 74 к b1.6). */}
+        {code === "—" ? <span className="uk-sp__note">появится, когда выберете зону и стеллаж</span> : <span className="uk-place-code">{code}</span>}
+        {code !== "—" && <span className="uk-sp__note">формируется автоматически</span>}
       </div>
       <PanelRow label="Описание">
-        {(id) => <input id={id} type="text" maxLength={60} placeholder="где это: у примерочной, у окна" value={description} onChange={(e) => setDescription(e.target.value)} />}
+        {(id) => <input id={id} type="text" maxLength={60} placeholder="например, у окна или у примерочной" value={description} onChange={(e) => setDescription(e.target.value)} />}
       </PanelRow>
       <h3 className="uk-sp__h3">Метка</h3>
-      <div className="uk-place-label">
-        <Code128 value={`L${code}`} />
-        <span className="uk-place-label__code">{code}</span>
-      </div>
+      {code === "—" ? (
+        <span className="uk-sp__note">Метка появится вместе с кодом места</span>
+      ) : (
+        <div className="uk-place-label">
+          <Code128 value={`L${code}`} />
+          <span className="uk-place-label__code">{code}</span>
+        </div>
+      )}
       {row && goods && goods.length > 0 && (
         <div className="uk-sp__section">
           <div className="uk-sp__section-head">
@@ -321,15 +326,15 @@ export function RackPanel({
         </span>
       )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
-      <PanelRow label="Номер стеллажа" required error={rackError}>
+      {/* Одно название поля во всех панелях мест — «Стеллаж» (замечание 74 к b1.6). */}
+      <PanelRow label="Стеллаж" required error={rackError}>
         {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
       </PanelRow>
-      <PanelRow label="Полок" error={shelvesError}>
+      <PanelRow label="Полок" error={shelvesError} hint="0 — стеллаж без полок, будет одно место">
         {(id) => <NumberField id={id} className="uk-sp__short" rules={SHELF_RULES} showError={false} value={shelves} onChange={setShelves} />}
       </PanelRow>
-      <span className="uk-sp__hint uk-sp__hint--wrap">0 — стеллаж без полок, будет одно место.</span>
       <PanelRow label="Описание">
-        {(id) => <input id={id} type="text" maxLength={60} placeholder="например, у окна" value={description} onChange={(e) => setDescription(e.target.value)} />}
+        {(id) => <input id={id} type="text" maxLength={60} placeholder="например, у окна или у примерочной" value={description} onChange={(e) => setDescription(e.target.value)} />}
       </PanelRow>
       {codes.length > 0 && (
         <div className="uk-place-new">

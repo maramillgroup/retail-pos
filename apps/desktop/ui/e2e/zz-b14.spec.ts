@@ -173,10 +173,10 @@ test("24: новый стеллаж с занятым номером — оши�
   await page.getByRole("button", { name: "Новое место" }).click();
   await page.getByRole("menuitem", { name: "Новый стеллаж" }).click();
   const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
-  await rack.getByLabel(/^Номер стеллажа/).fill("1");
+  await rack.getByLabel(/^Стеллаж/).fill("1");
   await expect(rack.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
   await expect(rack.getByRole("button", { name: /^Создать места/ })).toBeDisabled();
-  await rack.getByLabel(/^Номер стеллажа/).fill("7");
+  await rack.getByLabel(/^Стеллаж/).fill("7");
   await rack.getByLabel(/^Полок/).fill("999");
   await expect(rack.getByLabel(/^Полок/)).toHaveValue("999");
   await expect(rack.getByRole("alert").filter({ hasText: "Не больше 99" })).toBeVisible();

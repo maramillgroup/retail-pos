@@ -477,7 +477,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             setFilters(draftFilters);
             setPanel(false);
           }}
-          showLabel={draftFilters ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}` : "Проверьте даты периода"}
+          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
         >
           <FilterField label="Период">
             {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
@@ -490,7 +490,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, supplier: v } })}
           />
           <Choice label="Статус" all="Все" value={draft.rest.status} options={STATUSES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, status: v } })} />
-          <Choice label="Этикетки" all="Не важно" value={draft.rest.labels} options={LABELS} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, labels: v } })} />
+          <Choice label="Этикетки" all="Все" value={draft.rest.labels} options={LABELS} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, labels: v } })} />
           <Choice label="Как внесён" all="Все" value={draft.rest.source} options={SOURCES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, source: v } })} />
           <Choice
             label="Автор"

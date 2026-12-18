@@ -236,9 +236,9 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .prod-card__thumb { width: 68px; height: 68px; border-radius: 8px; border: 2px solid transparent; background: var(--key); padding: 0; overflow: hidden; cursor: pointer; }
 .prod-card__thumb--on { border-color: var(--accent); }
 .prod-card__thumb img { width: 100%; height: 100%; object-fit: cover; }
-.prod-card__fields { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 16px; align-content: start; }
+.prod-card__fields { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 16px; align-content: start; }
 .prod-card__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.prod-card__field dt { font-size: 13px; color: var(--muted); }
+.prod-card__field dt { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prod-card__field dd { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .prod-card__desc { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: 16px; display: flex; flex-direction: column; gap: 4px; }
 .prod-card__desc span { font-size: 13px; color: var(--muted); }
@@ -246,9 +246,11 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 /* Ширину самой карточки задаёт окно (контейнер не может опрашивать сам себя), поля внутри — ширина карточки.
    Узкое окно (§8.5; замечание 12 к b1.4): фото — над данными. */
 @media (max-width: 1280px) { .prod-card { grid-template-columns: 220px minmax(0, 1fr); } }
-@media (max-width: 900px) { .prod-card { grid-template-columns: minmax(0, 1fr); } .prod-card__main { max-width: 320px; } }
-@container (max-width: 1000px) { .prod-card__fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (max-width: 720px) { .prod-card__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Карточка: данные в 3 колонки (замечание 92 к b1.6); 760–899 px — фото 180 px рядом, данные в 1 колонку; уже 760 —
+   фото 180 px над данными (§8.5, замечание 102 к b1.6). */
+@media (max-width: 899px) { .prod-card { grid-template-columns: 180px minmax(0, 1fr); } .prod-card__fields { grid-template-columns: minmax(0, 1fr); } .prod-card__thumbs { flex-wrap: wrap; } .prod-card__thumb { width: 52px; height: 52px; } }
+@media (max-width: 759px) { .prod-card { grid-template-columns: minmax(0, 1fr); } .prod-card__main { max-width: 180px; } .prod-card__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .prod-code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 13px; }
 .prod-none { color: var(--warn); font-weight: 600; }
 .prod-plus { color: var(--accent-ink); font-weight: 600; }

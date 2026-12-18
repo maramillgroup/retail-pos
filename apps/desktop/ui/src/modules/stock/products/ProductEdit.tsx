@@ -341,7 +341,7 @@ export function ProductEdit({
         <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
       </PanelSection>
       <PanelSection title="Описание">
-        <textarea className="uk-sp__textarea" rows={3} aria-label="Описание" maxLength={4000} value={card.description} onChange={(e) => set({ description: e.target.value })} />
+        <textarea className="uk-sp__textarea" rows={3} aria-label="Описание" placeholder="например, особенности размера и ухода" maxLength={4000} value={card.description} onChange={(e) => set({ description: e.target.value })} />
       </PanelSection>
       <PanelSection title="Размеры">
         {scale && (

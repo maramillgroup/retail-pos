@@ -111,7 +111,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pick(rack, /^Зона/, "+ Новая зона…");
     await rack.getByLabel(/^Буква зоны/).fill("A");
     await rack.getByLabel(/^Название зоны/).fill("Торговый зал");
-    await rack.getByLabel(/^Номер стеллажа/).fill("1");
+    await rack.getByLabel(/^Стеллаж/).fill("1");
     await expect(rack.getByText("Будут созданы места: 1")).toBeVisible();
     await rack.getByLabel("Сразу напечатать метки").uncheck();
     await rack.getByRole("button", { name: "Создать места · 1" }).click();
@@ -1287,7 +1287,10 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByLabel("Цена от").fill("30 000");
     await page.getByLabel("Цена до").fill("10 000");
     await expect(page.getByRole("alert").filter({ hasText: "Цена «от» больше цены «до»" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Проверьте цену" })).toBeVisible();
+    await expect(page.getByLabel("Цена от")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel("Цена до")).toHaveAttribute("aria-invalid", "true");
+    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+    await expect(page.getByLabel("Цена до")).toBeVisible();
     await page.getByLabel("Цена до").fill("");
     await page.getByLabel("Цена от").fill("20 000");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();

@@ -403,7 +403,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
             setFilters(draftFilters);
             setPanel(false);
           }}
-          showLabel={draftFilters ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, SHOW_FORMS)}` : "Проверьте даты периода"}
+          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, SHOW_FORMS)}`}
         >
           <FilterField label="Период">
             {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}

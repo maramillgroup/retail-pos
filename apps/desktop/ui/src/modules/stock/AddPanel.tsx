@@ -444,7 +444,7 @@ function NewProductForm({
         <TextField label="Бренд" value={f.brand} onChange={(e) => set({ brand: e.target.value })} />
         <TextField label="Страна" placeholder="можно оставить пустым" value={f.country} onChange={(e) => set({ country: e.target.value })} />
       </div>
-      <TextField label="Описание" placeholder="например: маломерит на полразмера" value={f.description} maxLength={4000} onChange={(e) => set({ description: e.target.value })} />
+      <TextField label="Описание" placeholder="например, особенности размера и ухода" value={f.description} maxLength={4000} onChange={(e) => set({ description: e.target.value })} />
       <h3 className="form-h">Размеры и количество</h3>
       {scale ? (
         <>

@@ -433,7 +433,8 @@ export function Products({ env }: { env: StockEnv }) {
             setFilters(draft);
             setPanel(false);
           }}
-          showLabel={pricesOk(draft) ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}` : "Проверьте цену"}
+          // Кнопка не меняется — ошибка у полей цены (замечание 81 к b1.6).
+          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
         >
           <Choice label="Наличие" all="Все" value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
           <FilterField label="Категория">
@@ -479,10 +480,10 @@ export function Products({ env }: { env: StockEnv }) {
           <Choice label="Поставщик" all="Все" value={draft.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setDraft({ ...draft, supplier: v })} />
           <FilterField label="Цена, ₸">
             {(id) => (
-              <div className="uk-fp__pair">
+              <div className="uk-fp__pair uk-fp__pair--row">
                 {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
-                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
-                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
+                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
+                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
                 {rangeError(draft) && (
                   <span className="uk-field__error" role="alert">
                     {rangeError(draft)}
@@ -491,7 +492,7 @@ export function Products({ env }: { env: StockEnv }) {
               </div>
             )}
           </FilterField>
-          <Choice label="Без продаж" all="Не важно" value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
+          <Choice label="Без продаж" all="Все" value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
         </FilterPanel>
       )}
       <FilterChips chips={chips} />

@@ -330,8 +330,9 @@ export function RevaluePanel({
             Убрать из документа
           </button>
         ) : (
+          // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
           <span>
-            Выбрано: <strong>{product ? total : 0}</strong>
+            Итого: <strong>{`${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}</strong>
           </span>
         )
       }

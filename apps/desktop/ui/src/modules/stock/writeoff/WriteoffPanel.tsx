@@ -262,8 +262,9 @@ export function WriteoffPanel({
             Убрать из документа
           </button>
         ) : (
+          // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
           <span>
-            Выбрано: <strong>{total}</strong>
+            Итого: <strong>{`${total} ${plural(total, FORMS)}`}</strong>
           </span>
         )
       }

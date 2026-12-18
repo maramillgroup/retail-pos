@@ -138,6 +138,7 @@ export function ProductPanel({
   const [sizes, setSizes] = useState<Size[]>([]);
   const [range, setRange] = useState<{ from: string; to: string; half: boolean }>({ from: "", to: "", half: false });
   const [cost, setCost] = useState("");
+  const [costTouched, setCostTouched] = useState(false);
   const [price, setPrice] = useState("");
   const [place, setPlace] = useState("");
   const [photoIds, setPhotoIds] = useState<string[]>([]);
@@ -404,6 +405,7 @@ export function ProductPanel({
 
   const submit = async () => {
     setError(null);
+    if (!cost.trim()) setCostTouched(true);
     if (!found && articleHit) {
       articleRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
       articleRef.current?.focus();
@@ -644,8 +646,9 @@ export function ProductPanel({
             Убрать из документа
           </button>
         ) : (
+          // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
           <span>
-            Выбрано: <strong>{total}</strong>
+            Итого: <strong>{`${total} ${plural(total, forms)}`}</strong>
           </span>
         )
       }
@@ -844,7 +847,7 @@ export function ProductPanel({
           className="uk-sp__textarea"
           rows={3}
           aria-label="Описание"
-          placeholder="например: маломерит на полразмера; уход — сухой щёткой"
+          placeholder="например, особенности размера и ухода"
           maxLength={4000}
           disabled={!editable}
           value={ro ? (ro.description ?? "") : card.description}
@@ -950,7 +953,16 @@ export function ProductPanel({
         )}
       </PanelSection>
       <PanelSection title="Цена и место">
-        <PanelRow label="Закупочная цена, за ед." error={errs.cost}>
+        {/* «Закупка не указана» — только когда поле оставили пустым или сохранили без закупки (замечание 79 к b1.6). */}
+        <PanelRow
+          label="Закупочная цена, за ед."
+          error={errs.cost}
+          hint={costTouched && !cost.trim() ? "Закупка не указана — прибыль по товару не считается" : null}
+          check={() => {
+            if (!cost.trim()) setCostTouched(true);
+            return null;
+          }}
+        >
           {(id) => (
             <MoneyInput
               id={id}
@@ -977,7 +989,6 @@ export function ProductPanel({
           )}
         </PanelRow>
         {markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
-        {!cost.trim() && <span className="uk-sp__hint">Закупка не указана — прибыль по товару не считается</span>}
         {costT !== null && priceT !== null && priceT < costT && (
           <span className="uk-sp__warn" role="status">
             Ниже закупочной на {formatMoney(costT - priceT)}

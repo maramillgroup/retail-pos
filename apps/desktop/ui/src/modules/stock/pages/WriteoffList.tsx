@@ -442,7 +442,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             setFilters(draftFilters);
             setPanel(false);
           }}
-          showLabel={draftFilters ? `Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}` : "Проверьте даты периода"}
+          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
         >
           <FilterField label="Период">
             {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
@@ -451,7 +451,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
           <Choice label="Поставщик" all="Все" value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
           <Choice label="Статус" all="Все" value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
           <Choice label="Автор" all="Все" value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
-          <Choice label="С фото" all="Не важно" value={draft.rest.photos} options={PHOTOS} onChange={(v) => setRest({ photos: v })} />
+          <Choice label="С фото" all="Все" value={draft.rest.photos} options={PHOTOS} onChange={(v) => setRest({ photos: v })} />
         </FilterPanel>
       )}
       <FilterChips chips={chips} />
