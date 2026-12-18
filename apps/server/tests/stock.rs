@@ -2844,6 +2844,37 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
         keep37.body["message"],
         "Размер 37 не убрать: по нему уже были приходы или продажи"
     );
+    // Замечание 91 к b1.6: по товару были приходы — категорию с другой размерной сеткой выбрать нельзя.
+    let cats = get(&app, &owner, "/api/v1/catalog/references").await.body["categories"].clone();
+    let shoes_scale = cats
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == json!(r.shoes))
+        .unwrap()["size_scale_id"]
+        .clone();
+    let other = cats
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["size_scale_id"] != shoes_scale)
+        .expect("категория с другой сеткой");
+    let moved = post(
+        &app,
+        &owner,
+        &edit,
+        body(version, 2_000_000, json!({ "category_id": other["id"] })),
+    )
+    .await;
+    assert_eq!(moved.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", moved.body);
+    assert!(
+        moved.body["message"]
+            .as_str()
+            .unwrap()
+            .contains("той же размерной сеткой"),
+        "{:?}",
+        moved.body
+    );
     let removed = post(
         &app,
         &owner,
