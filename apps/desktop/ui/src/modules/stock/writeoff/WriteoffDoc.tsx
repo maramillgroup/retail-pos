@@ -432,7 +432,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         </span>
       ),
     },
-    { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
+    { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "supplier", title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
     // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
     {

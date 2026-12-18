@@ -423,8 +423,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
-    { key: "place", title: "Место", render: (l) => locationCode(l.location_id) },
-    { key: "cost", title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
+    // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом
+    // «Закупочная цена»; «Сумма закупа» и «×» остаются видны.
+    { key: "place", hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
+    { key: "cost", hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
     { key: "price", title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
     { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
     {

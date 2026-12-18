@@ -24,6 +24,7 @@ export function SupplierPanel({
   onSaved,
   onDeleted,
   onClose,
+  receipts,
 }: {
   session: string;
   /** `null` — новый поставщик. */
@@ -33,6 +34,8 @@ export function SupplierPanel({
   /** «Удалить поставщика» — только в списке поставщиков (дубль без приходов, замечание 71 к b1.2). */
   onDeleted?: () => void;
   onClose: () => void;
+  /** Приходов у поставщика: есть — окно сразу говорит «нельзя удалить» (замечание 25 к b1.5). */
+  receipts?: number;
 }) {
   const [initial] = useState<SupplierInput>(() =>
     supplier ? { ...supplier, phone: formatPhone(supplier.phone) || null, whatsapp: formatPhone(supplier.whatsapp) || null } : { name: "", tax_id: null, contact_name: null, phone: null, whatsapp: null, city: null, address: null, payment_delay_days: null, delivery_terms: null },
@@ -192,6 +195,7 @@ export function SupplierPanel({
         <ConfirmDialog
           title={`Удалить поставщика «${supplier.name}»?`}
           text="Можно удалить, только если его нет в приходах и товарах — например, дубль."
+          blocked={receipts ? `Нельзя удалить: у поставщика есть приходы (${receipts}). Удалить можно только дубль без приходов.` : undefined}
           okLabel="Удалить"
           pin={false}
           onConfirm={remove}

@@ -410,7 +410,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
-    { key: "place", title: "Место", render: (l) => l.location_code ?? "—" },
+    { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "old", title: "Было", render: (l) => <span className="rv-money">{formatMoney(l.sale_price)}</span> },
     { key: "new", title: "Стало", render: (l) => <b className="rv-money">{formatMoney(l.new_price)}</b> },
     // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
