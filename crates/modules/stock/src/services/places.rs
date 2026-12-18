@@ -22,11 +22,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &PlaceFilter) -> AppResult<PlaceList> {
     tx.commit().await?;
 
     let stock = &stock;
-    let q =
-        f.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(platform::text::fold);
+    let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let stale = Utc::now().date_naive() - Duration::days(30);
     let rows: Vec<PlaceRow> = zones
         .into_iter()
@@ -44,12 +40,11 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &PlaceFilter) -> AppResult<PlaceList> {
             })
         })
         .filter(|p| {
-            let text_ok = q.as_ref().is_none_or(|q| {
-                platform::text::fold(&p.place.code).contains(q.as_str())
-                    || p.place
-                        .description
-                        .as_deref()
-                        .is_some_and(|d| platform::text::fold(d).contains(q.as_str()))
+            let text_ok = q.is_none_or(|q| {
+                let fields = [Some(p.place.code.as_str()), p.place.description.as_deref()]
+                    .into_iter()
+                    .flatten();
+                platform::text::matches_words(fields, q)
             });
             let zone_ok = f.zone_id.is_none_or(|z| p.zone_id == z);
             let goods_ok = match f.goods.as_deref() {

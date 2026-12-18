@@ -28,7 +28,8 @@ pub struct ProductListRow {
     pub last_sale: Option<DateTime<Utc>>,
 }
 
-/// Действующие товары (не черновые, не архивные) по тексту: название, артикул (шаблон ILIKE) или штрихкод.
+/// Действующие товары (не черновые, не архивные) по тексту: каждое слово — в названии, типе или артикуле
+/// (`app_match`, замечания 111–113 к b1.6), или штрихкод целиком.
 /// Точное совпадение артикула или штрихкода — первым, частичные — ниже, по названию.
 pub async fn list(
     conn: &mut PgConnection,
@@ -71,7 +72,7 @@ pub async fn list(
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND ($2::text IS NULL
-                  OR app_fold(p.name || ' ' || p.article) LIKE app_fold($2) ESCAPE '\'
+                  OR app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $2)
                   OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                              WHERE k.product_id = p.id AND bc.code = $3))
            ORDER BY (lower(p.article) = lower($3)

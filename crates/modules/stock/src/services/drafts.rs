@@ -321,7 +321,8 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
         author_id: f.author_id,
         reason_id: f.reason_id,
         number: q.as_deref().and_then(|v| v.trim_start_matches('№').trim().parse().ok()),
-        pattern: q.as_deref().map(like_pattern),
+        // Запрос как набран: слова и номер разбирает `stock_list_match` (замечания 111–114 к b1.6).
+        pattern: q.clone(),
         photos: match f.photos.as_deref() {
             Some("with") => Some(true),
             Some("without") => Some(false),
@@ -392,18 +393,6 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
             })
             .collect(),
     })
-}
-
-/// Шаблон ILIKE: «%текст%» с экранированием `%`, `_` и `\`.
-pub(crate) fn like_pattern(q: &str) -> String {
-    let escaped: String = q
-        .chars()
-        .flat_map(|c| match c {
-            '%' | '_' | '\\' => vec!['\\', c],
-            c => vec![c],
-        })
-        .collect();
-    format!("%{escaped}%")
 }
 
 /// Диапазон размеров нового товара по умолчанию — из прошлого прихода этого типа, иначе пусто (ТЗ 9.4).

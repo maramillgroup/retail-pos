@@ -24,11 +24,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
     let mut cities: Vec<String> = suppliers.iter().filter_map(|s| s.city.clone()).collect();
     cities.sort();
     cities.dedup();
-    let q =
-        f.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(platform::text::fold);
+    let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let city = f.city.as_deref().map(str::trim).filter(|c| !c.is_empty());
     let rows: Vec<SupplierRow> = suppliers
         .into_iter()
@@ -43,8 +39,8 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
         })
         .filter(|row| {
             let s = &row.supplier;
-            let text_ok = q.as_ref().is_none_or(|q| {
-                [
+            let text_ok = q.is_none_or(|q| {
+                let fields = [
                     Some(&s.name),
                     s.tax_id.as_ref(),
                     s.contact_name.as_ref(),
@@ -52,7 +48,8 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
                 ]
                 .into_iter()
                 .flatten()
-                .any(|v| platform::text::fold(v).contains(q.as_str()))
+                .map(String::as_str);
+                platform::text::matches_words(fields, q)
             });
             let city_ok = city.is_none_or(|c| s.city.as_deref() == Some(c));
             let year = stats.get(&s.id).is_some_and(|x| x.year_cost > 0);

@@ -505,7 +505,8 @@ pub struct FoundRow {
     pub location_code: Option<String>,
 }
 
-/// Действующие товары по части названия или артикула (индекс trgm) либо по точному штрихкоду. Точное совпадение
+/// Действующие товары: каждое слово запроса — в названии, типе или артикуле (`app_match`, замечания 111–113
+/// к b1.6), либо точный штрихкод. Точное совпадение
 /// артикула или штрихкода — первым (и не отрезается лимитом), частичные — ниже, по названию.
 pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i64) -> AppResult<Vec<FoundRow>> {
     Ok(sqlx::query_as!(
@@ -517,7 +518,7 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
            LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
-             AND (app_fold(p.name || ' ' || p.article) LIKE app_fold($1) ESCAPE '\'
+             AND (app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $1)
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                              WHERE s.product_id = p.id AND b.code = $2))
            ORDER BY (lower(p.article) = lower($2)

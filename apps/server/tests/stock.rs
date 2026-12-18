@@ -739,6 +739,36 @@ async fn search_history_and_labels_for_screens() {
         );
         assert_eq!(p["skus"][1]["qty"].as_i64(), Some(3));
     }
+    // Замечания 111, 113 к b1.6: слова не подряд, артикул без дефиса и в русской раскладке («ие» — клавиши «bt»).
+    for q in ["замша ботильоны", "ботильоны bt001", "bt001", "ие-001", "ие 001"] {
+        let found = get(&app, &seller, &format!("/api/v1/stock/products?q={}", urlencode(q))).await;
+        assert_eq!(
+            found.body[0]["article"].as_str(),
+            Some("BT-001"),
+            "{q}: {:?}",
+            found.body
+        );
+    }
+    let none = get(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/products?q={}", urlencode("ботильоны кеды")),
+    )
+    .await;
+    assert_eq!(none.body.as_array().map(Vec::len), Some(0), "{:?}", none.body);
+    // Замечание 114: число — номер документа целиком, «№1» тоже.
+    for q in ["1", "№1", "№ 1"] {
+        let docs = get(&app, &owner, &format!("/api/v1/stock/receipts?q={}", urlencode(q))).await;
+        assert_eq!(docs.body["count"].as_i64(), Some(1), "{q}: {:?}", docs.body);
+        assert_eq!(docs.body["rows"][0]["number"].as_i64(), Some(1), "{q}");
+    }
+    let docs = get(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts?q={}", urlencode("замша bt001")),
+    )
+    .await;
+    assert_eq!(docs.body["count"].as_i64(), Some(1), "{:?}", docs.body);
     let short = get(&app, &seller, "/api/v1/stock/products?q=B").await;
     assert_eq!(short.body.as_array().unwrap().len(), 0);
     let pct = get(&app, &seller, "/api/v1/stock/products?q=%25%25").await;
