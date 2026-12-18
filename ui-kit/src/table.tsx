@@ -153,7 +153,13 @@ export function DataTable<T>({
     },
     (k) => k !== allKeys[0],
   );
-  const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && boxWidth < c.hideBelow);
+  // Содержимое шире окна (длинные названия, суммы) — второстепенные столбцы прячутся и сверх `hideBelow`, по одному,
+  // начиная с самого второстепенного (наибольший `hideBelow`, при равных — правый), пока таблица не поместится (аудит b1.7: «Приходы» на
+  // 1440 шире на 159 px). Сбрасывается при смене ширины окна и набора столбцов.
+  const [fit, setFit] = useState<{ layout: string; keys: string[] }>({ layout: "", keys: [] });
+  const fitLayout = `${(order ?? []).join(",")}|${(hidden ?? []).join(",")}|${boxWidth}`;
+  const fitKeys = fit.layout === fitLayout ? fit.keys : [];
+  const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && (boxWidth < c.hideBelow || fitKeys.includes(c.key)));
   const cols = ordered.filter((c) => !hidden?.includes(c.key) && !narrowHidden(c));
   // Спрятанные по ширине столбцы уменьшают ширину таблицы, но не отменяют её: оставшиеся не сжимаются, а таблица
   // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
@@ -173,13 +179,25 @@ export function DataTable<T>({
       const key = th.dataset.col ?? "";
       const cs = getComputedStyle(th);
       const w = th.getBoundingClientRect().width - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
-      if (w > (grown.current.w[key] ?? 0) + 0.5) {
-        grown.current.w[key] = Math.ceil(w);
+      // Вниз: растянутая по окну ширина с округлением вверх делала таблицу шире окна на 1–2 px (аудит b1.7).
+      if (w > (grown.current.w[key] ?? 0) + 1) {
+        grown.current.w[key] = Math.floor(w);
         changed = true;
       }
     });
     if (changed) setGrownTick((n) => n + 1);
   }, [shown, layoutKey]);
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    // Только на широком окне: на узком таблица прокручивается вбок с закреплённым первым столбцом (§8.5).
+    if (!w || boxWidth < 900 || w.scrollWidth <= w.clientWidth + 1) return;
+    // Самый второстепенный — с наибольшим `hideBelow`; при равных — правый.
+    const next = cols
+      .map((c, i) => ({ c, i }))
+      .filter(({ c }) => c.hideBelow)
+      .sort((a, b) => (b.c.hideBelow ?? 0) - (a.c.hideBelow ?? 0) || b.i - a.i)[0]?.c;
+    if (next) setFit({ layout: fitLayout, keys: [...fitKeys, next.key] });
+  });
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);
   const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));
