@@ -37,7 +37,10 @@ export function SuggestInput({
   const box = visible ? ref.current?.getBoundingClientRect() : undefined;
   // Внизу окна места нет (поле над кнопками панели) — список открывается вверх.
   const height = Math.min(280, shown.length * 36 + 8);
-  const up = box ? window.innerHeight - box.bottom < height + 8 && box.top > height + 8 : false;
+  // Вниз — если помещаются хотя бы три подсказки (список укорачивается и прокручивается); вверх — только когда внизу
+  // совсем нет места: вверху поле цены с ошибкой, его не закрывать (замечание 76 к b1.6).
+  const below = box ? window.innerHeight - box.bottom - 12 : 0;
+  const up = box ? below < Math.min(height, 116) && box.top > height + 8 : false;
   const pick = (v: string) => {
     onChange(v);
     setOpen(false);
@@ -88,7 +91,7 @@ export function SuggestInput({
       />
       {box &&
         createPortal(
-          <ul className="uk-suggest" role="listbox" style={up ? { left: box.left, bottom: window.innerHeight - box.top + 4, width: box.width } : { left: box.left, top: box.bottom + 4, width: box.width }}>
+          <ul className="uk-suggest" role="listbox" style={up ? { left: box.left, bottom: window.innerHeight - box.top + 4, width: box.width } : { left: box.left, top: box.bottom + 4, width: box.width, maxHeight: Math.max(116, Math.min(280, below)) }}>
             {shown.map((o, i) => (
               <li
                 key={o}

@@ -179,7 +179,7 @@ export function DataTable<T>({
       }
     });
     if (changed) setGrownTick((n) => n + 1);
-  });
+  }, [shown, layoutKey]);
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);
   const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));

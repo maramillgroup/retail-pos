@@ -1,0 +1,160 @@
+import { expect, test, type Page } from "@playwright/test";
+import { pick, scanCode, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/** Замечания заказчика к сборке b1.6 (части 1–8): тесты действий. */
+const seed = readSeed();
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+async function stockTab(page: Page, tab: string) {
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+}
+
+const found = (page: Page) => page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
+
+test("66, 96, 109, 107: «Всего» без поиска, «Найдено» с поиском, без нулевых итогов, «Очистить поиск»; у неработающего поиска нет ⌘K", async ({ page }) => {
+  await enter(page);
+  await expect(page.locator(".uk-tsearch__kbd")).toHaveCount(0);
+  await stockTab(page, "Товары");
+  await expect(found(page)).toContainText(/^Всего: \d+ товар/);
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("нет-такого-товара-xyz");
+  await expect(found(page)).toHaveText("Найдено: 0 товаров");
+  await page.getByRole("button", { name: "Очистить поиск" }).click();
+  await expect(found(page)).toContainText(/^Всего: /);
+
+  await stockTab(page, "Поставщики");
+  await page.getByPlaceholder(/Поиск/).first().fill("нет-такого-поставщика-xyz");
+  await expect(found(page)).toHaveText("Найдено: 0 поставщиков");
+  await expect(page.getByRole("button", { name: "Очистить поиск" })).toBeVisible();
+});
+
+test("111: слова поиска не подряд и в другом порядке находят товар", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  const table = page.getByRole("table", { name: "Товары" });
+  const name = (await table.locator("tbody .uk-rowlink").first().innerText()).split("\n")[0].trim();
+  const words = name.replace(/[,.]/g, " ").split(/\s+/).filter((w) => w.length > 2);
+  test.skip(words.length < 2, "в названии одно слово");
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill(`${words[words.length - 1]} ${words[0]}`.replace(/ё/g, "е"));
+  await expect(found(page)).toContainText(/^Найдено: [1-9]\d* товар/);
+  await expect(table).toContainText(name);
+});
+
+test("100, 101: у «Выбрано» — «Печать этикеток» и «Снять выбор»; галочка «−» в заголовке снимает выбор", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  const table = page.getByRole("table", { name: "Товары" });
+  await table.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
+  const sel = page.locator(".uk-found__sel");
+  await expect(sel).toContainText("Выбрано: 1");
+  await expect(sel.getByRole("button", { name: "Печать этикеток" })).toBeVisible();
+  await sel.getByRole("button", { name: "Снять выбор" }).click();
+  await expect(sel).not.toContainText("Выбрано");
+  // Часть строк выбрана — галочка в заголовке снимает выбор, а не выбирает все.
+  await table.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
+  await table.getByRole("checkbox", { name: "Выбрать все строки на странице" }).click();
+  await expect(sel).not.toContainText("Выбрано");
+  await table.getByRole("checkbox", { name: "Выбрать все строки на странице" }).click();
+  await expect(sel).toContainText("Выбрано");
+  await sel.getByRole("button", { name: "Печать этикеток" }).click();
+  await expect(page).toHaveURL(/#\/stock\/labels\?from=products/);
+});
+
+test("81: цена «от» больше «до» — красные поля, кнопка остаётся «Показать …» и фильтр не применяется", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await page.getByLabel("Цена от").fill("30 000");
+  await page.getByLabel("Цена до").fill("10 000");
+  await expect(page.getByLabel("Цена от")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Цена до")).toHaveAttribute("aria-invalid", "true");
+  const show = page.getByRole("button", { name: /^Показать \d+ товар/ });
+  await show.click();
+  await expect(page.getByLabel("Цена до")).toBeVisible();
+});
+
+test("103, 104: окно PIN — одного вида, буквы дают подсказку, место под ошибку есть заранее", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Связь и копии" }).click();
+  await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
+  const before = (await ask.boundingBox())?.height ?? 0;
+  await ask.getByRole("button", { name: "Отвязать" }).click();
+  await expect(ask.getByRole("alert")).toHaveText("Введите PIN-код из 4 цифр или отсканируйте бейдж");
+  expect(Math.abs(((await ask.boundingBox())?.height ?? 0) - before)).toBeLessThan(2);
+  await ask.getByLabel("PIN-код").pressSequentially("ab");
+  await expect(ask.getByRole("alert")).toHaveText("В PIN-коде только цифры");
+  await ask.getByLabel("PIN-код").pressSequentially("1");
+  await expect(ask.getByRole("alert")).toHaveText("");
+  await ask.getByRole("button", { name: "Отмена" }).click();
+});
+
+test("116, 117: второй скан закрывает «Штрихкод не найден» и сразу отрабатывается", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await scanCode(page, "4870000000777");
+  const dialog = page.getByRole("dialog", { name: "Штрихкод не найден" });
+  await expect(dialog).toContainText("4870000000777");
+  await expect(dialog).toContainText("штрихкод будет привязан к первому размеру");
+  await scanCode(page, "4870000000883");
+  await expect(dialog).toContainText("4870000000883");
+  await dialog.getByRole("button", { name: "Закрыть" }).click();
+});
+
+test("122: «Поделиться» на 640 px — лист вписан в ширину, кнопки внизу окна", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  const prev = page.getByLabel("Предпросмотр");
+  await expect(prev).toBeVisible();
+  const zoom = await prev.evaluate((el) => Number(getComputedStyle(el).zoom || "1"));
+  expect(zoom).toBeLessThan(1);
+  const foot = await page.locator(".uk-sh__foot").boundingBox();
+  expect((foot?.y ?? 0) + (foot?.height ?? 0)).toBeLessThanOrEqual(800);
+  expect(foot?.y ?? 0).toBeGreaterThan(600);
+  await page.locator(".uk-sh__foot").getByRole("button", { name: "Отмена" }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
+test("126: пустой список этикеток — серый контур «Выберите товар» без выдуманных данных", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/stock/labels?from=products";
+  });
+  await expect(page.locator(".lbls__blank")).toHaveText("Выберите товар");
+  await expect(page.getByLabel("Превью этикетки")).not.toContainText("Название товара");
+});
+
+test("74: «Новое место» — подсказка полки у поля, без «——» в пустом коде", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Места хранения");
+  await page.getByRole("button", { name: "Новое место" }).click();
+  const item = page.getByRole("menuitem", { name: "Новое место" });
+  if (await item.count()) await item.click();
+  const panel = page.getByRole("dialog", { name: "Новое место" });
+  await expect(panel).toContainText("Необязательна: без неё код короче — A5");
+  await expect(panel.getByLabel("Описание")).toHaveAttribute("placeholder", "например, у окна или у примерочной");
+  await expect(panel).not.toContainText("L—");
+  await panel.getByRole("button", { name: "Отмена" }).click();
+});
+
+test("89: карточка товара — «Изменить», «Переоценить», «Этикетки» подписями", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.getByRole("table", { name: "Товары" }).locator("tbody .uk-rowlink").first().click();
+  for (const t of ["Изменить", "Переоценить", "Этикетки"]) await expect(page.locator(".uk-tb__text", { hasText: t })).toBeVisible();
+});
