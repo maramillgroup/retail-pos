@@ -26,7 +26,6 @@ import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
-import { ChangePinForm } from "./ChangePin";
 import { CrumbsProvider } from "./crumbs";
 import { journalText } from "./journal";
 import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
@@ -86,7 +85,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, []);
   const [peek, setPeek] = useState(false);
   const justToggled = useRef(false);
-  const [pinDialog, setPinDialog] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -155,7 +153,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     }
   };
 
-  const closePin = useCallback(() => setPinDialog(false), []);
   const clearToast = useCallback(() => setToast(null), []);
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
 
@@ -174,7 +171,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, []);
   // Перед отправкой — окно: что уходит и чего в журнале нет (замечание 35 к b1.3).
   const [askJournal, setAskJournal] = useState(false);
-  const [askUnlink, setAskUnlink] = useState(false);
   const sendJournal = async () => {
     const device = prefs.deviceToken();
     if (!device) return;
@@ -206,10 +202,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if ((mod && e.key.toLowerCase() === "r") || e.key === "F5") {
+      // ⌘R / F5 окно не перезагружают, без сообщения (замечание 66 к b1.6). ⌘F — по клавише, а не по букве:
+      // так же и в русской раскладке.
+      if ((mod && e.code === "KeyR") || e.key === "F5") {
         e.preventDefault();
-        setToast("Обновлять окно не нужно — данные обновляются сами");
-      } else if (mod && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "а")) {
+      } else if (mod && e.code === "KeyF") {
         const box = document.querySelector<HTMLInputElement>('[aria-modal="true"] input[type="search"], .uk-frame__main input[type="search"]');
         if (box) {
           e.preventDefault();
@@ -223,15 +220,18 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, []);
 
   const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
+  // Меню магазина — только имя и роль, «Сменить пользователя» и версия (замечание 62 к b1.6): смена PIN — в
+  // «Настройки › PIN и защита», «Отвязать» — в «Настройки › Связь и копии», журнал и поддержка — в «Справке» macOS.
+  // На Windows и в браузере «Справки» нет — эти два пункта остаются здесь до «Помощника».
+  const noHelpMenu = detectPlatform(navigator.userAgent) !== "macos";
   const menu: StoreMenuItem[] = [
     { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Сменить пользователя: отсканируйте бейдж или введите PIN-код") },
-    { label: "Сменить свой PIN-код", icon: "key", onClick: () => setPinDialog(true) },
-    ...(allowed.includes("settings") ? [{ label: "Настройки", icon: "settings" as const, onClick: () => void (window.location.hash = "#/settings") }] : []),
-    { label: "Другие магазины — позже", later: true },
-    { label: "Отправить журнал в поддержку", icon: "file", onClick: () => setAskJournal(true) },
-    ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
-    // Отвязать компьютер может владелец (замечание 38 к b1.3); с экрана входа — «Подключить другой магазин».
-    ...(me.permissions.includes("settings.company") ? [{ label: "Отвязать этот компьютер", icon: "xCircle" as const, onClick: () => setAskUnlink(true) }] : []),
+    ...(noHelpMenu
+      ? [
+          { label: "Отправить журнал в поддержку", icon: "file" as const, onClick: () => setAskJournal(true) },
+          ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
+        ]
+      : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
     { label: `Версия ${__APP_VERSION__}`, later: true },
   ];
@@ -281,7 +281,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
-            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} />
+            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : (
@@ -293,20 +293,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
         </NumbersContext.Provider>
       </AppFrame>
 
-      {pinDialog && (
-        <Dialog title="Сменить свой PIN-код" onClose={closePin}>
-          <ChangePinForm
-            session={session}
-            knownCurrent={null}
-            forced={false}
-            onDone={() => {
-              setPinDialog(false);
-              setToast("PIN-код изменён");
-            }}
-            onCancel={closePin}
-          />
-        </Dialog>
-      )}
       {askJournal && (
         <ConfirmDialog
           title="Отправить журнал в поддержку?"
@@ -319,20 +305,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             await sendJournal();
           }}
           onClose={() => setAskJournal(false)}
-        />
-      )}
-      {askUnlink && (
-        <ConfirmDialog
-          variant="pin"
-          title="Отвязать этот компьютер?"
-          text={`Компьютер перестанет входить в магазин «${me.store_name}». Подтвердите PIN-кодом владельца. Чтобы подключить снова, понадобятся e-mail и пароль владельца.`}
-          okLabel="Отвязать"
-          onConfirm={async (by) => {
-            // Опасное действие — PIN владельца (§8.3; замечание 5 к b1.5).
-            await api.unlinkDeviceByOwner(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
-            await onUnlink(true);
-          }}
-          onClose={() => setAskUnlink(false)}
         />
       )}
       <LeaveGuardHost />

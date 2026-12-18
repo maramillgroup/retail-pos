@@ -47,18 +47,21 @@ test("1, 2, 4, 37: меню по кругу «полное → значки → 
 
 test("5, 6: «Отвязать этот компьютер» — с PIN-кодом; «Сменить свой PIN-код» — «Отмена» и ошибка у поля", async ({ page }) => {
   await enter(page);
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
-  await page.getByRole("menuitem", { name: "Отвязать этот компьютер" }).click();
+  // Оба — в «Настройках» (замечание 62 к b1.6).
+  const settings = async (tab: string) => {
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+    await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: tab }).click();
+  };
+  await settings("Связь и копии");
+  await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
   await expect(ask.getByLabel("PIN-код")).toBeVisible();
   await ask.getByRole("button", { name: "Отмена" }).click();
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
-  await page.getByRole("menuitem", { name: "Сменить свой PIN-код" }).click();
-  const pin = page.getByRole("dialog");
+  await settings("PIN и защита");
+  const pin = page.locator(".set-card");
   await expect(pin.getByRole("button", { name: "Отмена" })).toBeVisible();
   await pin.getByRole("button", { name: "Сохранить" }).click();
   await expect(pin.getByRole("alert")).toHaveText("Введите текущий PIN-код — 4 цифры");
-  await pin.getByRole("button", { name: "Отмена" }).click();
 });
 
 test("8: «Приходы этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Месяц»", async ({ page }) => {

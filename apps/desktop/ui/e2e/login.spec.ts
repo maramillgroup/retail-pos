@@ -95,17 +95,19 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(roles).toContainText("Управляющий");
   });
 
-  test("меню значков и смена своего PIN из меню магазина", async () => {
+  test("меню значков; смена своего PIN — в «Настройки › PIN и защита»", async () => {
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
+    // Меню магазина — только «Сменить пользователя» и версия (замечание 62 к b1.6).
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
-    await page.getByRole("menuitem", { name: "Сменить свой PIN-код" }).click();
-    await expect(page.getByRole("dialog", { name: "Сменить свой PIN-код" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Сменить свой PIN-код" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+    await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "PIN и защита" }).click();
+    await expect(page.getByRole("heading", { name: "Сменить свой PIN-код" })).toBeVisible();
   });
 
   test("смена пользователя: продавец входит по бейджу (сканер) и видит только свои разделы", async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button, ErrorBanner, PickList, Skeleton, useLeaveGuard, type NumberSettings } from "@retail/ui-kit";
+import { Button, ConfirmDialog, ErrorBanner, PickList, Skeleton, useLeaveGuard, type NumberSettings } from "@retail/ui-kit";
+import { ChangePinForm } from "../../app/ChangePin";
 import { api, type UnitView } from "../../api/client";
 import { RolesPage } from "./Roles";
 import { SettingsTabs } from "./tabs";
@@ -10,11 +11,15 @@ export function SettingsSection({
   permissions,
   onLock,
   onNumbers,
+  onUnlink,
+  storeName,
 }: {
   session: string;
   permissions: string[];
   onLock: (reason: string | null) => void;
   onNumbers: (n: NumberSettings) => void;
+  onUnlink: (revoked?: boolean) => Promise<void>;
+  storeName: string;
 }) {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
@@ -24,6 +29,8 @@ export function SettingsSection({
   }, []);
   const company = permissions.includes("settings.company");
   const roles = permissions.includes("settings.roles");
+  if (hash.startsWith("#/settings/security")) return <SecurityPage session={session} company={company} roles={roles} />;
+  if (hash.startsWith("#/settings/sync") && company) return <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />;
   if ((hash.startsWith("#/settings/company") && company) || !roles) return <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />;
   return <RolesPage session={session} onLock={onLock} canCompany={company} />;
 }
@@ -144,6 +151,66 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
           </>
         )}
       </div>
+    </section>
+  );
+}
+
+/** «Настройки › PIN и защита»: смена своего PIN-кода (замечание 62 к b1.6; раньше — в меню магазина). */
+function SecurityPage({ session, company, roles }: { session: string; company: boolean; roles: boolean }) {
+  const [done, setDone] = useState(false);
+  const [key, setKey] = useState(0);
+  return (
+    <section className="page">
+      <SettingsTabs current="security" company={company} roles={roles} />
+      <p className="page__lead">Свой PIN-код для входа и подтверждения действий</p>
+      <div className="uk-card set-card">
+        <h2 className="set-card__title">Сменить свой PIN-код</h2>
+        <ChangePinForm
+          key={key}
+          session={session}
+          knownCurrent={null}
+          forced={false}
+          onDone={() => {
+            setDone(true);
+            setKey((k) => k + 1);
+          }}
+          onCancel={() => setKey((k) => k + 1)}
+        />
+        {done && <span aria-live="polite">PIN-код изменён</span>}
+      </div>
+    </section>
+  );
+}
+
+/** «Настройки › Связь и копии»: «Отвязать этот компьютер» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
+function SyncPage({ session, roles, storeName, onUnlink }: { session: string; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
+  const [ask, setAsk] = useState(false);
+  return (
+    <section className="page">
+      <SettingsTabs current="sync" company roles={roles} />
+      <p className="page__lead">Подключение этого компьютера к магазину</p>
+      <div className="uk-card set-card">
+        <h2 className="set-card__title">Этот компьютер</h2>
+        <p className="set-row__hint">Компьютер подключён к магазину «{storeName}». Отвязать может только владелец своим PIN-кодом; подключить снова — e-mail и паролем владельца.</p>
+        <div className="set-card__foot">
+          <Button variant="danger" onClick={() => setAsk(true)}>
+            Отвязать этот компьютер
+          </Button>
+        </div>
+      </div>
+      {ask && (
+        <ConfirmDialog
+          variant="pin"
+          title="Отвязать этот компьютер?"
+          text={`Компьютер перестанет входить в магазин «${storeName}». Подтвердите PIN-кодом владельца.`}
+          okLabel="Отвязать"
+          onConfirm={async (by) => {
+            await api.unlinkDeviceByOwner(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+            await onUnlink(true);
+          }}
+          onClose={() => setAsk(false)}
+        />
+      )}
     </section>
   );
 }
