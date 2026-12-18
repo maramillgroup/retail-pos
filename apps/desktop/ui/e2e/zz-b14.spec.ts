@@ -146,11 +146,6 @@ test("38, 69: на экране входа «Подключить другой �
   await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Подключить другой магазин" })).toHaveCount(0);
 });
-  await expect(ask).toContainText("e-mail и пароль владельца");
-  await ask.getByRole("button", { name: "Отвязать и подключить" }).click();
-  await expect(page.getByRole("button", { name: "Зарегистрировать компьютер" })).toBeVisible();
-  expect(await page.evaluate(() => window.localStorage.getItem("retail.device_token"))).toBeNull();
-});
 
 test("10, 11, 30: товары — таблетки размеров целиком, фильтр с полуразмерами; на 640 px «Цена» — прокруткой вбок", async ({ page }) => {
   await enter(page);
