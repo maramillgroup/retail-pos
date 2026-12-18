@@ -551,7 +551,8 @@ td.uk-szt__qty { padding: 6px 12px !important; }
 .uk-counted { position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
 .uk-counted > input { flex: 1 1 auto; min-width: 0; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 56px 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); box-sizing: border-box; }
 .uk-counted__n { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
-.uk-counted__n--full { color: var(--danger); }
+/* Предел длины достигнут — это не ошибка: счётчик «12/12» не красный (замечание 8 к b1.4). */
+.uk-counted__n--full { color: var(--ink-2); font-weight: 600; }
 .uk-sp__field--err .uk-counted > input { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 
 /* Количество цифрами между «−» и «+» (замечание 10). */
@@ -609,3 +610,8 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-sh__name > input { flex: 1 1 auto; min-width: 0; }
 .uk-sh__ext { color: var(--muted); font-size: 14px; }
 .uk-sh__ok:disabled { opacity: 0.5; cursor: default; }
+/* Ошибка количества в ступеньке «− 2,5 +» — под полем, строка не раздвигается (замечание 1 к b1.4). */
+.stepper { position: relative; }
+.stepper .uk-numf { position: static; flex: 0 0 auto; }
+.stepper .uk-numf__err { position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; font-size: 12px; z-index: 2; background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.stepper .uk-numf > input.stepper__input { flex: 0 0 auto; width: 56px; min-height: 32px; padding: 0 4px; border-radius: 6px; font-size: 14px; font-weight: 600; text-align: center; }

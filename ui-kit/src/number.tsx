@@ -59,7 +59,7 @@ export function numberText(raw: string): string {
 export function numberError(text: string, rules: NumberRules): string | null {
   const t = text.replace(/[\s\u00a0]/g, "");
   if (!t) return null;
-  if (!ALLOWED.test(text)) return rules.decimals > 0 ? "Только цифры и запятая" : "Только цифры";
+  if (!ALLOWED.test(text)) return rules.decimals > 0 ? "Только цифры и одна запятая или точка" : "Только цифры";
   const norm = t.replace(/\./g, ",").replace(/-/g, "−");
   const minus = norm.startsWith("−");
   const body = minus ? norm.slice(1) : norm;

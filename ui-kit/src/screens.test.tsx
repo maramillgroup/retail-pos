@@ -358,3 +358,18 @@ describe("фото крупно (ADR-0020)", () => {
     expect(screen.getByRole("dialog").textContent).not.toContain("из");
   });
 });
+
+describe("коды у поля (замечание 8 к b1.4) — как на сервере", () => {
+  it("штрихкод и БИН", async () => {
+    const { barcodeError, taxIdError } = await import("./codes");
+    expect(barcodeError("4600000000015")).toBeNull();
+    expect(barcodeError("2000000000017")).toContain("контрольная цифра");
+    expect(barcodeError("abc-1234")).toBeNull();
+    expect(barcodeError("абв-1234")).toContain("латинские");
+    expect(barcodeError("2001")).toContain("EAN-13");
+    expect(taxIdError("123456789013")).toBeNull();
+    expect(taxIdError("123456789012")).toContain("контрольная цифра");
+    expect(taxIdError("12345abc")).toBe("БИН — 12 цифр");
+    expect(taxIdError("000000000000")).toContain("нулей");
+  });
+});

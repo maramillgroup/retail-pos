@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes } from "react";
+import { useEffect, useState, type InputHTMLAttributes } from "react";
 import { NumberField, QTY_RULES, moneyRules, parseNumber, percentRules, useNumbers, type NumberRules } from "./number";
 
 /**
@@ -66,27 +66,25 @@ export function QtyStepper({ label, value, onChange, rules = QTY_RULES, disabled
 }
 
 /**
- * Поле количества в ступеньке: свой текст, число отдаётся, только когда оно верное; неверное (2,5, −3, 1000) —
- * красная рамка и подсказка, значение не меняется молча (замечание 1 к b1.3).
+ * Поле количества в ступеньке: свой текст, число отдаётся, только когда оно верное. Неверное (2,5, −3, 1000)
+ * остаётся в поле и после выхода из него — с ошибкой у поля («Только целое число», «Не больше 999»), а основная
+ * кнопка панели не срабатывает, пока ошибка есть (замечание 1 к b1.4). «−» и «+» ставят верное число.
  */
 export function QtyInput({ label, value, rules, onChange, className, disabled }: { label: string; value: number; rules: NumberRules; onChange: (v: number) => void; className?: string; disabled?: boolean }) {
   const [text, setText] = useState(String(value));
-  const [editing, setEditing] = useState(false);
-  const shown = editing ? text : String(value);
+  // Число поменяли снаружи («−», «+», сложение строк) — поле показывает его; свой неверный текст не трогается.
+  useEffect(() => {
+    setText((t) => (parseNumber(t, rules) === value ? t : String(value)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   return (
     <NumberField
       className={className}
       aria-label={`${label}: количество`}
       rules={rules}
-      showError={false}
       disabled={disabled}
-      value={shown}
-      onFocus={(e) => {
-        setEditing(true);
-        setText(String(value));
-        e.currentTarget.select();
-      }}
-      onBlur={() => setEditing(false)}
+      value={text}
+      onFocus={(e) => e.currentTarget.select()}
       onChange={(v) => {
         setText(v);
         const n = parseNumber(v, rules);
@@ -99,7 +97,7 @@ export function QtyInput({ label, value, rules, onChange, className, disabled }:
 /** К первому полю с ошибкой: прокрутить и поставить курсор (замечание 2). */
 export function scrollToFirstError(root: ParentNode = document): void {
   requestAnimationFrame(() => {
-    const row = root.querySelector(".uk-sp__field--err, .uk-field--err, .uk-numf--err");
+    const row = root.querySelector(".uk-sp__field--err, .uk-field--err, .uk-numf--err") ?? root.querySelector('[aria-invalid="true"]');
     if (!row) return;
     row.scrollIntoView({ block: "center", behavior: "smooth" });
     row.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });

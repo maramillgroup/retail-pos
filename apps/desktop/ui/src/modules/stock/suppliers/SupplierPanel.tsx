@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog, PanelCancel, CountedInput, PanelRow, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError } from "@retail/ui-kit";
+import { ConfirmDialog, PanelCancel, CountedInput, PanelRow, SidePanel, formatPhone, phoneError, phoneText, scrollToFirstError, taxIdError } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
 
@@ -68,7 +68,8 @@ export function SupplierPanel({
     const e: Record<string, string> = {};
     if (!f.name.trim()) e.name = "Введите название поставщика";
     const bin = (f.tax_id ?? "").replace(/\s/g, "");
-    if (bin && !/^\d{12}$/.test(bin)) e.tax_id = "БИН — 12 цифр";
+    const binErr = taxIdError(bin);
+    if (binErr) e.tax_id = binErr;
     const phone = phoneError(f.phone);
     if (phone) e.phone = phone;
     const wa = phoneError(f.whatsapp);
@@ -98,7 +99,7 @@ export function SupplierPanel({
     }
   };
 
-  const field = (label: string, key: keyof SupplierInput, value: string | null, onChange: (v: string) => void, placeholder = "", opts: { type?: string; max?: number; required?: boolean; mode?: "numeric" | "tel" } = {}) => (
+  const field = (label: string, key: keyof SupplierInput, value: string | null, onChange: (v: string) => void, placeholder = "", opts: { type?: string; max?: number; required?: boolean; mode?: "numeric" | "tel"; check?: (v: string) => string | null } = {}) => (
     <PanelRow label={label} wide required={opts.required} error={errs[key]}>
       {(id) => (
         <CountedInput
@@ -108,7 +109,15 @@ export function SupplierPanel({
           disabled={!canEdit}
           inputMode={opts.mode}
           maxLength={opts.max ?? 160}
-          onChange={opts.type === "tel" ? (v) => onChange(phoneText(v)) : onChange}
+          onChange={(v) => {
+            onChange(opts.type === "tel" ? phoneText(v) : v);
+            if (errs[key]) setErrs((e) => ({ ...e, [key]: "" }));
+          }}
+          // Проверка — сразу при выходе из поля, как на сервере (замечание 8 к b1.4).
+          onBlur={() => {
+            const bad = opts.check && value ? opts.check(value) : null;
+            if (bad) setErrs((e) => ({ ...e, [key]: bad }));
+          }}
         />
       )}
     </PanelRow>
@@ -160,10 +169,10 @@ export function SupplierPanel({
         </span>
       )}
       {field("Название", "name", f.name, (v) => set({ name: v }), "ТОО или ИП", { required: true })}
-      {field("БИН / ИИН", "tax_id", f.tax_id, (v) => set({ tax_id: opt(v.replace(/\D/g, "")) }), "12 цифр", { max: 12, mode: "numeric" })}
+      {field("БИН / ИИН", "tax_id", f.tax_id, (v) => set({ tax_id: opt(v) }), "12 цифр", { max: 12, mode: "numeric", check: taxIdError })}
       {field("Контактное лицо", "contact_name", f.contact_name, (v) => set({ contact_name: opt(v) }), "", { max: 80 })}
-      {field("Телефон", "phone", f.phone, (v) => set({ phone: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel" })}
-      {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel" })}
+      {field("Телефон", "phone", f.phone, (v) => set({ phone: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel", check: phoneError })}
+      {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel", check: phoneError })}
       {field("Город", "city", f.city, (v) => set({ city: opt(v) }), "", { max: 60 })}
       {field("Адрес", "address", f.address, (v) => set({ address: opt(v) }), "", { max: 200 })}
       <PanelRow label="Условия" wide>

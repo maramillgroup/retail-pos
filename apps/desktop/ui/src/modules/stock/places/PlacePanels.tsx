@@ -9,6 +9,7 @@ import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api
 
 const RACK_RULES: NumberRules = { decimals: 0, min: 1, max: 999 };
 const SHELF_RULES: NumberRules = { decimals: 0, min: 0, max: 99 };
+const PLACE_SHELF_RULES: NumberRules = { decimals: 0, min: 1, max: 99 };
 
 /** Код места: «A5» или «D1-4» (ТЗ 7.7) — как на сервере. */
 export function placeCode(letter: string, rack: string, shelf: string): string {
@@ -208,11 +209,12 @@ export function PlacePanel({
         </span>
       )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!row} />
-      <PanelRow label="Стеллаж" required>
-        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" value={rack} onChange={(e) => setRack(e.target.value.replace(/\D/g, ""))} />}
+      {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
+      <PanelRow label="Стеллаж" required error={numberError(rack, RACK_RULES)}>
+        {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
       </PanelRow>
-      <PanelRow label="Полка">
-        {(id) => <input id={id} type="text" inputMode="numeric" className="uk-sp__short" placeholder="нет" value={shelf} onChange={(e) => setShelf(e.target.value.replace(/\D/g, ""))} />}
+      <PanelRow label="Полка" error={numberError(shelf, PLACE_SHELF_RULES)}>
+        {(id) => <NumberField id={id} className="uk-sp__short" placeholder="нет" rules={PLACE_SHELF_RULES} showError={false} value={shelf} onChange={setShelf} />}
       </PanelRow>
       <span className="uk-sp__hint uk-sp__hint--wrap">Полка необязательна: без неё код короче — A5.</span>
       <div className="uk-sp__row">

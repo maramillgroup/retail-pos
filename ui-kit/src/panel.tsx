@@ -1,3 +1,4 @@
+import { scrollToFirstError } from "./fields";
 import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 
 /** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
@@ -112,7 +113,21 @@ export function SidePanel({
         {(footer || footerStart) && (
           <footer className="uk-sp__foot">
             <span className="uk-sp__foot-start">{footerStart}</span>
-            <span className="uk-sp__foot-end">{footer}</span>
+            {/* Основная кнопка не срабатывает, пока в панели есть поле с ошибкой (количество 2,5, цена с буквами):
+                курсор — к первому такому полю (замечание 1 к b1.4). */}
+            <span
+              className="uk-sp__foot-end"
+              onClickCapture={(e) => {
+                const btn = (e.target as HTMLElement).closest("button");
+                const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
+                if (!btn || !btn.classList.contains("uk-btn48--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                scrollToFirstError(body);
+              }}
+            >
+              {footer}
+            </span>
           </footer>
         )}
         </PanelCloseContext.Provider>

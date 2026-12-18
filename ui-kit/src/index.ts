@@ -42,3 +42,4 @@ export { labelPaper, listPrinters, logRead, logWrite, openSupportChat, osSecretG
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
+export { barcodeError, isValidGtin, taxIdError } from "./codes";
