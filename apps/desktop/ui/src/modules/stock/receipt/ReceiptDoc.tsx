@@ -232,7 +232,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       setZones(z);
       if (g) setSuggestions(g);
     } catch (e) {
-      if (e instanceof RequestError && e.status === 404) setLoadError("Приход не найден");
+      // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
+      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("receipts"));
       else {
         const t = errorText(envRef.current, e, "Не удалось загрузить приход");
         if (t) setLoadError(t);

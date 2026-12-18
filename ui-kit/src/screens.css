@@ -685,3 +685,6 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 body { -webkit-user-select: none; user-select: none; }
 input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webkit-user-select: text; user-select: text; }
 .uk-a4__summary { margin: 6px 0 0; font-size: 9px; font-weight: 600; text-align: right; }
+/* Ошибка количества — слева от «− N +», а не под ним: в последней строке таблицы её срезал край (замечание 39 к b1.6). */
+.uk-stepper .uk-numf__err, .stepper .uk-numf__err { top: 50%; right: calc(100% + 6px); margin-top: 0; transform: translateY(-50%); box-shadow: 0 0 0 4px var(--surface); }
+.uk-cal__day:disabled { color: var(--faint); background: transparent; cursor: not-allowed; text-decoration: line-through; opacity: 0.6; }

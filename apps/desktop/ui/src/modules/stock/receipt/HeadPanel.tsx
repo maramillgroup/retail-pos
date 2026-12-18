@@ -119,6 +119,7 @@ export function HeadPanel({
           {(id) => (
             <DateField
               id={id}
+              max={today}
               value={date}
               onChange={(v) => {
                 setDate(v);

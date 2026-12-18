@@ -21,20 +21,28 @@ export function Stepper({
   max?: number;
   label: string;
 }) {
+  // Неверное число в поле — «+» и «−» неактивны, пока его не исправят (замечание 39 к b1.6).
+  const [bad, setBad] = useState(false);
   return (
     <div className="uk-stepper" role="group" aria-label={label}>
       {onChange && (
-        <button type="button" className="uk-stepper__btn" aria-label="Меньше" disabled={value <= min} onClick={() => onChange(value - 1)}>
+        <button type="button" className="uk-stepper__btn" aria-label="Меньше" disabled={bad || value <= min} onClick={() => onChange(value - 1)}>
           −
         </button>
       )}
       {onChange ? (
-        <QtyInput className="uk-stepper__value uk-stepper__input" label={label} value={value} rules={{ decimals: 0, min, max: max ?? 999 }} onChange={onChange} onInvalid={onInvalid} />
+        <QtyInput className="uk-stepper__value uk-stepper__input" label={label} value={value} rules={{ decimals: 0, min, max: max ?? 999 }}
+          onChange={onChange}
+          onInvalid={(b) => {
+            setBad(b);
+            onInvalid?.(b);
+          }}
+        />
       ) : (
         <span className="uk-stepper__value">{value}</span>
       )}
       {onChange && (
-        <button type="button" className="uk-stepper__btn" aria-label="Больше" disabled={max !== undefined && value >= max} onClick={() => onChange(value + 1)}>
+        <button type="button" className="uk-stepper__btn" aria-label="Больше" disabled={bad || value >= (max ?? 999)} onClick={() => onChange(value + 1)}>
           +
         </button>
       )}

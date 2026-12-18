@@ -134,9 +134,12 @@ export function SupplierPanel({
       dirty={canEdit && dirty}
       footerStart={
         canEdit && supplier && onDeleted ? (
-          <button type="button" className="uk-btn48 uk-btn48--grey" onClick={() => setAsking(true)}>
-            Удалить поставщика
-          </button>
+          // Есть приходы — кнопка неактивна, при наведении — почему (замечание 42 к b1.6).
+          <span data-tip={receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined}>
+            <button type="button" className="uk-btn48 uk-btn48--grey" disabled={Boolean(receipts)} onClick={() => setAsking(true)}>
+              Удалить поставщика
+            </button>
+          </span>
         ) : undefined
       }
       footer={

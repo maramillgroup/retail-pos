@@ -133,8 +133,7 @@ test("25: поставщик с приходами — «Нельзя удали
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();
-  await page.getByRole("button", { name: "Удалить поставщика" }).click();
-  const ask = page.getByRole("dialog", { name: /^Удалить поставщика/ });
-  await expect(ask).toContainText("Нельзя удалить: у поставщика есть приходы");
-  await expect(ask.getByRole("button", { name: "Удалить", exact: true })).toHaveCount(0);
+  // Кнопка неактивна, подсказка — почему (замечание 42 к b1.6).
+  await expect(page.getByRole("button", { name: "Удалить поставщика" })).toBeDisabled();
+  await expect(page.locator('[data-tip^="Нельзя удалить: есть приходы"]')).toHaveCount(1);
 });

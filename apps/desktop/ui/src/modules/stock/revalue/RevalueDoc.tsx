@@ -179,7 +179,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       setReasons(refs.reasons.filter((r) => r.operation === "revalue"));
       setUnpostReasons(refs.reasons.filter((r) => r.operation === "unpost").map((r) => r.name));
     } catch (e) {
-      if (e instanceof RequestError && e.status === 404) setLoadError("Переоценка не найдена");
+      // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
+      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("revaluations"));
       else {
         const t = errorText(envRef.current, e, "Не удалось загрузить переоценку");
         if (t) setLoadError(t);

@@ -187,7 +187,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       setReasons(refs.reasons.filter((r) => r.operation === "writeoff"));
       setUnpostReasons(refs.reasons.filter((r) => r.operation === "unpost").map((r) => r.name));
     } catch (e) {
-      if (e instanceof RequestError && e.status === 404) setLoadError("Списание не найдено");
+      // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
+      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("writeoffs"));
       else {
         const t = errorText(envRef.current, e, "Не удалось загрузить списание");
         if (t) setLoadError(t);
