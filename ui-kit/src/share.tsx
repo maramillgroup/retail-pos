@@ -2,9 +2,16 @@ import { SelectBox } from "./components";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
-import { formatMoney, phoneError, phoneText } from "./format";
+import { formatDateTime, formatMoney, phoneError, phoneText } from "./format";
 import { alignOfTitle } from "./table";
 import { MoneyValue, sheetRows } from "./xlsx";
+
+/** Сегодня «дд.мм.гггг»: лист печатается сегодня — к дате добавляется время. */
+function dmyNow(): string {
+  const d = new Date();
+  const p = (x: number) => String(x).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
 
 /** Копии печати — целое от 1 до 99. */
 const COPIES: NumberRules = { decimals: 0, min: 1, max: 99 };
@@ -123,7 +130,7 @@ export function ShareDialog({
   const fileName = `${s.fileName.trim()}${ext}`;
   // Имя файла без расширения: пусто и знаки / \ : * ? " < > | — ошибка; копии 1–99 — ошибка, а не молчаливая правка
   // (замечания 18, 21 к b1.3).
-  const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Без знаков / \\ : * ? \" < > |" : null;
+  const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Имя файла не должно содержать знаки / \\ : * ? \" < > |" : null;
   const [copiesText, setCopiesText] = useState("1");
   const copiesError = s.output === "print" ? numberError(copiesText, COPIES) : null;
   const phoneErr = s.output === "wa" ? (s.phone.trim() ? phoneError(s.phone) : "Введите номер") : null;
@@ -498,7 +505,8 @@ export function ShareSheet({
           <span>Принял ____________ / ____________</span>
         </div>
       )}
-      <div className="uk-a4__date">{date}</div>
+      {/* Дата и время печати — видно на бумаге (замечание 99 к b1.6). */}
+      <div className="uk-a4__date">Дата печати: {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}</div>
     </div>
   );
 }

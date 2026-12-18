@@ -30,6 +30,7 @@ import {
   printPage,
   labelPaper,
   sheetPaper,
+  sortRows,
 } from "@retail/ui-kit";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -145,7 +146,8 @@ export function Places({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.place.id));
   // «Выбрано: 1 · 11 пар» (макет Places).
@@ -164,7 +166,7 @@ export function Places({ env }: { env: StockEnv }) {
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<PlaceRow>, r: PlaceRow) => String(c.render(r) ?? "");
   const cellValue = (c: Column<PlaceRow>, r: PlaceRow): Cell => (c.key === "products" ? r.products : c.key === "qty" ? r.qty : c.key === "rack" ? r.place.rack : cellText(c, r));
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
+  const subtitle = chosen.length ? "Выбранные места" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
 
   const done = (s: ShareSettings) => {
     setShare(false);
@@ -304,7 +306,7 @@ export function Places({ env }: { env: StockEnv }) {
       )}
       <FilterChips chips={chips} />
       {data && !error && (
-        <FoundLine count={`${data.count} ${plural(data.count, ["место", "места", "мест"])}`} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
+        <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, ["место", "места", "мест"])}`} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
       )}
       {note && (
         <div className="uk-ds__toast" role="status">
@@ -334,7 +336,7 @@ export function Places({ env }: { env: StockEnv }) {
                     setFilters(NONE);
                   }}
                 >
-                  Сбросить фильтры
+                  {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
                 </button>
               }
             />

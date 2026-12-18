@@ -564,7 +564,25 @@ export function FilterChips({ chips }: { chips: { key: string; label: string; on
  * «Найдено: **6 приходов** · 64 пары · сумма закупа 1 051 000 ₸» и под ней «Выбрано: …» (макеты списков).
  * Числа и суммы — от сервера; здесь только вывод.
  */
-export function FoundLine({ count, rest, selected, label = "Найдено" }: { count: string; rest: string[]; selected?: string[] | null; label?: string }) {
+export function FoundLine({
+  count,
+  rest,
+  selected,
+  filtered = true,
+  label = filtered ? "Найдено" : "Всего",
+  actions,
+}: {
+  count: string;
+  rest: string[];
+  selected?: string[] | null;
+  /** Есть поиск или фильтр — «Найдено», нет — «Всего» (замечание 66 к b1.6). */
+  filtered?: boolean;
+  label?: string;
+  /** Действия с выбранными строками — справа от «Выбрано: …». */
+  actions?: ReactNode;
+}) {
+  // Пустой результат — без нулевых итогов «· на 0 ₸» (замечания 96, 109 к b1.6).
+  const parts = /^0(\s|$)/.test(count) ? [] : rest.filter(Boolean);
   return (
     <div className="uk-found">
       <span role="status">
@@ -572,14 +590,17 @@ export function FoundLine({ count, rest, selected, label = "Найдено" }: {
           {label}: <strong>{count}</strong>
         </span>
         {/* Переносится между частями, а не внутри «48 000 ₸» (замечание 44 к b1.2). */}
-        {rest.filter(Boolean).map((r) => (
+        {parts.map((r) => (
           <span key={r}>
             {" "}
             <span className="uk-found__part">· {r}</span>
           </span>
         ))}
       </span>
-      <div className="uk-found__sel">{selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}</div>
+      <div className="uk-found__sel">
+        {selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}
+        {selected && selected.length > 0 && actions}
+      </div>
     </div>
   );
 }

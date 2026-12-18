@@ -146,6 +146,14 @@ export const CONFIRM_TEXT: Record<string, string> = { pin: "PIN-код", badge: 
  * «Сохранено · 17:52» — время последнего сохранения в часовом поясе компьютера; не сегодня — с датой
  * «17.12.2026, 23:22» (замечание 20 к b1.5).
  */
+/** «Черновик будет удалён…» и какие новые товары уйдут вместе с ним (замечания 66, 105 к b1.6). */
+function deleteText(lines: { product_id: string; name: string; new_in_draft: boolean }[]): string {
+  const names = [...new Map(lines.filter((l) => l.new_in_draft).map((l) => [l.product_id, l.name])).values()];
+  return names.length
+    ? `Черновик будет удалён. Остатки не изменятся. Будут удалены новые товары (${names.length}): ${names.join("; ")}.`
+    : "Черновик будет удалён. Остатки не изменятся.";
+}
+
 export function hhmm(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
@@ -519,7 +527,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               <Icon name="pencil" size={14} strokeWidth={2} />
             </button>
           ) : (
-            `${metaText} · только просмотр`
+            metaText
           )
         }
         saved={editable ? savedText : undefined}
@@ -678,12 +686,27 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title="Провести приход" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ConfirmDialog
+          variant="pin"
+          title="Провести приход"
+          // Что проводим — одной строкой (замечание 103 к b1.6).
+          text={[
+            qtyText(doc.qty_units),
+            formatMoney(doc.total_cost ?? doc.total_sale),
+            supplier?.name ?? doc.supplier_name,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          okLabel="Подтвердить"
+          danger={false}
+          onConfirm={post}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === "unpost" && (
         <ConfirmDialog
           title="Отменить проведение прихода?"
-          text="Остатки уменьшатся обратно, документ станет черновиком. Если товар уже продан — отменить нельзя."
+          text="Остатки уменьшатся на количество из прихода, документ станет черновиком. Если товар уже продан — отменить нельзя."
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
           reasons={(refs?.reasons ?? []).filter((r) => r.operation === "unpost").map((r) => r.name)}
@@ -695,7 +718,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       {dialog === "delete" && (
         <ConfirmDialog
           title={`Удалить черновик прихода${numSuffix(doc.number)}?`}
-          text="Новые товары, заведённые в этом черновике, удалятся вместе с ним."
+          text={deleteText(doc.lines)}
           okLabel="Удалить"
           pin={false}
           onConfirm={remove}

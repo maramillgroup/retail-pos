@@ -126,6 +126,8 @@ h1, h2, h3 { margin: 0; }
   color: inherit; font: inherit; cursor: pointer; white-space: nowrap;
 }
 .uk-sort[aria-sort] { color: var(--ink); }
+/* Место под стрелку — всегда: сортировка не меняет ширину столбцов (замечание 108 к b1.6). */
+.uk-sort > span { display: inline-block; width: 10px; text-align: center; }
 
 .uk-pager {
   display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2);

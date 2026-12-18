@@ -19,7 +19,7 @@ impl CountryPack for Kz {
     fn tax_id_error(&self, value: &str) -> Option<String> {
         let d: Vec<u32> = value.chars().filter_map(|c| c.to_digit(10)).collect();
         if d.len() != 12 || value.chars().count() != 12 {
-            return Some("БИН — 12 цифр".into());
+            return Some("БИН или ИИН — 12 цифр".into());
         }
         if d.iter().all(|x| *x == 0) {
             return Some("БИН из одних нулей не бывает — проверьте по документам".into());
@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(Kz.tax_id_error("123456789013"), None);
         assert!(Kz.tax_id_error("060240000018").is_some());
         assert!(Kz.tax_id_error("000000000000").is_some());
-        assert_eq!(Kz.tax_id_error("12345").as_deref(), Some("БИН — 12 цифр"));
+        assert_eq!(Kz.tax_id_error("12345").as_deref(), Some("БИН или ИИН — 12 цифр"));
         assert_eq!(Kz.normalize_phone("87011234567").as_deref(), Some("+77011234567"));
         assert_eq!(Kz.normalize_phone("8701123456789"), None);
     }

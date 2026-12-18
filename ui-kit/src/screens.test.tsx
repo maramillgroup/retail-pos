@@ -370,7 +370,7 @@ describe("коды у поля (замечание 8 к b1.4) — как на с
     expect(barcodeError("2001")).toContain("EAN-13");
     expect(taxIdError("123456789013")).toBeNull();
     expect(taxIdError("123456789012")).toContain("контрольная цифра");
-    expect(taxIdError("12345abc")).toBe("БИН — 12 цифр");
+    expect(taxIdError("12345abc")).toBe("БИН или ИИН — 12 цифр");
     expect(taxIdError("000000000000")).toContain("нулей");
   });
 });

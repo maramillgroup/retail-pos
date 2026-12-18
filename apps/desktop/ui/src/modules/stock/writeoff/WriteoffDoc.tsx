@@ -489,7 +489,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   }
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const totalCost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
-  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}${draft ? "" : " · только просмотр"}`;
+  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
   const savedText = saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
   const seeCost = doc.total_cost !== null;
@@ -632,7 +632,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       {dialog === "unpost" && (
         <ConfirmDialog
           title="Отменить проведение списания?"
-          text="Товары вернутся на склад, документ станет черновиком."
+          text="Остатки вернутся к прежним, документ станет черновиком."
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
           reasons={unpostReasons}
@@ -642,10 +642,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ConfirmDialog variant="pin" title="Провести списание" text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? ` · ${formatMoney(doc.total_cost)} по себестоимости` : ""}`} okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text="Позиции и фото брака удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text="Черновик будет удалён вместе с фото брака. Остатки не изменятся." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog

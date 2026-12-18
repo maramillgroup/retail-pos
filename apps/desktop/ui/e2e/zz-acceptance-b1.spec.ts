@@ -36,7 +36,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
   const openProduct = async () => {
     await stock("products");
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill(article);
-    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText(/^(Найдено|Всего): 1 товар/);
     await page.getByRole("table", { name: "Товары" }).getByRole("link").first().click();
     await expect(crumbs()).toHaveText(`Склад›Товары›${name}`);
   };
@@ -252,7 +252,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     // Остатки сходятся: 37 × 2 и 38 × 1 по 12 000 ₸ — 3 пары, в ценах продажи 66 000 ₸.
     await stock("products");
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill(article);
-    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toHaveText("Найдено: 1 товар · 3 пары · на 66 000 ₸");
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 товар · 3 пары · на 66 000 ₸$/);
     const row = page.getByRole("table", { name: "Товары" }).locator("tbody tr").first();
     await expect(row).toContainText("37 ×2");
     await expect(row).toContainText("38");

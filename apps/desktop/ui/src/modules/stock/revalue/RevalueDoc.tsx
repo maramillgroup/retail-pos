@@ -453,7 +453,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     );
   }
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
-  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}${draft ? "" : " · только просмотр"}`;
+  const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
   const labelsHref = stockHref("labels", id);
   const savedText = saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
@@ -642,10 +642,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title="Провести переоценку" okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ConfirmDialog variant="pin" title="Провести переоценку" text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_change !== null ? ` · изменение ${doc.total_change > 0 ? "+" : ""}${formatMoney(doc.total_change)} в ценах продажи` : ""}`} okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик переоценки${numSuffix(doc.number)}?`} text="Позиции и фото удалятся вместе с ним." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик переоценки${numSuffix(doc.number)}?`} text="Черновик будет удалён. Цены и остатки не изменятся." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog

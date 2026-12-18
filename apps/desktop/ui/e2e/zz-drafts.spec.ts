@@ -16,7 +16,7 @@ test("15: «+ Новый приход» и ушли, не добавив тов�
   const tabs = () => page.getByRole("navigation", { name: "Разделы склада" });
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await tabs().getByRole("link", { name: "Приход", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toBeVisible();
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();

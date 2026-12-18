@@ -100,7 +100,7 @@ test("А7: фильтры, период и поиск списка запоми�
   await stockTab(page, "Приход");
   const search = () => page.getByPlaceholder("Поиск: номер, поставщик, товар, артикул");
   await search().fill("НК-17");
-  await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toBeVisible();
   await stockTab(page, "Списание");
   await stockTab(page, "Приход");
   await expect(search()).toHaveValue("НК-17");

@@ -324,7 +324,7 @@ export function RevaluePanel({
       onClose={onClose}
       footerStart={
         view ? (
-          <span className="uk-sp__note">Документ проведён — только просмотр</span>
+          null
         ) : edit ? (
           <button type="button" className="uk-btn48 uk-btn48--warn" onClick={() => onRemove(edit)}>
             Убрать из документа

@@ -41,7 +41,7 @@ test("10: убрали последнюю таблетку фильтра — т
   const before = (await table.boundingBox())?.y ?? 0;
   for (let n = await chips.count(); n > 0; n--) await chips.first().click();
   await expect(chips).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toBeVisible();
   const after = (await table.boundingBox())?.y ?? 0;
   expect(Math.abs(after - before), "таблица сдвинулась").toBeLessThan(2);
 });

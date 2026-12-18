@@ -29,6 +29,7 @@ import {
   type ShareSettings,
   outputSheet,
   sheetPaper,
+  sortRows,
 } from "@retail/ui-kit";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -148,7 +149,8 @@ export function Suppliers({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.supplier.id));
   const chips = [
@@ -160,7 +162,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<SupplierRow>, r: SupplierRow): string => (c.key === "cost" ? (r.year_cost ? formatMoney(r.year_cost) : "—") : String(c.render(r) ?? ""));
   const cellValue = (c: Column<SupplierRow>, r: SupplierRow): Cell => (c.key === "cost" ? (r.year_cost === null ? null : r.year_cost / 100) : c.key === "receipts" ? r.receipts : cellText(c, r));
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
+  const subtitle = chosen.length ? "Выбранные поставщики" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
 
   const done = (s: ShareSettings) => {
     setShare(false);
@@ -259,8 +261,9 @@ export function Suppliers({ env }: { env: StockEnv }) {
       <FilterChips chips={chips} />
       {data && !error && (
         <FoundLine
+          filtered={filtered}
           count={`${data.count} ${plural(data.count, FORMS)}`}
-          rest={data.year_cost !== null && seeCost ? [`закуп за год ${formatMoney(data.year_cost)}`] : []}
+          rest={data.year_cost !== null && seeCost ? [`сумма закупок за год ${formatMoney(data.year_cost)}`] : []}
           selected={chosen.length ? [String(chosen.length)] : null}
         />
       )}
@@ -287,7 +290,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
                     setFilters({ city: "", receipts: "" });
                   }}
                 >
-                  Сбросить фильтры
+                  {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
                 </button>
               }
             />

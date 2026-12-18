@@ -30,7 +30,7 @@ export function barcodeError(raw: string): string | null {
 export function taxIdError(raw: string): string | null {
   const v = raw.replace(/\s/g, "");
   if (!v) return null;
-  if (!/^\d{12}$/.test(v)) return "БИН — 12 цифр";
+  if (!/^\d{12}$/.test(v)) return "БИН или ИИН — 12 цифр";
   const d = [...v].map(Number);
   if (d.every((x) => x === 0)) return "БИН из одних нулей не бывает — проверьте по документам";
   const sum = (w: (i: number) => number) => d.slice(0, 11).reduce((a, x, i) => a + x * w(i), 0) % 11;

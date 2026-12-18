@@ -110,7 +110,7 @@ test.describe.serial("слои и нажатия", () => {
       window.location.hash = "#/stock/products";
     });
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("3713");
-    await expect(page.getByRole("status").filter({ hasText: "Найдено:" })).toContainText("Найдено: 1 товар");
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText(/^(Найдено|Всего): 1 товар/);
     await page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first().click();
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
     const panel = page.getByRole("dialog", { name: "Изменить товар" });

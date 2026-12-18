@@ -894,6 +894,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     unit_code: info.map(|i| i.unit_code.clone()).unwrap_or_default(),
                     qty: l.qty,
                     cost_unknown: d.doc_type == DocType::Receipt.code() && l.unit_cost.is_none(),
+                    new_in_draft: info.is_some_and(|i| i.draft_doc_id == Some(id)),
                     unit_cost: l
                         .unit_cost
                         .or_else(|| info.and_then(|i| avg_costs.get(&i.product_id).copied()))

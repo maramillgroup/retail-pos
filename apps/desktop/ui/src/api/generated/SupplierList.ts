@@ -2,7 +2,7 @@
 import type { SupplierRow } from "./SupplierRow";
 
 /**
- * «Найдено: 4 поставщика · закуп за год 4 812 000 ₸».
+ * «Найдено: 4 поставщика · сумма закупок за год 4 812 000 ₸».
  */
 export type SupplierList = { rows: Array<SupplierRow>, count: number, year_cost: number | null, 
 /**

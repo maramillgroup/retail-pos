@@ -143,7 +143,10 @@ select.uk-fp__input { appearance: none; padding-right: 40px; background-image: u
 .uk-chip__x { width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: var(--accent-soft-ink); font: inherit; cursor: pointer; }
 .uk-chip__x:hover { background: rgba(10, 79, 73, 0.12); }
 .uk-found { display: flex; flex-direction: column; gap: 2px; margin-top: -8px; font-size: 14px; color: var(--ink-2); }
-.uk-found__sel { min-height: 21px; }
+.uk-found__sel { min-height: 21px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.uk-found__act { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 500; color: var(--accent); cursor: pointer; }
+.uk-found__act:hover { text-decoration: underline; }
+.uk-found__act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .uk-found__part { white-space: nowrap; }
 /* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
 /* Текущая часть не сжимается до одной буквы: ей место отдаёт верхний поиск (замечание 29 к b1.3). */
@@ -271,7 +274,10 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-cf__label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .uk-cf__input { min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink); }
 select.uk-cf__input { appearance: none; padding-right: 40px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 16px 16px; cursor: pointer; }
-.uk-cf__error { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-size: 14px; text-align: left; }
+.uk-cf__error { width: 100%; min-height: 20px; color: var(--danger); font-size: 14px; line-height: 20px; text-align: center; }
+.uk-cf__error--box { padding: 10px 12px; border-radius: 10px; background: var(--danger-soft); text-align: left; box-sizing: border-box; }
+.uk-cf__icon--danger { color: var(--danger); }
+.uk-cf__pinbox { width: 100%; box-sizing: border-box; }
 .uk-cf__actions { display: flex; gap: 10px; width: 100%; }
 .uk-cf__btn { flex: 1 1 0; min-height: 48px; border-radius: 10px; border: 0; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .uk-cf__btn--cancel { background: var(--key); color: var(--ink); }
@@ -343,7 +349,7 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-a4__sign { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 28px; }
 .uk-a4__total td { font-weight: 700; border-top: 2px solid currentColor; }
 .uk-a4__mark { margin-left: 10px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 6px; font-size: 0.7em; font-weight: 600; vertical-align: middle; }
-.uk-a4__date { margin-top: auto; text-align: center; color: #8a8a82; font-size: 7px; }
+.uk-a4__date { margin-top: auto; padding-top: 8px; text-align: right; color: #5c5c55; font-size: 9px; }
 .uk-xl { width: 100%; overflow: auto; background: #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
 .uk-xl table { border-collapse: collapse; font-size: 12px; }
 .uk-xl th, .uk-xl td { border: 1px solid #dadad4; padding: 4px 8px; white-space: nowrap; }

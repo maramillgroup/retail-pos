@@ -31,6 +31,7 @@ import {
   type ShareSettings,
   outputSheet,
   sheetPaper,
+  sortRows,
 } from "@retail/ui-kit";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
@@ -295,7 +296,8 @@ export function Products({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.product_id));
   const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
@@ -339,7 +341,7 @@ export function Products({ env }: { env: StockEnv }) {
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<ProductRow>, r: ProductRow): string =>
     c.key === "name"
-      ? `${r.name} · ${r.product_type}`
+      ? r.name
       : c.key === "article"
         ? r.article
         : c.key === "sizes"
@@ -353,7 +355,7 @@ export function Products({ env }: { env: StockEnv }) {
               ? formatMoney(r.price)
               : String(c.render(r) ?? "");
   const cellValue = (c: Column<ProductRow>, r: ProductRow): Cell => (c.key === "qty" ? r.qty : c.key === "price" ? r.price / 100 : cellText(c, r));
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}${filters.stock ? ` · ${name(STOCK, filters.stock)}` : ""}`;
+  const subtitle = chosen.length ? "Выбранные товары" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}${filters.stock ? ` · ${name(STOCK, filters.stock)}` : ""}`;
 
   const done = (s: ShareSettings) => {
     setShare(false);
@@ -389,6 +391,7 @@ export function Products({ env }: { env: StockEnv }) {
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
+      summary={`Итого: ${sheetRows.length} ${plural(sheetRows.length, FORMS)}${unitsText(sumUnits(sheetRows)) ? ` · ${unitsText(sumUnits(sheetRows))}` : ""} · на ${formatMoney(sheetRows.reduce((a, r) => a + r.amount, 0))}`}
       sheetName="Товары"
     />
   );
@@ -491,7 +494,29 @@ export function Products({ env }: { env: StockEnv }) {
         </FilterPanel>
       )}
       <FilterChips chips={chips} />
-      {data && !error && <FoundLine count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      {data && !error && (
+        <FoundLine
+          filtered={filtered}
+          count={`${data.count} ${plural(data.count, FORMS)}`}
+          rest={foundRest}
+          selected={selectedLine}
+          // Этикетки выбранных — рядом с «Выбрано», а не только в «Поделиться» (замечание 100 к b1.6, ADR-0026 п. 6).
+          actions={
+            chosen.length > 0 && (
+              <>
+                {can(env, "stock.labels.print") && (
+                  <button type="button" className="uk-found__act" onClick={openLabels}>
+                    Печать этикеток
+                  </button>
+                )}
+                <button type="button" className="uk-found__act" onClick={() => setSelected(new Set())}>
+                  Снять выбор
+                </button>
+              </>
+            )
+          }
+        />
+      )}
       <div ref={tableTop}>
         {error ? (
           <ErrorBanner message={error} onRetry={() => void load()} />
@@ -521,7 +546,7 @@ export function Products({ env }: { env: StockEnv }) {
                       setFilters(EMPTY);
                     }}
                   >
-                    Сбросить фильтры
+                    {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
                   </button>
                 ) : undefined
               }

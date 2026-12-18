@@ -159,6 +159,8 @@ pub struct LineView {
     pub change_bp: Option<i64>,
     /// Приход: закупочная цена не указана (загрузка из Excel, ADR-0028 п. 4).
     pub cost_unknown: bool,
+    /// Товар заведён в этом черновике — удалится вместе с ним (замечание 105 к b1.6).
+    pub new_in_draft: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

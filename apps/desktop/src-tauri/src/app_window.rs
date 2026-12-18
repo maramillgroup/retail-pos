@@ -89,8 +89,12 @@ pub fn menu_event(app: &AppHandle, id: &str) {
 pub fn russian_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
     let version = option_env!("RETAIL_BUILD_LABEL").unwrap_or(env!("CARGO_PKG_VERSION"));
+    // Одинаковые «Version» и сборка — macOS показывает версию один раз (замечание 110 к b1.6).
     let about = AboutMetadata {
         version: Some(version.to_owned()),
+        short_version: Some(version.to_owned()),
+        copyright: Some("© Maramill, 2026".to_owned()),
+        credits: Some("Написать в поддержку — «Справка › Написать в поддержку»".to_owned()),
         ..Default::default()
     };
     let program = Submenu::with_items(

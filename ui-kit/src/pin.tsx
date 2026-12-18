@@ -29,6 +29,7 @@ export function PinInput({
   autoFocus,
   inputRef,
   big,
+  onReject,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -37,6 +38,8 @@ export function PinInput({
   autoFocus?: boolean;
   inputRef?: Ref<HTMLInputElement>;
   big?: boolean;
+  /** Набраны не цифры — поле их не берёт, окно говорит почему (замечание 104 к b1.6). */
+  onReject?: () => void;
 }) {
   return (
     <span className={big ? "uk-pin-input uk-pin-input--big" : "uk-pin-input"}>
@@ -56,7 +59,12 @@ export function PinInput({
         maxLength={PIN_LENGTH}
         autoFocus={autoFocus}
         value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH))}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (/\D/.test(raw)) onReject?.();
+          const v = raw.replace(/\D/g, "").slice(0, PIN_LENGTH);
+          if (v !== value || !/\D/.test(raw)) onChange(v);
+        }}
       />
       <span className="uk-pin-dots" aria-hidden="true">
         {Array.from({ length: PIN_LENGTH }, (_, i) => (

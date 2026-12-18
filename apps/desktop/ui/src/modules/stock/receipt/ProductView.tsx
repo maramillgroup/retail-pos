@@ -90,7 +90,6 @@ export function ProductView({
       title="Товар"
       subtitle={card ? `${card.name} · в этом приходе` : undefined}
       onClose={onClose}
-      footerStart={<span className="uk-sp__note">Документ проведён — только просмотр</span>}
       footer={
         <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
           Закрыть

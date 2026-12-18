@@ -32,6 +32,7 @@ import {
   type Cell,
   type Column,
   type ShareSettings,
+  sortRows,
 } from "@retail/ui-kit";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
@@ -256,7 +257,8 @@ export function RevalueList({ env }: { env: StockEnv }) {
     setPage(0);
   };
 
-  const rows = data?.rows ?? [];
+  // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
+  const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
   const periodOn = Boolean(filters.from || filters.to);
@@ -316,7 +318,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "change" ? change(d) / 100 : c.key === "qty" ? d.total_qty : cellText(c, d);
   const period = periodOn ? periodLabel(filters.from, filters.to, today) : "За всё время";
-  const subtitle = chosen.length ? `Выбрано: ${chosen.length} · ${period}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)} · ${period}`;
+  const subtitle = chosen.length ? `Выбранные переоценки · ${period}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)} · ${period}`;
   const fileBase = `Переоценка_${dmy(today)}`;
 
   const done = (s: ShareSettings) => {
@@ -405,7 +407,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         </FilterPanel>
       )}
       <FilterChips chips={chips} />
-      {data && !error && <FoundLine count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      {data && !error && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
       <div ref={tableTop}>
         {error ? (
           <ErrorBanner message={error} onRetry={() => void load()} />
@@ -444,7 +446,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
                       setFilters(EMPTY);
                     }}
                   >
-                    Сбросить фильтры
+                    {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
                   </button>
                 ) : undefined
               }
