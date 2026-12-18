@@ -7,12 +7,21 @@ function groups(n: number): string {
   return String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 }
 
-/** 2 400 000 тиын → «24 000 ₸»; с тиынами — «7 500,50 ₸» (цены с тиынами, ADR-0033). */
+/** Знак валюты магазина — из «Настройки › Компания» (замечание 64 к b1.6), не вписан в экраны. */
+let CURRENCY = "₸";
+export function setCurrencySign(sign: string): void {
+  CURRENCY = sign || "₸";
+}
+export function currencySign(): string {
+  return CURRENCY;
+}
+
+/** 2 400 000 (сотых долей) → «24 000 ₸»; с дробной частью — «7 500,50 ₸» (ADR-0033). */
 export function formatMoney(tiyn: number, sign = false): string {
   const abs = Math.abs(Math.round(tiyn));
   const prefix = tiyn < 0 && abs > 0 ? "−" : sign && tiyn > 0 ? "+" : "";
   const rest = abs % 100;
-  return `${prefix}${groups(Math.floor(abs / 100))}${rest ? `,${String(rest).padStart(2, "0")}` : ""}${NBSP}₸`;
+  return `${prefix}${groups(Math.floor(abs / 100))}${rest ? `,${String(rest).padStart(2, "0")}` : ""}${NBSP}${CURRENCY}`;
 }
 
 /** Ввод суммы в тенге («24 000», «24000 ₸») → тиын; пусто или не число — null. */

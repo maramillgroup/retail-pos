@@ -14,7 +14,7 @@ export { DateField, PeriodField, dateError, dmy, normalizeDate, parseDmy, period
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
-export { fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, todayIso } from "./format";
+export { currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, setCurrencySign, todayIso } from "./format";
 export { DisclosureRow, PanelCancel, PanelRow, PanelSection, ProductSummary, SidePanel } from "./panel";
 export { AppFrame, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {

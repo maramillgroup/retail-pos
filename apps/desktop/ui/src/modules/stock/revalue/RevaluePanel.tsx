@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  currencySign,
   ColumnsMenu,
   DisclosureRow,
   PanelRow,
@@ -111,6 +112,7 @@ export function RevaluePanel({
   /** Какое поле вводит продавец — второе пересчитывает сервер. */
   const [typing, setTyping] = useState<"price" | "pct" | null>(edit ? "price" : null);
   const [reason, setReason] = useState(edit?.reason_id ?? "");
+  const [reasonErr, setReasonErr] = useState<string | null>(null);
   const [comment, setComment] = useState(edit?.comment ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
   const [uploading, setUploading] = useState(false);
@@ -285,7 +287,7 @@ export function RevaluePanel({
     const change = oldPrice > 0 ? ((newPrice - oldPrice) * 100) / oldPrice : 0;
     if (Math.abs(change) > 100 && !bigChecked.current) return setAskBig(Math.round(change));
     bigChecked.current = false;
-    if (!reason) return setError("Выберите причину");
+    if (!reason) return setReasonErr("Выберите причину");
     onSave(edit, {
       product_id: product.product_id,
       name: product.name,
@@ -312,7 +314,7 @@ export function RevaluePanel({
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
   const title = view ? "Товар" : edit ? "Изменить товар" : "Добавить товар";
-  const subtitle = edit ? `${edit.name} · в этой переоценке` : product ? `${product.name} · новая строка` : "Найдите товар на складе, отметьте размеры и причину";
+  const subtitle = edit ? `${edit.name} · в этой переоценке` : product ? product.name : "Найдите товар на складе, отметьте размеры и причину";
 
   return (
     <SidePanel
@@ -339,7 +341,8 @@ export function RevaluePanel({
             Закрыть
           </button>
         ) : (
-          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!product || uploading} onClick={submit}>
+          // Без новой цены добавлять нечего — кнопка неактивна; без причины — ошибка у поля «Причина» (замечание 52 к b1.6).
+          <button type="button" className="uk-btn48 uk-btn48--primary" disabled={!product || uploading || newPrice === null} onClick={submit}>
             {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`}
           </button>
         )
@@ -395,7 +398,6 @@ export function RevaluePanel({
           <div className="wo-scan">
             <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
           </div>
-          <span className="uk-sp__note">Нажмите размер — откроется окно переоценки этого размера.</span>
         </PanelSection>
       ) : (
         <>
@@ -467,17 +469,21 @@ export function RevaluePanel({
               <span aria-hidden="true" className="rv-price__arrow">
                 →
               </span>
-              <MoneyInput
-                className="rv-price__new"
-                aria-label="Новая цена"
-                aria-invalid={priceErr ? true : undefined}
-                value={price}
-                readOnly={view}
-                onChange={(v) => {
-                  setTyping("price");
-                  setPrice(v);
-                }}
-              />
+              {/* «₸» у цены — как «%» у процента (замечание 52 к b1.6). */}
+              <span className="rv-money-field">
+                <MoneyInput
+                  className="rv-price__new"
+                  aria-label="Новая цена"
+                  aria-invalid={priceErr ? true : undefined}
+                  value={price}
+                  readOnly={view}
+                  onChange={(v) => {
+                    setTyping("price");
+                    setPrice(v);
+                  }}
+                />
+                <span aria-hidden="true">{currencySign()}</span>
+              </span>
               <span className={`rv-pct${bp !== null && bp > 0 ? " rv-pct--up" : ""}`}>
                 <PercentInput
                   aria-label="Изменение, %"
@@ -507,12 +513,37 @@ export function RevaluePanel({
           <PanelSection title="Причина">
             <div className="wo-reasons" role="radiogroup" aria-label="Причина">
               {/* Проведённая — только выбранная причина (макет RevalueDone). */}
-              {choices.filter((r) => !view || r.id === reason).map((r) => (
-                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" disabled={view} onClick={() => setReason(r.id)}>
-                  {reasonTitle(r.name)}
-                </button>
-              ))}
+              {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
+              {view
+                ? choices
+                    .filter((r) => r.id === reason)
+                    .map((r) => (
+                      <span key={r.id} className="uk-pill uk-pill--mute">
+                        {reasonTitle(r.name)}
+                      </span>
+                    ))
+                : choices.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={reason === r.id}
+                      className="wo-reason"
+                      onClick={() => {
+                        setReason(r.id);
+                        setReasonErr(null);
+                      }}
+                    >
+                      {reasonTitle(r.name)}
+                    </button>
+                  ))}
             </div>
+            {/* Ошибка — у поля «Причина», место под неё есть заранее (замечание 38 к b1.6). */}
+            {!view && (
+              <span className={reasonErr ? "uk-sp__err uk-sp__err--block uk-sp__slot" : "uk-sp__under uk-sp__err--block uk-sp__slot"} role={reasonErr ? "alert" : undefined}>
+                {reasonErr ?? ""}
+              </span>
+            )}
             {/* Проведённая без фото и без комментария — этих блоков нет (как проведённое списание). */}
             {(!view || photos.length > 0) && (
               <PhotoPicker

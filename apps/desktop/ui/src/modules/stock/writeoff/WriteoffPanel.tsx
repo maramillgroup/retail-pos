@@ -83,6 +83,7 @@ export function WriteoffPanel({
   const [card, setCard] = useState<ProductCard | null>(null);
   const [qty, setQty] = useState<Record<string, number>>(edit?.qty ?? (mode.kind === "add" && mode.scan ? { [mode.scan.skuId]: 1 } : {}));
   const [reason, setReason] = useState(edit?.reason_id ?? "");
+  const [reasonErr, setReasonErr] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState(edit?.reason_text ?? "");
   const [comment, setComment] = useState(edit?.comment ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
@@ -204,7 +205,7 @@ export function WriteoffPanel({
     setError(null);
     if (!product) return;
     if (total === 0) return setError("Укажите количество хотя бы у одного размера");
-    if (!reason) return setError("Выберите причину");
+    if (!reason) return setReasonErr("Выберите причину");
     if (isOther && !reasonText.trim()) return setError("Напишите причину своими словами");
     onSave(edit, {
       product_id: product.product_id,
@@ -243,7 +244,7 @@ export function WriteoffPanel({
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
   const title = view ? "Товар" : edit ? "Изменить товар" : "Добавить товар";
-  const subtitle = edit ? `${edit.name} · в этом списании` : product ? `${product.name} · новая строка` : "Найдите товар на складе, отметьте размеры и причину";
+  const subtitle = edit ? `${edit.name} · в этом списании` : product ? product.name : "Найдите товар на складе, отметьте размеры и причину";
 
   return (
     <SidePanel
@@ -329,7 +330,6 @@ export function WriteoffPanel({
           <div className="wo-scan">
             <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
           </div>
-          <span className="uk-sp__note">Нажмите размер — откроется окно списания этого размера.</span>
         </PanelSection>
       ) : (
         <>
@@ -396,12 +396,37 @@ export function WriteoffPanel({
           <PanelSection title="Причина">
             <div className="wo-reasons" role="radiogroup" aria-label="Причина">
               {/* Проведённое — только выбранная причина (макет WriteoffDone). */}
-              {choices.filter((r) => !view || r.id === reason).map((r) => (
-                <button key={r.id} type="button" role="radio" aria-checked={reason === r.id} className="wo-reason" disabled={view} onClick={() => setReason(r.id)}>
-                  {reasonTitle(r.name)}
-                </button>
-              ))}
+              {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
+              {view
+                ? choices
+                    .filter((r) => r.id === reason)
+                    .map((r) => (
+                      <span key={r.id} className="uk-pill uk-pill--mute">
+                        {reasonTitle(r.name)}
+                      </span>
+                    ))
+                : choices.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={reason === r.id}
+                      className="wo-reason"
+                      onClick={() => {
+                        setReason(r.id);
+                        setReasonErr(null);
+                      }}
+                    >
+                      {reasonTitle(r.name)}
+                    </button>
+                  ))}
             </div>
+            {/* Ошибка — у поля «Причина», место под неё есть заранее (замечание 38 к b1.6). */}
+            {!view && (
+              <span className={reasonErr ? "uk-sp__err uk-sp__err--block uk-sp__slot" : "uk-sp__under uk-sp__err--block uk-sp__slot"} role={reasonErr ? "alert" : undefined}>
+                {reasonErr ?? ""}
+              </span>
+            )}
             {isOther && (
               <PanelRow label="Причина — своими словами" required wide>
                 {(id) => <input id={id} maxLength={200} value={reasonText} readOnly={view} onChange={(e) => setReasonText(e.target.value)} />}

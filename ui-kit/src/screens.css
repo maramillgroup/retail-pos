@@ -671,3 +671,4 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 }
 /* Подсказка значка не закрывает его же открытое меню («+», ⚙; замечание 11 к b1.5). */
 [data-tip][aria-expanded="true"]::after, body:has(.uk-pop, [role="menu"], [role="listbox"]) [data-tip]::after { display: none; }
+.uk-sp__slot { display: block; min-height: 18px; }

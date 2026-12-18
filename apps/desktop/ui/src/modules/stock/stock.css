@@ -305,3 +305,4 @@ div.imp-step { cursor: default; }
 /* Размер в результатах поиска — та же таблетка ui-kit, нажимается (ответ 8 к b1.4). */
 .wo-size { border: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .wo-size:hover { background: var(--accent); color: var(--on-accent); }
+.rv-money-field { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--ink-2); }
