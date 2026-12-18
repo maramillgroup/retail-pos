@@ -174,7 +174,7 @@ h1, h2, h3 { margin: 0; }
 
 /* Штрихкод (10.4). */
 .uk-barcode { display: block; width: 100%; height: auto; color: var(--paper-ink); }
-.uk-barcode-text { font-family: ui-monospace, monospace; font-size: var(--paper-text-11); }
+.uk-barcode-text { font-family: var(--font-mono); font-size: var(--paper-text-11); }
 
 /*
  * Галочка ui-kit на всех экранах (ТЗ §8.3; замечания 21, 23, 26 к b1.3): своя, а не системная синяя.

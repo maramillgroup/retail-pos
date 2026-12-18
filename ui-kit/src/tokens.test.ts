@@ -88,3 +88,20 @@ describe("контраст токенов ≥ 4,5:1 (§8.2)", () => {
     expect(vals).toEqual(block(':root[data-theme="dark"] {'));
   });
 });
+
+describe("шрифты экрана и печати — только из токенов (§8.2)", () => {
+  for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {
+    const text = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8");
+    it(`${file}: размеры шрифта и семейства — токены`, () => {
+      expect(text.match(/font-size:\s*[\d.]+(px|pt|mm|rem)/g) ?? []).toEqual([]);
+      expect(text.match(/font-family:\s*(?!var\(--font|inherit)[^;]+/g) ?? []).toEqual([]);
+    });
+  }
+  it("лист, PDF, этикетки и метки мест — цифры одной ширины", () => {
+    const v = fs.readFileSync(`${proc.cwd()}/src/variants.css`, "utf8");
+    const s = fs.readFileSync(`${proc.cwd()}/src/screens.css`, "utf8");
+    expect(v).toMatch(/\.uk-lbl \{[^}]*font-variant-numeric: var\(--print-digits\)/);
+    expect(v).toMatch(/\.uk-scr-place-label__code \{[^}]*font-variant-numeric: var\(--print-digits\)/);
+    expect(s).toMatch(/\.uk-a4 \{[^}]*font-variant-numeric: var\(--print-digits\)/);
+  });
+});

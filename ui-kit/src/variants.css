@@ -69,7 +69,7 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-lbls__warn { font-size: var(--paper-text-13); color: var(--warn-ink); }
 .uk-lbls__blank { width: 220px; max-width: 100%; aspect-ratio: 58 / 40; border: 2px dashed var(--line-strong); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: var(--paper-text-13); box-sizing: border-box; }
 .uk-lbls__name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer; }
-.uk-lbls__code { font-family: ui-monospace, monospace; }
+.uk-lbls__code { font-family: var(--font-mono); }
 .uk-lbls__empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--ink-2); }
 .uk-lbls__empty b { color: var(--ink); font-size: var(--paper-text-13); }
 /* Восемь видов — сетка 4 × 2, на узком окне 2 × 4 (замечания 45, 68 к b1.2). */
@@ -101,28 +101,28 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 @media (max-width: 700px) { .uk-lbls__fields { grid-template-columns: minmax(0, 1fr); } .uk-lbls__printer { grid-template-columns: minmax(0, 1fr); } }
 
 /* Этикетка — как превью в макете Labels, в мм (превью макета — 5 px на мм). Чёрное на белом в любой теме. */
-.uk-lbl { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.8mm; padding: 2mm 2.4mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); font-family: Inter, system-ui, sans-serif; line-height: 1.2; flex: 0 0 auto; text-align: left; }
+.uk-lbl { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.8mm; padding: 2mm 2.4mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); font-family: var(--font); font-variant-numeric: var(--print-digits); line-height: 1.2; flex: 0 0 auto; text-align: left; }
 .uk-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
-.uk-lbl__shop { font-size: 2.2mm; font-weight: 800; letter-spacing: 0.14em; text-align: center; border-bottom: 0.2mm solid var(--paper-ink); padding-bottom: 0.6mm; }
-.uk-lbl__name { font-size: 2.6mm; font-weight: 700; }
-.uk-lbl__meta { font-size: 2.2mm; color: var(--ink-2); }
-.uk-lbl__mat { font-size: 2.4mm; }
+.uk-lbl__shop { font-size: var(--label-text-s); font-weight: 800; letter-spacing: 0.14em; text-align: center; border-bottom: 0.2mm solid var(--paper-ink); padding-bottom: 0.6mm; }
+.uk-lbl__name { font-size: var(--label-text-m); font-weight: 700; }
+.uk-lbl__meta { font-size: var(--label-text-s); color: var(--ink-2); }
+.uk-lbl__mat { font-size: var(--label-text-sm); }
 .uk-lbl__mid { display: flex; justify-content: space-between; align-items: baseline; gap: 1.6mm; }
 .uk-lbl--vertical .uk-lbl__mid { flex-direction: column; align-items: flex-start; gap: 1.2mm; }
-.uk-lbl__size { font-size: 4.8mm; font-weight: 800; line-height: 1; }
-.uk-lbl__size--big { font-size: 6.8mm; }
-.uk-lbl__place { font-size: 4.8mm; font-weight: 800; line-height: 1.1; border: 0.4mm solid var(--paper-ink); border-radius: 1.2mm; padding: 0 1.6mm; }
+.uk-lbl__size { font-size: var(--label-text-l); font-weight: 800; line-height: 1; }
+.uk-lbl__size--big { font-size: var(--label-text-xl); }
+.uk-lbl__place { font-size: var(--label-text-l); font-weight: 800; line-height: 1.1; border: 0.4mm solid var(--paper-ink); border-radius: 1.2mm; padding: 0 1.6mm; }
 .uk-lbl__prices { display: flex; flex-direction: column; align-items: flex-end; }
-.uk-lbl__old { font-size: 2.6mm; color: var(--muted); }
-.uk-lbl__price { font-size: 4mm; font-weight: 800; line-height: 1.05; white-space: nowrap; }
-.uk-lbl__price--big { font-size: 6mm; }
+.uk-lbl__old { font-size: var(--label-text-m); color: var(--muted); }
+.uk-lbl__price { font-size: var(--label-text-price); font-weight: 800; line-height: 1.05; white-space: nowrap; }
+.uk-lbl__price--big { font-size: var(--label-text-price-big); }
 .uk-lbl__range { display: flex; flex-direction: column; gap: 0.6mm; }
 .uk-lbl__chips { display: flex; flex-wrap: wrap; gap: 0.8mm; }
-.uk-lbl__chip { display: inline-flex; align-items: center; justify-content: center; min-width: 5.6mm; height: 5.2mm; padding: 0 0.8mm; box-sizing: border-box; border-radius: 0.8mm; font-size: 2.8mm; font-weight: 700; border: 0.3mm solid var(--paper-ink); }
+.uk-lbl__chip { display: inline-flex; align-items: center; justify-content: center; min-width: 5.6mm; height: 5.2mm; padding: 0 0.8mm; box-sizing: border-box; border-radius: 0.8mm; font-size: var(--label-text-chip); font-weight: 700; border: 0.3mm solid var(--paper-ink); }
 .uk-lbl__chip--off { border: 0.2mm dashed var(--paper-line); color: var(--paper-line); text-decoration: line-through; }
 .uk-lbl__bars { flex: 1 1 auto; min-height: 4.4mm; display: flex; color: var(--paper-ink); }
 .uk-lbl__bars .uk-barcode--bare { width: 100%; height: 100%; display: block; }
-.uk-lbl__digits { font-size: 2mm; text-align: center; font-family: ui-monospace, monospace; letter-spacing: 0.1em; }
+.uk-lbl__digits { font-size: var(--label-text-xs); text-align: center; font-family: var(--font-mono); letter-spacing: 0.1em; }
 
 /* Лист A4 наклеек (ADR-0025 п. 4): сетка без полей, этикетка по центру ячейки. */
 .uk-lbls-sheet { display: grid; width: 210mm; }
@@ -156,8 +156,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 
 /* Печать листа «Поделиться» (макет ReceiptList, 05-share): лист без тени, поля задаёт @page. */
 @media print {
-  .uk-print-area--sheet .uk-a4 { box-shadow: none; max-width: none; width: auto; aspect-ratio: auto; padding: 0 !important; font-size: 9pt; }
-  .uk-print-area--sheet .uk-a4 th, .uk-print-area--sheet .uk-a4 td { font-size: 8pt; }
+  .uk-print-area--sheet .uk-a4 { box-shadow: none; max-width: none; width: auto; aspect-ratio: auto; padding: 0 !important; font-size: var(--print-text); }
+  .uk-print-area--sheet .uk-a4 th, .uk-print-area--sheet .uk-a4 td { font-size: var(--print-table); }
 }
 
 /* Метки мест (ADR-0016): крупный код места и Code128 «L» + код; принтер этикеток — метка на страницу. */
@@ -165,9 +165,9 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-scr-place-label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2mm; box-sizing: border-box; break-inside: avoid; }
 .uk-scr-place-label--58x40 { width: 58mm; height: 40mm; }
 .uk-scr-place-label--100x50 { width: 100mm; height: 50mm; }
-.uk-scr-place-label__code { font-weight: 800; letter-spacing: 0.03em; line-height: 1; }
-.uk-scr-place-label--58x40 .uk-scr-place-label__code { font-size: 22pt; }
-.uk-scr-place-label--100x50 .uk-scr-place-label__code { font-size: 36pt; }
+.uk-scr-place-label__code { font-family: var(--font); font-variant-numeric: var(--print-digits); font-weight: 800; letter-spacing: 0.03em; line-height: 1; }
+.uk-scr-place-label--58x40 .uk-scr-place-label__code { font-size: var(--print-place-s); }
+.uk-scr-place-label--100x50 .uk-scr-place-label__code { font-size: var(--print-place-l); }
 @media print {
   .uk-print-area--places.print-area--label .uk-scr-place-label { break-after: page; }
   .uk-print-area--places.print-area--label .uk-scr-place-label:last-child { break-after: auto; }
@@ -257,7 +257,7 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 @media (max-width: 899px) { .uk-card-scr { grid-template-columns: 180px minmax(0, 1fr); } .uk-card-scr__fields { grid-template-columns: minmax(0, 1fr); } .uk-card-scr__thumbs { flex-wrap: wrap; } .uk-card-scr__thumb { width: 52px; height: 52px; } }
 @media (max-width: 759px) { .uk-card-scr { grid-template-columns: minmax(0, 1fr); } .uk-card-scr__main { max-width: 180px; } .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .uk-card-scr.uk-card-scr--nophoto { grid-template-columns: minmax(0, 1fr); }
-.uk-prod-code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--text-13); }
+.uk-prod-code { font-family: var(--font-mono); font-size: var(--text-13); }
 .uk-prod-none { color: var(--warn); font-weight: 600; }
 .uk-prod-plus { color: var(--accent-ink); font-weight: 600; }
 .uk-prod-minus { color: var(--danger); font-weight: 600; }
