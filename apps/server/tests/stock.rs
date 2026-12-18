@@ -876,7 +876,8 @@ async fn list_filters_totals_size_range_and_photos() {
     assert_eq!(range.body["from_id"].as_str(), Some(r.s37.to_string().as_str()));
     assert_eq!(range.body["to_id"].as_str(), Some(r.s38.to_string().as_str()));
 
-    // Черновик второго прихода: в списке два документа, итоги по найденному, количество — по единицам.
+    // Черновик второго прихода: в списке два документа; суммы и количество — только проведённого, черновик —
+    // отдельной цифрой (замечание 121 к b1.6); количество — по единицам.
     let d2 = post(
         &app,
         &owner,
@@ -889,10 +890,14 @@ async fn list_filters_totals_size_range_and_photos() {
     let b = &all.body;
     assert_eq!(
         (b["count"].as_i64(), b["total_cost"].as_i64()),
-        (Some(2), Some(10_000_000))
+        (Some(2), Some(6_000_000))
+    );
+    assert_eq!(
+        (b["draft_count"].as_i64(), b["draft_cost"].as_i64()),
+        (Some(1), Some(4_000_000))
     );
     assert_eq!(b["qty"][0]["unit_code"], "pair");
-    assert_eq!(b["qty"][0]["qty"].as_i64(), Some(9));
+    assert_eq!(b["qty"][0]["qty"].as_i64(), Some(5));
     let first = &b["rows"][0];
     assert_eq!(first["number"].as_i64(), Some(1));
     assert_eq!(

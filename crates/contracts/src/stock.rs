@@ -421,11 +421,15 @@ pub struct PersonRef {
 pub struct DocumentList {
     pub rows: Vec<DocumentSummary>,
     pub count: i32,
+    /// Количество — только проведённых (замечание 121 к b1.6).
     pub qty: Vec<QtyByUnit>,
-    /// Сумма закупа (приход) или себестоимость (списание: проведённые и расчёт черновиков — итог списка,
-    /// не расходы магазина, ADR-0018); без права — пусто.
+    /// Сумма закупа (приход) или себестоимость (списание) проведённых; без права — пусто.
     #[ts(type = "number | null")]
     pub total_cost: Option<i64>,
+    /// Найдено черновиков и их сумма закупа / расчёт себестоимости — отдельной цифрой (замечание 121 к b1.6).
+    pub draft_count: i32,
+    #[ts(type = "number | null")]
+    pub draft_cost: Option<i64>,
     #[ts(type = "number")]
     pub total_sale: i64,
     /// Переоценка: изменение в ценах продажи.

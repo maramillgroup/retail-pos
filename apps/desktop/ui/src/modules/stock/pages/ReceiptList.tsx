@@ -377,7 +377,12 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   }, [printing]);
 
   const foundRest = data
-    ? [unitsText(units, data.qty), data.total_cost !== null && seeCost ? `сумма закупа ${formatMoney(data.total_cost)}` : ""].filter(Boolean)
+    ? [
+        unitsText(units, data.qty),
+        data.total_cost !== null && seeCost ? `сумма закупа ${formatMoney(data.total_cost)}` : "",
+        // Черновики — отдельной цифрой, в сумму не входят (замечание 121 к b1.6).
+        data.draft_count > 0 ? (data.draft_cost !== null && seeCost ? `в черновиках: ${formatMoney(data.draft_cost)}` : `черновиков: ${data.draft_count}`) : "",
+      ].filter(Boolean)
     : [];
   const selectedLine = chosen.length
     ? [

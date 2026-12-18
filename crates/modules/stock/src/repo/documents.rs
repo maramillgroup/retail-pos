@@ -509,15 +509,22 @@ pub struct ListTotals {
     pub total_cost: i64,
     pub total_sale: i64,
     pub total_sale_new: i64,
+    pub draft_count: i64,
+    pub draft_cost: i64,
 }
 
-/// Итоги по всем найденным (не только по первым 500 строкам); списания — вместе с расчётом черновиков.
+/// Итоги по всем найденным (не только по первым 500 строкам): суммы — только проведённых; черновики — отдельной
+/// цифрой, списания — по расчёту (замечание 121 к b1.6).
 pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<ListTotals> {
     Ok(sqlx::query_as!(
         ListTotals,
-        r#"SELECT count(*) AS "count!", COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END), 0)::bigint AS "total_cost!",
-                  COALESCE(sum(d.total_sale), 0)::bigint AS "total_sale!",
-                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)), 0)::bigint AS "total_sale_new!"
+        r#"SELECT count(*) AS "count!",
+                  COALESCE(sum(d.total_cost) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_cost!",
+                  COALESCE(sum(d.total_sale) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_sale!",
+                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_sale_new!",
+                  count(*) FILTER (WHERE d.status = 'draft') AS "draft_count!",
+                  COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END)
+                           FILTER (WHERE d.status = 'draft'), 0)::bigint AS "draft_cost!"
            FROM documents d
            WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))"#,
         f.store_id,
@@ -543,7 +550,7 @@ pub struct UnitQty {
     pub qty: i64,
 }
 
-/// Количество найденного по единицам: пары отдельно от штук (ТЗ 7.7).
+/// Количество найденного по единицам: пары отдельно от штук (ТЗ 7.7); только проведённые (замечание 121 к b1.6).
 pub async fn list_qty(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<UnitQty>> {
     Ok(sqlx::query_as!(
         UnitQty,
@@ -551,6 +558,7 @@ pub async fn list_qty(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<
            FROM document_lines l
            JOIN skus k ON k.id = l.sku_id
            JOIN products p ON p.id = k.product_id
+           JOIN documents d ON d.id = l.document_id AND d.status = 'posted'
            WHERE l.document_id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))
            GROUP BY p.unit_code
            ORDER BY p.unit_code"#,

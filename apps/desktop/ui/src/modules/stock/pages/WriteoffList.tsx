@@ -379,7 +379,14 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     Object.entries(list.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {})).map(
       ([unit_code, qty]) => ({ unit_code, qty }),
     );
-  const foundRest = data ? [unitsText(units, data.qty), data.total_cost !== null && seeCost ? `${minus(data.total_cost)} по себестоимости` : ""].filter(Boolean) : [];
+  const foundRest = data
+    ? [
+        unitsText(units, data.qty),
+        data.total_cost !== null && seeCost ? `${minus(data.total_cost)} по себестоимости` : "",
+        // Черновики — отдельной цифрой, в сумму не входят (замечание 121 к b1.6).
+        data.draft_count > 0 ? (data.draft_cost !== null && seeCost ? `в черновиках: ${minus(data.draft_cost)}` : `черновиков: ${data.draft_count}`) : "",
+      ].filter(Boolean)
+    : [];
   const selectedLine = chosen.length
     ? [String(chosen.length), unitsText(units, sumUnits(chosen)), ...(seeCost ? [`${minus(chosen.reduce((a, d) => a + (d.total_cost ?? 0), 0))} по себестоимости`] : [])].filter(
         Boolean,

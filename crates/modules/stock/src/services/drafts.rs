@@ -383,6 +383,8 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
             })
             .collect(),
         total_cost: see_cost.then_some(totals.total_cost),
+        draft_count: i32::try_from(totals.draft_count).unwrap_or(i32::MAX),
+        draft_cost: see_cost.then_some(totals.draft_cost),
         total_sale: totals.total_sale,
         total_change: (t == DocType::Revalue).then_some(totals.total_sale_new - totals.total_sale),
         authors: authors

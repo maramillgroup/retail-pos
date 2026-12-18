@@ -349,7 +349,9 @@ export function RevalueList({ env }: { env: StockEnv }) {
     Object.entries(list.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {})).map(
       ([unit_code, qty]) => ({ unit_code, qty }),
     );
-  const foundRest = data ? [unitsText(units, data.qty), `изменение ${signed(data.total_change ?? 0)} в ценах продажи`].filter(Boolean) : [];
+  const foundRest = data
+    ? [unitsText(units, data.qty), `изменение ${signed(data.total_change ?? 0)} в ценах продажи`, data.draft_count > 0 ? `черновиков: ${data.draft_count}` : ""].filter(Boolean)
+    : [];
   const selectedLine = chosen.length ? [String(chosen.length), unitsText(units, sumUnits(chosen)), signed(chosen.reduce((a, d) => a + change(d), 0))].filter(Boolean) : null;
 
   const filtered = chips.length > 0 || q.trim() !== "";
