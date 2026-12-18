@@ -264,6 +264,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   // «Уценить» из карточки товара (ADR-0027): черновик открывается сразу с панелью этого товара — цену вводит
   // сотрудник, пустую строку переоценки сервер не принимает.
   const preset = useRef(hashParam(window.location.hash, "product"));
+  // Черновик создан кнопкой «%» в карточке только ради этого товара: закрыли панель без «Добавить» — черновик
+  // удаляется, программа возвращается в карточку (замечание 7 к b1.4).
+  const fromCard = useRef(hashParam(window.location.hash, "fresh") === "1" ? hashParam(window.location.hash, "product") : null);
   useEffect(() => {
     const pid = preset.current;
     if (!pid || !doc || doc.status !== "draft") return;
@@ -602,9 +605,24 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           mode={panel}
           scanned={scanned}
           seeCost={seeCost}
-          onSave={setGroup}
+          onSave={(...args: Parameters<typeof setGroup>) => {
+            fromCard.current = null;
+            return setGroup(...args);
+          }}
           onRemove={(g) => removeProduct(g.product_id, g.name)}
-          onClose={() => setPanel(null)}
+          onClose={() => {
+            setPanel(null);
+            const pid = fromCard.current;
+            fromCard.current = null;
+            if (pid && doc && doc.status === "draft" && lines.length === 0) {
+              void api
+                .deleteDocument(session, "revaluations", id)
+                .catch(() => undefined)
+                .finally(() => {
+                  window.location.hash = stockHref("products", pid);
+                });
+            }
+          }}
         />
       )}
       {dialog === "unpost" && (

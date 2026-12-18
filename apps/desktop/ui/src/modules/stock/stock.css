@@ -209,10 +209,13 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .rv-price__arrow { color: var(--muted); }
 .rv-price__new { width: 140px; min-height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: 15px; font-weight: 700; background: var(--surface); color: var(--ink); }
 /* Процент — поле в виде метки «−20 %» (ADR-0022 п. 3): уценка оранжевая, наценка зелёная. */
-.rv-pct { display: inline-flex; align-items: center; gap: 2px; min-height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--warn-soft); color: var(--warn); }
-.rv-pct--up { background: var(--accent-soft); color: var(--accent-soft-ink); }
-.rv-pct input { width: 7ch; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-align: right; }
-.rv-pct input:focus { outline: 2px dashed currentColor; outline-offset: 2px; border-radius: 4px; }
+/* Поле «%» — такое же поле, как «Новая цена»: ширина под «−12,55», рамка не вылезает (замечание 7 к b1.4). */
+.rv-pct { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--warn); }
+.rv-pct--up { color: var(--accent-soft-ink); }
+.rv-pct input { width: 104px; min-height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line-strong); padding: 0 10px; background: var(--surface); color: inherit; font: inherit; font-size: 15px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.rv-pct input:focus { outline: none; border-color: var(--accent-ink); }
+.rv-pct input[aria-invalid="true"] { border-color: var(--danger); }
+.rv-price .uk-numf { flex: 0 0 150px; }
 .rv-price__cost { font-size: 13px; color: var(--muted); }
 
 /* Список товаров (макет Products, ADR-0026): миниатюра 44 px, тип под названием, размеры в наличии. */

@@ -174,7 +174,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         comment: null,
         lines: [],
       });
-      window.location.hash = `${stockHref("revaluations", doc.id)}?product=${d.card.id}`;
+      window.location.hash = `${stockHref("revaluations", doc.id)}?product=${d.card.id}&fresh=1`;
     } catch (e) {
       const t = errorText(env, e, "Не удалось создать переоценку");
       if (t) setToast({ text: t, labels: false });
