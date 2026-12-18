@@ -751,12 +751,12 @@ pub fn revalue_price_by(p: &RevaluePriceInput, step: i64) -> AppResult<RevaluePr
         (Some(bp), _) => {
             // Цену в 0 ₸ и ниже не ставят (решение к b1.2, п. 5): снижение — меньше 100 %.
             if bp <= -10_000 {
-                return Err(AppError::Validation("Снижение — меньше 100 %".into()));
+                return Err(AppError::Validation("Снижение должно быть меньше 100 %".into()));
             }
             let new = pricing::price_by_percent(Money::new(p.sale_price, Currency::KZT), bp, step)
                 .map_err(|e| AppError::Validation(e.to_string()))?;
             if new.amount() <= 0 {
-                return Err(AppError::Validation("Новая цена — больше нуля".into()));
+                return Err(AppError::Validation("Новая цена должна быть больше нуля".into()));
             }
             check_price(new.amount(), "Новая цена")?;
             Ok(RevaluePrice {
@@ -771,7 +771,7 @@ pub fn revalue_price_by(p: &RevaluePriceInput, step: i64) -> AppResult<RevaluePr
                 change_bp: pricing::price_change_bp(p.sale_price, new),
             })
         }
-        (None, Some(_)) => Err(AppError::Validation("Новая цена — больше нуля".into())),
+        (None, Some(_)) => Err(AppError::Validation("Новая цена должна быть больше нуля".into())),
         (None, None) => Err(AppError::Validation("Укажите новую цену или процент".into())),
     }
 }

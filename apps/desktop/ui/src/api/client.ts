@@ -165,7 +165,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     });
   } catch {
     journal("api", `${method} ${pathOf(path)} — нет связи`);
-    throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+    throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
   }
   if (resp.status === 204) return undefined as T;
   const text = await resp.text();
@@ -310,7 +310,7 @@ export const api = {
         body: file,
       });
     } catch {
-      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
     }
     const text = await resp.text();
     const data: unknown = text ? JSON.parse(text) : null;
@@ -330,7 +330,7 @@ export const api = {
         body: file,
       });
     } catch {
-      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет и повторите");
+      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
     }
     const text = await resp.text();
     const data: unknown = text ? JSON.parse(text) : null;

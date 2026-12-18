@@ -358,7 +358,7 @@ export function DocPage({ env, kind, id }: { env: StockEnv; kind: DocKind; id: s
   const sizeCell: Column<LineDraft> = { key: "size", title: "Размер", align: "center", render: (l) => l.size_label ?? "—" };
   const qtyCell: Column<LineDraft> = {
     key: "qty",
-    title: "Кол-во",
+    title: "Количество",
     align: "right",
     render: (l) =>
       editable && kind !== "revaluations" ? (

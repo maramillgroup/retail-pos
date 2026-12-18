@@ -20,7 +20,7 @@ test("15: «+ Новый приход» и ушли, не добавив тов�
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Позиций пока нет", { exact: false })).toBeVisible();
+  await expect(page.getByText("Позиций нет", { exact: false })).toBeVisible();
   // Номера у пустого черновика нет (замечание 34 к b1.2) — ищем его в списке по адресу.
   const id = page.url().split("/").pop() ?? "";
   expect(id).toMatch(/^[0-9a-f-]{36}$/);

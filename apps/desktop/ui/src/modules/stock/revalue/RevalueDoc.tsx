@@ -411,7 +411,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const lineColumns: Column<Line>[] = [
     { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
-    { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
+    { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
     { key: "old", title: "Было", render: (l) => <span className="rv-money">{formatMoney(l.sale_price)}</span> },
     { key: "new", title: "Стало", render: (l) => <b className="rv-money">{formatMoney(l.new_price)}</b> },
@@ -459,7 +459,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const noLines = lines.length === 0;
   const postBlocked = noLines ? "Добавьте хотя бы один товар" : lines.some((l) => !l.reason_id) ? "Укажите причину у каждого товара" : null;
 
-  const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Было", "Стало", "Изменение", "Сумма изменения"];
+  const sheetHead = ["Товар", "Размер", "Количество", "Место", "Было", "Стало", "Изменение", "Сумма изменения"];
   const sheetLines = lines.map((l) => [
     `${l.name} · арт. ${l.article}`,
     l.size_label ?? "—",
@@ -545,7 +545,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
+          <div className="uk-ds__empty">Позиций нет. Отсканируйте товар или нажмите «+»</div>
         ) : (
           <DataTable
             caption="Позиции документа"

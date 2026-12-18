@@ -432,7 +432,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const lineColumns: Column<Line>[] = [
     { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
-    { key: "qty", title: "Кол-во", render: (l) => <b>{l.qty}</b> },
+    { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
     // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом
     // «Закупочная цена»; «Сумма закупа» и «×» остаются видны.
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
@@ -489,7 +489,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
   const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.cost_unknown ? "закупка не указана" : l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
-  const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
+  const sheetHead = ["Товар", "Размер", "Количество", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
   const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
   // В печати — № и дата накладной, строка «Итого», отметка «Черновик» (замечание 55 к b1.2).
@@ -595,7 +595,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
+          <div className="uk-ds__empty">Позиций нет. Отсканируйте товар или нажмите «+»</div>
         ) : (
           <DataTable
             caption="Позиции документа"

@@ -180,7 +180,7 @@ export function PlacePanel({
       ),
     },
     { key: "sizes", title: "Размеры", render: (g) => <SizePills sizes={g.sizes.map((label) => ({ label }))} /> },
-    { key: "qty", title: "Кол-во", render: (g) => g.qty },
+    { key: "qty", title: "Количество", render: (g) => g.qty },
   ];
   const busyPlace = Boolean(row && row.qty > 0);
 

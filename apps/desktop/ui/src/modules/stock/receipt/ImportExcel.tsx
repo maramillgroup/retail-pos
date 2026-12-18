@@ -265,7 +265,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           ),
       },
       { key: "sizes", title: "Размер", wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", "Размер", raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
-      { key: "qty", title: "Кол-во", render: (r) => (r.qty || "—") },
+      { key: "qty", title: "Количество", render: (r) => (r.qty || "—") },
       { key: "cost", title: "Закупочная цена", render: (r) => (r.error_field === "cost" ? fix(r, "cost", "Закупочная цена", raw(r.line)?.cost ?? "") : r.cost === null ? <span className="imp-muted">не указана</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
       { key: "price", title: "Цена продажи", render: (r) => (r.error_field === "price" ? fix(r, "price", "Цена", raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
       {

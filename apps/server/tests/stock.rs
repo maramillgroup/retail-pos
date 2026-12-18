@@ -3719,7 +3719,7 @@ async fn prices_dates_limits_and_optional_cost() {
     // Даты: будущая и несуществующая — нельзя, год вне 2000–2100 — понятный текст.
     let future = (chrono::Utc::now().date_naive() + chrono::Days::new(5)).to_string();
     for (date, text) in [
-        (future.as_str(), "не позже сегодняшней"),
+        (future.as_str(), "не может быть позже сегодняшней"),
         ("2026-02-30", "такой даты нет"),
         ("1999-12-01", "от 2000 до 2100"),
     ] {

@@ -191,13 +191,13 @@ export function RevaluePanel({
     if (typing === "price" && newPrice === null) return setPct("");
     if (typing === "price" && newPrice === 0) {
       setPct("");
-      return setPriceErr("Новая цена — больше нуля");
+      return setPriceErr("Новая цена должна быть больше нуля");
     }
     const bp = typing === "pct" ? parseBp(pct) : null;
     if (typing === "pct" && bp === null) return setPrice("");
     if (typing === "pct" && bp !== null && bp <= -10_000) {
       setPrice("");
-      return setPriceErr("Снижение — меньше 100 %");
+      return setPriceErr("Снижение должно быть меньше 100 %");
     }
     if (typing === null) return;
     let live = true;

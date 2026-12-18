@@ -84,7 +84,7 @@ const LABELS: [string, string][] = [
 const SOURCES: [string, string][] = [
   ["manual", "Вручную"],
   ["excel", "Из Excel"],
-  ["photo_ai", "По фото (ИИ)"],
+  ["photo_ai", "Распознан по фото"],
 ];
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 
@@ -264,7 +264,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       },
       {
         key: "qty",
-        title: "Кол-во",
+        title: "Количество",
         sortValue: (d) => d.total_qty,
         render: (d) => docQtyText(units_, d),
       },
@@ -493,7 +493,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
           />
           <Choice label="Статус" all="Все" value={draft.rest.status} options={STATUSES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, status: v } })} />
           <Choice label="Этикетки" all="Все" value={draft.rest.labels} options={LABELS} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, labels: v } })} />
-          <Choice label="Как внесён" all="Все" value={draft.rest.source} options={SOURCES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, source: v } })} />
+          <Choice label="Способ ввода" all="Все" value={draft.rest.source} options={SOURCES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, source: v } })} />
           <Choice
             label="Автор"
             all="Все"

@@ -97,7 +97,7 @@ test("12, 17, 19: шапка прихода — дата с календарём
   await head.getByLabel("Дата прихода").fill("01.01.2099");
   await head.getByLabel("Дата прихода").press("Tab");
   await page.keyboard.press("Tab");
-  await expect(head.getByRole("alert").filter({ hasText: "не позже сегодняшней" })).toBeVisible();
+  await expect(head.getByRole("alert").filter({ hasText: "не может быть позже сегодняшней" })).toBeVisible();
   await closePanel(head);
 });
 

@@ -426,7 +426,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
-      title: "Кол-во",
+      title: "Количество",
       render: (l) => (
         <span className="wo-qty">
           <b>{l.qty}</b>
@@ -495,7 +495,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const seeCost = doc.total_cost !== null;
   const postBlocked = noLines ? "Добавьте хотя бы один товар" : short.length ? "Исправьте количество" : null;
 
-  const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Поставщик", "Причина", "Фото", ...(seeCost ? ["Себестоимость"] : [])];
+  const sheetHead = ["Товар", "Размер", "Количество", "Место", "Поставщик", "Причина", "Фото", ...(seeCost ? ["Себестоимость"] : [])];
   const sheetLines = lines.map((l) => [
     `${l.name} · арт. ${l.article}`,
     l.size_label ?? "—",
@@ -580,7 +580,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей</div>
+          <div className="uk-ds__empty">Позиций нет. Отсканируйте товар или нажмите «+»</div>
         ) : (
           <DataTable
             caption="Позиции документа"

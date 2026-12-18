@@ -429,7 +429,7 @@ export function ProductPanel({
     if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
     // Неверное число уже подсвечено у самого поля — здесь только «пусто» и «ноль».
     const numErr = Boolean(numberError(cost, mr) || numberError(price, mr));
-    if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена — больше нуля или пусто";
+    if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена должна быть больше нуля — или оставьте поле пустым";
     if (!numberError(price, mr) && priceT === null) e.price = "Введите цену продажи";
     if (sizes.some((s) => s.qty > 999)) e.sizes = "Количество по размеру — не больше 999";
     if (place.trim() && !loc) e.place = `Места «${place.trim()}» нет. Выберите из списка`;

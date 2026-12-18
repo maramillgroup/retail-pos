@@ -146,7 +146,7 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
                   </span>
                 ))}
               </span>
-              <span className="set-row__hint">У пары, штуки и комплекта — только целые, не меняется. Весовые и метраж (кг, м) — до 3 знаков, появятся позже</span>
+              <span className="set-row__hint">У пары, штуки и комплекта — только целые, не меняется</span>
             </div>
             <div className="set-card__foot">
               {done && !changed && <span aria-live="polite">Сохранено</span>}

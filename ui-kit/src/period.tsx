@@ -34,7 +34,7 @@ function dateProblem([d, mo, y]: [number, number, number]): string | null {
 export function dateError(text: string): string | null {
   const p = splitDate(text);
   if (p === "") return null;
-  if (!p) return "Дата — в виде дд.мм.гггг, например 05.12.2026";
+  if (!p) return "Введите дату в формате дд.мм.гггг, например 05.12.2026";
   return dateProblem(p);
 }
 

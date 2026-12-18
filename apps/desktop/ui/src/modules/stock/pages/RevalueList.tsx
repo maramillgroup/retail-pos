@@ -207,7 +207,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
       { key: "date", title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
-      { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "qty", title: "Количество", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
         // На ~1360 px не помещаются все столбцы — «Товары» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).

@@ -194,7 +194,7 @@ function PickedProduct({
     const c = parseMoney(cost);
     const p = parseMoney(price);
     if (cost.trim() && (c === null || c <= 0)) {
-      setError("Закупочная цена — больше нуля или пусто");
+      setError("Закупочная цена должна быть больше нуля — или оставьте поле пустым");
       return;
     }
     if (p === null) {
@@ -345,7 +345,7 @@ function NewProductForm({
       return;
     }
     if (f.cost.trim() && (cost === null || cost <= 0)) {
-      setError("Закупочная цена — больше нуля или пусто");
+      setError("Закупочная цена должна быть больше нуля — или оставьте поле пустым");
       return;
     }
     if (price === null) {

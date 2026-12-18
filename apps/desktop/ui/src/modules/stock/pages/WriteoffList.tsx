@@ -227,7 +227,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
       { key: "supplier", hideBelow: 1050, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "qty", title: "Кол-во", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "qty", title: "Количество", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
         // На ~1360 px не помещаются все столбцы — «Товары» и «Фото» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).

@@ -93,7 +93,9 @@ pub(crate) fn parse_date(value: &str, what: &str) -> AppResult<NaiveDate> {
 pub(crate) fn doc_date(value: &str) -> AppResult<NaiveDate> {
     let d = parse_date(value, "Дата документа")?;
     if d > chrono::Utc::now().date_naive() + chrono::Days::new(1) {
-        return Err(AppError::Validation("Дата документа — не позже сегодняшней".into()));
+        return Err(AppError::Validation(
+            "Дата документа не может быть позже сегодняшней".into(),
+        ));
     }
     Ok(d)
 }

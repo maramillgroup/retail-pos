@@ -143,7 +143,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(head.getByRole("alert")).toHaveText("Такой даты нет");
     await head.getByLabel("Дата прихода").fill("01.01.2099");
     await head.getByRole("button", { name: "Сохранить" }).click();
-    await expect(head.getByRole("alert")).toHaveText("Дата прихода — не позже сегодняшней");
+    await expect(head.getByRole("alert")).toHaveText("Дата прихода не может быть позже сегодняшней");
     // Дата набирается как удобно: «1.12.26» → «01.12.2026».
     await head.getByLabel("Дата накладной").fill("1.12.26");
     await head.getByLabel("Дата накладной").blur();
@@ -151,7 +151,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await head.getByLabel("Дата прихода").fill(new Date().toLocaleDateString("ru-RU"));
     await head.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей")).toBeVisible();
+    await expect(page.getByText("Позиций нет. Отсканируйте товар или нажмите «+»")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Добавьте хотя бы один товар");
     await shots(page, "07a-receipt-empty");
@@ -843,7 +843,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await toList();
     await page.getByRole("button", { name: "Новая переоценка" }).click();
     await expect(page.getByRole("heading", { name: "Новая переоценка", level: 1 })).toBeVisible();
-    await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей")).toBeVisible();
+    await expect(page.getByText("Позиций нет. Отсканируйте товар или нажмите «+»")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Добавьте хотя бы один товар");
     await shots(page, "15a-revalue-empty");
     await page.getByRole("button", { name: "Удалить черновик" }).click();
@@ -904,7 +904,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "15b-revalue-below-cost");
     // Замечание 5 к b1.2: снижение на 150 % — ошибка, цена не остаётся прежней; буквы в процент не вводятся.
     await edit.getByLabel("Изменение, %").fill("−150");
-    await expect(edit.getByRole("alert").filter({ hasText: "Снижение — меньше 100 %" })).toBeVisible();
+    await expect(edit.getByRole("alert").filter({ hasText: "Снижение должно быть меньше 100 %" })).toBeVisible();
     await expect(edit.getByLabel("Новая цена")).toHaveValue("");
     // Лишние знаки не выбрасываются молча — поле красное (замечание 1 к b1.3); «−5» — верно.
     await edit.getByLabel("Изменение, %").fill("−5а:");

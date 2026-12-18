@@ -582,7 +582,11 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 "cost",
                 format!("Закупочная цена «{}» — не число", row.cost.trim()),
             ),
-            Ok(Some(0)) => fail(&mut v, "cost", "Закупочная цена — больше нуля или пусто".into()),
+            Ok(Some(0)) => fail(
+                &mut v,
+                "cost",
+                "Закупочная цена должна быть больше нуля — или оставьте поле пустым".into(),
+            ),
             Ok(c) => v.cost = c,
         }
         match price {

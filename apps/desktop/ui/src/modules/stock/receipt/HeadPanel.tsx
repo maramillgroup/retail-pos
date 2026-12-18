@@ -58,10 +58,10 @@ export function HeadPanel({
   const dateErr = (): string | null => {
     const v = parseDmy(date);
     if (!date.trim()) return "Введите дату прихода";
-    if (!v) return dateError(date) ?? "Дата — в виде дд.мм.гггг";
-    return v > today ? "Дата прихода — не позже сегодняшней" : null;
+    if (!v) return dateError(date) ?? "Введите дату в формате дд.мм.гггг";
+    return v > today ? "Дата прихода не может быть позже сегодняшней" : null;
   };
-  const docDateErr = (): string | null => (parseDmy(docDate) === null ? (dateError(docDate) ?? "Дата — в виде дд.мм.гггг") : null);
+  const docDateErr = (): string | null => (parseDmy(docDate) === null ? (dateError(docDate) ?? "Введите дату в формате дд.мм.гггг") : null);
 
   const save = () => {
     const e: Record<string, string> = {};
