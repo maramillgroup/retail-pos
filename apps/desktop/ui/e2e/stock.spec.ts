@@ -1639,7 +1639,9 @@ test.describe.serial("склад: приход, этикетки, списани
     // «Добавить 459 строк в приход» — в черновик, затем проведение с PIN.
     const applyAt = Date.now();
     await page.getByRole("button", { name: "Добавить 459 строк в приход" }).click();
-    await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    // 459 строк уходят в черновик одним запросом; на медленной машине «Приёмки В1» (7 ширин) — дольше 5 с.
+    // Время только записывается в timing.json, ожидание — с запасом.
+    await expect(crumbs).toHaveText(/^Склад›Приход›Приход № \d+$/, { timeout: 30_000 });
     const appliedMs = Date.now() - applyAt;
     const lines = page.getByRole("table", { name: "Позиции" });
     await expect(lines).toContainText("закупка не указана");

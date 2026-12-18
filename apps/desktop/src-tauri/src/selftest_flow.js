@@ -87,7 +87,7 @@
     );
     option.click();
     await wait(800);
-    const bar = await until(() => [...document.querySelectorAll(".lbls__bar span")].find((s) => text(s).startsWith("К печати")), "строка «К печати»");
+    const bar = await until(() => [...document.querySelectorAll(".uk-lbls__bar span")].find((s) => text(s).startsWith("К печати")), "строка «К печати»");
     const total = Number(/К печати: (\d+)/.exec(text(bar))[1]);
     const paper = printer.startsWith("Лист") ? "a4" : "thermal";
     log(`печать: ${file} — ${text(bar)}, бумага «${printer}»`);
