@@ -67,7 +67,11 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-sb__dim { position: fixed; inset: 0; z-index: 30; background: rgba(20, 20, 18, 0.32); }
 
 /* Вкладки раздела (SectionTabs). */
-.uk-stabs { position: relative; display: flex; flex-wrap: nowrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.uk-stabs { position: relative; display: flex; flex-wrap: nowrap; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.uk-stabs::-webkit-scrollbar { display: none; }
+.uk-stabs[data-more="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.uk-stabs[data-more="left"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+.uk-stabs[data-more="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 /* Замер ширины всех вкладок: невидимая копия, по ней решается, что уйдёт в «Ещё ▾». */
 .uk-stabs__measure { position: absolute; visibility: hidden; pointer-events: none; display: flex; gap: 4px; white-space: nowrap; height: 0; overflow: hidden; }
 .uk-stabs__more { position: relative; }
@@ -633,3 +637,6 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
   font-size: 12px; font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
 }
 .uk-topbar__ic[data-tip]:hover::after, .uk-topbar__ic[data-tip]:focus-visible::after { left: 0; right: auto; }
+.uk-ltb > .uk-tb[aria-label="Поиск"] { margin-right: auto; }
+/* «Вперёд» на узком окне скрыт (§8.5; замечание 12 к b1.4). */
+@media (max-width: 760px) { .uk-topbar__fwd { display: none; } }

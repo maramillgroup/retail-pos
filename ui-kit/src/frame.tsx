@@ -270,97 +270,41 @@ export interface SectionTab {
 
 /** Вкладки раздела (макет SectionTabs). */
 export function SectionTabs({ label, tabs, current }: { label: string; tabs: SectionTab[]; current: string }) {
-  // Не помещаются в строку — в «Ещё ▾» (ADR-0031 п. 5): без прокрутки жестом и без обрезанных вкладок.
+  // Не помещаются в строку — прокрутка вбок, открытая вкладка всегда видна (§8.5; замечание 12 к b1.4,
+  // вместо «Ещё ▾»). Тень у края — «есть ещё».
   const nav = useRef<HTMLElement>(null);
-  const measure = useRef<HTMLDivElement>(null);
-  // Какие вкладки видны: при нехватке места первыми в «Ещё» уходят вкладки «скоро» (замечание 42 к b1.2).
-  // Строкой «a|b|c»: одинаковый набор не перерисовывает вкладки по кругу.
-  const [fit, setFit] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState<"" | "left" | "right" | "both">("");
   useLayoutEffect(() => {
     const el = nav.current;
-    const m = measure.current;
-    if (!el || !m) return;
-    // Открытая вкладка — первой, потом настоящие, «скоро» — последними.
-    const rank = (t: SectionTab) => (t.key === current ? 0 : t.href ? 1 : 2);
-    const count = () => {
-      const widths = [...m.children].map((c) => (c as HTMLElement).offsetWidth + 4);
-      const total = widths.reduce((a, b) => a + b, 0);
-      if (total <= el.clientWidth) return setFit(null);
-      const room = el.clientWidth - 120;
-      const order = tabs.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i);
-      const keep = new Set<string>();
-      let used = 0;
-      for (const { t, i } of order) {
-        if (keep.size > 0 && used + widths[i] > room) break;
-        keep.add(t.key);
-        used += widths[i];
-      }
-      setFit([...keep].join("|"));
+    if (!el) return;
+    el.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const check = () => {
+      const l = el.scrollLeft > 2;
+      const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setMore(l && r ? "both" : l ? "left" : r ? "right" : "");
     };
-    count();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(count);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [tabs, current]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (!nav.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    ro?.observe(el);
     return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
+      el.removeEventListener("scroll", check);
+      ro?.disconnect();
     };
-  }, [open]);
-  const tab = (t: SectionTab, extra?: string) =>
-    t.href ? (
-      <a key={t.key} className={`uk-stabs__tab${extra ?? ""}`} href={t.href} aria-current={t.key === current ? "page" : undefined} onClick={() => setOpen(false)}>
-        {t.label}
-      </a>
-    ) : (
-      <span key={t.key} className={`uk-stabs__tab uk-stabs__tab--soon${extra ?? ""}`} aria-disabled="true">
-        {t.label}
-        <span className="uk-stabs__soon">скоро</span>
-      </span>
-    );
-  const fitKeys = fit === null ? null : new Set(fit.split("|"));
-  const shown = fitKeys ? tabs.filter((t) => fitKeys.has(t.key)) : tabs;
-  const rest = fitKeys ? tabs.filter((t) => !fitKeys.has(t.key)) : [];
-  const hiddenCurrent = rest.find((t) => t.key === current);
+  }, [tabs, current]);
   return (
-    <nav ref={nav} className="uk-stabs" aria-label={label}>
-      <div ref={measure} className="uk-stabs__measure" aria-hidden="true">
-        {tabs.map((t) => (
-          <span key={t.key} className="uk-stabs__tab">
+    <nav ref={nav} className="uk-stabs" aria-label={label} data-more={more || undefined}>
+      {tabs.map((t) =>
+        t.href ? (
+          <a key={t.key} className="uk-stabs__tab" href={t.href} aria-current={t.key === current ? "page" : undefined}>
             {t.label}
-            {!t.href && <span className="uk-stabs__soon">скоро</span>}
+          </a>
+        ) : (
+          <span key={t.key} className="uk-stabs__tab uk-stabs__tab--soon" aria-disabled="true">
+            {t.label}
+            <span className="uk-stabs__soon">скоро</span>
           </span>
-        ))}
-      </div>
-      {shown.map((t) => tab(t))}
-      {rest.length > 0 && (
-        <div className="uk-stabs__more">
-          <button
-            type="button"
-            className="uk-stabs__tab"
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-current={hiddenCurrent ? "page" : undefined}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {hiddenCurrent ? hiddenCurrent.label : "Ещё"} ▾
-          </button>
-          {open && (
-            <div className="uk-stabs__menu" role="menu">
-              {rest.map((t) => tab(t, " uk-stabs__item"))}
-            </div>
-          )}
-        </div>
+        ),
       )}
     </nav>
   );

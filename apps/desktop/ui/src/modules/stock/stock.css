@@ -243,9 +243,12 @@ section.uk-card > .section-title { padding: var(--space-3) var(--space-4); }
 .prod-card__desc { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: 16px; display: flex; flex-direction: column; gap: 4px; }
 .prod-card__desc span { font-size: 13px; color: var(--muted); }
 .prod-card__desc p { margin: 0; font-size: 15px; }
-@container (max-width: 1000px) { .prod-card { grid-template-columns: 220px minmax(0, 1fr); } .prod-card__fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@container (max-width: 720px) { .prod-card { grid-template-columns: 180px minmax(0, 1fr); } .prod-card__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 520px) { .prod-card { grid-template-columns: minmax(0, 1fr); } .prod-card__main { max-width: 280px; } }
+/* Ширину самой карточки задаёт окно (контейнер не может опрашивать сам себя), поля внутри — ширина карточки.
+   Узкое окно (§8.5; замечание 12 к b1.4): фото — над данными. */
+@media (max-width: 1280px) { .prod-card { grid-template-columns: 220px minmax(0, 1fr); } }
+@media (max-width: 900px) { .prod-card { grid-template-columns: minmax(0, 1fr); } .prod-card__main { max-width: 320px; } }
+@container (max-width: 1000px) { .prod-card__fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 720px) { .prod-card__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .prod-code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 13px; }
 .prod-none { color: var(--warn); font-weight: 600; }
 .prod-plus { color: var(--accent-ink); font-weight: 600; }
