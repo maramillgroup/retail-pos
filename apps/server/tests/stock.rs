@@ -381,7 +381,7 @@ async fn permissions_revaluation_conflicts_and_drafts() {
     let r = refs(&app, &owner).await;
     let (_, sku37, sku38, _) = first_receipt(&app, &owner, &r).await;
 
-    // Продавец заводит черновик прихода, но не проводит; закупочную цену в черновике видит.
+    // Продавец заводит черновик прихода, но не проводит; закупку не указывает и не видит (замечания 132, 133 к b1.6).
     let d = post(
         &app,
         &seller,
@@ -390,7 +390,7 @@ async fn permissions_revaluation_conflicts_and_drafts() {
     )
     .await;
     assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
-    assert_eq!(d.body["lines"][0]["unit_cost"].as_i64(), Some(1_100_000));
+    assert!(d.body["lines"][0]["unit_cost"].is_null(), "{:?}", d.body);
     assert_eq!(d.body["lines"][0]["sale_price"].as_i64(), Some(2_400_000));
     let draft = id(&d.body["id"]);
     let seller_post = post(
@@ -3541,20 +3541,20 @@ async fn new_product_unit_by_owner_only_and_repeat_add_keeps_sum() {
     .await;
     assert_eq!(sd.status, StatusCode::OK, "{:?}", sd.body);
     let sdoc = id(&sd.body["id"]);
-    let refused = post(
-        &app,
-        &seller,
-        &format!("/api/v1/stock/receipts/{sdoc}/products"),
-        body(&sd.body["version"], "U-3", Some("pcs")),
-    )
+    let refused = post(&app, &seller, &format!("/api/v1/stock/receipts/{sdoc}/products"), {
+        // Без права «видеть себестоимость» закупку не указывают (замечание 132 к b1.6).
+        let mut b = body(&sd.body["version"], "U-3", Some("pcs"));
+        b["unit_cost"] = Value::Null;
+        b
+    })
     .await;
     assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
-    let allowed = post(
-        &app,
-        &seller,
-        &format!("/api/v1/stock/receipts/{sdoc}/products"),
-        body(&sd.body["version"], "U-3", None),
-    )
+    let allowed = post(&app, &seller, &format!("/api/v1/stock/receipts/{sdoc}/products"), {
+        // Без права «видеть себестоимость» закупку не указывают (замечание 132 к b1.6).
+        let mut b = body(&sd.body["version"], "U-3", None);
+        b["unit_cost"] = Value::Null;
+        b
+    })
     .await;
     assert_eq!(allowed.status, StatusCode::OK, "{:?}", allowed.body);
 
