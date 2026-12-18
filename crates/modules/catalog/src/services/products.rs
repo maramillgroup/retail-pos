@@ -675,6 +675,12 @@ pub async fn price_and_version(conn: &mut PgConnection, id: Uuid) -> AppResult<O
 }
 
 /// `confirmed` — чем подтверждена смена цены (PIN, бейдж), для аудита.
+/// Размерная сетка категории (`None` — категории нет): смена категории у товара с движением — только на категорию с
+/// той же сеткой (замечание 91 к b1.6, ADR-0035).
+pub async fn category_scale(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Option<Uuid>>> {
+    Ok(r::category(conn, id).await?.map(|c| c.size_scale_id))
+}
+
 pub async fn update_product(
     conn: &mut PgConnection,
     ctx: &Ctx,

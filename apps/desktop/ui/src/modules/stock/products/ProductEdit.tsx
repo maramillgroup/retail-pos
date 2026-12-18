@@ -117,6 +117,15 @@ export function ProductEdit({
   const offTo: Record<string, string> = lockedIdx.length
     ? Object.fromEntries(scaleValues.flatMap((v, i) => (i < Math.max(...lockedIdx) ? [[v.id, "есть приходы или продажи больших размеров"]] : [])))
     : {};
+  const moved = existing.some((x) => !x.removable);
+  const scaleOf = (cid: string) => refs.categories.find((x) => x.id === cid)?.size_scale_id ?? null;
+  const categoryOff: Record<string, string> = moved
+    ? Object.fromEntries(
+        refs.categories
+          .filter((x) => x.id !== data.card.category_id && scaleOf(x.id) !== scaleOf(data.card.category_id))
+          .map((x) => [x.id, "другая размерная сетка, а по товару уже были приходы или продажи"]),
+      )
+    : {};
   const addSizes = rows.filter((r) => !r.sku_id && r.size_value_id).map((r) => r.size_value_id as string);
   const removeSkus = existing.filter((s) => s.removable && !rows.some((r) => r.sku_id === s.sku_id)).map((s) => s.sku_id);
 
@@ -289,13 +298,15 @@ export function ProductEdit({
         {text("Артикул", card.article, (v) => set({ article: v }), { required: true, key: "article" })}
         <PanelRow label="Категория" required>
           {(id) => (
-            <SelectBox id={id} value={card.category_id} onChange={(e) => set({ category_id: e.target.value })}>
-              {refs.categories.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </SelectBox>
+            <PickList
+              id={id}
+              label="Категория"
+              value={card.category_id}
+              options={refs.categories.map((x) => [x.id, x.name])}
+              // С приходами или продажами — только категории с той же размерной сеткой (замечание 91 к b1.6).
+              off={categoryOff}
+              onChange={(v) => set({ category_id: v })}
+            />
           )}
         </PanelRow>
         {text("Тип", card.type_name, (v) => set({ type_name: v }), { list: `${ids}-types` })}

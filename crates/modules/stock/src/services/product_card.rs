@@ -115,9 +115,25 @@ pub async fn edit(db: &Db, ctx: &Ctx, id: Uuid, input: &ProductEditInput) -> App
     let (old_price, _) = module_catalog::price_and_version(&mut tx, id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let card_unit = module_catalog::product_card(db, ctx, id).await?.unit_code;
+    let card = module_catalog::product_card(db, ctx, id).await?;
+    let card_unit = card.unit_code.clone();
     let owner = module_auth::is_owner(&mut tx, by).await?;
     let sizes = r::sizes_of(&mut tx, store, id).await?;
+    // Товар с приходами или продажами: категория — только с той же размерной сеткой, иначе размеры потеряют смысл
+    // (замечание 91 к b1.6, ADR-0035).
+    if input.category_id != card.category_id && sizes.iter().any(|s| s.used) {
+        let old = module_catalog::category_scale(&mut tx, card.category_id)
+            .await?
+            .flatten();
+        let new = module_catalog::category_scale(&mut tx, input.category_id)
+            .await?
+            .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+        if new != old {
+            return Err(AppError::Validation(
+                "По товару уже были приходы или продажи — категорию можно сменить только на категорию с той же размерной сеткой".into(),
+            ));
+        }
+    }
     tx.commit().await?;
 
     let unit_code = input.unit_code.clone().filter(|u| *u != card_unit);
