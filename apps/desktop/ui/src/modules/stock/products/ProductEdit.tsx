@@ -212,11 +212,19 @@ export function ProductEdit({
     [`${ids}-attrs`]: suggestions?.attribute_names ?? [],
     [`${ids}-places`]: locations.map((l) => l.code),
   };
-  const text = (label: string, value: string, onChange: (v: string) => void, opts: { required?: boolean; list?: string; key?: string } = {}) => (
+  // Правка поля убирает его ошибку до следующего «Сохранить».
+  const clearErr = (k: string) => setErrs((e) => (e[k] ? { ...e, [k]: "" } : e));
+  const text = (label: string, value: string, change: (v: string) => void, opts: { required?: boolean; list?: string; key?: string } = {}) => {
+    const onChange = (v: string) => {
+      change(v);
+      if (opts.key) clearErr(opts.key);
+    };
+    return (
     <PanelRow label={label} required={opts.required} error={opts.key ? errs[opts.key] : null} check={opts.required ? () => (value.trim() ? null : `Введите ${label.toLowerCase()}`) : undefined}>
       {(id) => (opts.list ? <SuggestInput id={id} value={value} options={lists[opts.list] ?? []} onChange={onChange} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />)}
     </PanelRow>
-  );
+    );
+  };
   const choice = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
     <PanelRow label={label}>
       {(id) => (
@@ -406,7 +414,14 @@ export function ProductEdit({
       </PanelSection>
       <PanelSection title="Цена и место">
         <PanelRow label="Цена продажи" required error={errs.price}>
-          {(id) => <MoneyInput id={id} value={price} onChange={setPrice} />}
+          {(id) => <MoneyInput
+              id={id}
+              value={price}
+              onChange={(v) => {
+                setPrice(v);
+                clearErr("price");
+              }}
+            />}
         </PanelRow>
         {seeCost && (data.last_cost !== null || data.cost_unknown) && (
           <div className="uk-sp__row">
@@ -419,7 +434,13 @@ export function ProductEdit({
           </div>
         )}
         <PanelRow label="Место" error={errs.place} check={placeErr}>
-          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2" value={place} onChange={setPlace} />}
+          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2"
+              value={place}
+              onChange={(v) => {
+                setPlace(v);
+                clearErr("place");
+              }}
+            />}
         </PanelRow>
         <span className="uk-sp__note">Новая цена сразу действует в РМК. Этикетки с новой ценой можно напечатать после сохранения.</span>
       </PanelSection>
