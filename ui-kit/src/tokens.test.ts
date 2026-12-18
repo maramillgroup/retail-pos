@@ -94,7 +94,7 @@ describe("шрифты экрана и печати — только из ток
     const text = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8");
     it(`${file}: размеры шрифта и семейства — токены`, () => {
       expect(text.match(/font-size:\s*[\d.]+(px|pt|mm|rem)/g) ?? []).toEqual([]);
-      expect(text.match(/font-family:\s*(?!var\(--font|inherit)[^;]+/g) ?? []).toEqual([]);
+      expect(text.match(/font-family:(?!\s*(var\(--font|inherit))[^;]+/g) ?? []).toEqual([]);
     });
     it(`${file}: цвета, тени и затемнения — токены обеих тем`, () => {
       const code = text.replace(/\/\*[\s\S]*?\*\//g, "");
