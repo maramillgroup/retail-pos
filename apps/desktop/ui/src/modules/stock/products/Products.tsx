@@ -36,7 +36,7 @@ import { api, type CategoryView, type ProductFilter, type ProductList, type Prod
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { stockHref } from "../kinds";
+import { SEASONS as SEASON_LIST, stockHref } from "../kinds";
 import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
 import { PrintArea } from "../../../app/PrintArea";
@@ -60,13 +60,8 @@ const IDLE: [string, string][] = [
   ["60", "60+ дней"],
   ["90", "90+ дней"],
 ];
-/** Сезон в фильтре — полностью, в таблице — коротко, как в макете («О/В»). */
-const SEASONS: [string, string, string][] = [
-  ["winter", "Зима", "Зима"],
-  ["demi", "Осень/весна", "О/В"],
-  ["summer", "Лето", "Лето"],
-  ["all", "Всесезон", "Всесезон"],
-];
+/** Сезон — одним словом везде: «Осень-весна», без «О/В» (замечание 71 к b1.6); список — общий для склада. */
+const SEASONS: [string, string, string][] = SEASON_LIST.map(([k, t]) => [k, t, t]);
 
 interface Filters {
   stock: string;

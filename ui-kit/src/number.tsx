@@ -1,3 +1,4 @@
+import { currencySign } from "./format";
 import { createContext, useContext, type InputHTMLAttributes } from "react";
 
 /**
@@ -13,6 +14,8 @@ export interface NumberRules {
   max?: number;
   /** Можно с минусом (процент изменения). */
   signed?: boolean;
+  /** Единица в тексте ошибки: «Не больше 100 000 000 ₸» (замечание 77 к b1.6). */
+  unit?: string;
 }
 
 /** Настройки магазина «Числа и округление» (сервер `/core/settings/numbers`). */
@@ -28,7 +31,7 @@ export const useNumbers = () => useContext(NumbersContext);
 
 /** Цена за единицу: до 100 000 000 ₸, с тиынами или без (ADR-0033, замечание 4 к b1.2). */
 export function moneyRules(n: NumberSettings): NumberRules {
-  return { decimals: n.tiyn ? 2 : 0, min: 0, max: 100_000_000 };
+  return { decimals: n.tiyn ? 2 : 0, min: 0, max: 100_000_000, unit: currencySign() };
 }
 
 /** Процент изменения (переоценка, наценка, скидка). */
@@ -71,8 +74,8 @@ export function numberError(text: string, rules: NumberRules): string | null {
   if (parts.length === 2 && rules.decimals === 0) return "Только целое число";
   if (parts.length === 2 && parts[1].length > rules.decimals) return `Не больше ${rules.decimals} ${rules.decimals === 1 ? "знака" : "знаков"} после запятой`;
   const v = (minus ? -1 : 1) * Number(`${parts[0] || "0"}.${parts[1] ?? ""}`);
-  if (rules.max !== undefined && v > rules.max) return `Не больше ${show(rules.max)}`;
-  if (rules.min !== undefined && v < rules.min) return `Не меньше ${show(rules.min)}`;
+  if (rules.max !== undefined && v > rules.max) return `Не больше ${show(rules.max)}${rules.unit ? ` ${rules.unit}` : ""}`;
+  if (rules.min !== undefined && v < rules.min) return `Не меньше ${show(rules.min)}${rules.unit ? ` ${rules.unit}` : ""}`;
   return null;
 }
 
