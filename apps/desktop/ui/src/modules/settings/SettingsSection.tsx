@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, ErrorBanner, PickList, Skeleton, type NumberSettings } from "@retail/ui-kit";
+import { Button, ErrorBanner, PickList, Skeleton, useLeaveGuard, type NumberSettings } from "@retail/ui-kit";
 import { api, type UnitView } from "../../api/client";
 import { RolesPage } from "./Roles";
 import { SettingsTabs } from "./tabs";
@@ -58,6 +58,8 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
   };
   useEffect(load, [session]);
   const changed = Boolean(n && saved && JSON.stringify(n) !== JSON.stringify(saved));
+  // Уход на «Роли» или в другой раздел с несохранённым — вопрос (замечание 6 к b1.4).
+  useLeaveGuard(changed);
   const set = (p: Partial<NumberSettings>) => {
     setDone(false);
     setN((x) => (x ? { ...x, ...p } : x));

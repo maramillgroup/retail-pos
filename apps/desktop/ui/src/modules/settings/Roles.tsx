@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, Select, Skeleton, TextField, Toast, type ConfirmBy } from "@retail/ui-kit";
+import { Button, ConfirmDialog, Dialog, ErrorBanner, Icon, Select, Skeleton, TextField, Toast, useLeaveGuard, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { SettingsTabs } from "./tabs";
 
@@ -165,6 +165,8 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       detail.permissions.some((p) => p.granted !== on.has(p.code)) ||
       detail.home_blocks.length !== blocks.size ||
       detail.home_blocks.some((b) => !blocks.has(b)));
+  // Уход на другую вкладку настроек или в другой раздел — вопрос о несохранённом (замечание 6 к b1.4).
+  useLeaveGuard(dirty);
 
   const toggle = (code: string) =>
     setOn((s) => {
