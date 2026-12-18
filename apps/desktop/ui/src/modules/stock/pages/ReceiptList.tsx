@@ -273,7 +273,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "price", hideBelow: 1050, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
+      { key: "price", hideBelow: 1090, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
       { key: "labels", hideBelow: 1050, title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
       {
         key: "status",
@@ -281,7 +281,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         render: (d) => <DocStatus status={d.status} />,
       },
       { key: "supplier", hideBelow: 900, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "author", hideBelow: 1050, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 1100, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [units_, seeCost],
   );
