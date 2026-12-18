@@ -252,3 +252,44 @@ test("153: «Назад» и «Вперёд» неактивны, когда и�
   await expect(back).toBeDisabled();
   await expect(fwd).toBeEnabled();
 });
+
+test("37: скрытое меню выезжает при наведении на значок меню, держится на меню, увели мышь — закрывается; у края окна — нет", async ({ page }) => {
+  await enter(page);
+  const shell = page.locator(".shell");
+  const toggle = page.getByRole("button", { name: "Меню: полное, иконки или скрытое" });
+  const sb = page.locator(".uk-sb");
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  for (let i = 0; i < 3 && (await shell.getAttribute("data-menu")) !== "hidden"; i++) await toggle.click();
+  await expect(shell).toHaveAttribute("data-menu", "hidden");
+  await page.mouse.move(700, 500);
+  await page.mouse.move(705, 505);
+  await expect(sb).toHaveAttribute("data-peek", "false");
+  // Левый край окна — меню не выезжает (на Mac там Dock).
+  await page.mouse.move(1, 400);
+  await page.waitForTimeout(700);
+  await expect(sb).toHaveAttribute("data-peek", "false");
+  // Наведение на значок — выезжает; переход на само меню — остаётся открытым.
+  await toggle.hover();
+  await expect(sb).toHaveAttribute("data-peek", "true");
+  await expect(nav.getByRole("link", { name: "Склад" })).toBeVisible();
+  const box = await nav.boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 40, (box?.y ?? 0) + 200, { steps: 5 });
+  await page.waitForTimeout(800);
+  await expect(sb).toHaveAttribute("data-peek", "true");
+  // Увели мышь — закрывается через полсекунды.
+  await page.mouse.move(900, 500, { steps: 5 });
+  await expect(sb).toHaveAttribute("data-peek", "false");
+  // Выбрал пункт — переход и меню закрывается.
+  await toggle.hover();
+  await expect(sb).toHaveAttribute("data-peek", "true");
+  await nav.getByRole("link", { name: "Склад" }).click();
+  await expect(sb).toHaveAttribute("data-peek", "false");
+  // Узкое окно — так же, наведением.
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.mouse.move(600, 600);
+  await toggle.hover();
+  await expect(sb).toHaveAttribute("data-drawer", "open");
+  await page.mouse.move(650, 700, { steps: 5 });
+  await expect(sb).toHaveAttribute("data-drawer", "closed");
+  await page.setViewportSize({ width: 1440, height: 900 });
+});

@@ -97,7 +97,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    const onHash = () => setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
+    const onHash = () => {
+      setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
+      // Выбрали пункт выехавшего меню — переход, меню закрывается (замечание 37 к b1.6).
+      setPeek(false);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [allowed]);
@@ -118,8 +122,30 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [drawer]);
+  // Скрытое меню (и меню узкого окна) выезжает при наведении на значок меню слева вверху, без нажатия; пока мышь на
+  // значке или на меню — открыто, увели — закрывается через полсекунды (замечание 37 к b1.6). У края окна — нет:
+  // там на Mac выезжает Dock. Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
+  const closeTimer = useRef<number | null>(null);
+  const hoverMenu = (on: boolean) => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+    if (on) {
+      if (!justToggled.current && (narrow || menuMode === "hidden")) setPeek(true);
+      return;
+    }
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      setPeek(false);
+    }, 500);
+  };
   const toggleMenu = () => {
-    if (narrow) return setDrawer((d) => !d);
+    if (narrow) {
+      // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
+      setDrawer(!drawer);
+      setPeek(false);
+      justToggled.current = true;
+      return;
+    }
     const m = nextMenuMode(menuMode);
     // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1); скрытое не выезжает от самой кнопки
     // (замечание 2 к b1.5) — только от левого края окна.
@@ -319,9 +345,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             onToggleMenu={toggleMenu}
             // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
             // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
-            onPeek={(v) => {
-              if (!v) setPeek(false); else if (!justToggled.current && menuMode === "hidden" && !narrow) setPeek(true);
-            }}
+            onPeek={hoverMenu}
             onBack={() => window.history.back()}
             canBack={nav.pos > 0}
             canForward={nav.pos < nav.max}
@@ -337,10 +361,13 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           <Sidebar
             mode={menuMode}
             peek={peek}
-            // Сразу после нажатия значка меню скрытое меню не выезжает и от своей полосы у края, пока мышь не сдвинулась.
-            onPeek={(v) => !narrow && (v ? !justToggled.current && setPeek(true) : setPeek(false))}
-            drawer={narrow ? drawer : undefined}
-            onCloseDrawer={() => setDrawer(false)}
+            // Пока мышь на значке или на самом меню — меню открыто (замечание 37 к b1.6).
+            onPeek={hoverMenu}
+            drawer={narrow ? drawer || peek : undefined}
+            onCloseDrawer={() => {
+              setDrawer(false);
+              setPeek(false);
+            }}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
             items={items}

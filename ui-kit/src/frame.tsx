@@ -241,8 +241,8 @@ export function Sidebar({
       <nav
         aria-label="Главное меню"
         className="uk-sb__nav"
-        onMouseEnter={() => drawer === undefined && onPeek(true)}
-        onMouseLeave={() => drawer === undefined && onPeek(false)}
+        onMouseEnter={() => onPeek(true)}
+        onMouseLeave={() => onPeek(false)}
         onClick={(e) => {
           if (drawer && (e.target as HTMLElement).closest("a")) onCloseDrawer?.();
         }}
