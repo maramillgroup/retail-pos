@@ -84,6 +84,7 @@ export function WriteoffPanel({
   const [qty, setQty] = useState<Record<string, number>>(edit?.qty ?? (mode.kind === "add" && mode.scan ? { [mode.scan.skuId]: 1 } : {}));
   const [reason, setReason] = useState(edit?.reason_id ?? "");
   const [reasonErr, setReasonErr] = useState<string | null>(null);
+  const [reasonTextErr, setReasonTextErr] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState(edit?.reason_text ?? "");
   const [comment, setComment] = useState(edit?.comment ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
@@ -99,6 +100,7 @@ export function WriteoffPanel({
     return reasons.filter((r) => r.operation === "writeoff" && r.name !== SYSTEM_ONLY).sort((a, b) => rank(a.name) - rank(b.name));
   }, [reasons]);
   const isOther = choices.find((r) => r.id === reason)?.name === OTHER;
+  const withPhoto = ["брак", "порча"].includes((choices.find((r) => r.id === reason)?.name ?? "").toLowerCase()) || photoIds.length > 0;
 
   // Товар группы: остатки по размерам — из поиска по складу, карточка — для сводки и характеристик.
   const productId = edit?.product_id ?? product?.product_id ?? null;
@@ -206,7 +208,7 @@ export function WriteoffPanel({
     if (!product) return;
     if (total === 0) return setError("Укажите количество хотя бы у одного размера");
     if (!reason) return setReasonErr("Выберите причину");
-    if (isOther && !reasonText.trim()) return setError("Напишите причину своими словами");
+    if (isOther && !reasonText.trim()) return setReasonTextErr("Напишите причину своими словами");
     onSave(edit, {
       product_id: product.product_id,
       name: product.name,
@@ -428,12 +430,24 @@ export function WriteoffPanel({
               </span>
             )}
             {isOther && (
-              <PanelRow label="Причина — своими словами" required wide>
-                {(id) => <input id={id} maxLength={200} value={reasonText} readOnly={view} onChange={(e) => setReasonText(e.target.value)} />}
+              // Ошибка — у этого поля, а не полосой вверху (замечание 72 к b1.6).
+              <PanelRow label="Причина — своими словами" required wide error={reasonTextErr}>
+                {(id) => (
+                  <input
+                    id={id}
+                    maxLength={200}
+                    value={reasonText}
+                    readOnly={view}
+                    onChange={(e) => {
+                      setReasonText(e.target.value);
+                      setReasonTextErr(null);
+                    }}
+                  />
+                )}
               </PanelRow>
             )}
-            {/* Проведённое без фото — блока нет: добавлять уже нельзя. */}
-            {(!view || photos.length > 0) && (
+            {/* Фото брака — при причинах «Брак» и «Порча» (замечание 86 к b1.6); проведённое без фото — блока нет. */}
+            {(view ? photos.length > 0 : withPhoto) && (
             <PhotoPicker
               urls={photos}
               busy={uploading}

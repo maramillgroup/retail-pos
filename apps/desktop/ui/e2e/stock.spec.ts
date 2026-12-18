@@ -593,17 +593,15 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(dline("Ботильоны замша, чёрные, размер 38, пятно на заднике")).toContainText("пятно на заднике");
     await quiet();
     await shots(page, "12a-writeoff-draft-states");
-    // «Другое»: причина своими словами; фото добавляется в панели.
+    // «Другое»: причина своими словами; «фото брака» — только при «Брак» и «Порча» (замечание 86 к b1.6).
     await draftLines.getByRole("button", { name: "Ботильоны замша, чёрные, размер 38, пятно на заднике", exact: true }).click();
     const other = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(other.getByRole("radio", { name: "Другое" })).toHaveAttribute("aria-checked", "true");
     await expect(other.getByLabel(/^Причина — своими словами/)).toHaveValue("пятно на заднике");
-    await other.locator('input[type="file"]').setInputFiles({ name: "brak.png", mimeType: "image/png", buffer: PNG });
-    await expect(other.getByRole("img", { name: "фото брака 1" })).toBeVisible();
+    await expect(other.locator('input[type="file"]')).toHaveCount(0);
     await quiet();
     await shots(page, "12b-writeoff-other");
-    await other.getByRole("button", { name: "Сохранить · 1 пара" }).click();
-    await expect(dline("Ботильоны замша, чёрные, размер 38, пятно на заднике")).toContainText("1 фото");
+    await closePanel(other);
     // 4 фото — «+» скрыт; в панели — актуальный остаток размера.
     await draftLines.getByRole("button", { name: "Ботильоны замша, чёрные, размер 38, Брак", exact: true }).click();
     const four = page.getByRole("dialog", { name: "Изменить товар" });
