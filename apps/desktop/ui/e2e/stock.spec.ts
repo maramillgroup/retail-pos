@@ -1083,11 +1083,11 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByText("К печати: 7")).toBeVisible();
     await expect(page.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
     const labelRows = page.getByRole("table", { name: "Этикетки к печати" });
-    await labelRows.getByRole("button", { name: /^Ботильоны челси/ }).first().click();
+    await labelRows.getByRole("button", { name: /^Показать этикетку: Ботильоны челси/ }).first().click();
     await expect(page.getByLabel("Превью этикетки")).toContainText("16 800 ₸");
     await expect(page.getByLabel("Превью этикетки")).toContainText("15 120 ₸");
     await shots(page, "16e-labels-mixed-markdown");
-    await labelRows.getByRole("button", { name: /^Кроссовки/ }).first().click();
+    await labelRows.getByRole("button", { name: /^Показать этикетку: Кроссовки/ }).first().click();
     await expect(page.getByLabel("Превью этикетки")).toContainText("23 100 ₸");
     await expect(page.getByLabel("Превью этикетки")).not.toContainText("22 000 ₸");
     await shots(page, "16f-labels-mixed-markup");
