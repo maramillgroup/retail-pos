@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+/// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
+import css from "./tokens.css?raw";
 
 /**
  * Контраст текста не ниже 4,5:1 в обеих темах (§8.2, WCAG AA) — по значениям из `tokens.css`, а не на глаз.
  * Пары «текст / фон» — те, что компоненты ui-kit действительно ставят рядом.
  */
-const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 
 function block(selector: string): Record<string, string> {
   const at = css.indexOf(selector);
@@ -33,7 +33,7 @@ function luminance(v: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function contrast(a: string, b: string): number {
+function contrast(a: string, b: string): number {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
