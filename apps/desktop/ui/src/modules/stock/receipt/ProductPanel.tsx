@@ -296,6 +296,10 @@ export function ProductPanel({
     const code = found ? found.card.unit_code : (unitChoice ?? type?.unit_code ?? category?.unit_code ?? "pcs");
     return refs.units.find((u) => u.code === code);
   })();
+  const stockText = (n: number, code: string) => {
+    const u = refs.units.find((x) => x.code === code);
+    return u && u.plural_forms.length === 3 ? `${n} ${plural(n, u.plural_forms as [string, string, string])}` : `${n} ${u?.name_short ?? ""}`.trim();
+  };
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
   const total = sizes.reduce((a, s) => a + s.qty, 0);
   // Общее числовое поле: правила магазина (тиыны, до 100 000 000 ₸), ошибка у поля (замечание 1 к b1.3).
@@ -677,7 +681,8 @@ export function ProductPanel({
                 <span style={{ display: "flex", flexDirection: "column" }}>
                   <b>{p.name}</b>
                   <small>
-                    арт. {p.article} · на складе {p.skus.reduce((a, x) => a + x.qty, 0)}
+                    {/* С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6). */}
+                    арт. {p.article} · на складе {stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code)}
                   </small>
                 </span>
                 <span aria-hidden="true">›</span>

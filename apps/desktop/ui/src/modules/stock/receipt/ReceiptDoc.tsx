@@ -476,7 +476,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const supplier = suppliers.find((s) => s.id === head.supplier_id);
   const metaText = [dmy(head.doc_date), supplier?.name ?? doc.supplier_name ?? "поставщик не выбран", qtyText(doc.qty_units) || `0 ${plural(0, ["пара", "пары", "пар"])}`].join(" · ");
   const savedText =
-    saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+    saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
   const sheetLines = lines.map((l) => [`${l.name} · арт. ${l.article}`, l.size_label ?? "—", String(l.qty), locationCode(l.location_id), l.cost_unknown ? "закупка не указана" : l.unit_cost === null ? "—" : formatMoney(l.unit_cost), formatMoney(l.sale_price), l.amount === null ? "—" : formatMoney(l.amount)]);
   const sheetHead = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
@@ -533,7 +533,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                   onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
                 />
               )}
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" disabled={lines.length === 0} title={lines.length === 0 ? "Добавьте хотя бы один товар" : undefined} onClick={() => setShare(true)} />
               {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
             </>
           ) : (

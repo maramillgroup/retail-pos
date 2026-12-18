@@ -453,7 +453,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}${draft ? "" : " · только просмотр"}`;
   const labelsHref = stockHref("labels", id);
-  const savedText = saveState === "saved" ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+  const savedText = saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
   const noLines = lines.length === 0;
   const postBlocked = noLines ? "Добавьте хотя бы один товар" : lines.some((l) => !l.reason_id) ? "Укажите причину у каждого товара" : null;
 
@@ -493,7 +493,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           draft ? (
             <>
               {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" text="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" disabled={lines.length === 0} title={lines.length === 0 ? "Добавьте хотя бы один товар" : undefined} onClick={() => setShare(true)} />
               {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
             </>
           ) : (

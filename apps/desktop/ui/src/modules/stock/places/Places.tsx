@@ -130,8 +130,8 @@ export function Places({ env }: { env: StockEnv }) {
     { key: "rack", title: "Стеллаж", sortValue: (r) => r.place.rack, render: (r) => r.place.rack },
     { key: "shelf", title: "Полка", render: (r) => r.place.shelf ?? "—" },
     { key: "desc", title: "Описание", render: (r) => r.place.description ?? "—" },
-    { key: "products", title: "Товаров", sortValue: (r) => r.products, render: (r) => r.products || "—" },
-    { key: "qty", title: "Кол-во", sortValue: (r) => r.qty, render: (r) => r.qty || "—" },
+    { key: "products", title: "Товаров", sortValue: (r) => r.products, render: (r) => r.products },
+    { key: "qty", title: "Кол-во", sortValue: (r) => r.qty, render: (r) => r.qty },
     { key: "counted", title: "Последняя инвентаризация", sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
