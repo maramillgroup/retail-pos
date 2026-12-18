@@ -253,7 +253,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             }}
             onBack={() => window.history.back()}
             onForward={() => window.history.forward()}
-            search={<TopBarSearch value="" onChange={() => undefined} disabled title="Поиск появится позже" />}
+            search={<TopBarSearch value="" onChange={() => undefined} disabled />}
             storeName={me.store_name}
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}
