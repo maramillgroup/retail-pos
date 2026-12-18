@@ -33,6 +33,7 @@ import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
+import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
 
@@ -400,7 +401,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     window.location.replace(stockHref("revaluations"));
   };
 
-  const reasonOf = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
+  // Причина — с заглавной, как в списке переоценок (ADR-0018 п. 2; замечание 22 к b1.5).
+  const reasonOf = (l: Line) => reasonTitle(reasons.find((r) => r.id === l.reason_id)?.name ?? "");
   const pending = saveState !== "saved";
   const money = (v: number | null, sign = false) => (v === null ? (pending ? "…" : "—") : formatMoney(v, sign));
 

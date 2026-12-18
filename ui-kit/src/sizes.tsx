@@ -94,7 +94,9 @@ export function SizeTable({
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} data-on={r.qty > 0 && r.onQty ? "true" : undefined} data-off={r.off ? "true" : undefined}>
-              <td className="uk-szt__size">{r.size}</td>
+              <td className="uk-szt__size">
+                <SizePills sizes={[{ label: r.size }]} />
+              </td>
               {showStock && <td>{r.stock ?? ""}</td>}
               {showBarcode && <td className="uk-szt__code">{r.barcode}</td>}
               {showNtin && <td className="uk-szt__code">{r.ntin}</td>}
