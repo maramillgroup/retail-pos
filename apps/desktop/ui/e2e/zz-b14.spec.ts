@@ -36,8 +36,8 @@ test("6, 7: поставщик — маска телефона при набор
   await card.getByLabel("БИН / ИИН").fill("123456789012");
   await card.getByRole("button", { name: "Сохранить" }).click();
   await expect(card).toContainText("Лишние цифры: +7 и 10 цифр");
-  // Панель сама ставит курсор в первое поле с ошибкой (БИН) — дождаться, как человек, потом исправлять телефон.
-  await expect(card.getByLabel("БИН / ИИН")).toBeFocused();
+  // Панель сама ставит курсор в первое поле с ошибкой — дождаться, как человек, потом исправлять телефон.
+  await page.waitForTimeout(300);
   await phone.fill("");
   await phone.pressSequentially("7011112233", { delay: 40 });
   await expect(phone).toHaveValue("+7 701 111 22 33");

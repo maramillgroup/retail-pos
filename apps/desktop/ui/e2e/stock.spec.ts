@@ -862,11 +862,11 @@ test.describe.serial("склад: приход, этикетки, списани
     const lines = page.getByRole("table", { name: "Позиции документа" });
     const row = (name: string) => lines.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
     await expect(lines.getByRole("row")).toHaveCount(4);
-    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("35 000 ₸");
-    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("28 000 ₸");
-    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("−20 %");
-    await expect(row("Сапоги замша, серые, размер 38, конец сезона")).toContainText("−7 000 ₸");
-    await expect(row("Полусапожки замша, чёрные, размер 36, мелкий дефект")).toContainText("−4 400 ₸");
+    await expect(row("Сапоги замша, серые, размер 38, Конец сезона")).toContainText("35 000 ₸");
+    await expect(row("Сапоги замша, серые, размер 38, Конец сезона")).toContainText("28 000 ₸");
+    await expect(row("Сапоги замша, серые, размер 38, Конец сезона")).toContainText("−20 %");
+    await expect(row("Сапоги замша, серые, размер 38, Конец сезона")).toContainText("−7 000 ₸");
+    await expect(row("Полусапожки замша, чёрные, размер 36, Мелкий дефект")).toContainText("−4 400 ₸");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Было в ценах продажи: 92 000 ₸");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Стало: 73 600 ₸");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −18 400 ₸");
@@ -889,7 +889,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
 
     // «Изменить товар»: товар целиком — размеры с остатком без «−/+», цена суммой и %, «закупочная».
-    await row("Сапоги замша, серые, размер 38, конец сезона").getByRole("button", { name: "Сапоги замша, серые, размер 38, конец сезона", exact: true }).click();
+    await row("Сапоги замша, серые, размер 38, Конец сезона").getByRole("button", { name: "Сапоги замша, серые, размер 38, Конец сезона", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(edit.getByRole("button", { name: "Больше" })).toHaveCount(0);
     await expect(edit.getByLabel("Новая цена")).toHaveValue("28 000");
@@ -921,7 +921,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
     await closePanel(edit);
     // Фото дефекта и комментарий у полусапожек.
-    await row("Полусапожки замша, чёрные, размер 36, мелкий дефект").getByRole("button", { name: "Полусапожки замша, чёрные, размер 36, мелкий дефект", exact: true }).click();
+    await row("Полусапожки замша, чёрные, размер 36, Мелкий дефект").getByRole("button", { name: "Полусапожки замша, чёрные, размер 36, Мелкий дефект", exact: true }).click();
     await expect(edit.getByRole("img", { name: "фото, если уценка из-за дефекта 1" })).toBeVisible();
     await expect(edit.getByLabel("Комментарий")).toHaveValue("Потёртость на носке");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
@@ -953,13 +953,13 @@ test.describe.serial("склад: приход, этикетки, списани
       await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
     };
     await saved();
-    await expect(row("Ботильоны лак, бордо, размер 37, новая закупочная цена")).toContainText("+10 %");
-    await expect(row("Ботильоны лак, бордо, размер 37, новая закупочная цена")).toContainText("+3 840 ₸");
+    await expect(row("Ботильоны лак, бордо, размер 37, Новая закупочная цена")).toContainText("+10 %");
+    await expect(row("Ботильоны лак, бордо, размер 37, Новая закупочная цена")).toContainText("+3 840 ₸");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −12 640 ₸");
     await expect(page.locator(".uk-ds__toast")).toHaveCount(0, { timeout: 6000 });
     await shots(page, "15d-revalue-markup");
     // «×» убирает товар целиком.
-    await row("Ботильоны лак, бордо, размер 36, новая закупочная цена").getByRole("button", { name: "Убрать из документа: Ботильоны лак, бордо" }).click();
+    await row("Ботильоны лак, бордо, размер 36, Новая закупочная цена").getByRole("button", { name: "Убрать из документа: Ботильоны лак, бордо" }).click();
     await expect(lines.getByRole("row")).toHaveCount(4);
     await saved();
 
@@ -983,7 +983,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: "Переоценка № 3", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Переоценка № 3", level: 1 })).toBeVisible();
     // Строка 40 остаётся с 0 (ADR-0022 п. 2): количество 2 = сапоги 38 + полусапожки 36.
-    await expect(row("Сапоги замша, серые, размер 40, конец сезона")).toBeVisible();
+    await expect(row("Сапоги замша, серые, размер 40, Конец сезона")).toBeVisible();
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 2");
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −11 400 ₸");
     await shots(page, "15e-revalue-stock-changed");
@@ -1027,7 +1027,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "RevalueDone", "06-share-save");
     await page.keyboard.press("Escape");
     // Панель «Товар» — только просмотр: размеры с количеством, цена и процент без правки, только выбранная причина.
-    await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны лак, бордо, размер 36, залежался", exact: true }).click();
+    await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны лак, бордо, размер 36, Залежался", exact: true }).click();
     const view = page.getByRole("dialog", { name: "Товар" });
     await expect(view.getByText("Документ проведён — только просмотр")).toBeVisible();
     await expect(view.getByLabel("Новая цена")).toHaveValue("19 200");

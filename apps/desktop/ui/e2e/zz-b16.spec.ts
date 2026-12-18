@@ -82,11 +82,14 @@ test("12, 17, 19: шапка прихода — дата с календарём
   const head = page.getByRole("dialog", { name: "Новый приход" });
   await expect(head.getByRole("button", { name: "Отмена" })).toBeVisible();
   await expect(head.getByRole("button", { name: "Календарь" }).first()).toBeVisible();
+  // Проверка — при уходе из строки поля (Tab — на календарь той же строки, второй Tab — дальше).
   await head.getByLabel("Дата прихода").fill("32.13.2026");
   await head.getByLabel("Дата прихода").press("Tab");
+  await page.keyboard.press("Tab");
   await expect(head.getByRole("alert").first()).toBeVisible();
   await head.getByLabel("Дата прихода").fill("01.01.2099");
   await head.getByLabel("Дата прихода").press("Tab");
+  await page.keyboard.press("Tab");
   await expect(head.getByRole("alert").filter({ hasText: "не позже сегодняшней" })).toBeVisible();
   await closePanel(head);
 });
