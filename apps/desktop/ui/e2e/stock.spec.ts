@@ -1520,7 +1520,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(crumbs).toHaveText("Склад›Товары");
     await fast('input[placeholder="Поиск: название, артикул или скан штрихкода"]', demo.barcode);
     await page.getByRole("button", { name: "Фильтры" }).click();
-    await fast("#filters select", demo.barcode);
+    await fast("#filters input", demo.barcode);
     await page.waitForTimeout(500);
     await expect(crumbs).toHaveText("Склад›Товары");
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
