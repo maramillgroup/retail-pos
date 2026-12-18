@@ -49,7 +49,8 @@ export function SidePanel({
   // Ввод в поле, нажатие ступеньки, выбор причины — изменения; панель сама это видит (замечание 9 к b1.3): ×, Esc,
   // щелчок мимо и «Отмена» спрашивают одинаково во всех панелях. `dirty` — если форма знает точнее.
   const [touched, setTouched] = useState(false);
-  const changed = Boolean(dirty) || touched;
+  // Только просмотр (без «Отмены») — менять нечего: закрывается без вопроса, даже после щелчка по фото.
+  const changed = cancel && (Boolean(dirty) || touched);
   const tryClose = useCallback(() => (changed ? setAsking(true) : onClose()), [changed, onClose]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
   // (замечание 20 к b1.2).

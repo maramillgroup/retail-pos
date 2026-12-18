@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { EmptyState, ErrorBanner, Skeleton } from "./components";
 import { FilterChips, ListToolbar, PageLead } from "./list";
 
@@ -58,13 +58,16 @@ export function ListScreen({
   /** Панели и окна экрана. */
   after?: ReactNode;
 }) {
+  // Таблетки уже были на экране — после удаления последней место остаётся, таблица не прыгает (замечание 10 к b1.1).
+  const [hadChips, setHadChips] = useState(chips.length > 0);
+  if (chips.length > 0 && !hadChips) setHadChips(true);
   return (
     <>
       {lead && <PageLead>{lead}</PageLead>}
       <ListToolbar {...toolbar} />
       {filters}
-      {/* Без таблеток — ничего: пустой полосы между поиском и итогами нет (замечание 55 к b1.6). */}
-      {chips.length > 0 && <FilterChips chips={chips} />}
+      {/* Открыли без фильтров — пустой полосы между поиском и итогами нет (замечание 55 к b1.6). */}
+      {(chips.length > 0 || hadChips) && <FilterChips chips={chips} />}
       {!error && found}
       {notice}
       {error ? (
