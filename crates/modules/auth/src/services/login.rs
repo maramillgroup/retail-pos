@@ -244,6 +244,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
         .await?
         .ok_or(AppError::Unauthorized)?;
     let store_name = tenants::store_name(&mut tx, device.store_id).await?;
+    let is_owner = super::authz::is_owner(&mut tx, user_id).await?;
     tx.commit().await?;
     let granted = &ctx.granted.permissions;
     Ok(Me {
@@ -260,6 +261,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
             })
             .collect(),
         must_change_pin: profile.pin_temporary,
+        is_owner,
     })
 }
 

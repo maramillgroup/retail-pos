@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button, ConfirmDialog, currencySign, ErrorBanner, PickList, scrollToFirstError, Skeleton, taxIdError, useLeaveGuard, type NumberSettings } from "@retail/ui-kit";
-import { ChangePinForm } from "../../app/ChangePin";
 import { api, type CompanyView, type UnitView } from "../../api/client";
 import { RolesPage } from "./Roles";
-import { SettingsTabs } from "./tabs";
+import { OwnerContext, SettingsTabs } from "./tabs";
 
 /** «Настройки»: «#/settings/company» — компания (числа и округление), иначе — роли и права. */
 export function SettingsSection({
@@ -13,6 +12,7 @@ export function SettingsSection({
   onNumbers,
   onUnlink,
   storeName,
+  isOwner,
 }: {
   session: string;
   permissions: string[];
@@ -20,6 +20,7 @@ export function SettingsSection({
   onNumbers: (n: NumberSettings) => void;
   onUnlink: (revoked?: boolean) => Promise<void>;
   storeName: string;
+  isOwner: boolean;
 }) {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
@@ -29,10 +30,16 @@ export function SettingsSection({
   }, []);
   const company = permissions.includes("settings.company");
   const roles = permissions.includes("settings.roles");
-  if (hash.startsWith("#/settings/security")) return <SecurityPage session={session} company={company} roles={roles} />;
-  if (hash.startsWith("#/settings/sync") && company) return <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />;
-  if ((hash.startsWith("#/settings/company") && company) || !roles) return <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />;
-  return <RolesPage session={session} onLock={onLock} canCompany={company} />;
+  // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — только владельцу (замечание 140).
+  const page =
+    hash.startsWith("#/settings/sync") && isOwner ? (
+      <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />
+    ) : (hash.startsWith("#/settings/company") && company) || !roles ? (
+      <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />
+    ) : (
+      <RolesPage session={session} onLock={onLock} canCompany={company} />
+    );
+  return <OwnerContext.Provider value={isOwner}>{page}</OwnerContext.Provider>;
 }
 
 const UNIT_WORDS: Record<string, string> = { pair: "пары", pcs: "штуки", set: "комплекты" };
@@ -156,33 +163,6 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
             </div>
           </>
         )}
-      </div>
-    </section>
-  );
-}
-
-/** «Настройки › PIN и защита»: смена своего PIN-кода (замечание 62 к b1.6; раньше — в меню магазина). */
-function SecurityPage({ session, company, roles }: { session: string; company: boolean; roles: boolean }) {
-  const [done, setDone] = useState(false);
-  const [key, setKey] = useState(0);
-  return (
-    <section className="page">
-      <SettingsTabs current="security" company={company} roles={roles} />
-      <p className="page__lead">Свой PIN-код для входа и подтверждения действий</p>
-      <div className="uk-card set-card">
-        <h2 className="set-card__title">Сменить свой PIN-код</h2>
-        <ChangePinForm
-          key={key}
-          session={session}
-          knownCurrent={null}
-          forced={false}
-          onDone={() => {
-            setDone(true);
-            setKey((k) => k + 1);
-          }}
-          onCancel={() => setKey((k) => k + 1)}
-        />
-        {done && <span aria-live="polite">PIN-код изменён</span>}
       </div>
     </section>
   );

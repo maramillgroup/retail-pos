@@ -103,19 +103,23 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");
   });
 
-  test("меню значков; смена своего PIN — в «Настройки › PIN и защита»", async () => {
+  test("меню значков; меню магазина — «Мой профиль» (свой PIN-код, внешний вид), «Сменить пользователя», версия", async () => {
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".shell")).toHaveAttribute("data-menu", "full");
-    // Меню магазина — только «Сменить пользователя» и версия (замечание 62 к b1.6).
+    // Замечания 62, 139 к b1.6: свой PIN-код и внешний вид — в «Мой профиль», у всех сотрудников.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await expect(page.getByRole("menuitem", { name: "Сменить свой PIN-код" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Мой профиль" }).click();
+    const profile = page.getByRole("dialog", { name: "Мой профиль" });
+    await expect(profile.getByText("Сменить свой PIN-код")).toBeVisible();
+    await profile.getByRole("radio", { name: "Значки" }).click();
+    await expect(page.locator(".shell")).toHaveAttribute("data-menu", "icons");
+    await profile.getByRole("radio", { name: "Полное" }).click();
     await page.keyboard.press("Escape");
-    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-    await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "PIN и защита" }).click();
-    await expect(page.getByRole("heading", { name: "Сменить свой PIN-код" })).toBeVisible();
+    await expect(profile).toHaveCount(0);
   });
 
   test("смена пользователя: продавец входит по бейджу (сканер) и видит только свои разделы", async () => {

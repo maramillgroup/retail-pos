@@ -29,6 +29,7 @@ import { openDraftOf } from "../modules/stock/drafts";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
+import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
@@ -136,6 +137,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   };
 
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  const [profile, setProfile] = useState(false);
   const unknownOpen = useRef(false);
   unknownOpen.current = unknownCode !== null;
   // Скан штрихкода товара открывает его карточку (ТЗ 8.8, ADR-0027 п. 6). Пока открыто окно (подтверждение PIN
@@ -250,11 +252,13 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, []);
 
   const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
-  // Меню магазина — только имя и роль, «Сменить пользователя» и версия (замечание 62 к b1.6): смена PIN — в
-  // «Настройки › PIN и защита», «Отвязать» — в «Настройки › Связь и копии», журнал и поддержка — в «Справке» macOS.
+  // Меню магазина — имя и роль, «Мой профиль», «Сменить пользователя» и версия (замечания 62, 139 к b1.6):
+  // «Отвязать» — в «Настройки › Связь и копии», журнал и поддержка — в «Справке» macOS.
   // На Windows и в браузере «Справки» нет — эти два пункта остаются здесь до «Помощника».
   const noHelpMenu = detectPlatform(navigator.userAgent) !== "macos";
+  // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
+    { label: "Мой профиль", icon: "key", onClick: () => setProfile(true) },
     { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Смена пользователя") /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
     ...(noHelpMenu
       ? [
@@ -309,7 +313,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
-            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
+            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} isOwner={me.is_owner} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : (
@@ -333,6 +337,19 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             await sendJournal();
           }}
           onClose={() => setAskJournal(false)}
+        />
+      )}
+      {profile && (
+        <ProfilePanel
+          session={session}
+          name={me.display_name}
+          role={me.role_name}
+          menuMode={menuMode}
+          onMenuMode={(m) => {
+            setMenuMode(m);
+            prefs.saveMenuMode(m);
+          }}
+          onClose={() => setProfile(false)}
         />
       )}
       <LeaveGuardHost />

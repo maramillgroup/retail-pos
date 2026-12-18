@@ -176,6 +176,8 @@ pub struct Me {
     pub permissions: Vec<String>,
     pub menu: Vec<MenuItem>,
     pub must_change_pin: bool,
+    /// Владелец магазина: только ему видно «Отвязать этот компьютер» (замечание 140 к b1.6).
+    pub is_owner: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
