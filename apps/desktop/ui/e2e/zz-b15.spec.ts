@@ -84,3 +84,20 @@ test("6: «Числа и округление» — уход на «Роли» �
   await page.getByRole("dialog", { name: "Изменения не сохранены" }).getByRole("button", { name: "Уйти без сохранения" }).click();
   await expect(page.getByRole("navigation", { name: "Разделы склада" })).toBeVisible();
 });
+
+test("15: виды и фильтры списков — только на сервере, период — видом «Месяц» без дат", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Переоценка");
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await page.getByRole("button", { name: /^Показать/ }).click();
+  await stockTab(page, "Приход");
+  expect(await page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith("retail.u.") || k.startsWith("retail.list.")))).toEqual([]);
+  const api = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  const login = await page.request.post(`${api}/auth/login/badge`, { headers: { "x-device-token": device ?? "" }, data: { code: seed.users["Дарья"].badge } });
+  const session = ((await login.json()) as { session_token: string }).session_token;
+  const prefs = (await (await page.request.get(`${api}/core/prefs`, { headers: { authorization: `Bearer ${session}` } })).json()) as { key: string; value: { period?: string; filters?: Record<string, unknown> } }[];
+  const state = prefs.find((p) => p.key.startsWith("state.") && p.value.period);
+  expect(state?.value.period).toBeTruthy();
+  expect(state?.value.filters?.from).toBeUndefined();
+});
