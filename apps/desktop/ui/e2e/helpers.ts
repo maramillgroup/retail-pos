@@ -112,7 +112,7 @@ async function pageCss(page: Page): Promise<string> {
   );
 }
 
-/** Снимок того, что уходит в печать: элемент `.print-area` в режиме печати, `dotsPerMm` точек на мм. */
+/** Снимок того, что уходит в печать: элемент `.uk-print-area` в режиме печати, `dotsPerMm` точек на мм. */
 export async function printShot(page: Page, selector: string, path: string, dotsPerMm: number): Promise<Buffer> {
   const html = await page.locator(selector).first().evaluate((el) => el.outerHTML);
   const css = await pageCss(page);

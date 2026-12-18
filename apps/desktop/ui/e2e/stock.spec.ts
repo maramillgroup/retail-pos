@@ -1182,7 +1182,7 @@ test.describe.serial("склад: приход, этикетки, списани
       // Размер на всех видах, где он включён (ADR-0025 п. 1).
       const label = page.getByLabel("Превью этикетки").locator(".uk-lbl");
       if (key !== "showcase") await expect(label.locator(".uk-lbl__size")).toHaveText("38");
-      const shot = await printShot(page, ".print-area .lbl", `e2e/screenshots/labels-print/${key}.png`, 8);
+      const shot = await printShot(page, ".uk-print-area .uk-lbl", `e2e/screenshots/labels-print/${key}.png`, 8);
       expected[`${key}.png`] = code;
       await labelPair(page, key, title, w, h, shot);
     }
@@ -1210,10 +1210,10 @@ test.describe.serial("склад: приход, этикетки, списани
     // Лист A4 наклеек (ADR-0025 п. 4): 7 этикеток на сетке 3 × 7, 70 × 42,3 мм; снимок в настоящем размере (5 px на мм).
     await pick(page, "Бумага", "Лист A4 наклеек (обычный принтер)");
     await expect(page.getByText("Нужен лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7); этикетка печатается по центру каждой наклейки.")).toBeVisible();
-    await printShot(page, ".print-area .lbls-sheet", "e2e/screenshots/17b-labels-a4-sheet-classic.png", 5);
+    await printShot(page, ".uk-print-area .uk-lbls-sheet", "e2e/screenshots/17b-labels-a4-sheet-classic.png", 5);
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
     await expect(page.getByText(/Нужен лист A4 на 12 наклеек 70 × 67,7 мм \(3 × 4\)/)).toBeVisible();
-    await printShot(page, ".print-area .lbls-sheet", "e2e/screenshots/17c-labels-a4-sheet-showcase.png", 5);
+    await printShot(page, ".uk-print-area .uk-lbls-sheet", "e2e/screenshots/17c-labels-a4-sheet-showcase.png", 5);
     await page.getByRole("button", { name: "Печать · 7" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 7 этикеток · Образец на витрину" })).toBeVisible();
 
