@@ -32,7 +32,7 @@ import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
-import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
@@ -68,6 +68,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       .catch(() => undefined)
       .finally(() => {
         window.clearTimeout(t);
+        // Тема и масштаб сотрудника — «Мой профиль › Внешний вид» (§8.2).
+        applyLook(prefs.theme(), prefs.scale());
         done();
       });
     return () => {

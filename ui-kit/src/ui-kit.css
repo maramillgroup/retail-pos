@@ -53,7 +53,7 @@ h1, h2, h3 { margin: 0; }
 .uk-icon-btn:disabled { opacity: 0.4; cursor: default; background: transparent; }
 
 /* Поля ввода (8.3). */
-.uk-field { display: flex; flex-direction: column; gap: 6px; }
+.uk-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .uk-field__label { font-size: var(--text-caption); font-weight: 600; color: var(--muted); }
 .uk-field__hint { font-size: var(--text-caption); color: var(--muted); }
 .uk-field__error { font-size: var(--text-caption); color: var(--danger); }
@@ -64,10 +64,10 @@ h1, h2, h3 { margin: 0; }
 }
 .uk-input:focus { outline: none; border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .uk-input[aria-invalid="true"] { border-color: var(--danger); }
-.uk-input--pin { font-size: 18px; letter-spacing: 6px; }
+.uk-input--pin { font-size: var(--text-16); letter-spacing: 6px; }
 .uk-select {
   appearance: none;
-  padding-right: 32px;
+  padding-right: var(--space-8);
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
   background-size: 5px 5px;
@@ -80,17 +80,17 @@ h1, h2, h3 { margin: 0; }
 }
 
 /* PIN: точки и клавиатура (экран блокировки, окно подтверждения). */
-.uk-pin-dots { display: flex; gap: 14px; justify-content: center; padding: 4px 0; }
+.uk-pin-dots { display: flex; gap: var(--space-3); justify-content: center; padding: var(--space-1) 0; }
 .uk-pin-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); }
 .uk-pin-dot[data-on="true"] { border-color: var(--accent); background: var(--accent); }
-.uk-pinpad { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.uk-pinpad { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .uk-pinpad__key {
   min-height: 64px; border: 0; border-radius: var(--radius-lg);
-  background: var(--key); color: var(--ink); font: inherit; font-size: 24px; font-weight: 600; cursor: pointer;
+  background: var(--key); color: var(--ink); font: inherit; font-size: var(--text-24); font-weight: 600; cursor: pointer;
 }
 .uk-pinpad__key:hover:not(:disabled) { background: var(--line); }
-.uk-pinpad__key--text { font-size: 15px; background: var(--neutral-soft); }
-.uk-pinpad__key--submit { font-size: 15px; font-weight: 700; background: var(--accent); color: var(--on-accent); }
+.uk-pinpad__key--text { font-size: var(--text-14); background: var(--neutral-soft); }
+.uk-pinpad__key--submit { font-size: var(--text-14); font-weight: 700; background: var(--accent); color: var(--on-accent); }
 .uk-pinpad__key--submit:hover:not(:disabled) { background: var(--accent-hover); }
 .uk-pinpad__key:disabled { opacity: 0.5; cursor: default; }
 
@@ -111,7 +111,7 @@ h1, h2, h3 { margin: 0; }
 }
 
 .uk-skeleton {
-  display: block; height: 14px; border-radius: 6px;
+  display: block; height: 14px; border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--line-soft), var(--line), var(--line-soft));
   background-size: 200% 100%; animation: uk-shimmer 1.2s linear infinite;
 }
@@ -122,7 +122,7 @@ h1, h2, h3 { margin: 0; }
    в таблицах макеты используют обычные цифры Inter. */
 .uk-pinpad, .uk-num { font-variant-numeric: tabular-nums; }
 .uk-sort {
-  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent;
+  display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: transparent;
   color: inherit; font: inherit; cursor: pointer; white-space: nowrap;
 }
 .uk-sort[aria-sort] { color: var(--ink); }
@@ -143,21 +143,21 @@ h1, h2, h3 { margin: 0; }
   width: 420px; max-width: 100%; max-height: 100%; overflow: auto;
   background: var(--surface); color: var(--ink); border-radius: var(--radius-xl);
   box-shadow: var(--shadow-pop); padding: var(--space-6);
-  display: flex; flex-direction: column; gap: 14px;
+  display: flex; flex-direction: column; gap: var(--space-3);
 }
-.uk-dialog__title { font-size: 21px; font-weight: 700; }
-.uk-dialog__actions { display: flex; gap: 10px; }
+.uk-dialog__title { font-size: var(--text-22); font-weight: 700; }
+.uk-dialog__actions { display: flex; gap: var(--space-2); }
 .uk-dialog__actions > * { flex: 1 1 0; }
 
 /* Сообщение о результате (8.3): внизу, 4 секунды. */
 .uk-toast {
   position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%); z-index: 70;
   padding: var(--space-3) var(--space-5); border-radius: var(--radius-md);
-  background: var(--ink); color: var(--surface); font-size: var(--text-table); box-shadow: var(--shadow-pop);
+  background: var(--tooltip-bg); color: var(--tooltip-ink); font-size: var(--text-table); box-shadow: var(--shadow-pop);
 }
 
 /* Окно подтверждения (8.3). */
-.uk-confirm { display: flex; flex-direction: column; gap: 14px; }
+.uk-confirm { display: flex; flex-direction: column; gap: var(--space-3); }
 .uk-confirm__text { color: var(--ink-2); }
 
 /* Боковая панель (8.3). */
@@ -166,15 +166,15 @@ h1, h2, h3 { margin: 0; }
   width: min(560px, 100%); height: 100%; display: flex; flex-direction: column;
   background: var(--surface); color: var(--ink); box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12);
 }
-.uk-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
-.uk-panel__title { margin: 0; font-size: 19px; font-weight: 700; }
+.uk-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: 1px solid var(--line); }
+.uk-panel__title { margin: 0; font-size: var(--text-16); font-weight: 700; }
 .uk-panel__sub { font-size: var(--text-caption); color: var(--muted); }
-.uk-panel__body { flex: 1 1 auto; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
-.uk-panel__foot { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.uk-panel__body { flex: 1 1 auto; overflow: auto; padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+.uk-panel__foot { padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
 
 /* Штрихкод (10.4). */
-.uk-barcode { display: block; width: 100%; height: auto; color: #000; }
-.uk-barcode-text { font-family: ui-monospace, monospace; font-size: 11px; }
+.uk-barcode { display: block; width: 100%; height: auto; color: var(--paper-ink); }
+.uk-barcode-text { font-family: ui-monospace, monospace; font-size: var(--paper-text-11); }
 
 /*
  * Галочка ui-kit на всех экранах (ТЗ §8.3; замечания 21, 23, 26 к b1.3): своя, а не системная синяя.
@@ -187,9 +187,9 @@ input[type="checkbox"] {
   width: 18px;
   height: 18px;
   margin: 0;
-  border: 1.5px solid var(--line-strong, #b9b9b0);
+  border: 1.5px solid var(--line-strong);
   border-radius: 5px;
-  background: var(--surface, #fff) no-repeat center / 12px 12px;
+  background: var(--surface) no-repeat center / 12px 12px;
   cursor: pointer;
   vertical-align: middle;
   transition: background-color 0.1s, border-color 0.1s;
@@ -207,12 +207,12 @@ input[type="checkbox"]:indeterminate {
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 input[type="checkbox"]:disabled {
   cursor: not-allowed;
-  border-color: var(--line, #d9d9d2);
-  background-color: var(--neutral-soft, #ecece6);
+  border-color: var(--line);
+  background-color: var(--neutral-soft);
 }
 input[type="checkbox"]:disabled:checked {
-  border-color: var(--faint, #a8a8a0);
-  background-color: var(--faint, #a8a8a0);
+  border-color: var(--faint);
+  background-color: var(--faint);
 }
 input[type="checkbox"]:disabled + span,
-label:has(> input[type="checkbox"]:disabled) { color: var(--faint, #a8a8a0); cursor: not-allowed; }
+label:has(> input[type="checkbox"]:disabled) { color: var(--faint); cursor: not-allowed; }
