@@ -1030,7 +1030,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(view.getByLabel("Новая цена")).toHaveValue("19 200");
     await expect(view.getByLabel("Новая цена")).toHaveAttribute("readonly", "");
     await expect(view.getByLabel("Изменение, %")).toHaveValue("−20");
-    await expect(view.getByRole("radio")).toHaveText(["Залежался"]);
+    // В просмотре причина — таблеткой, без выбора (замечание 52 к b1.6).
+    await expect(view.getByRole("radio")).toHaveCount(0);
+    await expect(view.locator(".uk-pill", { hasText: "Залежался" })).toBeVisible();
     await expect(view.getByRole("button", { name: "Добавить фото" })).toHaveCount(0);
     await expect(view.getByText("Комментарий")).toHaveCount(0);
     await pair(page, "RevalueDone", "04-row-panel");
