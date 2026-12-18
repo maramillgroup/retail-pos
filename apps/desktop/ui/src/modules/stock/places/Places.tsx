@@ -213,6 +213,7 @@ export function Places({ env }: { env: StockEnv }) {
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
+      stamp
       sheetName="Места"
     />
   );

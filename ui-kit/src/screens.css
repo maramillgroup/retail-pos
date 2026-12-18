@@ -324,11 +324,18 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-sh__right { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--key); }
 .uk-sh__prev-title { padding: 14px 18px 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .uk-sh__prev { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 18px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+/* Лист в предпросмотре — постоянной ширины; на узком окне его уменьшает zoom (замечание 122 к b1.6). */
+.uk-sh__prev .uk-a4 { width: 560px; max-width: none; }
+.uk-sh__prev .uk-a4--land { width: 680px; }
+/* Узкое окно: заголовок, настройки, предпросмотр — одной прокруткой, кнопки — всегда внизу окна (замечание 122). */
 @media (max-width: 820px) {
-  .uk-sh { flex-direction: column; height: calc(100vh - 24px); }
-  .uk-sh__side { flex: 1 1 0; border-right: 0; min-height: 0; }
-  .uk-sh__right { flex: 0 0 38%; border-top: 1px solid var(--line); }
-  .uk-sh__prev .uk-a4 { max-width: 300px; }
+  .uk-sh { flex-direction: column; height: calc(100vh - 24px); overflow-y: auto; }
+  .uk-sh__side { display: contents; }
+  .uk-sh__head { order: 0; position: sticky; top: 0; z-index: 2; background: var(--surface); }
+  .uk-sh__body { order: 1; flex: 0 0 auto; overflow: visible; }
+  .uk-sh__right { order: 2; flex: 0 0 auto; overflow: visible; border-top: 1px solid var(--line); }
+  .uk-sh__prev { overflow: visible; }
+  .uk-sh__foot { order: 3; position: sticky; bottom: 0; z-index: 2; margin-top: auto; background: var(--surface); }
 }
 .uk-seg2 { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 10px; background: var(--seg); }
 .uk-seg2__opt { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -351,6 +358,7 @@ select.uk-sh__input:disabled { background-image: none; padding-right: 12px; colo
 .uk-a4__sign { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: 28px; }
 .uk-a4__total td { font-weight: 700; border-top: 2px solid currentColor; }
 .uk-a4__mark { margin-left: 10px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 6px; font-size: 0.7em; font-weight: 600; vertical-align: middle; }
+.uk-a4 [data-nowrap] { white-space: nowrap; }
 .uk-a4__date { margin-top: auto; padding-top: 8px; text-align: right; color: #5c5c55; font-size: 9px; }
 .uk-xl { width: 100%; overflow: auto; background: #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
 .uk-xl table { border-collapse: collapse; font-size: 12px; }

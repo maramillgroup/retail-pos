@@ -104,6 +104,13 @@ export function periodLabel(from: string, to: string, today: string): string {
   return from ? `с ${dmy(from)}` : `по ${dmy(to)}`;
 }
 
+/** Период на печати — всегда датами: «Период: 01.12.2026–18.12.2026» (замечание 120 к b1.6). */
+export function printPeriod(on: boolean, from: string, to: string): string {
+  if (!on || (!from && !to)) return "За всё время";
+  if (from && to) return `Период: ${dmy(from)}–${dmy(to)}`;
+  return from ? `Период: с ${dmy(from)}` : `Период: по ${dmy(to)}`;
+}
+
 /** «20.11, 11:40» — дата и время создания в часовом поясе компьютера. */
 /** Дата и время — один формат во всей программе: «17.12.2026, 14:45» (замечание 2 к b1.4). */
 export function shortDateTime(iso: string): string {
@@ -125,7 +132,8 @@ function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
 
 const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({
   order: columns.map((c) => c.key),
-  hidden: ["supplier", "author"],
+  // «Поставщик» виден по умолчанию (замечания 82, 120 к b1.6).
+  hidden: ["author"],
   perPage: 50,
 });
 
@@ -346,10 +354,29 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     c.key === "status" ? DOC_STATUS[d.status === "posted" ? "posted" : "draft"] : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : d.total_cost / 100) : c.key === "price" ? d.total_sale / 100 : cellText(c, d);
-  const period = periodOn ? periodLabel(filters.from, filters.to, today) : "За всё время";
-  const subtitle = chosen.length
-    ? `Выбранные приходы · ${period}`
-    : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)} · ${period}`;
+  const subtitle = `${chosen.length ? "Выбранные приходы" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
+  const postedRows = sheetRows.filter((d) => d.status === "posted");
+  const draftRows = sheetRows.filter((d) => d.status !== "posted");
+  const sheetTotal = shown.map((c, i) =>
+    i === 0
+      ? "Итого"
+      : c.key === "qty"
+        ? unitsText(
+            units,
+            Object.entries(
+              postedRows.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {}),
+            ).map(([unit_code, qty]) => ({ unit_code, qty })),
+          )
+        : c.key === "cost"
+          ? formatMoney(postedRows.reduce((a, d) => a + (d.total_cost ?? 0), 0))
+          : c.key === "price"
+            ? formatMoney(postedRows.reduce((a, d) => a + d.total_sale, 0))
+            : "",
+  );
+  const sheetNote = draftRows.length
+    ? `Черновики (${draftRows.length}) в «Итого» не входят${seeCost ? `: сумма закупа ${formatMoney(draftRows.reduce((a, d) => a + (d.total_cost ?? 0), 0))}` : ""}`
+    : undefined;
   const fileBase = `Приходы_${dmy(today)}`;
 
   const done = (s: ShareSettings) => {
@@ -571,6 +598,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
               date={dmy(today)}
               sheetName="Приходы"
             />
@@ -590,6 +620,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
               date={dmy(today)}
             />
           </PrintArea>}

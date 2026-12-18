@@ -40,7 +40,7 @@ import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText } from "../kinds";
-import { Choice, dmy, parseDmy, periodLabel } from "./ReceiptList";
+import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { PrintArea } from "../../../app/PrintArea";
 
 /**
@@ -331,6 +331,10 @@ export function WriteoffList({ env }: { env: StockEnv }) {
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
+  const sumUnits = (list: DocumentSummary[]) =>
+    Object.entries(list.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {})).map(
+      ([unit_code, qty]) => ({ unit_code, qty }),
+    );
   const sheetRows = chosen.length ? chosen : rows;
   // В печати и Excel — все товары списания, не только первые три.
   const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
@@ -347,8 +351,14 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : -d.total_cost / 100) : c.key === "qty" ? d.total_qty : cellText(c, d);
-  const period = periodOn ? periodLabel(filters.from, filters.to, today) : "За всё время";
-  const subtitle = chosen.length ? `Выбранные списания · ${period}` : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)} · ${period}`;
+  const subtitle = `${chosen.length ? "Выбранные списания" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
+  const postedRows = sheetRows.filter((d) => d.status === "posted");
+  const draftRows = sheetRows.filter((d) => d.status !== "posted");
+  const sheetTotal = shown.map((c, i) =>
+    i === 0 ? "Итого" : c.key === "qty" ? unitsText(units, sumUnits(postedRows)) : c.key === "cost" ? minus(postedRows.reduce((a, d) => a + (d.total_cost ?? 0), 0)) : "",
+  );
+  const sheetNote = draftRows.length ? `Черновики (${draftRows.length}) в «Итого» не входят` : undefined;
   const fileBase = `Списания_${dmy(today)}`;
 
   const done = (s: ShareSettings) => {
@@ -375,10 +385,6 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [printing]);
 
-  const sumUnits = (list: DocumentSummary[]) =>
-    Object.entries(list.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {})).map(
-      ([unit_code, qty]) => ({ unit_code, qty }),
-    );
   const foundRest = data
     ? [
         unitsText(units, data.qty),
@@ -544,6 +550,9 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
               date={dmy(today)}
               sheetName="Списания"
             />
@@ -563,6 +572,9 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
+              total={sheetTotal}
+              summary={sheetNote}
+              stamp
               date={dmy(today)}
             />
           </PrintArea>}

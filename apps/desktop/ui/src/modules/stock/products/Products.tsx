@@ -391,6 +391,7 @@ export function Products({ env }: { env: StockEnv }) {
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
+      stamp
       summary={`Итого: ${sheetRows.length} ${plural(sheetRows.length, FORMS)}${unitsText(sumUnits(sheetRows)) ? ` · ${unitsText(sumUnits(sheetRows))}` : ""} · на ${formatMoney(sheetRows.reduce((a, r) => a + r.amount, 0))}`}
       sheetName="Товары"
     />

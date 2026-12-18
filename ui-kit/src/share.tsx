@@ -1,10 +1,13 @@
 import { SelectBox } from "./components";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
 import { formatDateTime, formatMoney, phoneError, phoneText } from "./format";
 import { alignOfTitle } from "./table";
 import { MoneyValue, sheetRows } from "./xlsx";
+
+/** Номер, дата и числа на печати — в одну строку: «№ 3» не разрывается (замечание 120 к b1.6). */
+const NOWRAP = /^(№|Дата|Кол-во|Количество|Остаток|Цена|Сумма|В ценах продажи|Изменение|Статус)/;
 
 /** Сегодня «дд.мм.гггг»: лист печатается сегодня — к дате добавляется время. */
 function dmyNow(): string {
@@ -132,6 +135,26 @@ export function ShareDialog({
   // (замечания 18, 21 к b1.3).
   const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Имя файла не должно содержать знаки / \\ : * ? \" < > |" : null;
   const [copiesText, setCopiesText] = useState("1");
+  // Предпросмотр на узком окне: лист уменьшается под ширину области, а не обрезается (замечание 122 к b1.6).
+  const prevRef = useRef<HTMLDivElement>(null);
+  const [prevZoom, setPrevZoom] = useState(1);
+  useLayoutEffect(() => {
+    const box = prevRef.current?.parentElement;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      // Лист A4 — постоянной ширины (560 px, альбомный — 680 px) плюс поля области; Excel прокручивается.
+      const sheet = prevRef.current?.querySelector<HTMLElement>(".uk-a4");
+      const need = sheet ? (sheet.classList.contains("uk-a4--land") ? 680 : 560) + 36 : 0;
+      setPrevZoom((z) => {
+        const next = need ? Math.min(1, box.clientWidth / need) : 1;
+        return Math.abs(next - z) > 0.01 ? next : z;
+      });
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [s.orientation, s.output, s.file]);
   const copiesError = s.output === "print" ? numberError(copiesText, COPIES) : null;
   const phoneErr = s.output === "wa" ? (s.phone.trim() ? phoneError(s.phone) : "Введите номер") : null;
   const blocked = Boolean(nameError || copiesError || phoneErr);
@@ -308,8 +331,9 @@ export function ShareDialog({
           </footer>
         </div>
         <div className="uk-sh__right">
-          <span className="uk-sh__prev-title">Предварительный просмотр</span>
-          <div className="uk-sh__prev" aria-label="Предварительный просмотр">
+          <span className="uk-sh__prev-title">Предпросмотр</span>
+          {/* Лист вписывается в ширину окна целиком — уменьшается, а не обрезается (замечание 122 к b1.6). */}
+          <div className="uk-sh__prev" aria-label="Предпросмотр" ref={prevRef} style={prevZoom < 1 ? ({ zoom: prevZoom } as CSSProperties) : undefined}>
             {s.output === "wa" && (
               <div className="uk-wa">
                 <div className="uk-wa__bub">
@@ -350,6 +374,7 @@ export function ShareSheet({
   total,
   mark,
   summary,
+  stamp,
 }: {
   settings: ShareSettings;
   storeName: string;
@@ -371,6 +396,8 @@ export function ShareSheet({
   summary?: string;
   /** Отметка рядом с заголовком: «Черновик». */
   mark?: string;
+  /** Печать списка: «… · напечатано 18.12.2026, 13:12» под заголовком вместо даты внизу (замечание 120 к b1.6). */
+  stamp?: boolean;
 }) {
   const page = useRef<HTMLDivElement>(null);
   const [padding, setPadding] = useState<string | undefined>(undefined);
@@ -442,13 +469,13 @@ export function ShareSheet({
         {title}
         {mark && <span className="uk-a4__mark">{mark}</span>}
       </h3>
-      <div className="uk-a4__sub">{subtitle}</div>
+      <div className="uk-a4__sub">{stamp ? `${subtitle} · напечатано ${formatDateTime(new Date().toISOString())}` : subtitle}</div>
       {rows.length > 0 ? (
         <table>
           <tbody>
             <tr>
               {head.map((h) => (
-                <th key={h} data-align={alignOfTitle(h)}>
+                <th key={h} data-align={alignOfTitle(h)} data-nowrap={NOWRAP.test(h) || undefined}>
                   {h}
                 </th>
               ))}
@@ -457,7 +484,7 @@ export function ShareSheet({
             {rows.map((r, i) => (
               <tr key={i}>
                 {r.map((v, j) => (
-                  <td key={j} data-align={alignOfTitle(head[j] ?? "")}>
+                  <td key={j} data-align={alignOfTitle(head[j] ?? "")} data-nowrap={NOWRAP.test(head[j] ?? "") || undefined}>
                     {v}
                   </td>
                 ))}
@@ -506,7 +533,7 @@ export function ShareSheet({
         </div>
       )}
       {/* Дата и время печати — видно на бумаге (замечание 99 к b1.6). */}
-      <div className="uk-a4__date">Дата печати: {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}</div>
+      <div className="uk-a4__date" hidden={stamp}>Дата печати: {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}</div>
     </div>
   );
 }
