@@ -97,10 +97,11 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
-  await pick(page, "Цены с тиынами", "Нет — только целые тенге");
+  await pick(page, "Цены: знаков после запятой", "0 — 12 500 ₸");
   await pick(page, "Цена по проценту округляется до", "10 ₸");
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+  const numbers = page.locator(".set-card").filter({ hasText: "Числа и округление" });
+  await numbers.getByRole("button", { name: "Сохранить" }).click();
+  await expect(numbers.getByText("Сохранено", { exact: true })).toBeVisible();
 
   await stockTab(page, "Приход");
   await page.getByRole("button", { name: "Новый приход", exact: true }).click();
@@ -116,10 +117,11 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   // Вернуть как было: другие сценарии считают с тиынами.
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  await pick(page, "Цены с тиынами", "Да — до 2 знаков после запятой");
+  await pick(page, "Цены: знаков после запятой", "2 — 12 500,50 ₸");
   await pick(page, "Цена по проценту округляется до", "1 ₸");
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+  const again = page.locator(".set-card").filter({ hasText: "Числа и округление" });
+  await again.getByRole("button", { name: "Сохранить" }).click();
+  await expect(again.getByText("Сохранено", { exact: true })).toBeVisible();
 });
 
 test("16: поставщик в шапке прихода — список ui-kit с поиском", async ({ page }) => {

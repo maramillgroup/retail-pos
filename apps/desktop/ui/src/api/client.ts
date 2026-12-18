@@ -72,7 +72,7 @@ import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 
-export type { LockScreenUser, LoginResponse, Me, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   Confirmation,
   DocumentInput,

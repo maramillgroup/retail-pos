@@ -13,6 +13,7 @@ import {
   TopBar,
   TopBarSearch,
   openSupportChat,
+  setCurrencySign,
   setSupportMenu,
   todayIso,
   useScanner,
@@ -47,6 +48,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     void api
       .numbers(session)
       .then(setNumbers)
+      .catch(() => undefined);
+    // Знак валюты — из пакета страны магазина (замечание 64 к b1.6), не вписан в экраны.
+    void api
+      .company(session)
+      .then((c) => setCurrencySign(c.region.currency_sign))
       .catch(() => undefined);
   }, [session]);
   useEffect(() => {

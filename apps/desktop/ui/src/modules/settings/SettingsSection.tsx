@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Button, ConfirmDialog, ErrorBanner, PickList, Skeleton, useLeaveGuard, type NumberSettings } from "@retail/ui-kit";
+import { Button, ConfirmDialog, currencySign, ErrorBanner, PickList, scrollToFirstError, Skeleton, taxIdError, useLeaveGuard, type NumberSettings } from "@retail/ui-kit";
 import { ChangePinForm } from "../../app/ChangePin";
-import { api, type UnitView } from "../../api/client";
+import { api, type CompanyView, type UnitView } from "../../api/client";
 import { RolesPage } from "./Roles";
 import { SettingsTabs } from "./tabs";
 
@@ -35,10 +35,10 @@ export function SettingsSection({
   return <RolesPage session={session} onLock={onLock} canCompany={company} />;
 }
 
-const STEPS: [string, string][] = [
-  ["100", "1 ₸"],
-  ["1000", "10 ₸"],
-  ["10000", "100 ₸"],
+const STEPS = (): [string, string][] => [
+  ["100", `1 ${currencySign()}`],
+  ["1000", `10 ${currencySign()}`],
+  ["10000", `100 ${currencySign()}`],
 ];
 
 /**
@@ -93,6 +93,7 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
       <SettingsTabs current="company" company roles={canRoles} />
       <p className="page__lead">Настройки магазина, общие для всех сотрудников и компьютеров</p>
       {error && <ErrorBanner message={error} onRetry={load} />}
+      <RegionCard session={session} />
       <div className="uk-card set-card">
         <h2 className="set-card__title">Числа и округление</h2>
         {!n ? (
@@ -100,17 +101,18 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
         ) : (
           <>
             <div className="set-row">
-              <span className="set-row__label">Цены с тиынами</span>
+              {/* Без «тиын» в тексте: знаки после запятой, знак валюты — из настроек (замечание 35 к b1.6). */}
+              <span className="set-row__label">Цены: знаков после запятой</span>
               <PickList
-                label="Цены с тиынами"
+                label="Цены: знаков после запятой"
                 value={n.tiyn ? "yes" : "no"}
                 options={[
-                  ["yes", "Да — до 2 знаков после запятой"],
-                  ["no", "Нет — только целые тенге"],
+                  ["no", `0 — 12 500 ${currencySign()}`],
+                  ["yes", `2 — 12 500,50 ${currencySign()}`],
                 ]}
                 onChange={(v) => set({ tiyn: v === "yes" })}
               />
-              <span className="set-row__hint">Закупочная цена, цена продажи и новая цена в переоценке. Цены с тиынами, уже введённые раньше, не меняются</span>
+              <span className="set-row__hint">Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются</span>
             </div>
             <div className="set-row">
               <span className="set-row__label">Проценты: знаков после запятой</span>
@@ -128,7 +130,7 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
             </div>
             <div className="set-row">
               <span className="set-row__label">Цена по проценту округляется до</span>
-              <PickList label="Цена по проценту округляется до" value={String(n.revalue_step)} options={STEPS} onChange={(v) => set({ revalue_step: Number(v) })} />
+              <PickList label="Цена по проценту округляется до" value={String(n.revalue_step)} options={STEPS()} onChange={(v) => set({ revalue_step: Number(v) })} />
               <span className="set-row__hint">Переоценка процентом. Цена, введённая вручную, хранится как введена</span>
             </div>
             <div className="set-row">
@@ -212,5 +214,123 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
         />
       )}
     </section>
+  );
+}
+
+const TZ_NAMES: Record<string, string> = {
+  "Asia/Almaty": "Алматы, Астана (UTC+5)",
+  "Asia/Aqtobe": "Актобе (UTC+5)",
+  "Asia/Aqtau": "Актау (UTC+5)",
+  "Asia/Atyrau": "Атырау (UTC+5)",
+  "Asia/Oral": "Уральск (UTC+5)",
+  "Asia/Qostanay": "Костанай (UTC+5)",
+  "Asia/Qyzylorda": "Кызылорда (UTC+5)",
+};
+
+/**
+ * «Магазин и регион» (ТЗ §9.9; замечание 36 к b1.6): название, БИН/ИИН, адрес, часовой пояс — правка по праву
+ * «Компания»; страна и валюта — из пакета страны, только просмотр (несколько валют — этап 2, §2.15); язык программы
+ * и чека — русский, казахский — «скоро».
+ */
+function RegionCard({ session }: { session: string }) {
+  const [c, setC] = useState<CompanyView | null>(null);
+  const [f, setF] = useState({ name: "", tax_id: "", address: "", timezone: "" });
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const adopt = (x: CompanyView) => {
+    setC(x);
+    setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone });
+  };
+  useEffect(() => {
+    void api
+      .company(session)
+      .then(adopt)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Не удалось загрузить данные магазина"));
+  }, [session]);
+  const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone));
+  useLeaveGuard(changed);
+  const check = (k: string): string | null => (k === "name" ? (f.name.trim() ? null : "Введите название магазина") : k === "tax_id" ? taxIdError(f.tax_id) ?? (f.tax_id.trim() ? null : "Введите БИН или ИИН") : null);
+  const set = (k: keyof typeof f, v: string) => {
+    setDone(false);
+    setF((x) => ({ ...x, [k]: v }));
+    setErrs((e) => ({ ...e, [k]: "" }));
+  };
+  const save = async () => {
+    const e: Record<string, string> = {};
+    for (const k of ["name", "tax_id"]) {
+      const m = check(k);
+      if (m) e[k] = m;
+    }
+    setErrs(e);
+    if (Object.values(e).some(Boolean)) return scrollToFirstError();
+    setBusy(true);
+    setError(null);
+    try {
+      adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone }));
+      setDone(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось сохранить");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = (k: "name" | "tax_id" | "address", label: string, max: number) => (
+    <div className={errs[k] ? "set-row uk-field--err" : "set-row"}>
+      <label className="set-row__label" htmlFor={`co-${k}`}>
+        {label}
+      </label>
+      <input
+        id={`co-${k}`}
+        className="uk-fp__input"
+        value={f[k]}
+        maxLength={max}
+        aria-invalid={errs[k] ? true : undefined}
+        onChange={(e) => set(k, e.target.value)}
+        onBlur={() => setErrs((x) => ({ ...x, [k]: check(k) ?? "" }))}
+      />
+      <span className={errs[k] ? "set-row__hint uk-sp__err" : "set-row__hint"} role={errs[k] ? "alert" : undefined}>
+        {errs[k] || ""}
+      </span>
+    </div>
+  );
+  return (
+    <div className="uk-card set-card">
+      <h2 className="set-card__title">Магазин и регион</h2>
+      {error && <span className="uk-sp__err" role="alert">{error}</span>}
+      {!c ? (
+        <Skeleton />
+      ) : (
+        <>
+          {field("name", "Название магазина", 120)}
+          {field("tax_id", "БИН / ИИН", 12)}
+          {field("address", "Адрес", 200)}
+          <div className="set-row">
+            <span className="set-row__label">Страна и валюта</span>
+            <span>
+              {c.region.country}, {c.region.currency_name} ({c.region.currency_code})
+            </span>
+            <span className="set-row__hint">Несколько валют — во втором этапе</span>
+          </div>
+          <div className="set-row">
+            <span className="set-row__label">Часовой пояс</span>
+            <PickList label="Часовой пояс" value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
+            <span className="set-row__hint" />
+          </div>
+          <div className="set-row">
+            <span className="set-row__label">Язык программы и чека</span>
+            <span>Русский</span>
+            <span className="set-row__hint">Казахский — скоро. Язык по умолчанию для магазина; свой язык сотрудник выберет в «Внешнем виде»</span>
+          </div>
+          <div className="set-card__foot">
+            {done && !changed && <span aria-live="polite">Сохранено</span>}
+            <Button variant="primary" disabled={!changed || busy} onClick={() => void save()}>
+              Сохранить
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
