@@ -622,3 +622,14 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 /* Список ui-kit на месте бывших системных: во всю ширину поля (фильтры, панели, окна). */
 .uk-fp__field .uk-pick, .uk-fp__field .uk-pick__btn, .uk-sp__field .uk-pick, .uk-sp__field .uk-pick__btn, .uk-sh__set .uk-pick, .uk-sh__set .uk-pick__btn, .uk-cf__reason .uk-pick, .uk-cf__reason .uk-pick__btn, .uk-cm__row .uk-pick, .uk-cm__row .uk-pick__btn { width: 100%; min-width: 0; }
 .uk-pick__btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Значок с подписью («Провести») на широком окне; уже 900 px — только значок (§8.2, §8.5; замечание 11 к b1.4). */
+.uk-tb--text { width: auto; gap: 8px; padding: 0 14px 0 12px; font-size: 14px; font-weight: 600; }
+@media (max-width: 900px) { .uk-tb--text { width: 44px; padding: 0; } .uk-tb__text { display: none; } }
+/* Своя подсказка у каждого значка (§8.2): при наведении и с клавиатуры, и у неактивной кнопки — почему. */
+[data-tip] { position: relative; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 90; pointer-events: none;
+  width: max-content; max-width: 280px; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--surface);
+  font-size: 12px; font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.uk-topbar__ic[data-tip]:hover::after, .uk-topbar__ic[data-tip]:focus-visible::after { left: 0; right: auto; }

@@ -153,7 +153,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
+    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Добавьте хотя бы один товар");
     await shots(page, "07a-receipt-empty");
 
     // Новый товар: карточка, диапазон размеров, количество, цены; наценка и «ниже закупочной».
@@ -398,7 +398,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Черновик списания по макету WriteoffDoc (ADR-0019): поиск по складу, размер кнопкой, причина, расчёт себестоимости.
     await expect(page.getByRole("heading", { name: "Новое списание", level: 1 })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Списание›Новое списание");
-    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
+    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Добавьте хотя бы один товар");
     await page.getByRole("button", { name: "Добавить товар" }).click();
     const panel = page.getByRole("dialog", { name: "Добавить товар" });
     await panel.getByLabel("Найдите товар").fill("Ботил");
@@ -574,7 +574,7 @@ test.describe.serial("склад: приход, этикетки, списани
       "Не хватает остатка: Дутики зимние, чёрные · 37 — на складе 0, в списании 1",
     );
     await expect(page.getByRole("button", { name: "Провести" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Исправьте количество");
+    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Исправьте количество");
     // Снимки документа — после «Сохранено» (расчёт сервера, а не «…») и без всплывающей надписи прошлого действия.
     const saved = async () => {
       // Пока черновик не сохранён, в сумме строки и в итоге «…»; надпись «Сохранено» может остаться от прошлого раза.
@@ -849,7 +849,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("button", { name: "Новая переоценка" }).click();
     await expect(page.getByRole("heading", { name: "Новая переоценка", level: 1 })).toBeVisible();
     await expect(page.getByText("Позиций пока нет. Отсканируйте товар или нажмите «+» справа над таблицей")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("title", "Добавьте хотя бы один товар");
+    await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Добавьте хотя бы один товар");
     await shots(page, "15a-revalue-empty");
     await page.getByRole("button", { name: "Удалить черновик" }).click();
     await page.getByRole("dialog", { name: "Удалить черновик переоценки?" }).getByRole("button", { name: "Удалить" }).click();

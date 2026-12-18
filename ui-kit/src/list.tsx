@@ -19,6 +19,7 @@ export function ToolButton({
   expanded,
   popup,
   href,
+  text,
 }: {
   icon: IconName;
   label: string;
@@ -34,16 +35,22 @@ export function ToolButton({
   popup?: "menu" | "dialog";
   /** Кнопка-ссылка (печать этикеток). */
   href?: string;
+  /** Подпись рядом со значком на широком окне («Провести»); на узком — только значок с подсказкой (§8.2, замечание 11 к b1.4). */
+  text?: string;
 }) {
   const content = (
     <>
       <Icon name={icon} size={kind === "primary" && (icon === "plusBold" || icon === "plus") ? 22 : 20} strokeWidth={icon === "plusBold" ? 2.4 : 2} />
+      {text && <span className="uk-tb__text">{text}</span>}
       {badge ? <span className="uk-tb__badge">{badge}</span> : null}
     </>
   );
+  const cls = `uk-tb uk-tb--${kind}${text ? " uk-tb--text" : ""}`;
+  // Подсказка при наведении — своя: окно программы на Mac системные подсказки не показывает (замечание 11 к b1.4).
+  const tip = title ?? label;
   if (href) {
     return (
-      <a className={`uk-tb uk-tb--${kind}`} href={href} aria-label={label} title={title ?? label} data-active={active ? "true" : undefined}>
+      <a className={cls} href={href} aria-label={label} data-tip={tip} data-active={active ? "true" : undefined}>
         {content}
       </a>
     );
@@ -51,9 +58,9 @@ export function ToolButton({
   return (
     <button
       type="button"
-      className={`uk-tb uk-tb--${kind}`}
+      className={cls}
       aria-label={label}
-      title={title ?? label}
+      data-tip={tip}
       data-active={active ? "true" : undefined}
       aria-expanded={expanded}
       aria-haspopup={popup}

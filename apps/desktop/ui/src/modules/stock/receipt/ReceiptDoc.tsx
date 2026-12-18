@@ -517,6 +517,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                   icon="checkCircle"
                   kind="primary"
                   label="Провести"
+                  text="Провести"
                   disabled={noLines}
                   title={noLines ? "Добавьте хотя бы один товар" : "Провести"}
                   // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).

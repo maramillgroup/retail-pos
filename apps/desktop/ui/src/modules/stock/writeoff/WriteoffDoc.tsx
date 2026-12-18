@@ -526,7 +526,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         actions={
           draft ? (
             <>
-              {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
+              {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" text="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
               <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
               {editable && <ToolButton icon="trash" kind="danger" label="Удалить черновик" onClick={() => setDialog("delete")} />}
             </>

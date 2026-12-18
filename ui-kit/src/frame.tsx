@@ -76,10 +76,10 @@ export function TopBar({
         >
           <Icon name="menu" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic" aria-label="Назад" title="Назад" onClick={onBack}>
+        <button type="button" className="uk-topbar__ic" aria-label="Назад" data-tip="Назад" onClick={onBack}>
           <Icon name="back" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label="Вперёд" title="Вперёд" onClick={onForward}>
+        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label="Вперёд" data-tip="Вперёд" onClick={onForward}>
           <Icon name="forward" size={18} strokeWidth={2} />
         </button>
       </div>
