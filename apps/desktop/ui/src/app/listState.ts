@@ -30,18 +30,24 @@ function withPeriod<F extends object>(f: F, kind: string | undefined, today: str
  */
 export function useListState<F extends object>(list: string, initial: () => F, override?: Partial<F> | null) {
   const [saved] = useState(() => prefs.listState<Saved<F>>(list));
-  const [filters, setFilters] = useState<F>(() => {
-    const base = saved?.filters ? withPeriod({ ...initial(), ...saved.filters }, saved.period, todayIso()) : initial();
-    return override ? { ...base, ...override } : base;
-  });
+  // Сохранённый вид списка — без фильтра из ссылки.
+  const base = useRef<F>(saved?.filters ? withPeriod({ ...initial(), ...saved.filters }, saved.period, todayIso()) : initial());
+  const [filters, setFilters] = useState<F>(() => (override ? { ...base.current, ...override } : base.current));
   const [search, setSearch] = useState<string>(() => (typeof saved?.search === "string" ? saved.search : ""));
   const [sort, setSort] = useState<SortState | null>(() => saved?.sort ?? null);
-  // Фильтр из ссылки («Приходы этого поставщика ›») — только на этот раз: сохранённый вид списка он не меняет,
-  // пока сотрудник сам не тронет фильтры.
-  const fromLink = useRef(override ? filters : null);
+  // Вид по ссылке («Приходы этого поставщика ›») — временный: пока он открыт, ничего не сохраняется; сняли фильтр
+  // ссылки — снова сохранённый вид списка, например «Декабрь 2026» (замечание 8 к b1.5).
+  const link = useRef(override ?? null);
   useEffect(() => {
-    if (fromLink.current === filters) return;
-    fromLink.current = null;
+    if (link.current) {
+      const o = link.current as Record<string, unknown>;
+      const f = filters as Record<string, unknown>;
+      // Фильтр ссылки (поставщик) ещё стоит — вид временный, не сохраняется.
+      if (Object.keys(o).every((k) => !o[k] || f[k] === o[k])) return;
+      link.current = null;
+      setFilters(base.current);
+      return;
+    }
     // Быстрый период хранится только видом («Месяц»), без дат — в январе это будет январь (замечание 15 к b1.4).
     const period = periodKind(filters as Dated, todayIso()) ?? undefined;
     const kept = period ? (Object.fromEntries(Object.entries(filters).filter(([k]) => k !== "from" && k !== "to")) as F) : filters;
