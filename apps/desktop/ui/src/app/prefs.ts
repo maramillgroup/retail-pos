@@ -27,29 +27,18 @@ function set(key: string, value: string | null) {
   }
 }
 
-/** Сотрудник, вошедший в программу: виды списков, фильтры и сортировка запоминаются для каждого (ADR-0031 п. 10). */
+/**
+ * Сотрудник, вошедший в программу: виды списков, фильтры, период, сортировка и размерный ряд — только на сервере
+ * (`user_prefs`, §8.4; замечание 15 к b1.4). В окне — их копия в памяти на время входа, на диск не пишется.
+ */
 let userId = "";
 let session = "";
-const userKey = (k: string) => `retail.u.${userId}.${k}`;
+const mine = new Map<string, unknown>();
 
-/** Личные ключи сотрудника в копии на компьютере. */
-function userKeys(match: (k: string) => boolean): string[] {
-  const prefix = userKey("");
-  const keys: string[] = [];
-  try {
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
-      if (k && k.startsWith(prefix) && match(k.slice(prefix.length))) keys.push(k);
-    }
-  } catch {
-    // Хранилище недоступно — копии нет.
-  }
-  return keys;
-}
-
-/** Записать личную настройку: копия — сразу, на сервер — без ожидания (нет связи — останется копия). */
+/** Записать личную настройку: в память — сразу, на сервер — без ожидания. */
 function setMine(key: string, value: unknown) {
-  set(userKey(key), value === null ? null : JSON.stringify(value));
+  if (value === null) mine.delete(key);
+  else mine.set(key, value);
   if (session) void api.savePref(session, { key, value: value === null ? null : value }).catch(() => undefined);
 }
 
@@ -62,7 +51,8 @@ function dropLegacy() {
     const old: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);
-      if (k && (k.startsWith("retail.list.") || k.startsWith("retail.size.from."))) old.push(k);
+      // Копии видов и фильтров прежних сборок (retail.u.<сотрудник>.…) — тоже: они теперь только на сервере.
+      if (k && (k.startsWith("retail.list.") || k.startsWith("retail.size.from.") || k.startsWith("retail.u."))) old.push(k);
     }
     for (const k of old) window.localStorage.removeItem(k);
   } catch {
@@ -92,15 +82,16 @@ export const prefs = {
     if (old && (await osSecretSet(old))) set(DEVICE_KEY, null);
   },
   setUser: (id: string, s = "") => {
+    if (id !== userId) mine.clear();
     userId = id;
     session = s;
   },
-  /** Настройки сотрудника с сервера заменяют копию на компьютере; сервер недоступен — остаётся копия. */
+  /** Настройки сотрудника — с сервера при входе. */
   loadMine: async (): Promise<void> => {
     if (!session) return;
     const items = await api.prefs(session);
-    for (const k of userKeys((x) => x.startsWith("list.") || x.startsWith("state."))) set(k, null);
-    for (const p of items) set(userKey(p.key), JSON.stringify(p.value));
+    mine.clear();
+    for (const p of items) mine.set(p.key, p.value);
   },
   deviceToken: () => device,
   storeName: () => get(STORE_KEY) ?? "",
@@ -122,18 +113,15 @@ export const prefs = {
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
   /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
-  sizeFrom: (category: string): string | null => get(userKey(`sizefrom.${category}`)),
-  saveSizeFrom: (category: string, id: string) => set(userKey(`sizefrom.${category}`), id),
+  sizeFrom: (category: string): string | null => {
+    const v = mine.get(`sizefrom.${category}`);
+    return typeof v === "string" ? v : null;
+  },
+  saveSizeFrom: (category: string, id: string) => setMine(`sizefrom.${category}`, id),
   /** Размерный ряд «от — до» и «полуразмеры» в категории — для следующего нового товара (замечание 53 к b1.2). */
   sizeRange: (category: string): { from: string; to: string; half: boolean } | null => {
-    const raw = get(userKey(`size.${category}`));
-    if (!raw) return null;
-    try {
-      const v = JSON.parse(raw) as { from?: unknown; to?: unknown; half?: unknown };
-      return typeof v.from === "string" && typeof v.to === "string" ? { from: v.from, to: v.to, half: v.half === true } : null;
-    } catch {
-      return null;
-    }
+    const v = mine.get(`size.${category}`) as { from?: unknown; to?: unknown; half?: unknown } | undefined;
+    return v && typeof v.from === "string" && typeof v.to === "string" ? { from: v.from, to: v.to, half: v.half === true } : null;
   },
   saveSizeRange: (category: string, r: { from: string; to: string; half: boolean }) => setMine(`size.${category}`, r),
   /** Принтер для вида этикетки на этом компьютере (ADR-0031 п. 1); `""` — «Другой принтер…» (окно системы). */
@@ -142,31 +130,19 @@ export const prefs = {
   /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
     // Только вид этого сотрудника: общий для компьютера вид (старые версии) не берётся (замечание 72 к b1.2).
-    const raw = get(userKey(`list.${list}`));
-    if (!raw) return null;
-    try {
-      const v = JSON.parse(raw) as Partial<ListView>;
-      return Array.isArray(v.order) && Array.isArray(v.hidden) && typeof v.perPage === "number" ? (v as ListView) : null;
-    } catch {
-      return null;
-    }
+    const v = mine.get(`list.${list}`) as Partial<ListView> | undefined;
+    return v && Array.isArray(v.order) && Array.isArray(v.hidden) && typeof v.perPage === "number" ? (v as ListView) : null;
   },
   saveListView: (list: string, v: ListView | null) => setMine(`list.${list}`, v),
   /** Фильтры, период, поиск и сортировка списка — для сотрудника, в том числе после перезапуска. */
   listState: <S>(list: string): Partial<S> | null => {
-    const raw = get(userKey(`state.${list}`));
-    if (!raw) return null;
-    try {
-      const v = JSON.parse(raw) as unknown;
-      return v && typeof v === "object" ? (v as Partial<S>) : null;
-    } catch {
-      return null;
-    }
+    const v = mine.get(`state.${list}`);
+    return v && typeof v === "object" ? (v as Partial<S>) : null;
   },
   saveListState: (list: string, v: unknown) => setMine(`state.${list}`, v),
   /** «Сбросить мои настройки таблиц» (Внешний вид): виды, фильтры и сортировка всех списков этого сотрудника. */
   resetMyTables: () => {
-    for (const k of userKeys((x) => x.startsWith("list.") || x.startsWith("state."))) set(k, null);
+    for (const k of [...mine.keys()]) if (k.startsWith("list.") || k.startsWith("state.")) mine.delete(k);
     if (session) void api.resetMyTables(session).catch(() => undefined);
   },
 };

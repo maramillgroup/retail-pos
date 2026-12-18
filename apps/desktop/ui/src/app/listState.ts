@@ -42,8 +42,10 @@ export function useListState<F extends object>(list: string, initial: () => F, o
   useEffect(() => {
     if (fromLink.current === filters) return;
     fromLink.current = null;
+    // Быстрый период хранится только видом («Месяц»), без дат — в январе это будет январь (замечание 15 к b1.4).
     const period = periodKind(filters as Dated, todayIso()) ?? undefined;
-    prefs.saveListState(list, { filters, search, sort, period } satisfies Saved<F>);
+    const kept = period ? (Object.fromEntries(Object.entries(filters).filter(([k]) => k !== "from" && k !== "to")) as F) : filters;
+    prefs.saveListState(list, { filters: kept, search, sort, period } satisfies Saved<F>);
   }, [list, filters, search, sort]);
   return { filters, setFilters, search, setSearch, sort, setSort };
 }
