@@ -658,3 +658,9 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 .uk-szp__p--more { background: var(--neutral-soft); color: var(--ink-2); }
 .uk-szp__none { color: var(--muted); }
 .uk-datef { position: relative; display: inline-flex; width: 100%; }
+/* Поле количества: «1000» помещается целиком, ошибка — под ступенькой, ряд «− / +» не сдвигается (замечание 16 к b1.5). */
+.uk-stepper { position: relative; }
+.uk-stepper .uk-numf { position: static; flex: 0 0 auto; }
+.uk-stepper .uk-numf > input.uk-stepper__input { flex: 0 0 auto; width: 64px; min-height: 36px; padding: 0 4px; text-align: center; font-weight: 700; }
+.uk-stepper .uk-numf__err { position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; font-size: 12px; z-index: 2; background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.stepper .uk-numf > input.stepper__input { width: 64px; }

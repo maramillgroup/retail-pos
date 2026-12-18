@@ -218,6 +218,8 @@ export function WriteoffPanel({
     });
   };
 
+  /** Размеры, где количество набрано неверно — итог не показывается (замечание 15 к b1.5). */
+  const [badQty, setBadQty] = useState<Set<string>>(new Set());
   const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const rows: SizeRow[] = (product?.skus ?? []).filter((s) => !view || (qty[s.sku_id] ?? 0) > 0).map((s) => {
     const left = stockOf(s.sku_id);
@@ -235,6 +237,7 @@ export function WriteoffPanel({
       off: left === 0 && n === 0,
       warn: n > left ? `Не хватает ${n - left}` : undefined,
       onQty: view ? undefined : (v) => setQty((q) => ({ ...q, [s.sku_id]: v })),
+      onInvalid: (bad) => setBadQty((b) => (bad === b.has(s.sku_id) ? b : bad ? new Set([...b, s.sku_id]) : new Set([...b].filter((k) => k !== s.sku_id)))),
     };
   });
   const shown = (k: string) => !sizeView.hidden.includes(k);
@@ -268,7 +271,7 @@ export function WriteoffPanel({
           </button>
         ) : (
           <button type="button" className="uk-btn48 uk-btn48--primary" disabled={total === 0 || uploading} onClick={submit}>
-            {edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`}
+            {badQty.size > 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`}
           </button>
         )
       }
