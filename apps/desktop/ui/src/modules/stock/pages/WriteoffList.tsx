@@ -235,7 +235,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         hideBelow: 1100,
         title: "Товары",
         wrap: true,
-        minWidth: 220,
+        minWidth: 196,
         render: (d) =>
           d.items.length ? (
             <span className="uk-wo-items">
@@ -259,7 +259,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "photo", hideBelow: 1200, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
+      { key: "photo", hideBelow: 1100, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
       {
         key: "status",
         title: "Статус",
