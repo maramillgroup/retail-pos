@@ -510,13 +510,13 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const invoice = head.supplier_doc_no ? `накладная № ${head.supplier_doc_no}${head.supplier_doc_date ? ` от ${dmy(head.supplier_doc_date)}` : ""}` : "";
   const subtitle = [metaText, invoice].filter(Boolean).join(" · ");
   // «Итого»: количество, сумма в ценах продажи (под «Ценой продажи») и сумма закупа (замечание 19 к b1.3).
-  const saleTotal = lines.reduce((a, l) => a + l.sale_price * l.qty, 0);
+  // Суммы и наценка — от сервера (ТЗ §12.2; замечание 227).
+  const saleTotal = doc.total_sale;
   const sheetTotal = seeCost
     ? ["Итого", "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)]
     : ["Итого", "", String(doc.total_qty), "", formatMoney(saleTotal)];
   // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
-  const markupPct = doc.total_cost ? Math.round(((saleTotal - doc.total_cost) * 100) / doc.total_cost) : null;
-  const sheetSummary = [`В ценах продажи: ${formatMoney(saleTotal)}`, markupPct !== null ? `Наценка: ${markupPct} %` : ""].filter(Boolean).join(" · ");
+  const sheetSummary = [`В ценах продажи: ${formatMoney(saleTotal)}`, doc.markup_bp !== null ? `Наценка: ${formatPercentBp(doc.markup_bp)}` : ""].filter(Boolean).join(" · ");
   const sheetMark = draft ? "Черновик" : undefined;
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
 

@@ -7,11 +7,11 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
-    DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, ImportApplyInput, ImportCheck,
-    ImportCheckInput, ImportFile, LabelFields, LabelItem, LabelsPrinted, NewProductInput, PlaceFilter, PlaceGoods,
-    PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter, ProductList, ProductScreen,
-    ProductsLocationInput, RevaluePrice, RevaluePriceInput, SizeLocationInput, SizeRange, StockProduct, SupplierFilter,
-    SupplierList, UnpostCheck, UnpostRequest,
+    DocumentFilter, DocumentInput, DocumentList, DocumentTotals, DocumentView, HistoryEntry, ImportApplyInput,
+    ImportCheck, ImportCheckInput, ImportFile, LabelFields, LabelItem, LabelsPrinted, MarkupInput, MarkupView,
+    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter,
+    ProductList, ProductScreen, ProductTotals, ProductsLocationInput, RevaluePrice, RevaluePriceInput, SelectionInput,
+    SizeLocationInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -26,6 +26,13 @@ pub fn routes() -> Routes {
         .get("/documents/{id}", VIEW, get_document)
         .get("/products", VIEW, search_products)
         .get("/catalog", VIEW, list_products)
+        // Итоги выбранного и наценка — на сервере (ТЗ §12.2; замечание 227).
+        .post("/catalog/totals", VIEW, products_totals)
+        .post(
+            "/calc/markup",
+            Access::Permission(Permission::StockProductsViewCost),
+            calc_markup,
+        )
         .get("/products/{id}/card", VIEW, product_screen)
         .get("/products/{id}/history", VIEW, product_history)
         .post(
@@ -128,6 +135,11 @@ pub fn routes() -> Routes {
                 move |s: State<AppState>, c: Ctx, f: Query<DocumentFilter>| list(s, c, t, f),
             )
             .post(
+                &format!("/{path}/totals"),
+                VIEW,
+                move |s: State<AppState>, c: Ctx, b: Json<SelectionInput>| doc_totals(s, c, t, b),
+            )
+            .post(
                 &format!("/{path}"),
                 draft,
                 move |s: State<AppState>, c: Ctx, b: Json<DocumentInput>| create(s, c, t, b),
@@ -158,6 +170,28 @@ async fn revalue_price(
     Json(p): Json<RevaluePriceInput>,
 ) -> AppResult<Json<RevaluePrice>> {
     Ok(Json(drafts::revalue_price(&s.db, &ctx, &p).await?))
+}
+
+async fn doc_totals(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    t: DocType,
+    Json(b): Json<SelectionInput>,
+) -> AppResult<Json<DocumentTotals>> {
+    Ok(Json(drafts::selection_totals(&s.db, &ctx, t, &b).await?))
+}
+
+async fn products_totals(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Query(f): Query<ProductFilter>,
+    Json(b): Json<SelectionInput>,
+) -> AppResult<Json<ProductTotals>> {
+    Ok(Json(products::selection_totals(&s.db, &ctx, &f, &b).await?))
+}
+
+async fn calc_markup(Json(b): Json<MarkupInput>) -> Json<MarkupView> {
+    Json(drafts::markup(&b))
 }
 
 async fn list(

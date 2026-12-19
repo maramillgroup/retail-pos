@@ -5000,3 +5000,74 @@ async fn posting_writes_outbox_events_in_same_transaction() {
     assert_eq!(left, 0);
     t.drop().await;
 }
+
+/// Замечание 227 к b1.8: наценка и итоги выбранных строк считает сервер; без права «видеть себестоимость» — ни
+/// наценки, ни сумм закупа.
+#[tokio::test]
+async fn markup_and_selection_totals_on_server() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let m = post(
+        &app,
+        &owner,
+        "/api/v1/stock/calc/markup",
+        json!({ "unit_cost": 1_200_000, "sale_price": 2_400_000 }),
+    )
+    .await;
+    assert_eq!(m.status, StatusCode::OK, "{:?}", m.body);
+    assert_eq!(
+        (m.body["sum"].as_i64(), m.body["bp"].as_i64()),
+        (Some(1_200_000), Some(10_000))
+    );
+    let denied = post(
+        &app,
+        &seller,
+        "/api/v1/stock/calc/markup",
+        json!({ "unit_cost": 1, "sale_price": 2 }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    let (doc, _, _, posted) = first_receipt(&app, &owner, &r).await;
+    let draft = id(&post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await
+    .body["id"]);
+    let tot = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts/totals",
+        json!({ "ids": [doc, draft] }),
+    )
+    .await;
+    assert_eq!(tot.status, StatusCode::OK, "{:?}", tot.body);
+    assert_eq!(
+        (tot.body["count"].as_i64(), tot.body["draft_count"].as_i64()),
+        (Some(2), Some(1))
+    );
+    assert_eq!(tot.body["qty"], json!([{ "unit_code": "pair", "qty": 5 }]));
+    assert_eq!(tot.body["total_cost"].as_i64(), Some(6_000_000));
+    let by_seller = post(&app, &seller, "/api/v1/stock/receipts/totals", json!({ "ids": [doc] })).await;
+    assert_eq!(by_seller.body["total_cost"], Value::Null);
+    let product = id(&posted["lines"][0]["product_id"]);
+    let p = post(
+        &app,
+        &owner,
+        "/api/v1/stock/catalog/totals",
+        json!({ "ids": [product] }),
+    )
+    .await;
+    assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+    assert_eq!(
+        (p.body["count"].as_i64(), p.body["amount"].as_i64()),
+        (Some(1), Some(12_000_000))
+    );
+    t.drop().await;
+}

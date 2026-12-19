@@ -40,6 +40,7 @@ import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { SEASONS as SEASON_LIST, stockHref } from "../kinds";
+import { useServerTotals } from "../totals";
 import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
 import { PrintArea } from "../../../app/PrintArea";
@@ -336,13 +337,12 @@ export function Products({ env }: { env: StockEnv }) {
   const filtered = chips.length > 0 || q.trim() !== "";
 
   const unitsText = (list: { unit_code: string; qty: number }[]) => list.map((u) => qtyText(units, u.qty, u.unit_code)).join(" · ");
-  const sumUnits = (list: ProductRow[]) =>
-    Object.entries(list.reduce<Record<string, number>>((a, r) => ({ ...a, [r.unit_code]: (a[r.unit_code] ?? 0) + r.qty }), {}))
-      .filter(([, qty]) => qty > 0)
-      .map(([unit_code, qty]) => ({ unit_code, qty }));
   const foundRest = data ? [unitsText(data.qty), `на ${formatMoney(data.amount)}`].filter(Boolean) : [];
+  // Итоги выбранного и «Итого» листа — с сервера, при тех же фильтрах (ТЗ §12.2; замечание 227).
+  const chosenTotals = useServerTotals(chosen.map((r) => r.product_id), (ids) => api.productTotals(session, toQuery(filters, q), ids), [filters, q]);
+  const sheetTotals = chosen.length ? chosenTotals : data;
   const selectedLine = chosen.length
-    ? [String(chosen.length), unitsText(sumUnits(chosen)), `на ${formatMoney(chosen.reduce((a, r) => a + r.amount, 0))}`].filter(Boolean)
+    ? [String(chosen.length), chosenTotals ? unitsText(chosenTotals.qty) : "", chosenTotals ? `на ${formatMoney(chosenTotals.amount)}` : ""].filter(Boolean)
     : null;
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
@@ -401,7 +401,7 @@ export function Products({ env }: { env: StockEnv }) {
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
       stamp
-      summary={`Итого: ${sheetRows.length} ${plural(sheetRows.length, FORMS)}${unitsText(sumUnits(sheetRows)) ? ` · ${unitsText(sumUnits(sheetRows))}` : ""} · на ${formatMoney(sheetRows.reduce((a, r) => a + r.amount, 0))}`}
+      summary={`Итого: ${sheetRows.length} ${plural(sheetRows.length, FORMS)}${sheetTotals && unitsText(sheetTotals.qty) ? ` · ${unitsText(sheetTotals.qty)}` : ""}${sheetTotals ? ` · на ${formatMoney(sheetTotals.amount)}` : ""}`}
       sheetName="Товары"
     />
   );

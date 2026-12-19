@@ -858,3 +858,57 @@ pub struct ProductsLocationInput {
     pub product_ids: Vec<Uuid>,
     pub location_id: Option<Uuid>,
 }
+
+/// Наценка в окне товара — считает сервер (ТЗ §12.2; замечание 227): сумма и проценты в сотых долях.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MarkupInput {
+    #[ts(type = "number")]
+    pub unit_cost: i64,
+    #[ts(type = "number")]
+    pub sale_price: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MarkupView {
+    #[ts(type = "number")]
+    pub sum: i64,
+    #[ts(type = "number | null")]
+    pub bp: Option<i64>,
+}
+
+/// Выбранные строки списка — их итоги считает сервер (замечание 227).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SelectionInput {
+    pub ids: Vec<Uuid>,
+}
+
+/// Итоги выбранных документов: проведённые — количество и суммы, черновики — числом и суммой отдельно (как итог
+/// списка, замечания 180, 247).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DocumentTotals {
+    pub count: i32,
+    pub draft_count: i32,
+    pub qty: Vec<QtyByUnit>,
+    #[ts(type = "number | null")]
+    pub total_cost: Option<i64>,
+    #[ts(type = "number | null")]
+    pub draft_cost: Option<i64>,
+    #[ts(type = "number")]
+    pub total_sale: i64,
+    #[ts(type = "number")]
+    pub total_change: i64,
+}
+
+/// Итоги выбранных товаров: количество по единицам и сумма в ценах продажи.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductTotals {
+    pub count: i32,
+    pub qty: Vec<QtyByUnit>,
+    #[ts(type = "number")]
+    pub amount: i64,
+}

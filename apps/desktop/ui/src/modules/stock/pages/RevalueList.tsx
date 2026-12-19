@@ -36,6 +36,7 @@ import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
+import { listTotals, useServerTotals } from "../totals";
 import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
 import { PrintArea } from "../../../app/PrintArea";
@@ -262,6 +263,9 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
+  // Итоги выбранного и «Итого» листа — с сервера (ТЗ §12.2; замечание 227).
+  const chosenTotals = useServerTotals(chosen.map((d) => d.id), (ids) => api.documentTotals(env.session, "revaluations", ids));
+  const sheetTotals = chosen.length ? chosenTotals : data ? listTotals(data) : null;
   const periodOn = Boolean(filters.from || filters.to);
   const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const authors = data?.authors ?? [];
@@ -304,10 +308,6 @@ export function RevalueList({ env }: { env: StockEnv }) {
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
-  const sumUnits = (list: DocumentSummary[]) =>
-    Object.entries(list.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {})).map(
-      ([unit_code, qty]) => ({ unit_code, qty }),
-    );
   const sheetRows = chosen.length ? chosen : rows;
   // В печати и Excel — все товары переоценки, не только первые три.
   const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
@@ -323,13 +323,11 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "change" ? change(d) / 100 : c.key === "qty" ? d.total_qty : cellText(c, d);
   const subtitle = `${chosen.length ? "Выбранные переоценки" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
-  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
-  const postedRows = sheetRows.filter((d) => d.status === "posted");
-  const draftRows = sheetRows.filter((d) => d.status !== "posted");
+  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
-    i === 0 ? "Итого" : c.key === "qty" ? unitsText(units, sumUnits(postedRows)) : c.key === "change" ? signed(postedRows.reduce((a, d) => a + change(d), 0)) : "",
+    i === 0 ? "Итого" : !sheetTotals ? "" : c.key === "qty" ? unitsText(units, sheetTotals.qty) : c.key === "change" ? signed(sheetTotals.total_change) : "",
   );
-  const sheetNote = draftRows.length ? `Черновики (${draftRows.length}) в «Итого» не входят` : undefined;
+  const sheetNote = sheetTotals && sheetTotals.draft_count ? `Черновики (${sheetTotals.draft_count}) в «Итого» не входят` : undefined;
   const fileBase = `Переоценка_${dmy(today)}`;
 
   const done = (s: ShareSettings) => {
@@ -358,7 +356,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
 
   const totals = data ? docListTotals(units, FORMS, data, `, изменение ${signed(data.total_change ?? 0)} в ценах продажи`) : null;
   const foundRest = totals?.rest ?? [];
-  const selectedLine = chosen.length ? [String(chosen.length), unitsText(units, sumUnits(chosen)), signed(chosen.reduce((a, d) => a + change(d), 0))].filter(Boolean) : null;
+  const selectedLine = chosen.length ? [String(chosen.length), chosenTotals ? unitsText(units, chosenTotals.qty) : "", chosenTotals ? signed(chosenTotals.total_change) : ""].filter(Boolean) : null;
 
   const filtered = chips.length > 0 || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);

@@ -558,6 +558,56 @@ pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResu
     .await?)
 }
 
+/// Итоги выбранных документов магазина (замечание 227): как итог списка — суммы проведённых, черновики отдельно.
+pub async fn selection_totals(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    doc_type: &str,
+    ids: &[Uuid],
+) -> AppResult<ListTotals> {
+    Ok(sqlx::query_as!(
+        ListTotals,
+        r#"SELECT count(*) AS "count!",
+                  COALESCE(sum(d.total_cost) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_cost!",
+                  COALESCE(sum(d.total_sale) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_sale!",
+                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)) FILTER (WHERE d.status = 'posted'), 0)::bigint AS "total_sale_new!",
+                  count(*) FILTER (WHERE d.status = 'draft') AS "draft_count!",
+                  COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END)
+                           FILTER (WHERE d.status = 'draft'), 0)::bigint AS "draft_cost!"
+           FROM documents d
+           WHERE d.id = ANY($1) AND d.store_id = $2 AND d.doc_type = $3"#,
+        ids,
+        store_id,
+        doc_type
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+pub async fn selection_qty(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    doc_type: &str,
+    ids: &[Uuid],
+) -> AppResult<Vec<UnitQty>> {
+    Ok(sqlx::query_as!(
+        UnitQty,
+        r#"SELECT p.unit_code, COALESCE(sum(l.qty), 0)::bigint AS "qty!"
+           FROM document_lines l
+           JOIN skus k ON k.id = l.sku_id
+           JOIN products p ON p.id = k.product_id
+           JOIN documents d ON d.id = l.document_id AND d.status = 'posted'
+           WHERE d.id = ANY($1) AND d.store_id = $2 AND d.doc_type = $3
+           GROUP BY p.unit_code
+           ORDER BY p.unit_code"#,
+        ids,
+        store_id,
+        doc_type
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct UnitQty {
     pub unit_code: String,
     pub qty: i64,
