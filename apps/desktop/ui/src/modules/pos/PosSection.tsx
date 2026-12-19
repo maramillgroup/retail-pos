@@ -190,7 +190,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
   const rules = moneyRules(useNumbers());
   const [lines, setLines] = useState<CartLine[]>([]);
   const [quote, setQuote] = useState<QuoteView | null>(null);
-  const [checkId, setCheckId] = useState(() => crypto.randomUUID());
+  const [checkId, setCheckId] = useState<string>(() => crypto.randomUUID());
   const [seller, setSeller] = useState<string>("");
   const [pay, setPay] = useState<"cash" | "card" | "mixed">("card");
   const [modal, setModal] = useState<Modal | null>(null);
