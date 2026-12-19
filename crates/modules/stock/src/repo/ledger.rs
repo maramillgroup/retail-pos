@@ -296,6 +296,30 @@ pub async fn later_prices(
     .await?)
 }
 
+/// Цена товара, которую поменял документ: была до него и сейчас (ADR-0036 п. 5).
+pub struct DocPrice {
+    pub product_id: Uuid,
+    pub name: String,
+    pub old_price: i64,
+    pub current: i64,
+}
+
+/// Товары, цену которых менял документ `doc`: цена до первого его изменения и текущая.
+pub async fn doc_prices(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<DocPrice>> {
+    Ok(sqlx::query_as!(
+        DocPrice,
+        r#"SELECT DISTINCT ON (h.product_id) h.product_id AS "product_id!", p.name AS "name!", h.old_price AS "old_price!",
+                  p.sale_price AS "current!"
+           FROM price_history h
+           JOIN products p ON p.id = h.product_id
+           WHERE h.source_id = $1
+           ORDER BY h.product_id, h.at"#,
+        doc
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct PriceChange {
     pub tenant_id: Uuid,
     pub product_id: Uuid,

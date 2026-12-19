@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { call, type Json } from "./demo-writeoffs";
-import { pick, typePin } from "./helpers";
+import { clickPost, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.7 (п. 154–222): тесты действий; ошибки вида — на 1440 / 960 / 640. */
@@ -611,4 +611,27 @@ test("213, 218–221: загрузка из Excel — кнопки шагов, �
   await expect(page.getByText(/^Файл «сломан\.xlsx» не читается/)).toBeVisible();
   await expect(page.getByText(/проверка\.csv/)).toHaveCount(0);
   await expect(page.getByText("Загрузите файл — здесь появятся строки")).toBeVisible();
+});
+
+test("222: «Провести приход» предупреждает, что изменится цена товара в каталоге", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найти в базе").fill("A-124");
+  await panel.getByLabel("Найти в базе").press("Enter");
+  await panel.getByRole("group", { name: /^Количество, размер / }).first().getByRole("button", { name: "Больше" }).click();
+  const price = panel.getByLabel("Цена продажи");
+  const now = Number((await price.inputValue()).replace(/\D/g, ""));
+  await price.fill(String(now + 1000));
+  await panel.getByRole("button", { name: /^Добавить в приход/ }).click();
+  // Цена изменится на весь остаток — «Точно?» (замечание 3 к b1.3).
+  const sure = page.getByRole("dialog").filter({ hasText: "Цена продажи изменится" });
+  if (await sure.count()) await sure.getByRole("button", { name: "Да, всё верно" }).click();
+  await expect(page.getByRole("dialog", { name: "Добавить товар" })).toHaveCount(0);
+  await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+  await clickPost(page);
+  const dialog = page.getByRole("dialog", { name: "Провести приход" });
+  await expect(dialog).toContainText("Изменится цена: 1 товар");
+  await dialog.getByRole("button", { name: "Отмена" }).click();
 });

@@ -82,52 +82,71 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     Ok(v)
 }
 
-/// Отменить переоценку нельзя, если цену её товара после проведения уже меняли (ADR-0023 п. 2): отмена вернула бы
-/// «Было» поверх более новой цены. Товаров несколько — первые три и «и ещё N».
-async fn revalue_blocked(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
-    let Some(posted_at) = docs::posted_at(conn, id).await? else {
-        return Ok(None);
-    };
-    let skus: Vec<Uuid> = docs::lines(conn, id).await?.iter().map(|l| l.sku_id).collect();
-    let mut products: Vec<Uuid> = module_catalog::sku_infos(conn, &skus)
-        .await?
-        .into_iter()
-        .map(|i| i.product_id)
-        .collect();
-    products.sort_unstable();
-    products.dedup();
-    let later = reg::later_prices(conn, &products, posted_at, id).await?;
-    Ok(blocked_text(&later))
+/// Цена товара при отмене проведения: вернуть прежнюю (`back`) или оставить текущую, и что сказать в окне отмены.
+struct PricePlan {
+    product_id: Uuid,
+    back: Option<i64>,
+    note: String,
 }
 
-fn blocked_text(later: &[reg::LaterPrice]) -> Option<String> {
-    let by = |p: &reg::LaterPrice| match (p.doc_type.as_deref().and_then(DocType::from_code), p.number) {
-        (Some(t), Some(n)) => t.title(Some(n)),
-        _ => "правка цены".to_owned(),
+/// Для каждого товара, цену которого менял документ: если после него цену никто не менял — вернётся прежняя,
+/// иначе останется текущая, и в окне отмены сказано почему (ADR-0036 п. 5; заменяет запрет ADR-0023 п. 2).
+async fn price_plan(conn: &mut PgConnection, t: DocType, id: Uuid) -> AppResult<Vec<PricePlan>> {
+    let Some(posted_at) = docs::posted_at(conn, id).await? else {
+        return Ok(Vec::new());
     };
-    match later {
-        [] => None,
-        [p] => Some(format!(
-            "Цену «{}» после этой переоценки уже меняли ({}) — отменить нельзя",
-            p.name,
-            by(p)
-        )),
-        _ => {
-            let shown: Vec<String> = later
-                .iter()
-                .take(3)
-                .map(|p| format!("«{}» ({})", p.name, by(p)))
-                .collect();
-            let more = if later.len() > 3 {
-                format!(" и ещё {}", later.len() - 3)
-            } else {
-                String::new()
-            };
-            Some(format!(
-                "Цены товаров после этой переоценки уже меняли: {}{more} — отменить нельзя",
-                shown.join(", ")
-            ))
+    let what = if t == DocType::Revalue {
+        "этой переоценки"
+    } else {
+        "этого прихода"
+    };
+    let mut plan = Vec::new();
+    for d in reg::doc_prices(conn, id).await? {
+        let later = reg::later_prices(conn, &[d.product_id], posted_at, id).await?;
+        let rub = |v: i64| money_text(v);
+        match later.first() {
+            None if d.old_price != d.current => plan.push(PricePlan {
+                product_id: d.product_id,
+                back: Some(d.old_price),
+                note: format!("Цена «{}» вернётся: {} → {}", d.name, rub(d.current), rub(d.old_price)),
+            }),
+            None => {}
+            Some(l) => {
+                let by = match (l.doc_type.as_deref().and_then(DocType::from_code), l.number) {
+                    (Some(t), Some(n)) => t.title(Some(n)),
+                    _ => "правка цены в карточке".to_owned(),
+                };
+                plan.push(PricePlan {
+                    product_id: d.product_id,
+                    back: None,
+                    note: format!(
+                        "Цену «{}» после {what} меняли ({by}) — останется {}",
+                        l.name,
+                        rub(d.current)
+                    ),
+                });
+            }
         }
+    }
+    Ok(plan)
+}
+
+/// «24 000 ₸» — тенге без тиынов, с тиынами — «12 500,50 ₸».
+fn money_text(v: i64) -> String {
+    let whole = (v / 100).abs().to_string();
+    let mut grouped = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i).is_multiple_of(3) {
+            grouped.push('\u{a0}');
+        }
+        grouped.push(c);
+    }
+    let frac = v.abs() % 100;
+    let sign = if v < 0 { "−" } else { "" };
+    if frac == 0 {
+        format!("{sign}{grouped}\u{a0}₸")
+    } else {
+        format!("{sign}{grouped},{frac:02}\u{a0}₸")
     }
 }
 
@@ -148,15 +167,19 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
             .any(|b| b.qty_left != b.qty_in)
     {
         Some(CONSUMED.to_owned())
-    } else if t == DocType::Revalue {
-        revalue_blocked(&mut tx, id).await?
     } else {
         None
+    };
+    let notes = if reason.is_none() && t != DocType::Writeoff {
+        price_plan(&mut tx, t, id).await?.into_iter().map(|p| p.note).collect()
+    } else {
+        Vec::new()
     };
     tx.rollback().await?;
     Ok(UnpostCheck {
         allowed: reason.is_none(),
         reason,
+        notes,
     })
 }
 
@@ -178,11 +201,6 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
         return Err(AppError::Validation("Документ не проведён".into()));
     }
     let posted_at = docs::posted_at(&mut tx, id).await?.ok_or(AppError::NotFound)?;
-    if t == DocType::Revalue
-        && let Some(why) = revalue_blocked(&mut tx, id).await?
-    {
-        return Err(AppError::Validation(why));
-    }
     let lines = docs::lines(&mut tx, id).await?;
     let p = Posting {
         ctx,
@@ -192,12 +210,18 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
         at,
         by,
     };
+    // Цены, которые поменял документ, — назад, если после него их никто не менял (ADR-0036 п. 5).
+    let plan = if t == DocType::Writeoff {
+        Vec::new()
+    } else {
+        price_plan(&mut tx, t, id).await?
+    };
     match t {
         DocType::Receipt => p.unpost_receipt(&mut tx, &lines).await?,
         DocType::Writeoff => p.unpost_writeoff(&mut tx, &lines, posted_at).await?,
-        // Цена возвращается к «Было».
-        DocType::Revalue => p.prices(&mut tx, &lines, "revalue", |l| Some(l.sale_price)).await?,
+        DocType::Revalue => {}
     }
+    p.revert_prices(&mut tx, t, &plan).await?;
     docs::set_unposted(&mut tx, id, by, reason, at).await?;
     docs::recalc_totals(&mut tx, id).await?;
     let v = view_in(&mut tx, ctx, id).await?;
@@ -481,6 +505,38 @@ impl Posting<'_> {
         self.save_batches(conn, &ledger, &before).await
     }
 
+    /// Отмена проведения: прежние цены — назад (место товара не меняется), в историю цен — запись этой отмены.
+    async fn revert_prices(&self, conn: &mut PgConnection, t: DocType, plan: &[PricePlan]) -> AppResult<()> {
+        let source_type = if t == DocType::Revalue {
+            "revalue"
+        } else {
+            "receipt_doc"
+        };
+        for p in plan {
+            let Some(back) = p.back else { continue };
+            let old =
+                module_catalog::set_sale_price(conn, self.ctx, p.product_id, Money::new(back, self.currency), None)
+                    .await?;
+            if old != back {
+                reg::insert_price_history(
+                    conn,
+                    reg::PriceChange {
+                        tenant_id: self.ctx.tenant_id,
+                        product_id: p.product_id,
+                        at: self.at,
+                        old_price: old,
+                        new_price: back,
+                        source_type,
+                        source_id: self.doc,
+                        user_id: self.by,
+                    },
+                )
+                .await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Цена продажи товара (и место — при приходе) из строк; изменение — в `price_history`.
     async fn prices(
         &self,
@@ -538,31 +594,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn revalue_unpost_block_names_first_three_and_more() {
-        let p = |name: &str, n: Option<i32>| reg::LaterPrice {
-            name: name.into(),
-            doc_type: n.map(|_| "revalue".into()),
-            number: n,
-        };
-        assert_eq!(blocked_text(&[]), None);
-        assert_eq!(
-            blocked_text(&[p("Сапоги", Some(5))]).as_deref(),
-            Some("Цену «Сапоги» после этой переоценки уже меняли (Переоценка № 5) — отменить нельзя")
-        );
-        assert_eq!(
-            blocked_text(&[
-                p("А", Some(5)),
-                p("Б", None),
-                p("В", Some(6)),
-                p("Г", Some(7)),
-                p("Д", Some(8))
-            ])
-            .as_deref(),
-            Some(
-                "Цены товаров после этой переоценки уже меняли: «А» (Переоценка № 5), «Б» (правка цены), \
-                 «В» (Переоценка № 6) и ещё 2 — отменить нельзя"
-            )
-        );
+    fn money_text_for_unpost_notes() {
+        assert_eq!(money_text(2_400_000), "24\u{a0}000\u{a0}₸");
+        assert_eq!(money_text(1_250_050), "12\u{a0}500,50\u{a0}₸");
+        assert_eq!(money_text(50_000), "500\u{a0}₸");
     }
 
     #[test]

@@ -112,6 +112,9 @@ pub struct UnpostCheck {
     pub allowed: bool,
     /// Почему нельзя: «Товар из этого прихода уже продан или списан — отменить проведение нельзя».
     pub reason: Option<String>,
+    /// Что будет с ценами (ADR-0036 п. 5): «Цена «Ботильоны» вернётся: 25 000 → 24 000 ₸»; «Цену «…» после этого
+    /// прихода меняли (Переоценка № 5) — останется 22 000 ₸».
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -161,6 +164,10 @@ pub struct LineView {
     pub cost_unknown: bool,
     /// Товар заведён в этом черновике — удалится вместе с ним (замечание 105 к b1.6).
     pub new_in_draft: bool,
+    /// Цена товара в каталоге сейчас — окно «Провести приход» говорит, у скольких товаров она изменится
+    /// (замечание 222 к b1.7).
+    #[ts(type = "number | null")]
+    pub catalog_price: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

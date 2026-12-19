@@ -187,6 +187,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [dialog, setDialog] = useState<"post" | "no-supplier" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
+  // Что будет с ценами при отмене (ADR-0036 п. 5).
+  const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelMode | null>(null);
   const [headPanel, setHeadPanel] = useState(false);
   const [share, setShare] = useState(false);
@@ -417,10 +419,13 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     void loadHistory();
   };
 
+  // Товары из базы, у которых цена в приходе не та, что в каталоге: при проведении она изменится (замечание 222).
+  const priceChanges = new Set(doc?.lines.filter((l) => !l.new_in_draft && l.catalog_price !== null && l.catalog_price !== l.sale_price).map((l) => l.product_id) ?? []).size;
   const askUnpost = async () => {
     try {
       const c = await api.unpostCheck(env.session, id);
       setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+      setUnpostNotes(c.notes ?? []);
     } catch {
       // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
       setUnpostBlocked(null);
@@ -723,12 +728,12 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           title="Провести приход"
           // Что проводим — одной строкой (замечание 103 к b1.6).
           text={[
-            qtyText(doc.qty_units),
-            formatMoney(doc.total_cost ?? doc.total_sale),
-            supplier?.name ?? doc.supplier_name,
+            [qtyText(doc.qty_units), formatMoney(doc.total_cost ?? doc.total_sale), supplier?.name ?? doc.supplier_name].filter(Boolean).join(" · "),
+            // Цена продажи товара в каталоге изменится — сказано заранее (замечание 222).
+            priceChanges > 0 ? `Изменится цена: ${priceChanges} ${plural(priceChanges, ["товар", "товара", "товаров"])} — новая цена в РМК после проведения` : "",
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(". ")}
           okLabel="Подтвердить"
           danger={false}
           onConfirm={post}
@@ -738,7 +743,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       {dialog === "unpost" && (
         <ConfirmDialog
           title="Отменить проведение прихода?"
-          text="Остатки уменьшатся на количество из прихода, документ станет черновиком. Если товар уже продан — отменить нельзя."
+          text={["Остатки уменьшатся на количество из прихода, документ станет черновиком. Если товар уже продан — отменить нельзя.", ...unpostNotes].join(" ")}
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
           reasons={(refs?.reasons ?? []).filter((r) => r.operation === "unpost").map((r) => r.name)}

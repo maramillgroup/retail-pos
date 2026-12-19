@@ -284,15 +284,13 @@ async fn insert_new_product(
     Ok(created)
 }
 
-/// Удаление черновика — физическое, с записью в аудит (ТЗ 7.1).
+/// Удаление черновика — физическое, с записью в аудит (ТЗ 7.1); черновик после отмены проведения — тоже.
 pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, t, id, None).await?;
-    if r::posted_at(&mut tx, id).await?.is_some() {
-        return Err(AppError::Validation(
-            "Документ уже проводился — его нельзя удалить, только изменить и провести снова".into(),
-        ));
-    }
+    // После отмены проведения документ — обычный черновик: удаляется, как любой (ADR-0036 п. 6). Движения и сторно
+    // отменённого проведения в учёте остаются; удаление — в журнале действий с отметкой, что документ проводился.
+    let was_posted = r::posted_at(&mut tx, id).await?.is_some();
     r::delete(&mut tx, id).await?;
     let removed = module_catalog::delete_draft_products(&mut tx, ctx, id).await?;
     record(
@@ -301,7 +299,7 @@ pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
         id,
         Action::Delete,
         Confirmed::None,
-        serde_json::json!({ "doc_type": t.code(), "number": h.number, "draft_products_removed": removed }),
+        serde_json::json!({ "doc_type": t.code(), "number": h.number, "draft_products_removed": removed, "was_posted": was_posted }),
         None,
     )
     .await?;
@@ -974,6 +972,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     photo_file_ids: l.photo_file_ids,
                     product_photo_id: info.and_then(|i| photos.get(&i.product_id).copied()),
                     change_bp: l.new_price.and_then(|n| change_bp(l.sale_price, n)),
+                    catalog_price: info.map(|i| i.sale_price),
                 }
             })
             .collect(),

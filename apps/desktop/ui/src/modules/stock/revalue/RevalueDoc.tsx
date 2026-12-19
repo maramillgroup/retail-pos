@@ -138,6 +138,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0023 п. 2). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
+  // Что будет с ценами при отмене (ADR-0036 п. 5).
+  const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<RevaluePanelMode | null>(null);
   const [share, setShare] = useState(false);
@@ -388,6 +390,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     try {
       const c = await api.unpostCheck(session, id);
       setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+      setUnpostNotes(c.notes ?? []);
     } catch {
       // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
       setUnpostBlocked(null);
@@ -646,7 +649,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       {dialog === "unpost" && (
         <ConfirmDialog
           title="Отменить проведение переоценки?"
-          text="Цены товаров вернутся к прежним, документ станет черновиком. Этикетки с новой ценой нужно будет заменить."
+          text={["Документ станет черновиком. Этикетки с новой ценой нужно будет заменить.", ...unpostNotes].join(" ")}
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
           reasons={unpostReasons}

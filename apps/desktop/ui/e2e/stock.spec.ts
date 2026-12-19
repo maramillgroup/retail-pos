@@ -1098,15 +1098,15 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.screenshot({ path: "e2e/screenshots/16g-labels-mixed-print.png", fullPage: true });
     await page.emulateMedia({ media: "screen" });
 
-    // № 2 теперь отменить нельзя: цену челси после неё меняли — причина сразу, без PIN (ADR-0023 п. 2).
+    // № 2 отменить можно, но цену челси после неё меняли — окно говорит, что цена останется (ADR-0036 п. 5,
+    // заменяет запрет ADR-0023 п. 2).
     await open(2);
     await docMenu(page, "Отменить проведение");
     const blocked = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
-    await expect(blocked.getByRole("alert")).toHaveText(`Цену «Ботильоны челси, коричн.» после этой переоценки уже меняли (Переоценка № ${mixed}) — отменить нельзя`);
-    await expect(blocked.getByLabel("PIN-код")).toHaveCount(0);
-    await expect(blocked.getByRole("button")).toHaveText(["Закрыть"]);
+    await expect(blocked).toContainText(new RegExp(`Цену «Ботильоны челси, коричн\\.» после этой переоценки меняли \\(Переоценка № ${mixed}\\) — останется`));
+    await expect(blocked.getByLabel("PIN-код")).toBeVisible();
     await shots(page, "16h-revalue-unpost-blocked");
-    await blocked.getByRole("button", { name: "Закрыть" }).click();
+    await blocked.getByRole("button", { name: "Отмена" }).click();
 
     // № 3 отменить можно: цены сапог и полусапожек снова «Было» — черновик с жёлтой плашкой.
     await open(3);
