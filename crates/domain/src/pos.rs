@@ -146,17 +146,16 @@ pub fn returnable(sold: i64, returned: i64) -> i64 {
     (sold - returned).max(0)
 }
 
-/// Сумма возврата по строке: доля суммы строки продажи с учётом скидки, округление до тиына; последний возврат
-/// строки забирает остаток, чтобы сумма возвратов совпала с суммой строки.
+/// Сумма возврата по строке: доля суммы строки продажи с учётом скидки, нарастающим итогом — «сколько вернуто после
+/// этого возврата» минус «сколько до него», каждое округлено до тиына. Так сумма всех возвратов строки совпадает с её
+/// суммой при любом делении на части.
 pub fn return_amount(line_amount: Money, sold: i64, returned_before: i64, qty: i64) -> PosResult<Money> {
     if qty <= 0 || qty > returnable(sold, returned_before) {
         return Err(PosError::QtyNotPositive);
     }
-    if returned_before + qty == sold {
-        let before = line_amount.mul_div_round(returned_before, sold)?;
-        return Ok(line_amount.checked_sub(before)?);
-    }
-    Ok(line_amount.mul_div_round(qty, sold)?)
+    let after = line_amount.mul_div_round(returned_before + qty, sold)?;
+    let before = line_amount.mul_div_round(returned_before, sold)?;
+    Ok(after.checked_sub(before)?)
 }
 
 /// Наличные в кассе: начало смены + наличные продаж − наличные возвратов + внесения − изъятия.
