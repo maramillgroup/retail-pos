@@ -118,10 +118,11 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       .catch(() => undefined);
   }, [session]);
   const placeOptions = useMemo(() => zones.flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code])), [zones]);
+  // По `id` из адреса, а не из `data`: столбцы запоминаются до загрузки товара, и проверка `data` молча
+  // отменяла выбор места (замечание 212).
   const setSizePlace = async (sku: string, loc: string | null) => {
-    if (!data) return;
     try {
-      setData(await api.setSizeLocation(session, data.card.id, sku, loc));
+      setData(await api.setSizeLocation(session, id, sku, loc));
     } catch (e) {
       setToast({ text: errorText(env, e, "Не удалось сохранить место") ?? "Не удалось сохранить место", labels: false });
     }

@@ -77,9 +77,9 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 /* Лента вкладок прокручивается вбок; у края со скрытыми вкладками — затухание и стрелка ‹ › (ADR-0036 п. 8). */
 .uk-stabs__strip { position: relative; margin-bottom: -1px; display: flex; flex-wrap: nowrap; gap: var(--space-1); flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
 .uk-stabs__strip::-webkit-scrollbar { display: none; }
-.uk-stabs[data-left] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 56px); mask-image: linear-gradient(to right, transparent 0, #000 56px); }
-.uk-stabs[data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to left, transparent 0, #000 56px); mask-image: linear-gradient(to left, transparent 0, #000 56px); }
-.uk-stabs[data-left][data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); }
+.uk-stabs[data-left] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px); mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px); }
+.uk-stabs[data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to left, transparent 0, var(--ink) 56px); mask-image: linear-gradient(to left, transparent 0, var(--ink) 56px); }
+.uk-stabs[data-left][data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px, var(--ink) calc(100% - 56px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px, var(--ink) calc(100% - 56px), transparent 100%); }
 .uk-stabs__arrow { position: absolute; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; }
 .uk-stabs__arrow--left { left: 0; }
 .uk-stabs__arrow--right { right: 0; }
