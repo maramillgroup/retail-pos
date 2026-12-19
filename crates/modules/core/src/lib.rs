@@ -6,6 +6,7 @@ pub mod country;
 pub mod devices;
 pub mod files;
 mod module;
+pub mod outbox;
 pub mod prefs;
 mod repo;
 mod routes;

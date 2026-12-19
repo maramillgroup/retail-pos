@@ -4939,3 +4939,64 @@ async fn invoice_date_in_future_is_an_error() {
     assert_eq!(d.body["message"], "Дата накладной не может быть позже сегодняшней");
     t.drop().await;
 }
+
+/// Замечание 226 к b1.8: проведение и отмена документа склада пишут событие в outbox в той же транзакции;
+/// исполнитель разбирает очередь; не прошедшее проведение события не оставляет.
+#[tokio::test]
+async fn posting_writes_outbox_events_in_same_transaction() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let count = |event: &'static str| {
+        let pool = t.owner.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox WHERE event = $1")
+                .bind(event)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let (doc, _, _, _) = first_receipt(&app, &owner, &r).await;
+    assert_eq!(count("stock.document.posted").await, 1);
+    let payload: Value = sqlx::query_scalar("SELECT payload FROM outbox WHERE event = 'stock.document.posted'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(payload["doc_id"], json!(doc));
+    assert_eq!(payload["doc_type"], "receipt");
+    assert_eq!(payload["lines"].as_array().map(Vec::len), Some(2));
+    // Не прошедшее проведение (без PIN) — без события.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let empty = id(&d.body["id"]);
+    let failed = post(&app, &owner, &format!("/api/v1/stock/receipts/{empty}/post"), pin(PIN)).await;
+    assert_ne!(failed.status, StatusCode::OK);
+    assert_eq!(count("stock.document.posted").await, 1);
+    // Отмена проведения — своё событие.
+    let un = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/documents/{doc}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка" }),
+    )
+    .await;
+    assert_eq!(un.status, StatusCode::OK, "{:?}", un.body);
+    assert_eq!(count("stock.document.unposted").await, 1);
+    // Исполнитель разбирает очередь.
+    let done = module_core::outbox::run_once(&t.db, &[], 100).await.unwrap();
+    assert_eq!(done, 2);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE processed_at IS NULL")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    t.drop().await;
+}

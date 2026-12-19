@@ -78,8 +78,46 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
         None,
     )
     .await?;
+    // Событие — в той же транзакции (ТЗ §12.2; замечание 226).
+    publish(
+        &mut tx,
+        ctx,
+        contracts::events::STOCK_DOCUMENT_POSTED,
+        t,
+        id,
+        h.number,
+        h.store_id,
+        &lines,
+    )
+    .await?;
     tx.commit().await?;
     Ok(v)
+}
+
+/// Событие проведения или отмены документа склада в outbox (замечание 226).
+#[allow(clippy::too_many_arguments)]
+async fn publish(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    event: &str,
+    t: DocType,
+    id: Uuid,
+    number: Option<i32>,
+    store: Uuid,
+    lines: &[LineRow],
+) -> AppResult<()> {
+    let lines: Vec<serde_json::Value> = lines
+        .iter()
+        .map(|l| serde_json::json!({ "sku_id": l.sku_id, "qty": l.qty }))
+        .collect();
+    module_core::outbox::publish(
+        conn,
+        ctx.tenant_id,
+        event,
+        serde_json::json!({ "doc_id": id, "doc_type": t.code(), "number": number, "store_id": store, "lines": lines }),
+    )
+    .await?;
+    Ok(())
 }
 
 /// Цена товара при отмене проведения: вернуть прежнюю (`back`) или оставить текущую, и что сказать в окне отмены.
@@ -233,6 +271,17 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
         confirmed,
         serde_json::json!({ "title": t.title(h.number) }),
         Some(reason),
+    )
+    .await?;
+    publish(
+        &mut tx,
+        ctx,
+        contracts::events::STOCK_DOCUMENT_UNPOSTED,
+        t,
+        id,
+        h.number,
+        h.store_id,
+        &lines,
     )
     .await?;
     tx.commit().await?;
