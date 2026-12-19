@@ -283,7 +283,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
           ]
         : []),
       { key: "price", hideBelow: 1150, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
-      { key: "labels", hideBelow: 1050, title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
+      { key: "labels", hideBelow: 1250, title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
       {
         key: "status",
         title: "Статус",

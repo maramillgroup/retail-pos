@@ -4673,14 +4673,27 @@ async fn place_is_per_size_card_and_bulk() {
     let r = refs(&app, &owner).await;
     let (_, sku37, sku38, posted) = first_receipt(&app, &owner, &r).await;
     let product = id(&posted["lines"][0]["product_id"]);
-    let zones = get(&app, &owner, "/api/v1/catalog/locations").await.body;
-    let places: Vec<Uuid> = zones
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|z| z["locations"].as_array().unwrap().iter().map(|l| id(&l["id"])))
-        .collect();
-    assert!(places.len() >= 2, "{zones:?}");
+    // В демо-наборе мест нет — два места в своей зоне.
+    let zone = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations/zones",
+        json!({ "letter": "A", "name": "Торговый зал" }),
+    )
+    .await;
+    let zone_id = id(&zone.body["id"]);
+    let mut places = Vec::new();
+    for rack in [1, 2] {
+        let l = post(
+            &app,
+            &owner,
+            "/api/v1/catalog/locations",
+            json!({ "zone_id": zone_id, "rack": rack, "shelf": null, "description": null }),
+        )
+        .await;
+        assert_eq!(l.status, StatusCode::OK, "{:?}", l.body);
+        places.push(id(&l.body["id"]));
+    }
     let (a, b) = (places[0], places[1]);
 
     // Карточка: место только у 37.

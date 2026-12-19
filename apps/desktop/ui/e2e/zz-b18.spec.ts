@@ -655,3 +655,117 @@ test("172: новый товар — пол по настройке магази
   await expect(panel.getByRole("button", { name: "Пол", exact: true })).toContainText("Женское");
   await expect(panel.getByRole("button", { name: "Сезон", exact: true })).toContainText("не указан");
 });
+
+async function newWriteoffPanel(page: Page) {
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("button", { name: /, размер / }).first().click();
+  return panel;
+}
+
+test("196, 197, 199: списание — «Не хватает» под таблицей без прыжка строки, себестоимость за то, что есть; ошибка «своими словами» видна", async ({ page }) => {
+  await enter(page);
+  const panel = await newWriteoffPanel(page);
+  const row = panel.locator('.uk-szt tbody tr[data-on="true"]');
+  const before = (await row.boundingBox())?.height ?? 0;
+  const stock = Number((await row.locator("td").nth(1).innerText()).replace(/\D/g, ""));
+  // Выбран размер — уже 1; добавить до «остаток + 1».
+  for (let i = 0; i < stock; i++) await row.getByRole("button", { name: "Больше" }).click();
+  // 199: «Не хватает 1» — строкой под таблицей, строка размера не раздвигается.
+  await expect(panel.getByRole("status").filter({ hasText: /: Не хватает 1$/ })).toBeVisible();
+  expect(Math.abs(((await row.boundingBox())?.height ?? 0) - before)).toBeLessThan(2);
+  // 197: «Другое» без текста — ошибка у поля и видна, а не под нижней панелью.
+  await panel.getByRole("radio", { name: "Другое" }).click();
+  await panel.getByRole("button", { name: /^Добавить в списание/ }).click();
+  const err = panel.getByRole("alert").filter({ hasText: "Напишите причину своими словами" });
+  await expect(err).toBeInViewport();
+  await panel.getByLabel(/^Своя причина/).fill("пятно на носке");
+  await panel.getByRole("button", { name: /^Добавить в списание/ }).click();
+  await expect(page.getByRole("dialog", { name: "Добавить товар" })).toHaveCount(0);
+  // 196: в строке — себестоимость за то, что есть на складе, так и написано.
+  await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText(`за ${stock} из ${stock + 1}`);
+});
+
+test("173: «Изменения не сохранены» — окном подтверждения поверх панели, панель не сдвигается", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel(/^Название\*?$/).fill("Несохранённое");
+  // Поле — по ссылке на элемент: под окном подтверждения панель скрыта от чтения с экрана.
+  const field = await panel.getByLabel(/^Название\*?$/).elementHandle();
+  const top = (await field?.boundingBox())?.y ?? 0;
+  await page.keyboard.press("Escape");
+  const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
+  await expect(ask).toBeVisible();
+  expect(Math.abs(((await field?.boundingBox())?.y ?? 0) - top)).toBeLessThan(2);
+  await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+  await expect(panel).toHaveCount(0);
+});
+
+test("166: между «Всего / Найдено» и таблицей нет пустой полосы", async ({ page }) => {
+  await enter(page);
+  for (const [tab, caption] of [
+    ["Приход", "Приходы"],
+    ["Поставщики", "Поставщики"],
+  ] as const) {
+    await stockTab(page, tab);
+    const found = page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
+    await expect(found).toBeVisible();
+    const f = await found.boundingBox();
+    const t = await page.getByRole("table", { name: caption }).boundingBox();
+    expect(f && t && t.y - (f.y + f.height) < 24, `${tab}: ${f && t ? t.y - (f.y + f.height) : "?"} px`).toBe(true);
+  }
+});
+
+test("159, 160: «Связь и копии» — цифры в окне PIN-кода для этого компьютера; «Компания» — язык списком с «скоро»", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/sync";
+  });
+  const box = page.getByRole("checkbox", { name: "Показывать цифры в окне PIN-кода" });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  expect(await page.evaluate(() => window.localStorage.getItem("retail.pin_pad"))).toBe("1");
+  // Окно подтверждения теперь с цифрами.
+  await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
+  await expect(ask.getByRole("button", { name: "5", exact: true })).toBeVisible();
+  await ask.getByRole("button", { name: "Отмена" }).click();
+  await box.uncheck();
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/company";
+  });
+  await page.getByRole("button", { name: "Язык программы и чека", exact: true }).click();
+  const list = page.getByRole("listbox", { name: "Язык программы и чека" });
+  await expect(list.getByRole("option", { name: /^Русский/ })).toBeVisible();
+  await expect(list.getByRole("option", { name: /^Казахский/ })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+});
+
+test("212: место у размера — в карточке товара у каждого размера своё, сохраняется", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  const link = page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first();
+  const href = await link.getAttribute("href");
+  await link.click();
+  const first = page.getByRole("table", { name: "Размеры" }).getByRole("button", { name: /^Место, размер / }).first();
+  await expect(first).toBeVisible();
+  await first.click();
+  const opt = page.getByRole("listbox").getByRole("option").nth(1);
+  const pickName = (await opt.innerText()).split("\n")[0].trim();
+  await opt.click();
+  await expect(first).toContainText(pickName);
+  // Ушли и вернулись — место осталось (сохранено на сервере).
+  await stockTab(page, "Поставщики");
+  await expect(page.getByRole("table", { name: "Поставщики" })).toBeVisible();
+  await page.evaluate((h) => {
+    window.location.hash = h ?? "";
+  }, href);
+  await expect(page.getByRole("table", { name: "Размеры" }).getByRole("button", { name: /^Место, размер / }).first()).toContainText(pickName);
+});

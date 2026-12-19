@@ -51,14 +51,15 @@ test("тема и масштаб в «Мой профиль»: светлая, �
   await page.emulateMedia({ colorScheme: "light" });
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(dark);
 
-  await scale.getByRole("radio", { name: /^115/ }).click();
+  // Масштаб меняет координаты под указателем — выбор с клавиатуры, как нажатие кнопки.
+  await scale.getByRole("radio", { name: /^115/ }).press("Enter");
   await expect(root(page)).toHaveAttribute("data-scale", "115");
-  await scale.getByRole("radio", { name: /^90/ }).click();
+  await scale.getByRole("radio", { name: /^90/ }).press("Enter");
   await expect(root(page)).toHaveAttribute("data-scale", "90");
 
   // Вернуть как было: светлая, 100 % — тема и масштаб применяются сразу, Esc закрывает без вопроса.
   await theme.getByRole("radio", { name: "Светлая" }).click();
-  await scale.getByRole("radio", { name: /^100/ }).click();
+  await scale.getByRole("radio", { name: /^100/ }).press("Enter");
   await expect(root(page)).toHaveAttribute("data-theme", "light");
   await expect(root(page)).toHaveAttribute("data-scale", "100");
   await page.keyboard.press("Escape");

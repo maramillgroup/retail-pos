@@ -293,20 +293,25 @@ export function SectionTabs({ label, tabs, current }: { label: string; tabs: Sec
       const room = el.clientWidth;
       const total = widths.reduce((a, w) => a + w + gap, 0);
       if (total <= room) return setFit(tabs.length);
-      let used = moreW;
-      let n = 0;
-      for (const w of widths) {
-        if (used + w + gap > room) break;
-        used += w + gap;
-        n++;
-      }
-      setFit(Math.max(1, n));
+      // Открытая вкладка встаёт на место последней видимой — считать с её шириной, иначе «Ещё ▾» уходит за край.
+      const curW = widths[tabs.findIndex((t) => t.key === current)] ?? 0;
+      let n = widths.length;
+      const need = (k: number) => {
+        const row = widths.slice(0, k);
+        if (k > 0 && tabs.findIndex((t) => t.key === current) >= k) row[k - 1] = curW;
+        return row.reduce((a, w) => a + w + gap, moreW + gap);
+      };
+      while (n > 1 && need(n) > room) n--;
+      setFit(n);
     };
     calc();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(calc);
     ro?.observe(el);
+    ro?.observe(m);
+    // Шрифт мог догрузиться после первого замера — ширины вкладок другие.
+    void document.fonts?.ready.then(calc);
     return () => ro?.disconnect();
-  }, [tabs]);
+  }, [tabs, current]);
   const tab = (t: SectionTab, cls = "uk-stabs__tab") =>
     t.href ? (
       <a key={t.key} className={cls} href={t.href} aria-current={t.key === current ? "page" : undefined} role={cls.includes("item") ? "menuitem" : undefined} onClick={() => setOpen(false)}>
