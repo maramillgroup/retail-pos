@@ -455,7 +455,16 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       title: "Себестоимость",
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).
-      render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : l.amount ? `−${formatMoney(l.amount)}` : formatMoney(0)}</b>,
+      // Не хватает остатка — себестоимость посчитана только за то, что есть: так и написано (замечание 196).
+      render: (l) =>
+        shortSku.has(l.sku_id) && l.available !== null ? (
+          <span className="uk-wo-qty">
+            <b>{l.available > 0 && l.amount ? `−${formatMoney(l.amount)}` : "—"}</b>
+            <span className="uk-wo-short">{l.available > 0 ? `за ${l.available} из ${l.qty}` : "остатка нет"}</span>
+          </span>
+        ) : (
+          <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : l.amount ? `−${formatMoney(l.amount)}` : formatMoney(0)}</b>
+        ),
     },
     {
       key: "x",
@@ -660,7 +669,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         <ConfirmDialog variant="pin" title="Провести списание" text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? ` · ${formatMoney(doc.total_cost)} по себестоимости` : ""}`} okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text="Черновик будет удалён вместе с фото брака. Остатки не изменятся." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text={`Черновик будет удалён${lines.some((l) => l.photo_file_ids.length > 0) ? " вместе с фото" : ""}. Остатки не изменятся.`} okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog

@@ -216,7 +216,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     ["Страна", card.country ?? "—"],
     ...card.attributes.map((a): [string, string] => [a.name, a.value]),
     ["Размеры", data.sizes_text || "—"],
-    ["Остаток", data.qty > 0 ? `${data.qty} ${plural(data.qty, forms)} на ${formatMoney(data.amount)}` : "нет"],
+    // Нет остатка — «0 пар», как в списке товаров (замечание 211).
+    ["Остаток", data.qty > 0 ? `${data.qty} ${plural(data.qty, forms)} на ${formatMoney(data.amount)}` : `0 ${plural(0, forms)}`],
     ["Место", data.places.length ? data.places.join(", ") : "—"],
     ["В базе с", dmy(card.created_at.slice(0, 10))],
   ];
@@ -257,7 +258,14 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
               <DocActions
                 primary={canEdit && <ToolButton icon="pencil" label="Изменить" text="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
                 items={[
-                  ...(can(env, "stock.revalue.draft") ? [{ icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }] : []),
+                  ...(can(env, "stock.revalue.draft")
+                  ? [
+                      // Переоценивать нечего — кнопка неактивна с причиной (замечание 211).
+                      data.qty > 0
+                        ? { icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }
+                        : { icon: "percent" as const, label: "Переоценить", text: "Переоценить", disabled: true, title: "Нет остатка — переоценивать нечего" },
+                    ]
+                  : []),
                   ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
                   { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) },
                 ]}

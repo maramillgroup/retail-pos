@@ -218,7 +218,7 @@ export async function resetViews(page: Page, badge: string) {
  */
 export async function closePanel(panel: Locator) {
   await panel.getByRole("button", { name: "Закрыть", exact: true }).first().click();
-  const ask = panel.page().getByRole("alertdialog", { name: "Изменения не сохранены" });
+  const ask = panel.page().getByRole("dialog", { name: "Изменения не сохранены" });
   if (await ask.isVisible()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
 }
 

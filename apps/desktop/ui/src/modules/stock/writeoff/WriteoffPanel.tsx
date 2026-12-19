@@ -14,6 +14,7 @@ import {
   ProductSearch,
   fold,
   Pill,
+  scrollToFirstError,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -208,8 +209,15 @@ export function WriteoffPanel({
     setError(null);
     if (!product) return;
     if (total === 0) return setError("Укажите количество хотя бы у одного размера");
-    if (!reason) return setReasonErr("Выберите причину");
-    if (isOther && !reasonText.trim()) return setReasonTextErr("Напишите причину своими словами");
+    if (!reason) {
+      setReasonErr("Выберите причину");
+      return scrollToFirstError();
+    }
+    if (isOther && !reasonText.trim()) {
+      // К полю с ошибкой — не под нижней панелью (замечание 197).
+      setReasonTextErr("Напишите причину своими словами");
+      return scrollToFirstError();
+    }
     onSave(edit, {
       product_id: product.product_id,
       name: product.name,
@@ -412,7 +420,7 @@ export function WriteoffPanel({
             )}
             {isOther && (
               // Ошибка — у этого поля, а не полосой вверху (замечание 72 к b1.6).
-              <PanelRow label="Причина — своими словами" required wide error={reasonTextErr}>
+              <PanelRow label="Своя причина" required error={reasonTextErr}>
                 {(id) => (
                   <input
                     id={id}

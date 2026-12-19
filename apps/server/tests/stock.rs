@@ -4539,3 +4539,57 @@ async fn every_stock_route_hides_cost_from_seller() {
     assert!(leaks.is_empty(), "закупка видна продавцу:\n{}", leaks.join("\n"));
     t.drop().await;
 }
+
+/// Замечания 214–217 к b1.7: цена 0 и больше 100 млн — ошибки; все ошибки строки — списком; строка из пробелов —
+/// пропускается молча.
+#[tokio::test]
+async fn excel_check_price_limits_all_errors_and_blank_rows() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let row = |line: i32, article: &str, sizes: &str, cost: &str, price: &str, gender: &str, season: &str| {
+        json!({ "line": line, "article": article, "name": format!("Модель {line}"), "category": "Обувь",
+            "product_type": "", "gender": gender, "season": season, "color": "", "brand": "", "material": "",
+            "country": "", "attributes": [], "sizes": sizes, "cost": cost, "price": price, "barcode": "" })
+    };
+    let rows = vec![
+        row(2, "Z-1", "37", "", "0", "", ""),
+        row(3, "Z-2", "37", "", "999 999 999", "", ""),
+        row(4, "Z-3", "37×0, 38×1000", "30000", "20000", "космос", "Межсезон"),
+        row(5, "   ", "  ", " ", "  ", " ", " "),
+    ];
+    let c = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import/check"),
+        json!({ "rows": rows }),
+    )
+    .await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    let list = c.body["rows"].as_array().unwrap();
+    let line = |n: i64| list.iter().find(|x| x["line"] == n).cloned();
+    // 214, 215: цена 0 и 999 999 999 — ошибки, а не «готово».
+    assert_eq!(line(2).unwrap()["error"], "Цена продажи должна быть больше нуля");
+    assert_eq!(line(3).unwrap()["error"], "Цена продажи — не больше 100 000 000 ₸");
+    // 216: все ошибки строки — полностью.
+    let errs: Vec<String> = serde_json::from_value(line(4).unwrap()["errors"].clone()).unwrap();
+    assert!(errs.len() >= 3, "{errs:?}");
+    assert!(errs.iter().any(|e| e.starts_with("Пол «космос»")), "{errs:?}");
+    assert!(errs.iter().any(|e| e.starts_with("Сезон «Межсезон»")), "{errs:?}");
+    assert!(
+        errs.iter().any(|e| e.contains("1000") || e.contains("от 1 до 999")),
+        "{errs:?}"
+    );
+    // 217: строка из пробелов — без ошибки «Нет артикула», её нет в проверке.
+    assert!(line(5).is_none(), "{:?}", line(5));
+    assert_eq!(c.body["errors"].as_i64(), Some(3));
+}

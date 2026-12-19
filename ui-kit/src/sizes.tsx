@@ -10,6 +10,7 @@ export function Stepper({
   value,
   onChange,
   onInvalid,
+  onError,
   min = 0,
   max,
   label,
@@ -17,6 +18,8 @@ export function Stepper({
   value: number;
   onChange?: (v: number) => void;
   onInvalid?: (bad: boolean) => void;
+  /** Текст ошибки показывает таблица — под собой, а не поверх соседнего столбца (замечание 169). */
+  onError?: (message: string | null) => void;
   min?: number;
   max?: number;
   label: string;
@@ -37,6 +40,7 @@ export function Stepper({
             setBad(b);
             onInvalid?.(b);
           }}
+          onError={onError}
         />
       ) : (
         <span className="uk-stepper__value">{value}</span>
@@ -84,6 +88,18 @@ export function SizeTable({
   showBarcode?: boolean;
   showNtin?: boolean;
 }) {
+  // Ошибки количества и «Не хватает N» — строками под таблицей: не наезжают на соседний столбец и не раздвигают строку
+  // (замечания 169, 199).
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const setError = (key: string, m: string | null) =>
+    setErrors((e) => {
+      if ((e[key] ?? null) === m) return e;
+      const next = { ...e };
+      if (m) next[key] = m;
+      else delete next[key];
+      return next;
+    });
+  const notes = rows.filter((r) => errors[r.key] || r.warn);
   return (
     <div className="uk-szt-wrap">
       <table className="uk-szt">
@@ -101,7 +117,7 @@ export function SizeTable({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} data-on={r.qty > 0 && r.onQty ? "true" : undefined} data-off={r.off ? "true" : undefined}>
+            <tr key={r.key} data-on={r.qty > 0 && r.onQty ? "true" : undefined} data-off={r.off ? "true" : undefined} data-warn={r.warn ? "true" : undefined}>
               <td className="uk-szt__size">
                 <SizePills sizes={[{ label: r.size }]} />
               </td>
@@ -109,17 +125,27 @@ export function SizeTable({
               {showBarcode && <td className="uk-szt__code">{r.barcode}</td>}
               {showNtin && <td className="uk-szt__code">{r.ntin}</td>}
               <td className="uk-szt__qty">
-                <Stepper value={r.qty} onChange={r.onQty} onInvalid={r.onInvalid} max={r.max} label={`Количество, размер ${r.size}`} />
-                {r.warn && (
-                  <span className="uk-szt__warn" role="status">
-                    {r.warn}
-                  </span>
-                )}
+                <Stepper value={r.qty} onChange={r.onQty} onInvalid={r.onInvalid} onError={(m) => setError(r.key, m)} max={r.max} label={`Количество, размер ${r.size}`} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {notes.length > 0 && (
+        <div className="uk-szt__notes">
+          {notes.map((r) =>
+            errors[r.key] ? (
+              <span key={r.key} className="uk-szt__err" role="alert">
+                Размер {r.size}: {errors[r.key]}
+              </span>
+            ) : (
+              <span key={r.key} className="uk-szt__warn" role="status">
+                Размер {r.size}: {r.warn}
+              </span>
+            ),
+          )}
+        </div>
+      )}
     </div>
   );
 }

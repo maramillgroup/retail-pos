@@ -479,8 +479,14 @@ export function RevaluePanel({
                 />
                 <span aria-hidden="true">%</span>
               </span>
-              {seeCost && cost !== null && <span className="uk-rv-price__cost">Последняя закупочная: {formatMoney(cost)}</span>}
             </div>
+            {/* Закупочная и себестоимость — одним столбиком под ценой, предупреждение — после них (замечание 200). */}
+            {seeCost && (cost !== null || avgCost !== null) && (
+              <div className="uk-rv-facts">
+                {cost !== null && <span>Последняя закупочная: {formatMoney(cost)}</span>}
+                {avgCost !== null && <span>Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
+              </div>
+            )}
             {priceErr && !view && (
               <span className="uk-sp__err uk-sp__err--block" role="alert">
                 {priceErr}
@@ -491,7 +497,6 @@ export function RevaluePanel({
                 Ниже закупочной на {formatMoney((cost ?? 0) - (newPrice ?? 0))}
               </span>
             )}
-            {seeCost && avgCost !== null && <span className="uk-sp__hint">Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
           </PanelSection>
           <PanelSection title="Причина">
             <div className="uk-wo-reasons" role="radiogroup" aria-label="Причина">

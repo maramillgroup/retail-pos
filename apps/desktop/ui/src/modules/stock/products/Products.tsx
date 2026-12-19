@@ -482,11 +482,10 @@ export function Products({ env }: { env: StockEnv }) {
                 {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
                 <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
                 <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
-                {rangeError(draft) && (
-                  <span className="uk-field__error" role="alert">
-                    {rangeError(draft)}
-                  </span>
-                )}
+                {/* Место под ошибку есть всегда — панель не раздвигается (замечание 208). */}
+                <span className="uk-field__error uk-fp__pair-err" role={rangeError(draft) ? "alert" : undefined}>
+                  {rangeError(draft) ?? ""}
+                </span>
               </div>
             )}
           </FilterField>

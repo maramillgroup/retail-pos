@@ -47,6 +47,7 @@ export function ProfilePanel({
 }) {
   const [pinKey, setPinKey] = useState(0);
   const [pinDone, setPinDone] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
   const [askReset, setAskReset] = useState(false);
   const [theme, setTheme] = useState<Theme>(prefs.theme());
   const [scale, setScale] = useState<Scale>(prefs.scale());
@@ -60,18 +61,36 @@ export function ProfilePanel({
   const [resetDone, setResetDone] = useState(false);
   return (
     <FormPanel title="Мой профиль" subtitle={`${name} · ${role}`} onClose={onClose}>
+      {/* Тема и масштаб применяются сразу; «Отмена · Сохранить» — только у формы PIN-кода, которая открывается
+          кнопкой (замечание 175). */}
       <PanelSection title="Сменить свой PIN-код">
-        <ChangePinForm
-          key={pinKey}
-          session={session}
-          knownCurrent={null}
-          forced={false}
-          onDone={() => {
-            setPinDone(true);
-            setPinKey((k) => k + 1);
-          }}
-          onCancel={() => setPinKey((k) => k + 1)}
-        />
+        {pinOpen ? (
+          <ChangePinForm
+            key={pinKey}
+            session={session}
+            knownCurrent={null}
+            forced={false}
+            onDone={() => {
+              setPinDone(true);
+              setPinOpen(false);
+              setPinKey((k) => k + 1);
+            }}
+            onCancel={() => {
+              setPinOpen(false);
+              setPinKey((k) => k + 1);
+            }}
+          />
+        ) : (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setPinDone(false);
+              setPinOpen(true);
+            }}
+          >
+            Сменить PIN-код
+          </Button>
+        )}
         {pinDone && (
           <span className="uk-sp__note" aria-live="polite">
             PIN-код изменён

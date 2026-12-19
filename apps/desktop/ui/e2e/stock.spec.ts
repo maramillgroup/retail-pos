@@ -600,7 +600,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await draftLines.getByRole("button", { name: "Ботильоны замша, чёрные, размер 38, пятно на заднике", exact: true }).click();
     const other = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(other.getByRole("radio", { name: "Другое" })).toHaveAttribute("aria-checked", "true");
-    await expect(other.getByLabel(/^Причина — своими словами/)).toHaveValue("пятно на заднике");
+    await expect(other.getByLabel(/^Своя причина/)).toHaveValue("пятно на заднике");
     await expect(other.locator('input[type="file"]')).toHaveCount(0);
     await quiet();
     await shots(page, "12b-writeoff-other");

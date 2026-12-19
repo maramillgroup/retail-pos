@@ -17,6 +17,7 @@ import {
   type ColumnMapField,
   Button,
   Segmented,
+  ConfirmDialog,
 } from "@retail/ui-kit";
 import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -126,6 +127,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const [check, setCheck] = useState<ImportCheck | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<"errors" | "all">("errors");
+  const [askCancel, setAskCancel] = useState(false);
   const [page, setPage] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -197,8 +199,12 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         await runCheck(list);
       }
     } catch (e) {
+      // Испорченный файл: прошлый файл и его строки не остаются «загруженными» (замечание 221).
+      setFile(null);
+      setRows([]);
+      setMapOpen(false);
       const t = errorText(env, e, "Не удалось прочитать файл");
-      if (t) setError(t);
+      if (t) setError(`Файл «${f.name}» не читается: ${t}`);
       setBusy(null);
     }
   };
@@ -239,7 +245,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       key={`${r.line}-${field}-${value}`}
       className="uk-imp-input"
       aria-label={`${label}, строка ${r.line}`}
-      placeholder="введите"
+      // Что вводить — по столбцу (замечание 218).
+      placeholder={`введите ${label.toLowerCase()}`}
       defaultValue={value}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -274,8 +281,10 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       { key: "price", title: "Цена продажи", render: (r) => (r.error_field === "price" ? fix(r, "price", "Цена", raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
       {
         key: "error",
-        title: "Ошибка",
+        // Новый товар, найден по артикулу или ошибки — «Что будет» со строкой (замечание 220).
+        title: "Что будет",
         wrap: true,
+        clamp: false,
         minWidth: 220,
         render: (r) =>
           r.duplicate_of ? (
@@ -284,7 +293,13 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             </Button>
           ) : r.error ? (
             <span className="uk-imp-cell">
-              <span className="uk-imp-error">{r.error}</span>
+              {/* Все ошибки строки, полностью (замечание 216). */}
+              {(r.errors?.length ? r.errors : [r.error]).map((t) => (
+                <span key={t} className="uk-imp-error">
+                  {t}
+                </span>
+              ))}
+              {r.warning && <span className="uk-imp-warn">{r.warning}</span>}
               {r.error_field && ["category", "gender", "season", "barcode", "material", "country"].includes(r.error_field) && fix(r, r.error_field, FIELDS.find((f) => f.key === r.error_field)?.title ?? "", String(raw(r.line)?.[ROW_KEY[r.error_field]] ?? ""))}
             </span>
           ) : r.warning ? (
@@ -325,7 +340,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       <div className="uk-imp-head">
         <h1 className="uk-imp-title">{doc.number === null ? "Новый приход из Excel" : `Из Excel в приход${numSuffix(doc.number)}`}</h1>
         {fresh ? (
-          <Button variant="secondary" onClick={() => location.replace(stockHref("receipts"))}>
+          // Загруженные строки не выбрасываются молча (замечание 219).
+          <Button variant="secondary" onClick={() => (file ? setAskCancel(true) : location.replace(stockHref("receipts")))}>
             Отмена
           </Button>
         ) : (
@@ -443,6 +459,16 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             </Button>
           </div>
         </>
+      )}
+      {askCancel && file && (
+        <ConfirmDialog
+          title="Отменить загрузку?"
+          text={`Строки из файла «${file.file_name}» (${file.rows.length} ${plural(file.rows.length, LINES)}) не попадут в приход.`}
+          okLabel="Отменить загрузку"
+          pin={false}
+          onConfirm={async () => location.replace(stockHref("receipts"))}
+          onClose={() => setAskCancel(false)}
+        />
       )}
       {mapOpen && file && (
         <ColumnMapDialog

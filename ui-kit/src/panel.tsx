@@ -1,4 +1,5 @@
 import { Button } from "./components";
+import { ConfirmDialog } from "./confirm";
 import { scrollToFirstError } from "./fields";
 import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 
@@ -103,18 +104,16 @@ export function SidePanel({
             ×
           </button>
         </header>
+        {/* Тот же вид, что у окон подтверждения, поверх панели — панель не сдвигается (замечание 173). */}
         {asking && (
-          <div className="uk-sp__ask" role="alertdialog" aria-label="Изменения не сохранены">
-            <span>Изменения не сохранены. Закрыть?</span>
-            <span className="uk-sp__ask-btns">
-              <Button variant="secondary" size="lg" autoFocus onClick={() => setAsking(false)}>
-                Вернуться
-              </Button>
-              <Button variant="danger" size="lg" onClick={onClose}>
-                Закрыть без сохранения
-              </Button>
-            </span>
-          </div>
+          <ConfirmDialog
+            title="Изменения не сохранены"
+            text="Закрыть панель? Несохранённые изменения пропадут."
+            okLabel="Закрыть без сохранения"
+            pin={false}
+            onConfirm={async () => onClose()}
+            onClose={() => setAsking(false)}
+          />
         )}
         <div className="uk-sp__body">{children}</div>
         {(footer || footerStart) && (
@@ -127,7 +126,7 @@ export function SidePanel({
               onClickCapture={(e) => {
                 const btn = (e.target as HTMLElement).closest("button");
                 const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
-                if (!btn || !btn.classList.contains("uk-btn--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
+                if (!btn || !btn.classList.contains("uk-btn--primary") || btn.hasAttribute("data-checks-all") || !body?.querySelector('[aria-invalid="true"]')) return;
                 e.preventDefault();
                 e.stopPropagation();
                 scrollToFirstError(body);
@@ -289,6 +288,8 @@ export interface PanelAction {
   tip?: string;
   /** Вид кнопки слева: «Убрать из документа» — предупреждение, «Удалить поставщика» — обычная. */
   kind?: "danger" | "secondary";
+  /** Форма сама проверяет все поля и показывает все ошибки — без остановки на первом неверном числе. */
+  checksAll?: boolean;
 }
 
 /**
@@ -320,7 +321,7 @@ export function FormPanel({
 }) {
   const btn = (a: PanelAction, kind: "primary" | "secondary" | "danger") => {
     const b = (
-      <Button variant={kind} size="lg" disabled={a.disabled} aria-label={a.ariaLabel} onClick={a.onClick}>
+      <Button variant={kind} size="lg" disabled={a.disabled} aria-label={a.ariaLabel} data-checks-all={a.checksAll || undefined} onClick={a.onClick}>
         {a.label}
       </Button>
     );

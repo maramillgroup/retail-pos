@@ -1,5 +1,5 @@
 import { useEffect, useState, type InputHTMLAttributes } from "react";
-import { NumberField, QTY_RULES, moneyRules, parseNumber, percentRules, useNumbers, type NumberRules } from "./number";
+import { NumberField, QTY_RULES, moneyRules, numberError, parseNumber, percentRules, useNumbers, type NumberRules } from "./number";
 
 /**
  * Поля ввода с правилами (замечания 2, 3, 10, 16, 17 к сборке b1.2): деньги — только цифры с разрядами «24 000»,
@@ -97,9 +97,12 @@ export function QtyInput({
   rules,
   onChange,
   onInvalid,
+  onError,
   className,
   disabled,
 }: {
+  /** Текст ошибки — форма показывает его сама (таблица размеров — под таблицей); у поля — только красная рамка. */
+  onError?: (message: string | null) => void;
   label: string;
   value: number;
   rules: NumberRules;
@@ -123,10 +126,12 @@ export function QtyInput({
       disabled={disabled}
       value={text}
       onFocus={(e) => e.currentTarget.select()}
+      showError={!onError}
       onChange={(v) => {
         setText(v);
         const n = parseNumber(v, rules);
         onInvalid?.(Boolean(v.trim()) && n === null);
+        onError?.(v.trim() ? numberError(v, rules) : null);
         if (n !== null) onChange(n);
       }}
     />

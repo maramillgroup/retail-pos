@@ -18,11 +18,20 @@ async function enter(page: Page, who = "Дарья С. — Владелец", pi
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
+const TAB_KEYS: Record<string, string> = {
+  Товары: "products",
+  Приход: "receipts",
+  Списание: "writeoffs",
+  Переоценка: "revaluations",
+  "Места хранения": "places",
+  Поставщики: "suppliers",
+};
+
+/** Вкладка склада по адресу: на узком окне часть вкладок — в «Ещё ▾». */
 async function stockTab(page: Page, tab: string) {
-  await page.evaluate(() => {
-    window.location.hash = "#/stock";
-  });
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+  await page.evaluate((key) => {
+    window.location.hash = `#/stock/${key}`;
+  }, TAB_KEYS[tab]);
 }
 
 test("176: «Поиска по всему приложению» нет до В6 — ни на одной ширине", async ({ page }) => {
@@ -145,7 +154,7 @@ test("171: пустые цены в «Добавить товар» — пуст
   for (const label of ["Закупочная цена, за ед.", "Цена продажи"]) {
     const f = panel.getByLabel(label);
     await expect(f).toHaveValue("");
-    expect(await f.getAttribute("placeholder")).not.toMatch(/0\s*₸/);
+    expect((await f.getAttribute("placeholder")) ?? "").not.toMatch(/0\s*₸/);
   }
   await expect(panel.getByLabel("Место")).toHaveAttribute("placeholder", /^начните вводить: \S+$/);
 });
@@ -169,15 +178,17 @@ test("205: в переоценке фото — только при причин
 test("192–195: без связи — последние данные списков, одна плашка, кнопки изменений серые и не нажимаются, «Роли» без вечной загрузки", async ({ page }) => {
   await enter(page);
   // Списки открыты до обрыва — потом показываются последние данные (192).
+  const caption: Record<string, string> = { Приход: "Приходы", Списание: "Списания", "Места хранения": "Места хранения", Поставщики: "Поставщики" };
   for (const tab of ["Приход", "Списание", "Места хранения", "Поставщики"]) {
     await stockTab(page, tab);
-    await expect(page.locator(".uk-table-wrap table").first()).toBeVisible();
+    await expect(page.getByRole("table", { name: caption[tab] })).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   }
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
   for (const tab of ["Приход", "Списание", "Места хранения", "Поставщики"]) {
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
     await expect(page.locator(".uk-shell__offline")).toContainText(/Нет связи с сервером — данные на \d\d:\d\d/);
-    await expect(page.locator(".uk-table-wrap table").first(), tab).toBeVisible();
+    await expect(page.getByRole("table", { name: caption[tab] }), tab).toBeVisible();
     // Одна общая плашка, без второй красной в списке (193).
     await expect(page.getByRole("button", { name: "Повторить" })).toHaveCount(0);
   }
@@ -216,7 +227,7 @@ test("189: до первого экрана программы — экран з
     await new Promise((ok) => setTimeout(ok, 1500));
     await r.continue();
   });
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "commit" });
   await expect(page.getByRole("status", { name: "Загрузка программы" })).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe("rgb(255, 255, 255)");
   await page.unroute("**/assets/*.js");
@@ -377,4 +388,227 @@ test("179: у владельца раздел «Главная» полный �
   await expect(all).toBeChecked();
   expect(await all.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(false);
   await expect(page.locator(".uk-roles__sec").filter({ has: all })).toContainText(/блоков 7 из 7/);
+});
+
+test("168, 170: «Добавить товар» — кнопка не гаснет, нажатие показывает все ошибки и ведёт к первой; неверное количество не входит в «Итого»", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  const add = panel.getByRole("button", { name: /^Добавить в приход/ });
+  await expect(add).toBeEnabled();
+  await add.click();
+  for (const text of ["Введите название", "Введите артикул", "Укажите количество хотя бы по одному размеру", "Введите цену продажи"]) {
+    await expect(panel.getByRole("alert").filter({ hasText: text })).toBeVisible();
+  }
+  await expect(panel.getByLabel(/^Название\*?$/)).toBeFocused();
+  // Размеры 37–38: 100 000 и 1,5 — неверные, в итог не входят.
+  await panel.getByLabel(/^Название\*?$/).fill("Проверка итога");
+  await panel.getByLabel(/^Тип\*?$/).fill("Ботильоны");
+  await pick(panel, "Размеры от", "37");
+  await pick(panel, "Размеры до", "38");
+  const qty = (size: string) => panel.getByRole("group", { name: `Количество, размер ${size}`, exact: true }).getByRole("textbox");
+  await qty("37").fill("100000");
+  await qty("38").fill("1,5");
+  await expect(panel.getByText(/^Итого:/)).toHaveText(/Итого: 0 пар/);
+  await add.click();
+  await expect(panel.getByRole("alert").filter({ hasText: "Исправьте количество в размерах" })).toBeVisible();
+  await qty("38").fill("2");
+  await expect(panel.getByText(/^Итого:/)).toHaveText(/Итого: 2 пары/);
+});
+
+test("169: ошибка количества — под таблицей размеров, не поверх штрихкода; «100 000» видно в поле целиком", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel(/^Тип\*?$/).fill("Ботильоны");
+  await pick(panel, "Размеры от", "37");
+  const qty = panel.getByLabel("Количество, размер 37: количество");
+  await qty.fill("100000");
+  await expect(qty).toHaveValue(/^100\s000$/);
+  expect(await qty.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const err = panel.getByRole("alert").filter({ hasText: "Размер 37: Не больше 999" });
+  await expect(err).toBeVisible();
+  const code = panel.getByLabel("Заводской штрихкод, размер 37");
+  const [a, b] = [await err.boundingBox(), await code.boundingBox()];
+  expect(a && b && (a.y >= b.y + b.height || a.y + a.height <= b.y || a.x >= b.x + b.width || a.x + a.width <= b.x)).toBe(true);
+});
+
+test("175: «Мой профиль» — без «Отмена · Сохранить» посреди панели; PIN-код — кнопкой «Сменить PIN-код»", async ({ page }) => {
+  await enter(page);
+  await page.locator(".uk-store__btn").first().click();
+  await page.getByRole("menuitem", { name: "Мой профиль" }).click();
+  const profile = page.getByRole("dialog", { name: "Мой профиль" });
+  await expect(profile.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
+  await expect(profile.getByLabel("Текущий PIN-код")).toHaveCount(0);
+  await profile.getByRole("button", { name: "Сменить PIN-код" }).click();
+  await expect(profile.getByLabel("Текущий PIN-код")).toBeVisible();
+  await profile.getByRole("button", { name: "Отмена" }).click();
+  await expect(profile.getByLabel("Текущий PIN-код")).toHaveCount(0);
+  await expect(profile.getByRole("button", { name: "Сменить PIN-код" })).toBeVisible();
+});
+
+test("206: дубль артикула — у поля «Артикул» сразу вместе с другими ошибками", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel(/^Артикул\*?$/).fill("A-124");
+  await panel.getByRole("button", { name: /^Добавить в приход/ }).click();
+  await expect(panel.getByRole("alert").filter({ hasText: /Артикул A-124 уже есть/ })).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: "Введите цену продажи" })).toBeVisible();
+  await expect(panel.getByLabel(/^Артикул\*?$/)).toHaveAttribute("aria-invalid", "true");
+  // Сверху панели красной строки нет — ошибка у поля.
+  await expect(panel.locator(".uk-sp__body > .uk-banner--error")).toHaveCount(0);
+});
+
+test("198: удаление черновика списания без фото — без слов «вместе с фото»", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("button", { name: /, размер / }).first().click();
+  await panel.getByRole("radio", { name: "Порча" }).click();
+  await panel.getByRole("button", { name: /^Добавить в списание/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+  await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Удалить черновик" }).click();
+  const ask = page.getByRole("dialog", { name: /^Удалить черновик списания/ });
+  await expect(ask).toContainText("Черновик будет удалён. Остатки не изменятся.");
+  await ask.getByRole("button", { name: "Удалить" }).click();
+});
+
+test("200: переоценка — закупочная и себестоимость столбиком под ценой, предупреждение после них, «₸» вплотную к полю", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Переоценка");
+  await page.getByRole("button", { name: "Новая переоценка", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новая переоценка", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("button", { name: /, размер / }).first().click();
+  await panel.getByLabel("Новая цена").fill("100");
+  const price = await panel.getByLabel("Новая цена").boundingBox();
+  const facts = panel.locator(".uk-rv-facts");
+  const warn = panel.getByRole("status").filter({ hasText: /^Ниже закупочной/ });
+  await expect(facts).toBeVisible();
+  await expect(warn).toBeVisible();
+  const [f, w] = [await facts.boundingBox(), await warn.boundingBox()];
+  expect(price && f && f.y >= price.y + price.height).toBe(true);
+  expect(f && w && w.y >= f.y + f.height).toBe(true);
+  const sign = await panel.locator(".uk-rv-money-field > span[aria-hidden]").boundingBox();
+  expect(price && sign && sign.x - (price.x + price.width) <= 12).toBe(true);
+});
+
+test("207: место — занятая полка: ошибка у «Полки», без чужой метки; смена кода — «перепечатайте метку»", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Места хранения");
+  const table = page.getByRole("table", { name: "Места хранения" });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  const codes = (await table.locator("tbody tr td:nth-child(2)").allInnerTexts()).map((t) => t.trim());
+  // Два места одной зоны и стеллажа с полками: A1-1 и A1-2.
+  const parsed = codes.map((c) => /^([A-Z])(\d+)-(\d+)$/.exec(c)).filter((m): m is RegExpExecArray => m !== null);
+  const pair = parsed.flatMap((a) => parsed.filter((b) => b !== a && b[1] === a[1] && b[2] === a[2]).map((b) => [a, b] as const))[0];
+  test.skip(!pair, "нет двух мест на одном стеллаже");
+  const [a, b] = pair!;
+  await table.getByRole("row").filter({ hasText: a[0] }).first().click();
+  const panel = page.getByRole("dialog", { name: `Место ${a[0]}` });
+  await panel.getByLabel("Полка").fill(b[3]);
+  await expect(panel.getByRole("alert").filter({ hasText: `Место ${b[0]} уже есть` })).toBeVisible();
+  const shelfRow = panel.locator(".uk-sp__row").filter({ has: panel.getByLabel("Полка") });
+  await expect(shelfRow.getByRole("alert")).toBeVisible();
+  await expect(panel.getByText("Метка появится, когда выберете свободный стеллаж или полку")).toBeVisible();
+  await panel.getByLabel("Полка").fill("98");
+  await expect(panel.getByRole("status").filter({ hasText: `Код места изменится: ${a[0]} → ${a[1]}${a[2]}-98` })).toBeVisible();
+});
+
+test("208: ошибка цены «от больше до» не раздвигает панель фильтров", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  const panel = page.locator("#filters");
+  const before = (await panel.boundingBox())?.height ?? 0;
+  await page.getByLabel("Цена от").fill("30 000");
+  await page.getByLabel("Цена до").fill("10 000");
+  await expect(page.getByRole("alert").filter({ hasText: "Цена «от» больше цены «до»" })).toBeVisible();
+  const after = (await panel.boundingBox())?.height ?? 0;
+  expect(Math.abs(after - before)).toBeLessThan(2);
+  await page.getByLabel("Цена до").fill("");
+  await page.getByLabel("Цена от").fill("");
+});
+
+test("210: этикетки выбранных в списке товаров — подзаголовок «Выбрано в списке: N товаров»", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  const table = page.getByRole("table", { name: "Товары" });
+  const boxes = table.locator("tbody").getByRole("checkbox");
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await page.getByRole("button", { name: "Печать этикеток" }).click();
+  await expect(page.getByRole("heading", { name: "Печать этикеток" })).toBeVisible();
+  await expect(page.getByText(/^Выбрано в списке: 2 товара/)).toBeVisible();
+  await expect(page.getByText(/^Без прихода: сканируйте/)).toHaveCount(0);
+});
+
+test("211: товар без остатка — в карточке «0 пар», как в списке; «Переоценить» неактивна с причиной", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await pick(page, "Наличие", "Нет в наличии");
+  await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
+  const row = page.getByRole("table", { name: "Товары" }).locator("tbody tr").first();
+  await expect(row).toBeVisible();
+  await row.locator("a.uk-rowlink").first().click();
+  await expect(page.getByRole("region", { name: "Фото и данные" })).toContainText("Остаток0 пар");
+  const revalue = page.locator(".uk-dh").getByRole("button", { name: "Переоценить" });
+  await expect(revalue).toBeDisabled();
+  await expect(revalue).toHaveAttribute("data-tip", "Нет остатка — переоценивать нечего");
+  // Вернуть фильтр списка как был.
+  await stockTab(page, "Товары");
+  await page.getByRole("button", { name: /^Убрать фильтр «Нет в наличии»/ }).click();
+});
+
+async function excelScreen(page: Page) {
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
+  await expect(page.getByRole("heading", { name: "Новый приход из Excel" })).toBeVisible();
+}
+
+test("213, 218–221: загрузка из Excel — кнопки шагов, «Что будет», подсказки полей, вопрос при «Отмене», испорченный файл", async ({ page }) => {
+  await enter(page);
+  await excelScreen(page);
+  // 213: шаг — блок с кнопкой.
+  await expect(page.getByRole("button", { name: "Скачать шаблон" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Выбрать файл" })).toBeVisible();
+  // Файл: строка без артикула, пустая строка, строка с ценой 0.
+  const csv = ["Артикул;Название;Категория;Размеры;Розница", ";Без артикула;Обувь;37;20000", "   ;  ;  ;  ;  ", "EX-0;Цена ноль;Обувь;38;0"].join("\n");
+  await page.getByLabel("Файл прихода").setInputFiles({ name: "проверка.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+  const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
+  if (await map.isVisible().catch(() => false)) await map.getByRole("button", { name: "Проверить строки" }).click();
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Что будет" }) });
+  await expect(table).toBeVisible();
+  // 217: пустой строки нет; 214: цена 0 — ошибка.
+  await expect(page.getByRole("radio", { name: /^С ошибками · 2$/ })).toBeVisible();
+  await expect(table).toContainText("Цена продажи должна быть больше нуля");
+  // 218: поле исправления подписано.
+  await expect(table.getByLabel("Артикул, строка 2")).toHaveAttribute("placeholder", "введите артикул");
+  // 219: «Отмена» с загруженными строками — вопрос.
+  await page.getByRole("button", { name: "Отмена" }).click();
+  const ask = page.getByRole("dialog", { name: "Отменить загрузку?" });
+  await expect(ask).toContainText("проверка.csv");
+  await ask.getByRole("button", { name: "Отмена" }).click();
+  await expect(ask).toHaveCount(0);
+  // 221: испорченный файл — прошлого файла и его строк больше нет, причина сказана.
+  await page.getByLabel("Файл прихода").setInputFiles({ name: "сломан.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("это не xlsx") });
+  await expect(page.getByText(/^Файл «сломан\.xlsx» не читается/)).toBeVisible();
+  await expect(page.getByText(/проверка\.csv/)).toHaveCount(0);
+  await expect(page.getByText("Загрузите файл — здесь появятся строки")).toBeVisible();
 });

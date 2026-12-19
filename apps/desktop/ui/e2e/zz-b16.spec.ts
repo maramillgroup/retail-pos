@@ -61,6 +61,7 @@ test("5, 6: «Отвязать этот компьютер» — с PIN-кодо
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   await page.getByRole("menuitem", { name: "Мой профиль" }).click();
   const pin = page.getByRole("dialog", { name: "Мой профиль" });
+  await pin.getByRole("button", { name: "Сменить PIN-код" }).click();
   await expect(pin.getByRole("button", { name: "Отмена" })).toBeVisible();
   await pin.getByRole("button", { name: "Сохранить" }).click();
   await expect(pin.getByRole("alert")).toHaveText("Введите текущий PIN-код — 4 цифры");

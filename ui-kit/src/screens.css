@@ -376,7 +376,7 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
 .uk-szt__code input::placeholder { color: var(--muted); }
 th.uk-szt__qty, td.uk-szt__qty { text-align: right; }
 td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
-.uk-szt__warn { display: block; margin-top: 4px; font-size: var(--text-12); color: var(--danger); white-space: nowrap; }
+.uk-szt__warn { color: var(--danger); }
 .uk-photos { display: flex; gap: var(--space-2); align-items: flex-start; flex-wrap: wrap; }
 .uk-photos__main, .uk-photos__thumb { position: relative; flex: 0 0 auto; border-radius: var(--radius-lg); background: var(--key); overflow: hidden; }
 .uk-photos__main { width: 140px; height: 140px; }
@@ -418,7 +418,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* «Добавлено в приход…» — поверх, внизу окна: таблица не сдвигается (замечание 15 к b1.3, 13 к b1.2). */
 .uk-ds__toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-soft-ink); border: 1px solid var(--accent); box-shadow: var(--shadow-menu); font-size: var(--text-14); font-weight: 600; }
 /* Карточки справочников (макет Suppliers): подпись 180 px, поле переносится под подпись на узком окне. */
-.uk-sp__row--wide { flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.uk-sp__row--wide { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .uk-sp__row--wide > .uk-sp__label { flex-basis: 180px; }
 .uk-sp__row--wide > input, .uk-sp__row--wide > textarea, .uk-sp__row--wide > select { flex: 1 1 300px; }
 .uk-sp__row--wide > textarea { min-height: 84px; padding: var(--space-2) var(--space-3); }
@@ -564,8 +564,6 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-sp__err--block { margin-left: 0; }
 
 /* «Изменения не сохранены. Закрыть?» — полоса под шапкой панели (замечание 15 к b1.2). */
-.uk-sp__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-6); background: var(--warn-soft, var(--neutral-soft)); border-bottom: 1px solid var(--line); font-weight: 600; }
-.uk-sp__ask-btns { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 
 /* Поле PIN — четыре точки поверх невидимого поля (замечание 23 к b1.2). */
 .uk-pin-input { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 180px; min-height: 52px; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); background: var(--surface); box-sizing: border-box; }
@@ -664,7 +662,7 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 /* Поле количества: «1000» помещается целиком, ошибка — под ступенькой, ряд «− / +» не сдвигается (замечание 16 к b1.5). */
 .uk-stepper { position: relative; }
 .uk-stepper .uk-numf { position: static; flex: 0 0 auto; }
-.uk-stepper .uk-numf > input.uk-stepper__input { flex: 0 0 auto; width: 64px; min-height: 36px; padding: 0 var(--space-1); text-align: center; font-weight: 700; }
+.uk-stepper .uk-numf > input.uk-stepper__input { flex: 0 0 auto; width: 80px; min-height: 36px; padding: 0 var(--space-1); text-align: center; font-weight: 700; }
 .uk-stepper .uk-numf__err { position: absolute; top: 100%; right: 0; margin-top: 4px; white-space: nowrap; font-size: var(--text-12); z-index: 2; background: var(--surface); padding: 0 var(--space-1); border-radius: var(--radius); }
 .stepper .uk-numf > input.stepper__input { width: 64px; }
 /* Верхний поиск по всему приложению заработает в В6 — на узком окне его нет совсем, чтобы не путать с поиском
@@ -732,3 +730,11 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-kit__look { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); font-size: var(--text-12); color: var(--muted); }
 .uk-kit__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
 .uk-kit__frame { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: var(--ground); }
+
+/* Ошибки и предупреждения таблицы размеров — под таблицей (замечания 169, 199). */
+.uk-szt__notes { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); font-size: var(--text-13); }
+.uk-szt__err { color: var(--danger); }
+.uk-szt tr[data-warn="true"] .uk-stepper__input { border-color: var(--warn); }
+
+/* Ошибка пары «от — до» — строкой под полями, место есть всегда (замечание 208). */
+.uk-fp__pair--row > .uk-fp__pair-err { min-height: 18px; }

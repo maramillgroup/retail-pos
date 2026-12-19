@@ -802,6 +802,8 @@ pub struct ImportRowView {
     pub error: Option<String>,
     /// Поле, которое исправить: `article`, `name`, `category`, `sizes`, `cost`, `price`, `barcode`.
     pub error_field: Option<String>,
+    /// Все ошибки строки по порядку столбцов — полностью, без «…» (замечание 216 к b1.7).
+    pub errors: Vec<String>,
     /// Жёлтое предупреждение: другое название в каталоге, цена ниже закупочной.
     pub warning: Option<String>,
     /// Дубль артикула: номер строки, с которой объединить.
