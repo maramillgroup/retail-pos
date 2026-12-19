@@ -35,6 +35,7 @@ import {
   ScreenLoading,
   IconButton,
   Button,
+  Banner,
 } from "@retail/ui-kit";
 import {
   api,
@@ -570,6 +571,12 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       banners={
         <>
+          {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
+          {draft && !editable && (
+            <Banner kind="info">
+              Черновик сотрудника {doc.author} — только просмотр. {can(env, INFO.draft) ? "Менять можно только свои черновики" : "Менять черновики может сотрудник с правом на них"}
+            </Banner>
+          )}
 {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
           {doc.unpost_reason ?? ""}
@@ -677,10 +684,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           onClose={() => setHeadPanel(false)}
         />
       )}
-      {panel && panel.kind === "edit" && !draft && (
+      {/* Чужой черновик без права менять — тоже только просмотр (замечание 184). */}
+      {panel && panel.kind === "edit" && !editable && (
         <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} seeCost={seeCost} />
       )}
-      {panel && refs && (draft || panel.kind !== "edit") && (
+      {panel && refs && (editable || panel.kind !== "edit") && (
         <ProductPanel
           session={env.session}
           refs={refs}

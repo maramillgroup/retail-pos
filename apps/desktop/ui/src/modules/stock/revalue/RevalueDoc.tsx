@@ -30,6 +30,7 @@ import {
   ScreenLoading,
   IconButton,
   Icon,
+  Banner,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -504,6 +505,12 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       banners={
         <>
+          {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
+          {draft && !editable && (
+            <Banner kind="info">
+              Черновик сотрудника {doc.author} — только просмотр. {can(env, INFO.draft) ? "Менять можно только свои черновики" : "Менять черновики может сотрудник с правом на них"}
+            </Banner>
+          )}
 {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
       {!draft && doc.posted_at && (
         <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
@@ -556,14 +563,11 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             columns={lineColumns}
             rows={lines}
             rowKey={(l) => l.key}
-            onRowClick={
-              editable || !draft
-                ? (l) => {
-                    const g = groupOf(l.product_id);
-                    if (g) setPanel({ kind: draft ? "edit" : "view", group: g });
-                  }
-                : undefined
-            }
+            onRowClick={(l) => {
+              const g = groupOf(l.product_id);
+              // Чужой черновик без права менять — только просмотр (замечание 184).
+              if (g) setPanel({ kind: editable ? "edit" : "view", group: g });
+            }}
             rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonOf(l) || "без причины"}`}
             order={lineView.order}
             hidden={lineView.hidden}

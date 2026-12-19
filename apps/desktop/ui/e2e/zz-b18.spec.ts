@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { call, type Json } from "./demo-writeoffs";
 import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
@@ -318,4 +319,62 @@ test("164, 165, 188, 191: на 1330 / 960 / 760 / 640 главные столб�
     if (cut.length) found.push(`${width} · вкладки склада обрезаны: ${cut.join(", ")}`);
   }
   expect(found).toEqual([]);
+});
+
+test("191: карточка товара на 760 px — поля в 2 столбца, на 1440 — в 3", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first().click();
+  const fields = page.locator(".uk-card-scr__fields");
+  const columns = () => fields.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  await expect(fields).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(columns).toBe(3);
+  await page.setViewportSize({ width: 760, height: 900 });
+  await expect.poll(columns).toBe(2);
+});
+
+test("184, 185: продавец в чужом черновике — сразу «только просмотр» с причиной, панель товара без правки", async ({ page }) => {
+  await enter(page);
+  // Черновик прихода владельца — через API.
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  const owner = (await call(page.request, "POST", "/auth/login/badge", { device: device ?? "" }, { code: seed.users["Дарья"].badge })).session_token as string;
+  const catalog = await call(page.request, "GET", "/stock/catalog", { session: owner });
+  const sku = ((catalog.rows as Json[])[0].sizes as Json[])[0].sku_id as string;
+  const doc = await call(page.request, "POST", "/stock/receipts", { session: owner }, { doc_date: new Date().toISOString().slice(0, 10), lines: [{ sku_id: sku, qty: 1 }] });
+  // Входит продавец.
+  await page.locator(".uk-store__btn").first().click();
+  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await pick(page, "Сотрудник", "Татьяна — Продавец");
+  await typePin(page, "5937");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+  await page.evaluate((id) => {
+    window.location.hash = `#/stock/receipts/${id}`;
+  }, doc.id as string);
+  await expect(page.getByText(/^Черновик сотрудника Дарья С\. — только просмотр\. Менять можно только свои черновики/)).toBeVisible();
+  await page.getByRole("table", { name: "Позиции документа" }).locator("tbody tr").first().click();
+  const view = page.getByRole("dialog", { name: "Товар" });
+  await expect(view).toBeVisible();
+  await expect(view.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Изменить товар" })).toHaveCount(0);
+});
+
+test("187: продавец в «Персонале» видит только про себя", async ({ page }) => {
+  await enter(page, "Татьяна — Продавец", "5937");
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Персонал" }).click();
+  await expect(page.getByText("Здесь будут ваш табель и начисления")).toBeVisible();
+  await expect(page.getByText(/сотрудники, табель и зарплата/)).toHaveCount(0);
+});
+
+test("179: у владельца раздел «Главная» полный — блок продавца не считается недостающим", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/settings";
+  });
+  await pick(page, "Роль", /^Владелец/);
+  const all = page.getByRole("checkbox", { name: "Весь раздел «Главная»" });
+  await expect(all).toBeChecked();
+  expect(await all.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(false);
+  await expect(page.locator(".uk-roles__sec").filter({ has: all })).toContainText(/блоков 7 из 7/);
 });

@@ -30,6 +30,7 @@ import {
   ScreenLoading,
   IconButton,
   Icon,
+  Banner,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -538,6 +539,12 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       banners={
         <>
+          {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
+          {draft && !editable && (
+            <Banner kind="info">
+              Черновик сотрудника {doc.author} — только просмотр. {can(env, INFO.draft) ? "Менять можно только свои черновики" : "Менять черновики может сотрудник с правом на них"}
+            </Banner>
+          )}
 {/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
       {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
       {draft && doc.unposted_at && (
@@ -589,7 +596,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             columns={lineColumns}
             rows={lines}
             rowKey={(l) => l.key}
-            onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : draft ? undefined : (l) => setPanel({ kind: "view", group: groupOf(l) })}
+            onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : (l) => setPanel({ kind: "view", group: groupOf(l) })}
             rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonLabel(l)}`}
             order={lineView.order}
             hidden={lineView.hidden}

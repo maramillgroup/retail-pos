@@ -492,7 +492,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <StockSection session={session} me={me} onLock={onLock} />
           ) : (
             <div className="uk-card">
-              <EmptyState text={SECTION_PLAN[section]} />
+              <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? "Здесь будут ваш табель и начисления" : SECTION_PLAN[section]} />
             </div>
           )}
           </Fragment>

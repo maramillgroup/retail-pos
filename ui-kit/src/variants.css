@@ -238,9 +238,11 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
    Узкое окно (§8.5; замечание 12 к b1.4): фото — над данными. */
 @media (max-width: 1280px) { .uk-card-scr { grid-template-columns: 220px minmax(0, 1fr); } }
 @container (max-width: 720px) { .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Один столбец — только когда двум негде (замечание 191: на 760 px — два). */
+@container (max-width: 360px) { .uk-card-scr__fields { grid-template-columns: minmax(0, 1fr); } }
 /* Карточка: данные в 3 колонки (замечание 92 к b1.6); 760–899 px — фото 180 px рядом, данные в 1 колонку; уже 760 —
    фото 180 px над данными (§8.5, замечание 102 к b1.6). */
-@media (max-width: 899px) { .uk-card-scr { grid-template-columns: 180px minmax(0, 1fr); } .uk-card-scr__fields { grid-template-columns: minmax(0, 1fr); } .uk-card-scr__thumbs { flex-wrap: wrap; } .uk-card-scr__thumb { width: 52px; height: 52px; } }
+@media (max-width: 899px) { .uk-card-scr { grid-template-columns: 180px minmax(0, 1fr); } .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .uk-card-scr__thumbs { flex-wrap: wrap; } .uk-card-scr__thumb { width: 52px; height: 52px; } }
 @media (max-width: 759px) { .uk-card-scr { grid-template-columns: minmax(0, 1fr); } .uk-card-scr__main { max-width: 180px; } .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .uk-card-scr.uk-card-scr--nophoto { grid-template-columns: minmax(0, 1fr); }
 .uk-prod-code { font-family: var(--font-mono); font-size: var(--text-13); }

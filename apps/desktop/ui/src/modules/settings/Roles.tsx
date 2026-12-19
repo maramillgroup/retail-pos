@@ -292,6 +292,11 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
 
   // Разделы прав — подзаголовки в два столбца; блоки Главной — частью раздела «Главная», такими же галочками,
   // но считаются отдельно от прав (замечание 84 к b1.6).
+  // У владельца нет блока продавца «Мои продажи и план» (ТЗ §5.3) — он не «недостающий»: серый с пояснением, в счёт
+  // не входит (замечание 179).
+  const ownerRole = detail?.code === "owner";
+  const blockKeys = HOME_BLOCKS.map(([k]) => k).filter((k) => !(ownerRole && k === "my_sales"));
+  const blocksOn = blockKeys.filter((k) => blocks.has(k)).length;
   const groups = sections.map((s) => {
     const parts = partsOf(s.title, s.items).map((pt) => ({
       title: pt.title,
@@ -308,16 +313,20 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     if (home) {
       parts.push({
         title: "Блоки на Главной",
-        entries: HOME_BLOCKS.map(([k, t]) => ({ key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing, scope: null })),
+        entries: HOME_BLOCKS.map(([k, t]) =>
+          ownerRole && k === "my_sales"
+            ? { key: `block:${k}`, label: `${t} — блок продавца`, checked: false, toggle: () => undefined, disabled: true, scope: null }
+            : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing, scope: null },
+        ),
       });
     }
-    const full = s.count === s.items.length && (!home || blocks.size === HOME_BLOCKS.length);
-    const none = s.count === 0 && (!home || blocks.size === 0);
+    const full = s.count === s.items.length && (!home || blocksOn === blockKeys.length);
+    const none = s.count === 0 && (!home || blocksOn === 0);
     const setAll = () => {
       if (rightsEditable) toggleSection(s.items, s.count === s.items.length);
-      if (home && editing) setBlocks(full ? new Set() : new Set(HOME_BLOCKS.map(([k]) => k)));
+      if (home && editing) setBlocks(full ? new Set() : new Set(blockKeys));
     };
-    const countText = home ? `${s.count} из ${s.items.length} прав · блоков ${blocks.size} из ${HOME_BLOCKS.length}` : `${s.count} из ${s.items.length}`;
+    const countText = home ? `${s.count} из ${s.items.length} прав · блоков ${blocksOn} из ${blockKeys.length}` : `${s.count} из ${s.items.length}`;
     const onTitles = parts.flatMap((pt) => pt.entries.filter((e) => e.checked).map((e) => e.label));
     return { title: s.title, parts, countText, full, none, setAll, onTitles, canAll: rightsEditable || (home && editing) };
   });
