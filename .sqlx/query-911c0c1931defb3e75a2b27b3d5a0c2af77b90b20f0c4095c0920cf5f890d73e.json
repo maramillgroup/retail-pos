@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM pos_checks WHERE id = $1 AND status = 'held'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "911c0c1931defb3e75a2b27b3d5a0c2af77b90b20f0c4095c0920cf5f890d73e"
+}

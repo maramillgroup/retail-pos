@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shift_staff SET ended_at = $3 WHERE shift_id = $1 AND ($2::uuid IS NULL OR user_id = $2) AND ended_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "51231f8a8fe7ce966dd3fc26867115841f44d8a74190f4fc1a1a719bac9234c4"
+}

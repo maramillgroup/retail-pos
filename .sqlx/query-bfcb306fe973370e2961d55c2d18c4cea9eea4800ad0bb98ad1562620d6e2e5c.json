@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pos_checks SET cost_total = (SELECT COALESCE(sum(cost_amount), 0) FROM pos_check_lines WHERE check_id = $1) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bfcb306fe973370e2961d55c2d18c4cea9eea4800ad0bb98ad1562620d6e2e5c"
+}

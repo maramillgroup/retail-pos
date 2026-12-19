@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shifts SET status = 'closed', closed_at = $2, closed_by = $3, cash_expected = $4, cash_counted = $5,\n                  cash_diff = $6, cash_next = $7, diff_reason_id = $8, diff_comment = $9, z_sum = $10, z_number = $11\n           WHERE id = $1 AND status = 'open'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f57e3c27e854b51d54f355e5db8838263536466c4a19a297bc6907b39b8d1d5"
+}

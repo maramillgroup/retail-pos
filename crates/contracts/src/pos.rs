@@ -1,0 +1,315 @@
+//! API РМК (ТЗ §9.1, §6.6; ADR-0038): смена, сотрудники на смене, чек продажи и возврата, внесение и изъятие,
+//! закрытие смены. Все расчёты — на сервере; суммы — в тиынах.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use uuid::Uuid;
+
+use crate::api::Confirmation;
+
+/// Касса сейчас: открытая смена этого компьютера или её нет; размен с прошлой смены — подстановкой.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PosState {
+    pub shift: Option<ShiftView>,
+    pub staff: Vec<StaffOnShift>,
+    pub held: Vec<CheckSummary>,
+    /// «Размен на завтра» прошлой смены этой кассы — подстановка в «Наличные на начало».
+    #[ts(type = "number | null")]
+    pub cash_suggested: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ShiftView {
+    pub id: Uuid,
+    pub number: i32,
+    pub opened_at: String,
+    pub opened_by: String,
+    pub status: String,
+    #[ts(type = "number")]
+    pub cash_start: i64,
+    /// Наличные в кассе сейчас (расчёт сервера).
+    #[ts(type = "number")]
+    pub cash_now: i64,
+    pub sales_count: i32,
+    #[ts(type = "number")]
+    pub sales_total: i64,
+    #[ts(type = "number")]
+    pub returns_total: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StaffOnShift {
+    pub user_id: Uuid,
+    pub name: String,
+    pub role_name: String,
+    pub started_at: String,
+}
+
+/// Открытие смены: наличные на начало; вошедший — на смене сразу.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct OpenShiftInput {
+    #[ts(type = "number")]
+    pub cash_start: i64,
+}
+
+/// «+ Добавить» на смену: бейдж или PIN сотрудника.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StaffInput {
+    pub confirmation: Confirmation,
+}
+
+/// Строка корзины: размер, количество, ручная скидка на строку (с PIN, ADR-0038 п. 5).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CartLineInput {
+    pub sku_id: Uuid,
+    pub qty: i32,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub discount: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QuoteInput {
+    pub lines: Vec<CartLineInput>,
+}
+
+/// Строка корзины после расчёта сервера.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CartLineView {
+    pub sku_id: Uuid,
+    pub product_id: Uuid,
+    pub name: String,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+    pub qty: i32,
+    #[ts(type = "number")]
+    pub price: i64,
+    #[ts(type = "number")]
+    pub discount: i64,
+    #[ts(type = "number")]
+    pub amount: i64,
+    /// Остаток на складе сейчас — «последняя штука», «ещё 2», «нет на складе».
+    pub stock: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QuoteView {
+    pub lines: Vec<CartLineView>,
+    #[ts(type = "number")]
+    pub subtotal: i64,
+    #[ts(type = "number")]
+    pub discount_total: i64,
+    #[ts(type = "number")]
+    pub total: i64,
+    /// Размеров не хватает — «Нет на складе: … Продать всё равно?» с PIN (ADR-0038 п. 8).
+    pub shortages: Vec<Shortage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Shortage {
+    pub sku_id: Uuid,
+    pub name: String,
+    pub size_label: Option<String>,
+    pub have: i32,
+    pub need: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PaymentInput {
+    /// `cash` или `card`; смешанная оплата — две строки.
+    pub method: String,
+    #[ts(type = "number")]
+    pub amount: i64,
+    #[ts(type = "number | null")]
+    pub cash_given: Option<i64>,
+}
+
+/// Чек продажи. `id` создаёт компьютер кассы: повторная отправка того же чека не создаёт второй (ADR-0038 п. 2).
+/// `hold` — «Покупатель пошёл примерять…»: чек отложен, без оплаты и без списания.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckInput {
+    pub id: Uuid,
+    pub seller_id: Option<Uuid>,
+    pub lines: Vec<CartLineInput>,
+    #[serde(default)]
+    pub payments: Vec<PaymentInput>,
+    #[serde(default)]
+    pub hold: bool,
+    /// Ручная скидка — PIN сотрудника с правом «ручная скидка».
+    pub discount_confirmation: Option<Confirmation>,
+    /// Продажа без остатка — PIN сотрудника с правом «Продажа без остатка».
+    pub no_stock_confirmation: Option<Confirmation>,
+    /// Без модуля ККМ — № фискального чека внешней кассы, необязательно (ADR-0038 п. 6).
+    pub fiscal_number: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckLineView {
+    pub id: Uuid,
+    pub sku_id: Uuid,
+    pub name: String,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+    pub qty: i32,
+    #[ts(type = "number")]
+    pub price: i64,
+    #[ts(type = "number")]
+    pub discount: i64,
+    #[ts(type = "number")]
+    pub amount: i64,
+    /// Уже возвращено по строке продажи.
+    pub returned_qty: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PaymentView {
+    pub method: String,
+    #[ts(type = "number")]
+    pub amount: i64,
+    #[ts(type = "number | null")]
+    pub cash_given: Option<i64>,
+    #[ts(type = "number | null")]
+    pub change: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckView {
+    pub id: Uuid,
+    pub kind: String,
+    pub number: Option<i32>,
+    pub at: String,
+    pub status: String,
+    pub shift_number: i32,
+    pub cashier: String,
+    pub seller: Option<String>,
+    pub lines: Vec<CheckLineView>,
+    pub payments: Vec<PaymentView>,
+    #[ts(type = "number")]
+    pub subtotal: i64,
+    #[ts(type = "number")]
+    pub discount_total: i64,
+    #[ts(type = "number")]
+    pub total: i64,
+    #[ts(type = "number")]
+    pub change: i64,
+    pub fiscal_number: Option<String>,
+    /// Возврат: номер чека продажи; продажа: номера возвратов по ней.
+    pub original_number: Option<i32>,
+    pub original_check_id: Option<Uuid>,
+    pub return_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckSummary {
+    pub id: Uuid,
+    pub kind: String,
+    pub number: Option<i32>,
+    pub at: String,
+    pub status: String,
+    pub items: i32,
+    #[ts(type = "number")]
+    pub total: i64,
+    pub seller: Option<String>,
+}
+
+/// Возврат по чеку продажи: строки и количество, причина, PIN (ТЗ §9.1). Деньги — тем же способом оплаты.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReturnInput {
+    pub id: Uuid,
+    pub original_check_id: Uuid,
+    pub lines: Vec<ReturnLineInput>,
+    pub reason_id: Uuid,
+    pub reason_text: Option<String>,
+    pub confirmation: Option<Confirmation>,
+    pub fiscal_number: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReturnLineInput {
+    pub line_id: Uuid,
+    pub qty: i32,
+}
+
+/// Внесение или изъятие: сумма, причина, примечание, PIN (ТЗ §9.1).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CashOpInput {
+    pub id: Uuid,
+    /// `in` или `out`.
+    pub kind: String,
+    #[ts(type = "number")]
+    pub amount: i64,
+    pub reason_id: Uuid,
+    pub comment: Option<String>,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Закрытие смены: должно быть в кассе, посчитано, расхождение с причиной, размен на завтра, Z-отчёт внешней кассы.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CloseShiftInput {
+    #[ts(type = "number")]
+    pub cash_counted: i64,
+    #[ts(type = "number")]
+    pub cash_next: i64,
+    pub diff_reason_id: Option<Uuid>,
+    pub diff_comment: Option<String>,
+    #[ts(type = "number | null")]
+    pub z_sum: Option<i64>,
+    pub z_number: Option<String>,
+    /// Отложенные чеки при закрытии смены удаляются (ТЗ §9.1 «вопрос об удалении»).
+    #[serde(default)]
+    pub drop_held: bool,
+}
+
+/// Итоги смены для окна закрытия и для отчёта.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ShiftReport {
+    pub shift: ShiftView,
+    #[ts(type = "number")]
+    pub sales_cash: i64,
+    #[ts(type = "number")]
+    pub sales_card: i64,
+    #[ts(type = "number")]
+    pub returns_cash: i64,
+    #[ts(type = "number")]
+    pub returns_card: i64,
+    #[ts(type = "number")]
+    pub cash_in: i64,
+    #[ts(type = "number")]
+    pub cash_out: i64,
+    /// Должно быть в кассе.
+    #[ts(type = "number")]
+    pub cash_expected: i64,
+    #[ts(type = "number | null")]
+    pub cash_counted: Option<i64>,
+    #[ts(type = "number | null")]
+    pub cash_diff: Option<i64>,
+    /// Выручка программы за смену (продажи − возвраты) — для сравнения с Z-отчётом внешней кассы.
+    #[ts(type = "number")]
+    pub revenue: i64,
+    #[ts(type = "number | null")]
+    pub z_sum: Option<i64>,
+    #[ts(type = "number | null")]
+    pub z_diff: Option<i64>,
+    pub held: i32,
+}

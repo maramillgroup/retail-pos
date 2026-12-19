@@ -41,7 +41,7 @@ pub enum Confirmed {
 }
 
 impl Confirmed {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Confirmed::Badge => "badge",
             Confirmed::Pin => "pin",

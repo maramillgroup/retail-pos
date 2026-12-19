@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT batch_id, sum(qty)::bigint AS \"qty!\" FROM stock_moves\n           WHERE source_line_id = ANY($1) AND qty > 0 AND NOT is_reversal\n           GROUP BY batch_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "batch_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "qty!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "60478bd5da213ae7e06d178f9c5cb2dc13f2becd2a7574ef71006e0f944b3151"
+}

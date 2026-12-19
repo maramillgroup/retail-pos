@@ -112,6 +112,7 @@ permissions! {
     PosReturn = "pos.return", "РМК", "оформить возврат", AllowPin, AllowPin, AllowPin;
     PosCashInOut = "pos.cash_in_out", "РМК", "внесение и изъятие", AllowPin, AllowPin, Deny;
     PosDiscountManual = "pos.discount.manual", "РМК", "ручная скидка", AllowPin, AllowPin, Deny;
+    PosSellNoStock = "pos.sell.no_stock", "РМК", "продажа без остатка", AllowPin, AllowPin, Deny;
     PosDiscountBirthday = "pos.discount.birthday", "РМК", "скидка ко дню рождения", Allow, Allow, Allow;
     PosCustomerFind = "pos.customer.find", "РМК", "найти покупателя по телефону и привязать к чеку", Allow, Allow, Allow;
     SalesReceiptsView = "sales.receipts.view", "Продажи", "список и карточка чеков", Allow, Allow, Own;

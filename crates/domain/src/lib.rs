@@ -4,6 +4,7 @@
 pub mod barcode;
 pub mod money;
 pub mod pnl;
+pub mod pos;
 pub mod pricing;
 pub mod sizes;
 pub mod stock;
