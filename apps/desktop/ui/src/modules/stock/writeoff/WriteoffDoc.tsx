@@ -28,7 +28,8 @@ import {
   type ShareSettings,
   DocumentScreen,
   ScreenLoading,
-  Press,
+  IconButton,
+  Icon,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -461,13 +462,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <Press
-            look="row-remove"
-            aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
+          <IconButton label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
             onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
           >
-            ×
-          </Press>
+<Icon name="close" size={18} strokeWidth={2} />
+</IconButton>
         ) : null,
     },
   ] as Column<Line>[]).filter((c) => can(env, "stock.products.view_cost") || c.key !== "cost");

@@ -382,7 +382,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
             items={items}
-            active={section}
+            active={kit && me.is_owner ? null : section}
           />
         }
       >

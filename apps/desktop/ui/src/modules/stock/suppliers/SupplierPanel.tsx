@@ -10,7 +10,7 @@ import {
   phoneText,
   scrollToFirstError,
   taxIdError,
-  Press,
+  Button,
 } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
@@ -151,7 +151,7 @@ export function SupplierPanel({
       // Есть приходы — «Удалить поставщика» неактивна, при наведении — почему (замечание 42 к b1.6).
       remove={
         canEdit && supplier && onDeleted
-          ? { label: "Удалить поставщика", kind: "grey", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
+          ? { label: "Удалить поставщика", kind: "secondary", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
           : undefined
       }
       primary={canEdit ? { label: "Сохранить", disabled: busy, onClick: () => void save() } : undefined}
@@ -160,13 +160,13 @@ export function SupplierPanel({
         <div className="uk-cf__error uk-sp__hit" role="alert">
           <span>{similar.text}</span>
           {similar.existing && (
-            <Press look="panel-primary" disabled={busy} onClick={() => similar.existing && onSaved(similar.existing)}>
+            <Button variant="primary" size="lg" disabled={busy} onClick={() => similar.existing && onSaved(similar.existing)}>
               Выбрать этого поставщика
-            </Press>
+            </Button>
           )}
-          <Press look="panel-grey" disabled={busy} onClick={() => void save(true)}>
+          <Button variant="secondary" size="lg" disabled={busy} onClick={() => void save(true)}>
             Создать всё равно
-          </Press>
+          </Button>
         </div>
       )}
       {error && (

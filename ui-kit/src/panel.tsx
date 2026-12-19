@@ -1,3 +1,4 @@
+import { Button } from "./components";
 import { scrollToFirstError } from "./fields";
 import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 
@@ -8,9 +9,9 @@ const PanelCloseContext = createContext<() => void>(() => undefined);
 export function PanelCancel({ label = "Отмена" }: { label?: string }) {
   const close = useContext(PanelCloseContext);
   return (
-    <button type="button" className="uk-btn48 uk-btn48--grey" onClick={close}>
+    <Button variant="secondary" size="lg" onClick={close}>
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -106,12 +107,12 @@ export function SidePanel({
           <div className="uk-sp__ask" role="alertdialog" aria-label="Изменения не сохранены">
             <span>Изменения не сохранены. Закрыть?</span>
             <span className="uk-sp__ask-btns">
-              <button type="button" className="uk-btn48 uk-btn48--grey" autoFocus onClick={() => setAsking(false)}>
+              <Button variant="secondary" size="lg" autoFocus onClick={() => setAsking(false)}>
                 Вернуться
-              </button>
-              <button type="button" className="uk-btn48 uk-btn48--warn" onClick={onClose}>
+              </Button>
+              <Button variant="danger" size="lg" onClick={onClose}>
                 Закрыть без сохранения
-              </button>
+              </Button>
             </span>
           </div>
         )}
@@ -126,7 +127,7 @@ export function SidePanel({
               onClickCapture={(e) => {
                 const btn = (e.target as HTMLElement).closest("button");
                 const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
-                if (!btn || !btn.classList.contains("uk-btn48--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
+                if (!btn || !btn.classList.contains("uk-btn--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
                 e.preventDefault();
                 e.stopPropagation();
                 scrollToFirstError(body);
@@ -287,7 +288,7 @@ export interface PanelAction {
   /** Подсказка при наведении — почему кнопка неактивна. */
   tip?: string;
   /** Вид кнопки слева: «Убрать из документа» — предупреждение, «Удалить поставщика» — обычная. */
-  kind?: "warn" | "grey";
+  kind?: "danger" | "secondary";
 }
 
 /**
@@ -317,11 +318,11 @@ export function FormPanel({
   /** Только просмотр — одна кнопка «Закрыть». */
   readOnly?: boolean;
 }) {
-  const btn = (a: PanelAction, kind: "primary" | "grey" | "warn") => {
+  const btn = (a: PanelAction, kind: "primary" | "secondary" | "danger") => {
     const b = (
-      <button type="button" className={`uk-btn48 uk-btn48--${kind}`} disabled={a.disabled} aria-label={a.ariaLabel} onClick={a.onClick}>
+      <Button variant={kind} size="lg" disabled={a.disabled} aria-label={a.ariaLabel} onClick={a.onClick}>
         {a.label}
-      </button>
+      </Button>
     );
     return a.tip ? <span data-tip={a.tip}>{b}</span> : b;
   };
@@ -331,7 +332,7 @@ export function FormPanel({
       cancel={!readOnly}
       footerStart={
         remove ? (
-          btn(remove, remove.kind ?? "warn")
+          btn(remove, remove.kind ?? "danger")
         ) : total !== undefined ? (
           <span>
             Итого: <strong>{total}</strong>
@@ -345,7 +346,7 @@ export function FormPanel({
           <PanelCancel label="Закрыть" />
         ) : primary || secondary ? (
           <>
-            {secondary && btn(secondary, "grey")}
+            {secondary && btn(secondary, "secondary")}
             {primary && btn(primary, "primary")}
           </>
         ) : undefined

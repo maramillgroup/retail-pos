@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { EmptyState, ErrorBanner, Skeleton } from "./components";
+import { Button, EmptyState, ErrorBanner, Skeleton } from "./components";
 import { FilterChips, ListToolbar, PageLead } from "./list";
 
 type Chip = { key: string; label: string; onRemove: () => void };
@@ -19,6 +19,8 @@ export function ListScreen({
   notice,
   error,
   onRetry,
+  offline,
+  denied,
   loading,
   loadingLabel,
   empty,
@@ -41,6 +43,10 @@ export function ListScreen({
   notice?: ReactNode;
   error?: string | null;
   onRetry?: () => void;
+  /** Нет связи и данных ещё нет; если данные уже загружены — они остаются, плашку показывает каркас (§8.6). */
+  offline?: boolean;
+  /** Нет права на раздел (§8.6). */
+  denied?: boolean;
   loading: boolean;
   /** «Загрузка поставщиков» — для чтения с экрана. */
   loadingLabel: string;
@@ -67,10 +73,18 @@ export function ListScreen({
       <ListToolbar {...toolbar} />
       {filters}
       {/* Открыли без фильтров — пустой полосы между поиском и итогами нет (замечание 55 к b1.6). */}
-      {(chips.length > 0 || hadChips) && <FilterChips chips={chips} />}
-      {!error && found}
+      {!error && !denied && (chips.length > 0 || hadChips) && <FilterChips chips={chips} />}
+      {!error && !denied && found}
       {notice}
-      {error ? (
+      {denied ? (
+        <div className="uk-table-wrap">
+          <EmptyState text="Нет прав на этот раздел. Доступ даёт владелец в «Настройки › Роли и права»" />
+        </div>
+      ) : offline && loading ? (
+        <div className="uk-table-wrap">
+          <EmptyState text="Нет связи с сервером — список появится, когда связь вернётся" />
+        </div>
+      ) : error ? (
         <ErrorBanner message={error} onRetry={onRetry} />
       ) : loading ? (
         <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label={loadingLabel}>
@@ -85,9 +99,9 @@ export function ListScreen({
               text="Ничего не найдено. Измените поиск или фильтры"
               action={
                 onClear && (
-                  <button type="button" className="uk-fp__reset" onClick={onClear}>
+                  <Button variant="text" onClick={onClear}>
                     {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
-                  </button>
+                  </Button>
                 )
               }
             />

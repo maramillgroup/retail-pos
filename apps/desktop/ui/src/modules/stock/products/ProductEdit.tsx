@@ -19,8 +19,10 @@ import {
   plural,
   useNumbers,
   type ConfirmBy,
-  Press,
   PanelTable,
+  IconButton,
+  Icon,
+  Button,
 } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
@@ -365,14 +367,14 @@ export function ProductEdit({
           <div key={i} className="uk-sp__charrow">
             <SuggestInput aria-label="Название характеристики" options={lists[`${ids}-attrs`]} value={a.name} onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })} />
             <input type="text" aria-label="Значение" value={a.value} onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })} />
-            <Press look="row-remove" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
-              ×
-            </Press>
+            <IconButton label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+<Icon name="close" size={18} strokeWidth={2} />
+</IconButton>
           </div>
         ))}
-        <Press look="add" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
+        <Button variant="text" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
           + Добавить характеристику
-        </Press>
+        </Button>
         <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
       </PanelSection>
       <PanelSection title="Описание">

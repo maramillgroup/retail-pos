@@ -25,7 +25,9 @@ import {
   type SystemPrinter,
   QtyStepper,
   PaperGrid,
-  Press,
+  Pill,
+  ChoiceTile,
+  Segmented,
 } from "@retail/ui-kit";
 import { api, type LabelItem } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -361,8 +363,7 @@ export function Labels({
             <span className="uk-scr-found__sizes">
               {/* Размер — та же таблетка ui-kit, что в поиске списания (замечание 23 к b1.5). */}
               {p.skus.map((x) => (
-                <Press
-                  look="size-pill"
+                <Pill
                   key={x.sku_id}
                   onClick={() => {
                     void addOne(x.sku_id, `${p.name}${x.size_label ? ` · ${x.size_label}` : ""}`);
@@ -370,7 +371,7 @@ export function Labels({
                   }}
                 >
                   {x.size_label ?? "Без размера"}
-                </Press>
+                </Pill>
               ))}
             </span>
           </span>
@@ -393,8 +394,8 @@ export function Labels({
             <div className="uk-lbls__srcline">
               <span>{sourceLine}</span>
               <span className="uk-lbls__tools">
-                <Press
-                  look="clear"
+                <Button
+                  variant="text"
                   onClick={() => {
                     setCleared({ rows, off });
                     setRows([]);
@@ -402,7 +403,7 @@ export function Labels({
                   }}
                 >
                   Очистить список
-                </Press>
+                </Button>
                 <ColumnsMenu
                   columns={[
                     { key: "name", title: "Товар", locked: true },
@@ -448,8 +449,8 @@ export function Labels({
       {cleared && (
         <div className="uk-undo" role="status">
           <span>Список очищен</span>
-          <Press
-            look="plain"
+          <Button
+            variant="text"
             onClick={() => {
               setRows(cleared.rows);
               setOff(cleared.off);
@@ -457,29 +458,24 @@ export function Labels({
             }}
           >
             Отменить
-          </Press>
+          </Button>
         </div>
       )}
       <section aria-label="Вид и размер" className="uk-lbls__step">
         <h2 className="uk-lbls__h2">2. Вид и размер</h2>
         <div className="uk-lbls__kinds" role="radiogroup" aria-label="Вид этикетки">
           {LABEL_KINDS.map((k) => (
-            <Press
-              look="tile"
+            <ChoiceTile
               key={k.key}
-              role="radio"
-              aria-checked={kindKey === k.key}
+              title={k.title}
+              meta={`${k.w} × ${k.h} мм`}
+              desc={k.desc}
+              selected={kindKey === k.key}
               onClick={() => {
                 setKindKey(k.key);
                 setMode(null);
               }}
-            >
-              <span className="uk-lbls__kind-title">{k.title}</span>
-              <span className="uk-lbls__kind-size">
-                {k.w} × {k.h} мм
-              </span>
-              <span className="uk-lbls__kind-desc">{k.desc}</span>
-            </Press>
+            />
           ))}
         </div>
       </section>
@@ -489,13 +485,7 @@ export function Labels({
         <div className="uk-card uk-lbls__setup">
           <div className="uk-lbls__opts">
             <span className="uk-lbls__label">Цена</span>
-            <div className="uk-lbls__modes" role="radiogroup" aria-label="Цена">
-              {PRICE_MODES.map(([m, t]) => (
-                <Press look="mode" key={m} role="radio" aria-checked={priceMode === m} onClick={() => setMode(m)}>
-                  {t}
-                </Press>
-              ))}
-            </div>
+            <Segmented label="Цена" value={priceMode} options={PRICE_MODES.map(([m, t]): [PriceMode, string] => [m, t])} onChange={setMode} />
             <span className="uk-lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>
             {/* «Цена по акции» у товаров без уценки — сразу видно, сколько напечатаются по обычной цене (замечание 129 к b1.6). */}
             {priceMode === "sale" && noSale.total > 0 && noSale.without > 0 && (

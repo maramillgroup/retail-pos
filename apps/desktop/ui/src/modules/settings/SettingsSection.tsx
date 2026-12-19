@@ -15,8 +15,10 @@ import {
   SettingsRow,
   SettingsFoot,
   SettingsNote,
+  Checkbox,
 } from "@retail/ui-kit";
 import { api, type CompanyView, type UnitView } from "../../api/client";
+import { prefs } from "../../app/prefs";
 import { RolesPage } from "./Roles";
 import { OwnerContext, SettingsTabs } from "./tabs";
 
@@ -176,6 +178,7 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
 /** «Настройки › Связь и копии»: «Отвязать этот компьютер» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
 function SyncPage({ session, roles, storeName, onUnlink }: { session: string; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
   const [ask, setAsk] = useState(false);
+  const [pinPad, setPinPad] = useState(() => prefs.pinPad());
   return (
     <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead="Подключение этого компьютера к магазину">
       <SettingsCard title="Этот компьютер">
@@ -285,16 +288,33 @@ function RegionCard({ session }: { session: string }) {
           {field("name", "Название магазина", 120)}
           {field("tax_id", "БИН / ИИН", 12)}
           {field("address", "Адрес", 200)}
-          <SettingsRow label="Страна и валюта" hint="Несколько валют — во втором этапе">
-            <span>
-              {c.region.country}, {c.region.currency_name} ({c.region.currency_code})
-            </span>
+          {/* Выбором, а не текстом: доступный вариант и серые «скоро» (замечание 160). */}
+          <SettingsRow label="Страна" hint="Другие страны — во втором этапе (пакеты стран)">
+            <PickList label="Страна" value="country" options={[["country", c.region.country]]} onChange={() => undefined} />
+          </SettingsRow>
+          <SettingsRow label="Валюта" hint="Несколько валют — во втором этапе">
+            <PickList
+              label="Валюта"
+              value={c.region.currency_code}
+              options={[[c.region.currency_code, `${c.region.currency_name} (${c.region.currency_code})`]]}
+              onChange={() => undefined}
+            />
           </SettingsRow>
           <SettingsRow label="Часовой пояс" reserve>
             <PickList label="Часовой пояс" value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
           </SettingsRow>
-          <SettingsRow label="Язык программы и чека" hint="Казахский — скоро. Язык по умолчанию для магазина">
-            <span>Русский</span>
+          <SettingsRow label="Язык программы и чека" hint="Язык по умолчанию для магазина">
+            <PickList
+              label="Язык программы и чека"
+              value="ru"
+              options={[
+                ["ru", "Русский"],
+                ["kk", "Казахский"],
+                ["en", "Английский"],
+              ]}
+              off={{ kk: "скоро", en: "скоро" }}
+              onChange={() => undefined}
+            />
           </SettingsRow>
           <SettingsFoot>
             {done && !changed && <span aria-live="polite">Сохранено</span>}

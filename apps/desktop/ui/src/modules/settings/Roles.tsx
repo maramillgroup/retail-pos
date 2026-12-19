@@ -13,8 +13,10 @@ import {
   Toast,
   useLeaveGuard,
   type ConfirmBy,
-  Press,
   SettingsScreen,
+  Checkbox,
+  DisclosureHead,
+  Segmented,
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { SettingsTabs } from "./tabs";
@@ -384,37 +386,31 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                 {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечания 25 к b1.3, 84 к b1.6). */}
                 Включено прав: <b>{on.size}</b> из {total}
               </span>
-              <Press look="reset" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
+              <Button variant="text" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
                 Развернуть все
-              </Press>
-              <Press look="reset" onClick={() => setOpen(new Set())}>
+              </Button>
+              <Button variant="text" onClick={() => setOpen(new Set())}>
                 Свернуть все
-              </Press>
+              </Button>
             </div>
             {groups.map((g) => {
               const isOpen = open.has(g.title);
               return (
                 <div key={g.title} className="uk-roles__sec">
                   <div className="uk-roles__sec-head">
-                    <Press
-                      look="tri-check"
-                      role="checkbox"
-                      aria-checked={g.full ? "true" : g.none ? "false" : "mixed"}
-                      aria-label={`Весь раздел «${g.title}»`}
-                      data-state={g.full ? "full" : g.none ? "none" : "part"}
-                      disabled={!g.canAll}
-                      onClick={g.setAll}
-                    />
-                    <Press look="section-toggle" aria-expanded={isOpen} onClick={(e) => flip(g.title, e.currentTarget)}>
-                      <span className="uk-roles__sec-name">
-                        <b>{g.title}</b>
-                        {!isOpen && <span className="uk-roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
-                      </span>
-                      <span className="uk-roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
-                        {g.countText}
-                      </span>
-                      <Icon name="chevronDown" size={18} strokeWidth={2} className="uk-roles__chev" data-open={isOpen ? "true" : undefined} />
-                    </Press>
+                    <Checkbox label={`Весь раздел «${g.title}»`} checked={g.full} mixed={!g.full && !g.none} disabled={!g.canAll} onChange={g.setAll} />
+                    <DisclosureHead
+                      open={isOpen}
+                      onToggle={(e) => flip(g.title, e.currentTarget)}
+                      aside={
+                        <span className="uk-roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
+                          {g.countText}
+                        </span>
+                      }
+                    >
+                      <b>{g.title}</b>
+                      {!isOpen && <span className="uk-roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
+                    </DisclosureHead>
                   </div>
                   {isOpen && (
                     <div className="uk-roles__parts">
@@ -429,13 +425,16 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                               </label>
                               {/* Область «свои / все» у чеков, табеля, обращений (ТЗ 5.1; замечание 31 к b1.6). */}
                               {e.scope && (
-                                <span className="uk-roles__scope" role="radiogroup" aria-label={`${e.label}: чьи`}>
-                                  {(["own", "all"] as const).map((sc) => (
-                                    <Press look="plain" key={sc} role="radio" aria-checked={e.scope === sc} disabled={!rightsEditable} onClick={() => setScope(e.key, sc)}>
-                                      {sc === "own" ? "свои" : "все"}
-                                    </Press>
-                                  ))}
-                                </span>
+                                <Segmented
+                                  label={`${e.label}: чьи`}
+                                  value={e.scope}
+                                  options={[
+                                    ["own", "свои"],
+                                    ["all", "все"],
+                                  ] as const}
+                                  disabled={!rightsEditable}
+                                  onChange={(sc) => setScope(e.key, sc)}
+                                />
                               )}
                             </span>
                           ))}
@@ -448,7 +447,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
             })}
             {!editing && detail.code === "custom" && (
               <div className="uk-roles__actions">
-                <Button variant="ghost" onClick={() => setDeleting(true)}>
+                <Button variant="danger" onClick={() => setDeleting(true)}>
                   Удалить роль
                 </Button>
               </div>

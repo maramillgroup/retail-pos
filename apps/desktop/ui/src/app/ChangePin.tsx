@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import {
   Button,
-  PinInput,
+  PinEntry,
   EntryScreen,
 } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
@@ -119,7 +119,7 @@ function PinRow({ label, value, onChange, autoFocus, error }: { label: string; v
       <label className="uk-field__label" htmlFor={id}>
         {label}
       </label>
-      <PinInput id={id} value={value} onChange={onChange} autoFocus={autoFocus} />
+      <PinEntry place="dialog" id={id} value={value} onChange={onChange} autoFocus={autoFocus} />
       {/* Место под ошибку есть всегда — окно не прыгает. */}
       <span className={error ? "uk-field__error" : "uk-field__hint"} role={error ? "alert" : undefined}>
         {error ?? ""}

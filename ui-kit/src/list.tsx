@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useReorder } from "./reorder";
 
@@ -254,9 +255,9 @@ export function ColumnsMenu({
           </div>
         </>
       )}
-      <button type="button" className="uk-cols__reset" onClick={onReset}>
+      <Button variant="text" block onClick={onReset}>
         По умолчанию
-      </button>
+      </Button>
     </Popover>
   );
 }
@@ -311,6 +312,7 @@ export function ListToolbar({
   onShare,
   shareCount,
   plus,
+  narrow: forceNarrow,
 }: {
   search: string;
   onSearch: (v: string) => void;
@@ -322,11 +324,14 @@ export function ListToolbar({
   onShare: () => void;
   shareCount?: number;
   plus?: ReactNode;
+  /** Узкий вид без сужения окна — для витрины. */
+  narrow?: boolean;
 }) {
   const id = useId();
   // Узкое окно (§8.5 в редакции заказчика, замечание 61 к b1.6): строка поиска видна всегда, «Фильтры», ⚙ и
   // «Поделиться» уходят в «⋯» (пункты со значком и текстом), зелёный «+» остаётся.
-  const narrow = useNarrow(900);
+  const auto = useNarrow(900);
+  const narrow = forceNarrow ?? auto;
   const ghost = useRef<HTMLSpanElement>(null);
   const searchBox = (
     <>
@@ -522,9 +527,9 @@ export function FilterPanel({
     <div className="uk-fp" id="filters">
       <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>
       <div className="uk-fp__actions">
-        <button type="button" className="uk-fp__reset" onClick={onReset}>
+        <Button variant="text" onClick={onReset}>
           Сбросить
-        </button>
+        </Button>
         <button type="button" className="uk-fp__show" onClick={onShow}>
           {showLabel}
         </button>

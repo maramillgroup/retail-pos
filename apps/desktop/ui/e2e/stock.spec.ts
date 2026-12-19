@@ -1562,7 +1562,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "20a-import-empty");
 
     // Шаг 1 — шаблон: лист «Приход» (заголовки по ADR-0028 п. 1 и два примера) и «Подсказки».
-    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Скачайте шаблон/ }).click()]);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Скачать шаблон" }).click()]);
     expect(download.suggestedFilename()).toBe("шаблон_прихода.xlsx");
     await download.saveAs("e2e/screenshots/import/шаблон_прихода.xlsx");
     const zip = readFileSync("e2e/screenshots/import/шаблон_прихода.xlsx").toString("utf8");

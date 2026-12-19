@@ -406,3 +406,13 @@ describe("FormPanel", () => {
     expect(screen.getByText(/Изменения не сохранены/)).toBeTruthy();
   });
 });
+
+describe("набор кнопок (ADR-0036 п. 1, замечание 154)", () => {
+  it("семь видов по §8.3 и плитка выбора — других нет", async () => {
+    const kit = await import("./index");
+    const { BUTTON_KINDS } = kit;
+    expect(BUTTON_KINDS.map((k) => k[0])).toEqual(["Главная", "Вторичная", "Опасная", "Текстовая", "Значок", "Сегменты", "Таблетка", "Плитка выбора"]);
+    // Старого набора «других видов» больше нет.
+    expect("Press" in kit).toBe(false);
+  });
+});

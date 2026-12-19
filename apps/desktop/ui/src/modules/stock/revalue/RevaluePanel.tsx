@@ -23,7 +23,7 @@ import {
   fold,
   MoneyInput,
   PercentInput,
-  Press,
+  Pill,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -363,14 +363,13 @@ export function RevaluePanel({
                       {p.skus
                         .filter((s) => s.qty > 0)
                         .map((s) => (
-                          <Press
-                            look="size"
+                          <Pill
                             key={s.sku_id}
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => setProduct(p)}
                           >
                             {s.size_label ?? "—"}
-                          </Press>
+                          </Pill>
                         ))}
                     </span>
                   </span>
@@ -506,18 +505,17 @@ export function RevaluePanel({
                       </span>
                     ))
                 : choices.map((r) => (
-                    <Press
-                      look="reason"
+                    <Pill
+                      radio
                       key={r.id}
-                      role="radio"
-                      aria-checked={reason === r.id}
+                      selected={reason === r.id}
                       onClick={() => {
                         setReason(r.id);
                         setReasonErr(null);
                       }}
                     >
                       {reasonTitle(r.name)}
-                    </Press>
+                    </Pill>
                   ))}
             </div>
             {/* Ошибка — у поля «Причина», место под неё есть заранее (замечание 38 к b1.6). */}

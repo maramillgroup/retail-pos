@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Banner,
   ErrorBanner,
-  PinDots,
-  PinPad,
+  PinEntry,
   Select,
   Skeleton,
   useScanner,
@@ -117,9 +116,9 @@ export function LockScreen({
               </Select>
             </div>
           )}
-          <PinDots length={pin.length} />
           {error && <Banner kind="error">{error}</Banner>}
-          <PinPad value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
+          {/* PIN — один компонент на всё приложение; на входе цифры всегда (ADR-0036 п. 2). */}
+          <PinEntry place="entry" value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
         </section>
         {/* «Подключить другой магазин» — только в «Настройки › Связь и копии» с PIN владельца: экран входа доступен
             любому у компьютера (замечание 69 к b1.6). */}

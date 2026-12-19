@@ -3,7 +3,8 @@ import {
   ConfirmDialog,
   PanelSection,
   FormPanel,
-  Press,
+  Button,
+  Segmented,
 } from "@retail/ui-kit";
 import { ChangePinForm } from "./ChangePin";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "./prefs";
@@ -81,40 +82,22 @@ export function ProfilePanel({
         {/* Тема и масштаб §8.2 — применяются сразу. */}
         <div className="uk-sp__row">
           <span className="uk-sp__label">Тема</span>
-          <div className="uk-seg2" role="radiogroup" aria-label="Тема" data-no-dirty>
-            {THEMES.map(([t, label]) => (
-              <Press look="seg" key={t} role="radio" aria-checked={theme === t} onClick={() => look(t, scale)}>
-                {label}
-              </Press>
-            ))}
-          </div>
+          <Segmented label="Тема" value={theme} options={THEMES} onChange={(v) => look(v, scale)} noDirty />
         </div>
         <div className="uk-sp__row">
           <span className="uk-sp__label">Масштаб</span>
-          <div className="uk-seg2" role="radiogroup" aria-label="Масштаб" data-no-dirty>
-            {SCALES.map(([n, label]) => (
-              <Press look="seg" key={n} role="radio" aria-checked={scale === n} onClick={() => look(theme, n)}>
-                {label}
-              </Press>
-            ))}
-          </div>
+          <Segmented label="Масштаб" value={scale} options={SCALES} onChange={(v) => look(theme, v)} noDirty />
         </div>
         <div className="uk-sp__row">
           <span className="uk-sp__label">Меню слева</span>
           {/* Применяется сразу — не «несохранённая правка» панели. */}
-          <div className="uk-seg2" role="radiogroup" aria-label="Меню слева" data-no-dirty>
-            {MODES.map(([m, t]) => (
-              <Press look="seg" key={m} role="radio" aria-checked={menuMode === m} onClick={() => onMenuMode(m)}>
-                {t}
-              </Press>
-            ))}
-          </div>
+          <Segmented label="Меню слева" value={menuMode} options={MODES} onChange={onMenuMode} noDirty />
         </div>
         <div className="uk-sp__row">
           <span className="uk-sp__label">Таблицы</span>
-          <Press look="panel-grey" data-no-dirty onClick={() => setAskReset(true)}>
+          <Button variant="secondary" data-no-dirty onClick={() => setAskReset(true)}>
             Сбросить мои настройки таблиц
-          </Press>
+          </Button>
         </div>
         <span className="uk-sp__note">Столбцы, фильтры и сортировка всех списков вернутся к виду по умолчанию — только у вас.</span>
         {resetDone && (

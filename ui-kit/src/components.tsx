@@ -15,18 +15,25 @@ import {
 } from "react";
 import { PickList } from "./picklist";
 
-type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
+/**
+ * Виды кнопок ui-kit (§8.3, ADR-0036 п. 1): главная, вторичная, опасная, текстовая. Ещё три вида — `IconButton`
+ * (значок), `Segmented` (сегменты), `Pill` (таблетка) и плитка выбора `ChoiceTile` — в `buttons.tsx`. Своего вида у
+ * экрана нет: класса и стиля кнопке не передать.
+ */
+export type ButtonVariant = "primary" | "secondary" | "danger" | "text";
 
 export function Button({
   variant = "secondary",
   block,
-  large,
-  className,
+  size,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; block?: boolean; large?: boolean }) {
-  const cls = ["uk-btn", `uk-btn--${variant}`, block && "uk-btn--block", large && "uk-btn--lg", className]
-    .filter(Boolean)
-    .join(" ");
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "style"> & {
+  variant?: ButtonVariant;
+  block?: boolean;
+  /** `lg` — 48 px (токен `--control-h-lg`): только внизу боковых панелей и окон подтверждения. */
+  size?: "lg";
+}) {
+  const cls = ["uk-btn", `uk-btn--${variant}`, block && "uk-btn--block", size === "lg" && "uk-btn--lg"].filter(Boolean).join(" ");
   return <button type="button" className={cls} {...rest} />;
 }
 

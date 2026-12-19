@@ -1,7 +1,7 @@
-import { SelectBox } from "./components";
+import { Button, SelectBox } from "./components";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
-import { PinInput } from "./pin";
+import { PinEntry } from "./pin";
 
 const OTHER = "Другое";
 
@@ -114,7 +114,7 @@ export function ConfirmDialog({
     if (error) setError(null);
   };
   const pinInput = (
-    <PinInput inputRef={pinRef} big value={code} onChange={typed} onReject={() => setError("В PIN-коде только цифры")} />
+    <PinEntry place="dialog" inputRef={pinRef} big value={code} onChange={typed} onReject={() => setError("В PIN-коде только цифры")} />
   );
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
@@ -225,17 +225,17 @@ export function ConfirmDialog({
         )}
         <div className="uk-cf__actions">
           {blocked ? (
-            <button type="button" className="uk-cf__btn uk-cf__btn--cancel" onClick={onClose}>
+            <Button variant="secondary" size="lg" block onClick={onClose}>
               Закрыть
-            </button>
+            </Button>
           ) : (
             <>
-              <button type="button" className="uk-cf__btn uk-cf__btn--cancel" onClick={onClose}>
+              <Button variant="secondary" size="lg" block onClick={onClose}>
                 Отмена
-              </button>
-              <button type="submit" className={`uk-cf__btn ${danger ? "uk-cf__btn--danger" : "uk-cf__btn--ok"}`} disabled={busy}>
+              </Button>
+              <Button type="submit" variant={danger ? "danger" : "primary"} size="lg" block disabled={busy}>
                 {okLabel}
-              </button>
+              </Button>
             </>
           )}
         </div>
