@@ -43,8 +43,9 @@ export function LockScreen({
     try {
       const list = await api.lockScreenUsers(deviceToken);
       setUsers(list);
+      // Повторная загрузка списка не сбрасывает уже выбранного сотрудника: прежний подставляется, только пока никто не выбран.
       if (list.length === 1) setSelected(list[0]);
-      else if (previous) setSelected(list.find((u) => u.user_id === previous) ?? null);
+      else if (previous) setSelected((s) => s ?? list.find((u) => u.user_id === previous) ?? null);
     } catch (e) {
       if (e instanceof RequestError && e.code === "device_unknown") onDeviceRevoked();
       else setLoadError(e instanceof RequestError ? e.message : "Не удалось загрузить сотрудников");

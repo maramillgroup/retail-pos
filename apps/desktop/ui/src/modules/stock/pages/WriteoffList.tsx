@@ -227,7 +227,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       { key: "date", hideBelow: 580, title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
       { key: "reason", hideBelow: 640, title: "Причина", wrap: true, minWidth: 120, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
-      { key: "supplier", hideBelow: 1250, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
+      { key: "supplier", hideBelow: 1200, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
       { key: "qty", title: "Количество", wrap: true, minWidth: 88, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
@@ -259,7 +259,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "photo", hideBelow: 1250, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
+      { key: "photo", hideBelow: 1200, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
       {
         key: "status",
         title: "Статус",

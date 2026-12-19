@@ -717,7 +717,8 @@ test("166: между «Всего / Найдено» и таблицей нет
     await stockTab(page, tab);
     const found = page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
     await expect(found).toBeVisible();
-    const f = await found.boundingBox();
+    // Строка итогов — высотой с кнопку (в ней же «Выбрано»), под ней сразу таблица.
+    const f = await page.locator(".uk-found").filter({ has: found }).boundingBox();
     const t = await page.getByRole("table", { name: caption }).boundingBox();
     expect(f && t && t.y - (f.y + f.height) < 24, `${tab}: ${f && t ? t.y - (f.y + f.height) : "?"} px`).toBe(true);
   }
