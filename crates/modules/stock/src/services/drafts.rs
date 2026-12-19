@@ -6,8 +6,9 @@ use std::collections::{HashMap, HashSet};
 use chrono::Utc;
 use contracts::Permission;
 use contracts::stock::{
-    DocumentFilter, DocumentInput, DocumentList, DocumentSummary, DocumentView, LineInput, LineView, NewProductInput,
-    PersonRef, QtyByUnit, RevaluePrice, RevaluePriceInput, SizeRange,
+    DocumentFilter, DocumentInput, DocumentList, DocumentSummary, DocumentTotals, DocumentView, LineInput, LineView,
+    MarkupInput, MarkupView, NewProductInput, PersonRef, QtyByUnit, RevaluePrice, RevaluePriceInput, SelectionInput,
+    SizeRange,
 };
 use domain::pricing;
 use domain::{Currency, Money};
@@ -477,6 +478,50 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
             })
             .collect(),
     })
+}
+
+/// Итоги выбранных в списке документов (замечание 227): считает сервер, как итог списка; без права «видеть
+/// себестоимость» сумм закупа нет.
+pub async fn selection_totals(db: &Db, ctx: &Ctx, t: DocType, input: &SelectionInput) -> AppResult<DocumentTotals> {
+    if input.ids.len() > 1000 {
+        return Err(AppError::Validation("Выберите не больше 1000 документов".into()));
+    }
+    let store = ctx.device()?.store_id;
+    let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let totals = r::selection_totals(&mut tx, store, t.code(), &input.ids).await?;
+    let qty = r::selection_qty(&mut tx, store, t.code(), &input.ids, true).await?;
+    let all_qty = r::selection_qty(&mut tx, store, t.code(), &input.ids, false).await?;
+    let all = r::selection_all(&mut tx, store, t.code(), &input.ids).await?;
+    tx.commit().await?;
+    let units = |v: Vec<r::UnitQty>| -> Vec<QtyByUnit> {
+        v.into_iter()
+            .map(|u| QtyByUnit {
+                unit_code: u.unit_code,
+                qty: i32::try_from(u.qty).unwrap_or(i32::MAX),
+            })
+            .collect()
+    };
+    Ok(DocumentTotals {
+        count: i32::try_from(totals.count).unwrap_or(i32::MAX),
+        draft_count: i32::try_from(totals.draft_count).unwrap_or(i32::MAX),
+        qty: units(qty),
+        total_cost: see_cost.then_some(totals.total_cost),
+        draft_cost: see_cost.then_some(totals.draft_cost),
+        total_sale: totals.total_sale,
+        total_change: totals.total_sale_new - totals.total_sale,
+        all_qty: units(all_qty),
+        all_cost: see_cost.then_some(all.cost),
+        all_change: all.change,
+    })
+}
+
+/// Наценка в окне товара (замечание 227): сумма и проценты в сотых — считает сервер, как наценку документа.
+pub fn markup(input: &MarkupInput) -> MarkupView {
+    MarkupView {
+        sum: input.sale_price - input.unit_cost,
+        bp: markup_bp(input.sale_price, input.unit_cost),
+    }
 }
 
 /// Диапазон размеров нового товара по умолчанию — из прошлого прихода этого типа, иначе пусто (ТЗ 9.4).

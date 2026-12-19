@@ -4939,3 +4939,135 @@ async fn invoice_date_in_future_is_an_error() {
     assert_eq!(d.body["message"], "Дата накладной не может быть позже сегодняшней");
     t.drop().await;
 }
+
+/// Замечание 226 к b1.8: проведение и отмена документа склада пишут событие в outbox в той же транзакции;
+/// исполнитель разбирает очередь; не прошедшее проведение события не оставляет.
+#[tokio::test]
+async fn posting_writes_outbox_events_in_same_transaction() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let count = |event: &'static str| {
+        let pool = t.owner.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox WHERE event = $1")
+                .bind(event)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let (doc, _, _, _) = first_receipt(&app, &owner, &r).await;
+    assert_eq!(count("stock.document.posted").await, 1);
+    let payload: Value = sqlx::query_scalar("SELECT payload FROM outbox WHERE event = 'stock.document.posted'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(payload["doc_id"], json!(doc));
+    assert_eq!(payload["doc_type"], "receipt");
+    assert_eq!(payload["lines"].as_array().map(Vec::len), Some(2));
+    // Не прошедшее проведение (без PIN) — без события.
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let empty = id(&d.body["id"]);
+    let failed = post(&app, &owner, &format!("/api/v1/stock/receipts/{empty}/post"), pin(PIN)).await;
+    assert_ne!(failed.status, StatusCode::OK);
+    assert_eq!(count("stock.document.posted").await, 1);
+    // Отмена проведения — своё событие.
+    let un = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/documents/{doc}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка" }),
+    )
+    .await;
+    assert_eq!(un.status, StatusCode::OK, "{:?}", un.body);
+    assert_eq!(count("stock.document.unposted").await, 1);
+    // Исполнитель разбирает очередь.
+    let done = module_core::outbox::run_once(&t.db, &[], 100).await.unwrap();
+    assert_eq!(done, 2);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE processed_at IS NULL")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    t.drop().await;
+}
+
+/// Замечание 227 к b1.8: наценка и итоги выбранных строк считает сервер; без права «видеть себестоимость» — ни
+/// наценки, ни сумм закупа.
+#[tokio::test]
+async fn markup_and_selection_totals_on_server() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let r = refs(&app, &owner).await;
+    let m = post(
+        &app,
+        &owner,
+        "/api/v1/stock/calc/markup",
+        json!({ "unit_cost": 1_200_000, "sale_price": 2_400_000 }),
+    )
+    .await;
+    assert_eq!(m.status, StatusCode::OK, "{:?}", m.body);
+    assert_eq!(
+        (m.body["sum"].as_i64(), m.body["bp"].as_i64()),
+        (Some(1_200_000), Some(10_000))
+    );
+    let denied = post(
+        &app,
+        &seller,
+        "/api/v1/stock/calc/markup",
+        json!({ "unit_cost": 1, "sale_price": 2 }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    let (doc, _, _, posted) = first_receipt(&app, &owner, &r).await;
+    let draft = id(&post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await
+    .body["id"]);
+    let tot = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts/totals",
+        json!({ "ids": [doc, draft] }),
+    )
+    .await;
+    assert_eq!(tot.status, StatusCode::OK, "{:?}", tot.body);
+    assert_eq!(
+        (tot.body["count"].as_i64(), tot.body["draft_count"].as_i64()),
+        (Some(2), Some(1))
+    );
+    assert_eq!(tot.body["qty"], json!([{ "unit_code": "pair", "qty": 5 }]));
+    assert_eq!(tot.body["total_cost"].as_i64(), Some(6_000_000));
+    let by_seller = post(&app, &seller, "/api/v1/stock/receipts/totals", json!({ "ids": [doc] })).await;
+    assert_eq!(by_seller.body["total_cost"], Value::Null);
+    let product = id(&posted["lines"][0]["product_id"]);
+    let p = post(
+        &app,
+        &owner,
+        "/api/v1/stock/catalog/totals",
+        json!({ "ids": [product] }),
+    )
+    .await;
+    assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+    assert_eq!(
+        (p.body["count"].as_i64(), p.body["amount"].as_i64()),
+        (Some(1), Some(12_000_000))
+    );
+    t.drop().await;
+}

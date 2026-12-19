@@ -34,6 +34,7 @@ import {
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
+import { useServerValue } from "../totals";
 import { compress, usePhotos } from "./photos";
 
 /**
@@ -331,7 +332,9 @@ export function ProductPanel({
   const mr = moneyRules(useNumbers());
   const costT = parseMoneyField(cost, mr);
   const priceT = parseMoneyField(price, mr);
-  const markup = costT && priceT !== null && costT > 0 ? { sum: priceT - costT, bp: Math.round(((priceT - costT) * 10000) / costT) } : null;
+  // Наценку считает сервер (ТЗ §12.2; замечание 227): здесь только показ его ответа.
+  const markupArgs = seeCost && costT && priceT !== null && costT > 0 ? `${costT}:${priceT}` : null;
+  const markup = useServerValue(markupArgs, () => api.markup(session, costT ?? 0, priceT ?? 0));
 
   /**
    * Товар из базы в панели (поиск, скан, строка документа). Всё от брошенной карточки сбрасывается. Количество по
@@ -471,8 +474,10 @@ export function ProductPanel({
     // «Точно?» (замечания 2, 3 к b1.3): наценка выше 500 %, цена ниже закупки, больше 100 по размеру, новая цена
     // у товара из базы — меняется на весь остаток.
     const warn: string[] = [];
-    if (markup && markup.bp > 50_000) warn.push(`Наценка ${Math.round(markup.bp / 100)} % — больше 500 %.`);
-    if (costT !== null && priceT < costT) warn.push(`Цена продажи ниже закупочной на ${formatMoney(costT - priceT)}.`);
+    // Ответа о наценке ещё нет (нажали сразу после ввода) — спросить сервер сейчас.
+    const m = markupArgs ? (markup ?? (await api.markup(session, costT ?? 0, priceT).catch(() => null))) : null;
+    if (m && m.bp !== null && m.bp > 50_000) warn.push(`Наценка ${Math.round(m.bp / 100)} % — больше 500 %.`);
+    if (m && m.sum < 0) warn.push(`Цена продажи ниже закупочной на ${formatMoney(-m.sum)}.`);
     if (sizes.some((s) => s.qty > 100)) warn.push("По размеру больше 100 — проверьте количество.");
     if (found && priceT !== found.card.sale_price)
       warn.push(`Цена продажи изменится на весь остаток товара: было ${formatMoney(found.card.sale_price)}, станет ${formatMoney(priceT)}. Изменение вступит при проведении прихода с PIN-кодом.`);
@@ -1005,10 +1010,10 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
-        {seeCost && markup && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
-        {costT !== null && priceT !== null && priceT < costT && (
+        {seeCost && markup && markup.bp !== null && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
+        {markup && markup.sum < 0 && (
           <span className="uk-sp__warn" role="status">
-            Ниже закупочной на {formatMoney(costT - priceT)}
+            Ниже закупочной на {formatMoney(-markup.sum)}
           </span>
         )}
         <PanelRow label="Место" error={errs.place}>

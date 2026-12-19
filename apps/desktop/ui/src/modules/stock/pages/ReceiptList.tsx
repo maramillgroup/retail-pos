@@ -40,6 +40,7 @@ import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, hashParam, stockHref, type Units, qtyText, unitsText, docQtyText, docListTotals } from "../kinds";
+import { listTotals, useServerTotals } from "../totals";
 import { PrintArea } from "../../../app/PrintArea";
 
 /**
@@ -314,6 +315,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
+  // Итоги выбранного и «Итого» листа — с сервера (ТЗ §12.2; замечание 227).
+  const chosenTotals = useServerTotals(chosen.map((d) => d.id), (ids) => api.documentTotals(env.session, "receipts", ids));
+  const sheetTotals = chosen.length ? chosenTotals : data ? listTotals(data) : null;
   const periodOn = Boolean(filters.from || filters.to);
   const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const authors = data?.authors ?? [];
@@ -361,27 +365,22 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : d.total_cost / 100) : c.key === "price" ? d.total_sale / 100 : cellText(c, d);
   const subtitle = `${chosen.length ? "Выбранные приходы" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
-  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
-  const postedRows = sheetRows.filter((d) => d.status === "posted");
-  const draftRows = sheetRows.filter((d) => d.status !== "posted");
+  // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
     i === 0
       ? "Итого"
-      : c.key === "qty"
-        ? unitsText(
-            units,
-            Object.entries(
-              postedRows.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {}),
-            ).map(([unit_code, qty]) => ({ unit_code, qty })),
-          )
-        : c.key === "cost"
-          ? formatMoney(postedRows.reduce((a, d) => a + (d.total_cost ?? 0), 0))
-          : c.key === "price"
-            ? formatMoney(postedRows.reduce((a, d) => a + d.total_sale, 0))
-            : "",
+      : !sheetTotals
+        ? ""
+        : c.key === "qty"
+          ? unitsText(units, sheetTotals.qty)
+          : c.key === "cost"
+            ? sheetTotals.total_cost === null ? "" : formatMoney(sheetTotals.total_cost)
+            : c.key === "price"
+              ? formatMoney(sheetTotals.total_sale)
+              : "",
   );
-  const sheetNote = draftRows.length
-    ? `Черновики (${draftRows.length}) в «Итого» не входят${seeCost ? `: сумма закупа ${formatMoney(draftRows.reduce((a, d) => a + (d.total_cost ?? 0), 0))}` : ""}`
+  const sheetNote = sheetTotals && sheetTotals.draft_count
+    ? `Черновики (${sheetTotals.draft_count}) в «Итого» не входят${seeCost && sheetTotals.draft_cost !== null ? `: сумма закупа ${formatMoney(sheetTotals.draft_cost)}` : ""}`
     : undefined;
   const fileBase = `Приходы_${dmy(today)}`;
 
@@ -414,13 +413,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const selectedLine = chosen.length
     ? [
         String(chosen.length),
-        unitsText(
-          units,
-          Object.entries(
-            chosen.flatMap((d) => d.qty_units).reduce<Record<string, number>>((a, u) => ({ ...a, [u.unit_code]: (a[u.unit_code] ?? 0) + u.qty }), {}),
-          ).map(([unit_code, qty]) => ({ unit_code, qty })),
-        ),
-        ...(seeCost ? [`сумма закупа ${formatMoney(chosen.reduce((a, d) => a + (d.total_cost ?? 0), 0))}`] : []),
+        chosenTotals ? unitsText(units, chosenTotals.all_qty) : "",
+        seeCost && chosenTotals && chosenTotals.all_cost !== null ? `сумма закупа ${formatMoney(chosenTotals.all_cost)}` : "",
       ].filter(Boolean)
     : null;
 

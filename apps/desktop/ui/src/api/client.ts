@@ -24,6 +24,9 @@ import type { ProductFilter } from "./generated/ProductFilter";
 import type { ProductScreen } from "./generated/ProductScreen";
 import type { ProductSizeView } from "./generated/ProductSizeView";
 import type { ProductList } from "./generated/ProductList";
+import type { DocumentTotals } from "./generated/DocumentTotals";
+import type { MarkupView } from "./generated/MarkupView";
+import type { ProductTotals } from "./generated/ProductTotals";
 import type { ProductRow } from "./generated/ProductRow";
 import type { ProductSizeQty } from "./generated/ProductSizeQty";
 import type { BarcodeLookup } from "./generated/BarcodeLookup";
@@ -90,6 +93,9 @@ export type {
   ProductEvent,
   ProductFilter,
   ProductList,
+  DocumentTotals,
+  MarkupView,
+  ProductTotals,
   ProductScreen,
   ProductSizeView,
   ProductRow,
@@ -263,6 +269,19 @@ export const api = {
       .join("&");
     return request<ProductList>("GET", `/stock/catalog${q ? `?${q}` : ""}`, { session });
   },
+  /** Итоги выбранных товаров при тех же фильтрах — считает сервер (замечание 227). */
+  productTotals: (session: string, f: Partial<ProductFilter>, ids: string[]) => {
+    const q = Object.entries(f)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return request<ProductTotals>("POST", `/stock/catalog/totals${q ? `?${q}` : ""}`, { session }, { ids });
+  },
+  /** Итоги выбранных документов — считает сервер (замечание 227). */
+  documentTotals: (session: string, kind: DocKind, ids: string[]) => request<DocumentTotals>("POST", `/stock/${kind}/totals`, { session }, { ids }),
+  /** Наценка в окне товара — считает сервер (замечание 227). */
+  markup: (session: string, unitCost: number, salePrice: number) =>
+    request<MarkupView>("POST", "/stock/calc/markup", { session }, { unit_cost: unitCost, sale_price: salePrice }),
   /** Карточка товара для экрана: остатки, закупочная по праву, история (ADR-0027). */
   productScreen: (session: string, id: string) => request<ProductScreen>("GET", `/stock/products/${id}/card`, { session }),
   /** Место размера в карточке (ADR-0036 п. 7). */

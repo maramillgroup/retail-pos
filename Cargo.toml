@@ -42,7 +42,7 @@ module-multistore = { path = "crates/modules/multistore" }
 module-mailing = { path = "crates/modules/mailing" }
 
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "tower-log"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "fs"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "fs", "time"] }
 tower = { version = "0.5", default-features = false }
 tower-http = { version = "0.6", features = ["trace", "request-id", "util", "cors"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "macros", "migrate"] }

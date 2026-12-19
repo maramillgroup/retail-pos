@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\",\n                  COALESCE(sum(d.total_cost) FILTER (WHERE d.status = 'posted'), 0)::bigint AS \"total_cost!\",\n                  COALESCE(sum(d.total_sale) FILTER (WHERE d.status = 'posted'), 0)::bigint AS \"total_sale!\",\n                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale)) FILTER (WHERE d.status = 'posted'), 0)::bigint AS \"total_sale_new!\",\n                  count(*) FILTER (WHERE d.status = 'draft') AS \"draft_count!\",\n                  COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END)\n                           FILTER (WHERE d.status = 'draft'), 0)::bigint AS \"draft_cost!\"\n           FROM documents d\n           WHERE d.id = ANY($1) AND d.store_id = $2 AND d.doc_type = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "total_cost!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "total_sale!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "total_sale_new!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "draft_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "draft_cost!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bf4fb83bd7e039b8d2354f5fe04a4040692271d4e69f922f4a2d03db0be396fd"
+}

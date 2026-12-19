@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use chrono::{Duration, NaiveDate, Utc};
-use contracts::stock::{ProductFilter, ProductList, ProductRow, ProductSizeQty, QtyByUnit};
+use contracts::stock::{
+    ProductFilter, ProductList, ProductRow, ProductSizeQty, ProductTotals, QtyByUnit, SelectionInput,
+};
 use platform::{AppError, AppResult, Ctx, Db};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -121,6 +123,30 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
         amount: rows.iter().map(|r| r.amount).sum(),
         sizes: sizes_seen,
         rows,
+    })
+}
+
+/// Итоги выбранных в списке товаров при тех же фильтрах (выбран размер — по нему; замечание 227): считает сервер.
+pub async fn selection_totals(
+    db: &Db,
+    ctx: &Ctx,
+    f: &ProductFilter,
+    input: &SelectionInput,
+) -> AppResult<ProductTotals> {
+    let list = list(db, ctx, f).await?;
+    let rows: Vec<&ProductRow> = list.rows.iter().filter(|r| input.ids.contains(&r.product_id)).collect();
+    let mut units: BTreeMap<String, i32> = BTreeMap::new();
+    for row in &rows {
+        *units.entry(row.unit_code.clone()).or_default() += row.qty;
+    }
+    Ok(ProductTotals {
+        count: i32::try_from(rows.len()).unwrap_or(i32::MAX),
+        qty: units
+            .into_iter()
+            .filter(|(_, q)| *q > 0)
+            .map(|(unit_code, qty)| QtyByUnit { unit_code, qty })
+            .collect(),
+        amount: rows.iter().map(|r| r.amount).sum(),
     })
 }
 
