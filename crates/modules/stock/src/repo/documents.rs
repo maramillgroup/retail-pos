@@ -584,11 +584,40 @@ pub async fn selection_totals(
     .await?)
 }
 
+pub struct SelectionAll {
+    pub cost: i64,
+    pub change: i64,
+}
+
+/// Выбранные документы целиком, с черновиками (строка «Выбрано»): себестоимость — по расчёту у черновика списания.
+pub async fn selection_all(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    doc_type: &str,
+    ids: &[Uuid],
+) -> AppResult<SelectionAll> {
+    Ok(sqlx::query_as!(
+        SelectionAll,
+        r#"SELECT COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id)
+                                    ELSE d.total_cost END), 0)::bigint AS "cost!",
+                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale) - d.total_sale), 0)::bigint AS "change!"
+           FROM documents d
+           WHERE d.id = ANY($1) AND d.store_id = $2 AND d.doc_type = $3"#,
+        ids,
+        store_id,
+        doc_type
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Количество выбранных: `posted_only` — для «Итого» листа (только проведённые), иначе — все выбранные.
 pub async fn selection_qty(
     conn: &mut PgConnection,
     store_id: Uuid,
     doc_type: &str,
     ids: &[Uuid],
+    posted_only: bool,
 ) -> AppResult<Vec<UnitQty>> {
     Ok(sqlx::query_as!(
         UnitQty,
@@ -596,13 +625,14 @@ pub async fn selection_qty(
            FROM document_lines l
            JOIN skus k ON k.id = l.sku_id
            JOIN products p ON p.id = k.product_id
-           JOIN documents d ON d.id = l.document_id AND d.status = 'posted'
+           JOIN documents d ON d.id = l.document_id AND (d.status = 'posted' OR NOT $4)
            WHERE d.id = ANY($1) AND d.store_id = $2 AND d.doc_type = $3
            GROUP BY p.unit_code
            ORDER BY p.unit_code"#,
         ids,
         store_id,
-        doc_type
+        doc_type,
+        posted_only
     )
     .fetch_all(conn)
     .await?)

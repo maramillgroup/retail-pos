@@ -490,22 +490,29 @@ pub async fn selection_totals(db: &Db, ctx: &Ctx, t: DocType, input: &SelectionI
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let totals = r::selection_totals(&mut tx, store, t.code(), &input.ids).await?;
-    let qty = r::selection_qty(&mut tx, store, t.code(), &input.ids).await?;
+    let qty = r::selection_qty(&mut tx, store, t.code(), &input.ids, true).await?;
+    let all_qty = r::selection_qty(&mut tx, store, t.code(), &input.ids, false).await?;
+    let all = r::selection_all(&mut tx, store, t.code(), &input.ids).await?;
     tx.commit().await?;
-    Ok(DocumentTotals {
-        count: i32::try_from(totals.count).unwrap_or(i32::MAX),
-        draft_count: i32::try_from(totals.draft_count).unwrap_or(i32::MAX),
-        qty: qty
-            .into_iter()
+    let units = |v: Vec<r::UnitQty>| -> Vec<QtyByUnit> {
+        v.into_iter()
             .map(|u| QtyByUnit {
                 unit_code: u.unit_code,
                 qty: i32::try_from(u.qty).unwrap_or(i32::MAX),
             })
-            .collect(),
+            .collect()
+    };
+    Ok(DocumentTotals {
+        count: i32::try_from(totals.count).unwrap_or(i32::MAX),
+        draft_count: i32::try_from(totals.draft_count).unwrap_or(i32::MAX),
+        qty: units(qty),
         total_cost: see_cost.then_some(totals.total_cost),
         draft_cost: see_cost.then_some(totals.draft_cost),
         total_sale: totals.total_sale,
         total_change: totals.total_sale_new - totals.total_sale,
+        all_qty: units(all_qty),
+        all_cost: see_cost.then_some(all.cost),
+        all_change: all.change,
     })
 }
 

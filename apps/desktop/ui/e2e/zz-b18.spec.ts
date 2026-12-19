@@ -648,8 +648,9 @@ test("222: «Провести приход» предупреждает, что 
   await price.fill(String(now + 1000));
   await panel.getByRole("button", { name: /^Добавить в приход/ }).click();
   // Цена изменится на весь остаток — «Точно?» (замечание 3 к b1.3).
+  // Окно появляется после ответа сервера (наценку считает сервер, замечание 227) — дождаться.
   const sure = page.getByRole("dialog").filter({ hasText: "Цена продажи изменится" });
-  if (await sure.count()) await sure.getByRole("button", { name: "Да, всё верно" }).click();
+  await sure.getByRole("button", { name: "Да, всё верно" }).click();
   await expect(page.getByRole("dialog", { name: "Добавить товар" })).toHaveCount(0);
   await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
   await clickPost(page);

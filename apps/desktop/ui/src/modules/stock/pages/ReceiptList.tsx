@@ -413,8 +413,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const selectedLine = chosen.length
     ? [
         String(chosen.length),
-        chosenTotals ? unitsText(units, chosenTotals.qty) : "",
-        seeCost && chosenTotals && chosenTotals.total_cost !== null ? `сумма закупа ${formatMoney(chosenTotals.total_cost)}` : "",
+        chosenTotals ? unitsText(units, chosenTotals.all_qty) : "",
+        seeCost && chosenTotals && chosenTotals.all_cost !== null ? `сумма закупа ${formatMoney(chosenTotals.all_cost)}` : "",
       ].filter(Boolean)
     : null;
 

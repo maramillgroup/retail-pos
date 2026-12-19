@@ -5,4 +5,8 @@ import type { QtyByUnit } from "./QtyByUnit";
  * Итоги выбранных документов: проведённые — количество и суммы, черновики — числом и суммой отдельно (как итог
  * списка, замечания 180, 247).
  */
-export type DocumentTotals = { count: number, draft_count: number, qty: Array<QtyByUnit>, total_cost: number | null, draft_cost: number | null, total_sale: number, total_change: number, };
+export type DocumentTotals = { count: number, draft_count: number, qty: Array<QtyByUnit>, total_cost: number | null, draft_cost: number | null, total_sale: number, total_change: number, 
+/**
+ * Все выбранные, с черновиками, — для строки «Выбрано».
+ */
+all_qty: Array<QtyByUnit>, all_cost: number | null, all_change: number, };

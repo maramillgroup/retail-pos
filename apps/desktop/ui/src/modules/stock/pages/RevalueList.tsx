@@ -356,7 +356,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
 
   const totals = data ? docListTotals(units, FORMS, data, `, изменение ${signed(data.total_change ?? 0)} в ценах продажи`) : null;
   const foundRest = totals?.rest ?? [];
-  const selectedLine = chosen.length ? [String(chosen.length), chosenTotals ? unitsText(units, chosenTotals.qty) : "", chosenTotals ? signed(chosenTotals.total_change) : ""].filter(Boolean) : null;
+  const selectedLine = chosen.length ? [String(chosen.length), chosenTotals ? unitsText(units, chosenTotals.all_qty) : "", chosenTotals ? signed(chosenTotals.all_change) : ""].filter(Boolean) : null;
 
   const filtered = chips.length > 0 || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);

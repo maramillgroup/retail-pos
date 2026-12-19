@@ -901,6 +901,12 @@ pub struct DocumentTotals {
     pub total_sale: i64,
     #[ts(type = "number")]
     pub total_change: i64,
+    /// Все выбранные, с черновиками, — для строки «Выбрано».
+    pub all_qty: Vec<QtyByUnit>,
+    #[ts(type = "number | null")]
+    pub all_cost: Option<i64>,
+    #[ts(type = "number")]
+    pub all_change: i64,
 }
 
 /// Итоги выбранных товаров: количество по единицам и сумма в ценах продажи.

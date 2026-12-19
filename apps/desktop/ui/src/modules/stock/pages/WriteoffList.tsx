@@ -397,8 +397,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const selectedLine = chosen.length
     ? [
         String(chosen.length),
-        chosenTotals ? unitsText(units, chosenTotals.qty) : "",
-        seeCost && chosenTotals && chosenTotals.total_cost !== null ? `${minus(chosenTotals.total_cost)} по себестоимости` : "",
+        chosenTotals ? unitsText(units, chosenTotals.all_qty) : "",
+        seeCost && chosenTotals && chosenTotals.all_cost !== null ? `${minus(chosenTotals.all_cost)} по себестоимости` : "",
       ].filter(Boolean)
     : null;
 

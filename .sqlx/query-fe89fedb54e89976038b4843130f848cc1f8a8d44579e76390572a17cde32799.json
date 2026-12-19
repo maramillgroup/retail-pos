@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(sum(CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id)\n                                    ELSE d.total_cost END), 0)::bigint AS \"cost!\",\n                  COALESCE(sum(COALESCE(d.total_sale_new, d.total_sale) - d.total_sale), 0)::bigint AS \"change!\"\n           FROM documents d\n           WHERE d.id = ANY($1) AND d.store_id = $2 AND d.doc_type = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cost!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "change!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "fe89fedb54e89976038b4843130f848cc1f8a8d44579e76390572a17cde32799"
+}
