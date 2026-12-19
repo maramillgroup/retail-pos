@@ -73,18 +73,20 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-sb__dim { position: fixed; inset: 48px 0 0 0; z-index: 18; background: var(--scrim-soft); }
 
 /* Вкладки раздела (SectionTabs). */
-.uk-stabs { position: relative; display: flex; flex-wrap: nowrap; gap: var(--space-1); border-bottom: 1px solid var(--line); overflow: visible; scrollbar-width: none; }
-.uk-stabs::-webkit-scrollbar { display: none; }
+.uk-stabs { position: relative; display: flex; border-bottom: 1px solid var(--line); min-width: 0; }
+/* Лента вкладок прокручивается вбок; у края со скрытыми вкладками — затухание и стрелка ‹ › (ADR-0036 п. 8). */
+.uk-stabs__strip { position: relative; margin-bottom: -1px; display: flex; flex-wrap: nowrap; gap: var(--space-1); flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.uk-stabs__strip::-webkit-scrollbar { display: none; }
+.uk-stabs[data-left] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 56px); mask-image: linear-gradient(to right, transparent 0, #000 56px); }
+.uk-stabs[data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to left, transparent 0, #000 56px); mask-image: linear-gradient(to left, transparent 0, #000 56px); }
+.uk-stabs[data-left][data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); }
+.uk-stabs__arrow { position: absolute; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; }
+.uk-stabs__arrow--left { left: 0; }
+.uk-stabs__arrow--right { right: 0; }
 /* Рамка фокуса — внутри вкладки: полоса вкладок прокручивается и обрезает внешнюю рамку (замечание 118 к b1.6). */
-.uk-stabs .uk-stabs__tab:focus-visible, .uk-stabs .uk-stabs__more > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--radius); }
-/* Замер ширины всех вкладок: невидимая копия, по ней решается, что уйдёт в «Ещё ▾». */
-.uk-stabs__measure { position: absolute; visibility: hidden; pointer-events: none; display: flex; gap: var(--space-1); white-space: nowrap; height: 0; overflow: hidden; }
-.uk-stabs__more { position: relative; }
-.uk-stabs__more > button { border: 0; background: transparent; font: inherit; cursor: pointer; }
-.uk-stabs__menu { position: absolute; right: 0; top: 100%; z-index: 60; display: flex; flex-direction: column; min-width: 200px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-menu); }
-.uk-stabs__menu .uk-stabs__item { min-height: 40px; border-bottom: 0; border-radius: var(--radius); margin: 0; }
-.uk-stabs__menu .uk-stabs__item:hover { background: var(--accent-soft); }
-.uk-stabs__tab { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; padding: 0 var(--space-4); font-size: var(--text-14); font-weight: 500; color: var(--ink-2); text-decoration: none; margin-bottom: -1px; white-space: nowrap; border-bottom: 3px solid transparent; box-sizing: content-box; }
+.uk-stabs .uk-stabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--radius); }
+.uk-stabs__tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; padding: 0 var(--space-4); font-size: var(--text-14); font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; box-sizing: content-box; }
+button.uk-stabs__tab { background: transparent; border-width: 0 0 3px; border-style: solid; border-color: transparent; font-family: inherit; cursor: pointer; }
 .uk-stabs__tab:hover { color: var(--accent-ink); }
 .uk-stabs__tab[aria-current="page"] { color: var(--accent-ink); font-weight: 700; border-bottom-color: var(--accent-ink); }
 .uk-stabs__tab--soon { color: var(--faint); pointer-events: none; }
@@ -706,6 +708,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-kit { display: flex; flex-direction: column; gap: var(--space-5); }
 .uk-kit__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
 .uk-kit__bar > .uk-seg2 { flex: 0 1 auto; }
+.uk-kit__bar > .uk-stabs { flex: 1 1 100%; }
 .uk-kit__h1 { margin: 0; font-size: var(--text-title); font-weight: var(--weight-bold); color: var(--ink); flex: 1 1 100%; }
 .uk-kit__block { display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); }
 .uk-kit__h2 { margin: 0; font-size: var(--text-section); font-weight: var(--weight-semibold); color: var(--ink); }
@@ -743,4 +746,3 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-table-wrap { container-type: inline-size; }
 @container (max-width: 820px) { .uk-table th, .uk-table td { padding-left: var(--space-2); padding-right: var(--space-2); } }
 /* Вкладки меряются жирным — открытая вкладка шире обычной (замечание 165). */
-.uk-stabs__measure .uk-stabs__tab { font-weight: 700; }

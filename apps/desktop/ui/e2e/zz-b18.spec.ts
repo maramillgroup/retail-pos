@@ -27,7 +27,7 @@ const TAB_KEYS: Record<string, string> = {
   Поставщики: "suppliers",
 };
 
-/** Вкладка склада по адресу: на узком окне часть вкладок — в «Ещё ▾». */
+/** Вкладка склада по адресу: на узком окне часть вкладок — за краем ленты. */
 async function stockTab(page: Page, tab: string) {
   await page.evaluate((key) => {
     window.location.hash = `#/stock/${key}`;
@@ -321,13 +321,27 @@ test("164, 165, 188, 191: на 1330 / 960 / 760 / 640 главные столб�
         for (const w of await wideTables(page)) found.push(`${width} · ${tab} › открыт: ${w}`);
       }
     }
-    // Вкладки склада не обрезаны (165): каждая видна целиком или в «Ещё».
-    await stockTab(page, "Товары");
+    // Вкладки склада (165, ADR-0036 п. 8): открытая видна целиком, у края со скрытыми вкладками — стрелка.
+    await stockTab(page, "Поставщики");
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    const cut = await tabs.locator(":scope > a, :scope > span, :scope > .uk-stabs__more > button").evaluateAll((els) => {
-      const box = els[0]?.closest("nav")?.getBoundingClientRect();
-      return box ? els.filter((e) => e.getBoundingClientRect().right > box.right + 1).map((e) => (e.textContent ?? "").trim()) : [];
+    await expect(tabs.getByRole("link", { name: "Поставщики", exact: true })).toHaveAttribute("aria-current", "page");
+    const check = () => tabs.evaluate((nav) => {
+      const strip = nav.querySelector(".uk-stabs__strip");
+      const cur = nav.querySelector('[aria-current="page"]');
+      if (!strip || !cur) return ["нет ленты"];
+      const s = strip.getBoundingClientRect();
+      const c = cur.getBoundingClientRect();
+      const out: string[] = [];
+      if (c.left < s.left - 1 || c.right > s.right + 1) out.push("открытая вкладка за краем");
+      const hiddenRight = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+      if (hiddenRight !== Boolean(nav.querySelector('[aria-label="Вкладки правее"]'))) out.push("стрелка › не по краю");
+      const hiddenLeft = strip.scrollLeft > 1;
+      if (hiddenLeft !== Boolean(nav.querySelector('[aria-label="Вкладки левее"]'))) out.push("стрелка ‹ не по краю");
+      return out;
     });
+    // Стрелки появляются после прокрутки ленты к открытой вкладке — дождаться.
+    await expect.poll(check, { timeout: 3000 }).toEqual([]).catch(() => undefined);
+    const cut = await check();
     if (cut.length) found.push(`${width} · вкладки склада обрезаны: ${cut.join(", ")}`);
   }
   expect(found).toEqual([]);
@@ -771,4 +785,42 @@ test("212: место у размера — в карточке товара у 
     window.location.hash = h ?? "";
   }, href);
   await expect(page.getByRole("table", { name: "Размеры" }).getByRole("button", { name: /^Место, размер / }).first()).toContainText(pickName);
+});
+
+test("165: вкладки на узком окне — стрелки ‹ › у скрытого края, колесо мыши листает вбок, всё помещается — стрелок нет", async ({ page }) => {
+  await enter(page);
+  await page.setViewportSize({ width: 640, height: 800 });
+  await stockTab(page, "Товары");
+  const tabs = page.getByRole("navigation", { name: "Разделы склада" });
+  const strip = tabs.locator(".uk-stabs__strip");
+  await expect(tabs.getByRole("button", { name: "Вкладки правее" })).toBeVisible();
+  await expect(tabs.getByRole("button", { name: "Вкладки левее" })).toHaveCount(0);
+  // Колесо обычной мыши над лентой — вбок, страница не уходит «Назад».
+  await strip.hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect(tabs.getByRole("button", { name: "Вкладки левее" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toContainText("Товары");
+  // Открытая вкладка сама встаёт в видимую часть.
+  await stockTab(page, "Товары");
+  await strip.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await stockTab(page, "Приход");
+  await expect.poll(() => tabs.getByRole("link", { name: "Приход", exact: true }).evaluate((a) => {
+    const s = a.parentElement?.getBoundingClientRect();
+    const c = a.getBoundingClientRect();
+    return Boolean(s && c.left >= s.left - 1 && c.right <= s.right + 1);
+  })).toBe(true);
+  // Всё помещается — стрелок нет.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(tabs.getByRole("button", { name: /^Вкладки (левее|правее)$/ })).toHaveCount(0);
+  // Те же «Вкладки» — в настройках.
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/sync";
+  });
+  const set = page.getByRole("navigation", { name: "Разделы настроек" });
+  await expect(set.locator(".uk-stabs__strip")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
 });

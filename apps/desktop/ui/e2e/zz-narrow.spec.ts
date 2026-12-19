@@ -40,10 +40,11 @@ test("890 px: поиск виден, «Фильтры», ⚙ и «Поделит
   await expect(page.locator(".uk-ltb__search")).toBeVisible();
   await expect(page.getByRole("button", { name: "Вперёд" })).toBeHidden();
   const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-  // Вкладки, которые не помещаются, — в «Ещё ▾», ничего не обрезано (замечание 165 к b1.7).
-  expect(await tabs.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  await tabs.getByRole("button", { name: "Ещё ▾" }).click();
-  await page.getByRole("menu", { name: "Ещё разделы" }).getByRole("menuitem", { name: "Поставщики" }).click();
+  // Вкладки, которые не помещаются, — лента с прокруткой и стрелкой ‹ › у скрытого края (ADR-0036 п. 8).
+  await expect(tabs.getByRole("button", { name: "Вкладки левее" })).toHaveCount(0);
+  await tabs.getByRole("button", { name: "Вкладки правее" }).click();
+  await expect(tabs.getByRole("button", { name: "Вкладки левее" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Поставщики", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Где вы" })).toContainText("Поставщики");
   // Текущая часть пути — словом, а не одной буквой (замечание 29 к b1.3).
   const last = page.getByRole("navigation", { name: "Где вы" }).locator('[aria-current="page"]');

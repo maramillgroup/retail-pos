@@ -75,7 +75,7 @@ test("витрина ui-kit у владельца: токены, детали, �
   await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toBeVisible();
   // Замечание 161: на витрине в левом меню ничего не подсвечено.
   await expect(page.getByRole("navigation", { name: "Главное меню" }).locator('[aria-current="page"]')).toHaveCount(0);
-  const parts = page.getByRole("radiogroup", { name: "Раздел витрины" });
+  const parts = page.getByRole("navigation", { name: "Раздел витрины" });
   const themes = page.getByRole("radiogroup", { name: "Тема", exact: true });
 
   for (const width of [1440, 960, 640]) {
@@ -84,7 +84,7 @@ test("витрина ui-kit у владельца: токены, детали, �
       await themes.getByRole("radio", { name: t }).click();
       await expect(root(page)).toHaveAttribute("data-theme", t === "Тёмная" ? "dark" : "light");
 
-      await parts.getByRole("radio", { name: "Токены" }).click();
+      await parts.getByRole("button", { name: "Токены", exact: true }).click();
       await expect(page.getByRole("region", { name: "Цвета" })).toContainText("--accent");
       await noSideScroll(page, `токены, ${width}, ${t}`);
 
@@ -93,18 +93,18 @@ test("витрина ui-kit у владельца: токены, детали, �
       await expect(page.getByRole("region", { name: "Скругления" }).locator("code")).toHaveText(["--radius", "--radius-lg", "--radius-pill"]);
 
       // Замечание 154: согласованный набор — семь видов и плитка, с русскими названиями и где применяется.
-      await parts.getByRole("radio", { name: "Кнопки" }).click();
+      await parts.getByRole("button", { name: "Кнопки", exact: true }).click();
       const kinds = page.getByRole("region", { name: "Кнопки — согласованный набор (ADR-0036)" }).getByRole("group");
       await expect(kinds).toHaveCount(8);
       for (const k of ["Главная", "Вторичная", "Опасная", "Текстовая", "Значок", "Сегменты", "Таблетка", "Плитка выбора"]) await expect(page.getByRole("group", { name: k, exact: true })).toBeVisible();
       await expect(page.getByRole("group", { name: "Текстовая", exact: true })).toContainText("Сбросить фильтры");
       await noSideScroll(page, `кнопки, ${width}, ${t}`);
 
-      await parts.getByRole("radio", { name: "Детали" }).click();
+      await parts.getByRole("button", { name: "Детали", exact: true }).click();
       await expect(page.getByRole("checkbox", { name: "Весь раздел «Склад»" })).toBeVisible();
       await noSideScroll(page, `детали, ${width}, ${t}`);
 
-      await parts.getByRole("radio", { name: "Список" }).click();
+      await parts.getByRole("button", { name: "Список", exact: true }).click();
       const list = page.getByRole("radiogroup", { name: "Состояние списка" });
       await expect(page.getByRole("table", { name: "Приходы" })).toBeVisible();
       await list.getByRole("radio", { name: "Загрузка" }).click();
@@ -135,7 +135,7 @@ test("витрина ui-kit у владельца: токены, детали, �
       await page.getByRole("radiogroup", { name: "Ширина" }).getByRole("radio", { name: "Широкое окно" }).click();
       await noSideScroll(page, `список, ${width}, ${t}`);
 
-      await parts.getByRole("radio", { name: "Документ" }).click();
+      await parts.getByRole("button", { name: "Документ", exact: true }).click();
       const doc = page.getByRole("radiogroup", { name: "Состояние документа" });
       await expect(page.getByRole("heading", { name: "Приход № 14" })).toBeVisible();
       // Замечание 157: в позициях — товары; у проведённого — «⋯» без корзины; история; конфликт версий; без «Отменён».
@@ -150,19 +150,19 @@ test("витрина ui-kit у владельца: токены, детали, �
       await expect(page.getByLabel("Загрузка прихода")).toBeVisible();
       await noSideScroll(page, `документ, ${width}, ${t}`);
 
-      await parts.getByRole("radio", { name: "Карточка" }).click();
+      await parts.getByRole("button", { name: "Карточка", exact: true }).click();
       await expect(page.getByRole("region", { name: "Фото и данные" })).toContainText("Остаток");
       await page.getByRole("radiogroup", { name: "Состояние карточки" }).getByRole("radio", { name: "Без фото" }).click();
       await expect(page.getByRole("region", { name: "Данные", exact: true })).toContainText("Поставщик");
       await noSideScroll(page, `карточка, ${width}, ${t}`);
 
-      await parts.getByRole("radio", { name: "Настройки" }).click();
+      await parts.getByRole("button", { name: "Настройки", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Состояние настроек" }).getByRole("radio", { name: "Ошибка в поле" }).click();
       await expect(page.getByRole("alert").filter({ hasText: "Введите название магазина" })).toBeVisible();
       await noSideScroll(page, `настройки, ${width}, ${t}`);
 
       // Замечание 159: вход — выбор сотрудника и цифры; есть ошибка, регистрация и смена PIN.
-      await parts.getByRole("radio", { name: "Вход" }).click();
+      await parts.getByRole("button", { name: "Вход", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "5", exact: true })).toBeVisible();
@@ -176,7 +176,7 @@ test("витрина ui-kit у владельца: токены, детали, �
       await noSideScroll(page, `вход, ${width}, ${t}`);
 
       // Замечание 158: панель — «Изменить товар»; переключатель состояний того же вида, что на других вкладках.
-      await parts.getByRole("radio", { name: "Панель" }).click();
+      await parts.getByRole("button", { name: "Панель", exact: true }).click();
       const pstate = page.getByRole("radiogroup", { name: "Состояние панели" });
       const panel = page.getByRole("dialog", { name: "Изменить товар" });
       await page.getByRole("button", { name: "Открыть панель" }).click();
@@ -192,7 +192,7 @@ test("витрина ui-kit у владельца: токены, детали, �
       await page.getByRole("dialog", { name: "Товар" }).getByRole("button", { name: "Закрыть" }).last().click();
       await expect(page.getByRole("dialog", { name: "Товар" })).toHaveCount(0);
 
-      await parts.getByRole("radio", { name: "Окна" }).click();
+      await parts.getByRole("button", { name: "Окна", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Вид окна" }).getByRole("radio", { name: "С PIN-кодом" }).click();
       await page.getByRole("button", { name: "Открыть окно" }).click();
       await expect(page.getByRole("dialog", { name: "Провести приход № 14?" })).toBeVisible();

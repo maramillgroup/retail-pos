@@ -123,7 +123,8 @@ export function KitShowcase() {
     <div className="uk-kit">
       <div className="uk-kit__bar">
         <h1 className="uk-kit__h1">Витрина ui-kit</h1>
-        <Segmented label="Раздел витрины" value={part} onChange={setPart} options={PARTS} />
+        {/* Разделы витрины — те же «Вкладки», что в приложении: лента со стрелками на узком окне (ADR-0036 п. 8). */}
+        <SectionTabs label="Раздел витрины" current={part} tabs={PARTS.map(([key, label]) => ({ key, label }))} onSelect={(k) => setPart(k as Part)} />
         <Segmented
           label="Тема"
           value={theme}
