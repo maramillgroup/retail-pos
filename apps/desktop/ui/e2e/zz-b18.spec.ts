@@ -239,6 +239,6 @@ test("174: шапка проведённого документа — главн
     await head.getByRole("button", { name: "Ещё", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Отменить проведение" })).toBeVisible();
     await page.keyboard.press("Escape");
-    if (tab !== "Списание") await expect(head.getByRole("link", { name: "Печать этикеток" })).toContainText("Этикетки");
+    if (tab !== "Списание") await expect(head.getByLabel("Печать этикеток")).toContainText("Этикетки");
   }
 });
