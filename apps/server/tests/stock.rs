@@ -4580,7 +4580,9 @@ async fn excel_check_price_limits_all_errors_and_blank_rows() {
         row(2, "Z-1", "37", "", "0", "", ""),
         row(3, "Z-2", "37", "", "999 999 999", "", ""),
         row(4, "Z-3", "37×0, 38×1000", "30000", "20000", "космос", "Межсезон"),
-        row(5, "   ", "  ", " ", "  ", " ", " "),
+        json!({ "line": 5, "article": "   ", "name": "  ", "category": " ", "product_type": "", "gender": " ",
+            "season": " ", "color": "", "brand": "", "material": "", "country": "", "attributes": [], "sizes": "  ",
+            "cost": " ", "price": "  ", "barcode": "" }),
     ];
     let c = post(
         &app,

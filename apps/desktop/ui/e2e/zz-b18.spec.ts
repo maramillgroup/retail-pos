@@ -518,7 +518,8 @@ test("207: место — занятая полка: ошибка у «Полк�
   const parsed = codes.map((c) => /^([A-Z])(\d+)-(\d+)$/.exec(c)).filter((m): m is RegExpExecArray => m !== null);
   const pair = parsed.flatMap((a) => parsed.filter((b) => b !== a && b[1] === a[1] && b[2] === a[2]).map((b) => [a, b] as const))[0];
   test.skip(!pair, "нет двух мест на одном стеллаже");
-  const [a, b] = pair!;
+  if (!pair) return;
+  const [a, b] = pair;
   await table.getByRole("row").filter({ hasText: a[0] }).first().click();
   const panel = page.getByRole("dialog", { name: `Место ${a[0]}` });
   await panel.getByLabel("Полка").fill(b[3]);
