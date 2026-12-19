@@ -235,14 +235,14 @@ const TZ_NAMES: Record<string, string> = {
  */
 function RegionCard({ session }: { session: string }) {
   const [c, setC] = useState<CompanyView | null>(null);
-  const [f, setF] = useState({ name: "", tax_id: "", address: "", timezone: "" });
+  const [f, setF] = useState({ name: "", tax_id: "", address: "", timezone: "", gender: "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const adopt = (x: CompanyView) => {
     setC(x);
-    setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone });
+    setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone, gender: x.new_product_gender ?? "" });
   };
   useEffect(() => {
     void api
@@ -250,7 +250,7 @@ function RegionCard({ session }: { session: string }) {
       .then(adopt)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Не удалось загрузить данные магазина"));
   }, [session]);
-  const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone));
+  const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone || f.gender !== (c.new_product_gender ?? "")));
   useLeaveGuard(changed);
   const check = (k: string): string | null => (k === "name" ? (f.name.trim() ? null : "Введите название магазина") : k === "tax_id" ? taxIdError(f.tax_id) ?? (f.tax_id.trim() ? null : "Введите БИН или ИИН") : null);
   const set = (k: keyof typeof f, v: string) => {
@@ -269,7 +269,7 @@ function RegionCard({ session }: { session: string }) {
     setBusy(true);
     setError(null);
     try {
-      adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone }));
+      adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone, new_product_gender: f.gender || null }));
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить");
@@ -314,6 +314,19 @@ function RegionCard({ session }: { session: string }) {
           </SettingsRow>
           <SettingsRow label="Часовой пояс" reserve>
             <PickList label="Часовой пояс" value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
+          </SettingsRow>
+          {/* Подставляется в новый товар; сезон нового товара всегда пустой (ADR-0036 п. 3). */}
+          <SettingsRow label="Пол новых товаров" hint="Подставляется в новый товар — в приходе и карточке">
+            <PickList
+              label="Пол новых товаров"
+              value={f.gender}
+              options={[
+                ["", "Не заполнять"],
+                ["female", "Женский"],
+                ["male", "Мужской"],
+              ]}
+              onChange={(v) => set("gender", v)}
+            />
           </SettingsRow>
           <SettingsRow label="Язык программы и чека" hint="Язык по умолчанию для магазина">
             <PickList

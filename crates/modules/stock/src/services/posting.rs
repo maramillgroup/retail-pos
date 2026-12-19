@@ -397,6 +397,12 @@ impl Posting<'_> {
         let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
         self.save_moves(conn, &ledger, 0, &locations, &batch_ids).await?;
         self.prices(conn, lines, "receipt_doc", |l| Some(l.sale_price)).await?;
+        // Место строки — у её размера (ADR-0036 п. 7).
+        let places: Vec<(Uuid, Uuid)> = lines
+            .iter()
+            .filter_map(|l| l.location_id.map(|p| (l.sku_id, p)))
+            .collect();
+        module_catalog::set_sku_locations(conn, self.ctx, &places).await?;
         // Черновые товары без строк (убраны «×») — не в справочник; остальные становятся действующими (ТЗ 9.4).
         let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
         let used: Vec<Uuid> = module_catalog::sku_infos(&mut *conn, &skus)

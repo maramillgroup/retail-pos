@@ -632,6 +632,8 @@ pub struct ProductSizeView {
     pub sold_30: i32,
     /// Без движений — размер можно убрать в правке.
     pub removable: bool,
+    /// Место этого размера — меняется в таблице «Размеры» карточки (ADR-0036 п. 7).
+    pub location_id: Option<Uuid>,
 }
 
 /// Партия закупа товара (по праву): «приход № 11 — 12 500 ₸ × 8 пар».
@@ -840,4 +842,19 @@ pub struct ImportApplyInput {
     /// Сопоставление столбцов этого файла — магазин его запоминает.
     #[serde(default)]
     pub columns: Vec<ImportColumn>,
+}
+
+/// Место размера в карточке товара или у выбранных товаров (ADR-0036 п. 7); `None` — без места.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SizeLocationInput {
+    pub location_id: Option<Uuid>,
+}
+
+/// «Указать место» у выбранных в списке товаров — всем их размерам.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductsLocationInput {
+    pub product_ids: Vec<Uuid>,
+    pub location_id: Option<Uuid>,
 }

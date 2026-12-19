@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id AS product_id, p.name, p.article,\n                  COALESCE(array_agg(v.label ORDER BY v.sort_order) FILTER (WHERE v.label IS NOT NULL), '{}') AS \"sizes!\",\n                  sum(b.qty)::bigint AS \"qty!\"\n           FROM stock_balances b\n           JOIN skus s ON s.id = b.sku_id\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE b.store_id = $1 AND b.qty > 0 AND s.location_id = $2\n           GROUP BY p.id, p.name, p.article\n           ORDER BY p.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "article",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "sizes!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "qty!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "f891833c95bfa911d53f6a0fc6d3bb7e93f496f4f59b3a8d41ab16fe4068d74f"
+}

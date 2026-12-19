@@ -4659,3 +4659,81 @@ async fn unposted_receipt_is_a_draft_and_can_be_deleted() {
         4
     );
 }
+
+/// ADR-0036 п. 7 (замечание 212 к b1.7): место — у каждого размера; в карточке правится у размера, в списке —
+/// всем размерам выбранных товаров; «Места хранения» считают товары по местам размеров.
+#[tokio::test]
+async fn place_is_per_size_card_and_bulk() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let (_, sku37, sku38, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    let zones = get(&app, &owner, "/api/v1/catalog/locations").await.body;
+    let places: Vec<Uuid> = zones
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|z| z["locations"].as_array().unwrap().iter().map(|l| id(&l["id"])))
+        .collect();
+    assert!(places.len() >= 2, "{zones:?}");
+    let (a, b) = (places[0], places[1]);
+
+    // Карточка: место только у 37.
+    let one = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/products/{product}/sizes/{sku37}/location"),
+        json!({ "location_id": a }),
+    )
+    .await;
+    assert_eq!(one.status, StatusCode::OK, "{:?}", one.body);
+    let at = |body: &Value, sku: Uuid| {
+        body["sizes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| id(&z["sku_id"]) == sku)
+            .unwrap()["location_id"]
+            .clone()
+    };
+    assert_eq!(at(&one.body, sku37), json!(a));
+    assert_ne!(at(&one.body, sku38), json!(a));
+
+    // Список: «Указать место» — всем размерам.
+    let bulk = post(
+        &app,
+        &owner,
+        "/api/v1/stock/products/location",
+        json!({ "product_ids": [product], "location_id": b }),
+    )
+    .await;
+    assert_eq!(bulk.status, StatusCode::NO_CONTENT, "{:?}", bulk.body);
+    let screen = get(&app, &owner, &format!("/api/v1/stock/products/{product}/card"))
+        .await
+        .body;
+    assert_eq!((at(&screen, sku37), at(&screen, sku38)), (json!(b), json!(b)));
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'update'",
+            product
+        )
+        .await,
+        2
+    );
+
+    // Продавцу менять место нельзя.
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let denied = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/products/{product}/sizes/{sku37}/location"),
+        json!({ "location_id": a }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+}

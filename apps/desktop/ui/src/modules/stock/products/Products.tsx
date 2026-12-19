@@ -29,9 +29,13 @@ import {
   ListScreen,
   Button,
   Pill,
+  FormPanel,
+  PanelRow,
+  PickList,
+  Skeleton,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
-import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
+import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView, type ZoneView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
@@ -177,6 +181,7 @@ export function Products({ env }: { env: StockEnv }) {
   const [error, setError] = useState<string | null>(null);
   const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [placeFor, setPlaceFor] = useState<string[] | null>(null);
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
   const [printing, setPrinting] = useState<ShareSettings | null>(null);
@@ -508,6 +513,12 @@ export function Products({ env }: { env: StockEnv }) {
                     Печать этикеток
                   </Button>
                 )}
+                {/* Место всем размерам выбранных товаров (ADR-0036 п. 7). */}
+                {can(env, "stock.products.edit") && (
+                  <Button variant="text" onClick={() => setPlaceFor(chosen.map((r) => r.product_id))}>
+                    Указать место
+                  </Button>
+                )}
                 <Button variant="text" onClick={() => setSelected(new Set())}>
                   Снять выбор
                 </Button>
@@ -530,7 +541,20 @@ export function Products({ env }: { env: StockEnv }) {
       } : undefined}
       after={
         <>
-{share && (
+{placeFor && (
+        <PlacePanel
+          session={session}
+          count={placeFor.length}
+          onSave={async (loc) => {
+            await api.setProductsLocation(session, placeFor, loc);
+            setPlaceFor(null);
+            setSelected(new Set());
+            void load();
+          }}
+          onClose={() => setPlaceFor(null)}
+        />
+      )}
+      {share && (
         <ShareDialog
           title="Товары"
           subtitle={subtitle}
@@ -585,5 +609,43 @@ export function Products({ env }: { env: StockEnv }) {
           />
       </div>
     </ListScreen>
+  );
+}
+
+/** «Указать место» у выбранных товаров: одно место — всем их размерам (ADR-0036 п. 7). */
+function PlacePanel({ session, count, onSave, onClose }: { session: string; count: number; onSave: (loc: string | null) => Promise<void>; onClose: () => void }) {
+  const [zones, setZones] = useState<ZoneView[] | null>(null);
+  const [place, setPlace] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void api
+      .locations(session)
+      .then(setZones)
+      .catch(() => setZones([]));
+  }, [session]);
+  const options = (zones ?? []).flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code]));
+  return (
+    <FormPanel
+      title="Указать место"
+      subtitle={`Выбрано: ${count} ${plural(count, ["товар", "товара", "товаров"])} — место всем их размерам`}
+      onClose={onClose}
+      primary={{
+        label: "Сохранить",
+        disabled: busy || !place,
+        onClick: () => {
+          setBusy(true);
+          setError(null);
+          void onSave(place).catch((e: unknown) => {
+            setError(e instanceof Error ? e.message : "Не удалось сохранить место");
+            setBusy(false);
+          });
+        },
+      }}
+    >
+      <PanelRow label="Место" required error={error}>
+        {(id) => (zones === null ? <Skeleton /> : <PickList id={id} label="Место" value={place} options={options} onChange={setPlace} />)}
+      </PanelRow>
+    </FormPanel>
   );
 }

@@ -252,6 +252,22 @@ export function ProductPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Новый товар: пол — по настройке магазина «Пол новых товаров» (ADR-0036 п. 3).
+  useEffect(() => {
+    if (mode.kind !== "add" || mode.scan) return;
+    let live = true;
+    void api
+      .company(session)
+      .then((c) => {
+        if (live && c.new_product_gender) setCard((x) => (x.gender ? x : { ...x, gender: c.new_product_gender ?? "" }));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Новый товар: место — с прошлого прихода.
   useEffect(() => {
     if (mode.kind === "add" && !mode.scan && defaultPlace) setPlace(defaultPlace);

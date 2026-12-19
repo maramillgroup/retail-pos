@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(DISTINCT p.id) AS \"n!\" FROM products p LEFT JOIN skus s ON s.product_id = p.id\n           WHERE (p.location_id = $1 OR s.location_id = $1) AND p.archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "150e97b142cba4c13bbe2caa2c0b732b2c07d2d54a265bb983bf1d46019097c3"
+}

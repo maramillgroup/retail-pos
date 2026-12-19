@@ -637,3 +637,16 @@ test("222: «Провести приход» предупреждает, что 
   await expect(dialog).toContainText("Изменится цена: 1 товар");
   await dialog.getByRole("button", { name: "Отмена" }).click();
 });
+
+test("172: новый товар — пол по настройке магазина («Женский» у демо-магазина), сезон пустой; настройка — в «Компании»", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/company";
+  });
+  await expect(page.getByRole("button", { name: "Пол новых товаров", exact: true })).toContainText("Женский");
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await expect(panel.getByRole("button", { name: "Пол", exact: true })).toContainText("Женское");
+  await expect(panel.getByRole("button", { name: "Сезон", exact: true })).toContainText("не указан");
+});

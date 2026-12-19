@@ -3,4 +3,8 @@
 /**
  * Сохранить «Магазин и регион»: название, БИН/ИИН, адрес, часовой пояс.
  */
-export type CompanyInput = { name: string, tax_id: string, address: string | null, timezone: string, };
+export type CompanyInput = { name: string, tax_id: string, address: string | null, timezone: string, 
+/**
+ * «Пол новых товаров»: `female`, `male` или `None` — не заполнять.
+ */
+new_product_gender?: string | null, };

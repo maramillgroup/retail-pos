@@ -25,8 +25,9 @@ import {
   CardScreen,
   MoreButton,
   ScreenLoading,
+  PickList,
 } from "@retail/ui-kit";
-import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References } from "../../../api/client";
+import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References, type ZoneView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { openDraftOf } from "../drafts";
@@ -109,14 +110,48 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   }, [toast]);
 
   const photos = usePhotos(session, card?.photo_ids ?? []);
+  const [zones, setZones] = useState<ZoneView[]>([]);
+  useEffect(() => {
+    void api
+      .locations(session)
+      .then(setZones)
+      .catch(() => undefined);
+  }, [session]);
+  const placeOptions = useMemo(() => zones.flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code])), [zones]);
+  const setSizePlace = async (sku: string, loc: string | null) => {
+    if (!data) return;
+    try {
+      setData(await api.setSizeLocation(session, data.card.id, sku, loc));
+    } catch (e) {
+      setToast({ text: errorText(env, e, "Не удалось сохранить место") ?? "Не удалось сохранить место", labels: false });
+    }
+  };
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
       { key: "size", title: "Размер", render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: "Штрихкод", render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
       { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">нет</span>) },
       { key: "sold", title: "Продано за 30 дней", render: (z) => z.sold_30 },
+      // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
+      {
+        key: "place",
+        title: "Место",
+        render: (z) =>
+          canEdit ? (
+            <PickList
+              label={`Место, размер ${z.label ?? "—"}`}
+              value={z.location_id ?? ""}
+              placeholder="нет"
+              options={[["", "нет"] as [string, string], ...placeOptions]}
+              onChange={(v) => void setSizePlace(z.sku_id, v || null)}
+            />
+          ) : (
+            (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—")
+          ),
+      },
     ],
-    [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canEdit, placeOptions],
   );
   const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
   const eventColumns: Column<ProductEvent>[] = useMemo(

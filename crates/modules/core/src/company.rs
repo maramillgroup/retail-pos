@@ -22,6 +22,7 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<CompanyView> {
         timezone: c.timezone,
         ui_lang: c.ui_lang,
         region: country::pack().region(),
+        new_product_gender: c.new_product_gender,
     })
 }
 
@@ -49,11 +50,21 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
     if address.as_deref().is_some_and(|a| a.chars().count() > 200) {
         return Err(AppError::Validation("Адрес — до 200 символов".into()));
     }
+    if input
+        .new_product_gender
+        .as_deref()
+        .is_some_and(|g| g != "female" && g != "male")
+    {
+        return Err(AppError::Validation(
+            "Пол новых товаров: женский, мужской или не заполнять".into(),
+        ));
+    }
     let clean = CompanyInput {
         name: name.to_owned(),
         tax_id,
         address,
         timezone: input.timezone.clone(),
+        new_product_gender: input.new_product_gender.clone(),
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     repo::save_company(&mut tx, ctx.tenant_id, store, &clean, by).await?;
@@ -67,7 +78,7 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
             entity_id: store,
             action: Action::Update,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "name": clean.name, "tax_id": clean.tax_id, "timezone": clean.timezone })),
+            diff: Some(serde_json::json!({ "name": clean.name, "tax_id": clean.tax_id, "timezone": clean.timezone, "new_product_gender": clean.new_product_gender })),
             comment: Some("Магазин и регион"),
         },
     )

@@ -96,6 +96,8 @@ pub struct SizeRow {
     pub sold_30: i32,
     /// Были приходы, списания, продажи или строки документов — размер не убрать (ADR-0027 п. 2).
     pub used: bool,
+    /// Место этого размера (ADR-0036 п. 7).
+    pub location_id: Option<Uuid>,
 }
 
 /// Размеры товара по порядку сетки: основной штрихкод, остаток в магазине, продано за 30 дней.
@@ -110,7 +112,8 @@ pub async fn sizes_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid)
                               AND m.at > now() - interval '30 days'), 0)::int AS "sold_30!",
                   (EXISTS (SELECT 1 FROM stock_moves m WHERE m.sku_id = k.id)
                    OR EXISTS (SELECT 1 FROM document_lines l WHERE l.sku_id = k.id)
-                   OR EXISTS (SELECT 1 FROM batches bt WHERE bt.sku_id = k.id)) AS "used!"
+                   OR EXISTS (SELECT 1 FROM batches bt WHERE bt.sku_id = k.id)) AS "used!",
+                  k.location_id
            FROM skus k
            LEFT JOIN size_values v ON v.id = k.size_value_id
            LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $1

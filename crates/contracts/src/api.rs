@@ -274,6 +274,8 @@ pub struct CompanyView {
     pub timezone: String,
     pub ui_lang: String,
     pub region: RegionInfo,
+    /// «Пол новых товаров»: `female`, `male` или не заполнять (ADR-0036 п. 3).
+    pub new_product_gender: Option<String>,
 }
 
 /// Сохранить «Магазин и регион»: название, БИН/ИИН, адрес, часовой пояс.
@@ -284,4 +286,7 @@ pub struct CompanyInput {
     pub tax_id: String,
     pub address: Option<String>,
     pub timezone: String,
+    /// «Пол новых товаров»: `female`, `male` или `None` — не заполнять.
+    #[serde(default)]
+    pub new_product_gender: Option<String>,
 }

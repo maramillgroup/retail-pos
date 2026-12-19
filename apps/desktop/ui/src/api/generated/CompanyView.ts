@@ -5,4 +5,8 @@ import type { RegionInfo } from "./RegionInfo";
  * «Настройки › Компания › Магазин и регион» (ТЗ §9.9; замечание 36 к b1.6): название, БИН/ИИН, адрес, часовой пояс;
  * страна и валюта — только просмотр; язык программы и чека — русский (казахский — позже).
  */
-export type CompanyView = { name: string, tax_id: string, address: string | null, timezone: string, ui_lang: string, region: RegionInfo, };
+export type CompanyView = { name: string, tax_id: string, address: string | null, timezone: string, ui_lang: string, region: RegionInfo, 
+/**
+ * «Пол новых товаров»: `female`, `male` или не заполнять (ADR-0036 п. 3).
+ */
+new_product_gender: string | null, };

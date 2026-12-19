@@ -118,7 +118,8 @@ pub async fn location_store(conn: &mut PgConnection, id: Uuid) -> AppResult<Opti
 
 pub async fn products_on(conn: &mut PgConnection, id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM products WHERE location_id = $1 AND archived_at IS NULL"#,
+        r#"SELECT count(DISTINCT p.id) AS "n!" FROM products p LEFT JOIN skus s ON s.product_id = p.id
+           WHERE (p.location_id = $1 OR s.location_id = $1) AND p.archived_at IS NULL"#,
         id
     )
     .fetch_one(conn)

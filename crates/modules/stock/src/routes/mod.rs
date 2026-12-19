@@ -9,8 +9,9 @@ use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentView, HistoryEntry, ImportApplyInput, ImportCheck,
     ImportCheckInput, ImportFile, LabelFields, LabelItem, LabelsPrinted, NewProductInput, PlaceFilter, PlaceGoods,
-    PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter, ProductList, ProductScreen, RevaluePrice,
-    RevaluePriceInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
+    PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter, ProductList, ProductScreen,
+    ProductsLocationInput, RevaluePrice, RevaluePriceInput, SizeLocationInput, SizeRange, StockProduct, SupplierFilter,
+    SupplierList, UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -31,6 +32,16 @@ pub fn routes() -> Routes {
             "/products/{id}",
             Access::Permission(Permission::StockProductsEdit),
             product_edit,
+        )
+        .post(
+            "/products/{id}/sizes/{sku}/location",
+            Access::Permission(Permission::StockProductsEdit),
+            size_location,
+        )
+        .post(
+            "/products/location",
+            Access::Permission(Permission::StockProductsEdit),
+            products_location,
         )
         .get(
             "/size-range",
@@ -244,6 +255,27 @@ async fn product_edit(
     Json(b): Json<ProductEditInput>,
 ) -> AppResult<Json<ProductScreen>> {
     Ok(Json(product_card::edit(&s.db, &ctx, id, &b).await?))
+}
+
+/// Место размера в таблице «Размеры» карточки (ADR-0036 п. 7).
+async fn size_location(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path((id, sku)): Path<(Uuid, Uuid)>,
+    Json(b): Json<SizeLocationInput>,
+) -> AppResult<Json<ProductScreen>> {
+    module_catalog::set_size_location(&s.db, &ctx, id, sku, b.location_id).await?;
+    Ok(Json(product_card::screen(&s.db, &ctx, id).await?))
+}
+
+/// «Указать место» у выбранных в списке товаров — всем размерам (ADR-0036 п. 7).
+async fn products_location(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<ProductsLocationInput>,
+) -> AppResult<StatusCode> {
+    module_catalog::set_products_location(&s.db, &ctx, &b.product_ids, b.location_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list_places(State(s): State<AppState>, ctx: Ctx, Query(f): Query<PlaceFilter>) -> AppResult<Json<PlaceList>> {
