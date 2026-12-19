@@ -170,7 +170,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     markOffline();
     // Нет связи — чтение отдаёт последний ответ сервера: список и карточка остаются на экране, плашка «Нет связи —
     // данные на 13:49» — в каркасе (замечание 142 к b1.6). Изменения не уходят.
-    const cached = method === "GET" ? lastGet.get(cacheKey(path, auth)) : undefined;
+    // Тот же список с другим поиском или фильтром, которого ещё не было, — последний ответ этого списка (замечание 192).
+    const cached = method === "GET" ? (lastGet.get(cacheKey(path, auth)) ?? lastGet.get(cacheKey(basePath(path), auth))) : undefined;
     if (cached !== undefined) return cached as T;
     throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
   }
@@ -188,6 +189,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     const k = cacheKey(path, auth);
     lastGet.delete(k);
     lastGet.set(k, data);
+    lastGet.set(cacheKey(basePath(path), auth), data);
     if (lastGet.size > 300) lastGet.delete(lastGet.keys().next().value as string);
   }
   return data as T;
@@ -196,6 +198,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
 /** Последние ответы чтения — только в памяти, на время работы программы; у каждого сотрудника свои. */
 const lastGet = new Map<string, unknown>();
 const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ?? ""} ${path}`;
+const basePath = (path: string) => `${path.split("?")[0]}?*`;
 
 export const api = {
   registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req),

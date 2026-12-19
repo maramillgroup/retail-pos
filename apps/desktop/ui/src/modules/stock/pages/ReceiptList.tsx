@@ -33,6 +33,7 @@ import {
   sortRows,
   ListScreen,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
@@ -144,6 +145,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [panel, setPanel] = useState(false);
   const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
   const resetDraft = useMemo(() => {
@@ -430,6 +432,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead={INFO.lead}
       toolbar={{
         search: search,

@@ -960,7 +960,6 @@ export function ProductPanel({
           {(id) => (
             <MoneyInput
               id={id}
-              placeholder="0 ₸"
               value={cost}
               onChange={(v) => {
                 setCost(v);
@@ -975,7 +974,6 @@ export function ProductPanel({
           {(id) => (
             <MoneyInput
               id={id}
-              placeholder="0 ₸"
               value={price}
               onChange={(v) => {
                 setPrice(v);
@@ -995,7 +993,7 @@ export function ProductPanel({
             <SuggestInput
               id={id}
               options={lists[`${ids}-places`]}
-              placeholder="начните вводить: A2"
+              placeholder={`начните вводить: ${locations[0]?.code ?? "A1-1"}`}
               value={place}
               onChange={(v) => {
                 setPlace(v);

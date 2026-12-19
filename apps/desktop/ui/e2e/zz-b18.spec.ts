@@ -127,3 +127,97 @@ test("177, 163: меню «Значки» — подсказка общего в
   // Вернуть полное меню для следующих тестов.
   await toggle.click();
 });
+
+async function newReceipt(page: Page) {
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+test("171: пустые цены в «Добавить товар» — пустое поле, а не «0 ₸»; подсказка места — по кодам магазина", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  for (const label of ["Закупочная цена, за ед.", "Цена продажи"]) {
+    const f = panel.getByLabel(label);
+    await expect(f).toHaveValue("");
+    expect(await f.getAttribute("placeholder")).not.toMatch(/0\s*₸/);
+  }
+  await expect(panel.getByLabel("Место")).toHaveAttribute("placeholder", /^начните вводить: \S+$/);
+});
+
+test("205: в переоценке фото — только при причине «Мелкий дефект»", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Переоценка");
+  await page.getByRole("button", { name: "Новая переоценка", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новая переоценка", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("button", { name: /, размер / }).first().click();
+  await panel.getByRole("radio", { name: "Ошибка в цене" }).click();
+  await expect(panel.getByRole("button", { name: "Добавить фото" })).toHaveCount(0);
+  await panel.getByRole("radio", { name: "Мелкий дефект" }).click();
+  await expect(panel.getByRole("button", { name: "Добавить фото" })).toBeVisible();
+});
+
+test("192–195: без связи — последние данные списков, одна плашка, кнопки изменений серые и не нажимаются, «Роли» без вечной загрузки", async ({ page }) => {
+  await enter(page);
+  // Списки открыты до обрыва — потом показываются последние данные (192).
+  for (const tab of ["Приход", "Списание", "Места хранения", "Поставщики"]) {
+    await stockTab(page, tab);
+    await expect(page.locator(".uk-table-wrap table").first()).toBeVisible();
+  }
+  await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
+  for (const tab of ["Приход", "Списание", "Места хранения", "Поставщики"]) {
+    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+    await expect(page.locator(".uk-shell__offline")).toContainText(/Нет связи с сервером — данные на \d\d:\d\d/);
+    await expect(page.locator(".uk-table-wrap table").first(), tab).toBeVisible();
+    // Одна общая плашка, без второй красной в списке (193).
+    await expect(page.getByRole("button", { name: "Повторить" })).toHaveCount(0);
+  }
+  // «+» серый и не открывает ничего (194).
+  const plus = page.getByRole("button", { name: "Новый поставщик", exact: true });
+  expect(Number(await plus.evaluate((n) => getComputedStyle(n).opacity))).toBeLessThan(1);
+  await plus.click({ force: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // «Роли» без данных — «нет связи», а не полосы загрузки (195).
+  await page.evaluate(() => {
+    window.location.hash = "#/settings";
+  });
+  await expect(page.getByText("Нет связи с сервером — роли появятся, когда связь вернётся")).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.unroute("**/api/v1/**");
+  await expect(page.locator(".uk-shell__offline")).toHaveCount(0, { timeout: 15_000 });
+});
+
+test("186: «Смена пользователя» — прежний сотрудник уже выбран, вернуться можно только его PIN-кодом", async ({ page }) => {
+  await enter(page);
+  await page.locator(".uk-store__btn").first().click();
+  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Дарья С. — Владелец");
+  await typePin(page, "0000");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+});
+
+test("189: до первого экрана программы — экран загрузки на фоне программы, а не белое окно", async ({ page }) => {
+  // Скрипт программы задерживается — видно то, что показывает окно до него.
+  await page.route("**/assets/*.js", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.continue();
+  });
+  await page.goto("/");
+  await expect(page.getByRole("status", { name: "Загрузка программы" })).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe("rgb(255, 255, 255)");
+  await page.unroute("**/assets/*.js");
+  await expect(page.getByRole("heading", { name: /Регистрация компьютера|Вход в систему/ })).toBeVisible();
+});

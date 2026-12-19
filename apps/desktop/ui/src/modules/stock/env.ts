@@ -17,5 +17,7 @@ export function errorText(env: StockEnv, e: unknown, fallback: string): string |
     env.onLock(null);
     return null;
   }
+  // Нет связи — одна общая плашка каркаса, без второй красной на экране (замечание 193).
+  if (e instanceof RequestError && e.offline) return null;
   return e instanceof RequestError ? e.message : fallback;
 }

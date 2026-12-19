@@ -470,7 +470,7 @@ export function ProductEdit({
           </div>
         )}
         <PanelRow label="Место" error={errs.place} check={placeErr}>
-          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder="начните вводить: A2"
+          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder={`начните вводить: ${locations[0]?.code ?? "A1-1"}`}
               value={place}
               onChange={(v) => {
                 setPlace(v);

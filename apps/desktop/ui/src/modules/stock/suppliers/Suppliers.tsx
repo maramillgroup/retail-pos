@@ -26,6 +26,7 @@ import {
   sheetPaper,
   sortRows,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -65,6 +66,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const [q, setQ] = useState(search);
   const [data, setData] = useState<SupplierList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [card, setCard] = useState<SupplierView | "new" | null>(null);
@@ -192,6 +194,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead="Поставщики товара: реквизиты и контакты. Поставщик выбирается в приходе; по нему видны приходы и сумма закупа"
       toolbar={{
         search,

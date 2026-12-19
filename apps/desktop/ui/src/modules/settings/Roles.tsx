@@ -17,8 +17,10 @@ import {
   Checkbox,
   DisclosureHead,
   Segmented,
+  EmptyState,
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
+import { useLink } from "../../api/link";
 import { SettingsTabs } from "./tabs";
 
 /** Блоки Главной (ТЗ 5.3): код на сервере → подпись. */
@@ -140,11 +142,14 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     setEditing(false);
   }, [roleId]);
   const [creating, setCreating] = useState(false);
+  const link = useLink();
   const [toast, setToast] = useState<string | null>(null);
 
   const fail = useCallback(
     (e: unknown, text: string) => {
       if (e instanceof RequestError && e.status === 401) onLock(null);
+      // Нет связи — общая плашка каркаса, без второй красной (замечания 193, 195).
+      else if (e instanceof RequestError && e.offline) return;
       else setError(e instanceof RequestError ? e.message : text);
     },
     [onLock],
@@ -319,6 +324,14 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
 
   const pickRole = (id: string) => (dirty && id !== roleId ? setLeaveTo(id) : setRoleId(id));
 
+  // Связи нет, а ролей ещё не загружали — не бесконечная загрузка, а «нет связи» (замечание 195).
+  if (roles === null && (link.offline || error)) {
+    return (
+      <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead="Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены">
+        {error ? <ErrorBanner message={error} onRetry={() => void loadRoles()} /> : <EmptyState text="Нет связи с сервером — роли появятся, когда связь вернётся" />}
+      </SettingsScreen>
+    );
+  }
   return (
     <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead="Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены">
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}

@@ -126,6 +126,7 @@ export function RevaluePanel({
     const rank = (n: string) => (ORDER.indexOf(n) >= 0 ? ORDER.indexOf(n) : 50);
     return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
   }, [reasons]);
+  const defect = choices.find((r) => r.id === reason)?.name.toLowerCase().includes("дефект") ?? false;
 
   // Товар: остатки по размерам и «закупочная» — из поиска по складу, карточка — для сводки и характеристик.
   const productId = edit?.product_id ?? product?.product_id ?? null;
@@ -524,12 +525,12 @@ export function RevaluePanel({
                 {reasonErr ?? ""}
               </span>
             )}
-            {/* Проведённая без фото и без комментария — этих блоков нет (как проведённое списание). */}
-            {(!view || photos.length > 0) && (
+            {/* Фото — только при причине «Мелкий дефект» (замечание 205); проведённая без фото — блока нет. */}
+            {(photos.length > 0 || (!view && defect)) && (
               <PhotoPicker
                 urls={photos}
                 busy={uploading}
-                caption="фото, если уценка из-за дефекта"
+                caption="фото дефекта"
                 onAdd={view ? undefined : (f) => void addPhoto(f)}
                 onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
                 onOpen={setViewer}

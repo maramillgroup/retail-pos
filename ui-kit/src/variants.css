@@ -410,4 +410,11 @@ div.imp-step { cursor: default; }
 
 /* Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах; кнопки, которые меняют данные, неактивны. */
 .uk-shell__offline { position: sticky; top: 0; z-index: 20; margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--text-14); }
-.uk-shell[data-offline="true"] :is(.uk-tb--primary, .uk-btn--primary, .uk-btn--danger) { opacity: 0.45; pointer-events: none; }
+/* Нет связи (замечание 194): кнопки, которые меняют данные, — серые, нажатие не проходит, подсказка «Нет связи».
+   Признак — у корня окна: панели и окна подтверждения тоже под ним. Печать и «Поделиться» работают. */
+:root[data-offline="true"] :is(.uk-tb--primary, .uk-tb--text, .uk-btn--primary, .uk-btn--danger, .uk-plusmenu__item, [data-changes]) { opacity: 0.45; cursor: not-allowed; position: relative; }
+:root[data-offline="true"] :is(.uk-tb--primary, .uk-tb--text, .uk-btn--primary, .uk-btn--danger, [data-changes]):hover::after {
+  content: "Нет связи — изменения недоступны"; position: absolute; top: calc(100% + 6px); right: 0; z-index: 90; pointer-events: none;
+  width: max-content; max-width: 280px; padding: var(--space-1) var(--space-2); border-radius: var(--radius); background: var(--tooltip-bg); color: var(--tooltip-ink);
+  font-size: var(--text-12); font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: var(--shadow-menu);
+}

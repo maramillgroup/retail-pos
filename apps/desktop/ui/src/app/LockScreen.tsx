@@ -19,12 +19,15 @@ export function LockScreen({
   deviceToken,
   storeName,
   reason,
+  previous = null,
   onLogin,
   onDeviceRevoked,
 }: {
   deviceToken: string;
   storeName: string;
   reason: string | null;
+  /** Кто работал до «Смены пользователя» — выбран в списке сразу. */
+  previous?: string | null;
   onLogin: (r: LoginResponse, enteredPin: string | null) => void;
   onDeviceRevoked: () => void;
 }) {
@@ -41,11 +44,12 @@ export function LockScreen({
       const list = await api.lockScreenUsers(deviceToken);
       setUsers(list);
       if (list.length === 1) setSelected(list[0]);
+      else if (previous) setSelected(list.find((u) => u.user_id === previous) ?? null);
     } catch (e) {
       if (e instanceof RequestError && e.code === "device_unknown") onDeviceRevoked();
       else setLoadError(e instanceof RequestError ? e.message : "Не удалось загрузить сотрудников");
     }
-  }, [deviceToken, onDeviceRevoked]);
+  }, [deviceToken, onDeviceRevoked, previous]);
 
   useEffect(() => {
     void load();

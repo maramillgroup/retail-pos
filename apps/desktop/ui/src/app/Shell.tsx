@@ -207,6 +207,27 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах, данные остаются; связь вернулась — экран
   // загружается заново сам, если не открыта панель или окно с введёнными данными.
   const link = useLink();
+  // Нет связи: признак у корня окна (серые кнопки изменений во всём окне, в панелях и окнах тоже); нажатие на них
+  // не проходит (замечание 194).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!link.offline) {
+      delete root.dataset.offline;
+      return;
+    }
+    root.dataset.offline = "true";
+    const block = (e: MouseEvent) => {
+      const t = (e.target as Element | null)?.closest?.(".uk-tb--primary, .uk-tb--text, .uk-btn--primary, .uk-btn--danger, .uk-plusmenu__item, [data-changes]");
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("click", block, true);
+    return () => {
+      document.removeEventListener("click", block, true);
+      delete root.dataset.offline;
+    };
+  }, [link.offline]);
   const [epoch, setEpoch] = useState(0);
   useReconnect(
     useCallback(() => {

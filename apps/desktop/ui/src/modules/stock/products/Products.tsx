@@ -30,6 +30,7 @@ import {
   Button,
   Pill,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -174,6 +175,7 @@ export function Products({ env }: { env: StockEnv }) {
   const [q, setQ] = useState(search);
   const [data, setData] = useState<ProductList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
@@ -396,6 +398,7 @@ export function Products({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead="Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения"
       toolbar={{
         search: search,

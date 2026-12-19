@@ -27,6 +27,7 @@ import {
   sortRows,
   ListScreen,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -74,6 +75,7 @@ export function Places({ env }: { env: StockEnv }) {
   const [data, setData] = useState<PlaceList | null>(null);
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [panel, setPanel] = useState<Panel>(null);
@@ -215,6 +217,7 @@ export function Places({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead="Места хранения в зале и на складе. Код места — зона, стеллаж, полка; метку места сканируют при раскладке и инвентаризации"
       toolbar={{
         search: search,

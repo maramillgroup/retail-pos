@@ -199,7 +199,8 @@ pub fn support_menu(app: AppHandle, show: bool) {
         };
         match (show, help.get("support")) {
             (true, None) => {
-                if let Ok(item) = MenuItem::with_id(&app, "support", "Написать в поддержку", true, None::<&str>) {
+                if let Ok(item) = MenuItem::with_id(&app, "support", "Написать в поддержку", true, None::<&str>)
+                {
                     let _ = help.append(&item);
                 }
             }
