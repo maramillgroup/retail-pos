@@ -242,3 +242,80 @@ test("174: шапка проведённого документа — главн
     if (tab !== "Списание") await expect(head.getByLabel("Печать этикеток")).toContainText("Этикетки");
   }
 });
+
+test("202: навигация — Ctrl/⌘ [ ], Ctrl/⌘ 1…8, Alt+← →, боковые кнопки мыши, свайп по тачпаду", async ({ page }) => {
+  await enter(page);
+  const hash = () => page.evaluate(() => window.location.hash);
+  await stockTab(page, "Поставщики");
+  await expect.poll(hash).toContain("suppliers");
+  // Разделы меню по порядку: 1 — первый после РМК.
+  await page.keyboard.press("Control+Digit1");
+  await expect.poll(hash).toBe("#/home");
+  await page.keyboard.press("Control+BracketLeft");
+  await expect.poll(hash).toContain("suppliers");
+  await page.keyboard.press("Control+BracketRight");
+  await expect.poll(hash).toBe("#/home");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect.poll(hash).toContain("suppliers");
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect.poll(hash).toBe("#/home");
+  // Боковая кнопка мыши «назад».
+  await page.evaluate(() => window.dispatchEvent(new MouseEvent("mouseup", { button: 3, bubbles: true })));
+  await expect.poll(hash).toContain("suppliers");
+  await page.evaluate(() => window.dispatchEvent(new MouseEvent("mouseup", { button: 4, bubbles: true })));
+  await expect.poll(hash).toBe("#/home");
+  // Свайп двумя пальцами вправо — назад.
+  await page.mouse.move(700, 450);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(-60, 0);
+  await expect.poll(hash).toContain("suppliers");
+});
+
+/** Таблицы, которые не помещаются в окно: подпись, на сколько px, ширины столбцов — для поиска причины. */
+async function wideTables(page: Page): Promise<string[]> {
+  return page.locator(".uk-table-wrap").evaluateAll((ws) =>
+    ws
+      .filter((w) => w.scrollWidth > w.clientWidth + 1)
+      .map((w) => {
+        const cols = [...w.querySelectorAll("thead th")].map((th) => `${(th.textContent ?? "").trim() || "□"} ${Math.round(th.getBoundingClientRect().width)}`);
+        return `«${w.querySelector("caption")?.textContent ?? "таблица"}»: шире на ${w.scrollWidth - w.clientWidth} px (окно ${w.clientWidth}; ${cols.join(", ")})`;
+      }),
+  );
+}
+
+test("164, 165, 188, 191: на 1330 / 960 / 760 / 640 главные столбцы списков и документов видны без прокрутки, вкладки склада видны", async ({ page }) => {
+  await enter(page);
+  const found: string[] = [];
+  const lists: [string, string][] = [
+    ["Товары", "Товары"],
+    ["Приход", "Приходы"],
+    ["Списание", "Списания"],
+    ["Переоценка", "Переоценки"],
+    ["Места хранения", "Места хранения"],
+    ["Поставщики", "Поставщики"],
+  ];
+  for (const width of [1330, 960, 760, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [tab, caption] of lists) {
+      await stockTab(page, tab);
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.getByRole("table", { name: caption })).toBeVisible();
+      for (const w of await wideTables(page)) found.push(`${width} · ${tab}: ${w}`);
+      // Документ и карточка из списка: первая строка.
+      if (tab !== "Места хранения" && tab !== "Поставщики") {
+        await page.getByRole("table", { name: caption }).locator("tbody a.uk-rowlink").first().click();
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+        await expect(page.locator(".uk-table-wrap").first()).toBeVisible();
+        for (const w of await wideTables(page)) found.push(`${width} · ${tab} › открыт: ${w}`);
+      }
+    }
+    // Вкладки склада не обрезаны (165): каждая видна целиком или в «Ещё».
+    await stockTab(page, "Товары");
+    const tabs = page.getByRole("navigation", { name: "Разделы склада" });
+    const cut = await tabs.locator("a, span").evaluateAll((els) => {
+      const box = els[0]?.closest("nav")?.getBoundingClientRect();
+      return box ? els.filter((e) => e.getBoundingClientRect().right > box.right + 1).map((e) => (e.textContent ?? "").trim()) : [];
+    });
+    if (cut.length) found.push(`${width} · вкладки склада обрезаны: ${cut.join(", ")}`);
+  }
+  expect(found).toEqual([]);
+});

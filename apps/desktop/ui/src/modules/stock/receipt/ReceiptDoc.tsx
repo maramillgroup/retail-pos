@@ -444,7 +444,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     // «Закупочная цена»; «Сумма закупа» и «×» остаются видны.
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
     { key: "cost", hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="uk-imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
-    { key: "price", title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
+    { key: "price", hideBelow: 760, title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
     { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
     {
       key: "x",
@@ -470,8 +470,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
-    { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
+    { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", hideBelow: 600, title: "Комментарий", render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
@@ -619,7 +619,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
             rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}`}
             order={lineView.order}
             hidden={lineView.hidden}
-            minWidth={960}
+            minWidth={520}
           />
         )}
       </DocSection>
@@ -655,7 +655,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : history.length === 0 ? (
           <div className="uk-ds__empty">Записей пока нет</div>
         ) : (
-          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
+          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
         )}
       </DocSection>
       }

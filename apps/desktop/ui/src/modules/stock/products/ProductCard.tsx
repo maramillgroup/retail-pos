@@ -296,7 +296,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             rowKey={(z) => z.sku_id}
             order={sizeView.order}
             hidden={sizeView.hidden}
-            minWidth={600}
+            minWidth={480}
             // Открыли сканом — отсканированный размер подсвечен (замечание 50 к b1.2).
             rowTone={(z) => (z.sku_id === hashParam(window.location.hash, "sku") ? "active" : undefined)}
           />
@@ -323,7 +323,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             rowLabel={(e) => e.document ?? e.title}
             order={eventView.order}
             hidden={eventView.hidden}
-            minWidth={900}
+            minWidth={480}
             footer={
               data.history_count > data.history.length ? (
                 <MoreButton onClick={() => void openHistory()}>Показать всю историю · {data.history_count} ›</MoreButton>

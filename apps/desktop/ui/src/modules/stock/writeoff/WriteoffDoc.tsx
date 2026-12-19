@@ -441,14 +441,14 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       ),
     },
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "supplier", title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
+    { key: "supplier", hideBelow: 1100, title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
     // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
     {
       key: "reason",
       title: "Причина",
       render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === "брак" ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
     },
-    { key: "photo", title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
+    { key: "photo", hideBelow: 900, title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
     {
       key: "cost",
       title: "Себестоимость",
@@ -474,8 +474,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
-    { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
+    { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", hideBelow: 600, title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("writeoff.lines", lineColumns);
   const [histView, setHistView] = useStoredView("writeoff.history", histColumns);
@@ -593,7 +593,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonLabel(l)}`}
             order={lineView.order}
             hidden={lineView.hidden}
-            minWidth={1000}
+            minWidth={520}
           />
         )}
       </DocSection>
@@ -628,7 +628,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : history.length === 0 ? (
           <div className="uk-ds__empty">Записей пока нет</div>
         ) : (
-          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
+          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
         )}
       </DocSection>
       }

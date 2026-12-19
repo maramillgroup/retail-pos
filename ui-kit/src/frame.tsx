@@ -276,41 +276,76 @@ export interface SectionTab {
 
 /** Вкладки раздела (макет SectionTabs). */
 export function SectionTabs({ label, tabs, current }: { label: string; tabs: SectionTab[]; current: string }) {
-  // Не помещаются в строку — прокрутка вбок, открытая вкладка всегда видна (§8.5; замечание 12 к b1.4,
-  // вместо «Ещё ▾»). Тень у края — «есть ещё».
+  // Не помещаются в строку — лишние в «Ещё ▾», открытая вкладка всегда на виду (§8.5; замечание 165 к b1.7:
+  // обрезанная «Места хр…» и вкладки за краем незаметны).
   const nav = useRef<HTMLElement>(null);
-  const [more, setMore] = useState<"" | "left" | "right" | "both">("");
+  const measure = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(tabs.length);
+  const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
     const el = nav.current;
-    if (!el) return;
-    el.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const check = () => {
-      const l = el.scrollLeft > 2;
-      const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-      setMore(l && r ? "both" : l ? "left" : r ? "right" : "");
+    const m = measure.current;
+    if (!el || !m) return;
+    const calc = () => {
+      const widths = [...m.children].map((c) => (c as HTMLElement).getBoundingClientRect().width);
+      const moreW = widths.pop() ?? 0;
+      const gap = 4;
+      const room = el.clientWidth;
+      const total = widths.reduce((a, w) => a + w + gap, 0);
+      if (total <= room) return setFit(tabs.length);
+      let used = moreW;
+      let n = 0;
+      for (const w of widths) {
+        if (used + w + gap > room) break;
+        used += w + gap;
+        n++;
+      }
+      setFit(Math.max(1, n));
     };
-    check();
-    el.addEventListener("scroll", check, { passive: true });
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    calc();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(calc);
     ro?.observe(el);
-    return () => {
-      el.removeEventListener("scroll", check);
-      ro?.disconnect();
-    };
-  }, [tabs, current]);
+    return () => ro?.disconnect();
+  }, [tabs]);
+  const tab = (t: SectionTab, cls = "uk-stabs__tab") =>
+    t.href ? (
+      <a key={t.key} className={cls} href={t.href} aria-current={t.key === current ? "page" : undefined} role={cls.includes("item") ? "menuitem" : undefined} onClick={() => setOpen(false)}>
+        {t.label}
+      </a>
+    ) : (
+      <span key={t.key} className={`${cls} uk-stabs__tab--soon`} aria-disabled="true">
+        {t.label}
+        <span className="uk-stabs__soon">скоро</span>
+      </span>
+    );
+  // Открытая вкладка — всегда в строке: если она за краем, встаёт на место последней видимой.
+  let shown = tabs.slice(0, fit);
+  const cur = tabs.find((t) => t.key === current);
+  if (cur && !shown.includes(cur) && shown.length) shown = [...shown.slice(0, -1), cur];
+  const hidden = tabs.filter((t) => !shown.includes(t));
   return (
-    <nav ref={nav} className="uk-stabs" aria-label={label} data-more={more || undefined}>
-      {tabs.map((t) =>
-        t.href ? (
-          <a key={t.key} className="uk-stabs__tab" href={t.href} aria-current={t.key === current ? "page" : undefined}>
+    <nav ref={nav} className="uk-stabs" aria-label={label}>
+      <div ref={measure} className="uk-stabs__measure" aria-hidden="true">
+        {tabs.map((t) => (
+          <span key={t.key} className="uk-stabs__tab">
             {t.label}
-          </a>
-        ) : (
-          <span key={t.key} className="uk-stabs__tab uk-stabs__tab--soon" aria-disabled="true">
-            {t.label}
-            <span className="uk-stabs__soon">скоро</span>
+            {!t.href && <span className="uk-stabs__soon">скоро</span>}
           </span>
-        ),
+        ))}
+        <span className="uk-stabs__tab">Ещё ▾</span>
+      </div>
+      {shown.map((t) => tab(t))}
+      {hidden.length > 0 && (
+        <span className="uk-stabs__more">
+          <button type="button" className="uk-stabs__tab" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Ещё ▾
+          </button>
+          {open && (
+            <span className="uk-stabs__menu" role="menu" aria-label="Ещё разделы">
+              {hidden.map((t) => tab(t, "uk-stabs__tab uk-stabs__item"))}
+            </span>
+          )}
+        </span>
       )}
     </nav>
   );
