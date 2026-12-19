@@ -109,7 +109,7 @@ test("«Настройки › Печать»: после оплаты — «П�
   });
   const after = page.getByRole("radiogroup", { name: "После оплаты" });
   await expect(after.getByRole("radio", { name: "Спрашивать" })).toHaveAttribute("aria-checked", "true");
-  await after.getByRole("radio", { name: "Печатать" }).click();
+  await after.getByRole("radio", { name: "Печатать", exact: true }).click();
   expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBe("print");
   await after.getByRole("radio", { name: "Спрашивать" }).click();
   expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBeNull();
