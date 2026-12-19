@@ -155,6 +155,13 @@ export async function openSupportChat(phone: string): Promise<void> {
   else window.open(`https://wa.me/${phone}`, "_blank", "noopener");
 }
 
+/** Чек покупателю в WhatsApp: номер — только цифры с кодом страны, текст чека готовый (ADR-0038 п. 7). */
+export async function openWhatsApp(phone: string, text: string): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("open_whatsapp", { phone, text });
+  else window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+}
+
 /**
  * Токен компьютера в хранилище ОС (Связка ключей macOS, Диспетчер учётных данных Windows; замечания 7, 38 к b1.3).
  * В браузере и на системе без хранилища — `undefined`: окно хранит токен у себя.

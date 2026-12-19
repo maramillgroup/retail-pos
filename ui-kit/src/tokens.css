@@ -61,6 +61,8 @@
   --rmk: #c62828;
   --rmk-strong: #a51e1e;
   --on-rmk: #ffffff;
+  /* Возврат в РМК — полоса другого цвета (макет RMK, mode return). */
+  --rmk-return: #8a4208;
   --danger: #b3261e;
   --danger-strong: #b3261e;
   --on-danger: #ffffff;
@@ -95,6 +97,8 @@
   /* Печать — цвета бумаги, одинаковые в обеих темах (§8.2: печать из тех же токенов). */
   --paper: #ffffff;
   --paper-ink: #1b1b19;
+  /* Чек на термопринтере — только чёрный (замечание 259 к b1.8). */
+  --paper-ink-print: #000000;
   --paper-muted: #5c5c55;
   --paper-line: #9a9a92;
   --paper-head: #f1f1ec;

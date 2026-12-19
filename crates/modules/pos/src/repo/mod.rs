@@ -579,3 +579,10 @@ pub async fn reason_of(conn: &mut PgConnection, id: Uuid, operation: &str) -> Ap
     .fetch_optional(conn)
     .await?)
 }
+
+pub async fn set_fiscal(conn: &mut PgConnection, id: Uuid, fiscal: Option<&str>) -> AppResult<()> {
+    sqlx::query!("UPDATE pos_checks SET fiscal_number = $2 WHERE id = $1", id, fiscal)
+        .execute(conn)
+        .await?;
+    Ok(())
+}

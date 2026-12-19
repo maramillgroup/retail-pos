@@ -11,6 +11,9 @@ const STORE_KEY = "retail.store_name";
 const MENU_KEY = "retail.menu_mode";
 /** Цифры в окнах PIN-кода — настройка компьютера, не сотрудника (ADR-0036 п. 2). */
 const PIN_PAD_KEY = "retail.pin_pad";
+/** Что делать с товарным чеком после оплаты (ADR-0038 п. 7) — настройка этого компьютера кассы. */
+const AFTER_PAY_KEY = "retail.after_pay";
+export type AfterPay = "print" | "none" | "ask";
 
 function get(key: string): string | null {
   try {
@@ -63,6 +66,13 @@ function dropLegacy() {
 }
 
 export const prefs = {
+  afterPay(): AfterPay {
+    const v = get(AFTER_PAY_KEY);
+    return v === "print" || v === "none" ? v : "ask";
+  },
+  saveAfterPay(v: AfterPay) {
+    set(AFTER_PAY_KEY, v === "ask" ? null : v);
+  },
   pinPad(): boolean {
     return get(PIN_PAD_KEY) === "1";
   },

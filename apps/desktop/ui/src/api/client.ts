@@ -24,6 +24,22 @@ import type { ProductFilter } from "./generated/ProductFilter";
 import type { ProductScreen } from "./generated/ProductScreen";
 import type { ProductSizeView } from "./generated/ProductSizeView";
 import type { ProductList } from "./generated/ProductList";
+import type { PosState } from "./generated/PosState";
+import type { ShiftView } from "./generated/ShiftView";
+import type { StaffOnShift } from "./generated/StaffOnShift";
+import type { QuoteView } from "./generated/QuoteView";
+import type { CartLineView } from "./generated/CartLineView";
+import type { Shortage } from "./generated/Shortage";
+import type { CheckInput } from "./generated/CheckInput";
+import type { CheckView } from "./generated/CheckView";
+import type { CheckLineView } from "./generated/CheckLineView";
+import type { CheckSummary } from "./generated/CheckSummary";
+import type { ReturnInput } from "./generated/ReturnInput";
+import type { CashOpInput } from "./generated/CashOpInput";
+import type { CloseShiftInput } from "./generated/CloseShiftInput";
+import type { ShiftReport } from "./generated/ShiftReport";
+import type { CartLineInput } from "./generated/CartLineInput";
+import type { PaymentInput } from "./generated/PaymentInput";
 import type { DocumentTotals } from "./generated/DocumentTotals";
 import type { MarkupView } from "./generated/MarkupView";
 import type { ProductTotals } from "./generated/ProductTotals";
@@ -93,6 +109,22 @@ export type {
   ProductEvent,
   ProductFilter,
   ProductList,
+  PosState,
+  ShiftView,
+  StaffOnShift,
+  QuoteView,
+  CartLineView,
+  Shortage,
+  CheckInput,
+  CheckView,
+  CheckLineView,
+  CheckSummary,
+  ReturnInput,
+  CashOpInput,
+  CloseShiftInput,
+  ShiftReport,
+  CartLineInput,
+  PaymentInput,
   DocumentTotals,
   MarkupView,
   ProductTotals,
@@ -269,6 +301,23 @@ export const api = {
       .join("&");
     return request<ProductList>("GET", `/stock/catalog${q ? `?${q}` : ""}`, { session });
   },
+  // РМК (ADR-0038): касса — расчёты и проверки на сервере.
+  posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
+  openShift: (session: string, cashStart: number) => request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart }),
+  shiftReport: (session: string) => request<ShiftReport>("GET", "/pos/shifts/current/report", { session }),
+  closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
+  addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
+  endStaff: (session: string, userId: string) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, {}),
+  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null } = {}) =>
+    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null }),
+  setFiscal: (session: string, id: string, fiscalNumber: string | null) =>
+    request<CheckView>("POST", `/pos/checks/${id}/fiscal`, { session }, { fiscal_number: fiscalNumber }),
+  createCheck: (session: string, body: CheckInput) => request<CheckView>("POST", "/pos/checks", { session }, body),
+  shiftChecks: (session: string) => request<CheckSummary[]>("GET", "/pos/checks", { session }),
+  posCheck: (session: string, id: string) => request<CheckView>("GET", `/pos/checks/${id}`, { session }),
+  deleteHeld: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/delete-held`, { session }, {}),
+  returnCheck: (session: string, body: ReturnInput) => request<CheckView>("POST", "/pos/returns", { session }, body),
+  cashOp: (session: string, body: CashOpInput) => request<PosState>("POST", "/pos/cash-ops", { session }, body),
   /** Итоги выбранных товаров при тех же фильтрах — считает сервер (замечание 227). */
   productTotals: (session: string, f: Partial<ProductFilter>, ids: string[]) => {
     const q = Object.entries(f)

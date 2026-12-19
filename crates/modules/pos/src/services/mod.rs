@@ -5,8 +5,8 @@ use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::pos::{
     CartLineInput, CartLineView, CashOpInput, CheckInput, CheckLineView, CheckSummary, CheckView, CloseShiftInput,
-    OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, ShiftView, Shortage,
-    StaffInput, StaffOnShift,
+    FiscalInput, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, ShiftView,
+    Shortage, StaffInput, StaffOnShift,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::{Currency, Money};
@@ -342,6 +342,8 @@ async fn price(
             discount_total: totals.discount_total.amount(),
             total: totals.total.amount(),
             shortages,
+            change: None,
+            card_rest: None,
         },
         cart,
     ))
@@ -351,9 +353,46 @@ async fn price(
 pub async fn quote(db: &Db, ctx: &Ctx, input: &QuoteInput) -> AppResult<QuoteView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
-    let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    let (mut q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
     tx.commit().await?;
+    // Окно оплаты: сдача с полученного и остаток картой — тоже сервер (ADR-0038 п. 9).
+    let cash = input.cash_part.unwrap_or(q.total);
+    if let Some(given) = input.cash_given {
+        q.change = (given >= cash).then_some(given - cash);
+    }
+    if let Some(part) = input.cash_part {
+        if part < 0 || part > q.total {
+            return Err(AppError::Validation("Наличными — от 0 до суммы чека".into()));
+        }
+        q.card_rest = Some(q.total - part);
+    }
     Ok(q)
+}
+
+/// № фискального чека внешней кассы после оплаты (ADR-0038 п. 6): вписать или исправить.
+pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> AppResult<CheckView> {
+    let fiscal = input.fiscal_number.as_deref().map(str::trim).filter(|f| !f.is_empty());
+    if fiscal.is_some_and(|f| f.chars().count() > 60) {
+        return Err(AppError::Validation("№ фискального чека — до 60 символов".into()));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let c = r::check(&mut tx, id)
+        .await?
+        .filter(|c| Some(c.store_id) == ctx.store_id && c.status != "held")
+        .ok_or(AppError::NotFound)?;
+    r::set_fiscal(&mut tx, id, fiscal).await?;
+    record(
+        &mut tx,
+        ctx,
+        "pos_checks",
+        id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "number": c.number, "fiscal_number": fiscal }),
+    )
+    .await?;
+    tx.commit().await?;
+    view(db, ctx, id).await
 }
 
 async fn confirm_opt(

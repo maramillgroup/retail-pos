@@ -122,6 +122,7 @@ fn main() {
             journal::log_read,
             journal::log_write,
             journal::open_support_chat,
+            journal::open_whatsapp,
             app_window::support_menu,
             secret::device_token_get,
             secret::device_token_set,

@@ -5,8 +5,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
-    CashOpInput, CheckInput, CheckSummary, CheckView, CloseShiftInput, OpenShiftInput, PosState, QuoteInput, QuoteView,
-    ReturnInput, ShiftReport, StaffInput,
+    CashOpInput, CheckInput, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput, PosState,
+    QuoteInput, QuoteView, ReturnInput, ShiftReport, StaffInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -29,6 +29,7 @@ pub fn routes() -> Routes {
         .get("/checks", SELL, shift_checks)
         .get("/checks/{id}", SELL, check)
         .post("/checks/{id}/delete-held", SELL, delete_held)
+        .post("/checks/{id}/fiscal", SELL, set_fiscal)
         .post("/returns", Access::Permission(Permission::PosReturn), return_check)
         .post("/cash-ops", Access::Permission(Permission::PosCashInOut), cash_op)
 }
@@ -75,6 +76,15 @@ async fn shift_checks(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Ve
 
 async fn check(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<CheckView>> {
     Ok(Json(s::view(&st.db, &ctx, id).await?))
+}
+
+async fn set_fiscal(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<FiscalInput>,
+) -> AppResult<Json<CheckView>> {
+    Ok(Json(s::set_fiscal(&st.db, &ctx, id, &b).await?))
 }
 
 async fn delete_held(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {

@@ -27,6 +27,7 @@ import { RequestError, api, type Me } from "../api/client";
 import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
+import { PosSection } from "../modules/pos/PosSection";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
@@ -490,6 +491,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} isOwner={me.is_owner} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
+          ) : section === "pos" ? (
+            <PosSection session={session} me={me} onLock={onLock} />
           ) : (
             <div className="uk-card">
               <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? "Здесь будут ваш табель и начисления" : SECTION_PLAN[section]} />
