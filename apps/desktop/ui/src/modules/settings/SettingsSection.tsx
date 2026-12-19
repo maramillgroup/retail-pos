@@ -16,9 +16,10 @@ import {
   SettingsFoot,
   SettingsNote,
   Checkbox,
+  Segmented,
 } from "@retail/ui-kit";
 import { api, type CompanyView, type UnitView } from "../../api/client";
-import { prefs } from "../../app/prefs";
+import { prefs, type AfterPay } from "../../app/prefs";
 import { RolesPage } from "./Roles";
 import { OwnerContext, SettingsTabs } from "./tabs";
 
@@ -52,6 +53,8 @@ export function SettingsSection({
   const page =
     hash.startsWith("#/settings/sync") && isOwner ? (
       <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />
+    ) : hash.startsWith("#/settings/print") ? (
+      <PrintPage roles={roles} company={company} />
     ) : (hash.startsWith("#/settings/company") && company) || !roles ? (
       <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />
     ) : (
@@ -354,5 +357,35 @@ function RegionCard({ session }: { session: string }) {
         </>
       )}
     </SettingsCard>
+  );
+}
+
+/**
+ * «Настройки › Печать»: что делать с товарным чеком после оплаты — «Печатать», «Не печатать», «Спрашивать» (ADR-0038
+ * п. 7). Настройка этого компьютера кассы; формат 80 мм, принтер системы. Принтеры этикеток — в их окне печати.
+ */
+function PrintPage({ roles, company }: { roles: boolean; company: boolean }) {
+  const [after, setAfter] = useState<AfterPay>(() => prefs.afterPay());
+  return (
+    <SettingsScreen tabs={<SettingsTabs current="print" company={company} roles={roles} />} lead="Печать на этом компьютере">
+      <SettingsCard title="Товарный чек">
+        <SettingsNote>Чек 80 мм печатается через систему на любой чековый принтер. В окне «Чек проведён» всегда есть «Печать», «Отправить в WhatsApp» и «Готово»; здесь — что выбрано по умолчанию.</SettingsNote>
+        <SettingsRow label="После оплаты">
+          <Segmented
+            label="После оплаты"
+            value={after}
+            onChange={(v) => {
+              setAfter(v);
+              prefs.saveAfterPay(v);
+            }}
+            options={[
+              ["print", "Печатать"],
+              ["none", "Не печатать"],
+              ["ask", "Спрашивать"],
+            ] as const}
+          />
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsScreen>
   );
 }

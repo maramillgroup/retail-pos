@@ -101,3 +101,16 @@ test("РМК: смена → продажа → чек → возврат → в
   // Размен прошлой смены подставлен.
   await expect(page.getByLabel("Наличные в кассе на начало")).toHaveValue(/^5\s?000$/);
 });
+
+test("«Настройки › Печать»: после оплаты — «Печатать» / «Не печатать» / «Спрашивать», для этого компьютера", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/print";
+  });
+  const after = page.getByRole("radiogroup", { name: "После оплаты" });
+  await expect(after.getByRole("radio", { name: "Спрашивать" })).toHaveAttribute("aria-checked", "true");
+  await after.getByRole("radio", { name: "Печатать" }).click();
+  expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBe("print");
+  await after.getByRole("radio", { name: "Спрашивать" }).click();
+  expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBeNull();
+});
