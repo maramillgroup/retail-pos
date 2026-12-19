@@ -70,3 +70,43 @@ pub fn open_support_chat(phone: String) -> Result<(), String> {
     let mut cmd = std::process::Command::new("xdg-open");
     cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
+
+/// Чек покупателю в WhatsApp (ADR-0038 п. 7): открывается WhatsApp на компьютере с готовым текстом, без платного API.
+#[tauri::command]
+pub fn open_whatsapp(phone: String, text: String) -> Result<(), String> {
+    if !(7..=15).contains(&phone.len()) || !phone.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("неверный номер телефона".into());
+    }
+    if text.chars().count() > 3000 {
+        return Err("текст чека слишком длинный".into());
+    }
+    let url = format!("https://wa.me/{phone}?text={}", percent_encode(&text));
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = std::process::Command::new("explorer");
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Кодирование для адреса: всё, кроме букв, цифр и `-_.~`, — `%XX` по байтам UTF-8.
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod whatsapp_tests {
+    #[test]
+    fn text_is_percent_encoded() {
+        assert_eq!(super::percent_encode("Чек № 1"), "%D0%A7%D0%B5%D0%BA%20%E2%84%96%201");
+    }
+}

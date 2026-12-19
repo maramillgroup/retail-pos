@@ -78,6 +78,14 @@ pub struct CartLineInput {
 #[ts(export)]
 pub struct QuoteInput {
     pub lines: Vec<CartLineInput>,
+    /// Окно оплаты: получено наличными — сервер считает сдачу.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub cash_given: Option<i64>,
+    /// Смешанная оплата: наличная часть — сервер считает остаток картой.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub cash_part: Option<i64>,
 }
 
 /// Строка корзины после расчёта сервера.
@@ -112,6 +120,19 @@ pub struct QuoteView {
     pub total: i64,
     /// Размеров не хватает — «Нет на складе: … Продать всё равно?» с PIN (ADR-0038 п. 8).
     pub shortages: Vec<Shortage>,
+    /// Сдача с полученного (`cash_given`) — `null`, если получено меньше.
+    #[ts(type = "number | null")]
+    pub change: Option<i64>,
+    /// Смешанная оплата: остаток картой после наличной части.
+    #[ts(type = "number | null")]
+    pub card_rest: Option<i64>,
+}
+
+/// № фискального чека внешней кассы — после оплаты (ADR-0038 п. 6).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FiscalInput {
+    pub fiscal_number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -11,6 +11,7 @@ import { ListScreen } from "./list-screen";
 import { FormPanel, PanelRow, PanelSection, PanelTable } from "./panel";
 import { PickList } from "./picklist";
 import { PinEntry } from "./pin";
+import { CheckReceipt, PosCard, PosRow, PosScreen, PosTotal } from "./pos";
 import { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 import { SizePills } from "./sizes";
 import { DataTable, type Column } from "./table";
@@ -67,6 +68,7 @@ const PARTS = [
   ["settings", "Настройки"],
   ["entry", "Вход"],
   ["dialogs", "Окна"],
+  ["pos", "Касса"],
 ] as const;
 type Part = (typeof PARTS)[number][0];
 
@@ -145,6 +147,7 @@ export function KitShowcase() {
       {part === "settings" && <SettingsDemo />}
       {part === "entry" && <EntryDemo />}
       {part === "dialogs" && <DialogDemo />}
+      {part === "pos" && <PosDemo />}
     </div>
   );
 }
@@ -846,6 +849,153 @@ function DialogDemo() {
           onClose={() => setOpen(false)}
         />
       )}
+    </Block>
+  );
+}
+
+/**
+ * Касса (ADR-0038 п. 3): экран РМК по макету RMK из деталей набора и то, чего в макете нет, — окно оплаты, «Чек
+ * проведён», ввод Z-отчёта; товарный чек 80 мм.
+ */
+function PosDemo() {
+  const [mode, setMode] = useState<"sale" | "return">("sale");
+  const [pay, setPay] = useState<"cash" | "card" | "mixed">("cash");
+  const [win, setWin] = useState<"" | "pay" | "done" | "z">("");
+  return (
+    <Block title="Касса">
+      <Segmented
+        label="Режим"
+        value={mode}
+        onChange={setMode}
+        options={[
+          ["sale", "Продажа"],
+          ["return", "Возврат"],
+        ] as const}
+      />
+      <PosScreen
+        embedded
+        mode={mode}
+        bar={
+          <>
+            <h1>{mode === "return" ? "РМК · Возврат" : "РМК · Продажа"}</h1>
+            <span>Смена № 12 с 10:00 · в кассе 65 000 ₸</span>
+            <span>
+              На смене: <b>Айгерим</b>
+            </span>
+            <Button variant="secondary">+ Добавить</Button>
+            <span className="uk-rmk__bar-fill" />
+            <Button variant="secondary">Закрыть смену</Button>
+          </>
+        }
+        main={
+          <PosCard label="Чек">
+            <PosRow label="Ботильоны замша, чёрные · 38 × 1" value="22 000 ₸" />
+            <PosRow label="Туфли лодочки кожа, беж. · 37 × 1" value="19 000 ₸" />
+          </PosCard>
+        }
+        side={
+          <>
+            <PosCard label="Итоги">
+              <PosRow label="Позиций" value="2" />
+              <PosRow label="Скидка" value="0 ₸" />
+              <PosTotal label={mode === "return" ? "К возврату" : "Итого"} value="41 000 ₸" />
+            </PosCard>
+            <Segmented
+              label="Способ оплаты"
+              value={pay}
+              onChange={setPay}
+              options={[
+                ["cash", "Наличные"],
+                ["card", "Карта"],
+                ["mixed", "Смешанная"],
+              ] as const}
+            />
+            <Button variant="primary" size="lg" onClick={() => setWin("pay")}>
+              {mode === "return" ? "Вернуть 41 000 ₸" : "Оплатить 41 000 ₸"}
+            </Button>
+          </>
+        }
+        tiles={
+          <>
+            <Button variant="secondary" size="lg">
+              Возврат
+            </Button>
+            <Button variant="secondary" size="lg">
+              Отложенные · 1
+            </Button>
+            <Button variant="secondary" size="lg" onClick={() => setWin("done")}>
+              История
+            </Button>
+            <Button variant="secondary" size="lg" onClick={() => setWin("z")}>
+              Внесение / изъятие
+            </Button>
+          </>
+        }
+      />
+      <Segmented
+        label="Окно кассы"
+        value={win || "pay"}
+        onChange={setWin}
+        options={[
+          ["pay", "Оплата"],
+          ["done", "Чек проведён"],
+          ["z", "Z-отчёт"],
+        ] as const}
+      />
+      <div className="uk-kit__row">
+        {win === "done" ? (
+          <PosCard label="Чек проведён">
+            <b>Чек № 418 проведён</b>
+            <PosRow label="Итого" value="41 000 ₸" strong />
+            <PosRow label="Сдача" value="9 000 ₸" strong />
+            <TextField label="№ фискального чека (внешняя касса), необязательно" value="" onChange={() => undefined} />
+            <span className="uk-rmk__sizes">
+              <Button variant="primary">Печать</Button>
+              <Button variant="secondary">Отправить в WhatsApp</Button>
+              <Button variant="secondary">Готово</Button>
+            </span>
+          </PosCard>
+        ) : win === "z" ? (
+          <PosCard label="Закрытие смены">
+            <PosRow label="Продажи" value="9 чеков · 184 500 ₸" strong />
+            <PosTotal label="Должно быть в кассе" value="75 000 ₸" />
+            <TextField label="Посчитайте наличные в кассе" value="75 000" onChange={() => undefined} />
+            <TextField label="Z-отчёт внешней кассы: сумма" value="184 500" onChange={() => undefined} />
+            <TextField label="Z-отчёт: номер" value="Z-17" onChange={() => undefined} />
+            <Button variant="danger" size="lg">
+              Закрыть смену
+            </Button>
+          </PosCard>
+        ) : (
+          <PosCard label="Оплата">
+            <b>Оплата · 41 000 ₸</b>
+            <TextField label="Получено от покупателя" value="50 000" onChange={() => undefined} />
+            <span className="uk-rmk__sizes">
+              <Pill>Без сдачи</Pill>
+              <Pill>50 000 ₸</Pill>
+            </span>
+            <PosRow label="Сдача" value="9 000 ₸" strong />
+            <Button variant="primary" size="lg">
+              Провести оплату
+            </Button>
+          </PosCard>
+        )}
+        <CheckReceipt
+          store="Демо-магазин обуви"
+          title="Товарный чек № 418"
+          meta={["20.12.2026, 12:40", "Кассир: Айгерим"]}
+          lines={[
+            { name: "Ботильоны замша, чёрные · 38", qty: 1, price: "22 000 ₸", amount: "22 000 ₸" },
+            { name: "Туфли лодочки кожа, беж. · 37", qty: 1, price: "19 000 ₸", amount: "19 000 ₸" },
+          ]}
+          totals={[
+            ["Итого", "41 000 ₸"],
+            ["Наличными", "41 000 ₸"],
+            ["Сдача", "9 000 ₸"],
+          ]}
+          footer="Спасибо за покупку!"
+        />
+      </div>
     </Block>
   );
 }
