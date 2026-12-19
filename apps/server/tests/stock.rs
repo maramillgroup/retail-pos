@@ -4180,6 +4180,49 @@ async fn company_settings_region_from_country_pack() {
     t.drop().await;
 }
 
+/// Замечание 234 к b1.8: старый БИН, не проходящий проверку, не блокирует «Компанию» — пол и часовой пояс
+/// сохраняются, пока БИН не меняют; новый неверный БИН — ошибка. Демо-набор — с верным БИН.
+#[tokio::test]
+async fn old_invalid_tax_id_does_not_block_company() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let c = get(&app, &owner, "/api/v1/core/company").await;
+    assert_eq!(c.body["tax_id"].as_str(), Some("260040000011"));
+    // Магазин с опечаткой в старых данных.
+    sqlx::query("UPDATE tenants SET tax_id = '000000000000' WHERE id = $1")
+        .bind(s.tenant_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let kept = post(
+        &app,
+        &owner,
+        "/api/v1/core/company",
+        json!({ "name": "Демо", "tax_id": "000000000000", "address": null, "timezone": "Asia/Aqtobe", "new_product_gender": "female" }),
+    )
+    .await;
+    assert_eq!(kept.status, StatusCode::OK, "{:?}", kept.body);
+    assert_eq!(
+        (
+            kept.body["new_product_gender"].as_str(),
+            kept.body["timezone"].as_str(),
+            kept.body["tax_id"].as_str()
+        ),
+        (Some("female"), Some("Asia/Aqtobe"), Some("000000000000"))
+    );
+    let changed = post(
+        &app,
+        &owner,
+        "/api/v1/core/company",
+        json!({ "name": "Демо", "tax_id": "060240000018", "address": null, "timezone": "Asia/Almaty" }),
+    )
+    .await;
+    assert_eq!(changed.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", changed.body);
+    t.drop().await;
+}
+
 /// Замечание 132 к b1.6 (ТЗ §5.2): у продавца нет «видеть себестоимость» — сервер не отдаёт закупку ни в одном
 /// ответе склада (черновик и проведённый приход, списки, карточка, поиск, поставщики), а сохранение продавцом не
 /// стирает закупку, которую указал владелец.
@@ -4716,6 +4759,16 @@ async fn place_is_per_size_card_and_bulk() {
     };
     assert_eq!(at(&one.body, sku37), json!(a));
     assert_ne!(at(&one.body, sku38), json!(a));
+    // Замечание 233: в истории товара — что именно изменилось; в шапке карточки — места размеров.
+    let h = get(&app, &owner, &format!("/api/v1/stock/products/{product}/history")).await;
+    assert!(
+        h.body.as_array().unwrap().iter().any(|e| e["comment"]
+            .as_str()
+            .is_some_and(|c| c.starts_with("Место размера 37: ") && c.ends_with("→ A1"))),
+        "{:?}",
+        h.body
+    );
+    assert_eq!(one.body["places"], json!(["A1"]));
 
     // Список: «Указать место» — всем размерам.
     let bulk = post(
@@ -4751,4 +4804,138 @@ async fn place_is_per_size_card_and_bulk() {
     )
     .await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
+}
+
+/// Замечание 229 к b1.8: размер, который черновик из Excel добавил к товару из базы, уходит вместе с удалённым
+/// черновиком (со штрихкодом); проведённый — остаётся. Замечание 237: история черновика пишет, что добавлено.
+/// Замечание 236: удаление с номером — в журнале и в выгрузке «Отправить журнал» (вид, номер, роль, когда).
+#[tokio::test]
+async fn draft_sizes_go_with_deleted_draft_and_history_and_journal() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let u = user(&s, RoleCode::Owner);
+    let (device, owner) = sign_in(&app, EMAIL, PASSWORD, u.user_id, &u.temporary_pin, PIN).await;
+    let r = refs(&app, &owner).await;
+    let (_, _, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    let sizes = |t: &TestDb| {
+        let pool = t.owner.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM skus WHERE product_id = $1")
+                .bind(product)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(sizes(&t).await, 2);
+    let import = |doc: Uuid| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            let version = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}")).await.body["version"].clone();
+            let row = json!({ "line": 2, "article": "BT-001", "name": "Ботильоны замша", "category": "Обувь",
+                "product_type": "", "gender": "", "season": "", "color": "", "brand": "", "material": "",
+                "country": "", "attributes": [], "sizes": "39", "cost": "12000", "price": "24000", "barcode": "" });
+            post(
+                &app,
+                &owner,
+                &format!("/api/v1/stock/receipts/{doc}/import"),
+                json!({ "version": version, "file_name": "prihod.csv", "rows": [row], "columns": [] }),
+            )
+            .await
+        }
+    };
+    let new_doc = |app: Router, owner: String| async move {
+        id(&post(
+            &app,
+            &owner,
+            "/api/v1/stock/receipts",
+            json!({ "doc_date": DATE, "lines": [] }),
+        )
+        .await
+        .body["id"])
+    };
+
+    // Черновик из Excel: размер 39 у BT-001 появился, черновик удалили — размера нет.
+    let doc = new_doc(app.clone(), owner.clone()).await;
+    let applied = import(doc).await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    assert_eq!(sizes(&t).await, 3);
+    let number = applied.body["number"].as_i64();
+    assert!(number.is_some(), "{:?}", applied.body);
+    // 237: правка черновика — в истории, что добавлено.
+    let mut lines = applied.body["lines"].as_array().unwrap().clone();
+    lines.push(
+        json!({ "sku_id": posted["lines"][0]["sku_id"], "qty": 1, "unit_cost": 1_200_000, "sale_price": 2_400_000 }),
+    );
+    let saved = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": applied.body["version"], "doc_date": DATE, "lines": lines }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let history = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
+    assert!(
+        history.body.as_array().unwrap().iter().any(|h| h["comment"]
+            .as_str()
+            .is_some_and(|c| c.contains("добавлено: Ботильоны замша · 37 × 1"))),
+        "{:?}",
+        history.body
+    );
+    let del = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/delete"), json!({})).await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT, "{:?}", del.body);
+    assert_eq!(sizes(&t).await, 2);
+    // 236: в журнале поддержки — вид, номер, роль; без имени.
+    let sent = call(
+        &app,
+        "POST",
+        "/api/v1/core/support/logs",
+        &[("x-device-token", device.as_str())],
+        Some(json!({ "app_version": "0.1.0", "platform": "windows", "body": "журнал" })),
+    )
+    .await;
+    assert_eq!(sent.status, StatusCode::NO_CONTENT, "{:?}", sent.body);
+    let body: String = sqlx::query_scalar("SELECT body FROM support_logs ORDER BY created_at DESC LIMIT 1")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let n = number.unwrap();
+    assert!(
+        body.contains(&format!("Приход № {n} удалён · Владелец, сотрудник ")),
+        "{body}"
+    );
+    assert!(!body.contains("Дарья"), "{body}");
+
+    // Проведённый черновик из Excel — размер остаётся.
+    let doc = new_doc(app.clone(), owner.clone()).await;
+    let applied = import(doc).await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    let p = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+    assert_eq!(sizes(&t).await, 3);
+    t.drop().await;
+}
+
+/// Замечание 235 к b1.8: дата накладной в будущем — ошибка, как дата прихода.
+#[tokio::test]
+async fn invoice_date_in_future_is_an_error() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let future = (chrono::Utc::now().date_naive() + chrono::Days::new(10)).to_string();
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "supplier_doc_date": future, "lines": [] }),
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", d.body);
+    assert_eq!(d.body["message"], "Дата накладной не может быть позже сегодняшней");
+    t.drop().await;
 }

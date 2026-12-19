@@ -394,3 +394,43 @@ pub async fn user_role(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Opti
         .fetch_optional(conn)
         .await?)
 }
+
+/// Попытки регистрации компьютера по ключу e-mail (замечание 223): (неверных подряд, пауза до).
+pub async fn register_attempts(conn: &mut PgConnection, key: &str) -> AppResult<(i16, Option<DateTime<Utc>>)> {
+    Ok(sqlx::query!(
+        "SELECT failed, locked_until FROM register_attempts WHERE email_key = $1",
+        key
+    )
+    .fetch_optional(conn)
+    .await?
+    .map_or((0, None), |r| (r.failed, r.locked_until)))
+}
+
+pub async fn record_register_failure(
+    conn: &mut PgConnection,
+    key: &str,
+    failed: i16,
+    locked_until: Option<DateTime<Utc>>,
+) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO register_attempts (email_key, failed, locked_until, updated_at) VALUES ($1, $2, $3, now())
+           ON CONFLICT (email_key) DO UPDATE SET failed = $2, locked_until = $3, updated_at = now()"#,
+        key,
+        failed,
+        locked_until
+    )
+    .execute(&mut *conn)
+    .await?;
+    // Старые записи не копятся: сутки без попыток — удаляются.
+    sqlx::query!("DELETE FROM register_attempts WHERE updated_at < now() - interval '1 day'")
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn reset_register_attempts(conn: &mut PgConnection, key: &str) -> AppResult<()> {
+    sqlx::query!("DELETE FROM register_attempts WHERE email_key = $1", key)
+        .execute(conn)
+        .await?;
+    Ok(())
+}

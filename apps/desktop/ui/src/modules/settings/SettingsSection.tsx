@@ -243,6 +243,8 @@ function RegionCard({ session }: { session: string }) {
   const adopt = (x: CompanyView) => {
     setC(x);
     setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone, gender: x.new_product_gender ?? "" });
+    // Старый БИН с ошибкой — сразу виден у поля, но остальное сохранять не мешает (замечание 234).
+    setErrs({ tax_id: taxIdError(x.tax_id) ?? "" });
   };
   useEffect(() => {
     void api
@@ -265,7 +267,9 @@ function RegionCard({ session }: { session: string }) {
       if (m) e[k] = m;
     }
     setErrs(e);
-    if (Object.values(e).some(Boolean)) return scrollToFirstError();
+    // Неизменённый старый БИН с ошибкой не блокирует сохранение остального — ошибка остаётся у поля.
+    const blocking = Object.entries(e).filter(([k, m]) => m && !(k === "tax_id" && f.tax_id === c?.tax_id));
+    if (blocking.length) return scrollToFirstError();
     setBusy(true);
     setError(null);
     try {

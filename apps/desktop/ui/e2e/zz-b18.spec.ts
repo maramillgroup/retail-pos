@@ -511,7 +511,8 @@ test("200: переоценка — закупочная и себестоимо
   await panel.getByRole("button", { name: /, размер / }).first().click();
   await panel.getByLabel("Новая цена").fill("100");
   const price = await panel.getByLabel("Новая цена").boundingBox();
-  const facts = panel.locator(".uk-rv-facts");
+  // Блок закупочной и себестоимости; подсказка про размеры без остатка (250) — отдельный блок с role="note".
+  const facts = panel.locator('.uk-rv-facts:not([role="note"])');
   const warn = panel.getByRole("status").filter({ hasText: /^Ниже закупочной/ });
   await expect(facts).toBeVisible();
   await expect(warn).toBeVisible();

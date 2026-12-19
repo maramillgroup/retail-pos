@@ -51,14 +51,9 @@ pub async fn list(
                             LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $1
                             WHERE k.product_id = p.id), '[]'::jsonb) AS "sizes!",
                   COALESCE((SELECT array_agg(DISTINCT pl.code ORDER BY pl.code)
-                            FROM (SELECT DISTINCT ON (m.sku_id) m.location_id
-                                  FROM stock_moves m
-                                  JOIN skus k ON k.id = m.sku_id
-                                  JOIN stock_balances b ON b.sku_id = m.sku_id AND b.store_id = $1 AND b.qty > 0
-                                  WHERE m.store_id = $1 AND k.product_id = p.id AND m.qty > 0
-                                    AND m.location_id IS NOT NULL AND NOT m.is_reversal
-                                  ORDER BY m.sku_id, m.at DESC) x
-                            JOIN locations pl ON pl.id = x.location_id), '{}') AS "places!",
+                            FROM skus k
+                            JOIN locations pl ON pl.id = k.location_id AND pl.store_id = $1
+                            WHERE k.product_id = p.id AND k.archived_at IS NULL), '{}') AS "places!",
                   (SELECT min(d.doc_date) FROM batches bt
                    JOIN documents d ON d.id = bt.receipt_doc_id
                    JOIN skus k ON k.id = bt.sku_id
@@ -153,18 +148,13 @@ pub async fn batches_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uui
     .await?)
 }
 
-/// Места размеров в наличии — по последнему поступлению размера с местом (как в списке, ADR-0026 п. 2).
+/// Места товара — места его размеров (ADR-0036 п. 7; замечание 233): в шапке карточки и в списке.
 pub async fn places_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar!(
         r#"SELECT pl.code AS "code!"
-           FROM (SELECT DISTINCT ON (m.sku_id) m.location_id
-                 FROM stock_moves m
-                 JOIN skus k ON k.id = m.sku_id
-                 JOIN stock_balances b ON b.sku_id = m.sku_id AND b.store_id = $1 AND b.qty > 0
-                 WHERE m.store_id = $1 AND k.product_id = $2 AND m.qty > 0
-                   AND m.location_id IS NOT NULL AND NOT m.is_reversal
-                 ORDER BY m.sku_id, m.at DESC) x
-           JOIN locations pl ON pl.id = x.location_id
+           FROM skus k
+           JOIN locations pl ON pl.id = k.location_id AND pl.store_id = $1
+           WHERE k.product_id = $2 AND k.archived_at IS NULL
            GROUP BY pl.code
            ORDER BY pl.code"#,
         store_id,

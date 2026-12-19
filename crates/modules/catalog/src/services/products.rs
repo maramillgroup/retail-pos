@@ -464,7 +464,16 @@ pub async fn set_size_location(
     if !r::skus(&mut tx, product_id).await?.iter().any(|s| s.id == sku_id) {
         return Err(AppError::NotFound);
     }
+    // Было → стало — текстом для истории товара (замечание 233).
+    let (label, was) = r::sku_place(&mut tx, sku_id).await?.unwrap_or((None, None));
     r::set_sku_location(&mut tx, sku_id, location_id, ctx.user()?).await?;
+    let (_, now) = r::sku_place(&mut tx, sku_id).await?.unwrap_or((None, None));
+    let place = format!(
+        "Место размера {}: {} → {}",
+        label.as_deref().unwrap_or("—"),
+        was.as_deref().unwrap_or("нет"),
+        now.as_deref().unwrap_or("нет")
+    );
     audit::record(
         &mut tx,
         audit::Entry {
@@ -475,7 +484,7 @@ pub async fn set_size_location(
             entity_id: product_id,
             action: Action::Update,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "sku_id": sku_id, "location_id": location_id })),
+            diff: Some(serde_json::json!({ "sku_id": sku_id, "location_id": location_id, "place": place })),
             comment: None,
         },
     )
@@ -502,6 +511,15 @@ pub async fn set_products_location(
     for id in product_ids {
         r::lock_product(&mut tx, *id).await?.ok_or(AppError::NotFound)?;
         r::set_product_sizes_location(&mut tx, *id, location_id, by).await?;
+        let code = match location_id {
+            Some(l) => r::location_codes(&mut tx, &[l])
+                .await?
+                .into_iter()
+                .next()
+                .map(|(_, c)| c),
+            None => None,
+        };
+        let place = format!("Место всех размеров: {}", code.as_deref().unwrap_or("нет"));
         audit::record(
             &mut tx,
             audit::Entry {
@@ -512,7 +530,7 @@ pub async fn set_products_location(
                 entity_id: *id,
                 action: Action::Update,
                 confirmed_by: Confirmed::None,
-                diff: Some(serde_json::json!({ "location_id": location_id })),
+                diff: Some(serde_json::json!({ "location_id": location_id, "place": place })),
                 comment: None,
             },
         )
@@ -1069,12 +1087,14 @@ pub async fn fill_product(
     .await
 }
 
-/// Новые размеры товара из базы при загрузке прихода из Excel (ADR-0028 п. 8): штрихкод выдаётся сам.
+/// Новые размеры товара из базы при загрузке прихода из Excel (ADR-0028 п. 8): штрихкод выдаётся сам. Размер —
+/// черновой документа `doc_id`, пока его не проведут (замечание 229).
 pub async fn add_sizes(
     conn: &mut PgConnection,
     ctx: &Ctx,
     product_id: Uuid,
     size_value_ids: &[Uuid],
+    doc_id: Uuid,
 ) -> AppResult<Vec<CreatedSku>> {
     let by = ctx.user()?;
     let c = r::card(conn, product_id).await?.ok_or(AppError::NotFound)?;
@@ -1104,5 +1124,43 @@ pub async fn add_sizes(
             barcode: code,
         });
     }
+    let ids: Vec<Uuid> = out.iter().map(|c| c.sku_id).collect();
+    r::mark_draft_skus(conn, &ids, doc_id).await?;
     Ok(out)
+}
+
+/// Черновые размеры документа при его удалении или проведении (замечание 229): размеры из `keep` (есть в строках
+/// этого или другого документа) становятся действующими, остальные удаляются со штрихкодами. Возвращает число
+/// удалённых.
+pub async fn settle_draft_skus(conn: &mut PgConnection, ctx: &Ctx, doc_id: Uuid, keep: &[Uuid]) -> AppResult<u64> {
+    let all = r::draft_skus(conn, doc_id).await?;
+    let drop: Vec<(Uuid, Uuid)> = all.into_iter().filter(|(s, _)| !keep.contains(s)).collect();
+    let ids: Vec<Uuid> = drop.iter().map(|(s, _)| *s).collect();
+    if !ids.is_empty() {
+        r::delete_draft_skus(conn, doc_id, &ids).await?;
+    }
+    for (sku, product) in &drop {
+        audit::record(
+            conn,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: ctx.user_id,
+                device_id: ctx.device_id,
+                entity: "products",
+                entity_id: *product,
+                action: Action::Update,
+                confirmed_by: Confirmed::None,
+                diff: Some(serde_json::json!({ "removed_sku_id": sku, "draft_doc_id": doc_id })),
+                comment: Some("Размер, добавленный черновиком, убран вместе с черновиком"),
+            },
+        )
+        .await?;
+    }
+    r::clear_draft_skus(conn, doc_id).await?;
+    Ok(drop.len() as u64)
+}
+
+/// Размеры, которые черновик добавил к товарам из базы.
+pub async fn draft_sku_ids(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(r::draft_skus(conn, doc_id).await?.into_iter().map(|(s, _)| s).collect())
 }

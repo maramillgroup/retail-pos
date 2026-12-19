@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.label AS \"label?\", l.code AS \"code?\"\n           FROM skus s LEFT JOIN size_values v ON v.id = s.size_value_id LEFT JOIN locations l ON l.id = s.location_id\n           WHERE s.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "label?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "code?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8ffe448dedd93ea5c736730797bfa5921b6679ba34b60e7d922760361cad5177"
+}

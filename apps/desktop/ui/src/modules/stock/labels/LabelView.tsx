@@ -48,12 +48,13 @@ export function LabelView({
           </span>
         )}
       </div>
-      {on("range") && item.sizes.length > 0 && (
+      {/* «В наличии» — только размеры с остатком, без зачёркнутых (замечание 258). */}
+      {on("range") && item.sizes.some((z) => z.in_stock) && (
         <div className="uk-lbl__range">
           <span className="uk-lbl__meta">Размеры в наличии</span>
           <span className="uk-lbl__chips">
-            {item.sizes.map((z) => (
-              <span key={z.label} className={z.in_stock ? "uk-lbl__chip" : "uk-lbl__chip uk-lbl__chip--off"}>
+            {item.sizes.filter((z) => z.in_stock).map((z) => (
+              <span key={z.label} className="uk-lbl__chip">
                 {z.label}
               </span>
             ))}

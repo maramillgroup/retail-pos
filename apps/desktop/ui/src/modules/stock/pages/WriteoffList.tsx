@@ -35,7 +35,7 @@ import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText } from "../kinds";
+import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { PrintArea } from "../../../app/PrintArea";
 
@@ -386,14 +386,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [printing]);
 
-  const foundRest = data
-    ? [
-        unitsText(units, data.qty),
-        data.total_cost !== null && seeCost ? `${minus(data.total_cost)} по себестоимости` : "",
-        // Черновики — отдельной цифрой, в сумму не входят (замечание 121 к b1.6).
-        data.draft_count > 0 ? (data.draft_cost !== null && seeCost ? `в черновиках: ${minus(data.draft_cost)}` : `черновиков: ${data.draft_count}`) : "",
-      ].filter(Boolean)
-    : [];
+  const totals = data ? docListTotals(units, FORMS, data, data.total_cost !== null && seeCost ? `на ${minus(data.total_cost)} по себестоимости` : null) : null;
+  const foundRest = totals?.rest ?? [];
   const selectedLine = chosen.length
     ? [String(chosen.length), unitsText(units, sumUnits(chosen)), ...(seeCost ? [`${minus(chosen.reduce((a, d) => a + (d.total_cost ?? 0), 0))} по себестоимости`] : [])].filter(
         Boolean,
@@ -454,7 +448,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         </FilterPanel>
       )}
       chips={chips}
-      found={data && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      found={data && totals && <FoundLine filtered={filtered} count={totals.count} rest={foundRest} selected={selectedLine} />}
       error={error}
       onRetry={() => void load()}
       loading={data === null}

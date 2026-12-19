@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO register_attempts (email_key, failed, locked_until, updated_at) VALUES ($1, $2, $3, now())\n           ON CONFLICT (email_key) DO UPDATE SET failed = $2, locked_until = $3, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int2",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4e8942e65fe17a968a350be3db9aa9a309372405dd52f4e1ba6c16dc93a07a39"
+}

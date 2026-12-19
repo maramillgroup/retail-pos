@@ -35,7 +35,7 @@ import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText } from "../kinds";
+import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
 import { PrintArea } from "../../../app/PrintArea";
@@ -356,9 +356,8 @@ export function RevalueList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [printing]);
 
-  const foundRest = data
-    ? [unitsText(units, data.qty), `изменение ${signed(data.total_change ?? 0)} в ценах продажи`, data.draft_count > 0 ? `черновиков: ${data.draft_count}` : ""].filter(Boolean)
-    : [];
+  const totals = data ? docListTotals(units, FORMS, data, `, изменение ${signed(data.total_change ?? 0)} в ценах продажи`) : null;
+  const foundRest = totals?.rest ?? [];
   const selectedLine = chosen.length ? [String(chosen.length), unitsText(units, sumUnits(chosen)), signed(chosen.reduce((a, d) => a + change(d), 0))].filter(Boolean) : null;
 
   const filtered = chips.length > 0 || q.trim() !== "";
@@ -414,7 +413,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         </FilterPanel>
       )}
       chips={chips}
-      found={data && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      found={data && totals && <FoundLine filtered={filtered} count={totals.count} rest={foundRest} selected={selectedLine} />}
       error={error}
       onRetry={() => void load()}
       loading={data === null}

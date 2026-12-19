@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE skus SET draft_doc_id = NULL WHERE draft_doc_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1a1ffcf19adf916ee5e8f528276e31b9ee15d590235de825ebd5d582d73dc490"
+}

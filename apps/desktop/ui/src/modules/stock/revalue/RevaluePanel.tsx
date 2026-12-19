@@ -260,6 +260,7 @@ export function RevaluePanel({
       ? edit.qty
       : Object.fromEntries((product?.skus ?? []).filter((s) => s.qty > 0 || (edit && s.sku_id in edit.qty)).map((s) => [s.sku_id, Math.max(0, s.qty)]));
   const total = Object.values(qty).reduce((a, b) => a + b, 0);
+  const zeroSizes = (product?.skus ?? []).filter((s) => s.qty <= 0).map((s) => s.size_label ?? "—");
   // Наценка и «ниже закупочной» — от последней закупочной; средняя себестоимость остатка — отдельной строкой (замечание 7 к b1.2).
   const cost = product?.last_cost ?? null;
   const avgCost = product?.avg_cost ?? null;
@@ -485,6 +486,13 @@ export function RevaluePanel({
               <div className="uk-rv-facts">
                 {cost !== null && <span>Последняя закупочная: {formatMoney(cost)}</span>}
                 {avgCost !== null && <span>Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
+              </div>
+            )}
+            {/* Цена — одна на товар: меняется и у размеров без остатка, их новый приход — по новой цене
+                (ADR-0037 п. 4, замечание 250). Только когда такие размеры есть. */}
+            {!view && zeroSizes.length > 0 && (
+              <div className="uk-rv-facts" role="note">
+                <span>Цена — на весь товар, в том числе размеры без остатка: {zeroSizes.join(", ")}</span>
               </div>
             )}
             {priceErr && !view && (

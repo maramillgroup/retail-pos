@@ -346,7 +346,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(list).toContainText("Ботильоны 5 пар");
     await expect(list).toContainText("1 товар · 5 пар");
     await expect(list).toContainText("Напечатаны");
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 приход · 5 пар · сумма закупа 60\s000\s₸$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 приход · проведено 5 пар на 60\s000\s₸$/);
     await shots(page, "10-receipts");
 
     // Пары «макет | программа» в состояниях макета ReceiptList (§12.7, шаг 6).
@@ -523,8 +523,9 @@ test.describe.serial("склад: приход, этикетки, списани
     // Черновик — расчётная себестоимость по самой старой партии с остатком (ADR-0018 п. 5).
     await expect(row(7)).toContainText("Черновик");
     await expect(row(7)).toContainText("−11 000 ₸");
-    // Итог списка — все строки, с черновиком: 12 000 + 9 000 + 20 500 + 35 500 + 47 000 + 9 000 + 11 000.
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 7 списаний · 14 пар · −133\s000\s₸ по себестоимости · в черновиках: −11\s000\s₸$/);
+    // Итог списка (замечания 180, 247): число документов с черновиками, количество и сумма — только проведённые:
+    // 12 000 + 9 000 + 20 500 + 35 500 + 47 000 + 9 000.
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 7 списаний \(1 черновик\) · проведено 14 пар на −133\s000\s₸ по себестоимости$/);
     await pair(page, "Writeoff", "01-default");
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pair(page, "Writeoff", "02-filters");
@@ -781,7 +782,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(1).locator(".uk-rv-up")).toHaveCount(1);
     await expect(row(3).locator(".uk-rv-down")).toHaveCount(1);
     // Итог — все строки, с черновиком: −18 400 − 27 000 + 8 000.
-    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 3 переоценки · 10 пар · изменение −19\s000\s₸ в ценах продажи · черновиков: 1$/);
+    await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 3 переоценки \(1 черновик\) · проведено 10 пар, изменение −19\s000\s₸ в ценах продажи$/);
     await pair(page, "RevalueList", "01-default");
 
     // Фильтры: «Причина» — по строкам, «Поставщик» — по партиям товаров, «Автор».
@@ -1191,9 +1192,11 @@ test.describe.serial("склад: приход, этикетки, списани
       await labelPair(page, key, title, w, h, shot);
     }
     writeFileSync("e2e/screenshots/labels-print/expected.json", JSON.stringify(expected, null, 2));
-    // «Образец на витрину»: размеры в наличии, 39 зачёркнут; «С названием магазина» — название сверху.
+    // «Образец на витрину»: только размеры в наличии — 39 без остатка не показан (замечание 258); «С названием
+    // магазина» — название сверху.
     await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
-    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__chip--off")).toHaveText(["39"]);
+    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__chip").first()).toBeVisible();
+    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__chip", { hasText: /^39$/ })).toHaveCount(0);
     await expect(page.getByLabel("Превью этикетки")).toContainText("Бренд: Обувь Опт");
     await page.getByRole("radio", { name: /^С названием магазина/ }).click();
     await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__shop")).toHaveText("Демо-магазин обуви");
@@ -1259,8 +1262,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Products", "01-default");
     await shots(page, "18a-products");
 
-    // Зачёркнутые размеры: у товара с проданным размером есть «нет в наличии».
-    await expect(table.locator(".uk-szp__p--off").first()).toBeVisible();
+    // «Размеры в наличии» — без зачёркнутых: размеры без остатка не показываются (замечание 258).
+    await expect(table.locator(".uk-szp__p").first()).toBeVisible();
+    await expect(table.locator(".uk-szp__p--off")).toHaveCount(0);
 
     // Фильтры: панель, «Показать N товаров»; «Заканчивается» — у всех строк 1–2 пары.
     await page.getByRole("button", { name: "Фильтры" }).click();

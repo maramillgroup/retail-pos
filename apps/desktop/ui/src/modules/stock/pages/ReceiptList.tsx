@@ -39,7 +39,7 @@ import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, hashParam, stockHref, type Units, qtyText, unitsText, docQtyText } from "../kinds";
+import { KINDS, docNo, numSuffix, hashParam, stockHref, type Units, qtyText, unitsText, docQtyText, docListTotals } from "../kinds";
 import { PrintArea } from "../../../app/PrintArea";
 
 /**
@@ -409,14 +409,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [printing]);
 
-  const foundRest = data
-    ? [
-        unitsText(units, data.qty),
-        data.total_cost !== null && seeCost ? `сумма закупа ${formatMoney(data.total_cost)}` : "",
-        // Черновики — отдельной цифрой, в сумму не входят (замечание 121 к b1.6).
-        data.draft_count > 0 ? (data.draft_cost !== null && seeCost ? `в черновиках: ${formatMoney(data.draft_cost)}` : `черновиков: ${data.draft_count}`) : "",
-      ].filter(Boolean)
-    : [];
+  const totals = data ? docListTotals(units, FORMS, data, data.total_cost !== null && seeCost ? `на ${formatMoney(data.total_cost)}` : null) : null;
+  const foundRest = totals?.rest ?? [];
   const selectedLine = chosen.length
     ? [
         String(chosen.length),
@@ -504,7 +498,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         </FilterPanel>
       )}
       chips={chips}
-      found={data && <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, FORMS)}`} rest={foundRest} selected={selectedLine} />}
+      found={data && totals && <FoundLine filtered={filtered} count={totals.count} rest={foundRest} selected={selectedLine} />}
       error={error}
       onRetry={() => void load()}
       loading={data === null}
