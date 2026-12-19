@@ -460,23 +460,29 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
         {shown.length > 0 && <MoreMenu label="Ещё" items={shown} />}
       </>
     );
+  // Шаблон документа (§8.3; замечание 174): главная кнопка и кнопки с подписью · «Поделиться» · «⋯» — остальное, в
+  // том числе «Отменить проведение» и «Удалить», в меню.
+  const button = (it: MoreItem & { popup?: "dialog" | "menu" }) => (
+    <ToolButton
+      key={it.label}
+      icon={it.icon}
+      kind="grey"
+      label={it.label}
+      href={it.disabled ? undefined : it.href}
+      popup={it.popup}
+      disabled={it.disabled}
+      title={it.title}
+      text={it.text}
+      onClick={it.onClick}
+    />
+  );
+  const visible = shown.filter((it) => !it.danger && (it.text || it.icon === "share"));
+  const rest = shown.filter((it) => !visible.includes(it));
   return (
     <>
       {primary}
-      {shown.map((it) => (
-        <ToolButton
-          key={it.label}
-          icon={it.icon}
-          kind={it.danger ? "danger" : "grey"}
-          label={it.label}
-          href={it.disabled ? undefined : it.href}
-          popup={it.popup}
-          disabled={it.disabled}
-          title={it.title}
-          text={it.text}
-          onClick={it.onClick}
-        />
-      ))}
+      {visible.map(button)}
+      {rest.length > 0 && <MoreMenu label="Ещё" items={rest} />}
     </>
   );
 }

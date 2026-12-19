@@ -221,3 +221,24 @@ test("189: до первого экрана программы — экран з
   await page.unroute("**/assets/*.js");
   await expect(page.getByRole("heading", { name: /Регистрация компьютера|Вход в систему/ })).toBeVisible();
 });
+
+test("174: шапка проведённого документа — главная кнопка с подписью, «Поделиться», остальное в «⋯»", async ({ page }) => {
+  await enter(page);
+  for (const [tab, caption] of [
+    ["Приход", "Приходы"],
+    ["Списание", "Списания"],
+    ["Переоценка", "Переоценки"],
+  ] as const) {
+    await stockTab(page, tab);
+    const posted = page.getByRole("table", { name: caption }).getByRole("row").filter({ hasText: "Проведён" }).first();
+    await posted.locator("a.uk-rowlink").first().click();
+    const head = page.locator(".uk-dh");
+    await expect(head.getByRole("button", { name: "Поделиться: печать, PDF, Excel" })).toBeVisible();
+    // «Отменить проведение» — не красный значок в шапке, а пункт «⋯».
+    await expect(head.getByRole("button", { name: "Отменить проведение" })).toHaveCount(0);
+    await head.getByRole("button", { name: "Ещё", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Отменить проведение" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    if (tab !== "Списание") await expect(head.getByRole("link", { name: "Печать этикеток" })).toContainText("Этикетки");
+  }
+});

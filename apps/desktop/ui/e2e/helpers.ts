@@ -221,3 +221,9 @@ export async function closePanel(panel: Locator) {
   const ask = panel.page().getByRole("alertdialog", { name: "Изменения не сохранены" });
   if (await ask.isVisible()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
 }
+
+/** Действие из «⋯» шапки документа (шаблон §8.3; замечание 174): «Отменить проведение», «Удалить черновик». */
+export async function docMenu(page: Page, item: string) {
+  await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}

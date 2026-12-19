@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, closePanel, labelPair, pair, pick, printShot, scanCode, shots, typePin } from "./helpers";
+import { clickPost, closePanel, labelPair, pair, pick, printShot, scanCode, shots, typePin, docMenu } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -264,7 +264,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await view.getByRole("button", { name: "Закрыть" }).last().click();
 
     // Окно отмены проведения: причина из справочника под PIN (ADR-0017); здесь — только снимок, отмена — в конце.
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     await expect(cancel.getByLabel("PIN-код")).toBeVisible();
     await expect(cancel.getByLabel(/^Причина отмены/)).toBeVisible();
@@ -489,7 +489,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(doneViewer).toHaveCount(0);
     await expect(doneView).toBeVisible();
     await doneView.getByRole("button", { name: "Закрыть" }).last().click();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение списания?" });
     await expect(unpostDlg).toContainText("Остатки вернутся к прежним, документ станет черновиком.");
     await expect(unpostDlg.getByLabel(/^Причина отмены/)).toBeVisible();
@@ -690,7 +690,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const blocked = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     await expect(blocked.getByRole("alert")).toHaveText("Товар из этого прихода уже продан или списан — отменить проведение нельзя");
     await expect(blocked.getByLabel("PIN-код")).toHaveCount(0);
@@ -703,7 +703,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await page.getByRole("table", { name: "Списания" }).getByRole("link", { name: "Списание № 1", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1", level: 1 })).toBeVisible();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const wo = page.getByRole("dialog", { name: "Отменить проведение списания?" });
     await pick(wo, /^Причина отмены/, "Ошибка в количестве");
     await wo.getByLabel("PIN-код").fill("4821");
@@ -718,7 +718,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     // Ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
@@ -851,7 +851,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByText("Позиций нет. Отсканируйте товар или нажмите «+»")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Добавьте хотя бы один товар");
     await shots(page, "15a-revalue-empty");
-    await page.getByRole("button", { name: "Удалить черновик" }).click();
+    await docMenu(page, "Удалить черновик");
     await page.getByRole("dialog", { name: "Удалить черновик переоценки?" }).getByRole("button", { name: "Удалить" }).click();
     await expect(page.getByRole("table", { name: "Переоценки" })).toBeVisible();
 
@@ -1040,7 +1040,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "RevalueDone", "04-row-panel");
     await view.getByRole("button", { name: "Закрыть" }).last().click();
     // Окно отмены — текст ADR-0023 п. 1; отменить можно (цену после № 2 не меняли).
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
     await expect(unpostDlg).toContainText("Цены товаров вернутся к прежним, документ станет черновиком. Этикетки с новой ценой нужно будет заменить.");
     await expect(unpostDlg.getByLabel("PIN-код")).toBeVisible();
@@ -1100,7 +1100,7 @@ test.describe.serial("склад: приход, этикетки, списани
 
     // № 2 теперь отменить нельзя: цену челси после неё меняли — причина сразу, без PIN (ADR-0023 п. 2).
     await open(2);
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const blocked = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
     await expect(blocked.getByRole("alert")).toHaveText(`Цену «Ботильоны челси, коричн.» после этой переоценки уже меняли (Переоценка № ${mixed}) — отменить нельзя`);
     await expect(blocked.getByLabel("PIN-код")).toHaveCount(0);
@@ -1110,7 +1110,7 @@ test.describe.serial("склад: приход, этикетки, списани
 
     // № 3 отменить можно: цены сапог и полусапожек снова «Было» — черновик с жёлтой плашкой.
     await open(3);
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const undo = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
     await pick(undo, /^Причина отмены/, "Ошибка в цене");
     await undo.getByLabel("PIN-код").fill("4821");
