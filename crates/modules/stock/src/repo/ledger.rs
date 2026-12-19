@@ -107,13 +107,15 @@ pub struct MoveInsert {
     pub source_id: Uuid,
     pub source_line_id: Uuid,
     pub is_reversal: bool,
+    /// `document` — документ склада, `pos_sale` / `pos_return` — чек РМК (ТЗ 6.5).
+    pub source_type: &'static str,
 }
 
 pub async fn insert_move(conn: &mut PgConnection, m: MoveInsert) -> AppResult<()> {
     sqlx::query!(
         r#"INSERT INTO stock_moves (id, tenant_id, store_id, at, sku_id, location_id, qty, batch_id, cost_amount,
                                     source_type, source_id, source_line_id, is_reversal)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'document', $10, $11, $12)"#,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $13, $10, $11, $12)"#,
         Uuid::now_v7(),
         m.tenant_id,
         m.store_id,
@@ -125,7 +127,8 @@ pub async fn insert_move(conn: &mut PgConnection, m: MoveInsert) -> AppResult<()
         m.cost_amount,
         m.source_id,
         m.source_line_id,
-        m.is_reversal
+        m.is_reversal,
+        m.source_type
     )
     .execute(&mut *conn)
     .await?;
@@ -153,6 +156,36 @@ pub struct IssuedPart {
 }
 
 /// Расход по строке документа в последнем проведении (движения с моментом проведения, без сторно).
+/// Выданное по строке и уже возвращённое по партиям — для возврата по чеку (`returns` — строки прежних возвратов).
+pub async fn issued_parts_any(conn: &mut PgConnection, source_id: Uuid, line_id: Uuid) -> AppResult<Vec<IssuedPart>> {
+    Ok(sqlx::query_as!(
+        IssuedPart,
+        r#"SELECT batch_id, -qty AS "qty!", -cost_amount AS "cost_amount!"
+           FROM stock_moves
+           WHERE source_id = $1 AND source_line_id = $2 AND NOT is_reversal AND qty < 0
+           ORDER BY id"#,
+        source_id,
+        line_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Сколько уже возвращено по партиям строками прежних возвратов.
+pub async fn returned_by_batch(conn: &mut PgConnection, lines: &[Uuid]) -> AppResult<Vec<(Option<Uuid>, i64)>> {
+    Ok(sqlx::query!(
+        r#"SELECT batch_id, sum(qty)::bigint AS "qty!" FROM stock_moves
+           WHERE source_line_id = ANY($1) AND qty > 0 AND NOT is_reversal
+           GROUP BY batch_id"#,
+        lines
+    )
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(|r| (r.batch_id, r.qty))
+    .collect())
+}
+
 pub async fn issued_parts(
     conn: &mut PgConnection,
     doc_id: Uuid,

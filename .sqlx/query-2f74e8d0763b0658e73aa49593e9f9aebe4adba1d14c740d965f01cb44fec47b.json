@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             (SELECT count(*) FROM pos_checks WHERE shift_id = $1 AND kind = 'sale' AND status <> 'held') AS \"sales_count!\",\n             (SELECT COALESCE(sum(total), 0) FROM pos_checks WHERE shift_id = $1 AND kind = 'sale' AND status <> 'held')::bigint AS \"sales_total!\",\n             (SELECT COALESCE(sum(total), 0) FROM pos_checks WHERE shift_id = $1 AND kind = 'return')::bigint AS \"returns_total!\",\n             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id\n              WHERE c.shift_id = $1 AND c.kind = 'sale' AND p.method = 'cash')::bigint AS \"sales_cash!\",\n             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id\n              WHERE c.shift_id = $1 AND c.kind = 'sale' AND p.method = 'card')::bigint AS \"sales_card!\",\n             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id\n              WHERE c.shift_id = $1 AND c.kind = 'return' AND p.method = 'cash')::bigint AS \"returns_cash!\",\n             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id\n              WHERE c.shift_id = $1 AND c.kind = 'return' AND p.method = 'card')::bigint AS \"returns_card!\",\n             (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'in')::bigint AS \"cash_in!\",\n             (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'out')::bigint AS \"cash_out!\",\n             (SELECT count(*) FROM pos_checks WHERE shift_id = $1 AND status = 'held') AS \"held!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sales_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "sales_total!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "returns_total!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "sales_cash!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "sales_card!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "returns_cash!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "returns_card!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "cash_in!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "cash_out!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "held!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2f74e8d0763b0658e73aa49593e9f9aebe4adba1d14c740d965f01cb44fec47b"
+}

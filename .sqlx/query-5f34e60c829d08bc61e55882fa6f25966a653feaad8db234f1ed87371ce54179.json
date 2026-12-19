@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO shifts (id, tenant_id, store_id, device_id, number, opened_at, opened_by, cash_start, status)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f34e60c829d08bc61e55882fa6f25966a653feaad8db234f1ed87371ce54179"
+}

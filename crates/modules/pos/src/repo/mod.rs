@@ -1,0 +1,581 @@
+//! Запросы к таблицам модуля pos: shifts, shift_staff, pos_counters, pos_checks, pos_check_lines,
+//! pos_check_payments, cash_operations. Имена сотрудников и товаров — только для показа (чтение, как в stock).
+
+use chrono::{DateTime, Utc};
+use platform::AppResult;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+/// Следующий номер смены или чека магазина (без пропусков при откате транзакции).
+pub async fn next_number(conn: &mut PgConnection, tenant_id: Uuid, store_id: Uuid, kind: &str) -> AppResult<i32> {
+    Ok(sqlx::query_scalar!(
+        r#"INSERT INTO pos_counters (tenant_id, store_id, kind, last) VALUES ($1, $2, $3, 1)
+           ON CONFLICT (store_id, kind) DO UPDATE SET last = pos_counters.last + 1
+           RETURNING last"#,
+        tenant_id,
+        store_id,
+        kind
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+pub struct ShiftRow {
+    pub id: Uuid,
+    pub number: i32,
+    pub opened_at: DateTime<Utc>,
+    pub opened_by_first: String,
+    pub opened_by_last: Option<String>,
+    pub status: String,
+    pub cash_start: i64,
+    pub cash_counted: Option<i64>,
+    pub cash_diff: Option<i64>,
+    pub z_sum: Option<i64>,
+}
+
+/// Открытая смена этого компьютера.
+pub async fn open_shift(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<ShiftRow>> {
+    Ok(sqlx::query_as!(
+        ShiftRow,
+        r#"SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,
+                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum
+           FROM shifts s JOIN users u ON u.id = s.opened_by
+           WHERE s.device_id = $1 AND s.status = 'open'"#,
+        device_id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub async fn shift(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ShiftRow>> {
+    Ok(sqlx::query_as!(
+        ShiftRow,
+        r#"SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,
+                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum
+           FROM shifts s JOIN users u ON u.id = s.opened_by
+           WHERE s.id = $1"#,
+        id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// «Размен на завтра» последней закрытой смены этой кассы.
+pub async fn last_cash_next(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<i64>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT cash_next FROM shifts WHERE device_id = $1 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1",
+        device_id
+    )
+    .fetch_optional(conn)
+    .await?
+    .flatten())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_shift(
+    conn: &mut PgConnection,
+    id: Uuid,
+    tenant_id: Uuid,
+    store_id: Uuid,
+    device_id: Uuid,
+    number: i32,
+    at: DateTime<Utc>,
+    by: Uuid,
+    cash_start: i64,
+) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO shifts (id, tenant_id, store_id, device_id, number, opened_at, opened_by, cash_start, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open')"#,
+        id,
+        tenant_id,
+        store_id,
+        device_id,
+        number,
+        at,
+        by,
+        cash_start
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub struct StaffRow {
+    pub user_id: Uuid,
+    pub first_name: String,
+    pub last_name: Option<String>,
+    pub role_name: String,
+    pub started_at: DateTime<Utc>,
+}
+
+pub async fn staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<StaffRow>> {
+    Ok(sqlx::query_as!(
+        StaffRow,
+        r#"SELECT st.user_id, u.first_name, u.last_name, r.name AS role_name, st.started_at
+           FROM shift_staff st JOIN users u ON u.id = st.user_id JOIN roles r ON r.id = u.role_id
+           WHERE st.shift_id = $1 AND st.ended_at IS NULL
+           ORDER BY st.started_at"#,
+        shift_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Открытая запись «на смене» сотрудника — на любой кассе магазина.
+pub async fn staff_open(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT shift_id FROM shift_staff WHERE user_id = $1 AND ended_at IS NULL",
+        user_id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub async fn start_staff(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    shift_id: Uuid,
+    user_id: Uuid,
+    at: DateTime<Utc>,
+    by: &str,
+) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, confirmed_by)
+           VALUES ($1, $2, $3, $4, $5, $6)"#,
+        Uuid::now_v7(),
+        tenant_id,
+        shift_id,
+        user_id,
+        at,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn end_staff(
+    conn: &mut PgConnection,
+    shift_id: Uuid,
+    user_id: Option<Uuid>,
+    at: DateTime<Utc>,
+) -> AppResult<u64> {
+    Ok(sqlx::query!(
+        "UPDATE shift_staff SET ended_at = $3 WHERE shift_id = $1 AND ($2::uuid IS NULL OR user_id = $2) AND ended_at IS NULL",
+        shift_id,
+        user_id,
+        at
+    )
+    .execute(conn)
+    .await?
+    .rows_affected())
+}
+
+pub struct CheckHead {
+    pub id: Uuid,
+    pub store_id: Uuid,
+    pub shift_number: i32,
+    pub kind: String,
+    pub number: Option<i32>,
+    pub at: DateTime<Utc>,
+    pub status: String,
+    pub cashier_first: String,
+    pub cashier_last: Option<String>,
+    pub seller_first: Option<String>,
+    pub seller_last: Option<String>,
+    pub original_check_id: Option<Uuid>,
+    pub original_number: Option<i32>,
+    pub return_reason: Option<String>,
+    pub subtotal: i64,
+    pub discount_total: i64,
+    pub total: i64,
+    pub fiscal_number: Option<String>,
+}
+
+pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckHead>> {
+    Ok(sqlx::query_as!(
+        CheckHead,
+        r#"SELECT c.id, c.store_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
+                  cu.first_name AS cashier_first, cu.last_name AS cashier_last,
+                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.original_check_id, o.number AS "original_number?",
+                  COALESCE(c.return_reason_text, rr.name) AS return_reason,
+                  c.subtotal, c.discount_total, c.total, c.fiscal_number
+           FROM pos_checks c
+           JOIN shifts s ON s.id = c.shift_id
+           JOIN users cu ON cu.id = c.cashier_id
+           LEFT JOIN users su ON su.id = c.seller_id
+           LEFT JOIN pos_checks o ON o.id = c.original_check_id
+           LEFT JOIN reasons rr ON rr.id = c.return_reason_id
+           WHERE c.id = $1"#,
+        id
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+pub struct LineRow {
+    pub id: Uuid,
+    pub sku_id: Uuid,
+    pub name: String,
+    pub size_label: Option<String>,
+    pub barcode: Option<String>,
+    pub qty: i32,
+    pub price: i64,
+    pub discount_amount: i64,
+    pub amount: i64,
+    pub returned_qty: i32,
+}
+
+pub async fn lines(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<LineRow>> {
+    Ok(sqlx::query_as!(
+        LineRow,
+        r#"SELECT l.id, l.sku_id, p.name, v.label AS "size_label?",
+                  (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,
+                  l.qty, l.price, l.discount_amount, l.amount, l.returned_qty
+           FROM pos_check_lines l
+           JOIN skus k ON k.id = l.sku_id
+           JOIN products p ON p.id = k.product_id
+           LEFT JOIN size_values v ON v.id = k.size_value_id
+           WHERE l.check_id = $1
+           ORDER BY l.line_no"#,
+        check_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct PaymentRow {
+    pub method: String,
+    pub amount: i64,
+    pub cash_given: Option<i64>,
+    pub change: Option<i64>,
+}
+
+pub async fn payments(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<PaymentRow>> {
+    Ok(sqlx::query_as!(
+        PaymentRow,
+        "SELECT method, amount, cash_given, change FROM pos_check_payments WHERE check_id = $1 ORDER BY method",
+        check_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct NewCheck<'a> {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub store_id: Uuid,
+    pub shift_id: Uuid,
+    pub device_id: Uuid,
+    pub kind: &'a str,
+    pub number: Option<i32>,
+    pub at: DateTime<Utc>,
+    pub status: &'a str,
+    pub cashier_id: Uuid,
+    pub seller_id: Option<Uuid>,
+    pub original_check_id: Option<Uuid>,
+    pub return_reason_id: Option<Uuid>,
+    pub return_reason_text: Option<&'a str>,
+    pub subtotal: i64,
+    pub discount_total: i64,
+    pub total: i64,
+    pub fiscal_number: Option<&'a str>,
+    pub currency: &'a str,
+}
+
+pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO pos_checks (id, tenant_id, store_id, shift_id, device_id, kind, number, at, status, cashier_id,
+                                   seller_id, original_check_id, return_reason_id, return_reason_text, subtotal,
+                                   discount_total, total, fiscal_number, currency, synced_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, now())"#,
+        c.id,
+        c.tenant_id,
+        c.store_id,
+        c.shift_id,
+        c.device_id,
+        c.kind,
+        c.number,
+        c.at,
+        c.status,
+        c.cashier_id,
+        c.seller_id,
+        c.original_check_id,
+        c.return_reason_id,
+        c.return_reason_text,
+        c.subtotal,
+        c.discount_total,
+        c.total,
+        c.fiscal_number,
+        c.currency
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub struct NewLine {
+    pub id: Uuid,
+    pub line_no: i16,
+    pub sku_id: Uuid,
+    pub qty: i32,
+    pub price: i64,
+    pub discount: i64,
+    pub amount: i64,
+    pub original_line_id: Option<Uuid>,
+    pub no_stock_approved_by: Option<Uuid>,
+}
+
+pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, check_id: Uuid, l: &NewLine) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO pos_check_lines (id, tenant_id, check_id, line_no, sku_id, qty, price, discount_amount,
+                                        discount_kind, amount, original_line_id, no_stock_approved_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"#,
+        l.id,
+        tenant_id,
+        check_id,
+        l.line_no,
+        l.sku_id,
+        l.qty,
+        l.price,
+        l.discount,
+        (l.discount > 0).then_some("manual"),
+        l.amount,
+        l.original_line_id,
+        l.no_stock_approved_by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_line_cost(conn: &mut PgConnection, id: Uuid, cost: i64) -> AppResult<()> {
+    sqlx::query!("UPDATE pos_check_lines SET cost_amount = $2 WHERE id = $1", id, cost)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn set_cost_total(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE pos_checks SET cost_total = (SELECT COALESCE(sum(cost_amount), 0) FROM pos_check_lines WHERE check_id = $1) WHERE id = $1",
+        id
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn add_returned(conn: &mut PgConnection, line_id: Uuid, qty: i32) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE pos_check_lines SET returned_qty = returned_qty + $2 WHERE id = $1",
+        line_id,
+        qty
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Строки прежних возвратов по строке продажи.
+pub async fn earlier_returns(conn: &mut PgConnection, sale_line_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM pos_check_lines WHERE original_line_id = $1",
+        sale_line_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn insert_payment(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    check_id: Uuid,
+    method: &str,
+    amount: i64,
+    cash_given: Option<i64>,
+    change: Option<i64>,
+) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO pos_check_payments (id, tenant_id, check_id, method, amount, cash_given, change)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
+        Uuid::now_v7(),
+        tenant_id,
+        check_id,
+        method,
+        amount,
+        cash_given,
+        change
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_held(conn: &mut PgConnection, id: Uuid) -> AppResult<u64> {
+    Ok(
+        sqlx::query!("DELETE FROM pos_checks WHERE id = $1 AND status = 'held'", id)
+            .execute(conn)
+            .await?
+            .rows_affected(),
+    )
+}
+
+pub async fn delete_held_of_shift(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<u64> {
+    Ok(sqlx::query!(
+        "DELETE FROM pos_checks WHERE shift_id = $1 AND status = 'held'",
+        shift_id
+    )
+    .execute(conn)
+    .await?
+    .rows_affected())
+}
+
+pub struct SummaryRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub number: Option<i32>,
+    pub at: DateTime<Utc>,
+    pub status: String,
+    pub items: i64,
+    pub total: i64,
+    pub seller_first: Option<String>,
+    pub seller_last: Option<String>,
+}
+
+/// Чеки смены: история (проведённые) или отложенные.
+pub async fn shift_checks(conn: &mut PgConnection, shift_id: Uuid, held: bool) -> AppResult<Vec<SummaryRow>> {
+    Ok(sqlx::query_as!(
+        SummaryRow,
+        r#"SELECT c.id, c.kind, c.number, c.at, c.status,
+                  (SELECT COALESCE(sum(l.qty), 0) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
+                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?"
+           FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id
+           WHERE c.shift_id = $1 AND (c.status = 'held') = $2
+           ORDER BY c.at DESC"#,
+        shift_id,
+        held
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct ShiftSums {
+    pub sales_count: i64,
+    pub sales_total: i64,
+    pub returns_total: i64,
+    pub sales_cash: i64,
+    pub sales_card: i64,
+    pub returns_cash: i64,
+    pub returns_card: i64,
+    pub cash_in: i64,
+    pub cash_out: i64,
+    pub held: i64,
+}
+
+/// Деньги смены: продажи и возвраты по способам оплаты (сдача — уже за вычетом), внесения и изъятия.
+pub async fn shift_sums(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<ShiftSums> {
+    Ok(sqlx::query_as!(
+        ShiftSums,
+        r#"SELECT
+             (SELECT count(*) FROM pos_checks WHERE shift_id = $1 AND kind = 'sale' AND status <> 'held') AS "sales_count!",
+             (SELECT COALESCE(sum(total), 0) FROM pos_checks WHERE shift_id = $1 AND kind = 'sale' AND status <> 'held')::bigint AS "sales_total!",
+             (SELECT COALESCE(sum(total), 0) FROM pos_checks WHERE shift_id = $1 AND kind = 'return')::bigint AS "returns_total!",
+             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id
+              WHERE c.shift_id = $1 AND c.kind = 'sale' AND p.method = 'cash')::bigint AS "sales_cash!",
+             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id
+              WHERE c.shift_id = $1 AND c.kind = 'sale' AND p.method = 'card')::bigint AS "sales_card!",
+             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id
+              WHERE c.shift_id = $1 AND c.kind = 'return' AND p.method = 'cash')::bigint AS "returns_cash!",
+             (SELECT COALESCE(sum(p.amount), 0) FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id
+              WHERE c.shift_id = $1 AND c.kind = 'return' AND p.method = 'card')::bigint AS "returns_card!",
+             (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'in')::bigint AS "cash_in!",
+             (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'out')::bigint AS "cash_out!",
+             (SELECT count(*) FROM pos_checks WHERE shift_id = $1 AND status = 'held') AS "held!""#,
+        shift_id
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_cash_op(
+    conn: &mut PgConnection,
+    id: Uuid,
+    tenant_id: Uuid,
+    shift_id: Uuid,
+    kind: &str,
+    amount: i64,
+    reason_id: Uuid,
+    comment: Option<&str>,
+    user_id: Uuid,
+    confirmed_by: &str,
+    at: DateTime<Utc>,
+) -> AppResult<bool> {
+    Ok(sqlx::query!(
+        r#"INSERT INTO cash_operations (id, tenant_id, shift_id, kind, amount, reason_id, comment, user_id, confirmed_by, at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING"#,
+        id,
+        tenant_id,
+        shift_id,
+        kind,
+        amount,
+        reason_id,
+        comment,
+        user_id,
+        confirmed_by,
+        at
+    )
+    .execute(conn)
+    .await?
+    .rows_affected()
+        > 0)
+}
+
+pub struct CloseShift<'a> {
+    pub id: Uuid,
+    pub at: DateTime<Utc>,
+    pub by: Uuid,
+    pub cash_expected: i64,
+    pub cash_counted: i64,
+    pub cash_diff: i64,
+    pub cash_next: i64,
+    pub diff_reason_id: Option<Uuid>,
+    pub diff_comment: Option<&'a str>,
+    pub z_sum: Option<i64>,
+    pub z_number: Option<&'a str>,
+}
+
+pub async fn close_shift(conn: &mut PgConnection, c: &CloseShift<'_>) -> AppResult<()> {
+    sqlx::query!(
+        r#"UPDATE shifts SET status = 'closed', closed_at = $2, closed_by = $3, cash_expected = $4, cash_counted = $5,
+                  cash_diff = $6, cash_next = $7, diff_reason_id = $8, diff_comment = $9, z_sum = $10, z_number = $11
+           WHERE id = $1 AND status = 'open'"#,
+        c.id,
+        c.at,
+        c.by,
+        c.cash_expected,
+        c.cash_counted,
+        c.cash_diff,
+        c.cash_next,
+        c.diff_reason_id,
+        c.diff_comment,
+        c.z_sum,
+        c.z_number
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Причина из справочника нужного вида (`return`, `cash_in`, `cash_out`, `cash_diff`).
+pub async fn reason_of(conn: &mut PgConnection, id: Uuid, operation: &str) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT name FROM reasons WHERE id = $1 AND operation = $2",
+        id,
+        operation
+    )
+    .fetch_optional(conn)
+    .await?)
+}

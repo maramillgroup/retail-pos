@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT method, amount, cash_given, change FROM pos_check_payments WHERE check_id = $1 ORDER BY method",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "method",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "amount",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "cash_given",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "change",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b843aa9aa63e33857d01cd48210322be8a7d3578adf18db1ac465a3f55ba8c03"
+}

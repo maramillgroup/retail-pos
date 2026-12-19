@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pos_check_lines SET returned_qty = returned_qty + $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f3365a5c1291fc114cbbff2c4b6de1e13345299d620949ddd31cd9f4be360484"
+}

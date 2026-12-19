@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pos_check_lines (id, tenant_id, check_id, line_no, sku_id, qty, price, discount_amount,\n                                        discount_kind, amount, original_line_id, no_stock_approved_by)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int2",
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0d8d593963f7796d552f6fadc8236f4c4a1d48da445b47495c0f3e02d9af67c2"
+}

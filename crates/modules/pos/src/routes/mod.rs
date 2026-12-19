@@ -1,0 +1,91 @@
+//! Маршруты `/api/v1/pos` (ТЗ §9.1). Каждый маршрут объявляет право; PIN-подтверждение — в сервисах.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use contracts::Permission;
+use contracts::pos::{
+    CashOpInput, CheckInput, CheckSummary, CheckView, CloseShiftInput, OpenShiftInput, PosState, QuoteInput, QuoteView,
+    ReturnInput, ShiftReport, StaffInput,
+};
+use platform::{Access, AppResult, AppState, Ctx, Routes};
+use uuid::Uuid;
+
+use crate::services as s;
+
+const SELL: Access = Access::Permission(Permission::PosSell);
+const SHIFT: Access = Access::Permission(Permission::PosShiftOpenClose);
+
+pub fn routes() -> Routes {
+    Routes::new()
+        .get("/state", SELL, state)
+        .post("/shifts/open", SHIFT, open_shift)
+        .get("/shifts/current/report", SHIFT, report)
+        .post("/shifts/current/close", SHIFT, close_shift)
+        .post("/staff", SELL, add_staff)
+        .post("/staff/{user_id}/end", SELL, end_staff)
+        .post("/quote", SELL, quote)
+        .post("/checks", SELL, create_check)
+        .get("/checks", SELL, shift_checks)
+        .get("/checks/{id}", SELL, check)
+        .post("/checks/{id}/delete-held", SELL, delete_held)
+        .post("/returns", Access::Permission(Permission::PosReturn), return_check)
+        .post("/cash-ops", Access::Permission(Permission::PosCashInOut), cash_op)
+}
+
+async fn state(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<PosState>> {
+    Ok(Json(s::state(&st.db, &ctx).await?))
+}
+
+async fn open_shift(State(st): State<AppState>, ctx: Ctx, Json(b): Json<OpenShiftInput>) -> AppResult<Json<PosState>> {
+    Ok(Json(s::open_shift(&st.db, &ctx, &b).await?))
+}
+
+async fn report(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<ShiftReport>> {
+    Ok(Json(s::report(&st.db, &ctx).await?))
+}
+
+async fn close_shift(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<CloseShiftInput>,
+) -> AppResult<Json<ShiftReport>> {
+    Ok(Json(s::close_shift(&st.db, &ctx, &b).await?))
+}
+
+async fn add_staff(State(st): State<AppState>, ctx: Ctx, Json(b): Json<StaffInput>) -> AppResult<Json<PosState>> {
+    Ok(Json(s::add_staff(&st.db, &ctx, &b).await?))
+}
+
+async fn end_staff(State(st): State<AppState>, ctx: Ctx, Path(user): Path<Uuid>) -> AppResult<Json<PosState>> {
+    Ok(Json(s::end_staff(&st.db, &ctx, user).await?))
+}
+
+async fn quote(State(st): State<AppState>, ctx: Ctx, Json(b): Json<QuoteInput>) -> AppResult<Json<QuoteView>> {
+    Ok(Json(s::quote(&st.db, &ctx, &b).await?))
+}
+
+async fn create_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CheckInput>) -> AppResult<Json<CheckView>> {
+    Ok(Json(s::create_check(&st.db, &ctx, &b).await?))
+}
+
+async fn shift_checks(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<CheckSummary>>> {
+    Ok(Json(s::shift_checks(&st.db, &ctx).await?))
+}
+
+async fn check(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<CheckView>> {
+    Ok(Json(s::view(&st.db, &ctx, id).await?))
+}
+
+async fn delete_held(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    s::delete_held(&st.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn return_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ReturnInput>) -> AppResult<Json<CheckView>> {
+    Ok(Json(s::return_check(&st.db, &ctx, &b).await?))
+}
+
+async fn cash_op(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CashOpInput>) -> AppResult<Json<PosState>> {
+    Ok(Json(s::cash_op(&st.db, &ctx, &b).await?))
+}

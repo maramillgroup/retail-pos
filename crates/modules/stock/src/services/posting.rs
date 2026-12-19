@@ -44,6 +44,7 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
         currency,
         at,
         by,
+        source_type: "document",
     };
     match t {
         DocType::Receipt => {
@@ -247,6 +248,7 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
         currency: currency(&h.currency)?,
         at,
         by,
+        source_type: "document",
     };
     // Цены, которые поменял документ, — назад, если после него их никто не менял (ADR-0036 п. 5).
     let plan = if t == DocType::Writeoff {
@@ -299,15 +301,15 @@ fn currency(code: &str) -> AppResult<Currency> {
     Currency::new(code).map_err(|e| AppError::Internal(e.to_string()))
 }
 
-fn sku(id: Uuid) -> SkuId {
+pub(super) fn sku(id: Uuid) -> SkuId {
     SkuId(id.as_u128())
 }
 
-fn batch_uuid(id: BatchId) -> Uuid {
+pub(super) fn batch_uuid(id: BatchId) -> Uuid {
     Uuid::from_u128(id.0)
 }
 
-fn domain_err(e: StockError) -> AppError {
+pub(super) fn domain_err(e: StockError) -> AppError {
     AppError::Internal(e.to_string())
 }
 
@@ -315,18 +317,24 @@ fn qty32(q: i64) -> AppResult<i32> {
     i32::try_from(q).map_err(|_| AppError::Validation("Слишком большое количество".into()))
 }
 
-struct Posting<'a> {
-    ctx: &'a Ctx,
-    doc: Uuid,
-    store: Uuid,
-    currency: Currency,
-    at: DateTime<Utc>,
-    by: Uuid,
+pub(super) struct Posting<'a> {
+    pub(super) ctx: &'a Ctx,
+    pub(super) doc: Uuid,
+    pub(super) store: Uuid,
+    pub(super) currency: Currency,
+    pub(super) at: DateTime<Utc>,
+    pub(super) by: Uuid,
+    /// Тип источника движений: `document`, `pos_sale`, `pos_return`.
+    pub(super) source_type: &'static str,
 }
 
 impl Posting<'_> {
     /// Партии вариантов из базы в `Ledger` (порядок FIFO).
-    async fn ledger(&self, conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<(Ledger, HashMap<Uuid, i32>)> {
+    pub(super) async fn ledger(
+        &self,
+        conn: &mut PgConnection,
+        skus: &[Uuid],
+    ) -> AppResult<(Ledger, HashMap<Uuid, i32>)> {
         let rows = reg::batches_for_skus(conn, self.store, skus).await?;
         Ok(self.ledger_from(rows))
     }
@@ -353,7 +361,7 @@ impl Posting<'_> {
     }
 
     /// Новые движения `Ledger` начиная с `from` — в `stock_moves` и `stock_balances`.
-    async fn save_moves(
+    pub(super) async fn save_moves(
         &self,
         conn: &mut PgConnection,
         ledger: &Ledger,
@@ -379,6 +387,7 @@ impl Posting<'_> {
                     source_id: self.doc,
                     source_line_id: line,
                     is_reversal: m.is_reversal,
+                    source_type: self.source_type,
                 },
             )
             .await?;
@@ -387,7 +396,7 @@ impl Posting<'_> {
     }
 
     /// Остатки партий, изменённые операцией.
-    async fn save_batches(
+    pub(super) async fn save_batches(
         &self,
         conn: &mut PgConnection,
         ledger: &Ledger,

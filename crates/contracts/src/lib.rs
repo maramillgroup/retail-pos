@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod events;
 pub mod menu;
 pub mod permissions;
+pub mod pos;
 pub mod stock;
 
 pub use permissions::{Grant, MATRIX, Permission, PermissionDef, RoleCode};

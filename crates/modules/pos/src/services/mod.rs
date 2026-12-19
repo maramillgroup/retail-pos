@@ -1,0 +1,1006 @@
+//! Сценарии РМК (ТЗ §9.1; ADR-0038): права → транзакция → `domain::pos` → склад → журнал и событие.
+
+use chrono::{DateTime, Utc};
+use contracts::Permission;
+use contracts::api::Confirmation;
+use contracts::pos::{
+    CartLineInput, CartLineView, CashOpInput, CheckInput, CheckLineView, CheckSummary, CheckView, CloseShiftInput,
+    OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, ShiftView, Shortage,
+    StaffInput, StaffOnShift,
+};
+use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
+use domain::{Currency, Money};
+use module_auth::Confirmer;
+use module_core::audit::{self, Action, Confirmed};
+use module_stock::services::sales::{self, ReturnLine, SaleLine};
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::repo as r;
+
+/// Событие шины: чек проведён (ТЗ §3.6 `pos.check.created`).
+const CHECK_CREATED: &str = "pos.check.created";
+/// Смена закрыта (`pos.shift.closed`).
+const SHIFT_CLOSED: &str = "pos.shift.closed";
+const MAX_LINES: usize = 200;
+
+fn name(first: Option<String>, last: Option<String>) -> String {
+    match (first, last.as_deref().and_then(|l| l.chars().next())) {
+        (Some(f), Some(i)) => format!("{f} {i}."),
+        (Some(f), None) => f,
+        (None, _) => String::new(),
+    }
+}
+
+/// «65 000 ₸», с тиынами — «65 000,50 ₸» (для текста ошибки).
+fn tenge(v: i64) -> String {
+    let sign = if v < 0 { "−" } else { "" };
+    let v = v.abs();
+    let whole = (v / 100).to_string();
+    let mut out = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i).is_multiple_of(3) {
+            out.push('\u{a0}');
+        }
+        out.push(c);
+    }
+    let minor = v % 100;
+    if minor > 0 {
+        out.push_str(&format!(",{minor:02}"));
+    }
+    format!("{sign}{out}\u{a0}₸")
+}
+
+fn pos_err(e: PosError) -> AppError {
+    AppError::Validation(match e {
+        PosError::Empty => "В чеке нет товаров".into(),
+        PosError::QtyNotPositive => "Количество — больше нуля".into(),
+        PosError::NegativePrice => "Цена не может быть меньше нуля".into(),
+        PosError::BadDiscount => "Скидка — от 0 до суммы строки".into(),
+        PosError::PaymentsMismatch => "Сумма оплат не равна итогу чека".into(),
+        PosError::CashShort => "Получено меньше, чем наличными к оплате".into(),
+        PosError::PaymentNotPositive => "Сумма оплаты — больше нуля".into(),
+        PosError::Money(m) => m.to_string(),
+    })
+}
+
+async fn currency(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<Currency> {
+    let code = module_core::tenants::currency(conn, tenant_id).await?;
+    Currency::new(&code).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+async fn record(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    entity: &'static str,
+    id: Uuid,
+    action: Action,
+    confirmed: Confirmed,
+    diff: serde_json::Value,
+) -> AppResult<()> {
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity,
+            entity_id: id,
+            action,
+            confirmed_by: confirmed,
+            diff: Some(diff),
+            comment: None,
+        },
+    )
+    .await
+}
+
+async fn shift_view(conn: &mut PgConnection, s: r::ShiftRow) -> AppResult<ShiftView> {
+    let sums = r::shift_sums(conn, s.id).await?;
+    let cash_now = s.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
+    Ok(ShiftView {
+        id: s.id,
+        number: s.number,
+        opened_at: s.opened_at.to_rfc3339(),
+        opened_by: name(Some(s.opened_by_first), s.opened_by_last),
+        status: s.status,
+        cash_start: s.cash_start,
+        cash_now,
+        sales_count: i32::try_from(sums.sales_count).unwrap_or(i32::MAX),
+        sales_total: sums.sales_total,
+        returns_total: sums.returns_total,
+    })
+}
+
+fn summary(c: r::SummaryRow) -> CheckSummary {
+    CheckSummary {
+        id: c.id,
+        kind: c.kind,
+        number: c.number,
+        at: c.at.to_rfc3339(),
+        status: c.status,
+        items: i32::try_from(c.items).unwrap_or(i32::MAX),
+        total: c.total,
+        seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
+    }
+}
+
+/// Открытая смена этого компьютера — для продажи, возврата, кассовых операций.
+async fn need_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow> {
+    r::open_shift(conn, ctx.device()?.device_id)
+        .await?
+        .ok_or_else(|| AppError::Validation("Смена не открыта — откройте смену".into()))
+}
+
+/// Касса сейчас (ТЗ §9.1): смена, кто на смене, отложенные чеки, размен прошлой смены.
+pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<PosState> {
+    let device = ctx.device()?.device_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let s = state_in(&mut tx, device).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+async fn state_in(conn: &mut PgConnection, device: Uuid) -> AppResult<PosState> {
+    let cash_suggested = r::last_cash_next(conn, device).await?;
+    let Some(s) = r::open_shift(conn, device).await? else {
+        return Ok(PosState {
+            shift: None,
+            staff: Vec::new(),
+            held: Vec::new(),
+            cash_suggested,
+        });
+    };
+    let id = s.id;
+    let staff = r::staff(conn, id)
+        .await?
+        .into_iter()
+        .map(|st| StaffOnShift {
+            user_id: st.user_id,
+            name: name(Some(st.first_name), st.last_name),
+            role_name: st.role_name,
+            started_at: st.started_at.to_rfc3339(),
+        })
+        .collect();
+    let held = r::shift_checks(conn, id, true)
+        .await?
+        .into_iter()
+        .map(summary)
+        .collect();
+    Ok(PosState {
+        shift: Some(shift_view(conn, s).await?),
+        staff,
+        held,
+        cash_suggested,
+    })
+}
+
+/// Открытие смены: наличные на начало, вошедший — на смене (ТЗ §9.1). На кассе одна открытая смена.
+pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult<PosState> {
+    if input.cash_start < 0 {
+        return Err(AppError::Validation("Наличные на начало — не меньше нуля".into()));
+    }
+    let by = ctx.user()?;
+    let d = ctx.device()?;
+    let now = Utc::now();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if r::open_shift(&mut tx, d.device_id).await?.is_some() {
+        return Err(AppError::Validation("Смена на этой кассе уже открыта".into()));
+    }
+    let id = Uuid::now_v7();
+    let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "shift").await?;
+    r::insert_shift(
+        &mut tx,
+        id,
+        ctx.tenant_id,
+        d.store_id,
+        d.device_id,
+        number,
+        now,
+        by,
+        input.cash_start,
+    )
+    .await?;
+    if r::staff_open(&mut tx, by).await?.is_none() {
+        r::start_staff(&mut tx, ctx.tenant_id, id, by, now, "pin").await?;
+    }
+    record(
+        &mut tx,
+        ctx,
+        "shifts",
+        id,
+        Action::Create,
+        Confirmed::None,
+        serde_json::json!({ "number": number, "cash_start": input.cash_start }),
+    )
+    .await?;
+    let s = state_in(&mut tx, d.device_id).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+/// «+ Добавить» на смену бейджем или PIN-кодом сотрудника (ТЗ §9.1 «На смене»).
+pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosState> {
+    let now = Utc::now();
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), now).await?;
+    let device = ctx.device()?.device_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    if r::staff_open(&mut tx, who.user_id).await?.is_some() {
+        return Err(AppError::Validation("Сотрудник уже на смене".into()));
+    }
+    r::start_staff(&mut tx, ctx.tenant_id, shift.id, who.user_id, now, who.by.as_str()).await?;
+    record(
+        &mut tx,
+        ctx,
+        "shift_staff",
+        shift.id,
+        Action::Create,
+        who.by,
+        serde_json::json!({ "user_id": who.user_id, "started": true }),
+    )
+    .await?;
+    let s = state_in(&mut tx, device).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+/// «Окончание работы» сотрудника на смене.
+pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<PosState> {
+    let now = Utc::now();
+    let device = ctx.device()?.device_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    if r::end_staff(&mut tx, shift.id, Some(user_id), now).await? == 0 {
+        return Err(AppError::Validation("Сотрудника нет на смене".into()));
+    }
+    record(
+        &mut tx,
+        ctx,
+        "shift_staff",
+        shift.id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "user_id": user_id, "ended": true }),
+    )
+    .await?;
+    let s = state_in(&mut tx, device).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+/// Корзина по расчёту сервера: цены из каталога, скидки, итог, нехватка остатка.
+async fn price(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    cur: Currency,
+    lines: &[CartLineInput],
+) -> AppResult<(QuoteView, Vec<CartLine>)> {
+    if lines.len() > MAX_LINES {
+        return Err(AppError::Validation(format!("В чеке — не больше {MAX_LINES} строк")));
+    }
+    let store = ctx.device()?.store_id;
+    let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+    let infos = module_catalog::sku_infos(&mut *conn, &skus).await?;
+    let mut cart = Vec::with_capacity(lines.len());
+    for l in lines {
+        let info = infos
+            .iter()
+            .find(|i| i.sku_id == l.sku_id && i.draft_doc_id.is_none())
+            .ok_or_else(|| AppError::Validation("Товар не найден".into()))?;
+        cart.push(CartLine {
+            qty: i64::from(l.qty),
+            price: Money::new(info.sale_price, cur),
+            discount: Money::new(l.discount, cur),
+        });
+    }
+    let totals = calc::price_cart(cur, &cart).map_err(pos_err)?;
+    let short = sales::shortages(
+        conn,
+        store,
+        &lines.iter().map(|l| (l.sku_id, l.qty)).collect::<Vec<_>>(),
+    )
+    .await?;
+    let stock = sales::balances(conn, store, &skus).await?;
+    let views = lines
+        .iter()
+        .zip(&totals.lines)
+        .map(|(l, p)| {
+            let info = infos.iter().find(|i| i.sku_id == l.sku_id);
+            CartLineView {
+                sku_id: l.sku_id,
+                product_id: info.map(|i| i.product_id).unwrap_or_default(),
+                name: info.map(|i| i.name.clone()).unwrap_or_default(),
+                size_label: info.and_then(|i| i.size_label.clone()),
+                barcode: None,
+                qty: l.qty,
+                price: info.map_or(0, |i| i.sale_price),
+                discount: p.discount.amount(),
+                amount: p.amount.amount(),
+                stock: stock.iter().find(|(s, _)| *s == l.sku_id).map_or(0, |(_, q)| *q),
+            }
+        })
+        .collect();
+    let shortages = short
+        .into_iter()
+        .map(|(sku, have, need)| {
+            let info = infos.iter().find(|i| i.sku_id == sku);
+            Shortage {
+                sku_id: sku,
+                name: info.map(|i| i.name.clone()).unwrap_or_default(),
+                size_label: info.and_then(|i| i.size_label.clone()),
+                have,
+                need,
+            }
+        })
+        .collect();
+    Ok((
+        QuoteView {
+            lines: views,
+            subtotal: totals.subtotal.amount(),
+            discount_total: totals.discount_total.amount(),
+            total: totals.total.amount(),
+            shortages,
+        },
+        cart,
+    ))
+}
+
+/// Расчёт корзины — для экрана: суммы, скидки, итог, остатки (ADR-0038 п. 9).
+pub async fn quote(db: &Db, ctx: &Ctx, input: &QuoteInput) -> AppResult<QuoteView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let cur = currency(&mut tx, ctx.tenant_id).await?;
+    let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    tx.commit().await?;
+    Ok(q)
+}
+
+async fn confirm_opt(
+    db: &Db,
+    ctx: &Ctx,
+    permission: Permission,
+    c: Option<&Confirmation>,
+    now: DateTime<Utc>,
+) -> AppResult<Confirmer> {
+    module_auth::confirm_by_any(db, ctx, permission, c, now).await
+}
+
+/// Чек продажи (ТЗ §9.1): оплата проверена сервером, товар списан по партиям, событие — в outbox. Повторная
+/// отправка того же `id` возвращает уже проведённый чек (ADR-0038 п. 2). `hold` — отложенный чек без оплаты.
+pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<CheckView> {
+    let cashier = ctx.user()?;
+    let d = ctx.device()?;
+    let now = Utc::now();
+    {
+        let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+        if let Some(c) = r::check(&mut tx, input.id).await? {
+            if c.status != "held" {
+                tx.commit().await?;
+                return view(db, ctx, input.id).await;
+            }
+            // Отложенный чек — в работу: прежняя запись заменяется проведённой.
+            r::delete_held(&mut tx, input.id).await?;
+            tx.commit().await?;
+        }
+    }
+    let discount = input.lines.iter().any(|l| l.discount > 0);
+    let discounted_by = if discount && !input.hold {
+        Some(
+            confirm_opt(
+                db,
+                ctx,
+                Permission::PosDiscountManual,
+                input.discount_confirmation.as_ref(),
+                now,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    let cur = currency(&mut tx, ctx.tenant_id).await?;
+    let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    if let Some(s) = input.seller_id
+        && r::staff_open(&mut tx, s).await? != Some(shift.id)
+    {
+        return Err(AppError::Validation("Продавец — только из тех, кто на смене".into()));
+    }
+    let fiscal = input.fiscal_number.as_deref().map(str::trim).filter(|f| !f.is_empty());
+    if fiscal.is_some_and(|f| f.chars().count() > 60) {
+        return Err(AppError::Validation("№ фискального чека — до 60 символов".into()));
+    }
+    // Нехватка остатка — только с PIN сотрудника с правом «Продажа без остатка» (ADR-0038 п. 8).
+    let mut approved: Option<Confirmer> = None;
+    if !input.hold && !q.shortages.is_empty() {
+        tx.commit().await?;
+        let names: Vec<String> = q
+            .shortages
+            .iter()
+            .map(|s| format!("{}, размер {}", s.name, s.size_label.as_deref().unwrap_or("—")))
+            .collect();
+        approved = Some(
+            confirm_opt(
+                db,
+                ctx,
+                Permission::PosSellNoStock,
+                input.no_stock_confirmation.as_ref(),
+                now,
+            )
+            .await
+            .map_err(|e| match e {
+                AppError::ConfirmRequired => {
+                    AppError::Validation(format!("Нет на складе: {}. Продать всё равно?", names.join("; ")))
+                }
+                other => other,
+            })?,
+        );
+        tx = db.tenant_tx(ctx.tenant_id).await?;
+    }
+    let settled = if input.hold {
+        None
+    } else {
+        let payments: Vec<Payment> = input
+            .payments
+            .iter()
+            .map(|p| {
+                let method = match p.method.as_str() {
+                    "cash" => Ok(Method::Cash),
+                    "card" => Ok(Method::Card),
+                    _ => Err(AppError::Validation("Способ оплаты — наличные или карта".into())),
+                }?;
+                Ok(Payment {
+                    method,
+                    amount: Money::new(p.amount, cur),
+                    cash_given: p.cash_given.map(|g| Money::new(g, cur)),
+                })
+            })
+            .collect::<AppResult<_>>()?;
+        Some(calc::settle(cur, Money::new(q.total, cur), &payments).map_err(pos_err)?)
+    };
+    let number = if input.hold {
+        None
+    } else {
+        Some(r::next_number(&mut tx, ctx.tenant_id, d.store_id, "check").await?)
+    };
+    r::insert_check(
+        &mut tx,
+        &r::NewCheck {
+            id: input.id,
+            tenant_id: ctx.tenant_id,
+            store_id: d.store_id,
+            shift_id: shift.id,
+            device_id: d.device_id,
+            kind: "sale",
+            number,
+            at: now,
+            status: if input.hold { "held" } else { "paid" },
+            cashier_id: cashier,
+            seller_id: input.seller_id,
+            original_check_id: None,
+            return_reason_id: None,
+            return_reason_text: None,
+            subtotal: q.subtotal,
+            discount_total: q.discount_total,
+            total: q.total,
+            fiscal_number: fiscal,
+            currency: cur.as_str(),
+        },
+    )
+    .await?;
+    let short: Vec<Uuid> = q.shortages.iter().map(|s| s.sku_id).collect();
+    let mut sale_lines = Vec::with_capacity(q.lines.len());
+    for (i, l) in q.lines.iter().enumerate() {
+        let id = Uuid::now_v7();
+        let no_stock = short.contains(&l.sku_id);
+        r::insert_line(
+            &mut tx,
+            ctx.tenant_id,
+            input.id,
+            &r::NewLine {
+                id,
+                line_no: i16::try_from(i + 1).unwrap_or(i16::MAX),
+                sku_id: l.sku_id,
+                qty: l.qty,
+                price: l.price,
+                discount: l.discount,
+                amount: l.amount,
+                original_line_id: None,
+                no_stock_approved_by: if no_stock {
+                    approved.as_ref().map(|a| a.user_id)
+                } else {
+                    None
+                },
+            },
+        )
+        .await?;
+        sale_lines.push(SaleLine {
+            line_id: id,
+            sku_id: l.sku_id,
+            qty: l.qty,
+            allow_negative: no_stock && approved.is_some(),
+        });
+    }
+    if let Some(s) = settled {
+        if s.cash.amount() > 0 {
+            let given = input
+                .payments
+                .iter()
+                .filter(|p| p.method == "cash")
+                .find_map(|p| p.cash_given);
+            r::insert_payment(
+                &mut tx,
+                ctx.tenant_id,
+                input.id,
+                "cash",
+                s.cash.amount(),
+                given,
+                Some(s.change.amount()),
+            )
+            .await?;
+        }
+        if s.card.amount() > 0 {
+            r::insert_payment(&mut tx, ctx.tenant_id, input.id, "card", s.card.amount(), None, None).await?;
+        }
+        for (line, cost) in sales::issue_sale(&mut tx, ctx, d.store_id, input.id, now, cur, &sale_lines).await? {
+            r::set_line_cost(&mut tx, line, cost).await?;
+        }
+        r::set_cost_total(&mut tx, input.id).await?;
+        record(
+            &mut tx,
+            ctx,
+            "pos_checks",
+            input.id,
+            Action::Create,
+            discounted_by.as_ref().map_or(Confirmed::None, |c| c.by),
+            serde_json::json!({
+                "number": number, "total": q.total, "discount_total": q.discount_total,
+                "discount_by": discounted_by.as_ref().map(|c| c.user_id),
+                "no_stock": short, "no_stock_approved_by": approved.as_ref().map(|a| a.user_id),
+            }),
+        )
+        .await?;
+        module_core::outbox::publish(
+            &mut tx,
+            ctx.tenant_id,
+            CHECK_CREATED,
+            serde_json::json!({ "check_id": input.id, "kind": "sale", "number": number, "store_id": d.store_id,
+                "shift_id": shift.id, "total": q.total }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    view(db, ctx, input.id).await
+}
+
+/// Отложенный чек убрать (ТЗ §9.1).
+pub async fn delete_held(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if r::delete_held(&mut tx, id).await? == 0 {
+        return Err(AppError::NotFound);
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CheckView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<CheckView> {
+    let c = r::check(conn, id)
+        .await?
+        .filter(|c| c.store_id == ctx.store_id.unwrap_or_default())
+        .ok_or(AppError::NotFound)?;
+    let lines = r::lines(conn, id).await?;
+    let payments = r::payments(conn, id).await?;
+    let change = payments.iter().filter_map(|p| p.change).sum();
+    Ok(CheckView {
+        id: c.id,
+        kind: c.kind,
+        number: c.number,
+        at: c.at.to_rfc3339(),
+        status: c.status,
+        shift_number: c.shift_number,
+        cashier: name(Some(c.cashier_first), c.cashier_last),
+        seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
+        lines: lines
+            .into_iter()
+            .map(|l| CheckLineView {
+                id: l.id,
+                sku_id: l.sku_id,
+                name: l.name,
+                size_label: l.size_label,
+                barcode: l.barcode,
+                qty: l.qty,
+                price: l.price,
+                discount: l.discount_amount,
+                amount: l.amount,
+                returned_qty: l.returned_qty,
+            })
+            .collect(),
+        payments: payments
+            .into_iter()
+            .map(|p| PaymentView {
+                method: p.method,
+                amount: p.amount,
+                cash_given: p.cash_given,
+                change: p.change,
+            })
+            .collect(),
+        subtotal: c.subtotal,
+        discount_total: c.discount_total,
+        total: c.total,
+        change,
+        fiscal_number: c.fiscal_number,
+        original_number: c.original_number,
+        original_check_id: c.original_check_id,
+        return_reason: c.return_reason,
+    })
+}
+
+/// История чеков текущей смены (ТЗ §9.1).
+pub async fn shift_checks(db: &Db, ctx: &Ctx) -> AppResult<Vec<CheckSummary>> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    let list = r::shift_checks(&mut tx, shift.id, false)
+        .await?
+        .into_iter()
+        .map(summary)
+        .collect();
+    tx.commit().await?;
+    Ok(list)
+}
+
+/// Возврат по чеку (ТЗ §9.1): количество ≤ продано − уже возвращено; PIN; деньги — тем же способом оплаты; наличных
+/// в кассе достаточно; товар — в партии продажи.
+pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<CheckView> {
+    let cashier = ctx.user()?;
+    let d = ctx.device()?;
+    let now = Utc::now();
+    {
+        let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+        if r::check(&mut tx, input.id).await?.is_some() {
+            tx.commit().await?;
+            return view(db, ctx, input.id).await;
+        }
+        tx.commit().await?;
+    }
+    let who = confirm_opt(db, ctx, Permission::PosReturn, input.confirmation.as_ref(), now).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    let cur = currency(&mut tx, ctx.tenant_id).await?;
+    let sale = r::check(&mut tx, input.original_check_id)
+        .await?
+        .filter(|c| c.kind == "sale" && c.status != "held" && c.store_id == d.store_id)
+        .ok_or_else(|| AppError::Validation("Чек продажи не найден".into()))?;
+    let reason = r::reason_of(&mut tx, input.reason_id, "return")
+        .await?
+        .ok_or_else(|| AppError::Validation("Выберите причину возврата".into()))?;
+    let reason_text = input.reason_text.as_deref().map(str::trim).filter(|t| !t.is_empty());
+    if reason == "другое" && reason_text.is_none() {
+        return Err(AppError::Validation("Напишите причину своими словами".into()));
+    }
+    if input.lines.is_empty() || input.lines.iter().all(|l| l.qty <= 0) {
+        return Err(AppError::Validation("Выберите, что возвращают".into()));
+    }
+    let sold = r::lines(&mut tx, sale.id).await?;
+    let mut rows = Vec::new();
+    let mut total = Money::zero(cur);
+    for l in input.lines.iter().filter(|l| l.qty > 0) {
+        let s = sold
+            .iter()
+            .find(|s| s.id == l.line_id)
+            .ok_or_else(|| AppError::Validation("Строки нет в чеке продажи".into()))?;
+        let left = calc::returnable(i64::from(s.qty), i64::from(s.returned_qty));
+        if i64::from(l.qty) > left {
+            return Err(AppError::Validation(format!(
+                "«{}», размер {}: вернуть можно не больше {left}",
+                s.name,
+                s.size_label.as_deref().unwrap_or("—")
+            )));
+        }
+        let amount = calc::return_amount(
+            Money::new(s.amount, cur),
+            i64::from(s.qty),
+            i64::from(s.returned_qty),
+            i64::from(l.qty),
+        )
+        .map_err(pos_err)?;
+        total = total
+            .checked_add(amount)
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+        rows.push((s, l.qty, amount));
+    }
+    // Деньги — тем же способом оплаты, что продажа: сначала карта, остаток — наличными.
+    let paid = r::payments(&mut tx, sale.id).await?;
+    let card_paid: i64 = paid.iter().filter(|p| p.method == "card").map(|p| p.amount).sum();
+    let card = total.amount().min(card_paid);
+    let cash = total.amount() - card;
+    let sums = r::shift_sums(&mut tx, shift.id).await?;
+    let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
+    if cash > drawer {
+        return Err(AppError::Validation("В кассе не хватает наличных для возврата".into()));
+    }
+    let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "check").await?;
+    let fiscal = input.fiscal_number.as_deref().map(str::trim).filter(|f| !f.is_empty());
+    r::insert_check(
+        &mut tx,
+        &r::NewCheck {
+            id: input.id,
+            tenant_id: ctx.tenant_id,
+            store_id: d.store_id,
+            shift_id: shift.id,
+            device_id: d.device_id,
+            kind: "return",
+            number: Some(number),
+            at: now,
+            status: "paid",
+            cashier_id: cashier,
+            seller_id: None,
+            original_check_id: Some(sale.id),
+            return_reason_id: Some(input.reason_id),
+            return_reason_text: reason_text,
+            subtotal: total.amount(),
+            discount_total: 0,
+            total: total.amount(),
+            fiscal_number: fiscal,
+            currency: cur.as_str(),
+        },
+    )
+    .await?;
+    let mut back = Vec::with_capacity(rows.len());
+    for (i, (s, qty, amount)) in rows.iter().enumerate() {
+        let id = Uuid::now_v7();
+        let earlier = r::earlier_returns(&mut tx, s.id).await?;
+        // Строка возврата: цена — сумма возврата на единицу; без скидки — сумма уже за вычетом скидки продажи.
+        let price = amount.amount() / i64::from(*qty);
+        let rest = amount.amount() - price * i64::from(*qty);
+        r::insert_line(
+            &mut tx,
+            ctx.tenant_id,
+            input.id,
+            &r::NewLine {
+                id,
+                line_no: i16::try_from(i + 1).unwrap_or(i16::MAX),
+                sku_id: s.sku_id,
+                qty: *qty,
+                price: price + i64::from(rest > 0),
+                discount: if rest > 0 { i64::from(*qty) - rest } else { 0 },
+                amount: amount.amount(),
+                original_line_id: Some(s.id),
+                no_stock_approved_by: None,
+            },
+        )
+        .await?;
+        r::add_returned(&mut tx, s.id, *qty).await?;
+        back.push(ReturnLine {
+            line_id: id,
+            sku_id: s.sku_id,
+            qty: *qty,
+            sale_check_id: sale.id,
+            sale_line_id: s.id,
+            earlier_returns: earlier,
+        });
+    }
+    if card > 0 {
+        r::insert_payment(&mut tx, ctx.tenant_id, input.id, "card", card, None, None).await?;
+    }
+    if cash > 0 {
+        r::insert_payment(&mut tx, ctx.tenant_id, input.id, "cash", cash, None, None).await?;
+    }
+    for (line, cost) in sales::return_sale(&mut tx, ctx, d.store_id, input.id, now, cur, &back).await? {
+        r::set_line_cost(&mut tx, line, cost).await?;
+    }
+    r::set_cost_total(&mut tx, input.id).await?;
+    record(
+        &mut tx,
+        ctx,
+        "pos_checks",
+        input.id,
+        Action::Create,
+        who.by,
+        serde_json::json!({ "number": number, "kind": "return", "original": sale.id, "total": total.amount(),
+            "confirmed_user": who.user_id, "reason": reason }),
+    )
+    .await?;
+    module_core::outbox::publish(
+        &mut tx,
+        ctx.tenant_id,
+        CHECK_CREATED,
+        serde_json::json!({ "check_id": input.id, "kind": "return", "number": number, "store_id": d.store_id,
+            "shift_id": shift.id, "total": total.amount() }),
+    )
+    .await?;
+    tx.commit().await?;
+    view(db, ctx, input.id).await
+}
+
+/// Внесение и изъятие (ТЗ §9.1): сумма, причина, примечание, PIN; изъятие ≤ наличные в кассе.
+pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosState> {
+    let kind = match input.kind.as_str() {
+        "in" => "in",
+        "out" => "out",
+        _ => return Err(AppError::Validation("Внесение или изъятие".into())),
+    };
+    if input.amount <= 0 {
+        return Err(AppError::Validation("Сумма — больше нуля".into()));
+    }
+    let comment = input.comment.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if comment.is_some_and(|c| c.chars().count() > 300) {
+        return Err(AppError::Validation("Примечание — до 300 символов".into()));
+    }
+    let now = Utc::now();
+    let who = confirm_opt(db, ctx, Permission::PosCashInOut, input.confirmation.as_ref(), now).await?;
+    let device = ctx.device()?.device_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    let operation = if kind == "in" { "cash_in" } else { "cash_out" };
+    r::reason_of(&mut tx, input.reason_id, operation)
+        .await?
+        .ok_or_else(|| AppError::Validation("Выберите причину".into()))?;
+    if kind == "out" {
+        let sums = r::shift_sums(&mut tx, shift.id).await?;
+        let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
+        if input.amount > drawer {
+            return Err(AppError::Validation(format!(
+                "Изъять можно не больше, чем в кассе: {}",
+                tenge(drawer)
+            )));
+        }
+    }
+    let user = who.user_id;
+    if r::insert_cash_op(
+        &mut tx,
+        input.id,
+        ctx.tenant_id,
+        shift.id,
+        kind,
+        input.amount,
+        input.reason_id,
+        comment,
+        user,
+        who.by.as_str(),
+        now,
+    )
+    .await?
+    {
+        record(
+            &mut tx,
+            ctx,
+            "cash_operations",
+            input.id,
+            Action::Create,
+            who.by,
+            serde_json::json!({ "kind": kind, "amount": input.amount, "shift": shift.number }),
+        )
+        .await?;
+    }
+    let s = state_in(&mut tx, device).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+async fn report_in(conn: &mut PgConnection, shift: r::ShiftRow) -> AppResult<ShiftReport> {
+    let sums = r::shift_sums(conn, shift.id).await?;
+    let start = shift.cash_start;
+    let counted = shift.cash_counted;
+    let diff = shift.cash_diff;
+    let z_sum = shift.z_sum;
+    let view = shift_view(conn, shift).await?;
+    let expected = start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
+    let revenue = sums.sales_total - sums.returns_total;
+    Ok(ShiftReport {
+        shift: view,
+        sales_cash: sums.sales_cash,
+        sales_card: sums.sales_card,
+        returns_cash: sums.returns_cash,
+        returns_card: sums.returns_card,
+        cash_in: sums.cash_in,
+        cash_out: sums.cash_out,
+        cash_expected: expected,
+        cash_counted: counted,
+        cash_diff: diff,
+        revenue,
+        z_sum,
+        z_diff: z_sum.map(|z| z - revenue),
+        held: i32::try_from(sums.held).unwrap_or(i32::MAX),
+    })
+}
+
+/// Итоги открытой смены — для окна закрытия.
+pub async fn report(db: &Db, ctx: &Ctx) -> AppResult<ShiftReport> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    let rep = report_in(&mut tx, shift).await?;
+    tx.commit().await?;
+    Ok(rep)
+}
+
+/// Закрытие смены (ТЗ §9.1): посчитанные наличные, расхождение с причиной, размен на завтра, Z-отчёт внешней
+/// кассы; все на смене получают «окончание работы»; отложенные чеки — вопрос об удалении.
+pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResult<ShiftReport> {
+    if input.cash_counted < 0 || input.cash_next < 0 {
+        return Err(AppError::Validation("Суммы — не меньше нуля".into()));
+    }
+    let by = ctx.user()?;
+    let now = Utc::now();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = need_shift(&mut tx, ctx).await?;
+    let id = shift.id;
+    let sums = r::shift_sums(&mut tx, id).await?;
+    if sums.held > 0 && !input.drop_held {
+        return Err(AppError::Validation(format!(
+            "Отложенных чеков: {} — удалить их и закрыть смену?",
+            sums.held
+        )));
+    }
+    let expected = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
+    let diff = input.cash_counted - expected;
+    if input.cash_next > input.cash_counted {
+        return Err(AppError::Validation(
+            "Размен на завтра — не больше, чем посчитано".into(),
+        ));
+    }
+    let comment = input.diff_comment.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if diff != 0 {
+        let reason = input
+            .diff_reason_id
+            .ok_or_else(|| AppError::Validation("Расхождение — укажите причину".into()))?;
+        r::reason_of(&mut tx, reason, "cash_diff")
+            .await?
+            .ok_or_else(|| AppError::Validation("Расхождение — укажите причину".into()))?;
+    }
+    let z_number = input.z_number.as_deref().map(str::trim).filter(|z| !z.is_empty());
+    if z_number.is_some_and(|z| z.chars().count() > 40) {
+        return Err(AppError::Validation("Номер Z-отчёта — до 40 символов".into()));
+    }
+    if input.drop_held {
+        r::delete_held_of_shift(&mut tx, id).await?;
+    }
+    r::close_shift(
+        &mut tx,
+        &r::CloseShift {
+            id,
+            at: now,
+            by,
+            cash_expected: expected,
+            cash_counted: input.cash_counted,
+            cash_diff: diff,
+            cash_next: input.cash_next,
+            diff_reason_id: if diff == 0 { None } else { input.diff_reason_id },
+            diff_comment: comment,
+            z_sum: input.z_sum,
+            z_number,
+        },
+    )
+    .await?;
+    r::end_staff(&mut tx, id, None, now).await?;
+    record(
+        &mut tx,
+        ctx,
+        "shifts",
+        id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "closed": true, "number": shift.number, "expected": expected, "counted": input.cash_counted,
+            "diff": diff, "z_sum": input.z_sum }),
+    )
+    .await?;
+    module_core::outbox::publish(
+        &mut tx,
+        ctx.tenant_id,
+        SHIFT_CLOSED,
+        serde_json::json!({ "shift_id": id, "number": shift.number, "cash_diff": diff }),
+    )
+    .await?;
+    let closed = r::shift(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    let rep = report_in(&mut tx, closed).await?;
+    tx.commit().await?;
+    Ok(rep)
+}

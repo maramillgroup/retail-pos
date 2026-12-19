@@ -18,6 +18,7 @@ module-core = { workspace = true }
 module-auth = { workspace = true }
 module-catalog = { workspace = true }
 module-stock = { workspace = true }
+module-pos = { workspace = true }
 module-billing = { workspace = true }
 module-fx = { workspace = true }
 module-storefront = { workspace = true }

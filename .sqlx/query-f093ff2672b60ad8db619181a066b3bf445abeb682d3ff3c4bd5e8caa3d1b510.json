@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,\n                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum\n           FROM shifts s JOIN users u ON u.id = s.opened_by\n           WHERE s.device_id = $1 AND s.status = 'open'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "opened_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "opened_by_first",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "opened_by_last",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "cash_start",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "cash_counted",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "cash_diff",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "z_sum",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "f093ff2672b60ad8db619181a066b3bf445abeb682d3ff3c4bd5e8caa3d1b510"
+}

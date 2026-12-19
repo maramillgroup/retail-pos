@@ -112,6 +112,7 @@ permissions! {
     PosReturn = "pos.return", "РМК", "оформить возврат", AllowPin, AllowPin, AllowPin;
     PosCashInOut = "pos.cash_in_out", "РМК", "внесение и изъятие", AllowPin, AllowPin, Deny;
     PosDiscountManual = "pos.discount.manual", "РМК", "ручная скидка", AllowPin, AllowPin, Deny;
+    PosSellNoStock = "pos.sell.no_stock", "РМК", "продажа без остатка", AllowPin, AllowPin, Deny;
     PosDiscountBirthday = "pos.discount.birthday", "РМК", "скидка ко дню рождения", Allow, Allow, Allow;
     PosCustomerFind = "pos.customer.find", "РМК", "найти покупателя по телефону и привязать к чеку", Allow, Allow, Allow;
     SalesReceiptsView = "sales.receipts.view", "Продажи", "список и карточка чеков", Allow, Allow, Own;
@@ -179,7 +180,8 @@ mod tests {
 
     #[test]
     fn matrix_matches_tz_5_2_size_and_codes_are_unique() {
-        assert_eq!(MATRIX.len(), 54);
+        // 54 права ТЗ §5.2 и «Продажа без остатка» (ADR-0038 п. 8).
+        assert_eq!(MATRIX.len(), 55);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
     }
