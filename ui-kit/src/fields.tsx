@@ -140,7 +140,12 @@ export function QtyInput({
 
 /** К первому полю с ошибкой: прокрутить и поставить курсор (замечание 2). */
 export function scrollToFirstError(root: ParentNode = document): void {
+  // Курсор переносится на следующем кадре; если человек за это время сам перешёл в другое поле и печатает там —
+  // не перехватывать: иначе набранное уходит в поле с ошибкой.
+  const was = document.activeElement;
   requestAnimationFrame(() => {
+    const now = document.activeElement;
+    if (now !== was && now instanceof HTMLElement && now.matches("input, textarea, select, [contenteditable]")) return;
     const row = root.querySelector(".uk-sp__field--err, .uk-field--err, .uk-numf--err") ?? root.querySelector('[aria-invalid="true"]');
     if (!row) return;
     row.scrollIntoView({ block: "center", behavior: "smooth" });
