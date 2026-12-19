@@ -43,6 +43,7 @@ export function PickList({
   const [up, setUp] = useState(false);
   // В таблице (прокрутка вбок) список не обрезается краем таблицы — стоит поверх окна у кнопки (замечание 212).
   const [fixedAt, setFixedAt] = useState<CSSProperties | null>(null);
+  const floating = fixedAt !== null;
   const [active, setActive] = useState(-1);
   const [q, setQ] = useState("");
   const box = useRef<HTMLSpanElement>(null);
@@ -113,16 +114,20 @@ export function PickList({
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", away);
-    // Список поверх окна не едет за прокруткой — при прокрутке страницы или таблицы закрывается.
+    // Список поверх окна идёт за кнопкой при прокрутке страницы или таблицы (закрывался — и щелчок по пункту,
+    // перед которым окно чуть прокрутилось, уходил мимо).
     const scrolled = (e: Event) => {
-      if (fixedAt && !box.current?.contains(e.target as Node)) setOpen(false);
+      if (!floating || box.current?.contains(e.target as Node)) return;
+      const r = btn.current?.getBoundingClientRect();
+      if (!r) return;
+      setFixedAt((f) => f && { ...f, left: r.left, ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
     };
     window.addEventListener("scroll", scrolled, true);
     return () => {
       document.removeEventListener("mousedown", away);
       window.removeEventListener("scroll", scrolled, true);
     };
-  }, [open, fixedAt]);
+  }, [open, floating, up]);
 
   const onKey = (e: KeyboardEvent) => {
     if (!open) {

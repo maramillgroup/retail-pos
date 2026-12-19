@@ -757,8 +757,10 @@ test("212: место у размера — в карточке товара у 
   await link.click();
   const first = page.getByRole("table", { name: "Размеры" }).getByRole("button", { name: /^Место, размер / }).first();
   await expect(first).toBeVisible();
+  // Другое место, чем сейчас: тесты до этого могли уже поставить место.
+  const was = (await first.innerText()).trim();
   await first.click();
-  const opt = page.getByRole("listbox").getByRole("option").nth(1);
+  const opt = page.getByRole("listbox", { name: /^Место, размер / }).getByRole("option").filter({ hasNotText: /^нет$/ }).filter({ hasNotText: new RegExp(`^${was}$`) }).first();
   const pickName = (await opt.innerText()).split("\n")[0].trim();
   await opt.click();
   await expect(first).toContainText(pickName);
