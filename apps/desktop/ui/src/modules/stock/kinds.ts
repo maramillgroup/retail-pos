@@ -150,3 +150,21 @@ export function unitsText(units: Units, list: { unit_code: string; qty: number }
 export function docQtyText(units: Units, d: { product_count: number; qty_units: { unit_code: string; qty: number }[] }): string {
   return [`${d.product_count} ${plural(d.product_count, ["товар", "товара", "товаров"])}`, unitsText(units, d.qty_units)].filter(Boolean).join(" · ");
 }
+
+/**
+ * Итог над списком документов — одинаково у прихода, списания и переоценки (замечания 180, 247): «3 прихода
+ * (1 черновик) · проведено 44 пары на 582 000 ₸». В количестве и сумме — только проведённые.
+ */
+export function docListTotals(
+  units: Units,
+  forms: [string, string, string],
+  d: { count: number; draft_count: number; qty: { unit_code: string; qty: number }[] },
+  money: string | null,
+): { count: string; rest: string[] } {
+  const drafts = d.draft_count > 0 ? ` (${d.draft_count} ${plural(d.draft_count, ["черновик", "черновика", "черновиков"])})` : "";
+  const qty = unitsText(units, d.qty);
+  return {
+    count: `${d.count} ${plural(d.count, forms)}${drafts}`,
+    rest: qty ? [`проведено ${qty}${money ? (money.startsWith(",") ? money : ` ${money}`) : ""}`] : [],
+  };
+}

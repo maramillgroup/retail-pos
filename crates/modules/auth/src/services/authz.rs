@@ -43,3 +43,13 @@ pub async fn is_owner(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult
     .await?
     .unwrap_or(false))
 }
+
+/// Название роли сотрудника — для журнала поддержки, где имён нет (ADR-0032 п. 5, ADR-0037 п. 2).
+pub async fn role_name(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1",
+        user_id
+    )
+    .fetch_optional(conn)
+    .await?)
+}

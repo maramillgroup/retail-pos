@@ -110,7 +110,6 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-lbl__range { display: flex; flex-direction: column; gap: 0.6mm; }
 .uk-lbl__chips { display: flex; flex-wrap: wrap; gap: 0.8mm; }
 .uk-lbl__chip { display: inline-flex; align-items: center; justify-content: center; min-width: 5.6mm; height: 5.2mm; padding: 0 0.8mm; box-sizing: border-box; border-radius: 0.8mm; font-size: var(--label-text-chip); font-weight: 700; border: 0.3mm solid var(--paper-ink); }
-.uk-lbl__chip--off { border: 0.2mm dashed var(--paper-line); color: var(--paper-line); text-decoration: line-through; }
 .uk-lbl__bars { flex: 1 1 auto; min-height: 4.4mm; display: flex; color: var(--paper-ink); }
 .uk-lbl__bars .uk-barcode--bare { width: 100%; height: 100%; display: block; }
 .uk-lbl__digits { font-size: var(--label-text-xs); text-align: center; font-family: var(--font-mono); letter-spacing: 0.1em; }

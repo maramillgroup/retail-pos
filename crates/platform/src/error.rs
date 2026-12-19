@@ -23,6 +23,9 @@ pub enum AppError {
     WrongPin,
     #[error("Вход приостановлен после 5 неверных PIN-кодов. Повторите через {0} мин")]
     Locked(i64),
+    /// Слишком много попыток (регистрация компьютера, замечание 223): текст — с тем, сколько ждать.
+    #[error("{0}")]
+    TooMany(String),
     /// Запись изменили на другом компьютере (§8.6 «конфликт версий»).
     #[error("{0}")]
     Conflict(String),
@@ -51,6 +54,7 @@ impl AppError {
             AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation"),
             AppError::WrongPin => (StatusCode::UNAUTHORIZED, "wrong_pin"),
             AppError::Locked(_) => (StatusCode::LOCKED, "locked"),
+            AppError::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             AppError::ConfirmRequired => (StatusCode::PRECONDITION_REQUIRED, "confirm_required"),
             AppError::ConfirmWrongPin => (StatusCode::UNPROCESSABLE_ENTITY, "wrong_pin"),

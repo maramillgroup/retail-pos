@@ -42,12 +42,57 @@ pub async fn save_log(db: &Db, ctx: &Ctx, input: &SupportLogInput) -> AppResult<
         ctx.user_id,
         short(&input.app_version),
         short(&input.platform),
-        mask(&input.body)
+        format!("{}{}", mask(&input.body), deleted_drafts(&mut tx).await?)
     )
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(id)
+}
+
+/// Удалённые черновики документов за 30 дней со всех компьютеров магазина — к журналу поддержки: номер за удалённым
+/// черновиком не переиспользуется, пропуск объясняется этой записью (ADR-0037 п. 2). Без имён: роль и код сотрудника.
+async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
+    let rows = sqlx::query!(
+        r#"SELECT at, user_id, diff->>'doc_type' AS doc_type, (diff->>'number')::int AS number, diff->>'role' AS role
+           FROM audit_log
+           WHERE entity = 'documents' AND action = 'delete' AND at > now() - make_interval(days => $1)
+           ORDER BY at"#,
+        KEEP_DAYS
+    )
+    .fetch_all(conn)
+    .await?;
+    let mut out = String::from("\n--- Удалённые черновики за 30 дней (журнал действий сервера) ---\n");
+    if rows.is_empty() {
+        out.push_str("нет\n");
+    }
+    for r in rows {
+        let kind = match r.doc_type.as_deref() {
+            Some("receipt") => "Приход",
+            Some("writeoff") => "Списание",
+            Some("revalue") => "Переоценка",
+            _ => "Документ",
+        };
+        let number = r.number.map_or_else(|| "без номера".to_owned(), |n| format!("№ {n}"));
+        let code: String = r
+            .user_id
+            .map(|u| u.simple().to_string())
+            .unwrap_or_default()
+            .chars()
+            .rev()
+            .take(6)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        out.push_str(&format!(
+            "{} UTC · {kind} {number} удалён · {}, сотрудник {}\n",
+            r.at.format("%d.%m.%Y %H:%M"),
+            r.role.as_deref().unwrap_or("роль не записана"),
+            if code.is_empty() { "—" } else { &code }
+        ));
+    }
+    Ok(out)
 }
 
 /// Скрыть похожее на ПДн и секреты: телефоны и длинные числа (7+ цифр), e-mail, длинные токены (24+ знаков).

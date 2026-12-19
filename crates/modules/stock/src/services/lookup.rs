@@ -91,33 +91,68 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
 }
 
 /// Автосохранения черновика — в историю записью «Изменение» (§8.7; замечание 50 к b1.6), но не каждое: подряд идущие
-/// правки одного сотрудника в пределах 15 минут — одна строка, по последней правке, «позиций: N».
+/// правки одного сотрудника в пределах 15 минут — одна строка. В ней — что именно изменилось: «добавлено: …»,
+/// «убрано: …», «количество: …» (замечание 237); без изменений товаров — «позиций: N».
 fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
-    let mut out: Vec<docs::HistoryRow> = Vec::new();
-    for mut h in rows {
+    let list = |v: &Option<serde_json::Value>, k: &str| -> Vec<String> {
+        v.as_ref()
+            .and_then(|d| d.get(k))
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default()
+    };
+    // Строки — от новых к старым; серия собирается в первую (самую новую) запись.
+    let mut out: Vec<(docs::HistoryRow, Option<[Vec<String>; 3]>)> = Vec::new();
+    for h in rows {
         let auto = h.action == "update" && h.comment.is_none();
-        if auto {
-            // Строки — от новых к старым: эта правка старше уже взятой в историю той же серии.
-            if let Some(last) = out.last()
-                && last.action == "update"
-                && last.user_id == h.user_id
-                && last.at - h.at <= chrono::Duration::minutes(15)
-                && last.labels.is_none()
-                && last
-                    .comment
-                    .as_deref()
-                    .is_some_and(|c| c.starts_with("позиций") || c == "изменены позиции")
-            {
-                continue;
-            }
-            h.comment = Some(
-                h.lines
-                    .map_or_else(|| "изменены позиции".to_owned(), |n| format!("позиций: {n}")),
-            );
+        if !auto {
+            out.push((h, None));
+            continue;
         }
-        out.push(h);
+        let parts = [
+            list(&h.changes, "added"),
+            list(&h.changes, "removed"),
+            list(&h.changes, "qty"),
+        ];
+        if let Some((last, Some(acc))) = out.last_mut()
+            && last.user_id == h.user_id
+            && last.at - h.at <= chrono::Duration::minutes(15)
+            && last.labels.is_none()
+        {
+            for (a, p) in acc.iter_mut().zip(parts) {
+                for x in p.into_iter().rev() {
+                    if !a.contains(&x) {
+                        a.insert(0, x);
+                    }
+                }
+            }
+            continue;
+        }
+        out.push((h, Some(parts)));
     }
-    out
+    out.into_iter()
+        .map(|(mut h, acc)| {
+            if let Some([added, removed, qty]) = acc {
+                let mut text: Vec<String> = Vec::new();
+                if !added.is_empty() {
+                    text.push(format!("добавлено: {}", added.join(", ")));
+                }
+                if !removed.is_empty() {
+                    text.push(format!("убрано: {}", removed.join(", ")));
+                }
+                if !qty.is_empty() {
+                    text.push(format!("количество: {}", qty.join(", ")));
+                }
+                h.comment = Some(if text.is_empty() {
+                    h.lines
+                        .map_or_else(|| "изменены позиции".to_owned(), |n| format!("позиций: {n}"))
+                } else {
+                    text.join("; ")
+                });
+            }
+            h
+        })
+        .collect()
 }
 
 /// Этикетки по проведённому приходу (количество = количеству в строке) или переоценке

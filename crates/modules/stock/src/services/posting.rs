@@ -412,6 +412,11 @@ impl Posting<'_> {
             .collect();
         module_catalog::drop_unused_draft_products(conn, self.ctx, self.doc, &used).await?;
         module_catalog::activate_draft_products(conn, self.doc).await?;
+        // Черновые размеры товаров из базы: со строками — действующие, без строк — удаляются (замечание 229).
+        let draft_skus = module_catalog::draft_sku_ids(&mut *conn, self.doc).await?;
+        let mut keep = docs::skus_in_other_docs(&mut *conn, &draft_skus, self.doc).await?;
+        keep.extend(skus.iter().copied());
+        module_catalog::settle_draft_skus(conn, self.ctx, self.doc, &keep).await?;
         Ok(())
     }
 

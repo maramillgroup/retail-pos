@@ -205,6 +205,17 @@ pub async fn delete(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
+/// Какие из размеров есть в строках других документов (черновой размер одного документа мог взять другой).
+pub async fn skus_in_other_docs(conn: &mut PgConnection, skus: &[Uuid], doc_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT DISTINCT sku_id AS "sku_id!" FROM document_lines WHERE sku_id = ANY($1) AND document_id <> $2"#,
+        skus,
+        doc_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct LineInsert<'a> {
     pub id: Uuid,
     pub tenant_id: Uuid,
@@ -654,6 +665,8 @@ pub struct HistoryRow {
     pub user_id: Option<Uuid>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
+    /// Изменения строк черновика: `added`, `removed`, `qty` (замечание 237).
+    pub changes: Option<serde_json::Value>,
 }
 
 /// «История» документа: журнал аудита; автосохранения черновика сворачивает `lookup::history`.
@@ -661,7 +674,8 @@ pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<History
     Ok(sqlx::query_as!(
         HistoryRow,
         r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels,
-                  (a.diff->>'lines')::int AS lines, a.user_id, u.first_name AS "first_name?", u.last_name AS "last_name?"
+                  (a.diff->>'lines')::int AS lines, a.user_id, u.first_name AS "first_name?", u.last_name AS "last_name?",
+                  a.diff AS changes
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
            WHERE a.entity = 'documents' AND a.entity_id = $1
            ORDER BY a.at DESC"#,

@@ -270,6 +270,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       const d = await api.saveDocument(session, "receipts", id, toInput(h, linesRef.current, version.current));
       version.current = d.version;
       setDoc(d);
+      // История — сразу: что добавлено, убрано, изменено (замечание 237).
+      void loadHistory();
       if (edits.current === mine) {
         setLines(linesFrom(d));
         setSaveState("saved");
@@ -285,7 +287,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         setSaveError(errorText(envRef.current, e, "Не удалось сохранить"));
       }
     }
-  }, [session, id]);
+  }, [session, id, loadHistory]);
 
   // Автосохранение через секунду после изменения (ТЗ 7.1).
   useEffect(() => {
@@ -387,6 +389,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     const d = await api.addNewProduct(env.session, id, { ...p, version: version.current });
     adopt(d);
     setSaveState("saved");
+    void loadHistory();
     setPanel(null);
     setNote(lineNote("receipts", "added", p.name, qtyText([{ unit_code: p.unit_code ?? "pair", qty: p.sizes.reduce((a, s) => a + s.qty, 0) }])));
   };
@@ -396,6 +399,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     const d = await api.replaceNewProduct(env.session, id, productId, { ...p, version: version.current });
     adopt(d);
     setSaveState("saved");
+    void loadHistory();
     setPanel(null);
     setNote(lineNote("receipts", "changed", p.name, qtyText([{ unit_code: p.unit_code ?? "pair", qty: p.sizes.reduce((a, s) => a + s.qty, 0) }])));
   };

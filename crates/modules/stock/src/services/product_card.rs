@@ -319,6 +319,9 @@ async fn events(
                 .filter(|(n, _)| *n > 0)
                 .map(|(n, t)| format!("{t}: {n}"))
                 .collect();
+            // Смена места размера или всех размеров — «Место размера 38: A1 → A2» (замечание 233).
+            let place = d.get("place").and_then(serde_json::Value::as_str).map(str::to_owned);
+            let parts: Vec<String> = parts.into_iter().chain(place).collect();
             (!created && !parts.is_empty()).then(|| parts.join(", "))
         });
         out.push((

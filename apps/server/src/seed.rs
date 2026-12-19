@@ -33,7 +33,9 @@ pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) 
             name,
             legal_form: "kz_ip",
             legal_name: "ИП «Демо»",
-            tax_id: "000000000000",
+            // Вымышленный, но с верной контрольной цифрой (замечание 234): месяц регистрации «00» — такого БИН/ИИН
+            // у настоящих организаций нет. Из одних нулей «Компания» не сохранялась.
+            tax_id: "260040000011",
             tax_id_type: "kz_iin",
             timezone: "Asia/Almaty",
             currency: "KZT",

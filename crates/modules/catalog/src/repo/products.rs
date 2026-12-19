@@ -466,6 +466,48 @@ pub async fn activate_drafts(conn: &mut PgConnection, doc_id: Uuid) -> AppResult
     Ok(r.rows_affected())
 }
 
+/// Размеры, которые черновик добавил к товарам из базы (замечание 229): (размер, товар).
+pub async fn draft_skus(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<(Uuid, Uuid)>> {
+    Ok(
+        sqlx::query!("SELECT id, product_id FROM skus WHERE draft_doc_id = $1", doc_id)
+            .fetch_all(conn)
+            .await?
+            .into_iter()
+            .map(|r| (r.id, r.product_id))
+            .collect(),
+    )
+}
+
+pub async fn mark_draft_skus(conn: &mut PgConnection, ids: &[Uuid], doc_id: Uuid) -> AppResult<()> {
+    sqlx::query!("UPDATE skus SET draft_doc_id = $2 WHERE id = ANY($1)", ids, doc_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Черновые размеры документа становятся действующими.
+pub async fn clear_draft_skus(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<()> {
+    sqlx::query!("UPDATE skus SET draft_doc_id = NULL WHERE draft_doc_id = $1", doc_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Удаляет черновые размеры документа со штрихкодами (движений у них нет — они появляются при проведении).
+pub async fn delete_draft_skus(conn: &mut PgConnection, doc_id: Uuid, ids: &[Uuid]) -> AppResult<()> {
+    sqlx::query!(
+        "DELETE FROM barcodes WHERE sku_id IN (SELECT id FROM skus WHERE draft_doc_id = $1 AND id = ANY($2))",
+        doc_id,
+        ids
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("DELETE FROM skus WHERE draft_doc_id = $1 AND id = ANY($2)", doc_id, ids)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Удаляет черновые товары документа со штрихкодами, вариантами и фото; возвращает id товаров.
 pub async fn delete_drafts(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<Uuid>> {
     sqlx::query!(
@@ -769,6 +811,19 @@ pub async fn set_product_sizes_location(
 }
 
 /// Место одного размера (таблица «Размеры» в карточке, строка прихода).
+/// Место размера сейчас и его подпись — для истории товара (замечание 233).
+pub async fn sku_place(conn: &mut PgConnection, sku_id: Uuid) -> AppResult<Option<(Option<String>, Option<String>)>> {
+    Ok(sqlx::query!(
+        r#"SELECT v.label AS "label?", l.code AS "code?"
+           FROM skus s LEFT JOIN size_values v ON v.id = s.size_value_id LEFT JOIN locations l ON l.id = s.location_id
+           WHERE s.id = $1"#,
+        sku_id
+    )
+    .fetch_optional(conn)
+    .await?
+    .map(|r| (r.label, r.code)))
+}
+
 pub async fn set_sku_location(
     conn: &mut PgConnection,
     sku_id: Uuid,

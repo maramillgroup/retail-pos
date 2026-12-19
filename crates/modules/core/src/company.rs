@@ -29,16 +29,14 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<CompanyView> {
 pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<CompanyView> {
     let by = ctx.user()?;
     let store = ctx.device()?.store_id;
-    let pack = country::pack();
     let name = input.name.trim();
     if name.is_empty() || name.chars().count() > 120 {
         return Err(AppError::Validation("Название магазина — от 1 до 120 символов".into()));
     }
     let tax_id: String = input.tax_id.chars().filter(|c| !c.is_whitespace()).collect();
-    if let Some(e) = pack.tax_id_error(&tax_id) {
-        return Err(AppError::Validation(e));
-    }
-    if !pack.region().timezones.iter().any(|z| z == &input.timezone) {
+    // Пакет страны — не через `await`: проверки до запроса к базе.
+    let tax_error = country::pack().tax_id_error(&tax_id);
+    if !country::pack().region().timezones.iter().any(|z| z == &input.timezone) {
         return Err(AppError::Validation("Выберите часовой пояс из списка".into()));
     }
     let address = input
@@ -59,6 +57,15 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
             "Пол новых товаров: женский, мужской или не заполнять".into(),
         ));
     }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let stored = repo::company(&mut tx, ctx.tenant_id, store)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    // Старый БИН, не прошедший новую проверку, не блокирует остальные настройки, пока его не меняют
+    // (замечание 234): ошибка — у поля, пол и часовой пояс сохраняются.
+    if let Some(e) = tax_error.filter(|_| tax_id != stored.tax_id) {
+        return Err(AppError::Validation(e));
+    }
     let clean = CompanyInput {
         name: name.to_owned(),
         tax_id,
@@ -66,7 +73,6 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
         timezone: input.timezone.clone(),
         new_product_gender: input.new_product_gender.clone(),
     };
-    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     repo::save_company(&mut tx, ctx.tenant_id, store, &clean, by).await?;
     audit::record(
         &mut tx,

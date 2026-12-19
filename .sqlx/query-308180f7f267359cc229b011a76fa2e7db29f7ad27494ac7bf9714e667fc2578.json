@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pl.code AS \"code!\"\n           FROM skus k\n           JOIN locations pl ON pl.id = k.location_id AND pl.store_id = $1\n           WHERE k.product_id = $2 AND k.archived_at IS NULL\n           GROUP BY pl.code\n           ORDER BY pl.code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "308180f7f267359cc229b011a76fa2e7db29f7ad27494ac7bf9714e667fc2578"
+}

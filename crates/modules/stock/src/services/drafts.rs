@@ -62,7 +62,9 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
 pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInput) -> AppResult<DocumentView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, t, id, input.version).await?;
+    let before = r::lines(&mut tx, id).await?;
     write_draft(&mut tx, ctx, t, id, h.store_id, input).await?;
+    let changes = line_changes(&mut tx, &before, input).await?;
     if t == DocType::Receipt {
         // Товар, заведённый в этом черновике и убранный «×», удаляется вместе со своей последней строкой.
         let skus: Vec<Uuid> = input.lines.iter().map(|l| l.sku_id).collect();
@@ -79,13 +81,64 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
         id,
         Action::Update,
         Confirmed::None,
-        serde_json::json!({ "lines": input.lines.len() }),
+        serde_json::json!({ "lines": input.lines.len(), "added": changes.added, "removed": changes.removed, "qty": changes.qty }),
         None,
     )
     .await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
+}
+
+/// Что изменилось в строках черновика — для истории документа (замечание 237): добавленные и убранные товары,
+/// изменённое количество — «Ботильоны замша · 38 × 2».
+#[derive(Default)]
+struct LineChanges {
+    added: Vec<String>,
+    removed: Vec<String>,
+    qty: Vec<String>,
+}
+
+async fn line_changes(conn: &mut PgConnection, before: &[r::LineRow], input: &DocumentInput) -> AppResult<LineChanges> {
+    let sum = |it: &mut dyn Iterator<Item = (Uuid, i32)>| {
+        let mut m: Vec<(Uuid, i32)> = Vec::new();
+        for (sku, q) in it {
+            match m.iter_mut().find(|(s, _)| *s == sku) {
+                Some(e) => e.1 += q,
+                None => m.push((sku, q)),
+            }
+        }
+        m
+    };
+    let old = sum(&mut before.iter().map(|l| (l.sku_id, l.qty)));
+    // У переоценки количество задаёт сервер (остаток) — в строке ввода его нет: считается прежним.
+    let new = sum(&mut input.lines.iter().map(|l| {
+        let was = old.iter().find(|(s, _)| *s == l.sku_id).map_or(0, |(_, q)| *q);
+        (l.sku_id, l.qty.unwrap_or(was))
+    }));
+    let mut skus: Vec<Uuid> = old.iter().chain(new.iter()).map(|(s, _)| *s).collect();
+    skus.dedup();
+    let infos = module_catalog::sku_infos(&mut *conn, &skus).await?;
+    let label = |sku: Uuid, q: i32| {
+        infos.iter().find(|i| i.sku_id == sku).map_or_else(
+            || format!("× {q}"),
+            |i| format!("{} · {} × {q}", i.name, i.size_label.as_deref().unwrap_or("—")),
+        )
+    };
+    let mut c = LineChanges::default();
+    for (sku, q) in &new {
+        match old.iter().find(|(s, _)| s == sku) {
+            None => c.added.push(label(*sku, *q)),
+            Some((_, was)) if was != q => c.qty.push(format!("{} (было {was})", label(*sku, *q))),
+            Some(_) => {}
+        }
+    }
+    for (sku, q) in &old {
+        if !new.iter().any(|(s, _)| s == sku) {
+            c.removed.push(label(*sku, *q));
+        }
+    }
+    Ok(c)
 }
 
 /// «Форма товара» в приходе: новый товар с размерами и строки прихода по ним — в одной транзакции.
@@ -106,7 +159,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
         id,
         Action::Update,
         Confirmed::None,
-        serde_json::json!({ "new_product": created.product_id, "sizes": created.skus.len() }),
+        serde_json::json!({ "new_product": created.product_id, "sizes": created.skus.len(), "added": [format!("{} (новый товар)", p.name.trim())] }),
         None,
     )
     .await?;
@@ -293,13 +346,20 @@ pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
     let was_posted = r::posted_at(&mut tx, id).await?.is_some();
     r::delete(&mut tx, id).await?;
     let removed = module_catalog::delete_draft_products(&mut tx, ctx, id).await?;
+    // Размеры, которые черновик добавил к товарам из базы, уходят вместе с ним, если их не взял другой документ
+    // (замечание 229).
+    let draft_skus = module_catalog::draft_sku_ids(&mut tx, id).await?;
+    let keep = r::skus_in_other_docs(&mut tx, &draft_skus, id).await?;
+    let sizes_removed = module_catalog::settle_draft_skus(&mut tx, ctx, id, &keep).await?;
+    // Роль — для выгрузки «Отправить журнал»: там нет имён, только роль и код сотрудника (ADR-0037 п. 2).
+    let role = module_auth::role_name(&mut tx, ctx.user()?).await?;
     record(
         &mut tx,
         ctx,
         id,
         Action::Delete,
         Confirmed::None,
-        serde_json::json!({ "doc_type": t.code(), "number": h.number, "draft_products_removed": removed, "was_posted": was_posted }),
+        serde_json::json!({ "doc_type": t.code(), "number": h.number, "draft_products_removed": removed, "draft_sizes_removed": sizes_removed, "was_posted": was_posted, "role": role }),
         None,
     )
     .await?;
@@ -482,7 +542,16 @@ async fn write_draft(
     let supplier_doc_no = opt(input.supplier_doc_no.as_deref());
     max_len(&supplier_doc_no, 40, "№ накладной поставщика")?;
     let supplier_doc_date = match opt(input.supplier_doc_date.as_deref()) {
-        Some(d) => Some(parse_date(&d, "Дата накладной")?),
+        Some(d) => {
+            let d = parse_date(&d, "Дата накладной")?;
+            // Накладная из будущего — ошибка, как и дата прихода (замечание 235). Запас в день — часовые пояса.
+            if d > chrono::Utc::now().date_naive() + chrono::Days::new(1) {
+                return Err(AppError::Validation(
+                    "Дата накладной не может быть позже сегодняшней".into(),
+                ));
+            }
+            Some(d)
+        }
         None => None,
     };
     if input.lines.len() > MAX_LINES {

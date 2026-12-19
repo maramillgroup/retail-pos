@@ -209,6 +209,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       const d = await api.saveDocument(session, "revaluations", id, toInput(d0, linesRef.current, version.current));
       version.current = d.version;
       setDoc(d);
+      // История — сразу: что добавлено, убрано, изменено (замечание 237).
+      void loadHistory();
       if (edits.current === mine) {
         // Ответ сервера несёт расчёт: количество по остатку, изменение по строкам и итоги.
         setLines(linesFrom(d));
@@ -225,7 +227,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         setSaveError(errorText(envRef.current, e, "Не удалось сохранить"));
       }
     }
-  }, [session, id]);
+  }, [session, id, loadHistory]);
 
   // Автосохранение через секунду после изменения (ТЗ 7.1).
   useEffect(() => {

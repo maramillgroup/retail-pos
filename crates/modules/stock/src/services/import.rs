@@ -816,7 +816,7 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
                 let added = if missing.is_empty() {
                     Vec::new()
                 } else {
-                    module_catalog::add_product_sizes(&mut tx, ctx, pid, &missing)
+                    module_catalog::add_product_sizes(&mut tx, ctx, pid, &missing, id)
                         .await
                         .map_err(|e| row_error(r.line, e))?
                 };

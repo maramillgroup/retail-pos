@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM register_attempts WHERE email_key = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f27ff9a2b68a0bd29ea8b810b6e15e8d0763f76720461c983415ce8c3e22853"
+}

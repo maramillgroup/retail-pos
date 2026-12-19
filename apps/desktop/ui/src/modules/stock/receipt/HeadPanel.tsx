@@ -75,7 +75,12 @@ export function HeadPanel({
     if (!v) return dateError(date) ?? "Введите дату в формате дд.мм.гггг";
     return v > today ? "Дата прихода не может быть позже сегодняшней" : null;
   };
-  const docDateErr = (): string | null => (parseDmy(docDate) === null ? (dateError(docDate) ?? "Введите дату в формате дд.мм.гггг") : null);
+  // Накладная из будущего — ошибка у поля, как у даты прихода (замечание 235).
+  const docDateErr = (): string | null => {
+    const v = parseDmy(docDate);
+    if (v === null) return dateError(docDate) ?? "Введите дату в формате дд.мм.гггг";
+    return v && v > today ? "Дата накладной не может быть позже сегодняшней" : null;
+  };
 
   const save = () => {
     const e: Record<string, string> = {};

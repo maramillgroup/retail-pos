@@ -13,21 +13,69 @@ use uuid::Uuid;
 use super::display_name;
 use crate::{pin, repo};
 
-pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<RegisterDeviceResponse> {
-    let mut tx = db.system_tx().await?;
-    let owner = repo::owner_by_email(&mut tx, req.email.trim()).await?;
-    tx.commit().await?;
-    let owner = match owner {
-        Some(o)
-            if o.access_closed_at.is_none()
-                && o.password_hash
-                    .as_deref()
-                    .is_some_and(|h| secret::verify(&req.password, h)) =>
-        {
-            o
-        }
-        _ => return Err(AppError::Validation("Неверный e-mail или пароль".into())),
+/// Неверных попыток регистрации на один e-mail до паузы и длина паузы (замечание 223).
+pub const REGISTER_ATTEMPTS: i16 = 5;
+pub const REGISTER_PAUSE_MINUTES: i64 = 15;
+/// Неверных попыток со всех адресов за минуту — больше нельзя (перебор адресов).
+const REGISTER_GLOBAL_PER_MINUTE: u32 = 60;
+
+static REGISTER_FAILS: std::sync::Mutex<(Option<std::time::Instant>, u32)> = std::sync::Mutex::new((None, 0));
+static DUMMY_HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Неверная попытка со всех адресов за последнюю минуту: `true` — предел превышен.
+fn global_fail(add: bool) -> bool {
+    let Ok(mut g) = REGISTER_FAILS.lock() else {
+        return false;
     };
+    let now = std::time::Instant::now();
+    if g.0
+        .is_none_or(|t| now.duration_since(t) > std::time::Duration::from_secs(60))
+    {
+        *g = (Some(now), 0);
+    }
+    if add {
+        g.1 += 1;
+    }
+    g.1 > REGISTER_GLOBAL_PER_MINUTE
+}
+
+/// Регистрация компьютера по e-mail и паролю владельца (ТЗ 4.3). Защита от перебора (замечание 223): 5 неверных
+/// попыток на один e-mail — пауза 15 минут, со всех адресов — не больше 60 неверных в минуту; ответ и время ответа
+/// одинаковые, есть такой владелец или нет (пароль сверяется всегда — с хэшем владельца или с подставным).
+pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<RegisterDeviceResponse> {
+    let email = req.email.trim();
+    let key = platform::files::sha256_hex(email.to_lowercase().as_bytes());
+    let now = Utc::now();
+    if global_fail(false) {
+        return Err(AppError::TooMany(
+            "Слишком много попыток. Повторите через минуту".into(),
+        ));
+    }
+    let mut tx = db.system_tx().await?;
+    let (failed, locked) = repo::register_attempts(&mut tx, &key).await?;
+    if let Some(until) = locked.filter(|u| *u > now) {
+        return Err(AppError::TooMany(format!(
+            "Слишком много неверных попыток. Повторите через {} мин",
+            minutes_left(until, now)
+        )));
+    }
+    let owner = repo::owner_by_email(&mut tx, email).await?;
+    let dummy = DUMMY_HASH.get_or_init(|| secret::hash("нет такого владельца").unwrap_or_default());
+    let hash = owner.as_ref().and_then(|o| o.password_hash.as_deref()).unwrap_or(dummy);
+    let password_ok = secret::verify(&req.password, hash);
+    let owner = match owner {
+        Some(o) if password_ok && o.access_closed_at.is_none() && o.password_hash.is_some() => o,
+        _ => {
+            let failed = failed + 1;
+            let lock = (failed >= REGISTER_ATTEMPTS).then(|| now + Duration::minutes(REGISTER_PAUSE_MINUTES));
+            repo::record_register_failure(&mut tx, &key, if lock.is_some() { 0 } else { failed }, lock).await?;
+            tx.commit().await?;
+            global_fail(true);
+            return Err(AppError::Validation("Неверный e-mail или пароль".into()));
+        }
+    };
+    repo::reset_register_attempts(&mut tx, &key).await?;
+    tx.commit().await?;
     let mut tx = db.tenant_tx(owner.tenant_id).await?;
     let store_id = tenants::main_store(&mut tx).await?.ok_or(AppError::NotFound)?;
     let device = devices::register(

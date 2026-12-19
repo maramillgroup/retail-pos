@@ -278,8 +278,12 @@ export function Products({ env }: { env: StockEnv }) {
         key: "sizes",
         hideBelow: 640,
         title: "Размеры в наличии",
-        // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4).
-        render: (r) => <SizePills sizes={r.sizes.map((z) => ({ label: sizeText(z.label, z.qty), off: z.qty <= 0 }))} />,
+        // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4). «В наличии» — только размеры
+        // с остатком, без серых зачёркнутых (замечание 258); нет ни одного — «—».
+        render: (r) => {
+          const have = r.sizes.filter((z) => z.qty > 0);
+          return have.length ? <SizePills sizes={have.map((z) => ({ label: sizeText(z.label, z.qty) }))} /> : "—";
+        },
       },
       { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <b>{r.qty}</b> },
       { key: "price", title: "Цена", sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },

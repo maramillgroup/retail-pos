@@ -326,3 +326,57 @@ async fn cors_allows_only_configured_app_origins() {
     assert!(other.headers().get("access-control-allow-origin").is_none());
     t.drop().await;
 }
+
+/// Замечание 223 к b1.8: регистрация компьютера — 5 неверных попыток на e-mail, затем пауза (и для верного пароля);
+/// ответ на неизвестный e-mail такой же, как на неверный пароль, и тоже считается — по нему не узнать, есть ли
+/// владелец.
+#[tokio::test]
+async fn device_registration_is_rate_limited_and_does_not_reveal_email() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    seed::demo(&t.db, "Демо", OWNER_EMAIL, OWNER_PASSWORD).await.unwrap();
+    let try_register = |email: &'static str, password: &'static str| {
+        let app = app.clone();
+        async move {
+            call(
+                &app,
+                "POST",
+                "/api/v1/auth/devices/register",
+                &[],
+                Some(json!({"email": email, "password": password, "device_name": "К", "platform": "windows", "app_version": "0.1.0"})),
+            )
+            .await
+        }
+    };
+    let wrong_password = try_register(OWNER_EMAIL, "wrong").await;
+    let unknown = try_register("nobody@example.test", "wrong").await;
+    assert_eq!(wrong_password.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        (unknown.status, &unknown.body),
+        (wrong_password.status, &wrong_password.body)
+    );
+    for _ in 0..4 {
+        try_register(OWNER_EMAIL, "wrong").await;
+    }
+    // Шестая — с верным паролем, но e-mail на паузе.
+    let paused = try_register(OWNER_EMAIL, OWNER_PASSWORD).await;
+    assert_eq!(paused.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", paused.body);
+    assert!(
+        paused.body["message"].as_str().unwrap_or("").contains("15 мин"),
+        "{:?}",
+        paused.body
+    );
+    // Неизвестный адрес после 5 попыток — тоже пауза: одинаково с настоящим.
+    for _ in 0..4 {
+        try_register("nobody@example.test", "wrong").await;
+    }
+    let unknown_paused = try_register("nobody@example.test", "wrong").await;
+    assert_eq!(unknown_paused.status, StatusCode::TOO_MANY_REQUESTS);
+    // В базе — не адрес, а его хэш.
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM register_attempts WHERE email_key LIKE '%@%'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(stored, 0);
+    t.drop().await;
+}
