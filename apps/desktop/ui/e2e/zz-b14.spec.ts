@@ -161,7 +161,10 @@ test("10, 11, 30: товары — таблетки размеров целик�
   await expect(table.getByRole("columnheader", { name: "Остаток" })).toHaveCount(1);
   // Замечание 188 к b1.7: главные столбцы на 640 px — без прокрутки, второстепенные прячутся.
   const wrap = page.locator(".uk-table-wrap").first();
-  expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const wide = await wrap.evaluate((el) =>
+    el.scrollWidth <= el.clientWidth + 1 ? "" : `шире на ${el.scrollWidth - el.clientWidth} px: ${[...el.querySelectorAll("thead th")].map((th) => `${(th.textContent ?? "").trim() || "□"} ${Math.round(th.getBoundingClientRect().width)}`).join(", ")}`,
+  );
+  expect(wide).toBe("");
 });
 
 test("24: новый стеллаж с занятым номером — ошибка у поля, «Создать места» неактивна; полок 999 — ошибка, а не 99", async ({ page }) => {

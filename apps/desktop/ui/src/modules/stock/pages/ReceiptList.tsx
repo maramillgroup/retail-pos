@@ -251,8 +251,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const units_ = units;
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
-      { key: "date", title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
+      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
+      { key: "date", hideBelow: 580, title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
       {
         key: "types",
         hideBelow: 1050,

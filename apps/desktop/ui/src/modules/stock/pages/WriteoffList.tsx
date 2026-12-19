@@ -223,8 +223,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
 
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
+      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
+      { key: "date", hideBelow: 580, title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
       { key: "reason", hideBelow: 640, title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
       { key: "supplier", hideBelow: 1050, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },

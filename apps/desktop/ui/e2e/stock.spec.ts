@@ -1042,7 +1042,9 @@ test.describe.serial("склад: приход, этикетки, списани
     // Окно отмены — текст ADR-0023 п. 1; отменить можно (цену после № 2 не меняли).
     await docMenu(page, "Отменить проведение");
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
-    await expect(unpostDlg).toContainText("Цены товаров вернутся к прежним, документ станет черновиком. Этикетки с новой ценой нужно будет заменить.");
+    await expect(unpostDlg).toContainText("Документ станет черновиком. Этикетки с новой ценой нужно будет заменить.");
+    // Что будет с ценами — по каждому товару (ADR-0036 п. 5).
+    await expect(unpostDlg).toContainText(/Цена «[^»]+» вернётся:/);
     await expect(unpostDlg.getByLabel("PIN-код")).toBeVisible();
     await pair(page, "RevalueDone", "05-confirm-unpost");
     await unpostDlg.getByRole("button", { name: "Отмена" }).click();
