@@ -432,8 +432,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       render: (l) =>
         editable ? (
           <IconButton label={`Убрать из документа: ${l.name}`} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
-<Icon name="close" size={18} strokeWidth={2} />
-</IconButton>
+            <Icon name="close" size={18} strokeWidth={2} />
+          </IconButton>
         ) : null,
     },
   ];

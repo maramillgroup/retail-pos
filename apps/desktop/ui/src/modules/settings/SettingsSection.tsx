@@ -183,6 +183,18 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
     <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead="Подключение этого компьютера к магазину">
       <SettingsCard title="Этот компьютер">
         <SettingsNote>Компьютер подключён к магазину «{storeName}». Отвязать может только владелец своим PIN-кодом; подключить снова — e-mail и паролем владельца.</SettingsNote>
+        {/* Для сенсорного экрана; хранится для компьютера, а не для сотрудника (ADR-0036 п. 2). */}
+        <SettingsRow label="Цифры в окне PIN-кода" htmlFor="pin-pad" hint="Для сенсорного экрана: в окнах подтверждения под кружками — цифры. Только на этом компьютере">
+          <Checkbox
+            id="pin-pad"
+            label="Показывать цифры в окне PIN-кода"
+            checked={pinPad}
+            onChange={() => {
+              prefs.savePinPad(!pinPad);
+              setPinPad(!pinPad);
+            }}
+          />
+        </SettingsRow>
         <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>
             Отвязать этот компьютер

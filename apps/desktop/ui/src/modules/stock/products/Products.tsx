@@ -423,6 +423,7 @@ export function Products({ env }: { env: StockEnv }) {
           onClose={openPanel}
           columns={4}
           onReset={() => setDraft(EMPTY)}
+          canReset={JSON.stringify(draft) !== JSON.stringify(EMPTY)}
           onShow={() => {
             if (!pricesOk(draft)) return;
             setFilters(draft);

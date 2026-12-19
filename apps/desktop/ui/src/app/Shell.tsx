@@ -11,7 +11,6 @@ import {
   Sidebar,
   Toast,
   TopBar,
-  TopBarSearch,
   isValidGtin,
   openSupportChat,
   setCurrencySign,
@@ -361,7 +360,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             canBack={nav.pos > 0}
             canForward={nav.pos < nav.max}
             onForward={() => window.history.forward()}
-            search={<TopBarSearch value="" onChange={() => undefined} disabled />}
+            // Поиск по всему приложению — с В6; до этого его нет совсем (замечание 176).
             storeName={me.store_name}
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}

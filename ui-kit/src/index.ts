@@ -3,6 +3,9 @@ import "./tokens.css";
 import "./ui-kit.css";
 import "./screens.css";
 import "./variants.css";
+import { installTips } from "./tips";
+
+installTips();
 
 export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";

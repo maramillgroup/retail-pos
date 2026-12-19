@@ -465,8 +465,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           <IconButton label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
             onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
           >
-<Icon name="close" size={18} strokeWidth={2} />
-</IconButton>
+            <Icon name="close" size={18} strokeWidth={2} />
+          </IconButton>
         ) : null,
     },
   ] as Column<Line>[]).filter((c) => can(env, "stock.products.view_cost") || c.key !== "cost");

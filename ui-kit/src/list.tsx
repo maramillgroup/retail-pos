@@ -499,6 +499,7 @@ export function useNarrow(px: number) {
 export function FilterPanel({
   children,
   onReset,
+  canReset = true,
   onShow,
   showLabel,
   columns = 3,
@@ -506,6 +507,8 @@ export function FilterPanel({
 }: {
   children: ReactNode;
   onReset: () => void;
+  /** Есть что сбрасывать — иначе «Сбросить» нет (замечание 209). */
+  canReset?: boolean;
   onShow: () => void;
   /** Esc закрывает панель (ТЗ 8.8), если не открыто окно поверх и фокус не в раскрытом списке. */
   onClose?: () => void;
@@ -523,16 +526,25 @@ export function FilterPanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // Поле с ошибкой («от» больше «до», неверная дата) — «Показать» неактивна (замечание 208).
+  const box = useRef<HTMLDivElement>(null);
+  const [invalid, setInvalid] = useState(false);
+  useLayoutEffect(() => {
+    const bad = Boolean(box.current?.querySelector('[aria-invalid="true"]'));
+    if (bad !== invalid) setInvalid(bad);
+  });
   return (
-    <div className="uk-fp" id="filters">
+    <div className="uk-fp" id="filters" ref={box}>
       <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>
       <div className="uk-fp__actions">
-        <Button variant="text" onClick={onReset}>
-          Сбросить
-        </Button>
-        <button type="button" className="uk-fp__show" onClick={onShow}>
+        {canReset && (
+          <Button variant="text" onClick={onReset}>
+            Сбросить
+          </Button>
+        )}
+        <Button variant="primary" disabled={invalid} title={invalid ? "Исправьте поле с ошибкой" : undefined} onClick={onShow}>
           {showLabel}
-        </button>
+        </Button>
       </div>
     </div>
   );

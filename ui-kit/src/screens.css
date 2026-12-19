@@ -143,8 +143,6 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-fp__pair--row > .uk-field__error { grid-column: 1 / -1; }
 .uk-fp__input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 .uk-fp__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
-.uk-fp__show { min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius); border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
-.uk-fp__show:hover { background: var(--accent-hover); }
 
 .uk-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .uk-chips--empty { min-height: 32px; }
@@ -535,8 +533,6 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-period__cal:hover { background: var(--accent-soft); color: var(--accent-ink); }
 .uk-period__err { font-size: var(--text-13); color: var(--danger); }
 .uk-period__quick { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.uk-period__chip { min-height: 30px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-13); cursor: pointer; }
-.uk-period__chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-soft-ink); }
 .uk-cal { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; width: 252px; padding: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); }
 .uk-cal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-1); }
 .uk-cal__head button { width: 32px; height: 32px; border: 0; border-radius: var(--radius); background: transparent; font-size: var(--text-16); cursor: pointer; color: var(--ink); }
@@ -679,6 +675,11 @@ input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow:
 @media (max-width: 1000px) { .uk-tsearch { display: none; } }
 /* Подсказка значка не закрывает его же открытое меню («+», ⚙; замечание 11 к b1.5). */
 [data-tip][aria-expanded="true"]::after, body:has(.uk-pop, [role="menu"], [role="listbox"], [aria-modal="true"]) [data-tip]::after { display: none; }
+/* Нажали — подсказка гаснет до ухода мыши (замечание 178); меню выехало — подсказки значка меню нет (замечание 163). */
+[data-tip][data-tip-off]::after, body:has(.uk-sb[data-peek="true"], .uk-sb[data-drawer="open"]) [data-menu-toggle]::after { display: none; }
+/* Меню «Значки»: та же подсказка, справа от значка, поверх соседних (замечание 177); в полном меню подпись видна. */
+.uk-sb__item[data-tip]:hover::after, .uk-sb__item[data-tip]:focus-visible::after, .uk-sb__rmk[data-tip]:hover::after, .uk-sb__rmk[data-tip]:focus-visible::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); z-index: 95; }
+.uk-sb:not([data-mode="icons"]) .uk-sb__item[data-tip]::after, .uk-sb:not([data-mode="icons"]) .uk-sb__rmk[data-tip]::after { display: none; }
 .uk-sp__slot { display: block; min-height: 18px; }
 /* Подписи полей не рвутся («за / ед.»; замечание 46 к b1.6): в одну строку, ширина — по самой длинной. */
 .uk-sp__label { flex: 0 0 auto; min-width: 160px; white-space: nowrap; }

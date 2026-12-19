@@ -146,6 +146,10 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
   const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
+  const resetDraft = useMemo(() => {
+    const d = defaultFilters(today);
+    return { from: dmy(d.from), to: dmy(d.to), rest: d };
+  }, [today]);
   const [draftCount, setDraftCount] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
@@ -217,7 +221,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     const from = parseDmy(draft.from);
     const to = parseDmy(draft.to);
     // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
-    return from === null || to === null || periodError(draft.from, draft.to) ? null : { ...draft.rest, from, to };
+    return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
   }, [draft]);
   useEffect(() => {
     if (!panel || !draftFilters) return;
@@ -461,10 +465,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       filters={panel && (
         <FilterPanel
           onClose={openPanel}
-          onReset={() => {
-            const d = defaultFilters(today);
-            setDraft({ from: dmy(d.from), to: dmy(d.to), rest: d });
-          }}
+          onReset={() => setDraft(resetDraft)}
+          // «Сбросить» — только когда есть что сбрасывать (замечание 209).
+          canReset={JSON.stringify(draft) !== JSON.stringify(resetDraft)}
           onShow={() => {
             if (!draftFilters) return;
             setFilters(draftFilters);

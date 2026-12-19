@@ -127,7 +127,7 @@ export function Places({ env }: { env: StockEnv }) {
     { key: "shelf", title: "Полка", render: (r) => r.place.shelf ?? "—" },
     { key: "desc", hideBelow: 1050, title: "Описание", render: (r) => r.place.description ?? "—" },
     { key: "products", title: "Товаров", sortValue: (r) => r.products, render: (r) => r.products },
-    { key: "qty", title: "Количество", sortValue: (r) => r.qty, render: (r) => r.qty },
+    { key: "qty", title: "Количество", sortValue: (r) => r.qty, align: "right", render: (r) => `${r.qty} ${plural(r.qty, PAIRS)}` },
     { key: "counted", hideBelow: 1050, title: "Последняя инвентаризация", sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
@@ -252,6 +252,7 @@ export function Places({ env }: { env: StockEnv }) {
         <FilterPanel
           onClose={() => setFiltersOpen(false)}
           onReset={() => setDraft(NONE)}
+          canReset={JSON.stringify(draft) !== JSON.stringify(NONE)}
           onShow={() => {
             setFilters(draft);
             setFiltersOpen(false);

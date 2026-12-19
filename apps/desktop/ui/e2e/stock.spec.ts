@@ -1296,8 +1296,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("alert").filter({ hasText: "Цена «от» больше цены «до»" })).toBeVisible();
     await expect(page.getByLabel("Цена от")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByLabel("Цена до")).toHaveAttribute("aria-invalid", "true");
-    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
-    await expect(page.getByLabel("Цена до")).toBeVisible();
+    // Замечание 208: при ошибке «Показать» неактивна.
+    await expect(page.getByRole("button", { name: /^Показать \d+ товар/ })).toBeDisabled();
     await page.getByLabel("Цена до").fill("");
     await page.getByLabel("Цена от").fill("20 000");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();

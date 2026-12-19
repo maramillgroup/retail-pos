@@ -64,7 +64,7 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
             onChange={(e) => setDeviceName(e.target.value)}
           />
           {error && <Banner kind="error">{error}</Banner>}
-          <Button type="submit" variant="primary" block large disabled={busy}>
+          <Button type="submit" variant="primary" block disabled={busy}>
             {busy ? "Регистрация…" : "Зарегистрировать компьютер"}
           </Button>
         </form>

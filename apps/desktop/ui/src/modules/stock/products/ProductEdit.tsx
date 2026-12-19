@@ -368,8 +368,8 @@ export function ProductEdit({
             <SuggestInput aria-label="Название характеристики" options={lists[`${ids}-attrs`]} value={a.name} onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })} />
             <input type="text" aria-label="Значение" value={a.value} onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })} />
             <IconButton label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
-<Icon name="close" size={18} strokeWidth={2} />
-</IconButton>
+              <Icon name="close" size={18} strokeWidth={2} />
+            </IconButton>
           </div>
         ))}
         <Button variant="text" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>

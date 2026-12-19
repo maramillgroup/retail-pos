@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Pill } from "./buttons";
 import { Icon } from "./icons";
 
 /** «дд.мм.гггг» → «гггг-мм-дд»; пусто — `""`; неверная дата (35.13.2026) — `null`. */
@@ -75,11 +76,13 @@ export function quickPeriods(today: string): [string, string, string][] {
 }
 
 /** Ошибка периода для подписи у полей: неверная дата или «с» позже «по». */
-export function periodError(from: string, to: string): string | null {
+export function periodError(from: string, to: string, today?: string): string | null {
   const f = parseDmy(from);
   const t = parseDmy(to);
   if (f === null || t === null) return dateError(f === null ? from : to);
   if (f && t && f > t) return "Дата «с» позже даты «по»";
+  // Учёт только за прошедшие дни: будущая дата — ошибка (замечание 167).
+  if (today && ((f && f > today) || (t && t > today))) return "Дата позже сегодняшней";
   return null;
 }
 
@@ -103,9 +106,10 @@ export function PeriodField({
 }) {
   const id = useId();
   const [cal, setCal] = useState<"from" | "to" | null>(null);
-  const error = periodError(from, to);
-  const badFrom = parseDmy(from) === null || (error !== null && error.startsWith("Дата «с»"));
-  const badTo = parseDmy(to) === null || (error !== null && error.startsWith("Дата «с»"));
+  const error = periodError(from, to, today);
+  const late = (v: string) => (parseDmy(v) ?? "") > today;
+  const badFrom = parseDmy(from) === null || (error !== null && error.startsWith("Дата «с»")) || late(from);
+  const badTo = parseDmy(to) === null || (error !== null && error.startsWith("Дата «с»")) || late(to);
   const field = (which: "from" | "to") => {
     const value = which === "from" ? from : to;
     const bad = which === "from" ? badFrom : badTo;
@@ -129,6 +133,7 @@ export function PeriodField({
           <Calendar
             value={parseDmy(value) || today}
             today={today}
+            max={today}
             onPick={(d) => {
               setCal(null);
               onChange(which === "from" ? { from: dmy(d), to } : { from, to: dmy(d) });
@@ -152,9 +157,9 @@ export function PeriodField({
       )}
       <div className="uk-period__quick" role="group" aria-label="Быстрый период">
         {quickPeriods(today).map(([label, f, t]) => (
-          <button key={label} type="button" className="uk-period__chip" aria-pressed={dmy(f) === from && dmy(t) === to} onClick={() => onChange({ from: dmy(f), to: dmy(t) })}>
+          <Pill key={label} selected={dmy(f) === from && dmy(t) === to} onClick={() => onChange({ from: dmy(f), to: dmy(t) })}>
             {label}
-          </button>
+          </Pill>
         ))}
       </div>
     </div>

@@ -814,8 +814,8 @@ export function ProductPanel({
               />
               {editable && (
                 <IconButton label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
-<Icon name="close" size={18} strokeWidth={2} />
-</IconButton>
+                  <Icon name="close" size={18} strokeWidth={2} />
+                </IconButton>
               )}
             </div>
             {errs[`attr:${i}`] && (

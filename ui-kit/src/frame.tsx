@@ -249,14 +249,14 @@ export function Sidebar({
       >
         <div className="uk-sb__list">
           {rmkHref && (
-            <a href={rmkHref} className="uk-sb__rmk" title="РМК" aria-current={rmkActive ? "page" : undefined}>
+            <a href={rmkHref} className="uk-sb__rmk" data-tip="РМК" aria-current={rmkActive ? "page" : undefined}>
               <Icon name="pos" size={22} strokeWidth={2} />
               {!icons && <span className="uk-sb__rmk-label">РМК</span>}
             </a>
           )}
           <div className="uk-sb__gap" />
           {items.map((s) => (
-            <a key={s.key} href={s.href} className="uk-sb__item" aria-current={s.key === active ? "page" : undefined} title={s.label}>
+            <a key={s.key} href={s.href} className="uk-sb__item" aria-current={s.key === active ? "page" : undefined} data-tip={s.label}>
               <Icon name={s.icon} size={20} strokeWidth={2} />
               {!icons && <span className="uk-sb__label">{s.label}</span>}
             </a>

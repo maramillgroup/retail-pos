@@ -205,7 +205,7 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
       kind="error"
       action={
         onRetry ? (
-          <Button variant="ghost" onClick={onRetry}>
+          <Button variant="secondary" onClick={onRetry}>
             Повторить
           </Button>
         ) : undefined
