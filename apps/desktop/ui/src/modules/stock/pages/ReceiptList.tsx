@@ -266,6 +266,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       {
         key: "qty",
         title: "Количество",
+        // «3 товара · 12 пар» переносится по «·» на узком окне (замечание 188).
+        wrap: true,
+        minWidth: 100,
         sortValue: (d) => d.total_qty,
         render: (d) => docQtyText(units_, d),
       },

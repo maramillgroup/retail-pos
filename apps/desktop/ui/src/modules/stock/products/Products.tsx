@@ -271,7 +271,7 @@ export function Products({ env }: { env: StockEnv }) {
       { key: "season", hideBelow: 1050, title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
       {
         key: "sizes",
-        hideBelow: 600,
+        hideBelow: 640,
         title: "Размеры в наличии",
         // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4).
         render: (r) => <SizePills sizes={r.sizes.map((z) => ({ label: sizeText(z.label, z.qty), off: z.qty <= 0 }))} />,

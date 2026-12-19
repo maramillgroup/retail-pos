@@ -94,10 +94,8 @@ export function SizeTable({
   const setError = (key: string, m: string | null) =>
     setErrors((e) => {
       if ((e[key] ?? null) === m) return e;
-      const next = { ...e };
-      if (m) next[key] = m;
-      else delete next[key];
-      return next;
+      const next = Object.fromEntries(Object.entries(e).filter(([k]) => k !== key));
+      return m ? { ...next, [key]: m } : next;
     });
   const notes = rows.filter((r) => errors[r.key] || r.warn);
   return (

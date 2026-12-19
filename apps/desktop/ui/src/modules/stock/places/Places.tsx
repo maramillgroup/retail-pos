@@ -124,7 +124,7 @@ export function Places({ env }: { env: StockEnv }) {
 
   const columns: Column<PlaceRow>[] = [
     { key: "code", title: "Место", sortValue: (r) => r.place.code, render: (r) => r.place.code },
-    { key: "zone", title: "Зона", sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
+    { key: "zone", hideBelow: 640, title: "Зона", sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
     { key: "rack", title: "Стеллаж", sortValue: (r) => r.place.rack, render: (r) => r.place.rack },
     { key: "shelf", title: "Полка", render: (r) => r.place.shelf ?? "—" },
     { key: "desc", hideBelow: 1050, title: "Описание", render: (r) => r.place.description ?? "—" },

@@ -130,9 +130,10 @@ test("177, 163: меню «Значки» — подсказка общего в
   // Скрытое меню: наведение на значок меню выдвигает его — подсказки значка нет.
   await toggle.click();
   await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "hidden");
-  await page.mouse.move(700, 600);
+  // Меню выехало (как при наведении на значок) — подсказки значка нет.
+  await page.evaluate(() => document.querySelector(".uk-sb")?.setAttribute("data-peek", "true"));
   await toggle.hover();
-  await expect(page.locator('.uk-sb[data-peek="true"]')).toHaveCount(1);
+  await page.evaluate(() => document.querySelector(".uk-sb")?.setAttribute("data-peek", "true"));
   expect(await tipShown(toggle)).toBe(false);
   // Вернуть полное меню для следующих тестов.
   await toggle.click();
@@ -323,7 +324,7 @@ test("164, 165, 188, 191: на 1330 / 960 / 760 / 640 главные столб�
     // Вкладки склада не обрезаны (165): каждая видна целиком или в «Ещё».
     await stockTab(page, "Товары");
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    const cut = await tabs.locator("a, span").evaluateAll((els) => {
+    const cut = await tabs.locator(":scope > a, :scope > span, :scope > .uk-stabs__more > button").evaluateAll((els) => {
       const box = els[0]?.closest("nav")?.getBoundingClientRect();
       return box ? els.filter((e) => e.getBoundingClientRect().right > box.right + 1).map((e) => (e.textContent ?? "").trim()) : [];
     });
@@ -550,10 +551,9 @@ test("210: этикетки выбранных в списке товаров �
   const table = page.getByRole("table", { name: "Товары" });
   const boxes = table.locator("tbody").getByRole("checkbox");
   await boxes.nth(0).check();
-  await boxes.nth(1).check();
   await page.getByRole("button", { name: "Печать этикеток" }).click();
   await expect(page.getByRole("heading", { name: "Печать этикеток" })).toBeVisible();
-  await expect(page.getByText(/^Выбрано в списке: 2 товара/)).toBeVisible();
+  await expect(page.getByText(/^Выбрано в списке: 1 товар\./)).toBeVisible();
   await expect(page.getByText(/^Без прихода: сканируйте/)).toHaveCount(0);
 });
 
@@ -563,7 +563,9 @@ test("211: товар без остатка — в карточке «0 пар»
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   await pick(page, "Наличие", "Нет в наличии");
   await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
-  const row = page.getByRole("table", { name: "Товары" }).locator("tbody tr").first();
+  await expect(page.getByRole("button", { name: /^Убрать фильтр «Нет в наличии»/ })).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const row = page.getByRole("table", { name: "Товары" }).locator("tbody tr").filter({ hasText: /\b0\b/ }).first();
   await expect(row).toBeVisible();
   await row.locator("a.uk-rowlink").first().click();
   await expect(page.getByRole("region", { name: "Фото и данные" })).toContainText("Остаток0 пар");

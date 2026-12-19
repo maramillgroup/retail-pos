@@ -118,10 +118,10 @@ export function Suppliers({ env }: { env: StockEnv }) {
 
   const columns: Column<SupplierRow>[] = [
     { key: "name", title: "Поставщик", sortValue: (r) => r.supplier.name, render: (r) => r.supplier.name },
-    { key: "tax", title: "БИН / ИИН", render: (r) => r.supplier.tax_id ?? "—" },
-    { key: "contact", title: "Контакт", sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
+    { key: "tax", hideBelow: 900, title: "БИН / ИИН", render: (r) => r.supplier.tax_id ?? "—" },
+    { key: "contact", hideBelow: 760, title: "Контакт", sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
     { key: "phone", title: "Телефон", render: (r) => formatPhone(r.supplier.phone) || "—" },
-    { key: "city", title: "Город", sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
+    { key: "city", hideBelow: 760, title: "Город", sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
     { key: "receipts", title: "Приходов", sortValue: (r) => r.receipts, render: (r) => r.receipts || "—" },
     ...(seeCost
       ? [
@@ -133,7 +133,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
           },
         ]
       : []),
-    { key: "last", title: "Последний приход", sortValue: (r) => r.last_receipt ?? "", render: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
+    { key: "last", hideBelow: 1000, title: "Последний приход", sortValue: (r) => r.last_receipt ?? "", render: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
     const d = { order: columns.map((c) => c.key), hidden: [] as string[], perPage: 50 };
