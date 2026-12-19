@@ -276,11 +276,11 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
     assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
     assert_eq!(
         c.body,
-        json!({ "allowed": false, "reason": "Товар из этого прихода уже продан или списан — отменить проведение нельзя" })
+        json!({ "allowed": false, "reason": "Товар из этого прихода уже продан или списан — отменить проведение нельзя", "notes": [] })
     );
     assert_eq!(
         get(&app, &auth, &check(writeoff)).await.body,
-        json!({ "allowed": true, "reason": null })
+        json!({ "allowed": true, "reason": null, "notes": [] })
     );
     let unpost = |doc: Uuid| format!("/api/v1/stock/documents/{doc}/unpost");
     let blocked = post(
@@ -349,15 +349,6 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
         .await,
         2
     );
-    // Документ, который уже проводился, не удаляется.
-    let del = post(
-        &app,
-        &auth,
-        &format!("/api/v1/stock/receipts/{receipt1}/delete"),
-        json!({}),
-    )
-    .await;
-    assert_eq!(del.status, StatusCode::UNPROCESSABLE_ENTITY);
     // Повторное проведение списания после отмены — FIFO заново (37: 2 шт. по 15 000 после отмены прихода № 1).
     let again = post(
         &app,
@@ -1526,7 +1517,7 @@ async fn writeoff_unpost_restores_batches_and_balances_exactly() {
 
     // Проверка перед окном отмены: можно; отмена с причиной из справочника — партии и остаток как были.
     let check = get(&app, &auth, &format!("/api/v1/stock/documents/{wid}/unpost-check")).await;
-    assert_eq!(check.body, json!({ "allowed": true, "reason": null }));
+    assert_eq!(check.body, json!({ "allowed": true, "reason": null, "notes": [] }));
     let unposted = post(
         &app,
         &auth,
@@ -2251,7 +2242,20 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
     let v1 = get(&app, &owner, &format!("/api/v1/stock/documents/{n1}")).await.body;
     assert!(v1["labels_printed_at"].is_string());
     let check = get(&app, &owner, &format!("/api/v1/stock/documents/{n1}/unpost-check")).await;
-    assert_eq!(check.body, json!({ "allowed": true, "reason": null }));
+    assert_eq!(
+        (&check.body["allowed"], &check.body["reason"]),
+        (&json!(true), &Value::Null)
+    );
+    // Цена ещё из этой переоценки — окно отмены говорит, что она вернётся (ADR-0036 п. 5).
+    assert!(
+        check.body["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n.as_str().unwrap().starts_with("Цена «Товар А» вернётся:")),
+        "{:?}",
+        check.body
+    );
 
     // № 2 — отдельный товар Г: отмена возвращает цене «Было» (запрос — в отчёте).
     let g = product_of("Товар Г");
@@ -2280,22 +2284,30 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
         1
     );
 
-    // № 3 снова меняет цену товара А — отменить № 1 нельзя: окно говорит сразу, сервер не даёт отменить.
+    // № 3 снова меняет цену товара А — № 1 отменить можно, но цена А останется от № 3, и окно это говорит
+    // (ADR-0036 п. 5, заменяет запрет ADR-0023 п. 2).
     revalue(json!([
         { "sku_id": sku_of("Товар А"), "new_price": 1_400_000, "reason_id": reason("залежался") }
     ]))
     .await;
-    let blocked = "Цену «Товар А» после этой переоценки уже меняли (Переоценка № 3) — отменить нельзя";
     let check = get(&app, &owner, &format!("/api/v1/stock/documents/{n1}/unpost-check")).await;
-    assert_eq!(check.body, json!({ "allowed": false, "reason": blocked }));
-    let refused = post(
+    assert_eq!(check.body["allowed"], true);
+    assert!(
+        check.body["notes"].as_array().unwrap().contains(&json!(
+            "Цену «Товар А» после этой переоценки меняли (Переоценка № 3) — останется 14\u{a0}000\u{a0}₸"
+        )),
+        "{:?}",
+        check.body
+    );
+    let done = post(
         &app,
         &owner,
         &format!("/api/v1/stock/documents/{n1}/unpost"),
         json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка в количестве" }),
     )
     .await;
-    assert_eq!(refused.body["message"], blocked);
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(done.body["status"], "draft");
     assert_eq!(price(product_of("Товар А")).await, 1_400_000);
     t.drop().await;
 }
@@ -2790,12 +2802,15 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
         .await,
         1
     );
-    // Цену уже меняли в карточке — переоценку № 1 отменить нельзя (ADR-0023 п. 2, ADR-0027 п. 1).
-    let blocked = get(&app, &owner, &check).await.body;
-    assert_eq!(blocked["allowed"], false);
-    assert_eq!(
-        blocked["reason"],
-        "Цену «Ботильоны замша» после этой переоценки уже меняли (правка цены) — отменить нельзя"
+    // Цену уже меняли в карточке — переоценку № 1 отменить можно, цена останется из карточки (ADR-0036 п. 5).
+    let after = get(&app, &owner, &check).await.body;
+    assert_eq!(after["allowed"], true);
+    assert!(
+        after["notes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Цену «Ботильоны замша» после этой переоценки меняли (правка цены в карточке) — останется 20\u{a0}000\u{a0}₸")),
+        "{after:?}"
     );
 
     // Размеры: новый 39 получает штрихкод; 39 без движений — убрать можно; 37 с приходом — нельзя.
@@ -4538,4 +4553,202 @@ async fn every_stock_route_hides_cost_from_seller() {
     cost_leaks(&checked_rows.body, "import/check", &mut leaks);
     assert!(leaks.is_empty(), "закупка видна продавцу:\n{}", leaks.join("\n"));
     t.drop().await;
+}
+
+/// Замечания 214–217 к b1.7: цена 0 и больше 100 млн — ошибки; все ошибки строки — списком; строка из пробелов —
+/// пропускается молча.
+#[tokio::test]
+async fn excel_check_price_limits_all_errors_and_blank_rows() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let row = |line: i32, article: &str, sizes: &str, cost: &str, price: &str, gender: &str, season: &str| {
+        json!({ "line": line, "article": article, "name": format!("Модель {line}"), "category": "Обувь",
+            "product_type": "", "gender": gender, "season": season, "color": "", "brand": "", "material": "",
+            "country": "", "attributes": [], "sizes": sizes, "cost": cost, "price": price, "barcode": "" })
+    };
+    let rows = vec![
+        row(2, "Z-1", "37", "", "0", "", ""),
+        row(3, "Z-2", "37", "", "999 999 999", "", ""),
+        row(4, "Z-3", "37×0, 38×1000", "30000", "20000", "космос", "Межсезон"),
+        json!({ "line": 5, "article": "   ", "name": "  ", "category": " ", "product_type": "", "gender": " ",
+            "season": " ", "color": "", "brand": "", "material": "", "country": "", "attributes": [], "sizes": "  ",
+            "cost": " ", "price": "  ", "barcode": "" }),
+    ];
+    let c = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import/check"),
+        json!({ "rows": rows }),
+    )
+    .await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    let list = c.body["rows"].as_array().unwrap();
+    let line = |n: i64| list.iter().find(|x| x["line"] == n).cloned();
+    // 214, 215: цена 0 и 999 999 999 — ошибки, а не «готово».
+    assert_eq!(line(2).unwrap()["error"], "Цена продажи должна быть больше нуля");
+    assert_eq!(line(3).unwrap()["error"], "Цена продажи — не больше 100 000 000 ₸");
+    // 216: все ошибки строки — полностью.
+    let errs: Vec<String> = serde_json::from_value(line(4).unwrap()["errors"].clone()).unwrap();
+    assert!(errs.len() >= 3, "{errs:?}");
+    assert!(errs.iter().any(|e| e.starts_with("Пол «космос»")), "{errs:?}");
+    assert!(errs.iter().any(|e| e.starts_with("Сезон «Межсезон»")), "{errs:?}");
+    assert!(
+        errs.iter().any(|e| e.contains("1000") || e.contains("от 1 до 999")),
+        "{errs:?}"
+    );
+    // 217: строка из пробелов — без ошибки «Нет артикула», её нет в проверке.
+    assert!(line(5).is_none(), "{:?}", line(5));
+    assert_eq!(c.body["errors"].as_i64(), Some(3));
+}
+
+/// ADR-0036 п. 6 (замечание 204 к b1.7): после отмены проведения документ — черновик; удаляется корзиной, как любой,
+/// удаление — в журнале действий; движения и сторно отменённого проведения остаются.
+#[tokio::test]
+async fn unposted_receipt_is_a_draft_and_can_be_deleted() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let auth = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &auth).await;
+    let (receipt, sku37, _, _) = first_receipt(&app, &auth, &r).await;
+    let un = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/documents/{receipt}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN }, "reason": "ошибка в количестве" }),
+    )
+    .await;
+    assert_eq!(un.status, StatusCode::OK, "{:?}", un.body);
+    assert_eq!(un.body["status"], "draft");
+    let del = post(
+        &app,
+        &auth,
+        &format!("/api/v1/stock/receipts/{receipt}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT, "{:?}", del.body);
+    assert_eq!(
+        get(&app, &auth, &format!("/api/v1/stock/documents/{receipt}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'delete' AND (diff->>'was_posted')::boolean",
+            receipt
+        )
+        .await,
+        1
+    );
+    // Учёт не меняется: остаток после отмены — ноль, движения и сторно на месте.
+    assert_eq!(balance(&t, &s, sku37).await, (0, 0));
+    assert_eq!(
+        scalar(&t, &s, "SELECT count(*) FROM stock_moves WHERE source_id = $1", receipt).await,
+        4
+    );
+}
+
+/// ADR-0036 п. 7 (замечание 212 к b1.7): место — у каждого размера; в карточке правится у размера, в списке —
+/// всем размерам выбранных товаров; «Места хранения» считают товары по местам размеров.
+#[tokio::test]
+async fn place_is_per_size_card_and_bulk() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let (_, sku37, sku38, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    // В демо-наборе мест нет — два места в своей зоне.
+    let zone = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations/zones",
+        json!({ "letter": "A", "name": "Торговый зал" }),
+    )
+    .await;
+    let zone_id = id(&zone.body["id"]);
+    let mut places = Vec::new();
+    for rack in [1, 2] {
+        let l = post(
+            &app,
+            &owner,
+            "/api/v1/catalog/locations",
+            json!({ "zone_id": zone_id, "rack": rack, "shelf": null, "description": null }),
+        )
+        .await;
+        assert_eq!(l.status, StatusCode::OK, "{:?}", l.body);
+        places.push(id(&l.body["id"]));
+    }
+    let (a, b) = (places[0], places[1]);
+
+    // Карточка: место только у 37.
+    let one = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/products/{product}/sizes/{sku37}/location"),
+        json!({ "location_id": a }),
+    )
+    .await;
+    assert_eq!(one.status, StatusCode::OK, "{:?}", one.body);
+    let at = |body: &Value, sku: Uuid| {
+        body["sizes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| id(&z["sku_id"]) == sku)
+            .unwrap()["location_id"]
+            .clone()
+    };
+    assert_eq!(at(&one.body, sku37), json!(a));
+    assert_ne!(at(&one.body, sku38), json!(a));
+
+    // Список: «Указать место» — всем размерам.
+    let bulk = post(
+        &app,
+        &owner,
+        "/api/v1/stock/products/location",
+        json!({ "product_ids": [product], "location_id": b }),
+    )
+    .await;
+    assert_eq!(bulk.status, StatusCode::NO_CONTENT, "{:?}", bulk.body);
+    let screen = get(&app, &owner, &format!("/api/v1/stock/products/{product}/card"))
+        .await
+        .body;
+    assert_eq!((at(&screen, sku37), at(&screen, sku38)), (json!(b), json!(b)));
+    assert_eq!(
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'update'",
+            product
+        )
+        .await,
+        2
+    );
+
+    // Продавцу менять место нельзя.
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let denied = post(
+        &app,
+        &seller,
+        &format!("/api/v1/stock/products/{product}/sizes/{sku37}/location"),
+        json!({ "location_id": a }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
 }

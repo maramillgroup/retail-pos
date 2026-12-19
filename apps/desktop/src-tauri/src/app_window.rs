@@ -118,10 +118,11 @@ pub fn menu_event(app: &AppHandle, id: &str) {
 pub fn russian_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
     let version = option_env!("RETAIL_BUILD_LABEL").unwrap_or(env!("CARGO_PKG_VERSION"));
-    // Одинаковые «Version» и сборка — macOS показывает версию один раз (замечание 110 к b1.6).
     let about = AboutMetadata {
         version: Some(version.to_owned()),
-        short_version: Some(version.to_owned()),
+        // Одна версия (замечание 190): «Version» окна macOS показывается в скобках после основной — «0.1.0-b1.7
+        // (0.1.0-b1.7)»; пустая строка его прячет (без неё macOS взяла бы CFBundleVersion).
+        short_version: Some(String::new()),
         copyright: Some("© Maramill, 2026".to_owned()),
         credits: Some("Написать в поддержку — «Справка › Написать в поддержку»".to_owned()),
         ..Default::default()
@@ -198,7 +199,8 @@ pub fn support_menu(app: AppHandle, show: bool) {
         };
         match (show, help.get("support")) {
             (true, None) => {
-                if let Ok(item) = MenuItem::with_id(&app, "support", "Написать в поддержку", true, None::<&str>) {
+                if let Ok(item) = MenuItem::with_id(&app, "support", "Написать в поддержку", true, None::<&str>)
+                {
                     let _ = help.append(&item);
                 }
             }

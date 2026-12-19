@@ -43,6 +43,13 @@ pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) 
         },
     )
     .await?;
+    // Демо-магазин женской обуви: «Пол новых товаров» — женский (ADR-0036 п. 3).
+    sqlx::query!(
+        "UPDATE stores SET new_product_gender = 'female' WHERE id = $1",
+        t.store_id
+    )
+    .execute(&mut *tx)
+    .await?;
     create_builtin_roles(&mut tx, tenant_id).await?;
     module_catalog::setup_defaults(&mut tx, tenant_id).await?;
     let people: [(&str, Option<&str>, RoleCode); 3] = [

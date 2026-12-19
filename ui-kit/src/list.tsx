@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useReorder } from "./reorder";
 
@@ -254,9 +255,9 @@ export function ColumnsMenu({
           </div>
         </>
       )}
-      <button type="button" className="uk-cols__reset" onClick={onReset}>
+      <Button variant="text" block onClick={onReset}>
         По умолчанию
-      </button>
+      </Button>
     </Popover>
   );
 }
@@ -311,6 +312,7 @@ export function ListToolbar({
   onShare,
   shareCount,
   plus,
+  narrow: forceNarrow,
 }: {
   search: string;
   onSearch: (v: string) => void;
@@ -322,11 +324,14 @@ export function ListToolbar({
   onShare: () => void;
   shareCount?: number;
   plus?: ReactNode;
+  /** Узкий вид без сужения окна — для витрины. */
+  narrow?: boolean;
 }) {
   const id = useId();
   // Узкое окно (§8.5 в редакции заказчика, замечание 61 к b1.6): строка поиска видна всегда, «Фильтры», ⚙ и
   // «Поделиться» уходят в «⋯» (пункты со значком и текстом), зелёный «+» остаётся.
-  const narrow = useNarrow(900);
+  const auto = useNarrow(900);
+  const narrow = forceNarrow ?? auto;
   const ghost = useRef<HTMLSpanElement>(null);
   const searchBox = (
     <>
@@ -455,23 +460,29 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
         {shown.length > 0 && <MoreMenu label="Ещё" items={shown} />}
       </>
     );
+  // Шаблон документа (§8.3; замечание 174): главная кнопка и кнопки с подписью · «Поделиться» · «⋯» — остальное, в
+  // том числе «Отменить проведение» и «Удалить», в меню.
+  const button = (it: MoreItem & { popup?: "dialog" | "menu" }) => (
+    <ToolButton
+      key={it.label}
+      icon={it.icon}
+      kind="grey"
+      label={it.label}
+      href={it.disabled ? undefined : it.href}
+      popup={it.popup}
+      disabled={it.disabled}
+      title={it.title}
+      text={it.text}
+      onClick={it.onClick}
+    />
+  );
+  const visible = shown.filter((it) => !it.danger && (it.text || it.icon === "share"));
+  const rest = shown.filter((it) => !visible.includes(it));
   return (
     <>
       {primary}
-      {shown.map((it) => (
-        <ToolButton
-          key={it.label}
-          icon={it.icon}
-          kind={it.danger ? "danger" : "grey"}
-          label={it.label}
-          href={it.disabled ? undefined : it.href}
-          popup={it.popup}
-          disabled={it.disabled}
-          title={it.title}
-          text={it.text}
-          onClick={it.onClick}
-        />
-      ))}
+      {visible.map(button)}
+      {rest.length > 0 && <MoreMenu label="Ещё" items={rest} />}
     </>
   );
 }
@@ -494,6 +505,7 @@ export function useNarrow(px: number) {
 export function FilterPanel({
   children,
   onReset,
+  canReset = true,
   onShow,
   showLabel,
   columns = 3,
@@ -501,6 +513,8 @@ export function FilterPanel({
 }: {
   children: ReactNode;
   onReset: () => void;
+  /** Есть что сбрасывать — иначе «Сбросить» нет (замечание 209). */
+  canReset?: boolean;
   onShow: () => void;
   /** Esc закрывает панель (ТЗ 8.8), если не открыто окно поверх и фокус не в раскрытом списке. */
   onClose?: () => void;
@@ -518,16 +532,25 @@ export function FilterPanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // Поле с ошибкой («от» больше «до», неверная дата) — «Показать» неактивна (замечание 208).
+  const box = useRef<HTMLDivElement>(null);
+  const [invalid, setInvalid] = useState(false);
+  useLayoutEffect(() => {
+    const bad = Boolean(box.current?.querySelector('[aria-invalid="true"]'));
+    if (bad !== invalid) setInvalid(bad);
+  });
   return (
-    <div className="uk-fp" id="filters">
+    <div className="uk-fp" id="filters" ref={box}>
       <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>
       <div className="uk-fp__actions">
-        <button type="button" className="uk-fp__reset" onClick={onReset}>
-          Сбросить
-        </button>
-        <button type="button" className="uk-fp__show" onClick={onShow}>
+        {canReset && (
+          <Button variant="text" onClick={onReset}>
+            Сбросить
+          </Button>
+        )}
+        <Button variant="primary" disabled={invalid} title={invalid ? "Исправьте поле с ошибкой" : undefined} onClick={onShow}>
           {showLabel}
-        </button>
+        </Button>
       </div>
     </div>
   );

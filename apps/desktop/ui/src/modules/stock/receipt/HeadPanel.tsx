@@ -12,7 +12,7 @@ import {
   scrollToFirstError,
   FormPanel,
   todayIso,
-  Press,
+  Button,
 } from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { SupplierPanel } from "../suppliers/SupplierPanel";
@@ -104,9 +104,9 @@ export function HeadPanel({
           {() => <PickList label="Поставщик" value={supplier} search options={[["", "— не выбран —"], ...suppliers.map((s): [string, string] => [s.id, s.name])]} onChange={setSupplier} />}
         </PanelRow>
         {canCreateSupplier && (
-          <Press look="add" onClick={() => setNewSupplier(true)}>
+          <Button variant="text" onClick={() => setNewSupplier(true)}>
             + Новый поставщик
-          </Press>
+          </Button>
         )}
         <PanelRow label="№ накладной">
           {(id) => <CountedInput id={id} maxLength={40} placeholder="как в накладной поставщика" value={docNo} onChange={setDocNo} />}

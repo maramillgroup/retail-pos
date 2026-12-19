@@ -84,8 +84,9 @@ test("81: цена «от» больше «до» — красные поля, �
   await page.getByLabel("Цена до").fill("10 000");
   await expect(page.getByLabel("Цена от")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel("Цена до")).toHaveAttribute("aria-invalid", "true");
+  // Замечание 208 к b1.7: при ошибке «Показать» неактивна — фильтр не применяется.
   const show = page.getByRole("button", { name: /^Показать \d+ товар/ });
-  await show.click();
+  await expect(show).toBeDisabled();
   await expect(page.getByLabel("Цена до")).toBeVisible();
 });
 
@@ -124,7 +125,7 @@ test("122: «Поделиться» на 640 px — лист вписан в ш�
   await stockTab(page, "Товары");
   await page.setViewportSize({ width: 640, height: 800 });
   // Узкое окно: «Поделиться» — в «⋯ Ещё» (замечание 61 к b1.6).
-  await page.getByRole("button", { name: /^Ещё/ }).first().click();
+  await page.getByRole("button", { name: "Ещё: фильтры, столбцы, поделиться" }).click();
   await page.getByRole("menuitem", { name: /^Поделиться/ }).click();
   const prev = page.getByLabel("Предпросмотр");
   await expect(prev).toBeVisible();

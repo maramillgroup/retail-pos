@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.location_id AS \"location_id!\", count(DISTINCT s.product_id) AS \"products!\", COALESCE(sum(b.qty), 0)::bigint AS \"qty!\"\n           FROM stock_balances b\n           JOIN skus s ON s.id = b.sku_id\n           WHERE b.store_id = $1 AND b.qty > 0 AND s.location_id IS NOT NULL\n           GROUP BY s.location_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "location_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "products!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "qty!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "300b0889345e27db78eba3218c455b6eca6b4040953c46f130e3f7744f8571ca"
+}

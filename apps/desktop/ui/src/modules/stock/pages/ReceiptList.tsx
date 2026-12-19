@@ -33,6 +33,7 @@ import {
   sortRows,
   ListScreen,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
@@ -144,8 +145,13 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [panel, setPanel] = useState(false);
   const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
+  const resetDraft = useMemo(() => {
+    const d = defaultFilters(today);
+    return { from: dmy(d.from), to: dmy(d.to), rest: d };
+  }, [today]);
   const [draftCount, setDraftCount] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
@@ -217,7 +223,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     const from = parseDmy(draft.from);
     const to = parseDmy(draft.to);
     // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
-    return from === null || to === null || periodError(draft.from, draft.to) ? null : { ...draft.rest, from, to };
+    return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
   }, [draft]);
   useEffect(() => {
     if (!panel || !draftFilters) return;
@@ -245,8 +251,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const units_ = units;
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
-      { key: "date", title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
+      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
+      { key: "date", hideBelow: 580, title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
       {
         key: "types",
         hideBelow: 1050,
@@ -260,6 +266,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       {
         key: "qty",
         title: "Количество",
+        // «3 товара · 12 пар» переносится по «·» на узком окне (замечание 188).
+        wrap: true,
+        minWidth: 100,
         sortValue: (d) => d.total_qty,
         render: (d) => docQtyText(units_, d),
       },
@@ -273,7 +282,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "price", hideBelow: 1150, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
+      { key: "price", hideBelow: 1200, title: "В ценах продажи", sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
       { key: "labels", hideBelow: 1050, title: "Этикетки", render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? "Напечатаны" : "Не напечатаны") },
       {
         key: "status",
@@ -426,6 +435,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead={INFO.lead}
       toolbar={{
         search: search,
@@ -461,10 +471,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       filters={panel && (
         <FilterPanel
           onClose={openPanel}
-          onReset={() => {
-            const d = defaultFilters(today);
-            setDraft({ from: dmy(d.from), to: dmy(d.to), rest: d });
-          }}
+          onReset={() => setDraft(resetDraft)}
+          // «Сбросить» — только когда есть что сбрасывать (замечание 209).
+          canReset={JSON.stringify(draft) !== JSON.stringify(resetDraft)}
           onShow={() => {
             if (!draftFilters) return;
             setFilters(draftFilters);
@@ -581,7 +590,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             order={view.order}
             onReorder={(order) => saveView({ ...view, order })}
             hidden={view.hidden}
-            minWidth={900}
+            minWidth={520}
             footer={
               <Pager
                 page={page}

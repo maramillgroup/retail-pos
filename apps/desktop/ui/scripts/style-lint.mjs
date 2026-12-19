@@ -26,6 +26,10 @@ const RULES = [
   [/style=\{\{/, "style={{…}} — оформление только из ui-kit"],
   [/<button\b/, "своя кнопка — только кнопки ui-kit (Button, IconButton, ToolButton, Press)"],
   [/<table\b/, "своя таблица — только таблицы ui-kit (DataTable, PanelTable)"],
+  // Набор кнопок согласован (ADR-0036 п. 1): Button (главная, вторичная, опасная, текстовая), IconButton / ToolButton
+  // (значок), Segmented, Pill, ChoiceTile. Новый вид — только после согласования с заказчиком.
+  [/\b(Press|PinInput|PinPad|PinDots)\b/, "деталь вне согласованного набора — см. ADR-0036"],
+  [/variant="ghost"/, "вида «ghost» нет — главная, вторичная, опасная или текстовая (ADR-0036)"],
 ];
 
 // Имена классов в className: строки в кавычках и шаблонах (без вставок ${…}) — каждое имя должно быть из ui-kit (uk-…).

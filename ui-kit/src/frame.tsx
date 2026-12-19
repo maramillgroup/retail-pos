@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { IconButton } from "./components";
 import { Icon, type IconName } from "./icons";
 
 // Каркас окна по макетам холста: TopBar, Sidebar, SectionTabs (ТЗ 8.1, 14.1).
@@ -249,14 +250,14 @@ export function Sidebar({
       >
         <div className="uk-sb__list">
           {rmkHref && (
-            <a href={rmkHref} className="uk-sb__rmk" title="РМК" aria-current={rmkActive ? "page" : undefined}>
+            <a href={rmkHref} className="uk-sb__rmk" aria-label="РМК" data-tip="РМК" aria-current={rmkActive ? "page" : undefined}>
               <Icon name="pos" size={22} strokeWidth={2} />
               {!icons && <span className="uk-sb__rmk-label">РМК</span>}
             </a>
           )}
           <div className="uk-sb__gap" />
           {items.map((s) => (
-            <a key={s.key} href={s.href} className="uk-sb__item" aria-current={s.key === active ? "page" : undefined} title={s.label}>
+            <a key={s.key} href={s.href} className="uk-sb__item" aria-current={s.key === active ? "page" : undefined} aria-label={s.label} data-tip={s.label}>
               <Icon name={s.icon} size={20} strokeWidth={2} />
               {!icons && <span className="uk-sb__label">{s.label}</span>}
             </a>
@@ -275,42 +276,100 @@ export interface SectionTab {
 }
 
 /** Вкладки раздела (макет SectionTabs). */
-export function SectionTabs({ label, tabs, current }: { label: string; tabs: SectionTab[]; current: string }) {
-  // Не помещаются в строку — прокрутка вбок, открытая вкладка всегда видна (§8.5; замечание 12 к b1.4,
-  // вместо «Ещё ▾»). Тень у края — «есть ещё».
-  const nav = useRef<HTMLElement>(null);
-  const [more, setMore] = useState<"" | "left" | "right" | "both">("");
-  useLayoutEffect(() => {
-    const el = nav.current;
+export function SectionTabs({
+  label,
+  tabs,
+  current,
+  onSelect,
+}: {
+  label: string;
+  tabs: SectionTab[];
+  current: string;
+  /** Вкладки без адреса, переключаемые на месте (витрина): щелчок — `onSelect(key)`. */
+  onSelect?: (key: string) => void;
+}) {
+  // Не помещаются в строку — лента прокручивается (тачпад, колесо мыши, стрелки ‹ › по краям), у скрытого края —
+  // затухание и стрелка; открытая вкладка сама встаёт в видимую часть (поправка к замечанию 165, ADR-0036 п. 8).
+  const strip = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const update = () => {
+    const el = strip.current;
     if (!el) return;
-    el.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const check = () => {
-      const l = el.scrollLeft > 2;
-      const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-      setMore(l && r ? "both" : l ? "left" : r ? "right" : "");
-    };
-    check();
-    el.addEventListener("scroll", check, { passive: true });
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  };
+  // Открытая вкладка — целиком в видимой части, не под стрелкой.
+  const reveal = () => {
+    const el = strip.current;
+    const cur = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!el || !cur) return;
+    const pad = 40;
+    // Лента — `position: relative`: отступ вкладки считается от начала ленты, без учёта прокрутки.
+    const from = cur.offsetLeft;
+    if (from - pad < el.scrollLeft) el.scrollLeft = Math.max(0, from - pad);
+    else if (from + cur.offsetWidth + pad > el.scrollLeft + el.clientWidth) el.scrollLeft = from + cur.offsetWidth + pad - el.clientWidth;
+    update();
+  };
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    reveal();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
     ro?.observe(el);
-    return () => {
-      el.removeEventListener("scroll", check);
-      ro?.disconnect();
+    // Шрифт мог догрузиться после первого замера — ширины вкладок другие.
+    void document.fonts?.ready.then(reveal);
+    // Колесо обычной мыши (Windows) листает ленту вбок; на тачпаде прокрутка вбок работает и так.
+    const wheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 1 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
     };
-  }, [tabs, current]);
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      ro?.disconnect();
+      el.removeEventListener("wheel", wheel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabs.length, current]);
+  const page = (dir: 1 | -1) => {
+    const el = strip.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: "smooth" });
+  };
   return (
-    <nav ref={nav} className="uk-stabs" aria-label={label} data-more={more || undefined}>
-      {tabs.map((t) =>
-        t.href ? (
-          <a key={t.key} className="uk-stabs__tab" href={t.href} aria-current={t.key === current ? "page" : undefined}>
-            {t.label}
-          </a>
-        ) : (
-          <span key={t.key} className="uk-stabs__tab uk-stabs__tab--soon" aria-disabled="true">
-            {t.label}
-            <span className="uk-stabs__soon">скоро</span>
-          </span>
-        ),
+    <nav className="uk-stabs" aria-label={label} data-left={edges.left || undefined} data-right={edges.right || undefined}>
+      {edges.left && (
+        <span className="uk-stabs__arrow uk-stabs__arrow--left">
+          <IconButton label="Вкладки левее" tabIndex={-1} onClick={() => page(-1)}>
+            <Icon name="back" />
+          </IconButton>
+        </span>
+      )}
+      <div ref={strip} className="uk-stabs__strip" onScroll={update}>
+        {tabs.map((t) =>
+          t.href ? (
+            <a key={t.key} className="uk-stabs__tab" href={t.href} aria-current={t.key === current ? "page" : undefined}>
+              {t.label}
+            </a>
+          ) : onSelect ? (
+            <button key={t.key} type="button" className="uk-stabs__tab" aria-current={t.key === current ? "page" : undefined} onClick={() => onSelect(t.key)}>
+              {t.label}
+            </button>
+          ) : (
+            <span key={t.key} className="uk-stabs__tab uk-stabs__tab--soon" aria-disabled="true">
+              {t.label}
+              <span className="uk-stabs__soon">скоро</span>
+            </span>
+          ),
+        )}
+      </div>
+      {edges.right && (
+        <span className="uk-stabs__arrow uk-stabs__arrow--right">
+          <IconButton label="Вкладки правее" tabIndex={-1} onClick={() => page(1)}>
+            <Icon name="forward" />
+          </IconButton>
+        </span>
       )}
     </nav>
   );

@@ -15,8 +15,10 @@ import {
   SettingsRow,
   SettingsFoot,
   SettingsNote,
+  Checkbox,
 } from "@retail/ui-kit";
 import { api, type CompanyView, type UnitView } from "../../api/client";
+import { prefs } from "../../app/prefs";
 import { RolesPage } from "./Roles";
 import { OwnerContext, SettingsTabs } from "./tabs";
 
@@ -176,10 +178,23 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
 /** «Настройки › Связь и копии»: «Отвязать этот компьютер» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
 function SyncPage({ session, roles, storeName, onUnlink }: { session: string; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
   const [ask, setAsk] = useState(false);
+  const [pinPad, setPinPad] = useState(() => prefs.pinPad());
   return (
     <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead="Подключение этого компьютера к магазину">
       <SettingsCard title="Этот компьютер">
         <SettingsNote>Компьютер подключён к магазину «{storeName}». Отвязать может только владелец своим PIN-кодом; подключить снова — e-mail и паролем владельца.</SettingsNote>
+        {/* Для сенсорного экрана; хранится для компьютера, а не для сотрудника (ADR-0036 п. 2). */}
+        <SettingsRow label="Цифры в окне PIN-кода" htmlFor="pin-pad" hint="Для сенсорного экрана: в окнах подтверждения под кружками — цифры. Только на этом компьютере">
+          <Checkbox
+            id="pin-pad"
+            label="Показывать цифры в окне PIN-кода"
+            checked={pinPad}
+            onChange={() => {
+              prefs.savePinPad(!pinPad);
+              setPinPad(!pinPad);
+            }}
+          />
+        </SettingsRow>
         <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>
             Отвязать этот компьютер
@@ -220,14 +235,14 @@ const TZ_NAMES: Record<string, string> = {
  */
 function RegionCard({ session }: { session: string }) {
   const [c, setC] = useState<CompanyView | null>(null);
-  const [f, setF] = useState({ name: "", tax_id: "", address: "", timezone: "" });
+  const [f, setF] = useState({ name: "", tax_id: "", address: "", timezone: "", gender: "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const adopt = (x: CompanyView) => {
     setC(x);
-    setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone });
+    setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone, gender: x.new_product_gender ?? "" });
   };
   useEffect(() => {
     void api
@@ -235,7 +250,7 @@ function RegionCard({ session }: { session: string }) {
       .then(adopt)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Не удалось загрузить данные магазина"));
   }, [session]);
-  const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone));
+  const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone || f.gender !== (c.new_product_gender ?? "")));
   useLeaveGuard(changed);
   const check = (k: string): string | null => (k === "name" ? (f.name.trim() ? null : "Введите название магазина") : k === "tax_id" ? taxIdError(f.tax_id) ?? (f.tax_id.trim() ? null : "Введите БИН или ИИН") : null);
   const set = (k: keyof typeof f, v: string) => {
@@ -254,7 +269,7 @@ function RegionCard({ session }: { session: string }) {
     setBusy(true);
     setError(null);
     try {
-      adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone }));
+      adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone, new_product_gender: f.gender || null }));
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить");
@@ -285,16 +300,46 @@ function RegionCard({ session }: { session: string }) {
           {field("name", "Название магазина", 120)}
           {field("tax_id", "БИН / ИИН", 12)}
           {field("address", "Адрес", 200)}
-          <SettingsRow label="Страна и валюта" hint="Несколько валют — во втором этапе">
-            <span>
-              {c.region.country}, {c.region.currency_name} ({c.region.currency_code})
-            </span>
+          {/* Выбором, а не текстом: доступный вариант и серые «скоро» (замечание 160). */}
+          <SettingsRow label="Страна" hint="Другие страны — во втором этапе (пакеты стран)">
+            <PickList label="Страна" value="country" options={[["country", c.region.country]]} onChange={() => undefined} />
+          </SettingsRow>
+          <SettingsRow label="Валюта" hint="Несколько валют — во втором этапе">
+            <PickList
+              label="Валюта"
+              value={c.region.currency_code}
+              options={[[c.region.currency_code, `${c.region.currency_name} (${c.region.currency_code})`]]}
+              onChange={() => undefined}
+            />
           </SettingsRow>
           <SettingsRow label="Часовой пояс" reserve>
             <PickList label="Часовой пояс" value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
           </SettingsRow>
-          <SettingsRow label="Язык программы и чека" hint="Казахский — скоро. Язык по умолчанию для магазина">
-            <span>Русский</span>
+          {/* Подставляется в новый товар; сезон нового товара всегда пустой (ADR-0036 п. 3). */}
+          <SettingsRow label="Пол новых товаров" hint="Подставляется в новый товар — в приходе и карточке">
+            <PickList
+              label="Пол новых товаров"
+              value={f.gender}
+              options={[
+                ["", "Не заполнять"],
+                ["female", "Женский"],
+                ["male", "Мужской"],
+              ]}
+              onChange={(v) => set("gender", v)}
+            />
+          </SettingsRow>
+          <SettingsRow label="Язык программы и чека" hint="Язык по умолчанию для магазина">
+            <PickList
+              label="Язык программы и чека"
+              value="ru"
+              options={[
+                ["ru", "Русский"],
+                ["kk", "Казахский"],
+                ["en", "Английский"],
+              ]}
+              off={{ kk: "скоро", en: "скоро" }}
+              onChange={() => undefined}
+            />
           </SettingsRow>
           <SettingsFoot>
             {done && !changed && <span aria-live="polite">Сохранено</span>}

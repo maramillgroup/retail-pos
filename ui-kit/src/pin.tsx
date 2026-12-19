@@ -141,3 +141,75 @@ export function PinPad({
     </div>
   );
 }
+
+/** Показывать цифры в окнах PIN-кода — настройка этого компьютера (сенсорный экран; ADR-0036 п. 2). */
+let padInDialogs = false;
+export function setPinPadInDialogs(on: boolean) {
+  padInDialogs = on;
+}
+
+/**
+ * PIN-код — один компонент на всё приложение (ADR-0036 п. 2; замечание 159). `place="entry"` — экран входа: кружки и
+ * цифры всегда. `place="dialog"` — окна подтверждения и смена PIN: только 4 кружка, цифры — если так настроен компьютер.
+ */
+export function PinEntry({
+  place,
+  value,
+  onChange,
+  onSubmit,
+  submitLabel,
+  disabled,
+  label,
+  id,
+  autoFocus,
+  inputRef,
+  big,
+  onReject,
+}: {
+  place: "entry" | "dialog";
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit?: () => void;
+  submitLabel?: string;
+  disabled?: boolean;
+  label?: string;
+  id?: string;
+  autoFocus?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+  big?: boolean;
+  onReject?: () => void;
+}) {
+  if (place === "entry") {
+    return (
+      <>
+        <PinDots length={value.length} />
+        <PinPad value={value} onChange={onChange} onSubmit={onSubmit ?? (() => undefined)} submitLabel={submitLabel} disabled={disabled} />
+      </>
+    );
+  }
+  return (
+    <>
+      <PinInput value={value} onChange={onChange} label={label} id={id} autoFocus={autoFocus} inputRef={inputRef} big={big} onReject={onReject} />
+      {padInDialogs && (
+        <div className="uk-pinpad uk-pinpad--dialog">
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((d) =>
+            d === "" ? (
+              <span key="gap" />
+            ) : (
+              <button
+                key={d}
+                type="button"
+                className="uk-pinpad__key"
+                aria-label={d === "⌫" ? "Стереть цифру" : undefined}
+                disabled={disabled}
+                onClick={() => onChange(d === "⌫" ? value.slice(0, -1) : pinPush(value, d))}
+              >
+                {d}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+    </>
+  );
+}

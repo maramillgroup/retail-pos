@@ -112,6 +112,9 @@ pub struct UnpostCheck {
     pub allowed: bool,
     /// Почему нельзя: «Товар из этого прихода уже продан или списан — отменить проведение нельзя».
     pub reason: Option<String>,
+    /// Что будет с ценами (ADR-0036 п. 5): «Цена «Ботильоны» вернётся: 25 000 → 24 000 ₸»; «Цену «…» после этого
+    /// прихода меняли (Переоценка № 5) — останется 22 000 ₸».
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -161,6 +164,10 @@ pub struct LineView {
     pub cost_unknown: bool,
     /// Товар заведён в этом черновике — удалится вместе с ним (замечание 105 к b1.6).
     pub new_in_draft: bool,
+    /// Цена товара в каталоге сейчас — окно «Провести приход» говорит, у скольких товаров она изменится
+    /// (замечание 222 к b1.7).
+    #[ts(type = "number | null")]
+    pub catalog_price: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -625,6 +632,8 @@ pub struct ProductSizeView {
     pub sold_30: i32,
     /// Без движений — размер можно убрать в правке.
     pub removable: bool,
+    /// Место этого размера — меняется в таблице «Размеры» карточки (ADR-0036 п. 7).
+    pub location_id: Option<Uuid>,
 }
 
 /// Партия закупа товара (по праву): «приход № 11 — 12 500 ₸ × 8 пар».
@@ -802,6 +811,8 @@ pub struct ImportRowView {
     pub error: Option<String>,
     /// Поле, которое исправить: `article`, `name`, `category`, `sizes`, `cost`, `price`, `barcode`.
     pub error_field: Option<String>,
+    /// Все ошибки строки по порядку столбцов — полностью, без «…» (замечание 216 к b1.7).
+    pub errors: Vec<String>,
     /// Жёлтое предупреждение: другое название в каталоге, цена ниже закупочной.
     pub warning: Option<String>,
     /// Дубль артикула: номер строки, с которой объединить.
@@ -831,4 +842,19 @@ pub struct ImportApplyInput {
     /// Сопоставление столбцов этого файла — магазин его запоминает.
     #[serde(default)]
     pub columns: Vec<ImportColumn>,
+}
+
+/// Место размера в карточке товара или у выбранных товаров (ADR-0036 п. 7); `None` — без места.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SizeLocationInput {
+    pub location_id: Option<Uuid>,
+}
+
+/// «Указать место» у выбранных в списке товаров — всем их размерам.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProductsLocationInput {
+    pub product_ids: Vec<Uuid>,
+    pub location_id: Option<Uuid>,
 }

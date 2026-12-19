@@ -27,7 +27,9 @@ import {
   scrollToFirstError,
   useScanner,
   type SizeRow,
-  Press,
+  IconButton,
+  Icon,
+  Button,
 } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -84,8 +86,9 @@ const EMPTY_CARD = (category: string): Card => ({
   article: "",
   category_id: category,
   type_name: "",
-  gender: "female",
-  season: "demi",
+  // Сезон нового товара — пустой; пол — по настройке магазина «Пол новых товаров» (ADR-0036 п. 3).
+  gender: "",
+  season: "",
   color: "",
   material: "",
   brand: "",
@@ -249,6 +252,22 @@ export function ProductPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Новый товар: пол — по настройке магазина «Пол новых товаров» (ADR-0036 п. 3).
+  useEffect(() => {
+    if (mode.kind !== "add" || mode.scan) return;
+    let live = true;
+    void api
+      .company(session)
+      .then((c) => {
+        if (live && c.new_product_gender) setCard((x) => (x.gender ? x : { ...x, gender: c.new_product_gender ?? "" }));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Новый товар: место — с прошлого прихода.
   useEffect(() => {
     if (mode.kind === "add" && !mode.scan && defaultPlace) setPlace(defaultPlace);
@@ -306,7 +325,8 @@ export function ProductPanel({
     return u && u.plural_forms.length === 3 ? `${n} ${plural(n, u.plural_forms as [string, string, string])}` : `${n} ${u?.name_short ?? ""}`.trim();
   };
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
-  const total = sizes.reduce((a, s) => a + s.qty, 0);
+  // Неверное количество (100 000, 1,5) в итог не входит (замечание 170).
+  const total = sizes.reduce((a, s) => a + (badQty.has(s.key) ? 0 : s.qty), 0);
   // Общее числовое поле: правила магазина (тиыны, до 100 000 000 ₸), ошибка у поля (замечание 1 к b1.3).
   const mr = moneyRules(useNumbers());
   const costT = parseMoneyField(cost, mr);
@@ -395,26 +415,28 @@ export function ProductPanel({
   };
 
   // Выход из поля «Артикул»: такой артикул уже есть — сразу ошибка у поля.
-  const checkArticle = async () => {
+  const checkArticle = async (): Promise<StockProduct | null> => {
     const a = card.article.trim().toLowerCase();
-    if (!editable || !a) return setArticleHit(null);
+    if (!editable || !a) {
+      setArticleHit(null);
+      return null;
+    }
     try {
       const own = mode.kind === "edit" ? mode.productId : null;
       const hit = (await api.searchProducts(session, card.article.trim())).find((p) => p.article.trim().toLowerCase() === a && p.product_id !== own) ?? null;
       setArticleHit(hit);
+      return hit;
     } catch {
       setArticleHit(null);
+      return null;
     }
   };
 
   const submit = async () => {
     setError(null);
     if (!cost.trim()) setCostTouched(true);
-    if (!found && articleHit) {
-      articleRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-      articleRef.current?.focus();
-      return;
-    }
+    // Дубль артикула — у поля «Артикул» и вместе с остальными ошибками, а не после них (замечание 206).
+    const hit = found ? null : (articleHit ?? (await checkArticle()));
     const loc = place.trim() ? placeId(place) : null;
     const e: Record<string, string> = {};
     if (!found) {
@@ -430,7 +452,8 @@ export function ProductPanel({
       if (!card.article.trim()) e.article = "Введите артикул";
       // «Тип» необязателен — одно правило с карточкой товара и загрузкой из Excel (ADR-0028 п. 2; замечание 18 к b1.5).
     }
-    if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
+    if (badQty.size > 0) e.sizes = "Исправьте количество в размерах: целое число от 1 до 999";
+    else if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
     // Неверное число уже подсвечено у самого поля — здесь только «пусто» и «ноль».
     const numErr = Boolean(numberError(cost, mr) || numberError(price, mr));
     if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена должна быть больше нуля — или оставьте поле пустым";
@@ -443,7 +466,7 @@ export function ProductPanel({
       if (bad && !e[`code:${z.key}`]) e[`code:${z.key}`] = `Размер ${z.label}: ${bad}`;
     }
     setErrs(e);
-    if (Object.keys(e).length > 0 || numErr) return scrollToFirstError();
+    if (Object.keys(e).length > 0 || numErr || hit) return scrollToFirstError();
     if (priceT === null) return;
     // «Точно?» (замечания 2, 3 к b1.3): наценка выше 500 %, цена ниже закупки, больше 100 по размеру, новая цена
     // у товара из базы — меняется на весь остаток.
@@ -550,10 +573,11 @@ export function ProductPanel({
     !editable ? (
       <PanelValue label={label} value={options.find(([v]) => v === value)?.[1] ?? ""} />
     ) : (
-    <PanelRow label={label} required>
+    <PanelRow label={label}>
       {(id) => (
         <SelectBox id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
-          {options.map(([v, t]) => (
+          {/* Пол и сезон необязательны (ADR-0028 п. 2). */}
+          {[["", "не указан"] as [string, string], ...options].map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
@@ -647,7 +671,8 @@ export function ProductPanel({
       // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
       remove={mode.kind === "edit" ? { label: "Убрать из документа", onClick: () => onRemove(mode.productId) } : undefined}
       total={`${total} ${plural(total, forms)}`}
-      primary={{ label: okLabel, disabled: total === 0 || busy || loading, onClick: () => void submit() }}
+      // Кнопка не гаснет: нажатие показывает все ошибки сразу, курсор — к первой сверху (замечание 168).
+      primary={{ label: okLabel, disabled: busy || loading, checksAll: true, onClick: () => void submit() }}
     >
       {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
       {loading && (
@@ -722,8 +747,8 @@ export function ProductPanel({
             <span>
               Артикул {articleHit.article} уже есть: «{articleHit.name}»
             </span>
-            <Press
-              look="panel-grey"
+            <Button
+              variant="secondary" size="lg"
               onClick={() => {
                 const hit = articleHit;
                 setArticleHit(null);
@@ -731,7 +756,7 @@ export function ProductPanel({
               }}
             >
               Взять найденный товар
-            </Press>
+            </Button>
           </div>
         )}
         {!editable ? (
@@ -811,9 +836,9 @@ export function ProductPanel({
                 onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
               />
               {editable && (
-                <Press look="row-remove" aria-label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
-                  ×
-                </Press>
+                <IconButton label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+                  <Icon name="close" size={18} strokeWidth={2} />
+                </IconButton>
               )}
             </div>
             {errs[`attr:${i}`] && (
@@ -825,9 +850,9 @@ export function ProductPanel({
         ))}
         {editable && (
           <>
-            <Press look="add" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
+            <Button variant="text" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
               + Добавить характеристику
-            </Press>
+            </Button>
             <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
           </>
         )}
@@ -958,7 +983,6 @@ export function ProductPanel({
           {(id) => (
             <MoneyInput
               id={id}
-              placeholder="0 ₸"
               value={cost}
               onChange={(v) => {
                 setCost(v);
@@ -973,7 +997,6 @@ export function ProductPanel({
           {(id) => (
             <MoneyInput
               id={id}
-              placeholder="0 ₸"
               value={price}
               onChange={(v) => {
                 setPrice(v);
@@ -993,7 +1016,7 @@ export function ProductPanel({
             <SuggestInput
               id={id}
               options={lists[`${ids}-places`]}
-              placeholder="начните вводить: A2"
+              placeholder={`начните вводить: ${locations[0]?.code ?? "A1-1"}`}
               value={place}
               onChange={(v) => {
                 setPlace(v);

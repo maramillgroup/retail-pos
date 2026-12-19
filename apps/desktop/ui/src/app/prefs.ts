@@ -3,12 +3,14 @@
 // к b1.3): окно читает его при запуске (`prefs.init`) и держит в памяти. В браузере — в хранилище окна.
 // Виды списков сотрудника хранятся на сервере (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2); здесь — копия,
 // чтобы список открывался сразу в своём виде.
-import { osSecretGet, osSecretSet } from "@retail/ui-kit";
+import { osSecretGet, osSecretSet, setPinPadInDialogs } from "@retail/ui-kit";
 import { api } from "../api/client";
 
 const DEVICE_KEY = "retail.device_token";
 const STORE_KEY = "retail.store_name";
 const MENU_KEY = "retail.menu_mode";
+/** Цифры в окнах PIN-кода — настройка компьютера, не сотрудника (ADR-0036 п. 2). */
+const PIN_PAD_KEY = "retail.pin_pad";
 
 function get(key: string): string | null {
   try {
@@ -61,6 +63,13 @@ function dropLegacy() {
 }
 
 export const prefs = {
+  pinPad(): boolean {
+    return get(PIN_PAD_KEY) === "1";
+  },
+  savePinPad(on: boolean) {
+    set(PIN_PAD_KEY, on ? "1" : null);
+    setPinPadInDialogs(on);
+  },
   /**
    * При запуске: токен — из хранилища ОС; токен старых сборок из хранилища окна переносится туда и удаляется.
    * Хранилища ОС нет (браузер) или запись не удалась — токен остаётся в хранилище окна, вход не теряется.

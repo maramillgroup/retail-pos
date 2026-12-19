@@ -46,9 +46,9 @@ test("6, 7: поставщик — маска телефона при набор
 
   // Закрыть с изменениями — вопрос, «Остаться» — панель на месте.
   await page.keyboard.press("Escape");
-  const ask = page.getByRole("alertdialog", { name: "Изменения не сохранены" });
+  const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
   await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "Вернуться" }).click();
+  await ask.getByRole("button", { name: "Отмена" }).click();
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Отмена" }).click();
   await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
@@ -86,7 +86,7 @@ test("1–3, 9: цены в панели товара — ошибка у пол
   await expect(cost).not.toHaveAttribute("aria-invalid", "true");
   // Esc с введённым — вопрос о несохранённом (замечание 9 к b1.3).
   await page.keyboard.press("Escape");
-  const ask = page.getByRole("alertdialog", { name: "Изменения не сохранены" });
+  const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
   await expect(ask).toBeVisible();
   await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
   await expect(panel).toHaveCount(0);
@@ -147,7 +147,7 @@ test("38, 69: на экране входа «Подключить другой �
   await expect(page.getByRole("button", { name: "Подключить другой магазин" })).toHaveCount(0);
 });
 
-test("10, 11, 30: товары — таблетки размеров целиком, фильтр с полуразмерами; на 640 px «Цена» — прокруткой вбок", async ({ page }) => {
+test("10, 11, 30: товары — таблетки размеров целиком, фильтр с полуразмерами; на 640 px «Остаток» и «Цена» видны без прокрутки (188 к b1.7)", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
@@ -158,8 +158,13 @@ test("10, 11, 30: товары — таблетки размеров целик�
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 640, height: 800 });
   await expect(table.getByRole("columnheader", { name: "Цена" })).toHaveCount(1);
+  await expect(table.getByRole("columnheader", { name: "Остаток" })).toHaveCount(1);
+  // Замечание 188 к b1.7: главные столбцы на 640 px — без прокрутки, второстепенные прячутся.
   const wrap = page.locator(".uk-table-wrap").first();
-  expect(await wrap.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const wide = await wrap.evaluate((el) =>
+    el.scrollWidth <= el.clientWidth + 1 ? "" : `шире на ${el.scrollWidth - el.clientWidth} px: ${[...el.querySelectorAll("thead th")].map((th) => `${(th.textContent ?? "").trim() || "□"} ${Math.round(th.getBoundingClientRect().width)}`).join(", ")}`,
+  );
+  expect(wide).toBe("");
 });
 
 test("24: новый стеллаж с занятым номером — ошибка у поля, «Создать места» неактивна; полок 999 — ошибка, а не 99", async ({ page }) => {

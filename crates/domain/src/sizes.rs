@@ -18,8 +18,10 @@ pub enum SizesError {
     Empty,
     /// Часть ячейки не похожа на размер: «4а».
     Bad(String),
-    /// Множитель «×0» или не число.
+    /// Множитель не число: «37×два».
     BadCount(String),
+    /// Множитель «×0» (замечание 216 к b1.7: сказать, что не так).
+    ZeroCount(String),
 }
 
 impl fmt::Display for SizesError {
@@ -28,6 +30,7 @@ impl fmt::Display for SizesError {
             SizesError::Empty => write!(f, "Нет размеров"),
             SizesError::Bad(s) => write!(f, "Не понятен размер «{s}»"),
             SizesError::BadCount(s) => write!(f, "Не понятно количество в «{s}»"),
+            SizesError::ZeroCount(s) => write!(f, "«{s}»: количество от 1 до 999"),
         }
     }
 }
@@ -56,12 +59,10 @@ pub fn parse(cell: &str) -> Result<Vec<SizeQty>, SizesError> {
             Some(i) => {
                 let (a, b) = part.split_at(i);
                 let n = b.chars().skip(1).collect::<String>();
-                let n: u32 = n
-                    .trim()
-                    .parse()
-                    .ok()
-                    .filter(|n| *n > 0)
-                    .ok_or_else(|| SizesError::BadCount(part.clone()))?;
+                let n: u32 = n.trim().parse().map_err(|_| SizesError::BadCount(part.clone()))?;
+                if n == 0 {
+                    return Err(SizesError::ZeroCount(part.clone()));
+                }
                 (a.trim().to_owned(), n)
             }
             None => (part.clone(), 1),
@@ -191,7 +192,11 @@ mod tests {
     fn errors() {
         assert_eq!(parse(""), Err(SizesError::Empty));
         assert_eq!(parse(" ; "), Err(SizesError::Empty));
-        assert_eq!(parse("37×0"), Err(SizesError::BadCount("37×0".into())));
+        assert_eq!(parse("37×0"), Err(SizesError::ZeroCount("37×0".into())));
+        assert_eq!(
+            SizesError::ZeroCount("37×0".into()).to_string(),
+            "«37×0»: количество от 1 до 999"
+        );
         assert_eq!(parse("37×два"), Err(SizesError::BadCount("37×два".into())));
         assert_eq!(parse("36,7"), Err(SizesError::Bad("36,7".into())));
         assert_eq!(parse("сорок"), Err(SizesError::Bad("сорок".into())));

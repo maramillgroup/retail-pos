@@ -13,7 +13,7 @@ const AUTOLOCK_MINUTES = 30;
 
 type Phase =
   | { kind: "register" }
-  | { kind: "lock"; reason: string | null }
+  | { kind: "lock"; reason: string | null; previous?: string | null }
   | { kind: "loading"; session: string; pin: string | null }
   | { kind: "change_pin"; session: string; pin: string | null }
   | { kind: "shell"; session: string; me: Me }
@@ -24,7 +24,8 @@ export function App() {
   const [device, setDevice] = useState<string | null>(() => prefs.deviceToken());
   const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null } : { kind: "register" }));
 
-  const lock = useCallback((reason: string | null) => setPhase({ kind: "lock", reason }), []);
+  // «Смена пользователя»: прежний сотрудник уже выбран в списке — вернуться можно его PIN или бейджем (ADR-0036 п. 4).
+  const lock = useCallback((reason: string | null) => setPhase((p) => ({ kind: "lock", reason, previous: p.kind === "shell" ? p.me.user_id : null })), []);
 
   const deviceRevoked = useCallback(() => {
     prefs.forgetDevice();
@@ -81,7 +82,7 @@ export function App() {
       );
     case "lock":
       return device ? (
-        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
+        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} previous={phase.previous ?? null} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
       ) : null;
     case "loading":
       return <div className="uk-center-screen" aria-busy="true" />;

@@ -1,4 +1,4 @@
-import { SelectBox } from "./components";
+import { Button, SelectBox } from "./components";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
@@ -323,13 +323,13 @@ export function ShareDialog({
             )}
           </div>
           <footer className="uk-sh__foot">
-            <button type="button" className="uk-sh__cancel" onClick={onClose}>
+            <Button variant="secondary" size="lg" onClick={onClose}>
               Отмена
-            </button>
+            </Button>
             {/* Кнопка не гаснет — как в остальных формах: с ошибкой нажатие ведёт к полю с ошибкой (замечание 123 к b1.6). */}
-            <button
-              type="button"
-              className="uk-sh__ok"
+            <Button
+              variant="primary"
+              size="lg"
               onClick={(e) => {
                 if (blocked) {
                   e.currentTarget.closest(".uk-sh")?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -339,7 +339,7 @@ export function ShareDialog({
               }}
             >
               {okLabel}
-            </button>
+            </Button>
           </footer>
         </div>
         <div className="uk-sh__right">

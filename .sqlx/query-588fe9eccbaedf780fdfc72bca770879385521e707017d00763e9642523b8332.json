@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.id AS sku_id, k.size_value_id, v.label AS \"label?\",\n                  (SELECT bc.code FROM barcodes bc WHERE bc.sku_id = k.id AND bc.is_primary) AS \"barcode?\",\n                  COALESCE(b.qty, 0) AS \"qty!\",\n                  COALESCE((SELECT -sum(m.qty) FROM stock_moves m\n                            WHERE m.sku_id = k.id AND m.store_id = $1 AND m.source_type = 'pos_sale'\n                              AND m.at > now() - interval '30 days'), 0)::int AS \"sold_30!\",\n                  (EXISTS (SELECT 1 FROM stock_moves m WHERE m.sku_id = k.id)\n                   OR EXISTS (SELECT 1 FROM document_lines l WHERE l.sku_id = k.id)\n                   OR EXISTS (SELECT 1 FROM batches bt WHERE bt.sku_id = k.id)) AS \"used!\",\n                  k.location_id\n           FROM skus k\n           LEFT JOIN size_values v ON v.id = k.size_value_id\n           LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $1\n           WHERE k.product_id = $2\n           ORDER BY v.sort_order NULLS FIRST, k.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "size_value_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "label?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "barcode?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "qty!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "sold_30!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "used!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "location_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "588fe9eccbaedf780fdfc72bca770879385521e707017d00763e9642523b8332"
+}

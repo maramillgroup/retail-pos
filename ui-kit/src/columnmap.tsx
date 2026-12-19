@@ -1,5 +1,5 @@
 import { SelectBox } from "./components";
-import { Dialog } from "./components";
+import { Button, Dialog } from "./components";
 
 /** Поле программы, в которое загружается столбец файла. */
 export interface ColumnMapField {
@@ -97,12 +97,12 @@ export function ColumnMapDialog({
         </p>
       )}
       <div className="uk-dialog__actions">
-        <button type="button" className="uk-btn48 uk-btn48--grey" onClick={onClose}>
+        <Button variant="secondary" size="lg" onClick={onClose}>
           Отмена
-        </button>
-        <button type="button" className="uk-btn48 uk-btn48--primary" disabled={missing.length > 0} onClick={onApply}>
+        </Button>
+        <Button variant="primary" size="lg" disabled={missing.length > 0} onClick={onApply}>
           Проверить строки
-        </button>
+        </Button>
       </div>
     </Dialog>
   );

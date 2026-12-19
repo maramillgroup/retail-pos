@@ -170,7 +170,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     markOffline();
     // Нет связи — чтение отдаёт последний ответ сервера: список и карточка остаются на экране, плашка «Нет связи —
     // данные на 13:49» — в каркасе (замечание 142 к b1.6). Изменения не уходят.
-    const cached = method === "GET" ? lastGet.get(cacheKey(path, auth)) : undefined;
+    // Тот же список с другим поиском или фильтром, которого ещё не было, — последний ответ этого списка (замечание 192).
+    const cached = method === "GET" ? (lastGet.get(cacheKey(path, auth)) ?? lastGet.get(cacheKey(basePath(path), auth))) : undefined;
     if (cached !== undefined) return cached as T;
     throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
   }
@@ -188,6 +189,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     const k = cacheKey(path, auth);
     lastGet.delete(k);
     lastGet.set(k, data);
+    lastGet.set(cacheKey(basePath(path), auth), data);
     if (lastGet.size > 300) lastGet.delete(lastGet.keys().next().value as string);
   }
   return data as T;
@@ -196,6 +198,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
 /** Последние ответы чтения — только в памяти, на время работы программы; у каждого сотрудника свои. */
 const lastGet = new Map<string, unknown>();
 const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ?? ""} ${path}`;
+const basePath = (path: string) => `${path.split("?")[0]}?*`;
 
 export const api = {
   registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req),
@@ -262,6 +265,12 @@ export const api = {
   },
   /** Карточка товара для экрана: остатки, закупочная по праву, история (ADR-0027). */
   productScreen: (session: string, id: string) => request<ProductScreen>("GET", `/stock/products/${id}/card`, { session }),
+  /** Место размера в карточке (ADR-0036 п. 7). */
+  setSizeLocation: (session: string, id: string, sku: string, locationId: string | null) =>
+    request<ProductScreen>("POST", `/stock/products/${id}/sizes/${sku}/location`, { session }, { location_id: locationId }),
+  /** «Указать место» у выбранных товаров — всем размерам. */
+  setProductsLocation: (session: string, productIds: string[], locationId: string | null) =>
+    request<undefined>("POST", "/stock/products/location", { session }, { product_ids: productIds, location_id: locationId }),
   productHistory: (session: string, id: string) => request<ProductEvent[]>("GET", `/stock/products/${id}/history`, { session }),
   editProduct: (session: string, id: string, body: ProductEditInput) => request<ProductScreen>("POST", `/stock/products/${id}`, { session }, body),
   placeGoods: (session: string, id: string) => request<PlaceGoods[]>("GET", `/stock/places/${id}/goods`, { session }),

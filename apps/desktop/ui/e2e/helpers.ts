@@ -191,7 +191,7 @@ export async function clickPost(page: Page) {
 }
 
 /** Выбор в списке ui-kit (PickList, замечание 18 к b1.2): открыть список и щёлкнуть вариант. */
-export async function pick(scope: Locator | Page, label: string | RegExp, option: string) {
+export async function pick(scope: Locator | Page, label: string | RegExp, option: string | RegExp) {
   // Кнопка списка (aria-haspopup="listbox"), а не одноимённый заголовок столбца с сортировкой.
   await scope.getByRole("button", { name: label, exact: true }).and(scope.locator('[aria-haspopup="listbox"]')).click();
   await scope.getByRole("listbox", { name: label }).getByRole("option", { name: option, exact: true }).click();
@@ -218,6 +218,12 @@ export async function resetViews(page: Page, badge: string) {
  */
 export async function closePanel(panel: Locator) {
   await panel.getByRole("button", { name: "Закрыть", exact: true }).first().click();
-  const ask = panel.page().getByRole("alertdialog", { name: "Изменения не сохранены" });
+  const ask = panel.page().getByRole("dialog", { name: "Изменения не сохранены" });
   if (await ask.isVisible()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+}
+
+/** Действие из «⋯» шапки документа (шаблон §8.3; замечание 174): «Отменить проведение», «Удалить черновик». */
+export async function docMenu(page: Page, item: string) {
+  await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
 }

@@ -28,7 +28,9 @@ import {
   type ShareSettings,
   DocumentScreen,
   ScreenLoading,
-  Press,
+  IconButton,
+  Icon,
+  Banner,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -136,6 +138,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0023 п. 2). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
+  // Что будет с ценами при отмене (ADR-0036 п. 5).
+  const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<RevaluePanelMode | null>(null);
   const [share, setShare] = useState(false);
@@ -386,6 +390,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     try {
       const c = await api.unpostCheck(session, id);
       setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+      setUnpostNotes(c.notes ?? []);
     } catch {
       // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
       setUnpostBlocked(null);
@@ -420,9 +425,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "old", title: "Было", render: (l) => <span className="uk-rv-money">{formatMoney(l.sale_price)}</span> },
     { key: "new", title: "Стало", render: (l) => <b className="uk-rv-money">{formatMoney(l.new_price)}</b> },
     // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
-    { key: "reason", title: "Причина", wrap: true, render: (l) => reasonOf(l) || "—" },
+    { key: "reason", hideBelow: 900, title: "Причина", wrap: true, render: (l) => reasonOf(l) || "—" },
     // Плашка «−58,3 %» не обрезается: столбец не уже её (замечание 11).
-    { key: "pct", title: "Изменение", minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
+    { key: "pct", hideBelow: 760, title: "Изменение", minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
     { key: "sum", title: "Сумма изменения", align: "right", render: (l) => <b className="uk-rv-money">{money(l.amount, true)}</b> },
     {
       key: "x",
@@ -430,9 +435,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <Press look="row-remove" aria-label={`Убрать из документа: ${l.name}`} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
-            ×
-          </Press>
+          <IconButton label={`Убрать из документа: ${l.name}`} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
+            <Icon name="close" size={18} strokeWidth={2} />
+          </IconButton>
         ) : null,
     },
   ];
@@ -440,8 +445,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
-    { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
+    { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", hideBelow: 600, title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("revalue.lines", lineColumns);
   const [histView, setHistView] = useStoredView("revalue.history", histColumns);
@@ -496,13 +501,19 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
               items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : [])]}
             />
           ) : (
-            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", onClick: () => void (window.location.hash = labelsHref) }] : []), { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref) }] : []), { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />
       }
       banners={
         <>
+          {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
+          {draft && !editable && (
+            <Banner kind="info">
+              Черновик сотрудника {doc.author} — только просмотр. {can(env, INFO.draft) ? "Менять можно только свои черновики" : "Менять черновики может сотрудник с правом на них"}
+            </Banner>
+          )}
 {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
       {!draft && doc.posted_at && (
         <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
@@ -555,18 +566,15 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             columns={lineColumns}
             rows={lines}
             rowKey={(l) => l.key}
-            onRowClick={
-              editable || !draft
-                ? (l) => {
-                    const g = groupOf(l.product_id);
-                    if (g) setPanel({ kind: draft ? "edit" : "view", group: g });
-                  }
-                : undefined
-            }
+            onRowClick={(l) => {
+              const g = groupOf(l.product_id);
+              // Чужой черновик без права менять — только просмотр (замечание 184).
+              if (g) setPanel({ kind: editable ? "edit" : "view", group: g });
+            }}
             rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonOf(l) || "без причины"}`}
             order={lineView.order}
             hidden={lineView.hidden}
-            minWidth={1000}
+            minWidth={520}
           />
         )}
       </DocSection>
@@ -603,7 +611,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : history.length === 0 ? (
           <div className="uk-ds__empty">Записей пока нет</div>
         ) : (
-          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
+          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
         )}
       </DocSection>
       }
@@ -641,7 +649,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       {dialog === "unpost" && (
         <ConfirmDialog
           title="Отменить проведение переоценки?"
-          text="Цены товаров вернутся к прежним, документ станет черновиком. Этикетки с новой ценой нужно будет заменить."
+          text={["Документ станет черновиком. Этикетки с новой ценой нужно будет заменить.", ...unpostNotes].join(" ")}
           okLabel="Отменить проведение"
           reasonLabel="Причина отмены"
           reasons={unpostReasons}

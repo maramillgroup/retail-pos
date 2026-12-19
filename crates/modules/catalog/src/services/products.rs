@@ -440,6 +440,88 @@ pub async fn set_sale_price(
         .ok_or(AppError::NotFound)
 }
 
+/// Места размеров по строкам прихода (ADR-0036 п. 7): у строки есть место — оно у её размера.
+pub async fn set_sku_locations(conn: &mut PgConnection, ctx: &Ctx, places: &[(Uuid, Uuid)]) -> AppResult<()> {
+    let by = ctx.user()?;
+    for (sku, loc) in places {
+        r::set_sku_location(conn, *sku, Some(*loc), by).await?;
+    }
+    Ok(())
+}
+
+/// Место одного размера — из карточки товара (таблица «Размеры»); `None` — без места.
+pub async fn set_size_location(
+    db: &Db,
+    ctx: &Ctx,
+    product_id: Uuid,
+    sku_id: Uuid,
+    location_id: Option<Uuid>,
+) -> AppResult<()> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if let Some(loc) = location_id {
+        check_location(&mut tx, ctx.device()?.store_id, loc).await?;
+    }
+    if !r::skus(&mut tx, product_id).await?.iter().any(|s| s.id == sku_id) {
+        return Err(AppError::NotFound);
+    }
+    r::set_sku_location(&mut tx, sku_id, location_id, ctx.user()?).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "products",
+            entity_id: product_id,
+            action: Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "sku_id": sku_id, "location_id": location_id })),
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// «Указать место» у выбранных в списке товаров — всем их размерам (ADR-0036 п. 7).
+pub async fn set_products_location(
+    db: &Db,
+    ctx: &Ctx,
+    product_ids: &[Uuid],
+    location_id: Option<Uuid>,
+) -> AppResult<usize> {
+    if product_ids.is_empty() || product_ids.len() > 1000 {
+        return Err(AppError::Validation("Выберите от 1 до 1000 товаров".into()));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if let Some(loc) = location_id {
+        check_location(&mut tx, ctx.device()?.store_id, loc).await?;
+    }
+    let by = ctx.user()?;
+    for id in product_ids {
+        r::lock_product(&mut tx, *id).await?.ok_or(AppError::NotFound)?;
+        r::set_product_sizes_location(&mut tx, *id, location_id, by).await?;
+        audit::record(
+            &mut tx,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: ctx.user_id,
+                device_id: ctx.device_id,
+                entity: "products",
+                entity_id: *id,
+                action: Action::Update,
+                confirmed_by: Confirmed::None,
+                diff: Some(serde_json::json!({ "location_id": location_id })),
+                comment: None,
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(product_ids.len())
+}
+
 /// Причина из справочника для проверки в документе.
 pub struct ReasonInfo {
     /// `writeoff`, `revalue`, `unpost` …
@@ -775,6 +857,12 @@ pub async fn update_product(
         return Err(AppError::Conflict(
             "Товар уже изменили на другом компьютере — обновите карточку".into(),
         ));
+    }
+
+    // «Место» в форме товара — одно на все размеры: поменяли — у всех размеров (ADR-0036 п. 7); не трогали — у
+    // размеров остаются их места из карточки.
+    if lock.location_id != p.location_id {
+        r::set_product_sizes_location(conn, id, p.location_id, by).await?;
     }
 
     r::delete_photos(conn, id).await?;

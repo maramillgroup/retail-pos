@@ -28,7 +28,9 @@ import {
   type ShareSettings,
   DocumentScreen,
   ScreenLoading,
-  Press,
+  IconButton,
+  Icon,
+  Banner,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -440,20 +442,29 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       ),
     },
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "supplier", title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
+    { key: "supplier", hideBelow: 1100, title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
     // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
     {
       key: "reason",
       title: "Причина",
       render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === "брак" ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
     },
-    { key: "photo", title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
+    { key: "photo", hideBelow: 900, title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
     {
       key: "cost",
       title: "Себестоимость",
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).
-      render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : l.amount ? `−${formatMoney(l.amount)}` : formatMoney(0)}</b>,
+      // Не хватает остатка — себестоимость посчитана только за то, что есть: так и написано (замечание 196).
+      render: (l) =>
+        shortSku.has(l.sku_id) && l.available !== null ? (
+          <span className="uk-wo-qty">
+            <b>{l.available > 0 && l.amount ? `−${formatMoney(l.amount)}` : "—"}</b>
+            <span className="uk-wo-short">{l.available > 0 ? `за ${l.available} из ${l.qty}` : "остатка нет"}</span>
+          </span>
+        ) : (
+          <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : l.amount ? `−${formatMoney(l.amount)}` : formatMoney(0)}</b>
+        ),
     },
     {
       key: "x",
@@ -461,13 +472,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <Press
-            look="row-remove"
-            aria-label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
+          <IconButton label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
             onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
           >
-            ×
-          </Press>
+            <Icon name="close" size={18} strokeWidth={2} />
+          </IconButton>
         ) : null,
     },
   ] as Column<Line>[]).filter((c) => can(env, "stock.products.view_cost") || c.key !== "cost");
@@ -475,8 +484,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
-    { key: "conf", title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
+    { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", hideBelow: 600, title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("writeoff.lines", lineColumns);
   const [histView, setHistView] = useStoredView("writeoff.history", histColumns);
@@ -539,6 +548,12 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       banners={
         <>
+          {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
+          {draft && !editable && (
+            <Banner kind="info">
+              Черновик сотрудника {doc.author} — только просмотр. {can(env, INFO.draft) ? "Менять можно только свои черновики" : "Менять черновики может сотрудник с правом на них"}
+            </Banner>
+          )}
 {/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
       {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
       {draft && doc.unposted_at && (
@@ -590,11 +605,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             columns={lineColumns}
             rows={lines}
             rowKey={(l) => l.key}
-            onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : draft ? undefined : (l) => setPanel({ kind: "view", group: groupOf(l) })}
+            onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : (l) => setPanel({ kind: "view", group: groupOf(l) })}
             rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonLabel(l)}`}
             order={lineView.order}
             hidden={lineView.hidden}
-            minWidth={1000}
+            minWidth={520}
           />
         )}
       </DocSection>
@@ -629,7 +644,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : history.length === 0 ? (
           <div className="uk-ds__empty">Записей пока нет</div>
         ) : (
-          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={720} />
+          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
         )}
       </DocSection>
       }
@@ -654,7 +669,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         <ConfirmDialog variant="pin" title="Провести списание" text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? ` · ${formatMoney(doc.total_cost)} по себестоимости` : ""}`} okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text="Черновик будет удалён вместе с фото брака. Остатки не изменятся." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text={`Черновик будет удалён${lines.some((l) => l.photo_file_ids.length > 0) ? " вместе с фото" : ""}. Остатки не изменятся.`} okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog

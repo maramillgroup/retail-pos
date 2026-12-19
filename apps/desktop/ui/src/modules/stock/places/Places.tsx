@@ -27,6 +27,7 @@ import {
   sortRows,
   ListScreen,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -74,6 +75,7 @@ export function Places({ env }: { env: StockEnv }) {
   const [data, setData] = useState<PlaceList | null>(null);
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [panel, setPanel] = useState<Panel>(null);
@@ -122,12 +124,12 @@ export function Places({ env }: { env: StockEnv }) {
 
   const columns: Column<PlaceRow>[] = [
     { key: "code", title: "Место", sortValue: (r) => r.place.code, render: (r) => r.place.code },
-    { key: "zone", title: "Зона", sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
+    { key: "zone", hideBelow: 640, title: "Зона", sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
     { key: "rack", title: "Стеллаж", sortValue: (r) => r.place.rack, render: (r) => r.place.rack },
     { key: "shelf", title: "Полка", render: (r) => r.place.shelf ?? "—" },
     { key: "desc", hideBelow: 1050, title: "Описание", render: (r) => r.place.description ?? "—" },
     { key: "products", title: "Товаров", sortValue: (r) => r.products, render: (r) => r.products },
-    { key: "qty", title: "Количество", sortValue: (r) => r.qty, render: (r) => r.qty },
+    { key: "qty", title: "Количество", sortValue: (r) => r.qty, align: "right", render: (r) => `${r.qty} ${plural(r.qty, PAIRS)}` },
     { key: "counted", hideBelow: 1050, title: "Последняя инвентаризация", sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
@@ -215,6 +217,7 @@ export function Places({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead="Места хранения в зале и на складе. Код места — зона, стеллаж, полка; метку места сканируют при раскладке и инвентаризации"
       toolbar={{
         search: search,
@@ -252,6 +255,7 @@ export function Places({ env }: { env: StockEnv }) {
         <FilterPanel
           onClose={() => setFiltersOpen(false)}
           onReset={() => setDraft(NONE)}
+          canReset={JSON.stringify(draft) !== JSON.stringify(NONE)}
           onShow={() => {
             setFilters(draft);
             setFiltersOpen(false);
@@ -420,7 +424,7 @@ export function Places({ env }: { env: StockEnv }) {
           order={view.order}
           onReorder={(order) => saveView({ ...view, order })}
           hidden={view.hidden}
-          minWidth={900}
+          minWidth={520}
           footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
         />
     </ListScreen>

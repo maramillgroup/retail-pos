@@ -23,7 +23,7 @@ import {
   fold,
   MoneyInput,
   PercentInput,
-  Press,
+  Pill,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -126,6 +126,7 @@ export function RevaluePanel({
     const rank = (n: string) => (ORDER.indexOf(n) >= 0 ? ORDER.indexOf(n) : 50);
     return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
   }, [reasons]);
+  const defect = choices.find((r) => r.id === reason)?.name.toLowerCase().includes("дефект") ?? false;
 
   // Товар: остатки по размерам и «закупочная» — из поиска по складу, карточка — для сводки и характеристик.
   const productId = edit?.product_id ?? product?.product_id ?? null;
@@ -363,14 +364,13 @@ export function RevaluePanel({
                       {p.skus
                         .filter((s) => s.qty > 0)
                         .map((s) => (
-                          <Press
-                            look="size"
+                          <Pill
                             key={s.sku_id}
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => setProduct(p)}
                           >
                             {s.size_label ?? "—"}
-                          </Press>
+                          </Pill>
                         ))}
                     </span>
                   </span>
@@ -479,8 +479,14 @@ export function RevaluePanel({
                 />
                 <span aria-hidden="true">%</span>
               </span>
-              {seeCost && cost !== null && <span className="uk-rv-price__cost">Последняя закупочная: {formatMoney(cost)}</span>}
             </div>
+            {/* Закупочная и себестоимость — одним столбиком под ценой, предупреждение — после них (замечание 200). */}
+            {seeCost && (cost !== null || avgCost !== null) && (
+              <div className="uk-rv-facts">
+                {cost !== null && <span>Последняя закупочная: {formatMoney(cost)}</span>}
+                {avgCost !== null && <span>Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
+              </div>
+            )}
             {priceErr && !view && (
               <span className="uk-sp__err uk-sp__err--block" role="alert">
                 {priceErr}
@@ -491,7 +497,6 @@ export function RevaluePanel({
                 Ниже закупочной на {formatMoney((cost ?? 0) - (newPrice ?? 0))}
               </span>
             )}
-            {seeCost && avgCost !== null && <span className="uk-sp__hint">Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
           </PanelSection>
           <PanelSection title="Причина">
             <div className="uk-wo-reasons" role="radiogroup" aria-label="Причина">
@@ -506,18 +511,17 @@ export function RevaluePanel({
                       </span>
                     ))
                 : choices.map((r) => (
-                    <Press
-                      look="reason"
+                    <Pill
+                      radio
                       key={r.id}
-                      role="radio"
-                      aria-checked={reason === r.id}
+                      selected={reason === r.id}
                       onClick={() => {
                         setReason(r.id);
                         setReasonErr(null);
                       }}
                     >
                       {reasonTitle(r.name)}
-                    </Press>
+                    </Pill>
                   ))}
             </div>
             {/* Ошибка — у поля «Причина», место под неё есть заранее (замечание 38 к b1.6). */}
@@ -526,12 +530,12 @@ export function RevaluePanel({
                 {reasonErr ?? ""}
               </span>
             )}
-            {/* Проведённая без фото и без комментария — этих блоков нет (как проведённое списание). */}
-            {(!view || photos.length > 0) && (
+            {/* Фото — только при причине «Мелкий дефект» (замечание 205); проведённая без фото — блока нет. */}
+            {(photos.length > 0 || (!view && defect)) && (
               <PhotoPicker
                 urls={photos}
                 busy={uploading}
-                caption="фото, если уценка из-за дефекта"
+                caption="фото дефекта"
                 onAdd={view ? undefined : (f) => void addPhoto(f)}
                 onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
                 onOpen={setViewer}

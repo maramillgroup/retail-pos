@@ -26,6 +26,7 @@ import {
   sheetPaper,
   sortRows,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
@@ -65,6 +66,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const [q, setQ] = useState(search);
   const [data, setData] = useState<SupplierList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [card, setCard] = useState<SupplierView | "new" | null>(null);
@@ -116,10 +118,10 @@ export function Suppliers({ env }: { env: StockEnv }) {
 
   const columns: Column<SupplierRow>[] = [
     { key: "name", title: "Поставщик", sortValue: (r) => r.supplier.name, render: (r) => r.supplier.name },
-    { key: "tax", title: "БИН / ИИН", render: (r) => r.supplier.tax_id ?? "—" },
-    { key: "contact", title: "Контакт", sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
+    { key: "tax", hideBelow: 900, title: "БИН / ИИН", render: (r) => r.supplier.tax_id ?? "—" },
+    { key: "contact", hideBelow: 760, title: "Контакт", sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
     { key: "phone", title: "Телефон", render: (r) => formatPhone(r.supplier.phone) || "—" },
-    { key: "city", title: "Город", sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
+    { key: "city", hideBelow: 760, title: "Город", sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
     { key: "receipts", title: "Приходов", sortValue: (r) => r.receipts, render: (r) => r.receipts || "—" },
     ...(seeCost
       ? [
@@ -131,7 +133,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
           },
         ]
       : []),
-    { key: "last", title: "Последний приход", sortValue: (r) => r.last_receipt ?? "", render: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
+    { key: "last", hideBelow: 1000, title: "Последний приход", sortValue: (r) => r.last_receipt ?? "", render: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
     const d = { order: columns.map((c) => c.key), hidden: [] as string[], perPage: 50 };
@@ -192,6 +194,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead="Поставщики товара: реквизиты и контакты. Поставщик выбирается в приходе; по нему видны приходы и сумма закупа"
       toolbar={{
         search,
@@ -225,6 +228,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
           <FilterPanel
             onClose={() => setPanelOpen(false)}
             onReset={() => setDraft({ city: "", receipts: "" })}
+            canReset={Boolean(draft.city || draft.receipts)}
             onShow={() => {
               setFilters(draft);
               setPanelOpen(false);
@@ -333,7 +337,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
           order={view.order}
           onReorder={(order) => saveView({ ...view, order })}
           hidden={view.hidden}
-          minWidth={900}
+          minWidth={520}
           footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
         />
     </ListScreen>

@@ -27,9 +27,15 @@ import {
   sheetPaper,
   sortRows,
   ListScreen,
-  Press,
+  Button,
+  Pill,
+  FormPanel,
+  PanelRow,
+  PickList,
+  Skeleton,
 } from "@retail/ui-kit";
-import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
+import { useLink } from "../../../api/link";
+import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView, type ZoneView } from "../../../api/client";
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
@@ -173,7 +179,9 @@ export function Products({ env }: { env: StockEnv }) {
   const [q, setQ] = useState(search);
   const [data, setData] = useState<ProductList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [placeFor, setPlaceFor] = useState<string[] | null>(null);
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
   const [printing, setPrinting] = useState<ShareSettings | null>(null);
@@ -263,11 +271,12 @@ export function Products({ env }: { env: StockEnv }) {
 
   const columns: Column<ProductRow>[] = useMemo(
     () => [
-      { key: "name", title: "Товар", wrap: true, minWidth: 220, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
+      { key: "name", title: "Товар", wrap: true, minWidth: 160, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
       { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
       { key: "season", hideBelow: 1050, title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
       {
         key: "sizes",
+        hideBelow: 640,
         title: "Размеры в наличии",
         // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4).
         render: (r) => <SizePills sizes={r.sizes.map((z) => ({ label: sizeText(z.label, z.qty), off: z.qty <= 0 }))} />,
@@ -395,6 +404,7 @@ export function Products({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead="Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения"
       toolbar={{
         search: search,
@@ -422,6 +432,7 @@ export function Products({ env }: { env: StockEnv }) {
           onClose={openPanel}
           columns={4}
           onReset={() => setDraft(EMPTY)}
+          canReset={JSON.stringify(draft) !== JSON.stringify(EMPTY)}
           onShow={() => {
             if (!pricesOk(draft)) return;
             setFilters(draft);
@@ -457,14 +468,13 @@ export function Products({ env }: { env: StockEnv }) {
                 {sizeChoices(data?.sizes ?? [], scales).map((z) => {
                   const on = sizesOf(draft.size).includes(z);
                   return (
-                    <Press
-                      look="size-pick" on={on}
+                    <Pill
                       key={z}
-                      aria-pressed={on}
+                      selected={on}
                       onClick={() => setDraft({ ...draft, size: (on ? sizesOf(draft.size).filter((x) => x !== z) : [...sizesOf(draft.size), z]).join(";") })}
                     >
                       {z}
-                    </Press>
+                    </Pill>
                   );
                 })}
               </div>
@@ -477,11 +487,10 @@ export function Products({ env }: { env: StockEnv }) {
                 {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
                 <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
                 <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
-                {rangeError(draft) && (
-                  <span className="uk-field__error" role="alert">
-                    {rangeError(draft)}
-                  </span>
-                )}
+                {/* Место под ошибку есть всегда — панель не раздвигается (замечание 208). */}
+                <span className="uk-field__error uk-fp__pair-err" role={rangeError(draft) ? "alert" : undefined}>
+                  {rangeError(draft) ?? ""}
+                </span>
               </div>
             )}
           </FilterField>
@@ -500,13 +509,19 @@ export function Products({ env }: { env: StockEnv }) {
             chosen.length > 0 && (
               <>
                 {can(env, "stock.labels.print") && (
-                  <Press look="act" onClick={openLabels}>
+                  <Button variant="text" onClick={openLabels}>
                     Печать этикеток
-                  </Press>
+                  </Button>
                 )}
-                <Press look="act" onClick={() => setSelected(new Set())}>
+                {/* Место всем размерам выбранных товаров (ADR-0036 п. 7). */}
+                {can(env, "stock.products.edit") && (
+                  <Button variant="text" onClick={() => setPlaceFor(chosen.map((r) => r.product_id))}>
+                    Указать место
+                  </Button>
+                )}
+                <Button variant="text" onClick={() => setSelected(new Set())}>
                   Снять выбор
-                </Press>
+                </Button>
               </>
             )
           }
@@ -526,7 +541,20 @@ export function Products({ env }: { env: StockEnv }) {
       } : undefined}
       after={
         <>
-{share && (
+{placeFor && (
+        <PlacePanel
+          session={session}
+          count={placeFor.length}
+          onSave={async (loc) => {
+            await api.setProductsLocation(session, placeFor, loc);
+            setPlaceFor(null);
+            setSelected(new Set());
+            void load();
+          }}
+          onClose={() => setPlaceFor(null)}
+        />
+      )}
+      {share && (
         <ShareDialog
           title="Товары"
           subtitle={subtitle}
@@ -565,7 +593,7 @@ export function Products({ env }: { env: StockEnv }) {
             order={view.order}
             onReorder={(order) => saveView({ ...view, order })}
             hidden={view.hidden}
-            minWidth={900}
+            minWidth={520}
             footer={
               <Pager
                 page={page}
@@ -581,5 +609,43 @@ export function Products({ env }: { env: StockEnv }) {
           />
       </div>
     </ListScreen>
+  );
+}
+
+/** «Указать место» у выбранных товаров: одно место — всем их размерам (ADR-0036 п. 7). */
+function PlacePanel({ session, count, onSave, onClose }: { session: string; count: number; onSave: (loc: string | null) => Promise<void>; onClose: () => void }) {
+  const [zones, setZones] = useState<ZoneView[] | null>(null);
+  const [place, setPlace] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void api
+      .locations(session)
+      .then(setZones)
+      .catch(() => setZones([]));
+  }, [session]);
+  const options = (zones ?? []).flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code]));
+  return (
+    <FormPanel
+      title="Указать место"
+      subtitle={`Выбрано: ${count} ${plural(count, ["товар", "товара", "товаров"])} — место всем их размерам`}
+      onClose={onClose}
+      primary={{
+        label: "Сохранить",
+        disabled: busy || !place,
+        onClick: () => {
+          setBusy(true);
+          setError(null);
+          void onSave(place).catch((e: unknown) => {
+            setError(e instanceof Error ? e.message : "Не удалось сохранить место");
+            setBusy(false);
+          });
+        },
+      }}
+    >
+      <PanelRow label="Место" required error={error}>
+        {(id) => (zones === null ? <Skeleton /> : <PickList id={id} label="Место" value={place} options={options} onChange={setPlace} />)}
+      </PanelRow>
+    </FormPanel>
   );
 }

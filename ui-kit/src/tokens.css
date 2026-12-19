@@ -162,10 +162,9 @@
   --space-8: 32px;
 
   /* Скругления §8.2 — 8 и 12; таблетка — полностью круглая. */
-  --radius-sm: 8px;
-  --radius-md: 8px;
+  /* Скругления — только 8 и 12, у таблеток — круглое (§8.2, замечание 155). */
+  --radius: 8px;
   --radius-lg: 12px;
-  --radius-xl: 12px;
   --radius-pill: 999px;
 
   --space-7: 28px;
@@ -178,6 +177,8 @@
   --icon-sm: 16px;
   --hit-min: 44px;
   --control-h: 40px;
+  /* Кнопки внизу боковых панелей и окон подтверждения (ADR-0036 п. 1). */
+  --control-h-lg: 48px;
   --row-h: 44px;
   --head-h: 37px;
   --topbar-h: 48px;

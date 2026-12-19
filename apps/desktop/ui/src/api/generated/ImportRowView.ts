@@ -17,6 +17,10 @@ status: string, error: string | null,
  */
 error_field: string | null, 
 /**
+ * Все ошибки строки по порядку столбцов — полностью, без «…» (замечание 216 к b1.7).
+ */
+errors: Array<string>, 
+/**
  * Жёлтое предупреждение: другое название в каталоге, цена ниже закупочной.
  */
 warning: string | null, 

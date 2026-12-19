@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickPost, pick, resetViews, scanCode, shots, typePin } from "./helpers";
+import { clickPost, pick, resetViews, scanCode, shots, typePin, docMenu } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -234,14 +234,14 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     };
     // §12.4 шаг 8: партия прихода расходовалась (списание 38) — отменить нельзя, окно говорит сразу.
     await open(manualNo);
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const blocked = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     await expect(blocked.getByRole("alert")).toHaveText("Товар из этого прихода уже продан или списан — отменить проведение нельзя");
     await shots(page, "b1-09-unpost-blocked");
     await blocked.getByRole("button", { name: "Закрыть" }).click();
 
     await open(excelNo);
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     await pick(cancel, /^Причина отмены/, "Ошибка в количестве");
     await cancel.getByLabel("PIN-код").fill("4821");

@@ -29,6 +29,7 @@ import {
   sortRows,
   ListScreen,
 } from "@retail/ui-kit";
+import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
@@ -117,8 +118,13 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const link = useLink();
   const [panel, setPanel] = useState(false);
   const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
+  const resetDraft = useMemo(() => {
+    const d = defaultFilters(today);
+    return { from: dmy(d.from), to: dmy(d.to), rest: d };
+  }, [today]);
   const [draftCount, setDraftCount] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
@@ -190,7 +196,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     const from = parseDmy(draft.from);
     const to = parseDmy(draft.to);
     // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
-    return from === null || to === null || periodError(draft.from, draft.to) ? null : { ...draft.rest, from, to };
+    return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
   }, [draft]);
   useEffect(() => {
     if (!panel || !draftFilters) return;
@@ -217,19 +223,19 @@ export function WriteoffList({ env }: { env: StockEnv }) {
 
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
-      { key: "reason", title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
+      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
+      { key: "date", hideBelow: 580, title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
+      { key: "reason", hideBelow: 640, title: "Причина", wrap: true, minWidth: 120, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
-      { key: "supplier", hideBelow: 1050, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "qty", title: "Количество", sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "supplier", hideBelow: 1200, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
+      { key: "qty", title: "Количество", wrap: true, minWidth: 88, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
         // На ~1360 px не помещаются все столбцы — «Товары» и «Фото» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).
         hideBelow: 1100,
         title: "Товары",
         wrap: true,
-        minWidth: 220,
+        minWidth: 196,
         render: (d) =>
           d.items.length ? (
             <span className="uk-wo-items">
@@ -400,6 +406,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
 
   return (
     <ListScreen
+      offline={link.offline}
       lead={INFO.lead}
       toolbar={{
         search: search,
@@ -426,10 +433,9 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       filters={panel && (
         <FilterPanel
           onClose={openPanel}
-          onReset={() => {
-            const d = defaultFilters(today);
-            setDraft({ from: dmy(d.from), to: dmy(d.to), rest: d });
-          }}
+          onReset={() => setDraft(resetDraft)}
+          // «Сбросить» — только когда есть что сбрасывать (замечание 209).
+          canReset={JSON.stringify(draft) !== JSON.stringify(resetDraft)}
           onShow={() => {
             if (!draftFilters) return;
             setFilters(draftFilters);
@@ -533,7 +539,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             order={view.order}
             onReorder={(order) => saveView({ ...view, order })}
             hidden={view.hidden}
-            minWidth={900}
+            minWidth={520}
             footer={
               <Pager
                 page={page}

@@ -1,3 +1,5 @@
+import { Button } from "./components";
+import { ConfirmDialog } from "./confirm";
 import { scrollToFirstError } from "./fields";
 import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 
@@ -8,9 +10,9 @@ const PanelCloseContext = createContext<() => void>(() => undefined);
 export function PanelCancel({ label = "Отмена" }: { label?: string }) {
   const close = useContext(PanelCloseContext);
   return (
-    <button type="button" className="uk-btn48 uk-btn48--grey" onClick={close}>
+    <Button variant="secondary" size="lg" onClick={close}>
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -102,18 +104,16 @@ export function SidePanel({
             ×
           </button>
         </header>
+        {/* Тот же вид, что у окон подтверждения, поверх панели — панель не сдвигается (замечание 173). */}
         {asking && (
-          <div className="uk-sp__ask" role="alertdialog" aria-label="Изменения не сохранены">
-            <span>Изменения не сохранены. Закрыть?</span>
-            <span className="uk-sp__ask-btns">
-              <button type="button" className="uk-btn48 uk-btn48--grey" autoFocus onClick={() => setAsking(false)}>
-                Вернуться
-              </button>
-              <button type="button" className="uk-btn48 uk-btn48--warn" onClick={onClose}>
-                Закрыть без сохранения
-              </button>
-            </span>
-          </div>
+          <ConfirmDialog
+            title="Изменения не сохранены"
+            text="Закрыть панель? Несохранённые изменения пропадут."
+            okLabel="Закрыть без сохранения"
+            pin={false}
+            onConfirm={async () => onClose()}
+            onClose={() => setAsking(false)}
+          />
         )}
         <div className="uk-sp__body">{children}</div>
         {(footer || footerStart) && (
@@ -126,7 +126,7 @@ export function SidePanel({
               onClickCapture={(e) => {
                 const btn = (e.target as HTMLElement).closest("button");
                 const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
-                if (!btn || !btn.classList.contains("uk-btn48--primary") || !body?.querySelector('[aria-invalid="true"]')) return;
+                if (!btn || !btn.classList.contains("uk-btn--primary") || btn.hasAttribute("data-checks-all") || !body?.querySelector('[aria-invalid="true"]')) return;
                 e.preventDefault();
                 e.stopPropagation();
                 scrollToFirstError(body);
@@ -287,7 +287,9 @@ export interface PanelAction {
   /** Подсказка при наведении — почему кнопка неактивна. */
   tip?: string;
   /** Вид кнопки слева: «Убрать из документа» — предупреждение, «Удалить поставщика» — обычная. */
-  kind?: "warn" | "grey";
+  kind?: "danger" | "secondary";
+  /** Форма сама проверяет все поля и показывает все ошибки — без остановки на первом неверном числе. */
+  checksAll?: boolean;
 }
 
 /**
@@ -317,11 +319,11 @@ export function FormPanel({
   /** Только просмотр — одна кнопка «Закрыть». */
   readOnly?: boolean;
 }) {
-  const btn = (a: PanelAction, kind: "primary" | "grey" | "warn") => {
+  const btn = (a: PanelAction, kind: "primary" | "secondary" | "danger") => {
     const b = (
-      <button type="button" className={`uk-btn48 uk-btn48--${kind}`} disabled={a.disabled} aria-label={a.ariaLabel} onClick={a.onClick}>
+      <Button variant={kind} size="lg" disabled={a.disabled} aria-label={a.ariaLabel} data-checks-all={a.checksAll || undefined} onClick={a.onClick}>
         {a.label}
-      </button>
+      </Button>
     );
     return a.tip ? <span data-tip={a.tip}>{b}</span> : b;
   };
@@ -331,7 +333,7 @@ export function FormPanel({
       cancel={!readOnly}
       footerStart={
         remove ? (
-          btn(remove, remove.kind ?? "warn")
+          btn(remove, remove.kind ?? "danger")
         ) : total !== undefined ? (
           <span>
             Итого: <strong>{total}</strong>
@@ -345,7 +347,7 @@ export function FormPanel({
           <PanelCancel label="Закрыть" />
         ) : primary || secondary ? (
           <>
-            {secondary && btn(secondary, "grey")}
+            {secondary && btn(secondary, "secondary")}
             {primary && btn(primary, "primary")}
           </>
         ) : undefined

@@ -200,11 +200,12 @@ export function PlacePanel({
       )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!row} />
       {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
-      <PanelRow label="Стеллаж" required error={numberError(rack, RACK_RULES) ?? takenErr}>
+      {/* Занятое место — ошибка у того поля, которое меняли последним: есть полка — у полки (замечание 207). */}
+      <PanelRow label="Стеллаж" required error={numberError(rack, RACK_RULES) ?? (shelf.trim() ? null : takenErr)}>
         {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
       </PanelRow>
       {/* Подсказка — под своим полем (замечание 74 к b1.6). */}
-      <PanelRow label="Полка" error={numberError(shelf, PLACE_SHELF_RULES)} hint="Необязательна: без неё код короче — A5">
+      <PanelRow label="Полка" error={numberError(shelf, PLACE_SHELF_RULES) ?? (shelf.trim() ? takenErr : null)} hint="Необязательна: без неё код короче — A5">
         {(id) => <NumberField id={id} className="uk-sp__short" placeholder="нет" rules={PLACE_SHELF_RULES} showError={false} value={shelf} onChange={setShelf} />}
       </PanelRow>
       <div className="uk-sp__row">
@@ -217,8 +218,17 @@ export function PlacePanel({
         {(id) => <input id={id} type="text" maxLength={60} placeholder="например, у окна или у примерочной" value={description} onChange={(e) => setDescription(e.target.value)} />}
       </PanelRow>
       <h3 className="uk-sp__h3">Метка</h3>
+      {/* Код существующего места меняется — метку на стеллаже нужно заменить (замечание 207). */}
+      {row && !taken && code !== "—" && code !== row.place.code && (
+        <span className="uk-sp__warn" role="status">
+          Код места изменится: {row.place.code} → {code}. Напечатайте новую метку и замените её на стеллаже
+        </span>
+      )}
       {code === "—" ? (
         <span className="uk-sp__note">Метка появится вместе с кодом места</span>
+      ) : taken ? (
+        // Код занят — превью метки не показывает чужой код (замечание 207).
+        <span className="uk-sp__note">Метка появится, когда выберете свободный стеллаж или полку</span>
       ) : (
         <div className="uk-place-label">
           <Code128 value={`L${code}`} />

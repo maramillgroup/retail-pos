@@ -25,8 +25,9 @@ import {
   CardScreen,
   MoreButton,
   ScreenLoading,
+  PickList,
 } from "@retail/ui-kit";
-import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References } from "../../../api/client";
+import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References, type ZoneView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { openDraftOf } from "../drafts";
@@ -109,14 +110,49 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   }, [toast]);
 
   const photos = usePhotos(session, card?.photo_ids ?? []);
+  const [zones, setZones] = useState<ZoneView[]>([]);
+  useEffect(() => {
+    void api
+      .locations(session)
+      .then(setZones)
+      .catch(() => undefined);
+  }, [session]);
+  const placeOptions = useMemo(() => zones.flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code])), [zones]);
+  // По `id` из адреса, а не из `data`: столбцы запоминаются до загрузки товара, и проверка `data` молча
+  // отменяла выбор места (замечание 212).
+  const setSizePlace = async (sku: string, loc: string | null) => {
+    try {
+      setData(await api.setSizeLocation(session, id, sku, loc));
+    } catch (e) {
+      setToast({ text: errorText(env, e, "Не удалось сохранить место") ?? "Не удалось сохранить место", labels: false });
+    }
+  };
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
       { key: "size", title: "Размер", render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: "Штрихкод", render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
       { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">нет</span>) },
       { key: "sold", title: "Продано за 30 дней", render: (z) => z.sold_30 },
+      // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
+      {
+        key: "place",
+        title: "Место",
+        render: (z) =>
+          canEdit ? (
+            <PickList
+              label={`Место, размер ${z.label ?? "—"}`}
+              value={z.location_id ?? ""}
+              placeholder="нет"
+              options={[["", "нет"] as [string, string], ...placeOptions]}
+              onChange={(v) => void setSizePlace(z.sku_id, v || null)}
+            />
+          ) : (
+            (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—")
+          ),
+      },
     ],
-    [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canEdit, placeOptions],
   );
   const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
   const eventColumns: Column<ProductEvent>[] = useMemo(
@@ -216,7 +252,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     ["Страна", card.country ?? "—"],
     ...card.attributes.map((a): [string, string] => [a.name, a.value]),
     ["Размеры", data.sizes_text || "—"],
-    ["Остаток", data.qty > 0 ? `${data.qty} ${plural(data.qty, forms)} на ${formatMoney(data.amount)}` : "нет"],
+    // Нет остатка — «0 пар», как в списке товаров (замечание 211).
+    ["Остаток", data.qty > 0 ? `${data.qty} ${plural(data.qty, forms)} на ${formatMoney(data.amount)}` : `0 ${plural(0, forms)}`],
     ["Место", data.places.length ? data.places.join(", ") : "—"],
     ["В базе с", dmy(card.created_at.slice(0, 10))],
   ];
@@ -257,7 +294,14 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
               <DocActions
                 primary={canEdit && <ToolButton icon="pencil" label="Изменить" text="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
                 items={[
-                  ...(can(env, "stock.revalue.draft") ? [{ icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }] : []),
+                  ...(can(env, "stock.revalue.draft")
+                  ? [
+                      // Переоценивать нечего — кнопка неактивна с причиной (замечание 211).
+                      data.qty > 0
+                        ? { icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }
+                        : { icon: "percent" as const, label: "Переоценить", text: "Переоценить", disabled: true, title: "Нет остатка — переоценивать нечего" },
+                    ]
+                  : []),
                   ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
                   { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) },
                 ]}
@@ -296,7 +340,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             rowKey={(z) => z.sku_id}
             order={sizeView.order}
             hidden={sizeView.hidden}
-            minWidth={600}
+            minWidth={480}
             // Открыли сканом — отсканированный размер подсвечен (замечание 50 к b1.2).
             rowTone={(z) => (z.sku_id === hashParam(window.location.hash, "sku") ? "active" : undefined)}
           />
@@ -323,7 +367,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             rowLabel={(e) => e.document ?? e.title}
             order={eventView.order}
             hidden={eventView.hidden}
-            minWidth={900}
+            minWidth={480}
             footer={
               data.history_count > data.history.length ? (
                 <MoreButton onClick={() => void openHistory()}>Показать всю историю · {data.history_count} ›</MoreButton>

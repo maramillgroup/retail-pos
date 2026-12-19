@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Banner,
   ErrorBanner,
-  PinDots,
-  PinPad,
+  PinEntry,
   Select,
   Skeleton,
   useScanner,
@@ -20,12 +19,15 @@ export function LockScreen({
   deviceToken,
   storeName,
   reason,
+  previous = null,
   onLogin,
   onDeviceRevoked,
 }: {
   deviceToken: string;
   storeName: string;
   reason: string | null;
+  /** Кто работал до «Смены пользователя» — выбран в списке сразу. */
+  previous?: string | null;
   onLogin: (r: LoginResponse, enteredPin: string | null) => void;
   onDeviceRevoked: () => void;
 }) {
@@ -41,12 +43,14 @@ export function LockScreen({
     try {
       const list = await api.lockScreenUsers(deviceToken);
       setUsers(list);
+      // Повторная загрузка списка не сбрасывает уже выбранного сотрудника: прежний подставляется, только пока никто не выбран.
       if (list.length === 1) setSelected(list[0]);
+      else if (previous) setSelected((s) => s ?? list.find((u) => u.user_id === previous) ?? null);
     } catch (e) {
       if (e instanceof RequestError && e.code === "device_unknown") onDeviceRevoked();
       else setLoadError(e instanceof RequestError ? e.message : "Не удалось загрузить сотрудников");
     }
-  }, [deviceToken, onDeviceRevoked]);
+  }, [deviceToken, onDeviceRevoked, previous]);
 
   useEffect(() => {
     void load();
@@ -117,9 +121,9 @@ export function LockScreen({
               </Select>
             </div>
           )}
-          <PinDots length={pin.length} />
           {error && <Banner kind="error">{error}</Banner>}
-          <PinPad value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
+          {/* PIN — один компонент на всё приложение; на входе цифры всегда (ADR-0036 п. 2). */}
+          <PinEntry place="entry" value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
         </section>
         {/* «Подключить другой магазин» — только в «Настройки › Связь и копии» с PIN владельца: экран входа доступен
             любому у компьютера (замечание 69 к b1.6). */}

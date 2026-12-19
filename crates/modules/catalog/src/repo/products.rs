@@ -137,8 +137,9 @@ pub async fn insert_sku(
     by: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        r#"INSERT INTO skus (id, tenant_id, product_id, size_value_id, ntin, gtin, created_by, updated_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $7)"#,
+        // Новый размер — на месте товара (ADR-0036 п. 7).
+        r#"INSERT INTO skus (id, tenant_id, product_id, size_value_id, ntin, gtin, created_by, updated_by, location_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $7, (SELECT location_id FROM products WHERE id = $3))"#,
         id,
         tenant_id,
         product_id,
@@ -659,12 +660,13 @@ pub struct ProductLock {
     pub category_id: Uuid,
     pub unit_code: String,
     pub draft_doc_id: Option<Uuid>,
+    pub location_id: Option<Uuid>,
 }
 
 pub async fn lock_product(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ProductLock>> {
     Ok(sqlx::query_as!(
         ProductLock,
-        "SELECT version, sale_price, category_id, unit_code, draft_doc_id FROM products WHERE id = $1 AND archived_at IS NULL FOR UPDATE",
+        "SELECT version, sale_price, category_id, unit_code, draft_doc_id, location_id FROM products WHERE id = $1 AND archived_at IS NULL FOR UPDATE",
         id
     )
     .fetch_optional(conn)
@@ -738,6 +740,51 @@ pub async fn update_product(conn: &mut PgConnection, p: ProductUpdate<'_>) -> Re
     )
     .fetch_optional(conn)
     .await
+}
+
+/// Место всех размеров товара (форма товара, приход, «Указать место» в списке; ADR-0036 п. 7).
+pub async fn set_product_sizes_location(
+    conn: &mut PgConnection,
+    product_id: Uuid,
+    location_id: Option<Uuid>,
+    by: Uuid,
+) -> AppResult<()> {
+    sqlx::query!(
+        "UPDATE skus SET location_id = $2, updated_at = now(), updated_by = $3 WHERE product_id = $1",
+        product_id,
+        location_id,
+        by
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE products SET location_id = $2, updated_at = now(), updated_by = $3 WHERE id = $1",
+        product_id,
+        location_id,
+        by
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Место одного размера (таблица «Размеры» в карточке, строка прихода).
+pub async fn set_sku_location(
+    conn: &mut PgConnection,
+    sku_id: Uuid,
+    location_id: Option<Uuid>,
+    by: Uuid,
+) -> AppResult<bool> {
+    Ok(sqlx::query!(
+        "UPDATE skus SET location_id = $2, updated_at = now(), updated_by = $3 WHERE id = $1",
+        sku_id,
+        location_id,
+        by
+    )
+    .execute(conn)
+    .await?
+    .rows_affected()
+        > 0)
 }
 
 pub async fn delete_photos(conn: &mut PgConnection, product_id: Uuid) -> AppResult<()> {

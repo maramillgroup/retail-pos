@@ -7,4 +7,8 @@ export type ProductSizeView = { sku_id: string, size_value_id: string | null, la
 /**
  * Без движений — размер можно убрать в правке.
  */
-removable: boolean, };
+removable: boolean, 
+/**
+ * Место этого размера — меняется в таблице «Размеры» карточки (ADR-0036 п. 7).
+ */
+location_id: string | null, };

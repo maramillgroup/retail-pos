@@ -3,11 +3,14 @@ import "./tokens.css";
 import "./ui-kit.css";
 import "./screens.css";
 import "./variants.css";
+import { installTips } from "./tips";
 
-export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, SelectBox, Skeleton, TextField, Toast } from "./components";
+installTips();
+
+export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_LENGTH, PinDots, PinInput, PinPad, pinPush } from "./pin";
+export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
 export { ProductSearch } from "./search";
@@ -41,7 +44,7 @@ export {
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
 export { CardScreen, MoreButton, type CardPhotos } from "./card-screen";
-export { PRESS_LOOKS, Press, type PressLook } from "./press";
+export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
 export { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";

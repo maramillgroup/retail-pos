@@ -74,6 +74,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
                 qty: s.qty.max(0),
                 sold_30: s.sold_30.max(0),
                 removable: !s.used,
+                location_id: s.location_id,
             })
             .collect(),
         batches: batches

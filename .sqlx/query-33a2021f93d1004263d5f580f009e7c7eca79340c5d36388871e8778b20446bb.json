@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE stores SET name = $2, address = $3, new_product_gender = $5, updated_at = now(), updated_by = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33a2021f93d1004263d5f580f009e7c7eca79340c5d36388871e8778b20446bb"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE skus SET location_id = $2, updated_at = now(), updated_by = $3 WHERE product_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cfeba915ff7e7488877584ff7ddead44df19b74187b6fa549d5cae423a560af6"
+}

@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, closePanel, labelPair, pair, pick, printShot, scanCode, shots, typePin } from "./helpers";
+import { clickPost, closePanel, labelPair, pair, pick, printShot, scanCode, shots, typePin, docMenu } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -264,7 +264,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await view.getByRole("button", { name: "Закрыть" }).last().click();
 
     // Окно отмены проведения: причина из справочника под PIN (ADR-0017); здесь — только снимок, отмена — в конце.
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     await expect(cancel.getByLabel("PIN-код")).toBeVisible();
     await expect(cancel.getByLabel(/^Причина отмены/)).toBeVisible();
@@ -489,7 +489,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(doneViewer).toHaveCount(0);
     await expect(doneView).toBeVisible();
     await doneView.getByRole("button", { name: "Закрыть" }).last().click();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение списания?" });
     await expect(unpostDlg).toContainText("Остатки вернутся к прежним, документ станет черновиком.");
     await expect(unpostDlg.getByLabel(/^Причина отмены/)).toBeVisible();
@@ -600,7 +600,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await draftLines.getByRole("button", { name: "Ботильоны замша, чёрные, размер 38, пятно на заднике", exact: true }).click();
     const other = page.getByRole("dialog", { name: "Изменить товар" });
     await expect(other.getByRole("radio", { name: "Другое" })).toHaveAttribute("aria-checked", "true");
-    await expect(other.getByLabel(/^Причина — своими словами/)).toHaveValue("пятно на заднике");
+    await expect(other.getByLabel(/^Своя причина/)).toHaveValue("пятно на заднике");
     await expect(other.locator('input[type="file"]')).toHaveCount(0);
     await quiet();
     await shots(page, "12b-writeoff-other");
@@ -690,7 +690,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const blocked = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     await expect(blocked.getByRole("alert")).toHaveText("Товар из этого прихода уже продан или списан — отменить проведение нельзя");
     await expect(blocked.getByLabel("PIN-код")).toHaveCount(0);
@@ -703,7 +703,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Списание" }).click();
     await page.getByRole("table", { name: "Списания" }).getByRole("link", { name: "Списание № 1", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Списание № 1", level: 1 })).toBeVisible();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const wo = page.getByRole("dialog", { name: "Отменить проведение списания?" });
     await pick(wo, /^Причина отмены/, "Ошибка в количестве");
     await wo.getByLabel("PIN-код").fill("4821");
@@ -718,7 +718,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: "Приход № 1" }).click();
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
     // Ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
@@ -851,7 +851,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByText("Позиций нет. Отсканируйте товар или нажмите «+»")).toBeVisible();
     await expect(page.getByRole("button", { name: "Провести" })).toHaveAttribute("data-tip", "Добавьте хотя бы один товар");
     await shots(page, "15a-revalue-empty");
-    await page.getByRole("button", { name: "Удалить черновик" }).click();
+    await docMenu(page, "Удалить черновик");
     await page.getByRole("dialog", { name: "Удалить черновик переоценки?" }).getByRole("button", { name: "Удалить" }).click();
     await expect(page.getByRole("table", { name: "Переоценки" })).toBeVisible();
 
@@ -922,7 +922,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await closePanel(edit);
     // Фото дефекта и комментарий у полусапожек.
     await row("Полусапожки замша, чёрные, размер 36, Мелкий дефект").getByRole("button", { name: "Полусапожки замша, чёрные, размер 36, Мелкий дефект", exact: true }).click();
-    await expect(edit.getByRole("img", { name: "фото, если уценка из-за дефекта 1" })).toBeVisible();
+    await expect(edit.getByRole("img", { name: "фото дефекта 1" })).toBeVisible();
     await expect(edit.getByLabel("Комментарий")).toHaveValue("Потёртость на носке");
     await expect(edit.getByLabel("Изменение, %")).toHaveValue("−20");
     await expect(edit.getByRole("radio", { name: "Мелкий дефект" })).toHaveAttribute("aria-checked", "true");
@@ -1040,9 +1040,11 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "RevalueDone", "04-row-panel");
     await view.getByRole("button", { name: "Закрыть" }).last().click();
     // Окно отмены — текст ADR-0023 п. 1; отменить можно (цену после № 2 не меняли).
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
-    await expect(unpostDlg).toContainText("Цены товаров вернутся к прежним, документ станет черновиком. Этикетки с новой ценой нужно будет заменить.");
+    await expect(unpostDlg).toContainText("Документ станет черновиком. Этикетки с новой ценой нужно будет заменить.");
+    // Что будет с ценами — по каждому товару (ADR-0036 п. 5).
+    await expect(unpostDlg).toContainText(/Цена «[^»]+» вернётся:/);
     await expect(unpostDlg.getByLabel("PIN-код")).toBeVisible();
     await pair(page, "RevalueDone", "05-confirm-unpost");
     await unpostDlg.getByRole("button", { name: "Отмена" }).click();
@@ -1098,19 +1100,19 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.screenshot({ path: "e2e/screenshots/16g-labels-mixed-print.png", fullPage: true });
     await page.emulateMedia({ media: "screen" });
 
-    // № 2 теперь отменить нельзя: цену челси после неё меняли — причина сразу, без PIN (ADR-0023 п. 2).
+    // № 2 отменить можно, но цену челси после неё меняли — окно говорит, что цена останется (ADR-0036 п. 5,
+    // заменяет запрет ADR-0023 п. 2).
     await open(2);
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const blocked = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
-    await expect(blocked.getByRole("alert")).toHaveText(`Цену «Ботильоны челси, коричн.» после этой переоценки уже меняли (Переоценка № ${mixed}) — отменить нельзя`);
-    await expect(blocked.getByLabel("PIN-код")).toHaveCount(0);
-    await expect(blocked.getByRole("button")).toHaveText(["Закрыть"]);
+    await expect(blocked).toContainText(new RegExp(`Цену «Ботильоны челси, коричн\\.» после этой переоценки меняли \\(Переоценка № ${mixed}\\) — останется`));
+    await expect(blocked.getByLabel("PIN-код")).toBeVisible();
     await shots(page, "16h-revalue-unpost-blocked");
-    await blocked.getByRole("button", { name: "Закрыть" }).click();
+    await blocked.getByRole("button", { name: "Отмена" }).click();
 
     // № 3 отменить можно: цены сапог и полусапожек снова «Было» — черновик с жёлтой плашкой.
     await open(3);
-    await page.getByRole("button", { name: "Отменить проведение" }).click();
+    await docMenu(page, "Отменить проведение");
     const undo = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
     await pick(undo, /^Причина отмены/, "Ошибка в цене");
     await undo.getByLabel("PIN-код").fill("4821");
@@ -1296,8 +1298,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("alert").filter({ hasText: "Цена «от» больше цены «до»" })).toBeVisible();
     await expect(page.getByLabel("Цена от")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByLabel("Цена до")).toHaveAttribute("aria-invalid", "true");
-    await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
-    await expect(page.getByLabel("Цена до")).toBeVisible();
+    // Замечание 208: при ошибке «Показать» неактивна.
+    await expect(page.getByRole("button", { name: /^Показать \d+ товар/ })).toBeDisabled();
     await page.getByLabel("Цена до").fill("");
     await page.getByLabel("Цена от").fill("20 000");
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
@@ -1562,7 +1564,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "20a-import-empty");
 
     // Шаг 1 — шаблон: лист «Приход» (заголовки по ADR-0028 п. 1 и два примера) и «Подсказки».
-    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Скачайте шаблон/ }).click()]);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Скачать шаблон" }).click()]);
     expect(download.suggestedFilename()).toBe("шаблон_прихода.xlsx");
     await download.saveAs("e2e/screenshots/import/шаблон_прихода.xlsx");
     const zip = readFileSync("e2e/screenshots/import/шаблон_прихода.xlsx").toString("utf8");

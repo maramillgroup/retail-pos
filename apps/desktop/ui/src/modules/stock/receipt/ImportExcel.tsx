@@ -15,7 +15,9 @@ import {
   plural,
   type Column,
   type ColumnMapField,
-  Press,
+  Button,
+  Segmented,
+  ConfirmDialog,
 } from "@retail/ui-kit";
 import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -125,6 +127,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const [check, setCheck] = useState<ImportCheck | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<"errors" | "all">("errors");
+  const [askCancel, setAskCancel] = useState(false);
   const [page, setPage] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -196,8 +199,12 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         await runCheck(list);
       }
     } catch (e) {
+      // Испорченный файл: прошлый файл и его строки не остаются «загруженными» (замечание 221).
+      setFile(null);
+      setRows([]);
+      setMapOpen(false);
       const t = errorText(env, e, "Не удалось прочитать файл");
-      if (t) setError(t);
+      if (t) setError(`Файл «${f.name}» не читается: ${t}`);
       setBusy(null);
     }
   };
@@ -238,7 +245,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       key={`${r.line}-${field}-${value}`}
       className="uk-imp-input"
       aria-label={`${label}, строка ${r.line}`}
-      placeholder="введите"
+      // Что вводить — по столбцу (замечание 218).
+      placeholder={`введите ${label.toLowerCase()}`}
       defaultValue={value}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -273,17 +281,25 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       { key: "price", title: "Цена продажи", render: (r) => (r.error_field === "price" ? fix(r, "price", "Цена", raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
       {
         key: "error",
-        title: "Ошибка",
+        // Новый товар, найден по артикулу или ошибки — «Что будет» со строкой (замечание 220).
+        title: "Что будет",
         wrap: true,
+        clamp: false,
         minWidth: 220,
         render: (r) =>
           r.duplicate_of ? (
-            <Press look="error-link" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
+            <Button variant="text" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
               {r.error}
-            </Press>
+            </Button>
           ) : r.error ? (
             <span className="uk-imp-cell">
-              <span className="uk-imp-error">{r.error}</span>
+              {/* Все ошибки строки, полностью (замечание 216). */}
+              {(r.errors?.length ? r.errors : [r.error]).map((t) => (
+                <span key={t} className="uk-imp-error">
+                  {t}
+                </span>
+              ))}
+              {r.warning && <span className="uk-imp-warn">{r.warning}</span>}
               {r.error_field && ["category", "gender", "season", "barcode", "material", "country"].includes(r.error_field) && fix(r, r.error_field, FIELDS.find((f) => f.key === r.error_field)?.title ?? "", String(raw(r.line)?.[ROW_KEY[r.error_field]] ?? ""))}
             </span>
           ) : r.warning ? (
@@ -324,33 +340,40 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       <div className="uk-imp-head">
         <h1 className="uk-imp-title">{doc.number === null ? "Новый приход из Excel" : `Из Excel в приход${numSuffix(doc.number)}`}</h1>
         {fresh ? (
-          <Press look="panel-grey" onClick={() => location.replace(stockHref("receipts"))}>
+          // Загруженные строки не выбрасываются молча (замечание 219).
+          <Button variant="secondary" onClick={() => (file ? setAskCancel(true) : location.replace(stockHref("receipts")))}>
             Отмена
-          </Press>
+          </Button>
         ) : (
-          <a className="uk-btn48 uk-btn48--grey" href={stockHref("receipts", id)}>
+          <a className="uk-btn uk-btn--secondary" href={stockHref("receipts", id)}>
             Назад к приходу
           </a>
         )}
       </div>
       <div className="uk-imp-steps">
-        <Press
-          look="step"
-          data-done={downloaded || file ? "true" : undefined}
-          onClick={() => {
-            // ✓ — только когда файл сохранили, а не когда окно сохранения закрыли (замечание 57 к b1.2).
-            void saveFile(TEMPLATE, template(refs), XLSX_MIME).then((saved) => saved && setDownloaded(true));
-          }}
-        >
+        {/* Шаг — блок, действие — кнопка внутри (ADR-0036 п. 1; замечание 213). */}
+        <div className="uk-imp-step" data-done={downloaded || file ? "true" : undefined}>
           <span className="uk-imp-step__no">Шаг 1{downloaded || file ? " ✓" : ""}</span>
           <b>Скачайте шаблон</b>
           <span>{TEMPLATE}</span>
-        </Press>
-        <Press look="step" data-done={file ? "true" : undefined} disabled={Boolean(busy)} onClick={() => input.current?.click()}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              // ✓ — только когда файл сохранили, а не когда окно сохранения закрыли (замечание 57 к b1.2).
+              void saveFile(TEMPLATE, template(refs), XLSX_MIME).then((saved) => saved && setDownloaded(true));
+            }}
+          >
+            Скачать шаблон
+          </Button>
+        </div>
+        <div className="uk-imp-step" data-done={file ? "true" : undefined}>
           <span className="uk-imp-step__no">Шаг 2{file ? " ✓" : ""}</span>
           <b>Загрузите файл</b>
           <span>{file ? `${file.file_name} · ${file.rows.length} ${plural(file.rows.length, LINES)}` : ".xlsx или .csv, до 5 000 строк"}</span>
-        </Press>
+          <Button variant="secondary" disabled={Boolean(busy)} onClick={() => input.current?.click()}>
+            {file ? "Выбрать другой файл" : "Выбрать файл"}
+          </Button>
+        </div>
         <div className="uk-imp-step" data-active={check ? "true" : undefined} aria-disabled={check ? undefined : "true"}>
           <span className="uk-imp-step__no">Шаг 3</span>
           <b>Проверьте и добавьте</b>
@@ -386,24 +409,22 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       ) : (
         <>
           <div className="uk-imp-tabs">
-            <div className="uk-imp-tabs__list" role="radiogroup" aria-label="Строки">
-              <Press look="tab" role="radio" aria-checked={tab === "errors"} onClick={() => {
-                  setTab("errors");
-                  setPage(0);
-                }}>
-                С ошибками · {check.errors}
-              </Press>
-              <Press look="tab" role="radio" aria-checked={tab === "all"} onClick={() => {
-                  setTab("all");
-                  setPage(0);
-                }}>
-                Все · {check.rows.length}
-              </Press>
-            </div>
+            <Segmented
+              label="Строки"
+              value={tab}
+              options={[
+                ["errors", `С ошибками · ${check.errors}`],
+                ["all", `Все · ${check.rows.length}`],
+              ] as const}
+              onChange={(t) => {
+                setTab(t);
+                setPage(0);
+              }}
+            />
             <div className="uk-imp-tabs__tools">
-              <Press look="link" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
+              <Button variant="text" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
                 Сопоставление столбцов
-              </Press>
+              </Button>
               <ColumnsMenu
                 columns={view.order.map((k) => ({ key: k, title: columns.find((c) => c.key === k)?.title ?? k, locked: k === "line" }))}
                 order={view.order}
@@ -433,11 +454,21 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           )}
           <div className="uk-imp-foot">
             <span>{check.errors ? "Строки с ошибками можно исправить здесь или пропустить" : `Готово: ${check.qty} ${plural(check.qty, ["пара", "пары", "пар"])}`}</span>
-            <Press look="panel-primary" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
+            <Button variant="primary" size="lg" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
               Добавить {ready} {plural(ready, LINES_ACC)} в приход
-            </Press>
+            </Button>
           </div>
         </>
+      )}
+      {askCancel && file && (
+        <ConfirmDialog
+          title="Отменить загрузку?"
+          text={`Строки из файла «${file.file_name}» (${file.rows.length} ${plural(file.rows.length, LINES)}) не попадут в приход.`}
+          okLabel="Отменить загрузку"
+          pin={false}
+          onConfirm={async () => location.replace(stockHref("receipts"))}
+          onClose={() => setAskCancel(false)}
+        />
       )}
       {mapOpen && file && (
         <ColumnMapDialog

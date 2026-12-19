@@ -13,10 +13,14 @@ import {
   Toast,
   useLeaveGuard,
   type ConfirmBy,
-  Press,
   SettingsScreen,
+  Checkbox,
+  DisclosureHead,
+  Segmented,
+  EmptyState,
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
+import { useLink } from "../../api/link";
 import { SettingsTabs } from "./tabs";
 
 /** Блоки Главной (ТЗ 5.3): код на сервере → подпись. */
@@ -138,11 +142,14 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     setEditing(false);
   }, [roleId]);
   const [creating, setCreating] = useState(false);
+  const link = useLink();
   const [toast, setToast] = useState<string | null>(null);
 
   const fail = useCallback(
     (e: unknown, text: string) => {
       if (e instanceof RequestError && e.status === 401) onLock(null);
+      // Нет связи — общая плашка каркаса, без второй красной (замечания 193, 195).
+      else if (e instanceof RequestError && e.offline) return;
       else setError(e instanceof RequestError ? e.message : text);
     },
     [onLock],
@@ -285,6 +292,11 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
 
   // Разделы прав — подзаголовки в два столбца; блоки Главной — частью раздела «Главная», такими же галочками,
   // но считаются отдельно от прав (замечание 84 к b1.6).
+  // У владельца нет блока продавца «Мои продажи и план» (ТЗ §5.3) — он не «недостающий»: серый с пояснением, в счёт
+  // не входит (замечание 179).
+  const ownerRole = detail?.code === "owner";
+  const blockKeys = HOME_BLOCKS.map(([k]) => k).filter((k) => !(ownerRole && k === "my_sales"));
+  const blocksOn = blockKeys.filter((k) => blocks.has(k)).length;
   const groups = sections.map((s) => {
     const parts = partsOf(s.title, s.items).map((pt) => ({
       title: pt.title,
@@ -301,22 +313,34 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     if (home) {
       parts.push({
         title: "Блоки на Главной",
-        entries: HOME_BLOCKS.map(([k, t]) => ({ key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing, scope: null })),
+        entries: HOME_BLOCKS.map(([k, t]) =>
+          ownerRole && k === "my_sales"
+            ? { key: `block:${k}`, label: `${t} — блок продавца`, checked: false, toggle: () => undefined, disabled: true, scope: null }
+            : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing, scope: null },
+        ),
       });
     }
-    const full = s.count === s.items.length && (!home || blocks.size === HOME_BLOCKS.length);
-    const none = s.count === 0 && (!home || blocks.size === 0);
+    const full = s.count === s.items.length && (!home || blocksOn === blockKeys.length);
+    const none = s.count === 0 && (!home || blocksOn === 0);
     const setAll = () => {
       if (rightsEditable) toggleSection(s.items, s.count === s.items.length);
-      if (home && editing) setBlocks(full ? new Set() : new Set(HOME_BLOCKS.map(([k]) => k)));
+      if (home && editing) setBlocks(full ? new Set() : new Set(blockKeys));
     };
-    const countText = home ? `${s.count} из ${s.items.length} прав · блоков ${blocks.size} из ${HOME_BLOCKS.length}` : `${s.count} из ${s.items.length}`;
+    const countText = home ? `${s.count} из ${s.items.length} прав · блоков ${blocksOn} из ${blockKeys.length}` : `${s.count} из ${s.items.length}`;
     const onTitles = parts.flatMap((pt) => pt.entries.filter((e) => e.checked).map((e) => e.label));
     return { title: s.title, parts, countText, full, none, setAll, onTitles, canAll: rightsEditable || (home && editing) };
   });
 
   const pickRole = (id: string) => (dirty && id !== roleId ? setLeaveTo(id) : setRoleId(id));
 
+  // Связи нет, а ролей ещё не загружали — не бесконечная загрузка, а «нет связи» (замечание 195).
+  if (roles === null && (link.offline || error)) {
+    return (
+      <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead="Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены">
+        {error ? <ErrorBanner message={error} onRetry={() => void loadRoles()} /> : <EmptyState text="Нет связи с сервером — роли появятся, когда связь вернётся" />}
+      </SettingsScreen>
+    );
+  }
   return (
     <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead="Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены">
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
@@ -384,37 +408,31 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                 {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечания 25 к b1.3, 84 к b1.6). */}
                 Включено прав: <b>{on.size}</b> из {total}
               </span>
-              <Press look="reset" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
+              <Button variant="text" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
                 Развернуть все
-              </Press>
-              <Press look="reset" onClick={() => setOpen(new Set())}>
+              </Button>
+              <Button variant="text" onClick={() => setOpen(new Set())}>
                 Свернуть все
-              </Press>
+              </Button>
             </div>
             {groups.map((g) => {
               const isOpen = open.has(g.title);
               return (
                 <div key={g.title} className="uk-roles__sec">
                   <div className="uk-roles__sec-head">
-                    <Press
-                      look="tri-check"
-                      role="checkbox"
-                      aria-checked={g.full ? "true" : g.none ? "false" : "mixed"}
-                      aria-label={`Весь раздел «${g.title}»`}
-                      data-state={g.full ? "full" : g.none ? "none" : "part"}
-                      disabled={!g.canAll}
-                      onClick={g.setAll}
-                    />
-                    <Press look="section-toggle" aria-expanded={isOpen} onClick={(e) => flip(g.title, e.currentTarget)}>
-                      <span className="uk-roles__sec-name">
-                        <b>{g.title}</b>
-                        {!isOpen && <span className="uk-roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
-                      </span>
-                      <span className="uk-roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
-                        {g.countText}
-                      </span>
-                      <Icon name="chevronDown" size={18} strokeWidth={2} className="uk-roles__chev" data-open={isOpen ? "true" : undefined} />
-                    </Press>
+                    <Checkbox label={`Весь раздел «${g.title}»`} checked={g.full} mixed={!g.full && !g.none} disabled={!g.canAll} onChange={g.setAll} />
+                    <DisclosureHead
+                      open={isOpen}
+                      onToggle={(e) => flip(g.title, e.currentTarget)}
+                      aside={
+                        <span className="uk-roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
+                          {g.countText}
+                        </span>
+                      }
+                    >
+                      <b>{g.title}</b>
+                      {!isOpen && <span className="uk-roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
+                    </DisclosureHead>
                   </div>
                   {isOpen && (
                     <div className="uk-roles__parts">
@@ -429,13 +447,16 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                               </label>
                               {/* Область «свои / все» у чеков, табеля, обращений (ТЗ 5.1; замечание 31 к b1.6). */}
                               {e.scope && (
-                                <span className="uk-roles__scope" role="radiogroup" aria-label={`${e.label}: чьи`}>
-                                  {(["own", "all"] as const).map((sc) => (
-                                    <Press look="plain" key={sc} role="radio" aria-checked={e.scope === sc} disabled={!rightsEditable} onClick={() => setScope(e.key, sc)}>
-                                      {sc === "own" ? "свои" : "все"}
-                                    </Press>
-                                  ))}
-                                </span>
+                                <Segmented
+                                  label={`${e.label}: чьи`}
+                                  value={e.scope}
+                                  options={[
+                                    ["own", "свои"],
+                                    ["all", "все"],
+                                  ] as const}
+                                  disabled={!rightsEditable}
+                                  onChange={(sc) => setScope(e.key, sc)}
+                                />
                               )}
                             </span>
                           ))}
@@ -448,7 +469,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
             })}
             {!editing && detail.code === "custom" && (
               <div className="uk-roles__actions">
-                <Button variant="ghost" onClick={() => setDeleting(true)}>
+                <Button variant="danger" onClick={() => setDeleting(true)}>
                   Удалить роль
                 </Button>
               </div>

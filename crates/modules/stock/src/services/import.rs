@@ -233,6 +233,34 @@ fn csv(text: &str) -> Vec<Vec<String>> {
 }
 
 /// Сумма из ячейки: «22 000», «22000 ₸», «22000,50» → тиын; пусто — `None`.
+/// Цена — до 100 000 000 ₸ в тиынах (ADR-0032).
+const MAX_PRICE: i64 = 100_000_000 * 100;
+/// Количество по размеру в строке файла.
+const MAX_QTY: u32 = 999;
+
+/// Строка файла без единого значения (одни пробелы).
+fn blank(r: &ImportRowInput) -> bool {
+    [
+        &r.article,
+        &r.name,
+        &r.category,
+        &r.product_type,
+        &r.gender,
+        &r.season,
+        &r.color,
+        &r.brand,
+        &r.material,
+        &r.country,
+        &r.sizes,
+        &r.cost,
+        &r.price,
+        &r.barcode,
+    ]
+    .iter()
+    .all(|v| v.trim().is_empty())
+        && r.attributes.iter().all(|a| a.value.trim().is_empty())
+}
+
 fn money(s: &str) -> Result<Option<i64>, ()> {
     let clean: String = s
         .chars()
@@ -439,6 +467,10 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
     let mut views = Vec::with_capacity(rows.len());
     let mut ready = Vec::new();
     for row in rows {
+        // Строка из пробелов — пропускается молча (замечание 217).
+        if blank(row) {
+            continue;
+        }
         let mut v = ImportRowView {
             line: row.line,
             article: row.article.trim().to_owned(),
@@ -450,14 +482,17 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             status: "error".into(),
             error: None,
             error_field: None,
+            errors: Vec::new(),
             warning: None,
             duplicate_of: None,
         };
+        // Все ошибки строки — списком; первая — ещё и `error` (поле для исправления в таблице).
         let fail = |v: &mut ImportRowView, field: &str, text: String| {
             if v.error.is_none() {
-                v.error = Some(text);
+                v.error = Some(text.clone());
                 v.error_field = Some(field.to_owned());
             }
+            v.errors.push(text);
         };
         let art = norm(&row.article);
         if art.is_empty() {
@@ -576,6 +611,12 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                     Err(e) => fail(&mut v, "sizes", e.to_string()),
                     Ok(list) => {
                         v.sizes_text = sizes::describe(&list);
+                        // «37×0», «38×1000» — количество от 1 до 999 (замечание 216).
+                        for SizeQty { label, qty } in &list {
+                            if *qty == 0 || *qty > MAX_QTY {
+                                fail(&mut v, "sizes", format!("Размер {label}: количество от 1 до {MAX_QTY}"));
+                            }
+                        }
                         for SizeQty { label, qty } in &list {
                             match values.iter().find(|x| x.scale_id == scale && x.label == *label) {
                                 Some(x) => parsed.push((Some(x.id), i32::try_from(*qty).unwrap_or(i32::MAX))),
@@ -604,6 +645,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 "cost",
                 "Закупочная цена должна быть больше нуля — или оставьте поле пустым".into(),
             ),
+            Ok(Some(c)) if c > MAX_PRICE => fail(&mut v, "cost", "Закупочная цена — не больше 100 000 000 ₸".into()),
             Ok(c) => v.cost = c,
         }
         match price {
@@ -613,6 +655,9 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 format!("Цена продажи «{}» — не число", row.price.trim()),
             ),
             Ok(None) => fail(&mut v, "price", "Нет цены продажи".into()),
+            // Цена 0 и больше 100 млн — ошибка, а не «готово» (замечания 214, 215).
+            Ok(Some(0)) => fail(&mut v, "price", "Цена продажи должна быть больше нуля".into()),
+            Ok(Some(p)) if p > MAX_PRICE => fail(&mut v, "price", "Цена продажи — не больше 100 000 000 ₸".into()),
             Ok(p) => v.price = p,
         }
         if let (Some(c), Some(p)) = (v.cost, v.price)

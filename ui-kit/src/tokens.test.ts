@@ -52,6 +52,9 @@ const PAIRS: [string, string][] = [
   ["muted", "ground"],
   ["muted", "surface-2"],
   ["accent-ink", "surface"],
+  ["accent-ink", "ground"],
+  // Текстовая кнопка под мышью (замечание 162).
+  ["accent-ink", "hover"],
   ["on-accent", "accent"],
   ["accent-soft-ink", "accent-soft"],
   ["danger", "surface"],
@@ -66,6 +69,26 @@ const PAIRS: [string, string][] = [
   ["paper-ink", "paper"],
   ["paper-muted", "paper"],
 ];
+
+/** Не текст, а элементы управления — флажок, рамка выбранной плитки, главная кнопка на фоне окна: ≥ 3:1 (WCAG 1.4.11). */
+const UI_PAIRS: [string, string][] = [
+  ["accent-ink", "surface"],
+  ["accent-ink", "ground"],
+  ["accent", "ground"],
+];
+
+describe("контраст элементов управления ≥ 3:1 (замечание 162)", () => {
+  for (const [theme, t] of [
+    ["светлая", light],
+    ["тёмная", dark],
+  ] as const) {
+    for (const [fg, bg] of UI_PAIRS) {
+      it(`${theme}: --${fg} на --${bg}`, () => {
+        expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(3);
+      });
+    }
+  }
+});
 
 describe("контраст токенов ≥ 4,5:1 (§8.2)", () => {
   for (const [theme, t] of [
@@ -102,10 +125,10 @@ describe("шрифты экрана и печати — только из ток
     });
   }
   it("отступы — по шкале 4 px, скругления — токены 8 и 12 (§8.2)", () => {
-    expect(light["radius-sm"]).toBe("8px");
-    expect(light["radius-md"]).toBe("8px");
+    // Скругления — только 8 и 12 и круглое у таблеток (замечание 155 к b1.7).
+    expect(Object.keys(light).filter((k) => k.startsWith("radius")).sort()).toEqual(["radius", "radius-lg", "radius-pill"]);
+    expect(light["radius"]).toBe("8px");
     expect(light["radius-lg"]).toBe("12px");
-    expect(light["radius-xl"]).toBe("12px");
     for (let i = 1; i <= 12; i++) expect(light[`space-${i}`]).toBe(`${i * 4}px`);
     const bad: string[] = [];
     for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {

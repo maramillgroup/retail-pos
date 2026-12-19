@@ -13,7 +13,8 @@ import {
   type SizeRow,
   ProductSearch,
   fold,
-  Press,
+  Pill,
+  scrollToFirstError,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
@@ -208,8 +209,15 @@ export function WriteoffPanel({
     setError(null);
     if (!product) return;
     if (total === 0) return setError("Укажите количество хотя бы у одного размера");
-    if (!reason) return setReasonErr("Выберите причину");
-    if (isOther && !reasonText.trim()) return setReasonTextErr("Напишите причину своими словами");
+    if (!reason) {
+      setReasonErr("Выберите причину");
+      return scrollToFirstError();
+    }
+    if (isOther && !reasonText.trim()) {
+      // К полю с ошибкой — не под нижней панелью (замечание 197).
+      setReasonTextErr("Напишите причину своими словами");
+      return scrollToFirstError();
+    }
     onSave(edit, {
       product_id: product.product_id,
       name: product.name,
@@ -295,8 +303,7 @@ export function WriteoffPanel({
                       {p.skus
                         .filter((s) => s.qty > 0)
                         .map((s) => (
-                          <Press
-                            look="size-pill"
+                          <Pill
                             key={s.sku_id}
                             aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
                             onClick={() => {
@@ -305,7 +312,7 @@ export function WriteoffPanel({
                             }}
                           >
                             {s.size_label ?? "—"}
-                          </Press>
+                          </Pill>
                         ))}
                     </span>
                   </span>
@@ -392,18 +399,17 @@ export function WriteoffPanel({
                       </span>
                     ))
                 : choices.map((r) => (
-                    <Press
-                      look="reason"
+                    <Pill
+                      radio
                       key={r.id}
-                      role="radio"
-                      aria-checked={reason === r.id}
+                      selected={reason === r.id}
                       onClick={() => {
                         setReason(r.id);
                         setReasonErr(null);
                       }}
                     >
                       {reasonTitle(r.name)}
-                    </Press>
+                    </Pill>
                   ))}
             </div>
             {/* Ошибка — у поля «Причина», место под неё есть заранее (замечание 38 к b1.6). */}
@@ -414,7 +420,7 @@ export function WriteoffPanel({
             )}
             {isOther && (
               // Ошибка — у этого поля, а не полосой вверху (замечание 72 к b1.6).
-              <PanelRow label="Причина — своими словами" required wide error={reasonTextErr}>
+              <PanelRow label="Своя причина" required error={reasonTextErr}>
                 {(id) => (
                   <input
                     id={id}

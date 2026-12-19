@@ -11,7 +11,6 @@ import {
   Sidebar,
   Toast,
   TopBar,
-  TopBarSearch,
   isValidGtin,
   openSupportChat,
   setCurrencySign,
@@ -208,6 +207,27 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах, данные остаются; связь вернулась — экран
   // загружается заново сам, если не открыта панель или окно с введёнными данными.
   const link = useLink();
+  // Нет связи: признак у корня окна (серые кнопки изменений во всём окне, в панелях и окнах тоже); нажатие на них
+  // не проходит (замечание 194).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!link.offline) {
+      delete root.dataset.offline;
+      return;
+    }
+    root.dataset.offline = "true";
+    const block = (e: MouseEvent) => {
+      const t = (e.target as Element | null)?.closest?.(".uk-tb--primary, .uk-tb--text, .uk-btn--primary, .uk-btn--danger, .uk-plusmenu__item, [data-changes]");
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("click", block, true);
+    return () => {
+      document.removeEventListener("click", block, true);
+      delete root.dataset.offline;
+    };
+  }, [link.offline]);
   const [epoch, setEpoch] = useState(0);
   useReconnect(
     useCallback(() => {
@@ -328,6 +348,70 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, []);
 
   const items: SidebarItem[] = allowed.filter((s) => s !== "pos").map((s) => ({ key: s, label: titles.get(s) ?? s, href: `#/${s}`, icon: s }));
+  // Навигация как в Safari и Finder (замечание 202): ⌘[ / ⌘] — назад / вперёд, ⌘1…⌘8 — разделы меню по порядку;
+  // на Windows — Alt+← / Alt+→ и боковые кнопки мыши; свайп двумя пальцами по тачпаду — назад / вперёд.
+  const navItems = useRef(items);
+  navItems.current = items;
+  useEffect(() => {
+    const mac = detectPlatform(navigator.userAgent) === "macos";
+    const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const mod = mac ? e.metaKey : e.ctrlKey;
+      if (mod && !e.shiftKey && !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight")) {
+        e.preventDefault();
+        if (e.code === "BracketLeft") window.history.back();
+        else window.history.forward();
+      } else if (mod && !e.shiftKey && !e.altKey && /^Digit[1-8]$/.test(e.code)) {
+        const it = navItems.current[Number(e.code.slice(5)) - 1];
+        if (!it) return;
+        e.preventDefault();
+        window.location.hash = it.href.replace(/^#/, "");
+      } else if (!mac && e.altKey && !mod && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !typing(e.target)) {
+        e.preventDefault();
+        if (e.key === "ArrowLeft") window.history.back();
+        else window.history.forward();
+      }
+    };
+    // Боковые кнопки мыши: 3 — назад, 4 — вперёд.
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault();
+        if (e.button === 3) window.history.back();
+        else window.history.forward();
+      }
+    };
+    // Свайп двумя пальцами вбок — если под курсором нечего прокручивать вбок (таблица прокручивается сама).
+    let sum = 0;
+    let last = 0;
+    let fired = 0;
+    const scrollsSideways = (t: EventTarget | null) => {
+      for (let el = t instanceof Element ? t : null; el; el = el.parentElement) {
+        if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
+      }
+      return false;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 2 || scrollsSideways(e.target)) return;
+      const now = e.timeStamp;
+      if (now - last > 250) sum = 0;
+      last = now;
+      sum += e.deltaX;
+      if (now - fired < 800 || Math.abs(sum) < 160) return;
+      fired = now;
+      if (sum < 0) window.history.back();
+      else window.history.forward();
+      sum = 0;
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouse);
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouse);
+      window.removeEventListener("wheel", onWheel);
+    };
+  }, []);
   // Меню магазина — имя и роль, «Мой профиль», «Сменить пользователя» и версия (замечания 62, 139 к b1.6):
   // «Отвязать» — в «Настройки › Связь и копии», журнал и поддержка — в «Справке» macOS.
   // На Windows и в браузере «Справки» нет — эти два пункта остаются здесь до «Помощника».
@@ -361,7 +445,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             canBack={nav.pos > 0}
             canForward={nav.pos < nav.max}
             onForward={() => window.history.forward()}
-            search={<TopBarSearch value="" onChange={() => undefined} disabled />}
+            // Поиск по всему приложению — с В6; до этого его нет совсем (замечание 176).
             storeName={me.store_name}
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}
@@ -382,7 +466,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
             items={items}
-            active={section}
+            active={kit && me.is_owner ? null : section}
           />
         }
       >
@@ -408,7 +492,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <StockSection session={session} me={me} onLock={onLock} />
           ) : (
             <div className="uk-card">
-              <EmptyState text={SECTION_PLAN[section]} />
+              <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? "Здесь будут ваш табель и начисления" : SECTION_PLAN[section]} />
             </div>
           )}
           </Fragment>
