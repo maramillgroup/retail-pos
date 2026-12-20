@@ -141,7 +141,14 @@ test("«Настройки › Уведомления»: роль, порог д
   await threshold.fill("30 000");
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Настройки уведомлений сохранены")).toBeVisible();
-  await page.reload();
+  // Уйти с экрана и вернуться — значение с сервера.
+  await page.evaluate(() => {
+    window.location.hash = "#/home";
+  });
+  await expect(page.getByRole("region", { name: "Уведомления" })).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/notify";
+  });
   await expect(page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" })).toHaveValue("30 000");
 
   // «Мои каналы»: тихие часы 22:00–08:00 по умолчанию; неверное время — ошибка у поля.

@@ -485,9 +485,13 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
             .await?;
         }
     }
-    // Остатки размеров этого чека после проведения.
+    // Остатки размеров сразу после этого чека: текущий минус движения после него (событие разбирается позже).
     let left: Vec<SkuLeft> = sqlx::query_as(
-        "SELECT DISTINCT k.id AS sku_id, k.product_id, p.name, v.label AS size_label, coalesce(b.qty, 0) AS qty
+        "SELECT DISTINCT k.id AS sku_id, k.product_id, p.name, v.label AS size_label, (coalesce(b.qty, 0) - coalesce((
+                    SELECT sum(m.qty) FROM stock_moves m
+                    WHERE m.sku_id = k.id AND m.store_id = $2
+                      AND m.id > (SELECT c.id FROM stock_moves c WHERE c.source_id = $1 AND c.sku_id = k.id ORDER BY c.id DESC LIMIT 1)
+                ), 0))::integer AS qty
          FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
          LEFT JOIN size_values v ON v.id = k.size_value_id
          LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $2
