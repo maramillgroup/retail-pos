@@ -255,15 +255,26 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     result
 }
 
-/// Отправлять всё, что есть, пока связь есть.
+/// Отправлять всё, что есть, пока связь есть. Строки ещё идущих транзакций (в том числе чужих: номер транзакции общий
+/// для всей PostgreSQL, например у копии базы) ждут их завершения — до 10 с, затем остаются до следующей отправки.
 pub async fn push_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     let mut total = 0;
+    let mut waits = 0;
     loop {
         let n = push_once(owner, up).await?;
-        if n == 0 {
+        total += n;
+        if n > 0 {
+            waits = 0;
+            continue;
+        }
+        let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
+            .fetch_one(owner)
+            .await?;
+        if pending == 0 || waits >= 50 {
             return Ok(total);
         }
-        total += n;
+        waits += 1;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 }
 

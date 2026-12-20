@@ -551,7 +551,17 @@ test("208: ошибка цены «от больше до» не раздвиг�
   await stockTab(page, "Товары");
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   const panel = page.locator("#filters");
-  const before = (await panel.boundingBox())?.height ?? 0;
+  // Замер — когда панель дозагрузилась (размеры приходят с сервера) и перестала меняться.
+  await expect(panel.getByRole("group", { name: "Размеры" }).getByRole("button").first()).toBeVisible();
+  let before = 0;
+  await expect
+    .poll(async () => {
+      const h = (await panel.boundingBox())?.height ?? 0;
+      const same = h === before;
+      before = h;
+      return same;
+    }, { intervals: [300] })
+    .toBe(true);
   await page.getByLabel("Цена от").fill("30 000");
   await page.getByLabel("Цена до").fill("10 000");
   await expect(page.getByRole("alert").filter({ hasText: "Цена «от» больше цены «до»" })).toBeVisible();
