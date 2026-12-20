@@ -3,8 +3,6 @@ import { Skeleton } from "./components";
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
 import { ConfirmDialog, type ConfirmBy } from "./confirm";
-import { PinEntry } from "./pin";
-import { useScanner } from "./scanner";
 
 /**
  * Касса — кассовый размер (ADR-0041; макет RMK, `project/RMK.dc.html`): касса — особый экран для быстрой работы и
