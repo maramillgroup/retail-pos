@@ -4990,9 +4990,14 @@ async fn posting_writes_outbox_events_in_same_transaction() {
     .await;
     assert_eq!(un.status, StatusCode::OK, "{:?}", un.body);
     assert_eq!(count("stock.document.unposted").await, 1);
-    // Исполнитель разбирает очередь.
+    // Исполнитель разбирает очередь (в ней могут быть и события других модулей — например, вход по PIN).
+    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE processed_at IS NULL")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
     let done = module_core::outbox::run_once(&t.db, &[], 100).await.unwrap();
-    assert_eq!(done, 2);
+    assert_eq!(i64::try_from(done).unwrap(), queued);
+    assert!(queued >= 2);
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE processed_at IS NULL")
         .fetch_one(&t.owner)
         .await
