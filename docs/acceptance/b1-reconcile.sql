@@ -15,15 +15,20 @@ FULL JOIN (SELECT store_id, sku_id, sum(qty) AS qty, sum(cost_amount) AS cost
            FROM stock_moves GROUP BY store_id, sku_id) m USING (store_id, sku_id)
 WHERE coalesce(b.qty, 0) <> coalesce(m.qty, 0) OR coalesce(b.cost_amount, 0) <> coalesce(m.cost, 0);
 
+-- Размеры, проданные без остатка с одобрения сотрудника с правом (ADR-0038 п. 8): остаток уходит в минус, партий
+-- под минус нет — для них правила ниже не действуют.
 -- @check Остаток размера = сумма остатков его партий (количество и себестоимость по партиям)
 SELECT count(*) AS mismatches
 FROM stock_balances b
 FULL JOIN (SELECT store_id, sku_id, sum(qty_left) AS qty, sum(qty_left * unit_cost_total) AS cost
            FROM batches GROUP BY store_id, sku_id) p USING (store_id, sku_id)
-WHERE coalesce(b.qty, 0) <> coalesce(p.qty, 0) OR coalesce(b.cost_amount, 0) <> coalesce(p.cost, 0);
+WHERE (coalesce(b.qty, 0) <> coalesce(p.qty, 0) OR coalesce(b.cost_amount, 0) <> coalesce(p.cost, 0))
+  AND sku_id NOT IN (SELECT sku_id FROM pos_check_lines WHERE no_stock_approved_by IS NOT NULL);
 
--- @check Отрицательных остатков нет
-SELECT count(*) AS mismatches FROM stock_balances WHERE qty < 0 OR cost_amount < 0;
+-- @check Отрицательных остатков нет, кроме одобренных продаж без остатка
+SELECT count(*) AS mismatches FROM stock_balances
+WHERE (qty < 0 OR cost_amount < 0)
+  AND sku_id NOT IN (SELECT sku_id FROM pos_check_lines WHERE no_stock_approved_by IS NOT NULL);
 
 -- @check Проведённый документ — его движения; черновик — без движений
 SELECT count(*) AS mismatches

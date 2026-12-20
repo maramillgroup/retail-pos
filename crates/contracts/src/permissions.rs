@@ -107,14 +107,14 @@ macro_rules! permissions {
 permissions! {
     HomeView = "home.view", "Главная", "открыть Главную", Allow, Allow, Allow;
     HomeProfit = "home.profit", "Главная", "видеть прибыль и маржу", Allow, Deny, Deny;
-    PosSell = "pos.sell", "РМК", "продавать", Allow, Allow, Allow;
-    PosShiftOpenClose = "pos.shift.open_close", "РМК", "открыть и закрыть смену, Z-отчёт", Allow, Allow, Allow;
-    PosReturn = "pos.return", "РМК", "оформить возврат", AllowPin, AllowPin, AllowPin;
-    PosCashInOut = "pos.cash_in_out", "РМК", "внесение и изъятие", AllowPin, AllowPin, Deny;
-    PosDiscountManual = "pos.discount.manual", "РМК", "ручная скидка", AllowPin, AllowPin, Deny;
-    PosSellNoStock = "pos.sell.no_stock", "РМК", "продажа без остатка", AllowPin, AllowPin, Deny;
-    PosDiscountBirthday = "pos.discount.birthday", "РМК", "скидка ко дню рождения", Allow, Allow, Allow;
-    PosCustomerFind = "pos.customer.find", "РМК", "найти покупателя по телефону и привязать к чеку", Allow, Allow, Allow;
+    PosSell = "pos.sell", "Касса", "продавать", Allow, Allow, Allow;
+    PosShiftOpenClose = "pos.shift.open_close", "Касса", "открыть и закрыть смену, Z-отчёт", Allow, Allow, Allow;
+    PosReturn = "pos.return", "Касса", "оформить возврат", AllowPin, AllowPin, AllowPin;
+    PosCashInOut = "pos.cash_in_out", "Касса", "внесение и изъятие", AllowPin, AllowPin, Deny;
+    PosDiscountManual = "pos.discount.manual", "Касса", "ручная скидка", AllowPin, AllowPin, Deny;
+    PosSellNoStock = "pos.sell.no_stock", "Касса", "продажа без остатка", AllowPin, AllowPin, Deny;
+    PosDiscountBirthday = "pos.discount.birthday", "Касса", "скидка ко дню рождения", Allow, Allow, Allow;
+    PosCustomerFind = "pos.customer.find", "Касса", "найти покупателя по телефону и привязать к чеку", Allow, Allow, Allow;
     SalesReceiptsView = "sales.receipts.view", "Продажи", "список и карточка чеков", Allow, Allow, Own;
     SalesPromosManage = "sales.promos.manage", "Продажи", "создавать и менять акции", Allow, Allow, Deny;
     SalesCustomersView = "sales.customers.view", "Продажи", "список и карточка покупателей", Allow, Allow, Deny;

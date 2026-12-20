@@ -50,7 +50,7 @@
 | `Profit` | Деньги › Прибыль | default, filters, columns, share, share-save |
 | `PromoView` | Продажи › Акция (карточка) | default, columns, share, share-save |
 | `Promos` | Продажи › Акции и скидки | default, filters, columns, share, selected, share-save |
-| `RMK` | РМК — рабочее место кассира | default, columns |
+| `RMK` | Касса — рабочее место кассира | default, columns |
 | `Receipt` | Склад › Приход № 13 (черновик) | default, add, columns, share, row-panel, confirm-post, share-save, share-whatsapp |
 | `ReceiptDone` | Склад › Приход № 12 (проведён) | default, columns, share, row-panel, confirm-unpost, share-save, share-whatsapp |
 | `ReceiptList` | Склад › Приход (список) | default, filters, plus-menu, columns, share, selected, share-save |

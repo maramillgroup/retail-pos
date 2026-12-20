@@ -21,7 +21,7 @@ pub enum Section {
 }
 
 impl Section {
-    /// Порядок меню (ТЗ 8.1): РМК, Главная, Продажи, Склад, Деньги, Аналитика, Персонал, Помощник, Настройки.
+    /// Порядок меню (ТЗ 8.1): Касса, Главная, Продажи, Склад, Деньги, Аналитика, Персонал, Помощник, Настройки.
     pub const ORDER: [Section; 9] = [
         Section::Pos,
         Section::Home,
@@ -36,7 +36,7 @@ impl Section {
 
     pub fn title(self) -> &'static str {
         match self {
-            Section::Pos => "РМК",
+            Section::Pos => "Касса",
             Section::Home => "Главная",
             Section::Sales => "Продажи",
             Section::Stock => "Склад",

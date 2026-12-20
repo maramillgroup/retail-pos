@@ -395,7 +395,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           onSaved={(d, priceChanged) => {
             setData(d);
             setPanel(null);
-            setToast({ text: priceChanged ? "Сохранено. Новая цена действует в РМК — напечатайте этикетки:" : "Сохранено. Изменение записано в историю товара.", labels: priceChanged });
+            setToast({ text: priceChanged ? "Сохранено. Новая цена действует в кассе — напечатайте этикетки:" : "Сохранено. Изменение записано в историю товара.", labels: priceChanged });
           }}
           onClose={() => setPanel(null)}
         />

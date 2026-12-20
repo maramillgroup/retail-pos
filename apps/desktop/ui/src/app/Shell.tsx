@@ -34,6 +34,7 @@ import { CrumbsProvider } from "./crumbs";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { t } from "../i18n";
 import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 
@@ -466,6 +467,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             }}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
+            posName={t("pos.name")}
+            posLabel={t("pos.menu")}
             items={items}
             active={kit && me.is_owner ? null : section}
           />

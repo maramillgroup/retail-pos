@@ -6,10 +6,12 @@ pub async fn setup_defaults(conn: &mut PgConnection, tenant_id: Uuid) -> AppResu
     sqlx::query!("SELECT catalog_setup_defaults($1)", tenant_id)
         .execute(&mut *conn)
         .await?;
-    // «Другое» в причинах списания (ADR-0019 п. 2) — добавлено после первой версии справочников.
+    // «Другое» в причинах списания (ADR-0019 п. 2), возврата, расхождения, внесения и изъятия (замечание 286) —
+    // добавлено после первой версии справочников.
     sqlx::query!(
         "INSERT INTO reasons (id, tenant_id, operation, name, is_system)
-         VALUES (gen_random_uuid(), $1, 'writeoff', 'другое', true)
+         SELECT gen_random_uuid(), $1, op, 'другое', true
+         FROM unnest(ARRAY['writeoff', 'return', 'cash_diff', 'cash_in', 'cash_out']) AS op
          ON CONFLICT (tenant_id, operation, name) DO NOTHING",
         tenant_id
     )

@@ -55,7 +55,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
 
   test("владелец: все разделы меню, Настройки › Роли и права", async () => {
     const menu = page.getByRole("navigation", { name: "Главное меню" });
-    await expect(menu.getByRole("link")).toHaveText(["РМК", "Главная", "Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки"]);
+    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки"]);
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
     await page.setViewportSize({ width: 960, height: 900 });
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
@@ -134,7 +134,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByLabel("Новый PIN-код ещё раз").fill("5937");
     await page.getByRole("button", { name: "Сохранить" }).click();
     const menu = page.getByRole("navigation", { name: "Главное меню" });
-    await expect(menu.getByRole("link")).toHaveText(["РМК", "Главная", "Продажи", "Склад", "Персонал", "Помощник"]);
+    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Персонал", "Помощник"]);
     await shots(page, "06-shell-seller");
     // Раздел, закрытый правами, не открывается и по прямому адресу (сессия хранится в памяти — без перезагрузки).
     await page.evaluate(() => {

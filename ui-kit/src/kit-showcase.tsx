@@ -11,7 +11,44 @@ import { ListScreen } from "./list-screen";
 import { FormPanel, PanelRow, PanelSection, PanelTable } from "./panel";
 import { PickList } from "./picklist";
 import { PinEntry } from "./pin";
-import { CheckReceipt, PosCard, PosRow, PosScreen, PosTotal } from "./pos";
+import {
+  CheckReceipt,
+  PosAsk,
+  PosBack,
+  PosBarButton,
+  PosBills,
+  PosButton,
+  PosCard,
+  PosChoice,
+  PosConfirm,
+  PosCrew,
+  PosField,
+  PosFill,
+  PosItem,
+  PosKey,
+  PosLabel,
+  PosLines,
+  PosLink,
+  PosMeta,
+  PosModal,
+  PosNote,
+  PosNotice,
+  PosPay,
+  PosPayMethods,
+  PosQty,
+  PosResult,
+  PosResults,
+  PosRow,
+  PosScan,
+  PosScreen,
+  PosShiftText,
+  PosSize,
+  PosStaff,
+  PosStat,
+  PosToast,
+  PosTotal,
+  type PosLine,
+} from "./pos";
 import { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 import { SizePills } from "./sizes";
 import { DataTable, type Column } from "./table";
@@ -44,7 +81,7 @@ const COLORS: [string, string][] = [
   ["warn-soft", "фон предупреждения"],
   ["info", "сведения"],
   ["info-soft", "фон сведений"],
-  ["rmk", "кнопка РМК"],
+  ["rmk", "кнопка «КАССА»"],
   ["tooltip-bg", "подсказка"],
   ["paper", "лист печати"],
   ["paper-ink", "текст печати"],
@@ -854,148 +891,394 @@ function DialogDemo() {
 }
 
 /**
- * Касса (ADR-0038 п. 3): экран РМК по макету RMK из деталей набора и то, чего в макете нет, — окно оплаты, «Чек
- * проведён», ввод Z-отчёта; товарный чек 80 мм.
+ * Касса — кассовый размер (ADR-0041; макет RMK): экран кассы и каждое окно макета, а также окна, которых в макете нет, —
+ * оплата со сдачей, «Чек проведён», подтверждение PIN, скидка, возврат, поиск чека; товарный чек 80 мм.
  */
+const DEMO_LINES: PosLine[] = [
+  { key: "1", n: 1, name: "Ботильоны замша, чёрные · 38", code: "2000000000381", stock: "ещё 1", qty: 1, price: "22 000 ₸", disc: "", sum: "22 000 ₸" },
+  { key: "2", n: 2, name: "Туфли лодочки кожа, беж. · 37", code: "2000000000374", stock: "последняя штука", qty: 1, price: "19 000 ₸", disc: "−1 900 ₸", sum: "17 100 ₸" },
+];
+
+type PosWin = "" | "open" | "held" | "history" | "check" | "crew" | "cash" | "close" | "pay" | "done" | "pin" | "disc" | "return" | "find";
+
 function PosDemo() {
   const [mode, setMode] = useState<"sale" | "return">("sale");
   const [pay, setPay] = useState<"cash" | "card" | "mixed">("cash");
-  const [win, setWin] = useState<"" | "pay" | "done" | "z">("");
+  const [filled, setFilled] = useState<"empty" | "lines" | "found">("lines");
+  const [win, setWin] = useState<PosWin>("");
+  const [cash, setCash] = useState<"in" | "out">("in");
+  const [toast, setToast] = useState<string | null>(null);
+  const close = () => setWin("");
+  const wins: [PosWin, string][] = [
+    ["open", "Открытие смены"],
+    ["held", "Отложенные"],
+    ["history", "История смены"],
+    ["check", "Чек"],
+    ["crew", "Кто на смене"],
+    ["cash", "Внесение / изъятие"],
+    ["close", "Закрытие смены"],
+    ["pay", "Оплата наличными"],
+    ["done", "Чек проведён"],
+    ["pin", "Подтверждение PIN"],
+    ["disc", "Ручная скидка"],
+    ["return", "Возврат по чеку"],
+    ["find", "Возврат: найти чек"],
+  ];
   return (
     <Block title="Касса">
-      <Segmented
-        label="Режим"
-        value={mode}
-        onChange={setMode}
-        options={[
-          ["sale", "Продажа"],
-          ["return", "Возврат"],
-        ] as const}
-      />
+      <div className="uk-kit__row">
+        <Segmented
+          label="Режим"
+          value={mode}
+          onChange={setMode}
+          options={[
+            ["sale", "Продажа"],
+            ["return", "Возврат"],
+          ] as const}
+        />
+        <Segmented
+          label="Чек"
+          value={filled}
+          onChange={setFilled}
+          options={[
+            ["empty", "Пустой"],
+            ["lines", "С товарами"],
+            ["found", "Найдены товары"],
+          ] as const}
+        />
+      </div>
+      <div className="uk-kit__row">
+        {wins.map(([w, t]) => (
+          <Button key={w} variant="secondary" onClick={() => setWin(w)}>
+            {t}
+          </Button>
+        ))}
+        <Button variant="secondary" onClick={() => setToast("Чек отложен. Продолжить — кнопка «Отложенные»")}>
+          Уведомление
+        </Button>
+      </div>
       <PosScreen
         embedded
         mode={mode}
         bar={
           <>
-            <h1>{mode === "return" ? "РМК · Возврат" : "РМК · Продажа"}</h1>
-            <span>Смена № 12 с 10:00 · в кассе 65 000 ₸</span>
-            <span>
-              На смене: <b>Айгерим</b>
-            </span>
-            <Button variant="secondary">+ Добавить</Button>
-            <span className="uk-rmk__bar-fill" />
-            <Button variant="secondary">Закрыть смену</Button>
+            <PosBack label="На главную" onClick={() => undefined} />
+            <h1>{mode === "return" ? "Касса · Возврат" : "Касса · Продажа"}</h1>
+            <PosShiftText>Смена № 12 с 10:00 · в кассе 65 000 ₸</PosShiftText>
+            <PosCrew names="Айгерим С., Дана К.">
+              <PosBarButton kind="soft" label="Добавить на смену" text="Добавить" onClick={() => setWin("crew")} />
+            </PosCrew>
+            <PosFill />
+            <PosLink online />
+            <PosBarButton kind="outline" label="Закрыть смену" text="Закрыть смену" onClick={() => setWin("close")} />
           </>
         }
         main={
-          <PosCard label="Чек">
-            <PosRow label="Ботильоны замша, чёрные · 38 × 1" value="22 000 ₸" />
-            <PosRow label="Туфли лодочки кожа, беж. · 37 × 1" value="19 000 ₸" />
-          </PosCard>
+          <>
+            <PosScan
+              value={filled === "found" ? "ботильоны" : ""}
+              onChange={() => undefined}
+              results={
+                filled === "found" ? (
+                  <PosResults>
+                    <PosResult
+                      name="Ботильоны замша, чёрные"
+                      meta="22 000 ₸ · арт. BT-2041"
+                      sizes={
+                        <>
+                          <PosSize label="37 · 2" none={false} ariaLabel="Размер 37" onClick={() => undefined} />
+                          <PosSize label="38 · 1" none={false} ariaLabel="Размер 38" onClick={() => undefined} />
+                          <PosSize label="39" none ariaLabel="Размер 39, нет в магазине" onClick={() => undefined} />
+                        </>
+                      }
+                    />
+                  </PosResults>
+                ) : undefined
+              }
+            />
+            {filled === "lines" && <PosNotice>Добавлено: Туфли лодочки кожа, беж. · 37</PosNotice>}
+            <PosLines lines={filled === "empty" ? [] : DEMO_LINES} onDec={() => undefined} onInc={() => undefined} onRemove={() => undefined} onDisc={() => setWin("disc")} />
+          </>
         }
         side={
           <>
-            <PosCard label="Итоги">
-              <PosRow label="Позиций" value="2" />
-              <PosRow label="Скидка" value="0 ₸" />
-              <PosTotal label={mode === "return" ? "К возврату" : "Итого"} value="41 000 ₸" />
+            <PosCard>
+              <PosLabel>Продавец</PosLabel>
+              <PickList label="Продавец" value="a" options={[["a", "Айгерим С."], ["d", "Дана К."]]} onChange={() => undefined} />
             </PosCard>
-            <Segmented
-              label="Способ оплаты"
+            <PosCard>
+              <PosRow label="Позиций" value={filled === "empty" ? "0" : "2"} />
+              <PosRow label="Скидка" value={filled === "empty" ? "0 ₸" : "−1 900 ₸"} />
+              <PosTotal label={mode === "return" ? "К возврату" : "Итого"} value={filled === "empty" ? "0 ₸" : "39 100 ₸"} />
+            </PosCard>
+            <PosPayMethods
               value={pay}
               onChange={setPay}
               options={[
-                ["cash", "Наличные"],
-                ["card", "Карта"],
-                ["mixed", "Смешанная"],
+                ["cash", "Наличные", "F9"],
+                ["card", "Карта", "F10"],
+                ["mixed", "Смешанная", "F11"],
               ] as const}
             />
-            <Button variant="primary" size="lg" onClick={() => setWin("pay")}>
-              {mode === "return" ? "Вернуть 41 000 ₸" : "Оплатить 41 000 ₸"}
-            </Button>
+            {pay === "mixed" && (
+              <div className="uk-rmk__mixed">
+                <PosField label="Наличными" size={44} defaultValue="20 000" />
+                <PosField label="Картой" size={44} value="19 100" readOnly />
+              </div>
+            )}
+            <PosPay label={mode === "return" ? "Вернуть 39 100 ₸" : "Оплатить 39 100 ₸"} disabled={filled === "empty"} onClick={() => setWin("pay")} />
           </>
         }
-        tiles={
+        keys={
           <>
-            <Button variant="secondary" size="lg">
-              Возврат
-            </Button>
-            <Button variant="secondary" size="lg">
-              Отложенные · 1
-            </Button>
-            <Button variant="secondary" size="lg" onClick={() => setWin("done")}>
-              История
-            </Button>
-            <Button variant="secondary" size="lg" onClick={() => setWin("z")}>
-              Внесение / изъятие
-            </Button>
+            <PosKey label="Возврат" keyName="F3" tone="return" onClick={() => setWin("find")} />
+            <PosKey label="Отложенные · 1" keyName="F4" onClick={() => setWin("held")} />
+            <PosKey label="История" keyName="F7" onClick={() => setWin("history")} />
+            <PosKey label="Внесение / изъятие" keyName="F8" onClick={() => setWin("cash")} />
           </>
         }
       />
-      <Segmented
-        label="Окно кассы"
-        value={win || "pay"}
-        onChange={setWin}
-        options={[
-          ["pay", "Оплата"],
-          ["done", "Чек проведён"],
-          ["z", "Z-отчёт"],
-        ] as const}
+      <CheckReceipt
+        store="Демо-магазин обуви"
+        title="Товарный чек № 418"
+        barcode="990000000418"
+        meta={["20.12.2026, 12:40", "Кассир: Айгерим С."]}
+        lines={[
+          { name: "Ботильоны замша, чёрные · 38", qty: 1, price: "22 000 ₸", amount: "22 000 ₸" },
+          { name: "Туфли лодочки кожа, беж. · 37", qty: 1, price: "19 000 ₸", discount: "1 900 ₸", amount: "17 100 ₸" },
+        ]}
+        totals={[
+          ["Итого", "39 100 ₸"],
+          ["Наличными", "39 100 ₸"],
+          ["Получено", "40 000 ₸"],
+          ["Сдача", "900 ₸"],
+        ]}
+        footer="Спасибо за покупку!"
       />
-      <div className="uk-kit__row">
-        {win === "done" ? (
-          <PosCard label="Чек проведён">
-            <b>Чек № 418 проведён</b>
-            <PosRow label="Итого" value="41 000 ₸" strong />
-            <PosRow label="Сдача" value="9 000 ₸" strong />
-            <TextField label="№ фискального чека (внешняя касса), необязательно" value="" onChange={() => undefined} />
-            <span className="uk-rmk__sizes">
-              <Button variant="primary">Печать</Button>
-              <Button variant="secondary">Отправить в WhatsApp</Button>
-              <Button variant="secondary">Готово</Button>
-            </span>
-          </PosCard>
-        ) : win === "z" ? (
-          <PosCard label="Закрытие смены">
-            <PosRow label="Продажи" value="9 чеков · 184 500 ₸" strong />
-            <PosTotal label="Должно быть в кассе" value="75 000 ₸" />
-            <TextField label="Посчитайте наличные в кассе" value="75 000" onChange={() => undefined} />
-            <TextField label="Z-отчёт внешней кассы: сумма" value="184 500" onChange={() => undefined} />
-            <TextField label="Z-отчёт: номер" value="Z-17" onChange={() => undefined} />
-            <Button variant="danger" size="lg">
-              Закрыть смену
-            </Button>
-          </PosCard>
-        ) : (
-          <PosCard label="Оплата">
-            <b>Оплата · 41 000 ₸</b>
-            <TextField label="Получено от покупателя" value="50 000" onChange={() => undefined} />
-            <span className="uk-rmk__sizes">
-              <Pill>Без сдачи</Pill>
-              <Pill>50 000 ₸</Pill>
-            </span>
-            <PosRow label="Сдача" value="9 000 ₸" strong />
-            <Button variant="primary" size="lg">
+      {toast && <PosToast message={toast} onDone={() => setToast(null)} />}
+      {win === "open" && (
+        <PosModal title="Открытие смены" center aside={<PosButton kind="link" onClick={close}>‹ На главную</PosButton>}>
+          <PosNote>Понедельник, 21 декабря</PosNote>
+          <PosLabel>Кто на смене</PosLabel>
+          <PosNote>Каждый сотрудник регистрирует начало работы: сканирует бейдж или вводит PIN-код. Первый открывает смену. Табель заполняется автоматически.</PosNote>
+          <PosField label="Бейдж или PIN" hideLabel size="badge" type="password" placeholder="Отсканируйте бейдж или введите PIN-код" />
+          <PosStaff name="Айгерим С." note="откроет смену" />
+          <PosStaff name="Дана К." note="бейдж" />
+          <PosField label="Наличные в кассе на начало (размен)" strong defaultValue="20 000" />
+          <PosNote small>Вчера смену закрыли с остатком 20 000 ₸ — подставлено автоматически</PosNote>
+          <PosButton kind="open" onClick={close}>
+            Открыть смену
+          </PosButton>
+        </PosModal>
+      )}
+      {win === "held" && (
+        <PosModal title="Отложенные чеки" width={640} onClose={close}>
+          <PosNote>Отложите чек, чтобы обслужить следующего покупателя, и продолжите его позже.</PosNote>
+          <PosButton kind="go" onClick={close}>
+            Отложить текущий чек (39 100 ₸)
+          </PosButton>
+          <PosItem
+            title="Отложен в 12:20 · 24 000 ₸"
+            sub="Сапоги кожаные, чёрные · 39"
+            action={
+              <PosButton kind="soft" onClick={close}>
+                Продолжить
+              </PosButton>
+            }
+          />
+        </PosModal>
+      )}
+      {win === "history" && (
+        <PosModal title="История чеков смены" width={900} onClose={close}>
+          <PosField label="Найти чек" hideLabel size={48} type="search" placeholder="Номер чека или скан штрихкода чека" />
+          <div className="uk-rmk__stats">
+            <PosStat tone="sale" label="Продажи · 9 чеков" value="184 500 ₸" />
+            <PosStat tone="return" label="Возвраты · 1 чек" value="−19 000 ₸" />
+            <PosStat label="Итог смены" value="165 500 ₸" />
+          </div>
+          <DataTable
+            caption="Чеки смены"
+            columns={[
+              { key: "t", title: "Время", render: (r: { t: string }) => r.t },
+              { key: "n", title: "Чек", render: () => "№ 418" },
+              { key: "k", title: "Тип", render: () => <StatusPill kind="ok">Продажа</StatusPill> },
+              { key: "i", title: "Позиций", align: "right", render: () => "2" },
+              { key: "p", title: "Оплата", render: () => "Наличные" },
+              { key: "s", title: "Сумма", align: "right", render: () => <b>39 100 ₸</b> },
+            ]}
+            rows={[{ t: "12:40" }]}
+            rowKey={(r) => r.t}
+            onRowClick={() => setWin("check")}
+            rowLabel={() => "Чек № 418"}
+          />
+        </PosModal>
+      )}
+      {win === "check" && (
+        <PosModal
+          title="Чек № 418"
+          width={640}
+          onClose={close}
+          head={
+            <PosButton kind="plain" small onClick={() => setWin("history")}>
+              ‹ История
+            </PosButton>
+          }
+        >
+          <PosMeta items={["Продажа", "20.12.2026, 12:40", "Продавец: Айгерим С.", "Кассир: Айгерим С."]} />
+          <PosRow label="Ботильоны замша, чёрные · 38 × 1" value="22 000 ₸" />
+          <PosRow label="Туфли лодочки кожа, беж. · 37 × 1 (скидка 1 900 ₸)" value="17 100 ₸" />
+          <PosRow label="Наличными (получено 40 000 ₸, сдача 900 ₸)" value="39 100 ₸" />
+          <PosTotal small label="Итого" value="39 100 ₸" />
+          <PosNote small>Фискальный чек: 000123456</PosNote>
+          <PosItem title="Возврат № 3‑В · 20.12.2026, 15:10" sub="−19 000 ₸" />
+          <div className="uk-rmk__actions">
+            <PosButton kind="plain" onClick={close}>
+              Печать копии
+            </PosButton>
+            <PosButton kind="return" onClick={() => setWin("return")}>
+              Оформить возврат
+            </PosButton>
+          </div>
+        </PosModal>
+      )}
+      {win === "crew" && (
+        <PosModal title="Кто на смене" width={520} onClose={close}>
+          <PosStaff name="Айгерим С." note="с 10:00" action={<PosButton kind="plain" small onClick={() => undefined}>Окончание работы</PosButton>} />
+          <PosStaff name="Дана К." note="с 11:30" action={<PosButton kind="plain" small onClick={() => undefined}>Окончание работы</PosButton>} />
+          <PosAsk text="Дана К. заканчивает работу?" onYes={close} onNo={close} />
+          <PosNote>Для регистрации начала работы сотрудник сканирует свой бейдж или вводит PIN-код</PosNote>
+          <PosField label="Бейдж или PIN" hideLabel size="badge" type="password" placeholder="Отсканируйте бейдж или введите PIN-код" />
+          <PosNote small>Начало и окончание работы сразу попадают в табель. При закрытии смены окончание работы регистрируется автоматически у всех, кто на смене.</PosNote>
+        </PosModal>
+      )}
+      {win === "cash" && (
+        <PosModal title="Внесение / изъятие" width={520} onClose={close}>
+          <PosChoice
+            label="Операция"
+            value={cash}
+            onChange={setCash}
+            options={[
+              ["in", "Внесение — положить в кассу"],
+              ["out", "Изъятие — забрать из кассы"],
+            ] as const}
+          />
+          <PosField label="Сумма" defaultValue="10 000" />
+          <PosLabel>Причина</PosLabel>
+          <PickList label="Причина" value="r" options={[["r", "Размен"]]} onChange={() => undefined} />
+          <PosField label="Примечание" size={44} placeholder="необязательно" />
+          <PosNote small>Изъятие на зарплату, оплату поставщику или доставку записывается в Деньги › Расходы.</PosNote>
+          <PosButton kind="go" onClick={close}>
+            Провести
+          </PosButton>
+        </PosModal>
+      )}
+      {win === "close" && (
+        <PosModal title="Закрытие смены" width={560} onClose={close}>
+          <PosRow label="Продажи" value="9 чеков · 184 500 ₸" strong />
+          <PosRow label="картой" value="129 500 ₸" />
+          <PosRow label="наличными" value="55 000 ₸" />
+          <PosRow label="возвраты" value="0 ₸" />
+          <PosRow label="Должно быть в кассе" value="75 000 ₸" strong />
+          <PosField label="Посчитайте наличные в кассе" strong placeholder="сколько по факту" />
+          <PosRow label="Расхождение" value="−500 ₸ недостача" strong />
+          <PosField label="Оставить на размен на завтра" strong size={48} defaultValue="20 000" />
+          <PosField label="Z-отчёт внешней кассы: сумма" strong size={48} />
+          <PosAsk text="Z-отчёт внешней кассы не введён. Закрыть смену без него? Его можно дописать в «Деньги › Смены»." okLabel="Закрыть без Z-отчёта" onYes={close} onNo={close} />
+          <PosButton kind="close" onClick={close}>
+            Закрыть смену
+          </PosButton>
+        </PosModal>
+      )}
+      {win === "pay" && (
+        <PosModal title="Оплата наличными · 39 100 ₸" width={480} onClose={close}>
+          <PosField label="Получено от покупателя" defaultValue="40 000" />
+          <PosBills
+            options={[
+              ["", "Без сдачи"],
+              ["40000", "40 000 ₸"],
+              ["50000", "50 000 ₸"],
+            ]}
+            onPick={() => undefined}
+          />
+          <PosTotal small label="Сдача" value="900 ₸" />
+          <div className="uk-rmk__actions">
+            <PosButton kind="plain" onClick={close}>
+              Отмена
+            </PosButton>
+            <PosButton kind="go" onClick={() => setWin("done")}>
               Провести оплату
-            </Button>
-          </PosCard>
-        )}
-        <CheckReceipt
-          store="Демо-магазин обуви"
-          title="Товарный чек № 418"
-          meta={["20.12.2026, 12:40", "Кассир: Айгерим"]}
-          lines={[
-            { name: "Ботильоны замша, чёрные · 38", qty: 1, price: "22 000 ₸", amount: "22 000 ₸" },
-            { name: "Туфли лодочки кожа, беж. · 37", qty: 1, price: "19 000 ₸", amount: "19 000 ₸" },
-          ]}
-          totals={[
-            ["Итого", "41 000 ₸"],
-            ["Наличными", "41 000 ₸"],
-            ["Сдача", "9 000 ₸"],
-          ]}
-          footer="Спасибо за покупку!"
+            </PosButton>
+          </div>
+        </PosModal>
+      )}
+      {win === "done" && (
+        <PosModal title="Чек № 418 проведён" width={520} onClose={close}>
+          <PosRow label="Итого" value="39 100 ₸" strong />
+          <PosRow label="Получено" value="40 000 ₸" />
+          <PosTotal small label="Сдача" value="900 ₸" />
+          <PosField label="№ фискального чека (внешняя касса), необязательно" size={48} inputMode="numeric" />
+          <div className="uk-rmk__actions">
+            <PosButton kind="plain" onClick={close}>
+              Печать
+            </PosButton>
+            <PosButton kind="plain" onClick={close}>
+              Отправить в WhatsApp
+            </PosButton>
+            <PosButton kind="go" onClick={close}>
+              Готово
+            </PosButton>
+          </div>
+        </PosModal>
+      )}
+      {win === "pin" && (
+        <PosConfirm
+          title="Нет на складе"
+          text="Ботильоны замша, чёрные · 39: на складе 0, в чеке 1. Продать всё равно? Подтверждает сотрудник с правом «Продажа без остатка»."
+          okLabel="Продать"
+          onConfirm={async () => close()}
+          onClose={close}
         />
-      </div>
+      )}
+      {win === "disc" && (
+        <PosModal title="Скидка · Туфли лодочки кожа, беж." width={480} onClose={close}>
+          <PosChoice
+            label="Скидка"
+            value="pct"
+            onChange={() => undefined}
+            options={[
+              ["sum", "Суммой, ₸"],
+              ["pct", "Процентом, %"],
+            ] as const}
+          />
+          <PosField label="Скидка, %" defaultValue="10" />
+          <PosRow label="Скидка на строку" value="1 900 ₸" strong />
+          <PosButton kind="go" onClick={() => setWin("pin")}>
+            Дальше — PIN-код
+          </PosButton>
+        </PosModal>
+      )}
+      {win === "return" && (
+        <PosModal title="Возврат по чеку № 418" width={640} onClose={close}>
+          <PosItem title="Ботильоны замша, чёрные · 38" sub="продано 1, можно вернуть 1" action={<PosQty label="Ботильоны · 38" value={1} max={1} onChange={() => undefined} />} />
+          <PosLabel>Причина возврата</PosLabel>
+          <PickList label="Причина возврата" value="o" options={[["o", "Другое"]]} onChange={() => undefined} />
+          <PosField label="Причина своими словами" size={44} defaultValue="не подошёл подъём" />
+          <PosButton kind="return" onClick={close}>
+            Вернуть 22 000 ₸ наличными
+          </PosButton>
+        </PosModal>
+      )}
+      {win === "find" && (
+        <PosModal title="Возврат: найти чек" width={520} onClose={close}>
+          <PosNote>Отсканируйте штрихкод с чека или найдите чек по номеру или дате.</PosNote>
+          <PosField label="Номер чека" size={48} inputMode="numeric" />
+          <PosField label="Дата покупки" size={48} placeholder="дд.мм.гггг" />
+          <PosButton kind="go" onClick={() => setWin("check")}>
+            Найти
+          </PosButton>
+          <PosItem title="Чек № 418 · 20.12.2026, 12:40" sub="2 позиции · 39 100 ₸" action={<PosButton kind="soft" onClick={() => setWin("check")}>Открыть</PosButton>} />
+        </PosModal>
+      )}
     </Block>
   );
 }

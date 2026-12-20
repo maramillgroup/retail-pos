@@ -38,6 +38,8 @@ import type { ReturnInput } from "./generated/ReturnInput";
 import type { CashOpInput } from "./generated/CashOpInput";
 import type { CloseShiftInput } from "./generated/CloseShiftInput";
 import type { ShiftReport } from "./generated/ShiftReport";
+import type { StaffPerson } from "./generated/StaffPerson";
+import type { LinkedCheck } from "./generated/LinkedCheck";
 import type { CartLineInput } from "./generated/CartLineInput";
 import type { PaymentInput } from "./generated/PaymentInput";
 import type { DocumentTotals } from "./generated/DocumentTotals";
@@ -123,6 +125,8 @@ export type {
   CashOpInput,
   CloseShiftInput,
   ShiftReport,
+  StaffPerson,
+  LinkedCheck,
   CartLineInput,
   PaymentInput,
   DocumentTotals,
@@ -301,9 +305,12 @@ export const api = {
       .join("&");
     return request<ProductList>("GET", `/stock/catalog${q ? `?${q}` : ""}`, { session });
   },
-  // РМК (ADR-0038): касса — расчёты и проверки на сервере.
+  // Касса (ADR-0038, ADR-0041) — расчёты и проверки на сервере.
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
-  openShift: (session: string, cashStart: number) => request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart }),
+  openShift: (session: string, cashStart: number, staff: Confirmation[] = []) =>
+    request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff }),
+  /** Кто это — бейдж или PIN сотрудника → имя; ничего не меняет (ADR-0041). */
+  identifyStaff: (session: string, confirmation: Confirmation) => request<StaffPerson>("POST", "/pos/staff/identify", { session }, { confirmation }),
   shiftReport: (session: string, typed: { counted?: number | null; z_sum?: number | null } = {}) => {
     const q = [typed.counted != null ? `counted=${typed.counted}` : "", typed.z_sum != null ? `z_sum=${typed.z_sum}` : ""].filter(Boolean).join("&");
     return request<ShiftReport>("GET", `/pos/shifts/current/report${q ? `?${q}` : ""}`, { session });

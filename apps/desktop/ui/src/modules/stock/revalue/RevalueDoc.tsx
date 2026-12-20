@@ -519,7 +519,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
       {!draft && doc.posted_at && (
         <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
-          Новые цены действуют в РМК, количество товара не изменилось.{" "}
+          Новые цены действуют в кассе, количество товара не изменилось.{" "}
           {doc.labels_printed_at ? `Этикетки напечатаны ${shortDateTime(doc.labels_printed_at).replace(",", " в")}: ` : "Не забудьте напечатать этикетки с новой ценой: "}
           {can(env, "stock.labels.print") ? <a href={labelsHref}>Печать этикеток ›</a> : "Печать этикеток"}
         </DoneBanner>

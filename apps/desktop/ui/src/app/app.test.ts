@@ -20,7 +20,7 @@ describe("разделы", () => {
     expect(sectionFromHash("#/money", ["home", "stock"])).toBeNull();
     expect(sectionFromHash("#/stock", ["home", "stock"])).toBe("stock");
   });
-  it("после входа — Главная, иначе первый раздел кроме РМК", () => {
+  it("после входа — Главная, иначе первый раздел кроме кассы", () => {
     expect(defaultSection(["pos", "home", "sales"])).toBe("home");
     expect(defaultSection(["pos", "sales"])).toBe("sales");
     expect(defaultSection([])).toBeNull();
@@ -43,7 +43,7 @@ it("платформа компьютера", () => {
 });
 
 describe("скан штрихкода открывает карточку товара (ADR-0027 п. 6)", () => {
-  it("везде, кроме РМК, документов склада, печати этикеток; бейдж — не товар", () => {
+  it("везде, кроме кассы, документов склада, печати этикеток; бейдж — не товар", () => {
     expect(scanOpensCard("#/stock", "2000000000015")).toBe(true);
     expect(scanOpensCard("#/stock/products", "2000000000015")).toBe(true);
     expect(scanOpensCard("#/stock/places", "2000000000015")).toBe(true);

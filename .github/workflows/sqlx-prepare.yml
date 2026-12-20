@@ -53,7 +53,7 @@ jobs:
           PGPASSWORD: owner
         run: |
           find crates -path "*/migrations/*.up.sql" | awk -F/ '{print $NF"\t"$0}' | sort | cut -f2 | while read -r f; do
-            psql -h 127.0.0.1 -U retail_owner -d retail_prepare -v ON_ERROR_STOP=1 -q -f "$f"
+            psql -h 127.0.0.1 -U retail_owner -d retail_prepare -v ON_ERROR_STOP=1 -q -1 -f "$f"
           done
       - name: cargo sqlx prepare
         env:

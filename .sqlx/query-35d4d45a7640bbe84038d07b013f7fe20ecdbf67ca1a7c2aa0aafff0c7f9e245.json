@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reasons (id, tenant_id, operation, name, is_system)\n         SELECT gen_random_uuid(), $1, op, 'другое', true\n         FROM unnest(ARRAY['writeoff', 'return', 'cash_diff', 'cash_in', 'cash_out']) AS op\n         ON CONFLICT (tenant_id, operation, name) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35d4d45a7640bbe84038d07b013f7fe20ecdbf67ca1a7c2aa0aafff0c7f9e245"
+}

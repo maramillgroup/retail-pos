@@ -1,4 +1,4 @@
-//! API РМК (ТЗ §9.1, §6.6; ADR-0038): смена, сотрудники на смене, чек продажи и возврата, внесение и изъятие,
+//! API кассы (ТЗ §9.1, §6.6; ADR-0038): смена, сотрудники на смене, чек продажи и возврата, внесение и изъятие,
 //! закрытие смены. Все расчёты — на сервере; суммы — в тиынах.
 
 use serde::{Deserialize, Serialize};
@@ -54,6 +54,29 @@ pub struct StaffOnShift {
 pub struct OpenShiftInput {
     #[ts(type = "number")]
     pub cash_start: i64,
+    /// Другие сотрудники — бейджем или PIN в окне открытия смены (макет RMK; ADR-0041).
+    #[serde(default)]
+    pub staff: Vec<Confirmation>,
+}
+
+/// Кто это: бейдж или PIN сотрудника → имя (окно открытия смены, бейдж в поле скана — продавец; ADR-0041).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StaffPerson {
+    pub user_id: Uuid,
+    pub name: String,
+    pub role_name: String,
+}
+
+/// Связанный чек: возврат по чеку продажи (окно чека, замечание 287).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LinkedCheck {
+    pub id: Uuid,
+    pub number: Option<i32>,
+    pub at: String,
+    #[ts(type = "number")]
+    pub total: i64,
 }
 
 /// «+ Добавить» на смену: бейдж или PIN сотрудника.
@@ -72,6 +95,11 @@ pub struct CartLineInput {
     #[serde(default)]
     #[ts(type = "number")]
     pub discount: i64,
+    /// Ручная скидка процентом, сотые доли процента (1000 = 10 %); сумму считает сервер — вместо `discount`
+    /// (замечание 278).
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub discount_bp: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -233,6 +261,8 @@ pub struct CheckView {
     pub original_number: Option<i32>,
     pub original_check_id: Option<Uuid>,
     pub return_reason: Option<String>,
+    /// Продажа: возвраты по ней.
+    pub returns: Vec<LinkedCheck>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -247,6 +277,8 @@ pub struct CheckSummary {
     #[ts(type = "number")]
     pub total: i64,
     pub seller: Option<String>,
+    /// Способ оплаты: `cash`, `card`, `mixed`; отложенный — пусто (столбец «Оплата» истории, макет RMK).
+    pub pay: String,
 }
 
 /// Возврат по чеку продажи: строки и количество, причина, PIN (ТЗ §9.1). Деньги — тем же способом оплаты.

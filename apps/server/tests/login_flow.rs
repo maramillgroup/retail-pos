@@ -137,7 +137,7 @@ async fn owner_registers_device_then_logs_in_by_pin_and_must_change_temporary_pi
     assert_eq!(
         menu(&me.body),
         [
-            "РМК",
+            "Касса",
             "Главная",
             "Продажи",
             "Склад",
@@ -206,7 +206,7 @@ async fn seller_logs_in_by_badge_and_sees_only_allowed_sections() {
     let me = call(&app, "GET", "/api/v1/auth/me", &[("authorization", &auth)], None).await;
     assert_eq!(
         menu(&me.body),
-        ["РМК", "Главная", "Продажи", "Склад", "Персонал", "Помощник"]
+        ["Касса", "Главная", "Продажи", "Склад", "Персонал", "Помощник"]
     );
     let roles = call(&app, "GET", "/api/v1/auth/roles", &[("authorization", &auth)], None).await;
     assert_eq!(roles.status, StatusCode::FORBIDDEN);

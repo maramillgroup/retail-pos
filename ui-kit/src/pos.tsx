@@ -1,46 +1,271 @@
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
+import type { ConfirmBy } from "./confirm";
+import { PinEntry } from "./pin";
+import { useScanner } from "./scanner";
 
 /**
- * РМК (макет RMK; ADR-0038): красная полоса сверху — знак кассы (возврат — оранжевая), слева — поиск и корзина,
- * справа — продавец, итог, способ оплаты и «Оплатить», снизу — плитки «Возврат», «Отложенные», «История»,
- * «Внесение / изъятие». Кнопки — из набора ui-kit (ADR-0036 п. 1): «Оплатить» — главная 48 px, плитки — вторичные 48 px.
+ * Касса — кассовый размер (ADR-0041; макет RMK, `project/RMK.dc.html`): касса — особый экран для быстрой работы и
+ * сенсора, поэтому детали крупнее набора склада: поля 44–56 px, текст 15–20 px, «Оплатить» 76 px / 22 px на красном,
+ * «Открыть смену» 60 px. Размеры — из разметки макета, цвета — токены.
  */
+
+/** Экран кассы: полоса (продажа — красная, возврат — коричневая), чек слева, итог и оплата справа (360 px), плитки снизу. */
 export function PosScreen({
   mode,
   bar,
   main,
   side,
-  tiles,
+  keys,
   embedded,
 }: {
-  /** На витрине — в рамке, а не во всё окно. */
-  embedded?: boolean;
   mode: "sale" | "return";
   bar: ReactNode;
   main: ReactNode;
   side: ReactNode;
-  tiles: ReactNode;
+  keys: ReactNode;
+  /** На витрине — в рамке, а не во всё окно. */
+  embedded?: boolean;
 }) {
+  useEffect(() => {
+    if (embedded) return;
+    // «Назад» кассы стоит над значком меню: после выхода курсор уже на нём — подсказка и раскрытие меню ждут, пока мышь
+    // сдвинется (замечание 292).
+    return () => {
+      const root = document.documentElement;
+      root.dataset.nohover = "true";
+      let from: [number, number] | null = null;
+      const move = (e: MouseEvent) => {
+        if (!from) from = [e.clientX, e.clientY];
+        else if (Math.abs(e.clientX - from[0]) + Math.abs(e.clientY - from[1]) > 6) {
+          delete root.dataset.nohover;
+          window.removeEventListener("mousemove", move);
+        }
+      };
+      window.addEventListener("mousemove", move);
+    };
+  }, [embedded]);
   return (
     <div className="uk-rmk" data-mode={mode} data-embedded={embedded ? "true" : undefined}>
       <header className="uk-rmk__bar">{bar}</header>
-      <div className="uk-rmk__body">
-        <section className="uk-rmk__main" aria-label="Чек">
+      <div className="uk-rmk__grid">
+        <section className="uk-rmk__check" aria-label="Чек">
           {main}
         </section>
-        <aside className="uk-rmk__side" aria-label="Оплата">
+        <aside className="uk-rmk__side" aria-label="Итог и оплата">
           {side}
         </aside>
       </div>
-      <nav className="uk-rmk__tiles" aria-label="Действия кассы">
-        {tiles}
+      <nav className="uk-rmk__keys" aria-label="Операции">
+        {keys}
       </nav>
     </div>
   );
 }
 
-/** Блок правой колонки РМК: продавец, итоги. */
+/** «Назад» на полосе — 40 px, полупрозрачная белая. */
+export function PosBack({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="uk-rmk__back" aria-label={label} title={label} onClick={onClick}>
+      ‹
+    </button>
+  );
+}
+
+/** Кнопка полосы: «+ Добавить» (36 px, полупрозрачная) или «Закрыть смену» (40 px, белый контур); текст прячется на узком окне. */
+export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "outline"; label: string; text: string; onClick: () => void }) {
+  return (
+    <button type="button" className={`uk-rmk__barbtn uk-rmk__barbtn--${kind}`} aria-label={label} title={label} onClick={onClick}>
+      <span aria-hidden="true">{kind === "soft" ? "+" : "⏻"}</span>
+      <span className="uk-rmk__barbtn-text">{text}</span>
+    </button>
+  );
+}
+
+/** «● На связи» / «● Нет связи» на полосе. */
+export function PosLink({ online }: { online: boolean }) {
+  return (
+    <span className="uk-rmk__net" data-online={online ? "true" : "false"}>
+      <span className="uk-rmk__dot" aria-hidden="true" />
+      <span className="uk-rmk__net-text">{online ? "На связи" : "Нет связи"}</span>
+    </span>
+  );
+}
+
+/** Поле скана 60 px со значком штрихкода (поле 56 px, текст 17 px); `results` — список под полем. */
+export function PosScan({
+  value,
+  onChange,
+  onKeyDown,
+  inputRef,
+  results,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+  inputRef?: Ref<HTMLInputElement>;
+  results?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="uk-rmk__scanwrap">
+      <div className="uk-rmk__scan">
+        <span className="uk-rmk__scanicon" aria-hidden="true">
+          ▥
+        </span>
+        <label htmlFor={id} className="uk-visually-hidden">
+          Сканер или поиск товара
+        </label>
+        <input
+          id={id}
+          ref={inputRef}
+          type="text"
+          autoComplete="off"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Отсканируйте товар или начните вводить название или артикул"
+        />
+      </div>
+      {results}
+    </div>
+  );
+}
+
+/** Найденные товары под полем скана; внизу — подсказка про остаток. */
+export function PosResults({ children }: { children: ReactNode }) {
+  return (
+    <div className="uk-rmk__results" role="listbox" aria-label="Найденные товары">
+      {children}
+      <div className="uk-rmk__hint">Нажмите размер, чтобы добавить его в чек. Цифра после точки — остаток в магазине.</div>
+    </div>
+  );
+}
+
+export function PosResult({ name, meta, sizes }: { name: string; meta: string; sizes: ReactNode }) {
+  return (
+    <div className="uk-rmk__result">
+      <span className="uk-rmk__result-text">
+        <b>{name}</b>
+        <small>{meta}</small>
+      </span>
+      <span className="uk-rmk__sizes">{sizes}</span>
+    </div>
+  );
+}
+
+/** Размер в результатах — 52×42 px; без остатка — серый зачёркнутый. */
+export function PosSize({ label, none, onClick, ariaLabel }: { label: string; none: boolean; onClick: () => void; ariaLabel: string }) {
+  return (
+    <button type="button" className="uk-rmk__size" data-none={none ? "true" : undefined} aria-label={ariaLabel} onClick={onClick}>
+      {label}
+    </button>
+  );
+}
+
+export interface PosLine {
+  key: string;
+  n: number;
+  name: string;
+  code: string;
+  stock: ReactNode;
+  qty: number;
+  price: string;
+  disc: string;
+  sum: string;
+}
+
+/**
+ * Строки чека (макет RMK): №, товар с кодом размера, «В магазине», «− N +» (34 px), цена, скидка, сумма, ×. Уже 1250 px
+ * «№» и «В магазине» — под названием, уже 1050 px — и «Скидка»; «Сумма» и × видны всегда (замечание 266).
+ */
+export function PosLines({
+  lines,
+  onDec,
+  onInc,
+  onRemove,
+  onDisc,
+}: {
+  lines: PosLine[];
+  onDec: (key: string) => void;
+  onInc: (key: string) => void;
+  onRemove: (key: string) => void;
+  onDisc?: (key: string) => void;
+}) {
+  if (lines.length === 0)
+    return (
+      <div className="uk-rmk__lines uk-rmk__lines--empty">
+        <b>Чек пуст</b>
+        <span>Отсканируйте первый товар</span>
+      </div>
+    );
+  return (
+    <div className="uk-rmk__lines">
+      <table className="uk-rmk__table" aria-label="Чек">
+        <thead>
+          <tr>
+            <th data-c="n">№</th>
+            <th>Товар</th>
+            <th data-c="st">В магазине</th>
+            <th>Кол-во</th>
+            <th>Цена</th>
+            <th data-c="ds">Скидка</th>
+            <th>Сумма</th>
+            <th>
+              <span className="uk-visually-hidden">Убрать</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.key}>
+              <td data-c="n">{l.n}</td>
+              <td>
+                <span className="uk-rmk__item">
+                  <b>{l.name}</b>
+                  <small>{l.code}</small>
+                  <span className="uk-rmk__narrow">
+                    {l.stock} <em>{l.disc}</em>
+                  </span>
+                </span>
+              </td>
+              <td data-c="st">{l.stock}</td>
+              <td>
+                <span className="uk-rmk__qty">
+                  <button type="button" aria-label={`Меньше: ${l.name}`} onClick={() => onDec(l.key)}>
+                    −
+                  </button>
+                  <b>{l.qty}</b>
+                  <button type="button" aria-label={`Больше: ${l.name}`} onClick={() => onInc(l.key)}>
+                    +
+                  </button>
+                </span>
+              </td>
+              <td>{l.price}</td>
+              <td data-c="ds">
+                {onDisc && !l.disc ? (
+                  <button type="button" className="uk-rmk__disc" onClick={() => onDisc(l.key)}>
+                    Скидка
+                  </button>
+                ) : (
+                  <em>{l.disc}</em>
+                )}
+              </td>
+              <td className="uk-rmk__sum">{l.sum}</td>
+              <td>
+                <button type="button" className="uk-rmk__x" aria-label={`Убрать из чека: ${l.name}`} onClick={() => onRemove(l.key)}>
+                  ×
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Белая карточка правой колонки (12 px, отступ 14×16). */
 export function PosCard({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <div className="uk-rmk__card" role={label ? "group" : undefined} aria-label={label}>
@@ -49,17 +274,7 @@ export function PosCard({ children, label }: { children: ReactNode; label?: stri
   );
 }
 
-/** Итог чека крупно (макет RMK). */
-export function PosTotal({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="uk-rmk__total" role="status" aria-label={`${label}: ${value}`}>
-      <span>{label}</span>
-      <b>{value}</b>
-    </div>
-  );
-}
-
-/** Строка «подпись — значение» в итогах и отчёте смены. */
+/** Строка «подпись — значение» (15 px). */
 export function PosRow({ label, value, strong }: { label: ReactNode; value: ReactNode; strong?: boolean }) {
   return (
     <div className="uk-rmk__row" data-strong={strong ? "true" : undefined}>
@@ -67,6 +282,472 @@ export function PosRow({ label, value, strong }: { label: ReactNode; value: Reac
       <span>{value}</span>
     </div>
   );
+}
+
+/** Итог чека: подпись 18 px, сумма 38 px; `small` — в окне чека (17 / 26 px). */
+export function PosTotal({ label, value, small }: { label: string; value: string; small?: boolean }) {
+  return (
+    <div className="uk-rmk__total" data-small={small ? "true" : undefined} role="status" aria-label={`${label}: ${value}`}>
+      <span>{label}</span>
+      <b>{value}</b>
+    </div>
+  );
+}
+
+/** Способы оплаты — три кнопки 52 px с подписью клавиши. */
+export function PosPayMethods<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: readonly (readonly [T, string, string])[];
+}) {
+  return (
+    <div className="uk-rmk__paym" role="radiogroup" aria-label="Способ оплаты">
+      {options.map(([v, label, key]) => (
+        <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onChange(v)}>
+          <span>{label}</span>
+          <small>{key}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** «Оплатить 54 800 ₸» — 76 px, 22 px, на красном (возврат — на коричневом); клавиша F2. */
+export function PosPay({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="uk-rmk__pay" disabled={disabled} onClick={onClick}>
+      <span>{label}</span>
+      <small>F2</small>
+    </button>
+  );
+}
+
+/** Плитка операции — 60 px, текст 15 px жирный, подпись клавиши; `tone="return"` — «Возврат». */
+export function PosKey({ label, keyName, tone, onClick }: { label: string; keyName: string; tone?: "return"; onClick: () => void }) {
+  return (
+    <button type="button" className="uk-rmk__key" data-tone={tone} onClick={onClick}>
+      <span>{label}</span>
+      <small>{keyName}</small>
+    </button>
+  );
+}
+
+/**
+ * Окно кассы (макет RMK): затемнение, окно сверху, скругление 16 px, отступ 20×24, заголовок 20 px, «×» 44 px; Esc —
+ * закрыть. `width` по макету — 520 / 560 / 640 / 900; `center` — по центру (открытие смены, 28 px отступ).
+ */
+export function PosModal({
+  title,
+  width = 560,
+  onClose,
+  head,
+  aside,
+  children,
+  center,
+}: {
+  title: string;
+  width?: 480 | 520 | 560 | 640 | 900;
+  onClose?: () => void;
+  /** Слева от заголовка («‹ История»). */
+  head?: ReactNode;
+  /** Справа вместо «×» («‹ На главную»). */
+  aside?: ReactNode;
+  children: ReactNode;
+  center?: boolean;
+}) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    box.current?.querySelector<HTMLElement>("input, [aria-haspopup], .uk-rmk__btn")?.focus();
+    // Esc закрывает только верхнее окно (окно PIN поверх окна кассы).
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || !close.current) return;
+      const all = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      if (all[all.length - 1] === box.current) close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      prev?.focus();
+    };
+  }, []);
+  return (
+    <div className="uk-rmk__scrim" data-center={center ? "true" : undefined} onMouseDown={(e) => onClose && e.target === e.currentTarget && onClose()}>
+      <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
+        <div className="uk-rmk__modal-head">
+          {head}
+          <h2 id={id}>{title}</h2>
+          {aside}
+          {onClose && !aside && (
+            <button type="button" className="uk-rmk__close" aria-label="Закрыть" onClick={onClose}>
+              ×
+            </button>
+          )}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Поле кассы: подпись над полем; `size` — 52 (суммы, 20 px жирный), `badge` (52 px, 17 px — бейдж или PIN), 48 или
+ * 44 px; `strong` — подпись 14 px жирная (окна смены); ошибка — под полем.
+ */
+export function PosField({
+  label,
+  size = 52,
+  error,
+  hideLabel,
+  strong,
+  inputRef,
+  ...input
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
+  label: string;
+  size?: 44 | 48 | 52 | "badge";
+  error?: string | null;
+  hideLabel?: boolean;
+  strong?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+}) {
+  const id = useId();
+  return (
+    <div className="uk-rmk__field">
+      <label htmlFor={id} className={hideLabel ? "uk-visually-hidden" : undefined} data-strong={strong ? "true" : undefined}>
+        {label}
+      </label>
+      <input ref={inputRef} id={id} data-size={size} aria-invalid={error ? true : undefined} {...input} />
+      {error && (
+        <span className="uk-rmk__err" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Подпись к списку или блоку (13 px, серая). */
+export function PosLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
+  return (
+    <label className="uk-rmk__label" htmlFor={htmlFor}>
+      {children}
+    </label>
+  );
+}
+
+/** Текст окна (14 px, второстепенный) и подсказка (13 px). */
+export function PosNote({ children, small }: { children: ReactNode; small?: boolean }) {
+  return <span className={small ? "uk-rmk__note uk-rmk__note--s" : "uk-rmk__note"}>{children}</span>;
+}
+
+/** Ошибка кассового окна — у поля или над кнопкой. */
+export function PosError({ children }: { children: ReactNode }) {
+  return (
+    <span className="uk-rmk__err" role="alert">
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Кнопки кассы по макету: `go` — зелёная 52 px («Провести», «Отложить текущий чек»), `soft` — 44 px, зелёный контур
+ * («Продолжить»), `plain` — серая 48 px («Печать копии», «Нет»), `return` — коричневая 48 px («Оформить возврат»),
+ * `close` — тёмная 56 px («Закрыть смену»), `open` — красная 60 px («Открыть смену»), `link` — ссылка («‹ На главную»).
+ */
+export function PosButton({
+  kind,
+  children,
+  disabled,
+  small,
+  onClick,
+}: {
+  kind: "go" | "soft" | "plain" | "return" | "close" | "open" | "link";
+  children: ReactNode;
+  disabled?: boolean;
+  /** 40 px — «Окончание работы», «‹ История». */
+  small?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className={`uk-rmk__btn uk-rmk__btn--${kind}`} data-small={small ? "true" : undefined} disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+/** Выбор карточками 52 px рядом («Внесение — положить в кассу» / «Изъятие — забрать из кассы»). */
+export function PosChoice<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: readonly (readonly [T, string])[];
+}) {
+  return (
+    <div className="uk-rmk__choice" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onChange(v)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Сотрудник на смене — зелёная строка 48 px «✓ Имя — примечание»; закончил работу — серая. */
+export function PosStaff({ name, note, here = true, action }: { name: string; note: string; here?: boolean; action?: ReactNode }) {
+  return (
+    <div className="uk-rmk__staff" data-here={here ? "true" : "false"}>
+      <span>
+        <b>{here ? `✓ ${name}` : name}</b> <small>{note}</small>
+      </span>
+      {action}
+    </div>
+  );
+}
+
+/** Итоги смены плашками (история): продажи, возвраты, итог. */
+export function PosStat({ label, value, tone }: { label: string; value: string; tone?: "sale" | "return" }) {
+  return (
+    <div className="uk-rmk__stat" data-tone={tone}>
+      <small>{label}</small>
+      <b>{value}</b>
+    </div>
+  );
+}
+
+/** Отложенный чек, найденный чек, связанный возврат — рамка 10 px: заголовок, подпись, кнопка справа. */
+export function PosItem({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="uk-rmk__item-box">
+      <span className="uk-rmk__item">
+        <b>{title}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      {action}
+    </div>
+  );
+}
+
+/** Количество «− N +» (34 px) с пределами — возврат по чеку. */
+export function PosQty({ label, value, min = 0, max, onChange }: { label: string; value: number; min?: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <span className="uk-rmk__qty" role="group" aria-label={label}>
+      <button type="button" aria-label={`Меньше: ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>
+        −
+      </button>
+      <b aria-live="polite">{value}</b>
+      <button type="button" aria-label={`Больше: ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
+        +
+      </button>
+    </span>
+  );
+}
+
+/** Быстрые суммы в окне оплаты (замечание 268): «Без сдачи», ближайшие купюры — кнопки 48 px. */
+export function PosBills({ options, onPick }: { options: readonly (readonly [string, string])[]; onPick: (v: string) => void }) {
+  return (
+    <div className="uk-rmk__bills" role="group" aria-label="Быстрые суммы">
+      {options.map(([v, text]) => (
+        <button key={text} type="button" onClick={() => onPick(v)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Вопрос внутри окна (макет RMK, «Окончание работы»): рамка 2 px, текст 17 px, «Нет» / действие 48 px. */
+export function PosAsk({ text, okLabel = "Подтвердить", noLabel = "Нет", onYes, onNo }: { text: ReactNode; okLabel?: string; noLabel?: string; onYes: () => void; onNo: () => void }) {
+  const ok = useRef<HTMLButtonElement>(null);
+  useEffect(() => ok.current?.focus(), []);
+  return (
+    <div className="uk-rmk__ask" role="alertdialog" aria-label={typeof text === "string" ? text : undefined}>
+      <span className="uk-rmk__ask-text">{text}</span>
+      <div className="uk-rmk__actions">
+        <button type="button" className="uk-rmk__btn uk-rmk__btn--plain" onClick={onNo}>
+          {noLabel}
+        </button>
+        <button ref={ok} type="button" className="uk-rmk__btn uk-rmk__btn--go" onClick={onYes}>
+          {okLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Подтверждение PIN-кодом в кассе (макет RMK): окно 480 px по центру, заголовок 21 px, текст 15 px, серый блок
+ * «Отсканируйте свой бейдж или введите PIN-код» с полем PIN (общий компонент, ADR-0036 п. 2), «Отмена» / действие 48
+ * px. Скан бейджа подтверждает сразу; ошибка сервера — в окне, окно остаётся.
+ */
+export function PosConfirm({
+  title,
+  text,
+  okLabel,
+  tone = "go",
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  text?: ReactNode;
+  okLabel: string;
+  tone?: "go" | "return" | "close";
+  onConfirm: (by: ConfirmBy) => Promise<void>;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pin = useRef<HTMLInputElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    pin.current?.focus();
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const all = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      if (all[all.length - 1] === box.current) close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      prev?.focus();
+    };
+  }, []);
+  const run = async (by: ConfirmBy) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm(by);
+    } catch (e) {
+      setCode("");
+      setError(e instanceof Error ? e.message : "Не удалось выполнить");
+    } finally {
+      setBusy(false);
+    }
+  };
+  useScanner((badge) => {
+    if (!busy) void run({ by: "badge", code: badge });
+  });
+  const submit = () => {
+    if (code.length !== 4) return setError("Введите PIN-код из 4 цифр или отсканируйте бейдж");
+    void run({ by: "pin", pin: code, user_id: null });
+  };
+  return (
+    <div className="uk-rmk__scrim" data-center="true" data-top="true" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form
+        ref={box as Ref<HTMLFormElement>}
+        className="uk-rmk__modal uk-rmk__confirm"
+        data-w="480"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <h2 id={id}>{title}</h2>
+        {text && <span className="uk-rmk__confirm-text">{text}</span>}
+        <div className="uk-rmk__pinbox">
+          <span>Отсканируйте свой бейдж или введите PIN-код</span>
+          <PinEntry
+            place="dialog"
+            inputRef={pin}
+            value={code}
+            onChange={(v) => {
+              setCode(v);
+              if (error) setError(null);
+            }}
+            onReject={() => setError("В PIN-коде только цифры")}
+          />
+        </div>
+        {error && (
+          <span className="uk-rmk__err" role="alert">
+            {error}
+          </span>
+        )}
+        <div className="uk-rmk__actions">
+          <button type="button" className="uk-rmk__btn uk-rmk__btn--plain" onClick={onClose}>
+            Отмена
+          </button>
+          <button type="submit" className={`uk-rmk__btn uk-rmk__btn--${tone === "close" ? "close-s" : tone}`} disabled={busy}>
+            {okLabel}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */
+export function PosToast({ message, onDone }: { message: string; onDone: () => void }) {
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const t = window.setTimeout(() => done.current(), 3500);
+    return () => window.clearTimeout(t);
+  }, [message]);
+  return (
+    <div className="uk-rmk__toast" role="status">
+      {message}
+    </div>
+  );
+}
+
+/** Строка состояния в области чека: «Добавлено: …» (зелёная) или ошибка скана (красная). */
+export function PosNotice({ kind = "ok", children }: { kind?: "ok" | "error"; children: ReactNode }) {
+  return (
+    <div className="uk-rmk__notice" data-kind={kind} role={kind === "error" ? "alert" : "status"}>
+      {children}
+    </div>
+  );
+}
+
+/** Подписи полосы: смена (прячется уже 1250 px) и «На смене: …» (подпись прячется уже 1050 px). */
+export function PosShiftText({ children }: { children: ReactNode }) {
+  return <span className="uk-rmk__shift">{children}</span>;
+}
+
+export function PosCrew({ names, children }: { names: string; children?: ReactNode }) {
+  return (
+    <span className="uk-rmk__crew">
+      <span className="uk-rmk__crew-label">На смене:</span>
+      <strong title={names}>{names}</strong>
+      {children}
+    </span>
+  );
+}
+
+/** Строка сведений чека 14 px: вид, дата, продавец, кассир. */
+export function PosMeta({ items }: { items: string[] }) {
+  return (
+    <div className="uk-rmk__meta">
+      {items.map((t) => (
+        <span key={t}>{t}</span>
+      ))}
+    </div>
+  );
+}
+
+/** Растяжка полосы: дальше — «На связи» и «Закрыть смену» справа. */
+export function PosFill() {
+  return <span className="uk-rmk__fill" />;
 }
 
 export interface ReceiptLine {

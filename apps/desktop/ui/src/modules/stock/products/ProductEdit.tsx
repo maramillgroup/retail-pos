@@ -478,7 +478,7 @@ export function ProductEdit({
               }}
             />}
         </PanelRow>
-        <span className="uk-sp__note">Новая цена сразу действует в РМК. Этикетки с новой ценой можно напечатать после сохранения.</span>
+        <span className="uk-sp__note">Новая цена сразу действует в кассе. Этикетки с новой ценой можно напечатать после сохранения.</span>
       </PanelSection>
       {confirm && (
         <ConfirmDialog
