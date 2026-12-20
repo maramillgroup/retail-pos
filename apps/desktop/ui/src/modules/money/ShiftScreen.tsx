@@ -139,7 +139,7 @@ function ZDialog({ session, id, onDone, onClose }: { session: string; id: string
     const v = parseMoneyField(sum, rules);
     if (v === null) return setError("Введите сумму Z-отчёта");
     try {
-      await api.setShiftZ(session, id, v, no.trim() || null);
+      await api.setShiftZ(session, id, { z_sum: v, z_number: no.trim() || null });
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось сохранить Z-отчёт");

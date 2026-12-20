@@ -338,9 +338,6 @@ export const api = {
     return request<ReceiptList>("GET", `/pos/receipts${qs ? `?${qs}` : ""}`, { session });
   },
   receipt: (session: string, id: string) => request<CheckView>("GET", `/pos/receipts/${id}`, { session }),
-  /** Z-отчёт закрытой смены дописывает владелец или управляющий (ADR-0040 п. 1). */
-  setShiftZ: (session: string, id: string, z_sum: number, z_number: string | null) =>
-    request<unknown>("POST", `/pos/shifts/${id}/z`, { session }, { z_sum, z_number }),
   lockScreenUsers: (device: string) => request<LockScreenUser[]>("GET", "/auth/lock-screen/users", { device }),
   loginPin: (device: string, userId: string, pin: string) =>
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),

@@ -13,6 +13,9 @@ const MENU_KEY = "retail.menu_mode";
 const PIN_PAD_KEY = "retail.pin_pad";
 /** Что делать с товарным чеком после оплаты (ADR-0038 п. 7) — настройка этого компьютера кассы. */
 const AFTER_PAY_KEY = "retail.after_pay";
+/** Чековый принтер и лента — этого компьютера кассы (ADR-0044 п. 3). */
+const RECEIPT_PRINTER_KEY = "retail.receipt_printer";
+const RECEIPT_TAPE_KEY = "retail.receipt_tape";
 export type AfterPay = "print" | "none" | "ask";
 
 function get(key: string): string | null {
@@ -81,6 +84,18 @@ export const prefs = {
   },
   saveAfterPay(v: AfterPay) {
     set(AFTER_PAY_KEY, v === "ask" ? null : v);
+  },
+  receiptPrinter(): string | null {
+    return get(RECEIPT_PRINTER_KEY);
+  },
+  saveReceiptPrinter(name: string | null) {
+    set(RECEIPT_PRINTER_KEY, name);
+  },
+  receiptTape(): 80 | 58 {
+    return get(RECEIPT_TAPE_KEY) === "58" ? 58 : 80;
+  },
+  saveReceiptTape(mm: 80 | 58) {
+    set(RECEIPT_TAPE_KEY, mm === 80 ? null : "58");
   },
   pinPad(): boolean {
     return get(PIN_PAD_KEY) === "1";

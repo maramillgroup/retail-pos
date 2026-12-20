@@ -8,6 +8,13 @@ import { readSeed } from "./seed";
  */
 const seed = readSeed();
 
+
+/** «Закрыть смену» — из меню кассы ☰ (ТЗ §9.1, замечание 326). */
+async function menuCloseShift(page: Page) {
+  await page.getByRole("button", { name: "Меню кассы" }).click();
+  await page.getByRole("menu", { name: "Меню кассы" }).getByRole("menuitem", { name: "Закрыть смену" }).click();
+}
+
 async function enter(page: Page) {
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);
@@ -32,7 +39,7 @@ test("Касса: смена → продажа → чек → возврат �
   });
   // Смена могла остаться открытой от прошлого прогона — тогда сразу продажа.
   const open = page.getByRole("button", { name: "Открыть смену" });
-  const sale = page.getByRole("heading", { name: "Касса · Продажа" });
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
     await page.getByLabel("Наличные в кассе на начало").fill("10000");
@@ -89,7 +96,7 @@ test("Касса: смена → продажа → чек → возврат �
   await expect(page.getByText(/^Внесено 5\s000\s₸$/)).toBeVisible();
 
   // Закрытие смены: посчитано = должно быть, расхождения нет.
-  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
@@ -133,7 +140,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await page.evaluate(() => {
     window.location.hash = "#/pos";
   });
-  const sale = page.getByRole("heading", { name: "Касса · Продажа" });
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
   const openDlg = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(openDlg.or(sale)).toBeVisible();
   if (await openDlg.isVisible()) {
@@ -154,10 +161,18 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   }
   await expect(sale).toBeVisible();
 
-  // Полоса по макету: «Назад» 40 px, «На связи» (283), «Закрыть смену» — белый контур 40 px.
+  // 326: шапка по ТЗ §9.1 — «← Касса ● ☰»: «Назад» 40 px, точка связи, меню ☰ со сменой, «Кто на смене» и
+  // «Закрыть смену».
   expect((await box(page.getByRole("button", { name: "На главную" }))).height).toBe(40);
-  await expect(page.getByText("На связи", { exact: true })).toBeVisible();
-  expect((await box(page.getByRole("button", { name: "Закрыть смену" }))).height).toBe(40);
+  await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "На связи" })).toBeVisible();
+  await page.getByRole("button", { name: "Меню кассы" }).click();
+  const menu = page.getByRole("menu", { name: "Меню кассы" });
+  await expect(menu).toContainText(/Смена № \d+ с \d\d:\d\d · в кассе/);
+  await expect(menu.getByRole("menuitem", { name: /^Кто на смене: / })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Закрыть смену" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   // Один на смене — он и продавец (ADR-0041); подпись «Продавец» (283).
   await expect(page.getByText("Продавец", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Продавец", exact: true })).toContainText("Дарья С.");
@@ -301,7 +316,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   // 292: после выхода из кассы подсказка значка меню не всплывает под неподвижным курсором.
   const back = page.getByRole("button", { name: "На главную" });
   await back.click();
-  await expect(page.getByRole("heading", { name: "Касса · Продажа" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Касса", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.dataset.nohover)).toBe("true");
   const tip = await page.locator("[data-menu-toggle]").evaluate((el) => getComputedStyle(el, "::after").content);
   expect(tip === "none" || tip === "normal").toBe(true);
@@ -326,7 +341,7 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
     window.location.hash = "#/pos";
   });
   const open = page.getByRole("button", { name: "Открыть смену" });
-  const sale = page.getByRole("heading", { name: "Касса · Продажа" });
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
     await page.getByLabel("Наличные в кассе на начало").fill("0");
@@ -364,12 +379,14 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   await done.getByRole("button", { name: "Готово" }).click();
-  // 275: «Возврат» — поиск чека по номеру.
+  // 275, 327: «Возврат» — одно поле «Номер чека или скан», подходящие чеки при наборе, выбор сразу открывает возврат.
   await page.getByRole("button", { name: /^Возврат F3$/ }).click();
   const find = page.getByRole("dialog", { name: "Возврат: найти чек" });
-  await find.getByLabel("Номер чека").fill(String(no));
-  await find.getByRole("button", { name: "Найти" }).click();
-  await expect(page.getByRole("dialog", { name: `Чек № ${no}` })).toBeVisible();
+  await find.getByLabel("Номер чека или скан").fill(String(no));
+  const found = find.getByRole("listbox", { name: "Подходящие чеки" });
+  await expect(found.getByText(new RegExp(`^Чек № ${no} · `))).toBeVisible();
+  await found.getByRole("button", { name: "Вернуть" }).first().click();
+  await expect(page.getByRole("dialog", { name: `Возврат по чеку № ${no}` })).toBeVisible();
   await page.keyboard.press("Escape");
   // 277: изъятие больше наличных — ошибка до PIN.
   await page.getByRole("button", { name: /^Внесение \/ изъятие F8$/ }).click();
@@ -385,7 +402,7 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   await page.getByRole("button", { name: /, размер / }).first().click();
   await page.getByRole("button", { name: /^Отложенные/ }).click();
   await page.getByRole("button", { name: /^Отложить текущий чек/ }).click();
-  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   await close.getByLabel("Посчитайте наличные в кассе").fill("1");
   await expect(close.getByText(/излишек|недостача/)).toBeVisible();
@@ -425,6 +442,6 @@ test("в интерфейсе нет слова «РМК» — везде «Ка
   await page.locator(".uk-store__btn").first().click();
   await page.getByRole("menuitem", { name: "Витрина ui-kit" }).click();
   await page.getByRole("navigation", { name: "Раздел витрины" }).getByRole("button", { name: "Касса", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Касса · Продажа" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await noRmk(page, "витрина «Касса»");
 });

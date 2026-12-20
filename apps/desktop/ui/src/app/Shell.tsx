@@ -453,6 +453,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     const mac = detectPlatform(navigator.userAgent) === "macos";
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
     const onKey = (e: KeyboardEvent) => {
+      // Delete и Backspace вне поля ввода никогда не «Назад» — ни в программе, ни в окне системы (ADR-0043, замечание 328).
+      if ((e.key === "Backspace" || e.key === "Delete") && !typing(e.target)) {
+        e.preventDefault();
+        return;
+      }
       if (e.defaultPrevented) return;
       const mod = mac ? e.metaKey : e.ctrlKey;
       if (mod && !e.shiftKey && !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight")) {

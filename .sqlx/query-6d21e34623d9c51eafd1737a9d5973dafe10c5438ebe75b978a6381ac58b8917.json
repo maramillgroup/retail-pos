@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.kind, c.number, c.at, c.status,\n                  (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS \"items!\",\n                  c.total, su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END\n                   FROM pos_check_payments p WHERE p.check_id = c.id) AS \"pay!\"\n           FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id\n           JOIN tenants t ON t.id = c.tenant_id\n           WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'\n             AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')\n             AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)\n           ORDER BY (c.number = $2) DESC NULLS LAST, c.at DESC\n           LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "items!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "total",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "seller_first?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "seller_last?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "pay!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "6d21e34623d9c51eafd1737a9d5973dafe10c5438ebe75b978a6381ac58b8917"
+}

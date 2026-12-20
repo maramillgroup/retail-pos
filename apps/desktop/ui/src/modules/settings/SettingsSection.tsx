@@ -17,9 +17,14 @@ import {
   SettingsNote,
   Checkbox,
   Segmented,
+  CheckReceipt,
+  listPrinters,
+  type SystemPrinter,
 } from "@retail/ui-kit";
 import { api, type CompanyView, type UnitView } from "../../api/client";
 import { prefs, type AfterPay } from "../../app/prefs";
+import { PrintArea } from "../../app/PrintArea";
+import { printReceipt } from "../pos/receiptPrint";
 import { RolesPage } from "./Roles";
 import { OwnerContext, SettingsTabs } from "./tabs";
 
@@ -366,10 +371,68 @@ function RegionCard({ session }: { session: string }) {
  */
 function PrintPage({ roles, company }: { roles: boolean; company: boolean }) {
   const [after, setAfter] = useState<AfterPay>(() => prefs.afterPay());
+  const [printers, setPrinters] = useState<SystemPrinter[] | null | undefined>(undefined);
+  const [printer, setPrinter] = useState<string>(() => prefs.receiptPrinter() ?? "");
+  const [tape, setTape] = useState<80 | 58>(() => prefs.receiptTape());
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    void listPrinters()
+      .then(setPrinters)
+      .catch(() => setPrinters(null));
+  }, []);
+  const tryPrint = async () => {
+    setTest(null);
+    const err = await printReceipt(() => undefined);
+    setTest(err ? { ok: false, text: err } : { ok: true, text: "Пробный чек отправлен на принтер" });
+  };
   return (
     <SettingsScreen tabs={<SettingsTabs current="print" company={company} roles={roles} />} lead="Печать на этом компьютере">
+      <SettingsCard title="Чековый принтер">
+        <SettingsNote>Чек и «Печать копии» уходят сразу на этот принтер, без окна печати. Выбирается один раз для этого компьютера кассы.</SettingsNote>
+        <SettingsRow label="Принтер" hint={printers === null ? "Список принтеров — в программе на компьютере" : undefined}>
+          <PickList
+            label="Чековый принтер"
+            value={printer}
+            placeholder={printers === undefined ? "Загрузка…" : "не выбран"}
+            options={[["", "не выбран"], ...(printers ?? []).map((p): [string, string] => [p.name, p.isDefault ? `${p.name} (по умолчанию)` : p.name])]}
+            onChange={(v) => {
+              setPrinter(v);
+              prefs.saveReceiptPrinter(v || null);
+              setTest(null);
+            }}
+          />
+        </SettingsRow>
+        <SettingsRow label="Лента">
+          <Segmented
+            label="Лента"
+            value={String(tape)}
+            onChange={(v) => {
+              const mm = v === "58" ? 58 : 80;
+              setTape(mm);
+              prefs.saveReceiptTape(mm);
+            }}
+            options={[
+              ["80", "80 мм"],
+              ["58", "58 мм"],
+            ] as const}
+          />
+        </SettingsRow>
+        <SettingsFoot>
+          {test && (
+            <span role={test.ok ? "status" : "alert"} className={test.ok ? undefined : "uk-sp__err"}>
+              {test.text}
+            </span>
+          )}
+          <Button variant="secondary" onClick={() => void tryPrint()}>
+            Пробная печать
+          </Button>
+        </SettingsFoot>
+        <PrintArea className="uk-print-area--receipt">
+          <CheckReceipt tape={tape} store="Пробная печать" title="Пробный чек" meta={[new Date().toLocaleString("ru-RU")]} lines={[]} totals={[["Итого", "0 ₸"]]} footer="Принтер работает" />
+        </PrintArea>
+      </SettingsCard>
       <SettingsCard title="Товарный чек">
-        <SettingsNote>Чек 80 мм печатается через систему на любой чековый принтер. В окне «Чек проведён» всегда есть «Печать», «Отправить в WhatsApp» и «Готово»; здесь — что выбрано по умолчанию.</SettingsNote>
+        <SettingsNote>В окне «Чек проведён» всегда есть «Печать», «Отправить в WhatsApp» и «Готово»; здесь — что выбрано по умолчанию.</SettingsNote>
         <SettingsRow label="После оплаты">
           <Segmented
             label="После оплаты"

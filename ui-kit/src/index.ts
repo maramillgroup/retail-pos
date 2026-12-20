@@ -91,6 +91,8 @@ export {
   PosResults,
   PosSearchState,
   PosLoading,
+  PosMenu,
+  type PosMenuItem,
   PosRow,
   PosScan,
   PosScreen,

@@ -6,13 +6,11 @@ import {
   PickList,
   PosAsk,
   PosBack,
-  PosBarButton,
   PosBills,
   PosButton,
   PosCard,
   PosChoice,
   PosConfirm,
-  PosCrew,
   PosError,
   PosField,
   PosFill,
@@ -32,10 +30,10 @@ import {
   PosResults,
   PosSearchState,
   PosLoading,
+  PosMenu,
   PosRow,
   PosScan,
   PosScreen,
-  PosShiftText,
   PosSize,
   PosStaff,
   PosStat,
@@ -50,7 +48,6 @@ import {
   parseMoneyField,
   numberText,
   plural,
-  printPage,
   useNumbers,
   useScanner,
   type ConfirmBy,
@@ -76,6 +73,7 @@ import {
 } from "../../api/client";
 import { useLink } from "../../api/link";
 import { t } from "../../i18n";
+import { printReceipt } from "./receiptPrint";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 
@@ -624,19 +622,19 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
         mode="sale"
         bar={
           <>
+            {/* Шапка по ТЗ §9.1 (ADR-0043 п. 2, замечание 326): ← Касса ● ☰; смена, «Кто на смене», «Закрыть смену» —
+                в меню ☰. */}
             <PosBack label="На главную" onClick={() => (window.location.hash = "#/home")} />
             <h1>{t("pos.title.sale")}</h1>
-            {shift && (
-              <PosShiftText>
-                Смена № {shift.number} с {hhmm(shift.opened_at)} · в кассе {formatMoney(shift.cash_now)}
-              </PosShiftText>
-            )}
-            <PosCrew names={staffNames}>
-              <PosBarButton kind="soft" label="Добавить на смену" text="Добавить" onClick={() => setModal({ kind: "crew" })} />
-            </PosCrew>
-            <PosFill />
             <PosLink online={!link.offline} />
-            {can("pos.shift.open_close") && <PosBarButton kind="outline" label="Закрыть смену" text="Закрыть смену" onClick={() => setModal({ kind: "close" })} />}
+            <PosFill />
+            <PosMenu
+              items={[
+                ...(shift ? [{ text: `Смена № ${shift.number} с ${hhmm(shift.opened_at)} · в кассе ${formatMoney(shift.cash_now)}`, info: true }] : []),
+                { text: `Кто на смене: ${staffNames}`, onClick: () => setModal({ kind: "crew" }) },
+                ...(can("pos.shift.open_close") ? [{ text: "Закрыть смену", danger: true, onClick: () => setModal({ kind: "close" }) }] : []),
+              ]}
+            />
           </>
         }
         main={
@@ -813,7 +811,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
           )}
         </PosModal>
       )}
-      {modal?.kind === "find" && <FindCheckDialog env={env} onOpen={(id) => setModal({ kind: "check", id, back: false })} onClose={() => setModal(null)} />}
+      {modal?.kind === "find" && <FindCheckDialog env={env} onOpen={(c) => setModal({ kind: "return", check: c })} onClose={() => setModal(null)} />}
       {modal?.kind === "history" && <HistoryDialog env={env} pos={pos} onOpen={(id) => setModal({ kind: "check", id, back: true })} onClose={() => setModal(null)} />}
       {modal?.kind === "check" && (
         <CheckDialog
@@ -1028,12 +1026,10 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
   };
   const print = async () => {
     setPrinting(true);
-    try {
-      await printPage(() => setPrinting(false), { widthMm: 80, heightMm: 200, marginsMm: [0, 0, 0, 0] });
-    } catch (e) {
-      setPrinting(false);
-      setError(e instanceof Error ? e.message : "Печать не удалась");
-    }
+    setError(null);
+    const err = await printReceipt(() => setPrinting(false));
+    setPrinting(false);
+    if (err) setError(err);
   };
   useEffect(() => {
     if (after === "print") void print();
@@ -1081,7 +1077,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       {error && <PosError>{error}</PosError>}
       <div className="uk-rmk__actions">
         <PosButton kind={after === "print" ? "go" : "plain"} disabled={printing} onClick={() => void print()}>
-          Печать
+          {error?.startsWith("Чековый принтер") ? "Повторить" : "Печать"}
         </PosButton>
         <PosButton
           kind="plain"
@@ -1100,6 +1096,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       </div>
       <PrintArea className="uk-print-area--receipt">
         <CheckReceipt
+          tape={prefs.receiptTape()}
           store={env.me.store_name}
           title={`${ret ? "Возврат" : "Товарный чек"} № ${checkNo(check.kind, check.number)}`}
           barcode={checkCode(check.kind, check.number)}
@@ -1404,7 +1401,11 @@ function CheckDialog({
               disabled={printing}
               onClick={() => {
                 setPrinting(true);
-                void printPage(() => setPrinting(false), { widthMm: 80, heightMm: 200, marginsMm: [0, 0, 0, 0] }).catch(() => setPrinting(false));
+                setError(null);
+                void printReceipt(() => setPrinting(false)).then((err) => {
+                  setPrinting(false);
+                  if (err) setError(err);
+                });
               }}
             >
               Печать копии
@@ -1417,6 +1418,7 @@ function CheckDialog({
           </div>
           <PrintArea className="uk-print-area--receipt">
             <CheckReceipt
+              tape={prefs.receiptTape()}
               store={env.me.store_name}
               title={`${ret ? "Возврат" : "Товарный чек"} № ${checkNo(c.kind, c.number)} · копия`}
               barcode={checkCode(c.kind, c.number)}
@@ -1847,56 +1849,71 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
  * «Возврат»: найти чек продажи — по номеру, по дате или сканом штрихкода с чека (ТЗ §9.1; ADR-0040 п. 2; по телефону
  * — В3). В макете окна нет — кассовый вид (ADR-0041).
  */
-function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (id: string) => void; onClose: () => void }) {
-  const [number, setNumber] = useState("");
+function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: CheckView) => void; onClose: () => void }) {
+  const [text, setText] = useState("");
   const [date, setDate] = useState("");
   const [list, setList] = useState<CheckSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const find = async () => {
-    setErr(null);
-    const n = number.trim().replace(/\D/g, "");
-    const d = date.trim();
-    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(d);
-    if (CHECK_CODE.test(n)) {
-      try {
-        return onOpen((await api.checkByCode(env.session, n)).id);
-      } catch {
-        return setErr(`Чек по штрихкоду ${n} не найден`);
-      }
-    }
-    if (!n && !d) return setErr("Введите номер чека или дату");
-    if (d && !m) return setErr("Дата — ДД.ММ.ГГГГ");
+  const open = async (id: string) => {
     try {
-      const found = await api.searchChecks(env.session, { number: n ? Number(n) : null, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null });
-      if (found.length === 1) return onOpen(found[0].id);
-      setList(found);
+      onOpen(await api.posCheck(env.session, id));
     } catch (e) {
-      setErr(errText(env, e, "Не удалось найти чек"));
+      setErr(errText(env, e, "Не удалось открыть чек"));
     }
   };
-  useEnter(() => void find());
-  useScanner((code) => {
-    void api
-      .checkByCode(env.session, code)
-      .then((c) => onOpen(c.id))
-      .catch(() => setErr(`Чек по штрихкоду ${code} не найден`));
-  });
+  const byCode = async (code: string) => {
+    try {
+      onOpen(await api.checkByCode(env.session, code));
+    } catch {
+      setErr(`Чек по штрихкоду ${code} не найден`);
+    }
+  };
+  // Подходящие чеки — при наборе номера; дата — необязательный уточнитель (ТЗ §9.1, замечание 327).
+  useEffect(() => {
+    const n = text.trim().replace(/\D/g, "");
+    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(date.trim());
+    if (CHECK_CODE.test(n) || (!n && !m)) {
+      setList(null);
+      return;
+    }
+    let live = true;
+    const t = window.setTimeout(() => {
+      api
+        .searchChecks(env.session, { number: n ? Number(n) : null, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null })
+        .then((r) => live && setList(r))
+        .catch((e: unknown) => live && setErr(errText(env, e, "Не удалось найти чек")));
+    }, 200);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, date]);
+  const enter = () => {
+    const n = text.trim().replace(/\D/g, "");
+    if (CHECK_CODE.test(n)) return void byCode(n);
+    if (date.trim() && !/^\d{2}\.\d{2}\.\d{4}$/.test(date.trim())) return setErr("Дата — ДД.ММ.ГГГГ");
+    if (list && list.length > 0) return void open(list[0].id);
+    if (!n && !date.trim()) setErr("Введите номер чека или отсканируйте штрихкод");
+  };
+  useEnter(enter);
+  useScanner((code) => void byCode(code));
   return (
     <PosModal title="Возврат: найти чек" width={520} onClose={onClose}>
-      <PosNote>Отсканируйте штрихкод с чека или найдите чек по номеру или дате.</PosNote>
       <PosField
-        label="Номер чека"
+        label="Номер чека или скан"
         size={48}
         inputMode="numeric"
-        value={number}
+        value={text}
+        error={err}
         onChange={(e) => {
-          setNumber(e.target.value);
+          setText(e.target.value);
           setErr(null);
         }}
       />
       <PosField
-        label="Дата покупки"
-        size={48}
+        label="Дата покупки, необязательно"
+        size={44}
         placeholder="дд.мм.гггг"
         value={date}
         onChange={(e) => {
@@ -1904,26 +1921,24 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (id: s
           setErr(null);
         }}
       />
-      {err && <PosError>{err}</PosError>}
-      <PosButton kind="go" onClick={() => void find()}>
-        Найти
-      </PosButton>
       {list !== null &&
         (list.length === 0 ? (
           <PosNote>Чеков не найдено</PosNote>
         ) : (
-          list.map((c) => (
-            <PosItem
-              key={c.id}
-              title={`Чек № ${c.number ?? ""} · ${formatDateTime(c.at)}`}
-              sub={`${c.items} ${plural(c.items, PAIR_FORMS)} · ${formatMoney(c.total)}`}
-              action={
-                <PosButton kind="soft" onClick={() => onOpen(c.id)}>
-                  Открыть
-                </PosButton>
-              }
-            />
-          ))
+          <div role="listbox" aria-label="Подходящие чеки">
+            {list.slice(0, 8).map((c) => (
+              <PosItem
+                key={c.id}
+                title={`Чек № ${c.number ?? ""} · ${formatDateTime(c.at)}`}
+                sub={`${c.items} ${plural(c.items, PAIR_FORMS)} · ${formatMoney(c.total)}`}
+                action={
+                  <PosButton kind="soft" onClick={() => void open(c.id)}>
+                    Вернуть
+                  </PosButton>
+                }
+              />
+            ))}
+          </div>
         ))}
     </PosModal>
   );

@@ -2,7 +2,7 @@ import { numberText } from "./number";
 import { Skeleton } from "./components";
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
-import type { ConfirmBy } from "./confirm";
+import { ConfirmDialog, type ConfirmBy } from "./confirm";
 import { PinEntry } from "./pin";
 import { useScanner } from "./scanner";
 
@@ -69,7 +69,7 @@ export function PosScreen({
 export function PosBack({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" className="uk-rmk__back" aria-label={label} title={label} onClick={onClick}>
-      ‹
+      ←
     </button>
   );
 }
@@ -84,12 +84,77 @@ export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "o
   );
 }
 
-/** «● На связи» / «● Нет связи» на полосе. */
+/** Точка связи на полосе (ТЗ §9.1, ADR-0043): «На связи» / «Нет связи» — подсказкой и для чтения с экрана. */
 export function PosLink({ online }: { online: boolean }) {
+  const text = online ? "На связи" : "Нет связи";
   return (
-    <span className="uk-rmk__net" data-online={online ? "true" : "false"}>
+    <span className="uk-rmk__net" data-online={online ? "true" : "false"} role="img" aria-label={text} title={text}>
       <span className="uk-rmk__dot" aria-hidden="true" />
-      <span className="uk-rmk__net-text">{online ? "На связи" : "Нет связи"}</span>
+    </span>
+  );
+}
+
+export interface PosMenuItem {
+  text: string;
+  /** Строка-сведение без действия: «Смена № 12 с 10:00 · в кассе 65 000 ₸». */
+  info?: boolean;
+  danger?: boolean;
+  onClick?: () => void;
+}
+
+/**
+ * Меню кассы ☰ справа на полосе (ТЗ §9.1, ADR-0043 п. 2): смена и наличные, «Кто на смене», «Закрыть смену».
+ * Закрывается щелчком вне меню и Esc.
+ */
+export function PosMenu({ items }: { items: PosMenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  return (
+    <span className="uk-rmk__menu" ref={box}>
+      <button type="button" className="uk-rmk__back" aria-label="Меню кассы" aria-haspopup="menu" aria-expanded={open} title="Меню кассы" onClick={() => setOpen((o) => !o)}>
+        ☰
+      </button>
+      {open && (
+        <span className="uk-rmk__menu-pop" role="menu" aria-label="Меню кассы">
+          {items.map((it) =>
+            it.info ? (
+              <span key={it.text} className="uk-rmk__menu-info">
+                {it.text}
+              </span>
+            ) : (
+              <button
+                key={it.text}
+                type="button"
+                role="menuitem"
+                data-danger={it.danger ? "true" : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  it.onClick?.();
+                }}
+              >
+                {it.text}
+              </button>
+            ),
+          )}
+        </span>
+      )}
     </span>
   );
 }
@@ -649,9 +714,8 @@ export function PosAsk({ text, okLabel = "Подтвердить", noLabel = "Н
 }
 
 /**
- * Подтверждение PIN-кодом в кассе (макет RMK): окно 480 px по центру, заголовок 21 px, текст 15 px, серый блок
- * «Отсканируйте свой бейдж или введите PIN-код» с полем PIN (общий компонент, ADR-0036 п. 2), «Отмена» / действие 48
- * px. Скан бейджа подтверждает сразу; ошибка сервера — в окне, окно остаётся.
+ * Подтверждение PIN-кодом в кассе — то же окно, что в документах и настройках (`ConfirmDialog`), поверх окон кассы.
+ * Скан бейджа подтверждает сразу; ошибка сервера — в окне, окно остаётся.
  */
 export function PosConfirm({
   title,
@@ -668,92 +732,8 @@ export function PosConfirm({
   onConfirm: (by: ConfirmBy) => Promise<void>;
   onClose: () => void;
 }) {
-  const id = useId();
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const pin = useRef<HTMLInputElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const box = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    pin.current?.focus();
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      const all = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
-      if (all[all.length - 1] === box.current) close.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      prev?.focus();
-    };
-  }, []);
-  const run = async (by: ConfirmBy) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await onConfirm(by);
-    } catch (e) {
-      setCode("");
-      setError(e instanceof Error ? e.message : "Не удалось выполнить");
-    } finally {
-      setBusy(false);
-    }
-  };
-  useScanner((badge) => {
-    if (!busy) void run({ by: "badge", code: badge });
-  });
-  const submit = () => {
-    if (code.length !== 4) return setError("Введите PIN-код из 4 цифр или отсканируйте бейдж");
-    void run({ by: "pin", pin: code, user_id: null });
-  };
-  return (
-    <div className="uk-rmk__scrim" data-center="true" data-top="true" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form
-        ref={box as Ref<HTMLFormElement>}
-        className="uk-rmk__modal uk-rmk__confirm"
-        data-w="480"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={id}
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <h2 id={id}>{title}</h2>
-        {text && <span className="uk-rmk__confirm-text">{text}</span>}
-        <div className="uk-rmk__pinbox">
-          <span>Отсканируйте свой бейдж или введите PIN-код</span>
-          <PinEntry
-            place="dialog"
-            inputRef={pin}
-            value={code}
-            onChange={(v) => {
-              setCode(v);
-              if (error) setError(null);
-            }}
-            onReject={() => setError("В PIN-коде только цифры")}
-          />
-        </div>
-        {error && (
-          <span className="uk-rmk__err" role="alert">
-            {error}
-          </span>
-        )}
-        <div className="uk-rmk__actions">
-          <button type="button" className="uk-rmk__btn uk-rmk__btn--plain" onClick={onClose}>
-            Отмена
-          </button>
-          <button type="submit" className={`uk-rmk__btn uk-rmk__btn--${tone === "close" ? "close-s" : tone}`} disabled={busy}>
-            {okLabel}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+  // PIN-код — одно окно ui-kit везде: касса, документы, цена, настройки (ADR-0036 п. 2, замечание 352).
+  return <ConfirmDialog variant="pin" top title={title} text={text} okLabel={okLabel} danger={tone !== "go"} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
 }
 
 /** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */
@@ -824,6 +804,7 @@ export interface ReceiptLine {
  * Чёрным, без серого — термопринтер серое не пропечатывает (замечание 259 к b1.8).
  */
 export function CheckReceipt({
+  tape = 80,
   store,
   title,
   meta,
@@ -834,6 +815,8 @@ export function CheckReceipt({
 }: {
   /** Штрихкод номера чека — скан в кассе открывает возврат по чеку (ADR-0040 п. 2). */
   barcode?: string;
+  /** Чековая лента: 80 или 58 мм (настройка компьютера, ADR-0044 п. 3). */
+  tape?: 80 | 58;
   store: string;
   title: string;
   meta: string[];
@@ -842,7 +825,7 @@ export function CheckReceipt({
   footer?: string;
 }) {
   return (
-    <div className="uk-rcpt">
+    <div className="uk-rcpt" data-tape={tape}>
       <div className="uk-rcpt__store">{store}</div>
       <div className="uk-rcpt__title">{title}</div>
       {meta.map((m) => (

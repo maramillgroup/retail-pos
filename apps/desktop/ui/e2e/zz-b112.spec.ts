@@ -8,6 +8,13 @@ import { readSeed } from "./seed";
  */
 const seed = readSeed();
 
+
+/** «Закрыть смену» — из меню кассы ☰ (ТЗ §9.1, замечание 326). */
+async function menuCloseShift(page: Page) {
+  await page.getByRole("button", { name: "Меню кассы" }).click();
+  await page.getByRole("menu", { name: "Меню кассы" }).getByRole("menuitem", { name: "Закрыть смену" }).click();
+}
+
 async function enter(page: Page) {
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);
@@ -27,7 +34,7 @@ const go = (page: Page, hash: string) =>
 async function openShift(page: Page) {
   await go(page, "#/pos");
   const open = page.getByRole("button", { name: "Открыть смену" });
-  const sale = page.getByRole("heading", { name: "Касса · Продажа" });
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
     await page.getByLabel("Наличные в кассе на начало").fill("0");
@@ -119,7 +126,7 @@ test("набор 1: закрытие смены, размен на завтра,
 
   // 319: «Закрыть смену» в окне — главная кнопка набора рядом с «Отмена»; 354: размен не ввели — остаётся всё
   // посчитанное.
-  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
@@ -157,4 +164,17 @@ test("набор 1: закрытие смены, размен на завтра,
   await expect(page).toHaveURL(/#\/sales\/checks\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: /^Чек № \d+/ })).toBeVisible();
   await expect(page.getByRole("table", { name: "Товары" })).toBeVisible();
+});
+
+test("328: Delete и Backspace вне поля ввода нигде не «Назад»", async ({ page }) => {
+  await enter(page);
+  for (const hash of ["#/home", "#/sales", "#/stock/products", "#/stock/receipts", "#/money", "#/settings/look", "#/notifications", "#/pos"]) {
+    await go(page, hash);
+    await expect(page).toHaveURL(new RegExp(`${hash.replace(/\//g, "\\/")}$`));
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Delete");
+    await page.waitForTimeout(200);
+    await expect(page, `${hash}: Backspace / Delete увели назад`).toHaveURL(new RegExp(`${hash.replace(/\//g, "\\/")}$`));
+  }
 });

@@ -119,7 +119,7 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
       filters={
         open && (
           <FilterPanel
-            columns={2}
+            columns={3}
             onReset={() => setDraft(current)}
             canReset={draft !== current}
             onShow={() => {

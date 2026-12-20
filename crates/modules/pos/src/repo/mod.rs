@@ -601,7 +601,7 @@ pub async fn sale_by_number(conn: &mut PgConnection, store_id: Uuid, number: i32
     .await?)
 }
 
-/// Чеки продажи для возврата: по номеру и/или дате (ТЗ §9.1; телефон — В3), новые сверху, до 100.
+/// Чеки продажи для возврата: номер — с начала («41» → 41, 410, 418…), точный — первым (замечание 327); дата — уточнитель.
 pub async fn search_sales(
     conn: &mut PgConnection,
     store_id: Uuid,
@@ -618,9 +618,9 @@ pub async fn search_sales(
            FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id
            JOIN tenants t ON t.id = c.tenant_id
            WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'
-             AND ($2::int IS NULL OR c.number = $2)
+             AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')
              AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)
-           ORDER BY c.at DESC
+           ORDER BY (c.number = $2) DESC NULLS LAST, c.at DESC
            LIMIT 100"#,
         store_id,
         number,
