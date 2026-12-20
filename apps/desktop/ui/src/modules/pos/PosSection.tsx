@@ -1734,7 +1734,7 @@ function CloseDialog({
       <PosModal title={`Смена № ${done.shift.number} закрыта`} width={560} onClose={onClosed}>
         <PosRow label="Выручка программы" value={formatMoney(done.revenue)} strong />
         <PosRow label="Наличные" value={diffText(done.cash_diff, "излишек", "недостача")} />
-        {done.z_sum === null && <PosNotice kind="error">Z-отчёт не введён — его можно дописать в «Деньги › Смены»</PosNotice>}
+        {done.z_sum === null && <PosNotice kind="error">Z-отчёт не введён — его можно дописать в «Деньги › Касса», в карточке смены</PosNotice>}
         <PosButton kind="go" onClick={onClosed}>
           Готово
         </PosButton>
@@ -1778,7 +1778,7 @@ function CloseDialog({
           {errs.form && <PosError>{errs.form}</PosError>}
           {ask === "z" && (
             <PosAsk
-              text="Z-отчёт внешней кассы не введён. Закрыть смену без него? Его можно дописать в «Деньги › Смены»."
+              text="Z-отчёт внешней кассы не введён. Закрыть смену без него? Его можно дописать в «Деньги › Касса», в карточке смены."
               okLabel="Закрыть без Z-отчёта"
               onYes={() => go("z")}
               onNo={() => setAsk("")}

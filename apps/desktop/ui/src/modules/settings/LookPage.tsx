@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, ConfirmDialog, Segmented, SettingsCard, SettingsNote, SettingsRow, SettingsScreen, ThemePicker } from "@retail/ui-kit";
+import { Button, ConfirmDialog, Segmented, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen, ThemePicker } from "@retail/ui-kit";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "../../app/prefs";
 import { SettingsTabs } from "./tabs";
 
@@ -18,9 +18,10 @@ const MODES: [MenuMode, string][] = [
 ];
 
 /**
- * «Настройки › Внешний вид» (ТЗ 1.11, §8.2; ADR-0045, замечания 330 / 349) — у каждого сотрудника (право `self.look`
- * есть у всех ролей): 7 тем плитками, масштаб 90 / 100 / 115 %, меню слева, сброс своих настроек таблиц. Выбор
- * применяется сразу и хранится на сервере за сотрудником — на любом компьютере магазина он тот же.
+ * «Настройки › Внешний вид» (макет SetLook; ТЗ 1.11, §8.2; ADR-0045, замечания 330 / 349) — у каждого сотрудника (право
+ * `self.look` есть у всех ролей). По решениям владельца вместо «Светлая / Тёмная» макета — семь тем плитками, вместо
+ * «Обычный / Крупный» — 90 / 100 / 115 %; выбор применяется сразу (без «Сохранить») и хранится на сервере за
+ * сотрудником — на любом компьютере магазина он тот же.
  */
 export function LookPage({
   company,
@@ -46,23 +47,28 @@ export function LookPage({
     applyLook(t, n);
   };
   return (
-    <SettingsScreen tabs={<SettingsTabs current="look" company={company} roles={roles} />} lead="Ваши личные настройки: на любом компьютере магазина — те же">
-      <SettingsCard title="Тема">
-        <SettingsNote>Применяется сразу. Печать и PDF — всегда чёрным на белом</SettingsNote>
-        <ThemePicker value={theme} onChange={(v) => look(v, scale)} />
-      </SettingsCard>
-      <SettingsCard title="Размер и меню">
-        <SettingsRow label="Масштаб" hint="Размер текста и элементов во всей программе">
+    <SettingsScreen tabs={<SettingsTabs current="look" company={company} roles={roles} />} lead="Личные настройки оформления: тема, размер текста, вид таблиц и меню">
+      <SettingsCard title="Оформление">
+        <SettingsNote>Действует только для вас, на любом компьютере. Применяется сразу; печать и PDF — всегда чёрным на белом</SettingsNote>
+        <SettingsRow label="Тема">
+          <ThemePicker value={theme} onChange={(v) => look(v, scale)} />
+        </SettingsRow>
+        <SettingsRow label="Размер текста">
           <Segmented label="Масштаб" value={scale} options={SCALES} onChange={(v) => look(theme, v)} noDirty />
         </SettingsRow>
+      </SettingsCard>
+      <SettingsCard title="Мои настройки таблиц">
+        <SettingsNote>Столбцы, их порядок, фильтры и сортировка сохраняются у каждого сотрудника отдельно</SettingsNote>
+        <SettingsFoot>
+          {resetDone && <span aria-live="polite">Настройки таблиц сброшены</span>}
+          <Button variant="secondary" data-no-dirty onClick={() => setAskReset(true)}>
+            Вернуть все таблицы к виду по умолчанию
+          </Button>
+        </SettingsFoot>
+      </SettingsCard>
+      <SettingsCard title="Меню">
         <SettingsRow label="Меню слева" hint="На узком окне меню сворачивается само">
           <Segmented label="Меню слева" value={menuMode} options={MODES} onChange={onMenuMode} noDirty />
-        </SettingsRow>
-        <SettingsRow label="Таблицы" hint="Столбцы, фильтры и сортировка всех списков вернутся к виду по умолчанию — только у вас">
-          <Button variant="secondary" data-no-dirty onClick={() => setAskReset(true)}>
-            Сбросить мои настройки таблиц
-          </Button>
-          {resetDone && <span aria-live="polite">Настройки таблиц сброшены</span>}
         </SettingsRow>
       </SettingsCard>
       {askReset && (

@@ -345,6 +345,46 @@ async fn shift_sale_return_cash_and_close() {
         ),
         (Some(1_200_000), Some("сходится"), Some(true))
     );
+
+    // 274 / 324: «Продажи › Чеки» — продажи и возвраты за сегодня, отбор по типу, номеру и товару; «Деньги › Касса» —
+    // смена с выручкой и наличными за вычетом возвратов.
+    let list = get(&app, &owner, "/api/v1/pos/receipts?days=1").await;
+    assert_eq!(list.status, StatusCode::OK, "{:?}", list.body);
+    let rows = list.body["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert_eq!(
+        (list.body["sales_total"].as_i64(), list.body["returns_total"].as_i64()),
+        (Some(9_200_000), Some(2_400_000))
+    );
+    assert_eq!(rows[0]["kind"], "return");
+    assert_eq!(rows[0]["items"][0], "Ботильоны замша · 37");
+    let only_returns = get(&app, &owner, "/api/v1/pos/receipts?days=1&kind=return").await;
+    assert_eq!(only_returns.body["rows"].as_array().unwrap().len(), 1);
+    let by_no = get(&app, &owner, "/api/v1/pos/receipts?q=1&kind=sale").await;
+    assert_eq!(by_no.body["rows"].as_array().unwrap().len(), 1, "{:?}", by_no.body);
+    let by_name = get(&app, &owner, "/api/v1/pos/receipts?q=%D0%B7%D0%B0%D0%BC%D1%88%D0%B0").await;
+    assert_eq!(by_name.body["rows"].as_array().unwrap().len(), 4, "{:?}", by_name.body);
+    let one = get(
+        &app,
+        &owner,
+        &format!("/api/v1/pos/receipts/{}", rows[0]["id"].as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(one.status, StatusCode::OK, "{:?}", one.body);
+    let shifts = get(&app, &owner, "/api/v1/pos/shifts").await;
+    assert_eq!(shifts.status, StatusCode::OK, "{:?}", shifts.body);
+    let sh = &shifts.body["rows"][0];
+    assert_eq!(
+        (
+            sh["revenue"].as_i64(),
+            sh["cash"].as_i64(),
+            sh["cash_diff"].as_i64(),
+            sh["status"].as_str()
+        ),
+        (Some(6_800_000), Some(0), Some(0), Some("closed"))
+    );
+    assert_eq!(shifts.body["current"], Value::Null);
+    assert_eq!(shifts.body["month_count"].as_i64(), Some(1));
     let events: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE event = 'pos.check.created'")
         .fetch_one(&t.owner)
         .await

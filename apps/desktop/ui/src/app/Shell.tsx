@@ -35,7 +35,8 @@ import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { PosSection } from "../modules/pos/PosSection";
-import { ShiftScreen } from "../modules/money/ShiftScreen";
+import { MoneySection } from "../modules/money/MoneySection";
+import { SalesSection } from "../modules/sales/SalesSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
@@ -648,8 +649,10 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             </OwnerContext.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
-          ) : section === "money" && /^#\/money\/shifts\/[0-9a-f-]{36}/.test(hash) ? (
-            <ShiftScreen session={session} id={hash.split("/")[3] ?? ""} onLock={onLock} />
+          ) : section === "money" ? (
+            <MoneySection session={session} hash={hash} permissions={me.permissions} onLock={onLock} />
+          ) : section === "sales" ? (
+            <SalesSection session={session} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (

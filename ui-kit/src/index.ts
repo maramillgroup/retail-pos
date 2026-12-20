@@ -8,7 +8,7 @@ import { installTips } from "./tips";
 
 installTips();
 
-export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
+export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
