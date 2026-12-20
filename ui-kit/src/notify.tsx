@@ -239,3 +239,40 @@ export function NotifyBanner({
     </div>
   );
 }
+
+/**
+ * Блок «Уведомления» на Главной (макет Main): заголовок со счётчиком непрочитанных и «Все уведомления ›», ниже —
+ * строки непрочитанных; кнопок действий в строках нет — строка целиком открывает объект.
+ */
+export function NotifyHomeBlock({
+  items,
+  unread,
+  loading,
+  logHref,
+  onOpen,
+}: {
+  items: NotifyItem[];
+  unread: number;
+  loading: boolean;
+  logHref: string;
+  onOpen: (item: NotifyItem) => void;
+}) {
+  return (
+    <section className="uk-card uk-nt-home" aria-label="Уведомления">
+      <header className="uk-nt-home__head">
+        <h2 className="uk-nt-home__title">Уведомления</h2>
+        {unread > 0 && <span className="uk-nt-home__count">{unread}</span>}
+        <a className="uk-nt-home__all" href={logHref}>
+          Все уведомления ›
+        </a>
+      </header>
+      {loading ? (
+        <div className="uk-nt-home__empty" aria-busy="true" aria-label="Загрузка уведомлений" />
+      ) : items.length === 0 ? (
+        <p className="uk-nt-home__empty">Новых уведомлений нет</p>
+      ) : (
+        items.map((item) => <NotifyRow key={item.id} item={item} onOpen={onOpen} />)
+      )}
+    </section>
+  );
+}

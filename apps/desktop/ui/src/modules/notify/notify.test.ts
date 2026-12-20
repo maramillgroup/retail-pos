@@ -28,6 +28,8 @@ describe("строка уведомления (ADR-0046)", () => {
   });
   it("смена открывается по своему адресу", () => {
     expect(objectHref(base)).toBe("#/money/shifts/0193");
+    expect(objectHref({ object_kind: "product", object_id: "0194" })).toBe("#/stock/products/0194");
+    expect(objectHref({ object_kind: "", object_id: null })).toBeNull();
     expect(objectHref({ object_kind: "shift", object_id: null })).toBeNull();
   });
 });

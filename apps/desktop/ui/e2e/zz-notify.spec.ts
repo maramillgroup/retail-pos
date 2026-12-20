@@ -102,4 +102,14 @@ test("уведомление «Смена закрыта с расхождени
   await expect(table.getByRole("row", { name: new RegExp(`Смена № ${no}`) })).toBeVisible();
   await table.getByRole("row", { name: new RegExp(`Смена № ${no}`) }).click();
   await expect(page).toHaveURL(/#\/money\/shifts\/[0-9a-f-]{36}$/);
+
+  // Задача 5: Главная — блок «Уведомления» вместо «Требует внимания»; «Все уведомления ›» открывает журнал.
+  await page.evaluate(() => {
+    window.location.hash = "#/home";
+  });
+  const block = page.getByRole("region", { name: "Уведомления" });
+  await expect(block.getByRole("heading", { name: "Уведомления" })).toBeVisible();
+  await expect(page.getByText(/требу(ет|ют) внимания/i)).toHaveCount(0);
+  await block.getByRole("link", { name: "Все уведомления ›" }).click();
+  await expect(page).toHaveURL(/#\/notifications$/);
 });

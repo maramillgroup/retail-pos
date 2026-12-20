@@ -10,6 +10,8 @@ export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id"
   switch (n.object_kind) {
     case "shift":
       return `#/money/shifts/${n.object_id}`;
+    case "product":
+      return `#/stock/products/${n.object_id}`;
     default:
       return null;
   }

@@ -36,6 +36,7 @@ import { PosSection } from "../modules/pos/PosSection";
 import { ShiftScreen } from "../modules/money/ShiftScreen";
 import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, objectHref, toItem } from "../modules/notify/notify";
+import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
@@ -617,6 +618,13 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (
             <PosSection session={session} me={me} onLock={onLock} />
+          ) : section === "home" ? (
+            <>
+              <HomeNotify session={session} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
+              <div className="uk-card">
+                <EmptyState text={SECTION_PLAN.home} />
+              </div>
+            </>
           ) : (
             <div className="uk-card">
               <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? "Здесь будут ваш табель и начисления" : SECTION_PLAN[section]} />

@@ -52,7 +52,7 @@ import {
 import { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 import { SizePills } from "./sizes";
 import { ThemePicker, themeOf, type ThemeId } from "./theme";
-import { NotifyBell, NotifyCenter, type NotifyItem, type NotifySection } from "./notify";
+import { NotifyBell, NotifyCenter, NotifyHomeBlock, type NotifyItem, type NotifySection } from "./notify";
 import { DataTable, type Column } from "./table";
 
 /**
@@ -1325,6 +1325,7 @@ function NotifyDemo() {
           onClose={() => setOpen(false)}
         />
       )}
+      <NotifyHomeBlock items={all.filter((n) => n.unread)} unread={unread} loading={false} logHref="#" onOpen={(n) => setRead((r) => [...r, n.id])} />
     </Block>
   );
 }

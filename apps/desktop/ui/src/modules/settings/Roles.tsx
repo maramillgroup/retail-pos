@@ -28,7 +28,7 @@ export const HOME_BLOCKS: [string, string][] = [
   ["store_kpi", "Показатели магазина"],
   ["profit", "Прибыль и маржа"],
   ["my_sales", "Мои продажи и план"],
-  ["attention", "Требует внимания"],
+  ["attention", "Уведомления"],
   ["revenue_chart", "График выручки"],
   ["now_in_store", "Сейчас в магазине"],
   ["top_products", "Лучшие товары"],
