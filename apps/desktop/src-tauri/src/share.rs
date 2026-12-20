@@ -89,12 +89,12 @@ mod platform {
 
     use tauri::WebviewWindow;
     use windows::ApplicationModel::DataTransfer::{DataRequestedEventArgs, DataTransferManager};
-    use windows::Foundation::Collections::IIterable;
     use windows::Foundation::TypedEventHandler;
     use windows::Storage::{IStorageItem, StorageFile};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Shell::IDataTransferManagerInterop;
     use windows::core::{HSTRING, Interface, factory};
+    use windows_collections::IIterable;
 
     /// Подписка на «данные для меню» прошлого «Поделиться» — снимается перед новым.
     static LAST: Mutex<Option<i64>> = Mutex::new(None);

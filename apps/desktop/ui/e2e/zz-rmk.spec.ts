@@ -165,7 +165,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   // «Закрыть смену».
   expect((await box(page.getByRole("button", { name: "На главную" }))).height).toBe(40);
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
-  await expect(page.getByRole("img", { name: "На связи" })).toBeVisible();
+  await expect(page.locator(".uk-rmk__bar").getByRole("img", { name: "На связи" })).toBeVisible();
   await page.getByRole("button", { name: "Меню кассы" }).click();
   const menu = page.getByRole("menu", { name: "Меню кассы" });
   await expect(menu).toContainText(/Смена № \d+ с \d\d:\d\d · в кассе/);
