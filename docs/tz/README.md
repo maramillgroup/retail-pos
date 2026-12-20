@@ -1,6 +1,6 @@
 # ТЗ по разделам и модулям
 
-**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 247, выгружено 20.12.2026. Остальные файлы папки собраны из него дословно
+**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 250, выгружено 20.12.2026. Остальные файлы папки собраны из него дословно
 (целые разделы, таблицы и строки таблиц) и нужны для работы над одним модулем без чтения всего документа.
 
 Правила:
@@ -101,7 +101,7 @@
 | 7.5. Скидки | [05-accounting.md](05-accounting.md), [sales.md](sales.md) |
 | 7.6. Предустановленные причины | [05-accounting.md](05-accounting.md), [catalog.md](catalog.md) |
 | 7.7. Нумерация и форматы | [05-accounting.md](05-accounting.md), [catalog.md](catalog.md) |
-| 8.1. Каркас окна | [06-ui.md](06-ui.md) |
+| 8.1. Каркас окна | [06-ui.md](06-ui.md), [notify.md](notify.md) |
 | 8.2. Дизайн-токены | [06-ui.md](06-ui.md) |
 | 8.3. Компоненты | [06-ui.md](06-ui.md) |
 | 8.4. Таблицы | [06-ui.md](06-ui.md) |
