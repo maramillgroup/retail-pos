@@ -184,6 +184,9 @@ def reachable(files: dict[str, bytes], top: str) -> dict[str, bytes]:
 
 
 def main() -> int:
+    # Консоль Windows по умолчанию не в UTF-8.
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    sys.stderr.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     archive = sys.argv[1]
     before = os.path.getsize(archive)
     with tarfile.open(archive, "r:gz") as src:
@@ -191,7 +194,6 @@ def main() -> int:
         top = items[0].name.split("/", 1)[0]
         kept = [m for m in items if keep(m.name, top)]
         files = {m.name: src.extractfile(m).read() for m in kept if m.isfile()}  # type: ignore[union-attr]
-        links = [m for m in kept if not m.isfile()]
     files = reachable(files, top)
     kept = [m for m in kept if not m.isfile() or m.name in files]
     missing = check(files)
@@ -199,12 +201,10 @@ def main() -> int:
         print("Не хватает зависимостей после урезания:", *missing, sep="\n  ", file=sys.stderr)
         return 1
     buf = io.BytesIO()
+    # Порядок исходного архива: жёсткая ссылка (часовые пояса) идёт после файла, на который ссылается.
     with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=9) as dst:
-        for m in links:
-            dst.addfile(m)
         for m in kept:
-            if m.isfile():
-                dst.addfile(m, io.BytesIO(files[m.name]))
+            dst.addfile(m, io.BytesIO(files[m.name]) if m.isfile() else None)
     with open(archive, "wb") as f:
         f.write(buf.getvalue())
     after = os.path.getsize(archive)
