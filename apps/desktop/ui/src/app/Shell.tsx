@@ -11,6 +11,7 @@ import {
   Sidebar,
   LinkDot,
   NotifyBell,
+  NotifyBanner,
   NotifyCenter,
   type NotifySection,
   Toast,
@@ -317,12 +318,22 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const [ntList, setNtList] = useState<NotificationList | null>(null);
   const [ntTick, setNtTick] = useState(0);
   const refreshNotify = useCallback(() => setNtTick((t) => t + 1), []);
+  // Строка нового уведомления (задача 2): новые непрочитанные с прошлой проверки; при входе — без строки.
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<{ list: NotificationList; more: number } | null>(null);
   useEffect(() => {
     let live = true;
     const load = () =>
       void api
-        .notifications(session, { unread: true, limit: 1 })
-        .then((r) => live && setUnread(r.unread))
+        .notifications(session, { unread: true, limit: 10 })
+        .then((r) => {
+          if (!live) return;
+          setUnread(r.unread);
+          const known = seen.current;
+          const added = known ? r.items.filter((n) => !known.has(n.id)) : [];
+          seen.current = new Set([...(known ?? []), ...r.items.map((n) => n.id)]);
+          if (added.length > 0) setFresh({ list: { ...r, items: added }, more: added.length - 1 });
+        })
         .catch(() => undefined);
     load();
     const t = window.setInterval(load, 20_000);
@@ -521,6 +532,25 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
               section === "pos" ? undefined : (
               <>
                 <NotifyBell count={unread} open={ntOpen} onClick={() => setNtOpen((o) => !o)} />
+                {fresh && !ntOpen && fresh.list.items[0] && (
+                  <NotifyBanner
+                    item={toItem(fresh.list.items[0], fresh.list.many_stores)}
+                    more={fresh.more}
+                    onOpen={() => {
+                      const n = fresh.list.items[0];
+                      setFresh(null);
+                      if (!n) return;
+                      void api.readNotification(session, n.id).finally(refreshNotify);
+                      const href = objectHref(n);
+                      if (href) window.location.hash = href;
+                    }}
+                    onMore={() => {
+                      setFresh(null);
+                      setNtOpen(true);
+                    }}
+                    onClose={() => setFresh(null)}
+                  />
+                )}
                 {ntOpen && (
                   <NotifyCenter
                     items={(ntList?.items ?? []).map((n) => toItem(n, ntList?.many_stores ?? false))}

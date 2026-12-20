@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 
 /**
@@ -188,5 +188,54 @@ export function NotifyCenter({
         Все уведомления ›
       </a>
     </section>
+  );
+}
+
+/**
+ * Строка нового уведомления (ADR-0046 п. 4; макет TopBar, banner): на всю ширину окна под верхней полосой, 7 с; при
+ * наведении не гаснет; нажатие открывает объект, «ещё N» — центр уведомлений, × закрывает.
+ */
+export function NotifyBanner({
+  item,
+  more,
+  onOpen,
+  onMore,
+  onClose,
+  seconds = 7,
+}: {
+  item: NotifyItem;
+  /** Сколько ещё новых пришло вместе с этим. */
+  more: number;
+  onOpen: () => void;
+  onMore: () => void;
+  onClose: () => void;
+  seconds?: number;
+}) {
+  const [hover, setHover] = useState(false);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (hover) return;
+    const t = window.setTimeout(() => close.current(), seconds * 1000);
+    return () => window.clearTimeout(t);
+  }, [hover, seconds, item.id]);
+  const section = NOTIFY_SECTIONS.find(([k]) => k === item.section)?.[1] ?? "";
+  return (
+    <div className="uk-nt-banner" data-level={item.level} role="status" aria-live="polite" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <span className="uk-nt-banner__ico" aria-hidden="true">
+        {GLYPH[item.section] ?? "•"}
+      </span>
+      <button type="button" className="uk-nt-banner__text" onClick={onOpen}>
+        <b>{item.title}</b> · {section} · только что
+      </button>
+      {more > 0 && (
+        <button type="button" className="uk-nt-banner__more" onClick={onMore}>
+          ещё {more}
+        </button>
+      )}
+      <button type="button" className="uk-topbar__ic" aria-label="Закрыть уведомление" onClick={onClose}>
+        ×
+      </button>
+    </div>
   );
 }

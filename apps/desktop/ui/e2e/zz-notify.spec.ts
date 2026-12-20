@@ -4,7 +4,7 @@ import { readSeed } from "./seed";
 
 /**
  * Уведомления, задача 1 (ADR-0046): смена закрыта с расхождением → счётчик на колокольчике → центр уведомлений →
- * нажатие открывает смену и отмечает прочитанным. В кассе колокольчика нет.
+ * нажатие открывает смену и отмечает прочитанным; строка нового уведомления (задача 2). В кассе колокольчика нет.
  */
 const seed = readSeed();
 
@@ -58,6 +58,14 @@ test("уведомление «Смена закрыта с расхождени
   await page.evaluate(() => {
     window.location.hash = "#/home";
   });
+  // Задача 2: строка нового уведомления под верхней полосой; при наведении не гаснет; × закрывает.
+  const banner = page.getByRole("status").filter({ hasText: new RegExp(`Смена № ${no} закрыта с излишком`) });
+  await expect(banner).toBeVisible({ timeout: 30_000 });
+  await banner.hover();
+  await page.waitForTimeout(8000);
+  await expect(banner).toBeVisible();
+  await banner.getByRole("button", { name: "Закрыть уведомление" }).click();
+  await expect(banner).toHaveCount(0);
   // Счётчик обновляется при переходе и раз в 20 с.
   await expect(page.getByRole("button", { name: `Уведомления: непрочитанных ${before + 1}` })).toBeVisible({ timeout: 30_000 });
 

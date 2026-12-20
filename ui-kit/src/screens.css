@@ -987,3 +987,10 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-row__err { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--danger-soft); color: var(--danger); font-weight: 700; }
 .uk-nt-row__dot { flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: var(--radius-pill); background: var(--accent); }
 .uk-nt-row__chev { flex: 0 0 auto; align-self: center; color: var(--muted); font-size: var(--text-22); line-height: 1; }
+.uk-nt-banner { position: fixed; left: 0; right: 0; top: var(--topbar-h); z-index: 55; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 4px 12px 4px 16px; background: var(--neutral-soft); border-bottom: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-low); }
+.uk-nt-banner[data-level="error"] { background: var(--danger-soft); }
+.uk-nt-banner[data-level="warning"] { background: var(--warn-soft); }
+.uk-nt-banner__ico { flex: 0 0 auto; font-weight: 700; color: var(--ink-2); }
+.uk-nt-banner[data-level="error"] .uk-nt-banner__ico { color: var(--danger); }
+.uk-nt-banner__text { flex: 1 1 auto; min-width: 0; overflow: hidden; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.uk-nt-banner__more { flex: 0 0 auto; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
