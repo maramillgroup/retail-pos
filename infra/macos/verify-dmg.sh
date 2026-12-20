@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Проверка установщика macOS (CI, Apple Silicon): dmg открывается, приложение подписано целиком (ad-hoc),
-# в бинарнике обе архитектуры, приложение запускается. Окно Gatekeeper «Всё равно открыть» автоматически не проверить.
+# в бинарнике Apple Silicon (arm64, ADR-0047), приложение запускается. Окно Gatekeeper «Всё равно открыть» автоматически не проверить.
 set -euo pipefail
 DMG="${1:?путь к .dmg}"
 MODE="${2:-adhoc}"   # adhoc | developer-id
@@ -27,7 +27,7 @@ fi
 
 exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
 echo "— Архитектуры: $(lipo -archs "$exe")"
-lipo -archs "$exe" | grep -q arm64 && lipo -archs "$exe" | grep -q x86_64
+lipo -archs "$exe" | grep -q arm64
 
 echo "— Копия «как после скачивания» (атрибут карантина) и проверка подписи после копирования:"
 work="$(mktemp -d)"
