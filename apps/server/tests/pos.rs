@@ -419,7 +419,13 @@ async fn history_search_return_series_and_late_z() {
     // 275: по номеру, по дате, по штрихкоду чека.
     let by_no = get(&app, &owner, &format!("/api/v1/pos/checks/search?number={number}")).await;
     assert_eq!(by_no.body.as_array().map(Vec::len), Some(1), "{:?}", by_no.body);
-    let today = chrono::Utc::now().date_naive().to_string();
+    // Дата чека — по времени магазина (Алматы), а не UTC: вечером по UTC там уже завтра.
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")
+            .bind(s.tenant_id)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
     let by_date = get(&app, &owner, &format!("/api/v1/pos/checks/search?date={today}")).await;
     assert!(!by_date.body.as_array().unwrap().is_empty(), "{:?}", by_date.body);
     let code = format!("99{number:010}");

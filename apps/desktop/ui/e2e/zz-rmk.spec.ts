@@ -243,7 +243,8 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   if (await ns.isVisible()) await confirmPin(page, "Нет на складе", "Продать");
   await expect(pay.getByRole("button", { name: "Отмена" })).toBeVisible();
   await pay.getByRole("button", { name: "Без сдачи" }).click();
-  await expect(pay.getByLabel("Получено от покупателя")).toHaveValue("1000");
+  // Сумма — с пробелами разрядов (замечание 318).
+  await expect(pay.getByLabel("Получено от покупателя")).toHaveValue("1 000");
   await pay.getByLabel("Получено от покупателя").fill("2000");
   await expect(pay.getByRole("status", { name: /^Сдача: / })).toBeVisible();
   await page.keyboard.press("Enter");
