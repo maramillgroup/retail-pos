@@ -582,23 +582,20 @@ async fn pin_failed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
         return Ok(());
     };
     let (threshold, _) = config(conn, tenant, def).await?;
-    if count != threshold.unwrap_or(5) {
+    let threshold = threshold.unwrap_or(5);
+    // Вход приостанавливается раньше порога (после 5 ошибок счётчик сбрасывается) — тогда уведомление при паузе.
+    let locked = payload.get("locked").and_then(Value::as_bool).unwrap_or(false);
+    if count != threshold && !(locked && count < threshold) {
         return Ok(());
     }
     let title = format!("{count} неверных PIN-кодов подряд: {first}");
+    let sub = if locked {
+        "Вход по PIN-коду приостановлен"
+    } else {
+        ""
+    };
     let source = format!("{}:{user}:{}", def.code, chrono::Utc::now().format("%Y%m%d%H%M"));
-    create(
-        conn,
-        tenant,
-        None,
-        def,
-        &source,
-        &title,
-        "Вход приостановлен на 5 минут",
-        "user",
-        Some(user),
-    )
-    .await?;
+    create(conn, tenant, None, def, &source, &title, sub, "user", Some(user)).await?;
     Ok(())
 }
 
