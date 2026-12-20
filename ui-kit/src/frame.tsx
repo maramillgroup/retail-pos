@@ -405,7 +405,7 @@ export function LinkDot({ offline, since }: { offline: boolean; since: Date | nu
   const at = since ? `${String(since.getHours()).padStart(2, "0")}:${String(since.getMinutes()).padStart(2, "0")}` : "";
   const text = offline ? `Нет связи${at ? ` · с ${at}` : ""}` : "На связи";
   return (
-    <span className="uk-link" data-offline={offline ? "true" : undefined} role="status" aria-label={text} data-tip={offline ? "Работа продолжается — данные отправятся, когда связь вернётся" : "Связь с сервером учёта есть"}>
+    <span className="uk-link" data-offline={offline ? "true" : undefined} role="img" aria-label={text} data-tip={offline ? "Работа продолжается — данные отправятся, когда связь вернётся" : "Связь с сервером учёта есть"}>
       <span className="uk-link__dot" aria-hidden="true" />
       {offline && <span className="uk-link__text">{text}</span>}
     </span>

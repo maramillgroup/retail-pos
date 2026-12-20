@@ -205,7 +205,7 @@ test("192–195: без связи — последние данные спис�
   await expect(page.getByText("Нет связи с сервером — роли появятся, когда связь вернётся")).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.unroute("**/api/v1/**");
-  await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("status", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("img", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("186: «Смена пользователя» — прежний сотрудник уже выбран, вернуться можно только его PIN-кодом", async ({ page }) => {
