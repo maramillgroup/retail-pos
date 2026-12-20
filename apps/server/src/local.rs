@@ -12,13 +12,15 @@ use std::time::Duration;
 
 use platform::session::SessionKeys;
 use platform::{AppError, AppResult, Db, migrate, secret};
-use postgresql_embedded::{PostgreSQL, Settings};
+use postgresql_embedded::{PostgreSQL, Settings, VersionReq};
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, PgConnection, PgPool};
 
 use crate::{app_with_cors, migrations, state_with_files};
 
+/// Версия PostgreSQL на ПК — как на сервере учёта (16).
+pub const PG_VERSION: &str = "^16";
 /// Копий базы в папке `backups`.
 pub const KEEP_BACKUPS: usize = 14;
 /// Строка в выводе, по которой приложение ПК узнаёт порт сервера.
@@ -171,6 +173,31 @@ fn backup_due(dir: &Path) -> bool {
     newest.is_none_or(|t| t.elapsed().map(|d| d > Duration::from_secs(24 * 3600)).unwrap_or(true))
 }
 
+/// Система завершает процесс (выход из системы, выключение) — остановить базу по-хорошему.
+async fn terminated() {
+    #[cfg(unix)]
+    {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            s.recv().await;
+            return;
+        }
+    }
+    std::future::pending::<()>().await;
+}
+
+/// Программа ПК закрыла вход сервера (закрылась или упала) — пора останавливаться.
+async fn stdin_closed() {
+    use tokio::io::AsyncReadExt;
+    let mut stdin = tokio::io::stdin();
+    let mut buf = [0u8; 64];
+    loop {
+        match stdin.read(&mut buf).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+    }
+}
+
 /// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия.
 pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     std::fs::create_dir_all(&data).map_err(io)?;
@@ -179,6 +206,8 @@ pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     let pg_port = free.local_addr().map_err(io)?.port();
     drop(free);
     let mut settings = Settings::new();
+    // Та же основная версия PostgreSQL, что на сервере учёта; встроенная в программу — по сборке (POSTGRESQL_VERSION).
+    settings.version = VersionReq::parse(PG_VERSION).map_err(io)?;
     settings.installation_dir = data.join("pg-bin");
     settings.data_dir = data.join("pg-data");
     settings.password_file = data.join("pg-password");
@@ -198,6 +227,10 @@ pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     pg.start().await.map_err(io)?;
 
     let result = serve(&pg, &s, &data, pg_port, port).await;
+    if let Err(e) = &result {
+        // Подробно — в журнал сервера ПК: «ошибка базы данных» без причины не разобрать.
+        tracing::error!(error = ?e, "local: сервер ПК остановлен с ошибкой");
+    }
     pg.stop().await.ok();
     result
 }
@@ -259,7 +292,11 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
 
     axum::serve(listener, router)
         .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                () = terminated() => {}
+                () = stdin_closed() => {}
+            }
         })
         .await
         .map_err(io)

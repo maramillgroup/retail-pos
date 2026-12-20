@@ -106,7 +106,7 @@ BEGIN
         'categories', 'product_types', 'size_scales', 'size_values', 'products', 'product_photos', 'skus', 'barcodes',
         'suppliers', 'reasons', 'expense_categories', 'location_zones', 'locations', 'price_history',
         'documents', 'document_lines', 'doc_counters', 'batches', 'stock_moves', 'stock_balances', 'import_card_fills',
-        'carts', 'shifts', 'shift_staff', 'pos_checks', 'pos_check_lines', 'pos_check_payments', 'pos_counters',
+        'shifts', 'shift_staff', 'pos_checks', 'pos_check_lines', 'pos_check_payments', 'pos_counters',
         'cash_operations'
     ] LOOP
         PERFORM sync_track(t);

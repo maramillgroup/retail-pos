@@ -4,6 +4,7 @@
 
 mod app_window;
 mod journal;
+mod local_server;
 mod printing;
 mod secret;
 
@@ -117,6 +118,7 @@ fn main() {
     let builder = builder.menu(app_window::russian_menu);
     let result = builder
         .plugin(tauri_plugin_dialog::init())
+        .manage(local_server::LocalServer::default())
         .on_menu_event(|app, event| app_window::menu_event(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             journal::log_read,
@@ -130,6 +132,7 @@ fn main() {
             printing::print_page,
             printing::save_pdf,
             save_file,
+            local_server::local_api,
             selftest_log
         ])
         .setup(|app| {
@@ -149,7 +152,15 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!())
+        .map(|app| {
+            local_server::start(app.handle());
+            app.run(|handle, event| {
+                if let tauri::RunEvent::Exit = event {
+                    local_server::stop(handle);
+                }
+            });
+        });
     if let Err(e) = result {
         eprintln!("не удалось запустить приложение: {e}");
         std::process::exit(1);

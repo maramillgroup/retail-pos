@@ -37,7 +37,6 @@ pub const PUSHED: &[&str] = &[
     "stock_moves",
     "stock_balances",
     "import_card_fills",
-    "carts",
     "shifts",
     "shift_staff",
     "pos_checks",
@@ -51,7 +50,7 @@ pub const PUSHED: &[&str] = &[
 pub const SNAPSHOT_ONLY: &[&str] = &["devices", "tenant_modules", "subscriptions", "invoices"];
 
 /// Не копируются совсем (служебные): очередь событий, журнал поддержки, сами таблицы обмена.
-/// Настройки интернет-магазина (этап 2) — их ведёт сервер, на ПК не нужны.
+/// Настройки и корзины интернет-магазина (этап 2, модуль storefront) — их ведёт сервер, на ПК не нужны.
 pub const NOT_COPIED: &[&str] = &[
     "outbox",
     "support_logs",
