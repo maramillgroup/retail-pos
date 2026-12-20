@@ -1,0 +1,422 @@
+//! Работа ПК без связи (ТЗ §3.3; ADR-0044 п. 1): база ПК связывается с сервером учёта начальной копией; без связи на
+//! ПК проходят приход, списание, продажи и возврат; связь вернулась — журнал уходит на сервер, и на сервере всё
+//! сошлось с ПК до штуки и тиына, без дублей (повтор пакета и повтор строк ничего не меняют). Операция, прерванная
+//! посредине, не оставляет записи в журнале.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use axum::Router;
+use axum::http::StatusCode;
+use common::{TestDb, call, sign_in};
+use contracts::RoleCode;
+use contracts::sync::{BootstrapInput, PushInput, PushResult, Snapshot};
+use module_sync::local::{self, Upstream};
+use module_sync::tables;
+use platform::http::BoxFuture;
+use platform::session::SessionKeys;
+use platform::{AppError, AppResult, Db};
+use retail_server::seed;
+use serde_json::{Value, json};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{PgPool, Row};
+use uuid::Uuid;
+
+const EMAIL: &str = "owner@sync.test";
+const PASSWORD: &str = "owner-password-123";
+const PIN: &str = "4821";
+const DATE: &str = "2026-12-02";
+
+/// Сервер учёта в тесте — тот же Router, что на сервере; `online = false` — связи нет.
+struct TestUpstream {
+    app: Router,
+    token: String,
+    online: AtomicBool,
+}
+
+impl TestUpstream {
+    async fn send(&self, method: &str, path: &str, body: Option<Value>) -> AppResult<Value> {
+        if !self.online.load(Ordering::SeqCst) {
+            return Err(AppError::Internal("нет связи с сервером".into()));
+        }
+        let r = call(&self.app, method, path, &[("x-device-token", &self.token)], body).await;
+        if r.status != StatusCode::OK {
+            return Err(AppError::Internal(format!("сервер ответил {}: {}", r.status, r.body)));
+        }
+        Ok(r.body)
+    }
+}
+
+impl Upstream for TestUpstream {
+    fn snapshot(&self) -> BoxFuture<'_, AppResult<Snapshot>> {
+        Box::pin(
+            async move { Ok(serde_json::from_value(self.send("GET", "/api/v1/sync/snapshot", None).await?).unwrap()) },
+        )
+    }
+    fn push<'a>(&'a self, batch: &'a PushInput) -> BoxFuture<'a, AppResult<PushResult>> {
+        Box::pin(async move {
+            let body = serde_json::to_value(batch).unwrap();
+            Ok(serde_json::from_value(self.send("POST", "/api/v1/sync/push", Some(body)).await?).unwrap())
+        })
+    }
+    fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
+        Box::pin(async move { self.send("GET", "/api/v1/core/health", None).await.map(|_| ()) })
+    }
+}
+
+/// Сервер ПК: тот же Router поверх базы ПК; его подключения пишут журнал изменений (`retail.node = 'local'`).
+async fn local_app(local: &TestDb) -> Router {
+    let url = std::env::var("TEST_APP_DATABASE_URL").unwrap();
+    let base: PgConnectOptions = url.parse().unwrap();
+    let db_name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&local.owner)
+        .await
+        .unwrap();
+    let opts = base.database(&db_name).options([("retail.node", "local")]);
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect_with(opts)
+        .await
+        .unwrap();
+    let keys = SessionKeys::new(b"local-secret-local-secret-local-secret".to_vec(), 12);
+    retail_server::app(retail_server::state(Db::from_pool(pool), keys))
+}
+
+async fn post(app: &Router, auth: &str, path: &str, body: Value) -> common::Resp {
+    call(app, "POST", path, &[("authorization", auth)], Some(body)).await
+}
+
+fn id(v: &Value) -> Uuid {
+    Uuid::parse_str(v.as_str().unwrap()).unwrap()
+}
+
+fn confirm() -> Value {
+    json!({ "confirmation": { "by": "pin", "pin": PIN } })
+}
+
+/// Все строки магазина в копируемой таблице — по ключу, для сравнения ПК и сервера.
+async fn rows(pool: &PgPool, t: &str, tenant: Uuid) -> Vec<String> {
+    let tq = tables::quote(t);
+    let filter = if t == "tenants" { "x.id" } else { "x.tenant_id" };
+    let mut out: Vec<String> = sqlx::query(&format!(
+        "SELECT to_jsonb(x)::text AS r FROM {tq} x WHERE {filter} = $1"
+    ))
+    .bind(tenant)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| r.get::<String, _>("r"))
+    .collect();
+    out.sort();
+    out
+}
+
+async fn assert_same(local: &PgPool, central: &PgPool, tenant: Uuid) {
+    for t in tables::PUSHED {
+        let (l, c) = (rows(local, t, tenant).await, rows(central, t, tenant).await);
+        assert_eq!(
+            l.len(),
+            c.len(),
+            "{t}: строк на ПК {} и на сервере {}",
+            l.len(),
+            c.len()
+        );
+        assert!(l == c, "{t}: строки на ПК и на сервере различаются");
+    }
+}
+
+#[tokio::test]
+async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplicates() {
+    let central = TestDb::new().await;
+    let local_db = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (device, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let up = TestUpstream {
+        app: capp.clone(),
+        token: device.clone(),
+        online: AtomicBool::new(true),
+    };
+
+    // Связать базу ПК с сервером: начальная копия.
+    let st = local::bootstrap(
+        &local_db.owner,
+        &up,
+        &BootstrapInput {
+            upstream: "http://test".into(),
+            device_token: device.clone(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(st.linked && st.pending == 0, "{st:?}");
+    assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+
+    // Связи нет. Вход на ПК — тем же компьютером и PIN-кодом.
+    up.online.store(false, Ordering::SeqCst);
+    let lapp = local_app(&local_db).await;
+    let login = call(
+        &lapp,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &device)],
+        Some(json!({ "user_id": o.user_id, "pin": PIN })),
+    )
+    .await;
+    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+    let auth = format!("Bearer {}", login.body["session_token"].as_str().unwrap());
+
+    // Приход: «Ботильоны» 37 × 3, 38 × 2.
+    let refs = call(
+        &lapp,
+        "GET",
+        "/api/v1/catalog/references",
+        &[("authorization", &auth)],
+        None,
+    )
+    .await
+    .body;
+    let find = |list: &str, key: &str, val: &str| {
+        id(&refs[list].as_array().unwrap().iter().find(|x| x[key] == val).unwrap()["id"])
+    };
+    let scale = refs["size_scales"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Обувь RU")
+        .unwrap()
+        .clone();
+    let size = |l: &str| {
+        id(&scale["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["label"] == l)
+            .unwrap()["id"])
+    };
+    let doc = post(
+        &lapp,
+        &auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    assert_eq!(doc.status, StatusCode::OK, "{:?}", doc.body);
+    let doc_id = id(&doc.body["id"]);
+    let p = post(
+        &lapp,
+        &auth,
+        &format!("/api/v1/stock/receipts/{doc_id}/products"),
+        json!({
+            "version": doc.body["version"], "name": "Ботильоны замша", "article": "BT-901", "category_id": find("categories", "name", "Обувь"),
+            "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_200_000, "sale_price": 2_400_000,
+            "sizes": [{ "size_value_id": size("37"), "qty": 3 }, { "size_value_id": size("38"), "qty": 2 }]
+        }),
+    )
+    .await;
+    assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+    let posted = post(
+        &lapp,
+        &auth,
+        &format!("/api/v1/stock/receipts/{doc_id}/post"),
+        confirm(),
+    )
+    .await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let lines = posted.body["lines"].as_array().unwrap();
+    let sku = |l: &str| id(&lines.iter().find(|x| x["size_label"] == l).unwrap()["sku_id"]);
+    let (sku37, sku38) = (sku("37"), sku("38"));
+
+    // Списание 38 × 1.
+    let reason = |op: &str| {
+        id(&refs["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["operation"] == op && x["name"] != "другое")
+            .unwrap()["id"])
+    };
+    let w = post(
+        &lapp,
+        &auth,
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku38, "qty": 1, "reason_id": reason("writeoff") }] }),
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::OK, "{:?}", w.body);
+    let wp = post(
+        &lapp,
+        &auth,
+        &format!("/api/v1/stock/writeoffs/{}/post", id(&w.body["id"])),
+        confirm(),
+    )
+    .await;
+    assert_eq!(wp.status, StatusCode::OK, "{:?}", wp.body);
+
+    // Смена, две продажи (наличные со сдачей, карта), возврат по первой.
+    let opened = post(
+        &lapp,
+        &auth,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 1_000_000 }),
+    )
+    .await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let a = Uuid::now_v7();
+    let s1 = post(
+        &lapp,
+        &auth,
+        "/api/v1/pos/checks",
+        json!({ "id": a, "lines": [{ "sku_id": sku37, "qty": 2 }],
+        "payments": [{ "method": "cash", "amount": 4_800_000, "cash_given": 5_000_000 }] }),
+    )
+    .await;
+    assert_eq!(s1.status, StatusCode::OK, "{:?}", s1.body);
+    let s2 = post(
+        &lapp,
+        &auth,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1 }],
+        "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(s2.status, StatusCode::OK, "{:?}", s2.body);
+    let r = post(&lapp, &auth, "/api/v1/pos/returns", json!({ "id": Uuid::now_v7(), "original_check_id": a,
+        "lines": [{ "line_id": id(&s1.body["lines"][0]["id"]), "qty": 1 }], "reason_id": reason("return"), "reason_text": null,
+        "confirmation": { "by": "pin", "pin": PIN } })).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    // Без связи: отправка не проходит, журнал копится, ПК знает, с какого времени нет связи.
+    assert!(local::push_once(&local_db.owner, &up).await.is_err());
+    let st = local::status(&local_db.owner).await.unwrap();
+    assert!(!st.online && st.offline_since.is_some() && st.pending > 0, "{st:?}");
+
+    // Операция, прерванная посредине (выключение компьютера), не оставляет записи в журнале.
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
+        .fetch_one(&local_db.owner)
+        .await
+        .unwrap();
+    {
+        let opts: PgConnectOptions = std::env::var("TEST_APP_DATABASE_URL").unwrap().parse().unwrap();
+        let name: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(&local_db.owner)
+            .await
+            .unwrap();
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect_with(opts.database(&name).options([("retail.node", "local")]))
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+            .bind(s.tenant_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE products SET name = 'не сохранится' WHERE article = 'BT-901'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let inside: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert!(inside > before);
+        drop(tx);
+        pool.close().await;
+    }
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
+        .fetch_one(&local_db.owner)
+        .await
+        .unwrap();
+    assert_eq!(after, before);
+
+    // Связь вернулась — всё ушло, на сервере всё как на ПК.
+    up.online.store(true, Ordering::SeqCst);
+    let sent = local::push_all(&local_db.owner, &up).await.unwrap();
+    assert!(sent > 0);
+    let st = local::status(&local_db.owner).await.unwrap();
+    assert!(st.online && st.pending == 0 && st.offline_since.is_none(), "{st:?}");
+    assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+
+    // До штуки и тиына: остатки и деньги смены на сервере.
+    let qty = |pool: PgPool| async move {
+        sqlx::query("SELECT sku_id, qty, cost_amount FROM stock_balances WHERE sku_id = ANY($1) ORDER BY sku_id")
+            .bind(vec![sku37, sku38])
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r.get::<Uuid, _>("sku_id"),
+                    r.get::<i32, _>("qty"),
+                    r.get::<i64, _>("cost_amount"),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let server = qty(central.owner.clone()).await;
+    assert_eq!(server, qty(local_db.owner.clone()).await);
+    // 37: 3 − 2 + 1 = 2; 38: 2 − 1 − 1 = 0.
+    let q: Vec<i32> = server.iter().map(|x| x.1).collect();
+    let want = if sku37 < sku38 { vec![2, 0] } else { vec![0, 2] };
+    assert_eq!(q, want);
+    let money: i64 = sqlx::query_scalar("SELECT coalesce(sum(total), 0)::bigint FROM pos_checks WHERE kind = 'sale'")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(money, 7_200_000);
+
+    // Без дублей: тот же пакет второй раз не применяется; те же строки новым пакетом ничего не меняют.
+    let again: Vec<contracts::sync::SyncRow> = Vec::new();
+    let dup = PushInput {
+        batch_id: Uuid::now_v7(),
+        rows: again,
+    };
+    let first = up.push(&dup).await.unwrap();
+    let second = up.push(&dup).await.unwrap();
+    assert!(!first.duplicate && second.duplicate);
+    let snapshot_rows = up.snapshot().await.unwrap();
+    let replay = PushInput {
+        batch_id: Uuid::now_v7(),
+        rows: snapshot_rows
+            .tables
+            .iter()
+            .filter(|t| tables::PUSHED.contains(&t.name.as_str()))
+            .flat_map(|t| {
+                t.rows.iter().map(|r| contracts::sync::SyncRow {
+                    seq: 0,
+                    tbl: t.name.clone(),
+                    op: "upsert".into(),
+                    pk: json!({}),
+                    row: Some(r.clone()),
+                })
+            })
+            .take(module_sync::central::MAX_ROWS)
+            .collect(),
+    };
+    assert!(!up.push(&replay).await.unwrap().duplicate);
+    assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+
+    // Чужой магазин в пакете — отказ, ничего не применено.
+    let foreign = PushInput {
+        batch_id: Uuid::now_v7(),
+        rows: vec![contracts::sync::SyncRow {
+            seq: 0,
+            tbl: "suppliers".into(),
+            op: "upsert".into(),
+            pk: json!({}),
+            row: Some(json!({ "id": Uuid::now_v7(), "tenant_id": Uuid::now_v7(), "name": "Чужой" })),
+        }],
+    };
+    assert!(up.push(&foreign).await.is_err());
+
+    central.drop().await;
+    local_db.drop().await;
+}
