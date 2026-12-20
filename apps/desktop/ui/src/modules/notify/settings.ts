@@ -22,7 +22,7 @@ export function thresholdText(unit: string, v: number | null): string {
 
 /** Разбор поля: число для сервера или текст ошибки у поля. */
 export function parseThreshold(unit: string, text: string): number | string {
-  const t = text.replace(/[\s ]/g, "");
+  const t = text.replace(/[\s\u00a0]/g, "");
   if (unit === "minute_of_day") {
     const m = /^(\d{1,2})[:.](\d{2})$/.exec(t);
     const h = m ? Number(m[1]) : NaN;

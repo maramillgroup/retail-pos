@@ -11,6 +11,7 @@ const base = {
   read: false,
   object_kind: "shift",
   object_id: "0193",
+  desktop: false,
   store: "Демо",
 };
 
