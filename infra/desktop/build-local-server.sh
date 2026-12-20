@@ -22,7 +22,6 @@ build() { cargo build --release -p retail-server --features local-bundled --targ
 
 # 1. Первая сборка скачивает архив PostgreSQL в папку сборки postgresql_embedded.
 build
-ls -l target/"$target"/release/build/postgresql_embedded-*/out/postgresql.tar.gz
 archive=$(ls -t target/"$target"/release/build/postgresql_embedded-*/out/postgresql.tar.gz | head -1)
 echo "Архив PostgreSQL: $archive ($(du -h "$archive" | cut -f1))"
 
@@ -47,8 +46,6 @@ for d in target/"$target"/release/.fingerprint/postgresql_embedded-*; do
   if ls "$d" | grep -q '^lib-postgresql_embedded'; then rm -rf "$d"; fi
 done
 build
-echo "После сборки: $(ls -l target/"$target"/release/build/postgresql_embedded-*/out/postgresql.tar.gz)"
-ls -l target/"$target"/release/deps/libpostgresql_embedded-* || true
 cp "target/$target/release/retail-server$exe" "$out/retail-server-$target$exe"
 ls -l "$out"
 # Архив внутри сервера — урезанный: файл сервера меньше исходного архива PostgreSQL.
