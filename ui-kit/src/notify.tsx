@@ -1,0 +1,192 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { Icon } from "./icons";
+
+/**
+ * Уведомления (ТЗ §8.1 «Решение владельца 20.12.2026 (уведомления)»; ADR-0046; макеты TopBar, Notifications):
+ * колокольчик со счётчиком непрочитанных — крайний справа в верхней полосе; центр уведомлений — панель на всю ширину
+ * окна под верхней полосой, закрывается щелчком вне неё и Esc.
+ */
+
+export type NotifySection = "pos" | "stock" | "staff" | "system";
+
+export const NOTIFY_SECTIONS: [NotifySection, string][] = [
+  ["pos", "Касса"],
+  ["stock", "Склад"],
+  ["staff", "Персонал"],
+  ["system", "Система"],
+];
+
+const GLYPH: Record<string, string> = { pos: "₸", stock: "▦", staff: "◉", system: "⚙" };
+
+export interface NotifyItem {
+  id: string;
+  section: string;
+  level: string;
+  /** «объект — событие — величина». */
+  title: string;
+  sub: string;
+  /** «18:42» или «18.12, 16:00». */
+  time: string;
+  /** «Сегодня», «Вчера», «Ранее». */
+  group: string;
+  unread: boolean;
+  /** Магазин — если магазинов больше одного. */
+  store?: string;
+}
+
+/** Колокольчик: при 0 непрочитанных счётчика нет. */
+export function NotifyBell({ count, open, onClick }: { count: number; open: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="uk-topbar__ic uk-bell"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={`Уведомления: непрочитанных ${count}`}
+      data-tip="Уведомления"
+      onClick={onClick}
+    >
+      <Icon name="bell" size={20} strokeWidth={2} />
+      {count > 0 && <span className="uk-bell__count">{count > 99 ? "99+" : count}</span>}
+    </button>
+  );
+}
+
+/** Строка уведомления: нажимается целиком, справа «›»; кнопок действий нет. */
+export function NotifyRow({ item, onOpen }: { item: NotifyItem; onOpen: (item: NotifyItem) => void }) {
+  const error = item.level === "error";
+  const section = NOTIFY_SECTIONS.find(([k]) => k === item.section)?.[1] ?? "";
+  return (
+    <button type="button" className="uk-nt-row" data-unread={item.unread ? "true" : undefined} onClick={() => onOpen(item)}>
+      <span className="uk-nt-row__ico" data-error={error ? "true" : undefined} aria-hidden="true">
+        {GLYPH[item.section] ?? "•"}
+      </span>
+      <span className="uk-nt-row__body">
+        <span className="uk-nt-row__top">
+          <span className="uk-nt-row__title">{item.title}</span>
+          <span className="uk-nt-row__time">{item.time}</span>
+        </span>
+        {item.sub && <span className="uk-nt-row__sub">{item.sub}</span>}
+        <span className="uk-nt-row__meta">
+          <span>{item.store ? `${section} · ${item.store}` : section}</span>
+          {error && <span className="uk-nt-row__err">Ошибка</span>}
+        </span>
+      </span>
+      {item.unread && <span className="uk-nt-row__dot" aria-label="Не прочитано" />}
+      <span className="uk-nt-row__chev" aria-hidden="true">
+        ›
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Центр уведомлений: «Непрочитанные · N» / «Все», таблетки разделов, группы «Сегодня · Вчера · Ранее», «Прочитать
+ * все», ⚙ → «Настройки › Уведомления», подвал «Все уведомления ›».
+ */
+export function NotifyCenter({
+  items,
+  unread,
+  tab,
+  onTab,
+  section,
+  onSection,
+  onOpen,
+  onReadAll,
+  settingsHref,
+  logHref,
+  onClose,
+  loading,
+}: {
+  items: NotifyItem[];
+  unread: number;
+  tab: "unread" | "all";
+  onTab: (t: "unread" | "all") => void;
+  section: NotifySection | null;
+  onSection: (s: NotifySection | null) => void;
+  onOpen: (item: NotifyItem) => void;
+  onReadAll: () => void;
+  settingsHref?: string;
+  logHref: string;
+  onClose: () => void;
+  loading?: boolean;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close.current();
+    };
+    // Щелчок вне панели и вне колокольчика закрывает её (колокольчик сам переключает панель).
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (box.current?.contains(t) || t?.closest?.(".uk-bell")) return;
+      close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, []);
+  const groups: [string, NotifyItem[]][] = [];
+  for (const it of items) {
+    const g = groups.find(([k]) => k === it.group);
+    if (g) g[1].push(it);
+    else groups.push([it.group, [it]]);
+  }
+  let body: ReactNode;
+  if (loading && items.length === 0) body = <div className="uk-nt__empty" aria-busy="true" />;
+  else if (items.length === 0)
+    body = (
+      <div className="uk-nt__empty">
+        <b>{tab === "unread" ? "Новых уведомлений нет" : "Уведомлений нет"}</b>
+        {tab === "unread" && <span>Прочитанные — на вкладке «Все»</span>}
+      </div>
+    );
+  else
+    body = groups.map(([g, list]) => (
+      <div key={g} role="group" aria-label={g}>
+        <div className="uk-nt__group">{g}</div>
+        {list.map((it) => (
+          <NotifyRow key={it.id} item={it} onOpen={onOpen} />
+        ))}
+      </div>
+    ));
+  return (
+    <section ref={box} className="uk-nt" role="dialog" aria-label="Центр уведомлений">
+      <div className="uk-nt__head">
+        <h2>Уведомления</h2>
+        <button type="button" className="uk-topbar__ic" aria-label="Прочитать все" data-tip="Прочитать все" onClick={onReadAll}>
+          <Icon name="readAll" size={20} strokeWidth={2} />
+        </button>
+        {settingsHref && (
+          <a className="uk-topbar__ic" href={settingsHref} aria-label="Настройки уведомлений" data-tip="Настройки › Уведомления" onClick={onClose}>
+            <Icon name="gear" size={18} strokeWidth={2} />
+          </a>
+        )}
+      </div>
+      <div className="uk-nt__tabs" role="tablist" aria-label="Отбор">
+        <button type="button" role="tab" aria-selected={tab === "unread"} onClick={() => onTab("unread")}>
+          Непрочитанные · {unread}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "all"} onClick={() => onTab("all")}>
+          Все
+        </button>
+      </div>
+      <div className="uk-nt__pills" role="group" aria-label="Разделы">
+        {NOTIFY_SECTIONS.map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={section === k} onClick={() => onSection(section === k ? null : k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="uk-nt__list">{body}</div>
+      <a className="uk-nt__foot" href={logHref} onClick={onClose}>
+        Все уведомления ›
+      </a>
+    </section>
+  );
+}

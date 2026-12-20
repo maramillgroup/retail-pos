@@ -39,6 +39,10 @@ import type { CashOpInput } from "./generated/CashOpInput";
 import type { CloseShiftInput } from "./generated/CloseShiftInput";
 import type { ShiftReport } from "./generated/ShiftReport";
 import type { LocalStatus } from "./generated/LocalStatus";
+import type { NotificationList } from "./generated/NotificationList";
+import type { NotificationView } from "./generated/NotificationView";
+import type { ShiftDetail } from "./generated/ShiftDetail";
+import type { CashMove } from "./generated/CashMove";
 import type { StaffPerson } from "./generated/StaffPerson";
 import type { LinkedCheck } from "./generated/LinkedCheck";
 import type { CartLineInput } from "./generated/CartLineInput";
@@ -127,6 +131,10 @@ export type {
   CloseShiftInput,
   ShiftReport,
   LocalStatus,
+  NotificationList,
+  NotificationView,
+  ShiftDetail,
+  CashMove,
   StaffPerson,
   LinkedCheck,
   CartLineInput,
@@ -267,6 +275,22 @@ export const api = {
   localBootstrap: (deviceToken: string) =>
     request<LocalStatus>("POST", "/sync/local/bootstrap", {}, { upstream: API_BASE, device_token: deviceToken }),
   localStatus: () => request<LocalStatus>("GET", "/sync/local/status", {}),
+  /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
+  notifications: (session: string, q: { unread?: boolean; section?: string | null; level?: string | null; q?: string | null; days?: number | null; limit?: number } = {}) => {
+    const p = new URLSearchParams();
+    if (q.unread) p.set("unread", "true");
+    if (q.section) p.set("section", q.section);
+    if (q.level) p.set("level", q.level);
+    if (q.q) p.set("q", q.q);
+    if (q.days) p.set("days", String(q.days));
+    if (q.limit) p.set("limit", String(q.limit));
+    const qs = p.toString();
+    return request<NotificationList>("GET", `/notify/notifications${qs ? `?${qs}` : ""}`, { session });
+  },
+  readNotification: (session: string, id: string) => request<undefined>("POST", `/notify/notifications/${id}/read`, { session }, {}),
+  readAllNotifications: (session: string, section: string | null = null) => request<undefined>("POST", "/notify/read-all", { session }, { section }),
+  /** Смена целиком (макет ShiftView). */
+  shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   lockScreenUsers: (device: string) => request<LockScreenUser[]>("GET", "/auth/lock-screen/users", { device }),
   loginPin: (device: string, userId: string, pin: string) =>
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),

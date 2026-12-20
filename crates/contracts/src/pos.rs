@@ -383,3 +383,28 @@ pub struct ZInput {
     pub z_sum: Option<i64>,
     pub z_number: Option<String>,
 }
+
+/// Движение наличных за смену (экран смены, макет ShiftView): время, что, сотрудник, причина, сумма со знаком.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CashMove {
+    pub at: String,
+    pub what: String,
+    pub who: String,
+    pub reason: String,
+    #[ts(type = "number")]
+    pub amount: i64,
+}
+
+/// Смена целиком (макет ShiftView; переход из уведомления «Смена закрыта с расхождением», ADR-0046).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ShiftDetail {
+    pub report: ShiftReport,
+    pub closed_at: Option<String>,
+    pub closed_by: Option<String>,
+    pub diff_reason: Option<String>,
+    pub z_number: Option<String>,
+    pub cash: Vec<CashMove>,
+    pub checks: Vec<CheckSummary>,
+}

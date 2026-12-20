@@ -109,6 +109,14 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
     // Продавец не получает — проверено на сервере.
     assert_eq!(unread(&app, &seller).await.0, 0);
 
+    // Смена, на которую ведёт уведомление, открывается владельцу; продавцу — нет права «касса, смены».
+    let opened = get(&app, &owner, &format!("/api/v1/pos/shifts/{shift}")).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    assert_eq!(opened.body["report"]["cash_diff"].as_i64(), Some(-10_000));
+    assert_eq!(
+        get(&app, &seller, &format!("/api/v1/pos/shifts/{shift}")).await.status,
+        StatusCode::FORBIDDEN
+    );
     // Нажатие открывает смену и отмечает прочитанным: непрочитанных 0, во «Все» — осталось.
     let id = it["id"].as_str().unwrap();
     let r = post(

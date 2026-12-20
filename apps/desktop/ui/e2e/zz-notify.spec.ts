@@ -1,0 +1,82 @@
+import { expect, test, type Page } from "@playwright/test";
+import { pick, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/**
+ * Уведомления, задача 1 (ADR-0046): смена закрыта с расхождением → счётчик на колокольчике → центр уведомлений →
+ * нажатие открывает смену и отмечает прочитанным. В кассе колокольчика нет.
+ */
+const seed = readSeed();
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+test("уведомление «Смена закрыта с расхождением»: счётчик, центр уведомлений, переход к смене", async ({ page }) => {
+  await enter(page);
+  const bell = page.getByRole("button", { name: /^Уведомления: непрочитанных \d+$/ });
+  await expect(bell).toBeVisible();
+  const before = Number(((await bell.getAttribute("aria-label")) ?? "").replace(/\D/g, ""));
+
+  // Касса: открыть смену (если закрыта), закрыть с излишком 1 ₸. В кассе колокольчика нет.
+  await page.evaluate(() => {
+    window.location.hash = "#/pos";
+  });
+  const openDlg = page.getByRole("dialog", { name: "Открытие смены" });
+  const sale = page.getByRole("heading", { name: "Касса · Продажа" });
+  await expect(openDlg.or(sale)).toBeVisible();
+  if (await openDlg.isVisible()) {
+    await openDlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
+    await openDlg.getByRole("button", { name: "Открыть смену" }).click();
+  }
+  await expect(sale).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Уведомления/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  await expect(expected).toBeVisible();
+  const tenge = Number((await expected.innerText()).replace(/[^\d,]/g, "").replace(",", ".")) + 1;
+  await close.getByLabel("Посчитайте наличные в кассе").fill(String(tenge));
+  await expect(close.getByText(/излишек/)).toBeVisible();
+  await pick(close, "Причина расхождения", "Ошибка сдачи");
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
+  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
+  if (await held.isVisible().catch(() => false)) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
+  const done = page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ });
+  const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
+  await done.getByRole("button", { name: "Готово" }).click();
+
+  // Главная: счётчик вырос (уведомление создаёт сервер по событию закрытия смены).
+  await page.evaluate(() => {
+    window.location.hash = "#/home";
+  });
+  // Счётчик обновляется при переходе и раз в 20 с.
+  await expect(page.getByRole("button", { name: `Уведомления: непрочитанных ${before + 1}` })).toBeVisible({ timeout: 30_000 });
+
+  // Центр уведомлений: строка нажимается целиком, справа «›»; Esc закрывает.
+  const counter = page.getByRole("button", { name: /^Уведомления: непрочитанных/ });
+  await counter.click();
+  const center = page.getByRole("dialog", { name: "Центр уведомлений" });
+  await expect(center.getByRole("tab", { name: /^Непрочитанные · \d+$/ })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(center).toHaveCount(0);
+  await counter.click();
+  const row = center.getByRole("button", { name: new RegExp(`Смена № ${no} закрыта с излишком 1\\s₸`) });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Ошибка");
+  await expect(row).toContainText("›");
+  await row.click();
+  await expect(center).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/money\/shifts\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: new RegExp(`^Смена № ${no} · `) })).toBeVisible();
+  // Прочитано: счётчик уменьшился.
+  await expect(page.getByRole("button", { name: `Уведомления: непрочитанных ${before}` })).toBeVisible({ timeout: 30_000 });
+});

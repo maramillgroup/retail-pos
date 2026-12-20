@@ -35,6 +35,7 @@ export function TopBar({
   userLine,
   menu,
   link,
+  bell,
 }: {
   crumbs: Crumb[];
   onToggleMenu: () => void;
@@ -53,6 +54,8 @@ export function TopBar({
   menu: StoreMenuItem[];
   /** Индикатор связи (`LinkDot`) — справа, перед меню магазина, на всех экранах (замечание 313). */
   link?: ReactNode;
+  /** Колокольчик уведомлений и центр уведомлений — крайний справа (ADR-0046; макет TopBar). */
+  bell?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -157,6 +160,7 @@ export function TopBar({
           </div>
         )}
       </div>
+          {bell}
     </header>
   );
 }
