@@ -93,8 +93,9 @@ test("набор 1: оплата, суммы с пробелами, отложе
   await heldDlg.getByRole("button", { name: /^Отложить текущий чек/ }).click();
   await expect(table.locator("tbody tr")).toHaveCount(0);
   const heldKey = page.getByRole("button", { name: /^Отложенные · \d+ F4$/ });
-  const before = Number(((await heldKey.getAttribute("aria-label")) ?? (await heldKey.textContent()) ?? "").match(/·\s*(\d+)/)?.[1] ?? "0");
-  expect(before).toBeGreaterThan(0);
+  // Счётчик обновляется после ответа сервера — ждём, пока отложенный чек в нём появится.
+  await expect(heldKey).toHaveText(/Отложенные · [1-9]\d*/);
+  const before = Number(((await heldKey.textContent()) ?? "").match(/·\s*(\d+)/)?.[1] ?? "0");
   await heldKey.click();
   // 323: в «Отложенных» — те же «2 позиции».
   await expect(heldDlg.getByText(/^2 позиции/).first()).toBeVisible();

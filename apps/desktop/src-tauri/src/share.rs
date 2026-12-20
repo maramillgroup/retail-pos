@@ -93,7 +93,7 @@ mod platform {
     use windows::Storage::{IStorageItem, StorageFile};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Shell::IDataTransferManagerInterop;
-    use windows::core::{HSTRING, Interface, factory};
+    use windows::core::{AgileReference, HSTRING, Interface, factory};
     use windows_collections::IIterable;
 
     /// Подписка на «данные для меню» прошлого «Поделиться» — снимается перед новым.
@@ -103,6 +103,7 @@ mod platform {
         // Файл — заранее, вне главного потока: ожидание асинхронной операции там запрещено.
         let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))
             .and_then(|op| op.get())
+            .and_then(|f| AgileReference::new(&f))
             .map_err(|e| e.message())?;
         let title = path
             .file_name()
@@ -125,7 +126,7 @@ mod platform {
                             if let Some(args) = args.as_ref() {
                                 let data = args.Request()?.Data()?;
                                 data.Properties()?.SetTitle(&HSTRING::from(title.as_str()))?;
-                                let item: IStorageItem = file.cast()?;
+                                let item: IStorageItem = file.resolve()?.cast()?;
                                 let items: IIterable<IStorageItem> = vec![Some(item)].into();
                                 data.SetStorageItemsReadOnly(&items)?;
                             }
