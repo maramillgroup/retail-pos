@@ -9,6 +9,7 @@ mod module;
 mod routes;
 pub mod services;
 mod settings;
+pub mod telegram;
 
 use platform::Routes;
 use platform::migrate::ModuleMigrations;

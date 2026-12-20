@@ -1,0 +1,46 @@
+name: Telegram token
+
+# Токен Telegram-бота — в секретах Actions (ADR-0046 п. 10): TELEGRAM_BOT_TOKEN_TEST — тестовый бот, сервер
+# разработки; TELEGRAM_BOT_TOKEN — рабочий бот, рабочий сервер. Здесь токен шифруется открытым ключом выбранного
+# сервера (infra/deploy/telegram-token-<сервер>.pub.pem) и лежит артефактом сутки; расшифровать может только сам
+# сервер (infra/deploy/install-telegram-token.sh). В журнале прогона токена нет.
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "Сервер: dev — разработки (тестовый бот), prod — рабочий (рабочий бот)"
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  seal:
+    name: Токен для сервера ${{ inputs.server }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зашифровать токен ключом сервера
+        env:
+          SERVER: ${{ inputs.server }}
+          TOKEN_TEST: ${{ secrets.TELEGRAM_BOT_TOKEN_TEST }}
+          TOKEN_PROD: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          key="infra/deploy/telegram-token-$SERVER.pub.pem"
+          [ -f "$key" ] || { echo "Нет открытого ключа сервера $SERVER"; exit 1; }
+          if [ "$SERVER" = prod ]; then token="$TOKEN_PROD"; else token="$TOKEN_TEST"; fi
+          [ -n "$token" ] || { echo "Секрет с токеном для сервера $SERVER не задан"; exit 1; }
+          # Тестовый и рабочий боты — разные: один токен на оба сервера не допускается.
+          if [ -n "$TOKEN_TEST" ] && [ "$TOKEN_TEST" = "$TOKEN_PROD" ]; then echo "Тестовый и рабочий токены совпадают"; exit 1; fi
+          printf '%s' "$token" | grep -qE '^[0-9]{6,12}:[A-Za-z0-9_-]{30,}$' || { echo "Секрет не похож на токен бота"; exit 1; }
+          printf '%s' "$token" | openssl pkeyutl -encrypt -pubin -inkey "$key" \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out telegram-token.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telegram-token-${{ inputs.server }}
+          path: telegram-token.bin
+          retention-days: 1

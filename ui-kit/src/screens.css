@@ -1023,3 +1023,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-th__err { flex-basis: 100%; color: var(--danger); font-size: var(--text-12); }
 .uk-nset-time { display: inline-flex; align-items: center; gap: 8px; }
 .uk-nset-time .uk-fp__input { width: 84px; text-align: center; }
+.uk-nset-tg { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.uk-nset-tg__code { display: inline-flex; flex-direction: column; gap: 2px; }
+.uk-nset-tg__code b { font-size: 22px; letter-spacing: 0.08em; color: var(--ink); }
+.uk-nset-tg__code small { color: var(--muted); font-size: var(--text-12); }

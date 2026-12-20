@@ -1328,6 +1328,7 @@ dependencies = [
  "contracts",
  "module-core",
  "platform",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",

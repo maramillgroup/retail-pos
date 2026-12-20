@@ -53,7 +53,7 @@ pub const PUSHED: &[&str] = &[
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).
 pub const SNAPSHOT_ONLY: &[&str] = &["devices", "tenant_modules", "subscriptions", "invoices"];
 
-/// Не копируются совсем (служебные): очередь событий, журнал поддержки, сами таблицы обмена.
+/// Не копируются совсем (служебные): очередь событий, журнал поддержки, сами таблицы обмена, привязка Telegram.
 /// Настройки и корзины интернет-магазина (этап 2, модуль storefront) — их ведёт сервер, на ПК не нужны.
 pub const NOT_COPIED: &[&str] = &[
     "outbox",
@@ -62,6 +62,10 @@ pub const NOT_COPIED: &[&str] = &[
     "sync_state",
     "storefront_settings",
     "carts",
+    // Telegram — только сервер учёта (ADR-0046 п. 10).
+    "notify_telegram",
+    "notify_telegram_codes",
+    "notify_telegram_sent",
 ];
 
 pub fn known(t: &str) -> bool {

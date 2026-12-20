@@ -18,7 +18,7 @@ import {
   StatusPill,
   useLeaveGuard,
 } from "@retail/ui-kit";
-import { api, RequestError, type NotifyEventSetting, type NotifySettings } from "../../api/client";
+import { api, RequestError, type NotifyEventSetting, type NotifySettings, type TelegramCode } from "../../api/client";
 import { SettingsTabs } from "../settings/tabs";
 import { parseThreshold, parseTime, thresholdText, thresholdUnit, timeText } from "./settings";
 
@@ -206,9 +206,13 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
             <SettingsRow label="Системные уведомления" hint="Windows и macOS; показываются, когда программа свёрнута">
               <Checkbox label="Системные уведомления" checked={mine.desktop} onChange={() => editMine({ desktop: !mine.desktop })} />
             </SettingsRow>
-            <SettingsRow label="Telegram" hint="Привязка по одноразовому коду">
-              <span>{data.mine.telegram !== null ? `Подключён: ${data.mine.telegram}` : "Не подключён"}</span>
-            </SettingsRow>
+            <TelegramRow session={session} mine={data.mine} onChanged={() =>
+                api.notifySettings(session, role).then((x) => {
+                  setData((d) => (d ? { ...d, mine: { ...d.mine, telegram: x.mine.telegram } } : x));
+                  return x.mine.telegram;
+                })
+              }
+            />
             <SettingsRow label="Тихие часы Telegram" hint="В этот интервал доставляются только ошибки, остальное — одним сообщением после окончания" error={errors.quiet || null} reserve>
               <span className="uk-nset-time">
                 с
@@ -230,5 +234,80 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
         </>
       )}
     </SettingsScreen>
+  );
+}
+
+/**
+ * «Мои каналы › Telegram» (макет SetNotify): «Не подключён» → «Подключить» → код привязки на 10 минут (отправить боту)
+ * → «Готово» → «Подключён: имя» и «Отвязать». Токена бота в программе нет — код выдаёт сервер (ADR-0046 п. 10).
+ */
+function TelegramRow({ session, mine, onChanged }: { session: string; mine: NotifySettings["mine"]; onChanged: () => Promise<string | null> }) {
+  const [code, setCode] = useState<TelegramCode | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      await f();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось — попробуйте ещё раз");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const hint = mine.bot ? `Бот ${mine.bot}; привязка по одноразовому коду` : "Telegram на сервере ещё не настроен";
+  return (
+    <SettingsRow label="Telegram" hint={hint} error={error}>
+      {mine.telegram !== null ? (
+        <span className="uk-nset-tg">
+          <span>Подключён: {mine.telegram}</span>
+          {note && <span aria-live="polite">{note}</span>}
+          <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
+            await api.telegramUnlink(session);
+            await onChanged();
+          })}>
+            Отвязать
+          </Button>
+        </span>
+      ) : code ? (
+        <span className="uk-nset-tg">
+          <span className="uk-nset-tg__code" aria-label="Код привязки">
+            <small>Код привязки</small>
+            <b>{`${code.code.slice(0, 3)} ${code.code.slice(3)}`}</b>
+            <small>действует {code.minutes} мин</small>
+          </span>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                if ((await onChanged()) === null) {
+                  setError("Бот ещё не получил код — отправьте его боту и нажмите «Готово»");
+                  return;
+                }
+                setCode(null);
+                setNote("Telegram подключён");
+              })
+            }
+          >
+            Готово
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={() => setCode(null)}>
+            Отмена
+          </Button>
+        </span>
+      ) : (
+        <span className="uk-nset-tg">
+          <span>Не подключён</span>
+          <Button variant="secondary" disabled={busy || !mine.bot} onClick={() => void run(async () => setCode(await api.telegramCode(session)))}>
+            Подключить
+          </Button>
+          {note && <span aria-live="polite">{note}</span>}
+        </span>
+      )}
+    </SettingsRow>
   );
 }

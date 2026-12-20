@@ -3,13 +3,15 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use contracts::notify::{NotificationList, NotificationQuery, NotifySettings, NotifySettingsQuery, SaveNotifySettings};
+use contracts::notify::{
+    NotificationList, NotificationQuery, NotifySettings, NotifySettingsQuery, SaveNotifySettings, TelegramCode,
+};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::services as s;
-use crate::settings;
+use crate::{settings, telegram};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -19,6 +21,8 @@ pub fn routes() -> Routes {
         .post("/client-events", Access::Session, client_event)
         .get("/settings", Access::Session, settings)
         .post("/settings", Access::Session, save_settings)
+        .post("/telegram/code", Access::Session, telegram_code)
+        .post("/telegram/unlink", Access::Session, telegram_unlink)
 }
 
 async fn list(
@@ -73,4 +77,14 @@ async fn save_settings(
     Json(b): Json<SaveNotifySettings>,
 ) -> AppResult<Json<NotifySettings>> {
     Ok(Json(settings::save(&st.db, &ctx, &b).await?))
+}
+
+/// «Подключить» Telegram: одноразовый код для бота (10 минут).
+async fn telegram_code(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<TelegramCode>> {
+    Ok(Json(telegram::new_code(&st.db, &ctx).await?))
+}
+
+async fn telegram_unlink(State(st): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
+    telegram::unlink(&st.db, &ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

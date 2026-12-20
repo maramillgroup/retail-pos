@@ -1,3 +1,9 @@
+DROP FUNCTION IF EXISTS notify_telegram_mark(uuid[]);
+DROP FUNCTION IF EXISTS notify_telegram_pending(integer);
+DROP FUNCTION IF EXISTS notify_telegram_bind(text, bigint, text);
+DROP TABLE IF EXISTS notify_telegram_sent;
+DROP TABLE IF EXISTS notify_telegram_codes;
+DROP TABLE IF EXISTS notify_telegram;
 DROP FUNCTION IF EXISTS notify_open_shifts();
 DROP FUNCTION IF EXISTS notify_cleanup(integer);
 DROP TABLE IF EXISTS notify_user_prefs;

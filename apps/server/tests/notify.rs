@@ -636,3 +636,189 @@ async fn notify_settings_by_role() {
     assert_eq!(of(&ol, "system.printer")[0]["desktop"], true);
     t.drop().await;
 }
+
+/// Подставной Bot API Telegram: очередь входящих сообщений боту и записанные вызовы (путь, тело).
+#[derive(Clone, Default)]
+struct FakeBot {
+    updates: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+    calls: std::sync::Arc<std::sync::Mutex<Vec<(String, Value)>>>,
+}
+
+impl FakeBot {
+    async fn serve(&self) -> String {
+        let me = self.clone();
+        let app = Router::new().route(
+            "/{bot}/{method}",
+            axum::routing::post(
+                move |axum::extract::Path((bot, method)): axum::extract::Path<(String, String)>,
+                      axum::Json(body): axum::Json<Value>| {
+                    let me = me.clone();
+                    async move {
+                        me.calls.lock().unwrap().push((format!("/{bot}/{method}"), body));
+                        let result = match method.as_str() {
+                            "getUpdates" => Value::Array(std::mem::take(&mut *me.updates.lock().unwrap())),
+                            "getMe" => json!({ "username": "retail_test_bot" }),
+                            _ => json!({ "message_id": 1 }),
+                        };
+                        axum::Json(json!({ "ok": true, "result": result }))
+                    }
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        format!("http://{addr}")
+    }
+
+    fn sent(&self) -> Vec<(String, Value)> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(p, _)| p.ends_with("/sendMessage"))
+            .cloned()
+            .collect()
+    }
+}
+
+/// Задача 7: Telegram — привязка одноразовым кодом, отправка по каналу Telegram без дублей, тихие часы (только ошибки),
+/// «Отвязать»; токен — только тот, что задан серверу; в тексте нет телефона покупателя.
+#[tokio::test]
+async fn telegram_binding_and_delivery() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let fake = FakeBot::default();
+    let base = fake.serve().await;
+    let tg = module_notify::telegram::Telegram::new(&base, "TEST-TOKEN").unwrap();
+    module_notify::telegram::set_bot_name("retail_test_bot");
+
+    // «Подключить»: код из 6 цифр на 10 минут; боту пришёл «/start <код>» — привязано, бот ответил.
+    let c = post(&app, &owner, "/api/v1/notify/telegram/code", json!({})).await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    let code = c.body["code"].as_str().unwrap().to_owned();
+    assert_eq!(code.len(), 6);
+    assert_eq!(c.body["bot"], "@retail_test_bot");
+    assert_eq!(c.body["minutes"].as_i64(), Some(10));
+    fake.updates.lock().unwrap().extend([
+        json!({ "update_id": 7, "message": { "chat": { "id": 111 }, "from": { "first_name": "Михаил" }, "text": "123456" } }),
+        json!({ "update_id": 8, "message": { "chat": { "id": 111 }, "from": { "first_name": "Михаил" }, "text": format!("/start {code}") } }),
+    ]);
+    let mut offset = 0;
+    module_notify::telegram::poll_once(&t.db, &tg, &mut offset, 0)
+        .await
+        .unwrap();
+    assert_eq!(offset, 9);
+    let replies = fake.sent();
+    assert!(
+        replies[0].1["text"].as_str().unwrap().starts_with("Код не найден"),
+        "{replies:?}"
+    );
+    assert!(
+        replies[1].1["text"].as_str().unwrap().starts_with("Готово"),
+        "{replies:?}"
+    );
+    let mine = get(&app, &owner, "/api/v1/notify/settings").await.body;
+    assert_eq!(mine["mine"]["telegram"], "Михаил");
+    assert_eq!(mine["mine"]["bot"], "@retail_test_bot");
+    // Код одноразовый.
+    assert!(
+        module_notify::telegram::bind(&t.db, &code, 222, "Чужой")
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // Расхождение на закрытии смены — уровень «Ошибка», в Telegram всегда; второй раз не отправляется.
+    close_short(&app, &owner).await;
+    run_outbox(&t).await;
+    fake.calls.lock().unwrap().clear();
+    assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 1);
+    let sent = fake.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "/botTEST-TOKEN/sendMessage");
+    assert_eq!(sent[0].1["chat_id"].as_i64(), Some(111));
+    assert!(
+        sent[0].1["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Смена № 1 закрыта с недостачей 100\u{a0}₸"),
+        "{sent:?}"
+    );
+    assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);
+
+    // Тихие часы сейчас (±1 ч от времени магазина): предупреждение ждёт, ошибка уходит.
+    sqlx::query(
+        "INSERT INTO notify_user_prefs (user_id, tenant_id, quiet_from, quiet_to)
+         SELECT u.id, u.tenant_id, (m + 1380) % 1440, (m + 60) % 1440
+         FROM users u JOIN tenants t ON t.id = u.tenant_id,
+              LATERAL (SELECT (extract(hour FROM now() AT TIME ZONE t.timezone) * 60
+                               + extract(minute FROM now() AT TIME ZONE t.timezone))::int AS m) x
+         WHERE u.id = (SELECT user_id FROM notify_telegram LIMIT 1)",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    // Принтер — предупреждение: в Telegram у владельца по умолчанию не уходит; включим канал роли.
+    let own = get(&app, &owner, "/api/v1/notify/settings").await.body;
+    let body = save_body(&own, |code, e| {
+        if code == "system.printer" {
+            e["telegram"] = json!(true);
+        }
+    });
+    let mut body = body;
+    body["mine"]["quiet_from"] = own["mine"]["quiet_from"].clone();
+    body["mine"]["quiet_to"] = own["mine"]["quiet_to"].clone();
+    assert_eq!(
+        post(&app, &owner, "/api/v1/notify/settings", body).await.status,
+        StatusCode::OK
+    );
+    let r = post(&app, &owner, "/api/v1/notify/client-events", json!({ "event": "system.printer", "title": "Принтер не отвечает", "sub": "Позвонить покупателю +7 701 234 56 78" })).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap();
+    fake.calls.lock().unwrap().clear();
+    assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 1);
+    let sent = fake.sent();
+    assert!(
+        sent[0].1["text"].as_str().unwrap().starts_with("Резервная копия"),
+        "{sent:?}"
+    );
+    // Тихие часы кончились — отложенное уходит; телефона в тексте нет.
+    sqlx::query("UPDATE notify_user_prefs SET quiet_from = 0, quiet_to = 0")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    fake.calls.lock().unwrap().clear();
+    assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 1);
+    let text = fake.sent()[0].1["text"].as_str().unwrap().to_owned();
+    assert!(text.starts_with("Принтер не отвечает"), "{text}");
+    assert!(!text.contains("701") && text.contains("•••"), "{text}");
+
+    // Все вызовы — только с токеном этого сервера.
+    assert!(
+        fake.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(p, _)| p.starts_with("/botTEST-TOKEN/"))
+    );
+
+    // «Отвязать»: больше не отправляется.
+    assert_eq!(
+        post(&app, &owner, "/api/v1/notify/telegram/unlink", json!({}))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        get(&app, &owner, "/api/v1/notify/settings").await.body["mine"]["telegram"],
+        Value::Null
+    );
+    module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap();
+    close_short(&app, &owner).await;
+    run_outbox(&t).await;
+    assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);
+    t.drop().await;
+}

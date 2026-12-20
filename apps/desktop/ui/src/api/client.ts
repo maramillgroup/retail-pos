@@ -44,6 +44,7 @@ import type { NotificationView } from "./generated/NotificationView";
 import type { NotifyEventSetting } from "./generated/NotifyEventSetting";
 import type { NotifySettings } from "./generated/NotifySettings";
 import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
+import type { TelegramCode } from "./generated/TelegramCode";
 import type { ShiftDetail } from "./generated/ShiftDetail";
 import type { CashMove } from "./generated/CashMove";
 import type { StaffPerson } from "./generated/StaffPerson";
@@ -139,6 +140,7 @@ export type {
   NotifyEventSetting,
   NotifySettings,
   SaveNotifySettings,
+  TelegramCode,
   ShiftDetail,
   CashMove,
   StaffPerson,
@@ -300,6 +302,9 @@ export const api = {
   notifySettings: (session: string, roleId: string | null = null) =>
     request<NotifySettings>("GET", `/notify/settings${roleId ? `?role_id=${encodeURIComponent(roleId)}` : ""}`, { session }),
   saveNotifySettings: (session: string, body: SaveNotifySettings) => request<NotifySettings>("POST", "/notify/settings", { session }, body),
+  /** Telegram: одноразовый код привязки для бота (10 минут) и «Отвязать». */
+  telegramCode: (session: string) => request<TelegramCode>("POST", "/notify/telegram/code", { session }, {}),
+  telegramUnlink: (session: string) => request<undefined>("POST", "/notify/telegram/unlink", { session }, {}),
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
   clientNotify: (session: string, event: "system.printer" | "system.export_ready", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),

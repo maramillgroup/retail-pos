@@ -307,6 +307,17 @@ pub struct NotifyMine {
     pub quiet_to: i32,
     /// Telegram привязан — имя в Telegram; `None` — не подключён.
     pub telegram: Option<String>,
+    /// Бот Telegram сервера («@имя_бота»); `None` — Telegram на сервере не настроен.
+    pub bot: Option<String>,
+}
+
+/// Одноразовый код привязки Telegram: отправить боту; действует 10 минут.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TelegramCode {
+    pub code: String,
+    pub bot: String,
+    pub minutes: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -33,8 +33,6 @@ struct Mine {
     desktop: bool,
     quiet_from: i32,
     quiet_to: i32,
-    telegram_name: Option<String>,
-    linked: bool,
 }
 
 fn level_of(code: &str) -> Option<&'static str> {
@@ -99,13 +97,15 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
     let shared: Vec<Shared> = sqlx::query_as("SELECT event, threshold, level FROM notify_events")
         .fetch_all(&mut *tx)
         .await?;
-    let mine: Option<Mine> = sqlx::query_as(
-        "SELECT desktop, quiet_from, quiet_to, telegram_name, telegram_chat_id IS NOT NULL AS linked
-         FROM notify_user_prefs WHERE user_id = $1",
-    )
-    .bind(user)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let mine: Option<Mine> =
+        sqlx::query_as("SELECT desktop, quiet_from, quiet_to FROM notify_user_prefs WHERE user_id = $1")
+            .bind(user)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let telegram: Option<String> = sqlx::query_scalar("SELECT name FROM notify_telegram WHERE user_id = $1")
+        .bind(user)
+        .fetch_optional(&mut *tx)
+        .await?;
     tx.commit().await?;
     let events = reg::EVENTS
         .iter()
@@ -143,19 +143,12 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
         role_id,
         can_manage,
         events,
-        mine: match mine {
-            Some(m) => NotifyMine {
-                desktop: m.desktop,
-                quiet_from: m.quiet_from,
-                quiet_to: m.quiet_to,
-                telegram: m.linked.then(|| m.telegram_name.unwrap_or_default()),
-            },
-            None => NotifyMine {
-                desktop: true,
-                quiet_from: 22 * 60,
-                quiet_to: 8 * 60,
-                telegram: None,
-            },
+        mine: NotifyMine {
+            desktop: mine.as_ref().is_none_or(|m| m.desktop),
+            quiet_from: mine.as_ref().map_or(22 * 60, |m| m.quiet_from),
+            quiet_to: mine.as_ref().map_or(8 * 60, |m| m.quiet_to),
+            telegram,
+            bot: crate::telegram::bot_name(),
         },
     })
 }
