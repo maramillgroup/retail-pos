@@ -44,6 +44,9 @@ pub const PUSHED: &[&str] = &[
     "pos_check_payments",
     "pos_counters",
     "cash_operations",
+    "notifications",
+    "notify_events",
+    "notify_role_events",
 ];
 
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).

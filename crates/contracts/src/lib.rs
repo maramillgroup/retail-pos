@@ -5,6 +5,7 @@ pub mod api;
 pub mod catalog;
 pub mod events;
 pub mod menu;
+pub mod notify;
 pub mod permissions;
 pub mod pos;
 pub mod stock;

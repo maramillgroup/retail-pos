@@ -457,3 +457,112 @@ async fn every_store_table_is_tracked_or_listed() {
     assert!(missing.is_empty(), "нет триггера журнала: {missing:?}");
     t.drop().await;
 }
+
+/// Уведомление без связи (ADR-0046; задача 1): смена закрыта с расхождением на ПК — уведомление создаётся на ПК,
+/// после обмена оно на сервере учёта одно, и разбор событий на сервере второго не создаёт.
+#[tokio::test]
+async fn offline_notification_is_created_locally_and_not_duplicated_after_sync() {
+    let central = TestDb::new().await;
+    let local_db = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (device, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let up = TestUpstream {
+        app: capp.clone(),
+        token: device.clone(),
+        online: AtomicBool::new(true),
+    };
+    local::bootstrap(
+        &local_db.owner,
+        &up,
+        &BootstrapInput {
+            upstream: "http://test".into(),
+            device_token: device.clone(),
+        },
+    )
+    .await
+    .unwrap();
+    up.online.store(false, Ordering::SeqCst);
+    let lapp = local_app(&local_db).await;
+    let login = call(
+        &lapp,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &device)],
+        Some(json!({ "user_id": o.user_id, "pin": PIN })),
+    )
+    .await;
+    let auth = format!("Bearer {}", login.body["session_token"].as_str().unwrap());
+    let refs = call(
+        &lapp,
+        "GET",
+        "/api/v1/catalog/references",
+        &[("authorization", &auth)],
+        None,
+    )
+    .await
+    .body;
+    let reason = refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "cash_diff" && x["name"] != "другое")
+        .unwrap()["id"]
+        .clone();
+    post(
+        &lapp,
+        &auth,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 1_000_000 }),
+    )
+    .await;
+    let closed = post(
+        &lapp,
+        &auth,
+        "/api/v1/pos/shifts/current/close",
+        json!({ "cash_counted": 990_000, "cash_next": 0, "diff_reason_id": reason, "diff_comment": null,
+                "z_sum": null, "z_number": null, "drop_held": true }),
+    )
+    .await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+
+    // Шину событий разбирает сервер ПК — уведомление есть без связи.
+    let local_app_db = {
+        let opts: PgConnectOptions = std::env::var("TEST_APP_DATABASE_URL").unwrap().parse().unwrap();
+        let name: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(&local_db.owner)
+            .await
+            .unwrap();
+        Db::from_pool(
+            PgPoolOptions::new()
+                .max_connections(2)
+                .connect_with(opts.database(&name).options([("retail.node", "local")]))
+                .await
+                .unwrap(),
+        )
+    };
+    module_core::outbox::run_once(&local_app_db, &retail_server::outbox_handlers(), 100)
+        .await
+        .unwrap();
+    let count = |pool: PgPool| async move {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM notifications WHERE event = 'pos.shift_diff'")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let here = count(local_db.owner.clone()).await;
+    assert!(here > 0);
+
+    // Связь вернулась: на сервере столько же, и разбор событий сервера второго не создаёт (outbox не копируется).
+    up.online.store(true, Ordering::SeqCst);
+    local::push_all(&local_db.owner, &up).await.unwrap();
+    assert_eq!(count(central.owner.clone()).await, here);
+    module_core::outbox::run_once(&central.db, &retail_server::outbox_handlers(), 100)
+        .await
+        .unwrap();
+    assert_eq!(count(central.owner.clone()).await, here);
+    assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+    central.drop().await;
+    local_db.drop().await;
+}

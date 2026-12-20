@@ -1,0 +1,57 @@
+-- Модуль notify (ТЗ §8.1 «Решение владельца 20.12.2026 (уведомления)»; ADR-0046).
+
+-- Уведомление сотруднику: строка на каждого получателя. source — событие, из-за которого оно создано
+-- («pos.shift_diff:<id смены>»): повторная обработка того же события второго уведомления не создаёт.
+CREATE TABLE notifications (
+    id uuid PRIMARY KEY,
+    tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+    store_id uuid REFERENCES stores ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    event text NOT NULL,
+    section text NOT NULL CHECK (section IN ('pos', 'stock', 'staff', 'system')),
+    level text NOT NULL CHECK (level IN ('error', 'warning', 'info')),
+    title text NOT NULL,
+    sub text NOT NULL DEFAULT '',
+    object_kind text NOT NULL DEFAULT '',
+    object_id uuid,
+    source text NOT NULL,
+    at timestamptz NOT NULL DEFAULT now(),
+    read_at timestamptz,
+    UNIQUE (source, user_id)
+);
+CREATE INDEX notifications_user ON notifications (tenant_id, user_id, at DESC);
+CREATE INDEX notifications_unread ON notifications (tenant_id, user_id) WHERE read_at IS NULL;
+
+-- Порог и уровень события — едины для всех ролей магазина (нет строки — по реестру программы).
+CREATE TABLE notify_events (
+    tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+    event text NOT NULL,
+    threshold bigint,
+    level text CHECK (level IN ('error', 'warning', 'info')),
+    PRIMARY KEY (tenant_id, event)
+);
+
+-- Получает ли роль событие и по каким каналам (нет строки — по реестру программы).
+CREATE TABLE notify_role_events (
+    tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+    role_id uuid NOT NULL REFERENCES roles ON DELETE CASCADE,
+    event text NOT NULL,
+    receive boolean NOT NULL,
+    in_app boolean NOT NULL DEFAULT true,
+    desktop boolean NOT NULL DEFAULT true,
+    telegram boolean NOT NULL DEFAULT true,
+    PRIMARY KEY (role_id, event)
+);
+
+DO $$
+DECLARE
+    t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['notifications', 'notify_events', 'notify_role_events'] LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY tenant_isolation ON %I USING (tenant_id = app_tenant()) WITH CHECK (tenant_id = app_tenant())', t);
+        -- Работа ПК без связи: изменения уходят на сервер учёта (ADR-0044 п. 1).
+        PERFORM sync_track(t);
+    END LOOP;
+END;
+$$;
