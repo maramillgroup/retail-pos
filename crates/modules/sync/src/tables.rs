@@ -47,6 +47,7 @@ pub const PUSHED: &[&str] = &[
     "notifications",
     "notify_events",
     "notify_role_events",
+    "notify_user_prefs",
 ];
 
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).

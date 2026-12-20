@@ -484,3 +484,155 @@ async fn staff_and_system_events() {
     assert_eq!(of(&m, "system.export_ready")[0]["level"], "info");
     t.drop().await;
 }
+
+fn ev<'a>(s: &'a Value, code: &str) -> &'a Value {
+    s["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["code"] == code)
+        .unwrap()
+}
+
+/// Тело «Сохранить» из полученных настроек с правками `patch(code, событие)`.
+fn save_body(s: &Value, patch: impl Fn(&str, &mut Value)) -> Value {
+    let events: Vec<Value> = s["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let mut x = json!({ "code": e["code"], "threshold": e["threshold"], "level": e["level"], "receive": e["receive"],
+                "in_app": e["in_app"], "desktop": e["desktop"], "telegram": e["telegram"] });
+            patch(e["code"].as_str().unwrap(), &mut x);
+            x
+        })
+        .collect();
+    json!({ "role_id": s["role_id"], "events": events, "mine": { "desktop": s["mine"]["desktop"], "quiet_from": s["mine"]["quiet_from"], "quiet_to": s["mine"]["quiet_to"] } })
+}
+
+/// Задача 6: «Настройки › Уведомления» — выбор роли с правом «Настройки уведомлений», без него — своя роль; порог и
+/// уровень едины для всех ролей и меняются только с правом; системную ошибку не снять; «Ошибка» в программе и в
+/// Telegram не отключается; «Получает» и каналы роли действуют на новые уведомления; «Мои каналы» — личные.
+#[tokio::test]
+async fn notify_settings_by_role() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let manager = login(&app, &s, "owner@notify.test", RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, "owner@notify.test", RoleCode::Seller, "6048").await;
+
+    // Право «Настройки уведомлений» — у владельца, в разделе «Настройки».
+    let me = get(&app, &owner, "/api/v1/auth/me").await.body;
+    assert!(
+        me["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "settings.notify"),
+        "{me:?}"
+    );
+
+    let own = get(&app, &owner, "/api/v1/notify/settings").await;
+    assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
+    assert_eq!(own.body["can_manage"], true);
+    assert_eq!(own.body["events"].as_array().unwrap().len(), 11);
+    assert!(own.body["roles"].as_array().unwrap().len() >= 3);
+    assert_eq!(own.body["mine"]["quiet_from"].as_i64(), Some(22 * 60));
+    assert_eq!(own.body["mine"]["quiet_to"].as_i64(), Some(8 * 60));
+    let ret = ev(&own.body, "pos.return");
+    assert_eq!(
+        (ret["threshold"].as_i64(), ret["unit"].as_str()),
+        (Some(2_000_000), Some("tiyn"))
+    );
+    assert_eq!(ev(&own.body, "pos.shift_diff")["pinned"], true);
+
+    // Продавец: только своя роль — чужая не открывается; системные ошибки получает без возможности снять.
+    let sel = get(&app, &seller, "/api/v1/notify/settings").await.body;
+    assert_eq!(sel["can_manage"], false);
+    assert_eq!(sel["roles"].as_array().unwrap().len(), 1);
+    let seller_role = sel["role_id"].as_str().unwrap().to_owned();
+    let owner_role = own.body["role_id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        get(&app, &seller, &format!("/api/v1/notify/settings?role_id={owner_role}"))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(ev(&sel, "system.offline")["receive_locked"], true);
+    assert_eq!(ev(&sel, "pos.return")["receive"], false);
+    assert_eq!(ev(&sel, "system.printer")["receive"], true);
+
+    // Владелец для роли «Продавец»: принтер не получает, снять «Нет связи» нельзя; возврат — порог 30 000 ₸.
+    let for_seller = get(&app, &owner, &format!("/api/v1/notify/settings?role_id={seller_role}"))
+        .await
+        .body;
+    let body = save_body(&for_seller, |code, e| match code {
+        "system.printer" | "system.offline" => e["receive"] = json!(false),
+        "pos.return" => e["threshold"] = json!(3_000_000),
+        "stock.low" => e["level"] = json!("warning"),
+        "pos.shift_diff" => e["level"] = json!("info"),
+        _ => {}
+    });
+    let saved = post(&app, &owner, "/api/v1/notify/settings", body).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(ev(&saved.body, "system.printer")["receive"], false);
+    assert_eq!(ev(&saved.body, "system.offline")["receive"], true);
+    assert_eq!(ev(&saved.body, "pos.return")["threshold"].as_i64(), Some(3_000_000));
+    assert_eq!(ev(&saved.body, "stock.low")["level"], "warning");
+    assert_eq!(ev(&saved.body, "pos.shift_diff")["level"], "error", "уровень закреплён");
+    // Порог и уровень — едины для всех ролей.
+    let mgr = get(&app, &manager, "/api/v1/notify/settings").await.body;
+    assert_eq!(ev(&mgr, "pos.return")["threshold"].as_i64(), Some(3_000_000));
+
+    // Управляющий без права: свою роль — может, порог не меняет, чужую — нет; «Ошибка» в программе и Telegram не
+    // отключается.
+    let body = save_body(&mgr, |code, e| match code {
+        "pos.return" => e["threshold"] = json!(100),
+        "system.backup_failed" => {
+            e["in_app"] = json!(false);
+            e["telegram"] = json!(false);
+        }
+        "system.printer" => e["desktop"] = json!(false),
+        _ => {}
+    });
+    let mut other = body.clone();
+    other["role_id"] = json!(owner_role);
+    assert_eq!(
+        post(&app, &manager, "/api/v1/notify/settings", other).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let mut body = body;
+    body["mine"]["desktop"] = json!(false);
+    let saved = post(&app, &manager, "/api/v1/notify/settings", body).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(ev(&saved.body, "pos.return")["threshold"].as_i64(), Some(3_000_000));
+    let backup = ev(&saved.body, "system.backup_failed");
+    assert_eq!(
+        (backup["in_app"].as_bool(), backup["telegram"].as_bool()),
+        (Some(true), Some(true))
+    );
+    assert_eq!(saved.body["mine"]["desktop"], false);
+    let audited: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity = 'notify_settings'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(audited, 2);
+
+    // Действует на новые уведомления: продавец принтер не получает; у управляющего — без системного уведомления.
+    let r = post(
+        &app,
+        &owner,
+        "/api/v1/notify/client-events",
+        json!({ "event": "system.printer", "title": "Принтер этикеток не отвечает" }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let (_, sl) = unread(&app, &seller).await;
+    assert!(of(&sl, "system.printer").is_empty(), "{sl:?}");
+    let (_, ml) = unread(&app, &manager).await;
+    assert_eq!(of(&ml, "system.printer")[0]["desktop"], false);
+    let (_, ol) = unread(&app, &owner).await;
+    assert_eq!(of(&ol, "system.printer")[0]["desktop"], true);
+    t.drop().await;
+}

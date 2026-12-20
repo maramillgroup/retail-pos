@@ -3,12 +3,13 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use contracts::notify::{NotificationList, NotificationQuery};
+use contracts::notify::{NotificationList, NotificationQuery, NotifySettings, NotifySettingsQuery, SaveNotifySettings};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::services as s;
+use crate::settings;
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -16,6 +17,8 @@ pub fn routes() -> Routes {
         .post("/notifications/{id}/read", Access::Session, read)
         .post("/read-all", Access::Session, read_all)
         .post("/client-events", Access::Session, client_event)
+        .get("/settings", Access::Session, settings)
+        .post("/settings", Access::Session, save_settings)
 }
 
 async fn list(
@@ -53,4 +56,21 @@ struct ClientEvent {
 async fn client_event(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ClientEvent>) -> AppResult<StatusCode> {
     s::client_event(&st.db, &ctx, &b.event, &b.title, &b.sub).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// «Настройки › Уведомления»: без права «Настройки уведомлений» — только своя роль (проверка в сервисе).
+async fn settings(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Query(q): Query<NotifySettingsQuery>,
+) -> AppResult<Json<NotifySettings>> {
+    Ok(Json(settings::get(&st.db, &ctx, q.role_id).await?))
+}
+
+async fn save_settings(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<SaveNotifySettings>,
+) -> AppResult<Json<NotifySettings>> {
+    Ok(Json(settings::save(&st.db, &ctx, &b).await?))
 }

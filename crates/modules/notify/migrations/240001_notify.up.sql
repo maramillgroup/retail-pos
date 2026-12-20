@@ -17,10 +17,14 @@ CREATE TABLE notifications (
     source text NOT NULL,
     at timestamptz NOT NULL DEFAULT now(),
     read_at timestamptz,
+    -- Каналы получателя на момент события: в программе, системное уведомление компьютера, Telegram.
+    in_app boolean NOT NULL DEFAULT true,
+    desktop boolean NOT NULL DEFAULT false,
+    telegram boolean NOT NULL DEFAULT false,
     UNIQUE (source, user_id)
 );
 CREATE INDEX notifications_user ON notifications (tenant_id, user_id, at DESC);
-CREATE INDEX notifications_unread ON notifications (tenant_id, user_id) WHERE read_at IS NULL;
+CREATE INDEX notifications_unread ON notifications (tenant_id, user_id) WHERE read_at IS NULL AND in_app;
 
 -- Порог и уровень события — едины для всех ролей магазина (нет строки — по реестру программы).
 CREATE TABLE notify_events (
@@ -43,11 +47,23 @@ CREATE TABLE notify_role_events (
     PRIMARY KEY (role_id, event)
 );
 
+-- «Мои каналы» (личные): системные уведомления, тихие часы Telegram (минуты суток), привязка Telegram.
+CREATE TABLE notify_user_prefs (
+    user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+    desktop boolean NOT NULL DEFAULT true,
+    quiet_from integer NOT NULL DEFAULT 1320 CHECK (quiet_from BETWEEN 0 AND 1439),
+    quiet_to integer NOT NULL DEFAULT 480 CHECK (quiet_to BETWEEN 0 AND 1439),
+    telegram_chat_id bigint,
+    telegram_name text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 DO $$
 DECLARE
     t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['notifications', 'notify_events', 'notify_role_events'] LOOP
+    FOREACH t IN ARRAY ARRAY['notifications', 'notify_events', 'notify_role_events', 'notify_user_prefs'] LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY tenant_isolation ON %I USING (tenant_id = app_tenant()) WITH CHECK (tenant_id = app_tenant())', t);
         -- Работа ПК без связи: изменения уходят на сервер учёта (ADR-0044 п. 1).

@@ -8,6 +8,7 @@
 mod module;
 mod routes;
 pub mod services;
+mod settings;
 
 use platform::Routes;
 use platform::migrate::ModuleMigrations;

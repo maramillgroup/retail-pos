@@ -69,6 +69,10 @@ pub struct EventDef {
     pub threshold: Option<i64>,
     pub threshold_unit: &'static str,
     pub recipients: Recipients,
+    /// Подпись в «Настройки › Уведомления» (с предлогом порога: «Возврат дороже»).
+    pub label: &'static str,
+    /// Каналы по умолчанию: в программе, на компьютере (системное уведомление), в Telegram (макет SetNotify).
+    pub channels: [bool; 3],
 }
 
 const OWNER_MANAGER: &[RoleCode] = &[RoleCode::Owner, RoleCode::Manager];
@@ -84,6 +88,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: Some(0),
         threshold_unit: "tiyn",
         recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Смена закрыта с расхождением от",
+        channels: [true, true, true],
     },
     EventDef {
         code: "pos.shift_open",
@@ -94,6 +100,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: Some(23 * 60),
         threshold_unit: "minute_of_day",
         recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Смена не закрыта к",
+        channels: [true, false, false],
     },
     EventDef {
         code: "pos.return",
@@ -104,6 +112,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: Some(2_000_000),
         threshold_unit: "tiyn",
         recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Возврат дороже",
+        channels: [true, false, true],
     },
     EventDef {
         code: "pos.manual_discount",
@@ -114,6 +124,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: Some(500_000),
         threshold_unit: "tiyn",
         recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Ручная скидка больше",
+        channels: [true, false, true],
     },
     EventDef {
         code: "stock.negative",
@@ -124,6 +136,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Остаток ушёл в минус",
+        channels: [true, false, false],
     },
     EventDef {
         code: "stock.low",
@@ -134,6 +148,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: Some(2),
         threshold_unit: "qty",
         recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Размер заканчивается, осталось",
+        channels: [true, false, false],
     },
     EventDef {
         code: "staff.wrong_pin",
@@ -144,6 +160,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: Some(5),
         threshold_unit: "times",
         recipients: Recipients::Roles(&[RoleCode::Owner]),
+        label: "Неверный PIN-код подряд",
+        channels: [true, true, true],
     },
     EventDef {
         code: "system.offline",
@@ -154,6 +172,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: Some(60),
         threshold_unit: "minutes",
         recipients: Recipients::All,
+        label: "Нет связи дольше",
+        channels: [true, true, true],
     },
     EventDef {
         code: "system.backup_failed",
@@ -164,6 +184,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::All,
+        label: "Резервная копия не создана",
+        channels: [true, false, true],
     },
     EventDef {
         code: "system.printer",
@@ -174,6 +196,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::All,
+        label: "Принтер не отвечает",
+        channels: [true, true, false],
     },
     EventDef {
         code: "system.export_ready",
@@ -184,6 +208,8 @@ pub const EVENTS: &[EventDef] = &[
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::Requester,
+        label: "Выгрузка готова",
+        channels: [true, true, false],
     },
 ];
 
@@ -209,6 +235,8 @@ pub struct NotificationView {
     /// Куда ведёт нажатие: вид объекта (`shift`, `product`, `employee`…) и его id.
     pub object_kind: String,
     pub object_id: Option<Uuid>,
+    /// Показать системным уведомлением Windows / macOS, если программа свёрнута (каналы роли и «Мои каналы»).
+    pub desktop: bool,
     pub store: String,
 }
 
@@ -236,4 +264,94 @@ pub struct NotificationQuery {
     /// За сколько дней (журнал: 1 / 7 / 30 / 90).
     pub days: Option<i32>,
     pub limit: Option<i32>,
+}
+
+/// Событие в «Настройки › Уведомления» для выбранной роли (макет SetNotify).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyEventSetting {
+    pub code: String,
+    /// `pos` / `stock` / `staff` / `system`.
+    pub section: String,
+    pub label: String,
+    /// Единицы порога: `tiyn`, `minute_of_day`, `qty`, `times`, `minutes`; пусто — без порога.
+    pub unit: String,
+    #[ts(type = "number | null")]
+    pub threshold: Option<i64>,
+    pub level: String,
+    /// Уровень закреплён (расхождение на закрытии смены, нет связи).
+    pub pinned: bool,
+    pub receive: bool,
+    /// Системную ошибку получают все роли — снять нельзя.
+    pub receive_locked: bool,
+    pub in_app: bool,
+    pub desktop: bool,
+    pub telegram: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyRoleOption {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// «Мои каналы» — личные, от роли не зависят.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyMine {
+    /// Системные уведомления Windows и macOS.
+    pub desktop: bool,
+    /// Тихие часы Telegram: минуты от начала суток.
+    pub quiet_from: i32,
+    pub quiet_to: i32,
+    /// Telegram привязан — имя в Telegram; `None` — не подключён.
+    pub telegram: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifySettings {
+    pub roles: Vec<NotifyRoleOption>,
+    pub role_id: Uuid,
+    /// Есть право «Настройки уведомлений»: выбор роли, порог и уровень.
+    pub can_manage: bool,
+    pub events: Vec<NotifyEventSetting>,
+    pub mine: NotifyMine,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifySettingsQuery {
+    pub role_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyEventInput {
+    pub code: String,
+    #[ts(type = "number | null")]
+    pub threshold: Option<i64>,
+    pub level: String,
+    pub receive: bool,
+    pub in_app: bool,
+    pub desktop: bool,
+    pub telegram: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyMineInput {
+    pub desktop: bool,
+    pub quiet_from: i32,
+    pub quiet_to: i32,
+}
+
+/// «Сохранить» в «Настройки › Уведомления».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SaveNotifySettings {
+    pub role_id: Uuid,
+    pub events: Vec<NotifyEventInput>,
+    pub mine: NotifyMineInput,
 }

@@ -75,28 +75,54 @@ struct Recipient {
     user_id: Uuid,
     code: String,
     receive: Option<bool>,
+    in_app: Option<bool>,
+    desktop: Option<bool>,
+    telegram: Option<bool>,
+    my_desktop: Option<bool>,
 }
 
-/// Получатели события: роли по настройке магазина, без строки настройки — по реестру. Системные события получают
-/// все роли — снять нельзя.
-async fn recipients(conn: &mut PgConnection, def: &EventDef) -> AppResult<Vec<Uuid>> {
+/// Получатель и его каналы для этого события.
+struct Target {
+    user: Uuid,
+    in_app: bool,
+    desktop: bool,
+    telegram: bool,
+}
+
+/// Получатели события по ролям (настройка роли или реестр) и каналы каждого. Системную ошибку получают все роли;
+/// уровень «Ошибка» у получающей роли в программе и в Telegram не отключается (ADR-0046 п. 2). `requester` — для
+/// «Выгрузка готова»: только тот, кто запросил.
+async fn recipients(
+    conn: &mut PgConnection,
+    def: &EventDef,
+    level: &str,
+    requester: Option<Uuid>,
+) -> AppResult<Vec<Target>> {
     let rows: Vec<Recipient> = sqlx::query_as(
-        "SELECT u.id AS user_id, r.code, e.receive
+        "SELECT u.id AS user_id, r.code, e.receive, e.in_app, e.desktop, e.telegram, p.desktop AS my_desktop
          FROM users u JOIN roles r ON r.id = u.role_id
          LEFT JOIN notify_role_events e ON e.role_id = r.id AND e.event = $1
+         LEFT JOIN notify_user_prefs p ON p.user_id = u.id
          WHERE u.access_closed_at IS NULL",
     )
     .bind(def.code)
     .fetch_all(&mut *conn)
     .await?;
+    let error = level == "error";
     Ok(rows
         .into_iter()
         .filter(|r| match def.recipients {
-            Recipients::All => true,
-            Recipients::Requester => false,
+            Recipients::All => error || r.receive.unwrap_or(true),
+            Recipients::Requester => requester == Some(r.user_id),
             Recipients::Roles(roles) => r.receive.unwrap_or_else(|| roles.iter().any(|c| c.as_str() == r.code)),
         })
-        .map(|r| r.user_id)
+        .map(|r| Target {
+            user: r.user_id,
+            in_app: error || r.in_app.unwrap_or(def.channels[0]),
+            desktop: r.desktop.unwrap_or(def.channels[1]) && r.my_desktop.unwrap_or(true),
+            telegram: error || r.telegram.unwrap_or(def.channels[2]),
+        })
+        .filter(|t| t.in_app || t.telegram)
         .collect())
 }
 
@@ -114,19 +140,43 @@ pub async fn create(
     object_kind: &str,
     object_id: Option<Uuid>,
 ) -> AppResult<usize> {
+    create_for(
+        conn,
+        tenant,
+        store,
+        def,
+        source,
+        (title, sub),
+        (object_kind, object_id),
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn create_for(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    store: Option<Uuid>,
+    def: &EventDef,
+    source: &str,
+    (title, sub): (&str, &str),
+    (object_kind, object_id): (&str, Option<Uuid>),
+    requester: Option<Uuid>,
+) -> AppResult<usize> {
     let (_, level) = config(conn, tenant, def).await?;
-    let users = recipients(conn, def).await?;
     let mut n = 0;
-    for u in users {
+    for t in recipients(conn, def, level, requester).await? {
         let done = sqlx::query(
             "INSERT INTO notifications (id, tenant_id, store_id, user_id, event, section, level, title, sub, object_kind,
-                                        object_id, source)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (source, user_id) DO NOTHING",
+                                        object_id, source, in_app, desktop, telegram)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+             ON CONFLICT (source, user_id) DO NOTHING",
         )
         .bind(Uuid::now_v7())
         .bind(tenant)
         .bind(store)
-        .bind(u)
+        .bind(t.user)
         .bind(def.code)
         .bind(def.section.code())
         .bind(level)
@@ -135,6 +185,9 @@ pub async fn create(
         .bind(object_kind)
         .bind(object_id)
         .bind(source)
+        .bind(t.in_app)
+        .bind(t.desktop)
+        .bind(t.telegram)
         .execute(&mut *conn)
         .await?;
         n += usize::try_from(done.rows_affected()).unwrap_or(0);
@@ -225,6 +278,7 @@ struct Row {
     read_at: Option<chrono::DateTime<chrono::Utc>>,
     object_kind: String,
     object_id: Option<Uuid>,
+    desktop: bool,
     store: Option<String>,
 }
 
@@ -241,9 +295,9 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT n.id, n.event, n.section, n.level, n.title, n.sub, n.at, n.read_at, n.object_kind, n.object_id,
-                st.name AS store
+                n.desktop, st.name AS store
          FROM notifications n LEFT JOIN stores st ON st.id = n.store_id
-         WHERE n.user_id = $1 AND n.at > now() - make_interval(days => $2)
+         WHERE n.user_id = $1 AND n.in_app AND n.at > now() - make_interval(days => $2)
            AND (NOT $3 OR n.read_at IS NULL)
            AND ($4::text IS NULL OR n.section = $4)
            AND ($5::text IS NULL OR n.level = $5)
@@ -261,10 +315,11 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(q.status.as_deref())
     .fetch_all(&mut *tx)
     .await?;
-    let unread: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL")
-        .bind(user)
-        .fetch_one(&mut *tx)
-        .await?;
+    let unread: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL AND in_app")
+            .bind(user)
+            .fetch_one(&mut *tx)
+            .await?;
     let stores: i64 = sqlx::query_scalar("SELECT count(*) FROM stores")
         .fetch_one(&mut *tx)
         .await?;
@@ -283,6 +338,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
                 read: r.read_at.is_some(),
                 object_kind: r.object_kind,
                 object_id: r.object_id,
+                desktop: r.desktop,
                 store: r.store.unwrap_or_default(),
             })
             .collect(),
@@ -564,38 +620,17 @@ pub async fn client_event(db: &Db, ctx: &Ctx, event: &str, title: &str, sub: &st
     let sub: String = sub.trim().chars().take(300).collect();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let source = format!("{}:{}", def.code, Uuid::now_v7());
-    if matches!(def.recipients, Recipients::Requester) {
-        let (_, level) = config(&mut tx, ctx.tenant_id, def).await?;
-        sqlx::query(
-            "INSERT INTO notifications (id, tenant_id, store_id, user_id, event, section, level, title, sub, source)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-        )
-        .bind(Uuid::now_v7())
-        .bind(ctx.tenant_id)
-        .bind(ctx.store_id)
-        .bind(user)
-        .bind(def.code)
-        .bind(def.section.code())
-        .bind(level)
-        .bind(&title)
-        .bind(&sub)
-        .bind(&source)
-        .execute(&mut *tx)
-        .await?;
-    } else {
-        create(
-            &mut tx,
-            ctx.tenant_id,
-            ctx.store_id,
-            def,
-            &source,
-            &title,
-            &sub,
-            "",
-            None,
-        )
-        .await?;
-    }
+    create_for(
+        &mut tx,
+        ctx.tenant_id,
+        ctx.store_id,
+        def,
+        &source,
+        (&title, &sub),
+        ("", None),
+        Some(user),
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }

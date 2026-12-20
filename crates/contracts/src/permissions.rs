@@ -155,6 +155,7 @@ permissions! {
     SettingsCompany = "settings.company", "Настройки", "Компания, Печать, Клиенты, Связь и копии", Allow, Allow, Deny;
     SettingsRoles = "settings.roles", "Настройки", "Роли и права", Allow, Deny, Deny;
     SettingsSecurity = "settings.security", "Настройки", "PIN и защита", Allow, Deny, Deny;
+    SettingsNotify = "settings.notify", "Настройки", "Настройки уведомлений", Allow, Deny, Deny;
     SettingsAssistant = "settings.assistant", "Настройки", "Помощник: лимиты", Allow, Deny, Deny;
     SettingsBackupRestore = "settings.backup.restore", "Настройки", "скачать копию, восстановить", AllowPin, Deny, Deny;
     SettingsModules = "settings.modules", "Настройки", "включить и выключить модули магазина", AllowPin, Deny, Deny;

@@ -1,9 +1,11 @@
+use contracts::Permission;
 use platform::module::Manifest;
 
-/// Уведомления (ТЗ §3.7 `notify`). Свои уведомления видит каждый вошедший сотрудник — без отдельного права.
+/// Уведомления (ТЗ §3.7 `notify`). Свои уведомления и «Мои каналы» — у каждого вошедшего сотрудника без отдельного
+/// права; выбор роли, порог и уровень в «Настройки › Уведомления» — право «Настройки уведомлений» (ADR-0046 п. 7).
 pub const MANIFEST: Manifest = Manifest {
     code: "notify",
     depends_on: &["core", "auth", "pos"],
     stage: 1,
-    permissions: &[],
+    permissions: &[Permission::SettingsNotify],
 };
