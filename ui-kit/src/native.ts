@@ -193,3 +193,17 @@ export async function setSupportMenu(show: boolean): Promise<void> {
   const t = app();
   if (t) await t.invoke("support_menu", { show }).catch(() => undefined);
 }
+
+/**
+ * Адрес сервера на ПК (ADR-0044 п. 1): программа запускает его рядом с собой. `null` — в этой сборке его нет (или
+ * интерфейс открыт в браузере) — работа напрямую с сервером учёта.
+ */
+export async function localApi(): Promise<string | null> {
+  const t = app();
+  if (!t) return null;
+  try {
+    return ((await t.invoke("local_api")) as string | null) ?? null;
+  } catch {
+    return null;
+  }
+}

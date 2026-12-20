@@ -410,7 +410,6 @@ div.imp-step { cursor: default; }
 .uk-roles .uk-roles__preview { display: none; }
 
 /* Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах; кнопки, которые меняют данные, неактивны. */
-.uk-shell__offline { position: sticky; top: 0; z-index: 20; margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--text-14); }
 /* Нет связи (замечание 194): кнопки, которые меняют данные, — серые, нажатие не проходит, подсказка «Нет связи».
    Признак — у корня окна: панели и окна подтверждения тоже под ним. Печать и «Поделиться» работают. */
 :root[data-offline="true"] :is(.uk-tb--primary, .uk-tb--text, .uk-btn--primary, .uk-btn--danger, .uk-plusmenu__item, [data-changes]) { opacity: 0.45; cursor: not-allowed; position: relative; }

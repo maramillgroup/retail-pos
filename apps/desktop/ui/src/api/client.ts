@@ -1,6 +1,6 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import { journal, pathOf } from "../app/journal";
-import { markOffline, markOnline, setLinkBase } from "./link";
+import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import type { ApiError } from "./generated/ApiError";
 import type { NumberSettings } from "./generated/NumberSettings";
 import type { CompanyInput } from "./generated/CompanyInput";
@@ -38,6 +38,7 @@ import type { ReturnInput } from "./generated/ReturnInput";
 import type { CashOpInput } from "./generated/CashOpInput";
 import type { CloseShiftInput } from "./generated/CloseShiftInput";
 import type { ShiftReport } from "./generated/ShiftReport";
+import type { LocalStatus } from "./generated/LocalStatus";
 import type { StaffPerson } from "./generated/StaffPerson";
 import type { LinkedCheck } from "./generated/LinkedCheck";
 import type { CartLineInput } from "./generated/CartLineInput";
@@ -125,6 +126,7 @@ export type {
   CashOpInput,
   CloseShiftInput,
   ShiftReport,
+  LocalStatus,
   StaffPerson,
   LinkedCheck,
   CartLineInput,
@@ -179,6 +181,22 @@ export type DocKind = "receipts" | "writeoffs" | "revaluations";
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "");
 setLinkBase(API_BASE);
 
+/** Куда идут запросы: сервер учёта или сервер на ПК (ADR-0044 п. 1). */
+let base = API_BASE;
+let local = false;
+
+/** Программа работает со своим сервером на ПК: все запросы — к нему; регистрация компьютера — на сервере учёта. */
+export function connectLocalServer(url: string) {
+  base = url.replace(/\/$/, "");
+  local = true;
+  setLinkBase(base);
+  watchLocalSync(() => api.localStatus());
+}
+
+export function isLocalServer() {
+  return local;
+}
+
 /** Ошибка запроса: код сервера или `offline`, если сервер недоступен. */
 export class RequestError extends Error {
   constructor(
@@ -195,14 +213,14 @@ export class RequestError extends Error {
 
 type Auth = { device?: string; session?: string };
 
-async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown): Promise<T> {
+async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   if (auth.device) headers["x-device-token"] = auth.device;
   if (auth.session) headers["authorization"] = `Bearer ${auth.session}`;
   let resp: Response;
   try {
-    resp = await fetch(`${API_BASE}/api/v1${path}`, {
+    resp = await fetch(`${at}/api/v1${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -243,7 +261,12 @@ const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ??
 const basePath = (path: string) => `${path.split("?")[0]}?*`;
 
 export const api = {
-  registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req),
+  // Регистрация — всегда на сервере учёта: компьютер связывает с магазином он (ADR-0044 п. 1).
+  registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req, API_BASE),
+  /** Связать базу ПК с сервером учёта: начальная копия данных магазина. */
+  localBootstrap: (deviceToken: string) =>
+    request<LocalStatus>("POST", "/sync/local/bootstrap", {}, { upstream: API_BASE, device_token: deviceToken }),
+  localStatus: () => request<LocalStatus>("GET", "/sync/local/status", {}),
   lockScreenUsers: (device: string) => request<LockScreenUser[]>("GET", "/auth/lock-screen/users", { device }),
   loginPin: (device: string, userId: string, pin: string) =>
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),
@@ -262,7 +285,8 @@ export const api = {
   supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
   sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
   /** «Отвязать этот компьютер»: токен перестаёт действовать на сервере. */
-  unlinkDevice: (device: string) => request<undefined>("POST", "/core/devices/unlink", { device }),
+  // Отвязка — на сервере учёта: токен компьютера выдал он.
+  unlinkDevice: (device: string) => request<undefined>("POST", "/core/devices/unlink", { device }, undefined, API_BASE),
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
@@ -416,7 +440,7 @@ export const api = {
   uploadFile: async (session: string, file: Blob): Promise<FileRef> => {
     let resp: Response;
     try {
-      resp = await fetch(`${API_BASE}/api/v1/core/files`, {
+      resp = await fetch(`${base}/api/v1/core/files`, {
         method: "POST",
         headers: { authorization: `Bearer ${session}`, "content-type": file.type || "application/octet-stream" },
         body: file,
@@ -436,7 +460,7 @@ export const api = {
   importFile: async (session: string, receiptId: string, file: File): Promise<ImportFile> => {
     let resp: Response;
     try {
-      resp = await fetch(`${API_BASE}/api/v1/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, {
+      resp = await fetch(`${base}/api/v1/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, {
         method: "POST",
         headers: { authorization: `Bearer ${session}`, "content-type": "application/octet-stream" },
         body: file,
@@ -458,7 +482,7 @@ export const api = {
     request<DocumentView>("POST", `/stock/receipts/${receiptId}/import`, { session }, body),
   /** Фото для показа: файл просят с токеном сессии, поэтому — через адрес Blob. */
   fileUrl: async (session: string, id: string): Promise<string> => {
-    const resp = await fetch(`${API_BASE}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });
+    const resp = await fetch(`${base}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });
     if (!resp.ok) throw new RequestError(resp.status, "error", "Фото не загрузилось");
     return URL.createObjectURL(await resp.blob());
   },

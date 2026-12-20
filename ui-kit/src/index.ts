@@ -21,7 +21,7 @@ export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, setCurrencySign, todayIso } from "./format";
 export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
-export { AppFrame, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
+export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
   FilterChips,
@@ -51,7 +51,7 @@ export { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, Set
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { labelPaper, listPrinters, logRead, logWrite, openSupportChat, openWhatsApp, osSecretGet, osSecretSet, outputSheet, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
+export { labelPaper, listPrinters, localApi, logRead, logWrite, openSupportChat, openWhatsApp, osSecretGet, osSecretSet, outputSheet, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";

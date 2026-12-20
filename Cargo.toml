@@ -10,6 +10,7 @@ members = [
     "crates/modules/catalog",
     "crates/modules/stock",
     "crates/modules/pos",
+    "crates/modules/sync",
     "crates/modules/billing",
     "crates/modules/fx",
     "crates/modules/storefront",
@@ -35,6 +36,7 @@ module-auth = { path = "crates/modules/auth" }
 module-catalog = { path = "crates/modules/catalog" }
 module-stock = { path = "crates/modules/stock" }
 module-pos = { path = "crates/modules/pos" }
+module-sync = { path = "crates/modules/sync" }
 module-billing = { path = "crates/modules/billing" }
 module-fx = { path = "crates/modules/fx" }
 module-storefront = { path = "crates/modules/storefront" }
@@ -66,6 +68,8 @@ ts-rs = { version = "10", features = ["uuid-impl"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 # Чтение .xlsx при загрузке прихода из Excel (ADR-0028).
 calamine = { version = "=0.39.0", default-features = false }
+# Отправка журнала ПК на сервер учёта (ADR-0044 п. 1).
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

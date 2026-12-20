@@ -34,6 +34,7 @@ export function TopBar({
   userName,
   userLine,
   menu,
+  link,
 }: {
   crumbs: Crumb[];
   onToggleMenu: () => void;
@@ -50,6 +51,8 @@ export function TopBar({
   /** «Владелец · Демо-магазин обуви, Астана». */
   userLine: string;
   menu: StoreMenuItem[];
+  /** Индикатор связи (`LinkDot`) — справа, перед меню магазина, на всех экранах (замечание 313). */
+  link?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -114,6 +117,7 @@ export function TopBar({
         })}
       </nav>
       {search}
+      {link}
       <div className="uk-store" ref={box}>
         <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
           {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
@@ -390,5 +394,20 @@ export function AppFrame({ topbar, sidebar, children }: { topbar: ReactNode; sid
         <main className="uk-frame__main">{children}</main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Связь с сервером учёта (ТЗ §3.3; ADR-0043 п. 1; замечание 313): на связи — спокойная точка с подсказкой; нет связи —
+ * красная пульсирующая точка и «Нет связи · с ЧЧ:ММ». Без плашки поверх страницы.
+ */
+export function LinkDot({ offline, since }: { offline: boolean; since: Date | null }) {
+  const at = since ? `${String(since.getHours()).padStart(2, "0")}:${String(since.getMinutes()).padStart(2, "0")}` : "";
+  const text = offline ? `Нет связи${at ? ` · с ${at}` : ""}` : "На связи";
+  return (
+    <span className="uk-link" data-offline={offline ? "true" : undefined} role="img" aria-label={text} data-tip={offline ? "Работа продолжается — данные отправятся, когда связь вернётся" : "Связь с сервером учёта есть"}>
+      <span className="uk-link__dot" aria-hidden="true" />
+      {offline && <span className="uk-link__text">{text}</span>}
+    </span>
   );
 }

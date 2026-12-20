@@ -188,9 +188,9 @@ test("192–195: без связи — последние данные спис�
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
   for (const tab of ["Приход", "Списание", "Места хранения", "Поставщики"]) {
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
-    await expect(page.locator(".uk-shell__offline")).toContainText(/Нет связи с сервером — данные на \d\d:\d\d/);
+    await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByText(/^Нет связи · с \d\d:\d\d$/)).toBeVisible();
     await expect(page.getByRole("table", { name: caption[tab] }), tab).toBeVisible();
-    // Одна общая плашка, без второй красной в списке (193).
+    // Одна общая отметка в верхней полосе, без второй красной в списке (193).
     await expect(page.getByRole("button", { name: "Повторить" })).toHaveCount(0);
   }
   // «+» серый и не открывает ничего (194).
@@ -205,7 +205,7 @@ test("192–195: без связи — последние данные спис�
   await expect(page.getByText("Нет связи с сервером — роли появятся, когда связь вернётся")).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.unroute("**/api/v1/**");
-  await expect(page.locator(".uk-shell__offline")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("img", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("186: «Смена пользователя» — прежний сотрудник уже выбран, вернуться можно только его PIN-кодом", async ({ page }) => {

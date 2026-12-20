@@ -2,6 +2,7 @@
 //!   retail-server serve                      — запустить API
 //!   retail-server migrate                    — применить миграции (MIGRATE_DATABASE_URL)
 //!   retail-server migrate-undo               — откатить все миграции (только сервер разработки)
+//!   retail-server local --data <папка> [--port N] — сервер на ПК со встроенной базой (сборка с `--features local`)
 //!   retail-server seed-demo <e-mail владельца> [--goods] — создать демонстрационный магазин (только тестовые данные);
 //!                                              --goods — с выдуманными товарами и документами (demo_goods.rs)
 
@@ -18,6 +19,8 @@ async fn main() {
         Some("serve") => serve().await,
         Some("migrate") => run_migrations(false).await,
         Some("migrate-undo") => run_migrations(true).await,
+        #[cfg(feature = "local")]
+        Some("local") => local(&args).await,
         Some("seed-demo") => seed_demo(args.get(1).map(String::as_str), args.iter().any(|a| a == "--goods")).await,
         _ => Err(AppError::Config(
             "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods]".into(),
@@ -45,6 +48,19 @@ async fn serve() -> AppResult<()> {
         })
         .await
         .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+#[cfg(feature = "local")]
+async fn local(args: &[String]) -> AppResult<()> {
+    let arg = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    let data = arg("--data").ok_or_else(|| AppError::Config("укажите --data <папка данных программы>".into()))?;
+    let port = arg("--port").and_then(|p| p.parse().ok()).unwrap_or(0);
+    retail_server::local::run(std::path::PathBuf::from(data), port).await
 }
 
 async fn run_migrations(undo: bool) -> AppResult<()> {

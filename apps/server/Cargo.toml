@@ -12,6 +12,7 @@ name = "retail-server"
 path = "src/main.rs"
 
 [dependencies]
+postgresql_embedded = { version = "=0.20.0", optional = true, default-features = false, features = ["rustls", "theseus", "tokio"] }
 contracts = { workspace = true }
 platform = { workspace = true }
 module-core = { workspace = true }
@@ -19,6 +20,7 @@ module-auth = { workspace = true }
 module-catalog = { workspace = true }
 module-stock = { workspace = true }
 module-pos = { workspace = true }
+module-sync = { workspace = true }
 module-billing = { workspace = true }
 module-fx = { workspace = true }
 module-storefront = { workspace = true }
@@ -27,7 +29,7 @@ module-marking = { workspace = true }
 module-multistore = { workspace = true }
 module-mailing = { workspace = true }
 axum = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["process", "io-std", "io-util"] }
 tower-http = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }
@@ -35,8 +37,15 @@ tracing = { workspace = true }
 # Наполнение демо-магазина запросами API внутри сервера (demo_goods.rs).
 tower = { workspace = true, features = ["util"] }
 http-body-util = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
+
+[features]
+# Сервер на ПК со встроенной PostgreSQL (ADR-0044 п. 1): `retail-server local`. `local-bundled` — PostgreSQL внутри
+# программы (сборка установщиков ПК), без него — скачивается при первом запуске (только для разработки).
+local = ["dep:postgresql_embedded"]
+local-bundled = ["local", "postgresql_embedded/bundled"]
 
 [dev-dependencies]
 domain = { workspace = true }
