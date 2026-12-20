@@ -5,6 +5,7 @@
 mod app_window;
 mod journal;
 mod local_server;
+mod os_notify;
 mod printing;
 mod secret;
 
@@ -118,6 +119,7 @@ fn main() {
     let builder = builder.menu(app_window::russian_menu);
     let result = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(local_server::LocalServer::default())
         .on_menu_event(|app, event| app_window::menu_event(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
@@ -133,6 +135,7 @@ fn main() {
             printing::save_pdf,
             save_file,
             local_server::local_api,
+            os_notify::os_notify,
             selftest_log
         ])
         .setup(|app| {

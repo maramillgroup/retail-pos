@@ -4,9 +4,9 @@ use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::pos::{
-    CartLineInput, CartLineView, CashOpInput, CheckInput, CheckLineView, CheckSearch, CheckSummary, CheckView,
-    CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView,
-    ReturnInput, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
+    CartLineInput, CartLineView, CashMove, CashOpInput, CheckInput, CheckLineView, CheckSearch, CheckSummary,
+    CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView,
+    ReturnInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -1228,4 +1228,113 @@ mod tests {
         assert_eq!(check_number_from_code("abc"), None);
         assert_eq!(check_number_from_code("0"), None);
     }
+}
+
+#[derive(sqlx::FromRow)]
+struct ShiftClose {
+    closed_at: Option<DateTime<Utc>>,
+    closed_first: Option<String>,
+    closed_last: Option<String>,
+    reason: Option<String>,
+    comment: Option<String>,
+    z_number: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct CashRow {
+    at: DateTime<Utc>,
+    kind: String,
+    amount: i64,
+    reason: String,
+    comment: Option<String>,
+    first_name: String,
+    last_name: Option<String>,
+}
+
+/// Смена целиком: итоги, наличные за смену, чеки (макет ShiftView; переход из уведомления, ADR-0046).
+pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let shift = r::shift(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    let started = shift.opened_at;
+    let opener = name(Some(shift.opened_by_first.clone()), shift.opened_by_last.clone());
+    let start = shift.cash_start;
+    let close: ShiftClose = sqlx::query_as(
+        "SELECT s.closed_at, u.first_name AS closed_first, u.last_name AS closed_last, rs.name AS reason,
+                s.diff_comment AS comment, s.z_number
+         FROM shifts s LEFT JOIN users u ON u.id = s.closed_by LEFT JOIN reasons rs ON rs.id = s.diff_reason_id
+         WHERE s.id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let ops: Vec<CashRow> = sqlx::query_as(
+        "SELECT o.at, o.kind, o.amount, rs.name AS reason, o.comment, u.first_name, u.last_name
+         FROM cash_operations o JOIN reasons rs ON rs.id = o.reason_id JOIN users u ON u.id = o.user_id
+         WHERE o.shift_id = $1 ORDER BY o.at",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let checks: Vec<CheckSummary> = r::shift_checks(&mut tx, id, false)
+        .await?
+        .into_iter()
+        .map(summary)
+        .collect();
+    let report = report_in(&mut tx, shift).await?;
+    tx.commit().await?;
+    let mut cash = vec![CashMove {
+        at: started.to_rfc3339(),
+        what: "Начало смены".into(),
+        who: opener,
+        reason: String::new(),
+        amount: start,
+    }];
+    if report.sales_cash > 0 {
+        cash.push(CashMove {
+            at: started.to_rfc3339(),
+            what: "Продажи наличными".into(),
+            who: String::new(),
+            reason: String::new(),
+            amount: report.sales_cash,
+        });
+    }
+    if report.returns_cash > 0 {
+        cash.push(CashMove {
+            at: started.to_rfc3339(),
+            what: "Возвраты наличными".into(),
+            who: String::new(),
+            reason: String::new(),
+            amount: -report.returns_cash,
+        });
+    }
+    for o in ops {
+        let reason = match o.comment.filter(|c| !c.trim().is_empty()) {
+            Some(c) => format!("{} · {c}", o.reason),
+            None => o.reason,
+        };
+        cash.push(CashMove {
+            at: o.at.to_rfc3339(),
+            what: if o.kind == "in" {
+                "Внесение".into()
+            } else {
+                "Изъятие".into()
+            },
+            who: name(Some(o.first_name), o.last_name),
+            reason,
+            amount: if o.kind == "in" { o.amount } else { -o.amount },
+        });
+    }
+    let diff_reason = match (close.reason, close.comment) {
+        (_, Some(c)) if !c.trim().is_empty() => Some(c),
+        (r, _) => r,
+    };
+    Ok(ShiftDetail {
+        closed_at: close.closed_at.map(|t| t.to_rfc3339()),
+        closed_by: close.closed_first.map(|f| name(Some(f), close.closed_last)),
+        diff_reason,
+        z_number: close.z_number,
+        cash,
+        checks,
+        report,
+    })
 }

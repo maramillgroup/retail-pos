@@ -155,6 +155,7 @@ permissions! {
     SettingsCompany = "settings.company", "Настройки", "Компания, Печать, Клиенты, Связь и копии", Allow, Allow, Deny;
     SettingsRoles = "settings.roles", "Настройки", "Роли и права", Allow, Deny, Deny;
     SettingsSecurity = "settings.security", "Настройки", "PIN и защита", Allow, Deny, Deny;
+    SettingsNotify = "settings.notify", "Настройки", "Настройки уведомлений", Allow, Deny, Deny;
     SettingsAssistant = "settings.assistant", "Настройки", "Помощник: лимиты", Allow, Deny, Deny;
     SettingsBackupRestore = "settings.backup.restore", "Настройки", "скачать копию, восстановить", AllowPin, Deny, Deny;
     SettingsModules = "settings.modules", "Настройки", "включить и выключить модули магазина", AllowPin, Deny, Deny;
@@ -180,8 +181,8 @@ mod tests {
 
     #[test]
     fn matrix_matches_tz_5_2_size_and_codes_are_unique() {
-        // 54 права ТЗ §5.2 и «Продажа без остатка» (ADR-0038 п. 8).
-        assert_eq!(MATRIX.len(), 55);
+        // 54 права ТЗ §5.2, «Продажа без остатка» (ADR-0038 п. 8), «Настройки уведомлений» (ADR-0046 п. 9).
+        assert_eq!(MATRIX.len(), 56);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
     }

@@ -1,0 +1,368 @@
+//! Уведомления (ТЗ §8.1 «Решение владельца 20.12.2026 (уведомления)»; ADR-0046): реестр событий задан в программе,
+//! пользователь событий не создаёт.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use uuid::Uuid;
+
+use crate::RoleCode;
+
+/// Раздел события.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Pos,
+    Stock,
+    Staff,
+    System,
+}
+
+impl Section {
+    pub fn code(self) -> &'static str {
+        match self {
+            Section::Pos => "pos",
+            Section::Stock => "stock",
+            Section::Staff => "staff",
+            Section::System => "system",
+        }
+    }
+}
+
+/// Уровень: Ошибка / Предупреждение / Информация.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Error,
+    Warning,
+    Info,
+}
+
+impl Level {
+    pub fn code(self) -> &'static str {
+        match self {
+            Level::Error => "error",
+            Level::Warning => "warning",
+            Level::Info => "info",
+        }
+    }
+}
+
+/// Кто получает по умолчанию.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recipients {
+    /// Роли по коду (владелец, управляющий…); свои роли — по настройке.
+    Roles(&'static [RoleCode]),
+    /// Все роли, снять нельзя (системные ошибки).
+    All,
+    /// Только тот, кто запросил (выгрузка).
+    Requester,
+}
+
+/// Событие реестра.
+#[derive(Debug, Clone, Copy)]
+pub struct EventDef {
+    pub code: &'static str,
+    pub section: Section,
+    pub name: &'static str,
+    pub level: Level,
+    /// Уровень закреплён — в настройках не меняется.
+    pub pinned: bool,
+    /// Порог по умолчанию (единицы — в `threshold_unit`), `None` — без порога.
+    pub threshold: Option<i64>,
+    pub threshold_unit: &'static str,
+    pub recipients: Recipients,
+    /// Подпись в «Настройки › Уведомления» (с предлогом порога: «Возврат дороже»).
+    pub label: &'static str,
+    /// Каналы по умолчанию: в программе, на компьютере (системное уведомление), в Telegram (макет SetNotify).
+    pub channels: [bool; 3],
+}
+
+const OWNER_MANAGER: &[RoleCode] = &[RoleCode::Owner, RoleCode::Manager];
+
+/// Реестр событий по умолчанию (ADR-0046 п. 2).
+pub const EVENTS: &[EventDef] = &[
+    EventDef {
+        code: "pos.shift_diff",
+        section: Section::Pos,
+        name: "Смена закрыта с расхождением",
+        level: Level::Error,
+        pinned: true,
+        threshold: Some(0),
+        threshold_unit: "tiyn",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Смена закрыта с расхождением от",
+        channels: [true, true, true],
+    },
+    EventDef {
+        code: "pos.shift_open",
+        section: Section::Pos,
+        name: "Смена не закрыта",
+        level: Level::Warning,
+        pinned: false,
+        threshold: Some(23 * 60),
+        threshold_unit: "minute_of_day",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Смена не закрыта к",
+        channels: [true, false, false],
+    },
+    EventDef {
+        code: "pos.return",
+        section: Section::Pos,
+        name: "Возврат",
+        level: Level::Warning,
+        pinned: false,
+        threshold: Some(2_000_000),
+        threshold_unit: "tiyn",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Возврат дороже",
+        channels: [true, false, true],
+    },
+    EventDef {
+        code: "pos.manual_discount",
+        section: Section::Pos,
+        name: "Ручная скидка",
+        level: Level::Warning,
+        pinned: false,
+        threshold: Some(500_000),
+        threshold_unit: "tiyn",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Ручная скидка больше",
+        channels: [true, false, true],
+    },
+    EventDef {
+        code: "stock.negative",
+        section: Section::Stock,
+        name: "Остаток ушёл в минус",
+        level: Level::Warning,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Остаток ушёл в минус",
+        channels: [true, false, false],
+    },
+    EventDef {
+        code: "stock.low",
+        section: Section::Stock,
+        name: "Размер заканчивается",
+        level: Level::Info,
+        pinned: false,
+        threshold: Some(2),
+        threshold_unit: "qty",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        label: "Размер заканчивается, осталось",
+        channels: [true, false, false],
+    },
+    EventDef {
+        code: "staff.wrong_pin",
+        section: Section::Staff,
+        name: "Неверный PIN-код подряд",
+        level: Level::Error,
+        pinned: false,
+        threshold: Some(5),
+        threshold_unit: "times",
+        recipients: Recipients::Roles(&[RoleCode::Owner]),
+        label: "Неверный PIN-код подряд",
+        channels: [true, true, true],
+    },
+    EventDef {
+        code: "system.offline",
+        section: Section::System,
+        name: "Нет связи",
+        level: Level::Error,
+        pinned: true,
+        threshold: Some(60),
+        threshold_unit: "minutes",
+        recipients: Recipients::All,
+        label: "Нет связи дольше",
+        channels: [true, true, true],
+    },
+    EventDef {
+        code: "system.backup_failed",
+        section: Section::System,
+        name: "Резервная копия не создана",
+        level: Level::Error,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::All,
+        label: "Резервная копия не создана",
+        channels: [true, false, true],
+    },
+    EventDef {
+        code: "system.printer",
+        section: Section::System,
+        name: "Принтер не отвечает",
+        level: Level::Warning,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::All,
+        label: "Принтер не отвечает",
+        channels: [true, true, false],
+    },
+    EventDef {
+        code: "system.export_ready",
+        section: Section::System,
+        name: "Выгрузка готова",
+        level: Level::Info,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::Requester,
+        label: "Выгрузка готова",
+        channels: [true, true, false],
+    },
+];
+
+pub fn event(code: &str) -> Option<&'static EventDef> {
+    EVENTS.iter().find(|e| e.code == code)
+}
+
+/// Уведомление в центре уведомлений и журнале — у вошедшего сотрудника.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotificationView {
+    pub id: Uuid,
+    pub event: String,
+    /// `pos` / `stock` / `staff` / `system`.
+    pub section: String,
+    /// `error` / `warning` / `info`.
+    pub level: String,
+    /// «объект — событие — величина».
+    pub title: String,
+    pub sub: String,
+    pub at: String,
+    pub read: bool,
+    /// Куда ведёт нажатие: вид объекта (`shift`, `product`, `employee`…) и его id.
+    pub object_kind: String,
+    pub object_id: Option<Uuid>,
+    /// Показать системным уведомлением Windows / macOS, если программа свёрнута (каналы роли и «Мои каналы»).
+    pub desktop: bool,
+    pub store: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotificationList {
+    pub items: Vec<NotificationView>,
+    pub unread: i64,
+    /// Магазинов у компании больше одного — в строке показывается магазин.
+    pub many_stores: bool,
+}
+
+/// Отбор центра уведомлений и журнала.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotificationQuery {
+    /// Только непрочитанные.
+    #[serde(default)]
+    pub unread: bool,
+    /// Статус в журнале: `unread` / `read`.
+    pub status: Option<String>,
+    pub section: Option<String>,
+    pub level: Option<String>,
+    pub q: Option<String>,
+    /// За сколько дней (журнал: 1 / 7 / 30 / 90).
+    pub days: Option<i32>,
+    pub limit: Option<i32>,
+}
+
+/// Событие в «Настройки › Уведомления» для выбранной роли (макет SetNotify).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyEventSetting {
+    pub code: String,
+    /// `pos` / `stock` / `staff` / `system`.
+    pub section: String,
+    pub label: String,
+    /// Единицы порога: `tiyn`, `minute_of_day`, `qty`, `times`, `minutes`; пусто — без порога.
+    pub unit: String,
+    #[ts(type = "number | null")]
+    pub threshold: Option<i64>,
+    pub level: String,
+    /// Уровень закреплён (расхождение на закрытии смены, нет связи).
+    pub pinned: bool,
+    pub receive: bool,
+    /// Системную ошибку получают все роли — снять нельзя.
+    pub receive_locked: bool,
+    pub in_app: bool,
+    pub desktop: bool,
+    pub telegram: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyRoleOption {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// «Мои каналы» — личные, от роли не зависят.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyMine {
+    /// Системные уведомления Windows и macOS.
+    pub desktop: bool,
+    /// Тихие часы Telegram: минуты от начала суток.
+    pub quiet_from: i32,
+    pub quiet_to: i32,
+    /// Telegram привязан — имя в Telegram; `None` — не подключён.
+    pub telegram: Option<String>,
+    /// Бот Telegram сервера («@имя_бота»); `None` — Telegram на сервере не настроен.
+    pub bot: Option<String>,
+}
+
+/// Одноразовый код привязки Telegram: отправить боту; действует 10 минут.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TelegramCode {
+    pub code: String,
+    pub bot: String,
+    pub minutes: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifySettings {
+    pub roles: Vec<NotifyRoleOption>,
+    pub role_id: Uuid,
+    /// Есть право «Настройки уведомлений»: выбор роли, порог и уровень.
+    pub can_manage: bool,
+    pub events: Vec<NotifyEventSetting>,
+    pub mine: NotifyMine,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifySettingsQuery {
+    pub role_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyEventInput {
+    pub code: String,
+    #[ts(type = "number | null")]
+    pub threshold: Option<i64>,
+    pub level: String,
+    pub receive: bool,
+    pub in_app: bool,
+    pub desktop: bool,
+    pub telegram: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyMineInput {
+    pub desktop: bool,
+    pub quiet_from: i32,
+    pub quiet_to: i32,
+}
+
+/// «Сохранить» в «Настройки › Уведомления».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SaveNotifySettings {
+    pub role_id: Uuid,
+    pub events: Vec<NotifyEventInput>,
+    pub mine: NotifyMineInput,
+}

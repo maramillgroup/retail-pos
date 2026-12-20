@@ -114,6 +114,14 @@ jobs:
         shell: bash
         run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
 
+      # Токен бота — только на сервере учёта (ADR-0046 п. 10): в интерфейсе, приложении и сервере на ПК его нет.
+      - name: Токена Telegram-бота нет в установщике
+        shell: bash
+        run: |
+          found=$(grep -a -rlE '[0-9]{8,10}:[A-Za-z0-9_-]{35}' apps/desktop/ui/dist apps/desktop/src-tauri/binaries \
+            apps/desktop/src-tauri/target/*/release/bundle apps/desktop/src-tauri/target/release/bundle 2>/dev/null || true)
+          if [ -n "$found" ]; then echo "Похоже на токен Telegram-бота: $found"; exit 1; fi
+
       - name: Файлы с понятными именами
         shell: bash
         # Tauri выбрасывает кириллицу названия «Учёт магазина» из имён файлов; в самом приложении название остаётся.

@@ -52,6 +52,7 @@ import {
 import { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 import { SizePills } from "./sizes";
 import { ThemePicker, themeOf, type ThemeId } from "./theme";
+import { NotifyBell, NotifyCenter, NotifyHomeBlock, type NotifyItem, type NotifySection } from "./notify";
 import { DataTable, type Column } from "./table";
 
 /**
@@ -111,6 +112,7 @@ const PARTS = [
   ["entry", "Вход"],
   ["dialogs", "Окна"],
   ["pos", "Касса"],
+  ["notify", "Уведомления"],
 ] as const;
 type Part = (typeof PARTS)[number][0];
 
@@ -183,6 +185,7 @@ export function KitShowcase() {
       {part === "entry" && <EntryDemo />}
       {part === "dialogs" && <DialogDemo />}
       {part === "pos" && <PosDemo />}
+      {part === "notify" && <NotifyDemo />}
     </div>
   );
 }
@@ -1277,6 +1280,52 @@ function PosDemo() {
           <PosItem title="Чек № 418 · 20.12.2026, 12:40" sub="2 позиции · 39 100 ₸" action={<PosButton kind="soft" onClick={() => setWin("check")}>Открыть</PosButton>} />
         </PosModal>
       )}
+    </Block>
+  );
+}
+
+const DEMO_NOTES: NotifyItem[] = [
+  { id: "1", section: "pos", level: "error", title: "Смена № 4 закрыта с недостачей 12 000 ₸", sub: "Закрыла Айгерим · причина: «пересчитаю завтра»", time: "18:42", group: "Сегодня", unread: true },
+  { id: "2", section: "stock", level: "warning", title: "Остаток в минусе: Ботильоны замша, чёрные, 38", sub: "−1 пара после обмена данными двух компьютеров", time: "15:10", group: "Сегодня", unread: true },
+  { id: "3", section: "system", level: "error", title: "Нет связи с сервером 1 ч 20 мин", sub: "Компьютер «Касса 1» · операции сохраняются на компьютере", time: "12:05", group: "Сегодня", unread: true },
+  { id: "4", section: "stock", level: "info", title: "Заканчиваются размеры: 6 товаров", sub: "Туфли лодочки, бежевые — остался 36", time: "19.12, 19:30", group: "Вчера", unread: false },
+  { id: "5", section: "staff", level: "error", title: "5 неверных PIN-кодов подряд: Айгерим", sub: "Вход заблокирован на 5 мин · компьютер «Касса 1»", time: "19.12, 10:14", group: "Вчера", unread: false },
+];
+
+/** Уведомления (ADR-0046; макеты TopBar, Notifications): колокольчик, центр уведомлений, пустое состояние. */
+function NotifyDemo() {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"unread" | "all">("unread");
+  const [section, setSection] = useState<NotifySection | null>(null);
+  const [read, setRead] = useState<string[]>([]);
+  const [empty, setEmpty] = useState(false);
+  const all = empty ? [] : DEMO_NOTES.map((n) => ({ ...n, unread: n.unread && !read.includes(n.id) }));
+  const items = all.filter((n) => (tab === "all" || n.unread) && (!section || n.section === section));
+  const unread = all.filter((n) => n.unread).length;
+  return (
+    <Block title="Уведомления">
+      <div className="uk-kit__row">
+        <NotifyBell count={unread} open={open} onClick={() => setOpen((o) => !o)} />
+        <Button variant="secondary" onClick={() => setEmpty((e) => !e)}>
+          {empty ? "С уведомлениями" : "Непрочитанных нет"}
+        </Button>
+      </div>
+      {open && (
+        <NotifyCenter
+          items={items}
+          unread={unread}
+          tab={tab}
+          onTab={setTab}
+          section={section}
+          onSection={setSection}
+          onOpen={(n) => setRead((r) => [...r, n.id])}
+          onReadAll={() => setRead(DEMO_NOTES.map((n) => n.id))}
+          settingsHref="#"
+          logHref="#"
+          onClose={() => setOpen(false)}
+        />
+      )}
+      <NotifyHomeBlock items={all.filter((n) => n.unread)} unread={unread} loading={false} logHref="#" onOpen={(n) => setRead((r) => [...r, n.id])} />
     </Block>
   );
 }

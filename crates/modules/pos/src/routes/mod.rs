@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
     CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput,
-    PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, StaffInput, StaffPerson, ZInput,
+    PosState, QuoteInput, QuoteView, ReturnInput, ShiftDetail, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -32,6 +32,11 @@ pub fn routes() -> Routes {
         .get("/checks/by-code/{code}", SELL, by_code)
         .get("/checks/{id}", SELL, check)
         .post("/shifts/{id}/z", Access::Permission(Permission::MoneyCashView), set_z)
+        .get(
+            "/shifts/{id}",
+            Access::Permission(Permission::MoneyCashView),
+            shift_detail,
+        )
         .post("/checks/{id}/delete-held", SELL, delete_held)
         .post("/checks/{id}/fiscal", SELL, set_fiscal)
         .post("/returns", Access::Permission(Permission::PosReturn), return_check)
@@ -133,4 +138,8 @@ async fn return_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<Return
 
 async fn cash_op(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CashOpInput>) -> AppResult<Json<PosState>> {
     Ok(Json(s::cash_op(&st.db, &ctx, &b).await?))
+}
+
+async fn shift_detail(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<ShiftDetail>> {
+    Ok(Json(s::shift_detail(&st.db, &ctx, id).await?))
 }

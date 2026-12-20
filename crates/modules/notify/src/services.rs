@@ -1,0 +1,740 @@
+//! Создание уведомлений по событиям шины и выдача их сотруднику.
+
+use std::sync::Arc;
+
+use contracts::notify::{self as reg, EventDef, NotificationList, NotificationQuery, NotificationView, Recipients};
+use module_core::outbox::Handler;
+use platform::{AppError, AppResult, Ctx, Db};
+use serde_json::Value;
+use sqlx::{FromRow, PgConnection};
+use uuid::Uuid;
+
+/// Событие шины: смена закрыта (модуль pos).
+const SHIFT_CLOSED: &str = "pos.shift.closed";
+/// Событие шины: чек продажи или возврата проведён (модуль pos).
+const CHECK_CREATED: &str = "pos.check.created";
+/// Событие шины: неверный PIN-код (модуль auth), `count` — подряд.
+const PIN_FAILED: &str = "auth.pin_failed";
+
+/// Подписчики шины событий (outbox) модуля.
+pub fn handlers() -> Vec<Handler> {
+    vec![Arc::new(|conn, event, payload| {
+        Box::pin(on_event(conn, event, payload))
+    })]
+}
+
+async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppResult<()> {
+    match event {
+        SHIFT_CLOSED => shift_closed(conn, payload).await,
+        CHECK_CREATED => check_created(conn, payload).await,
+        PIN_FAILED => pin_failed(conn, payload).await,
+        _ => Ok(()),
+    }
+}
+
+/// «24 000 ₸» — тенге без тиынов, с тиынами — «12 500,50 ₸».
+pub fn money_text(v: i64) -> String {
+    let whole = (v / 100).abs().to_string();
+    let mut grouped = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i).is_multiple_of(3) {
+            grouped.push('\u{a0}');
+        }
+        grouped.push(c);
+    }
+    let frac = v.abs() % 100;
+    if frac == 0 {
+        format!("{grouped}\u{a0}₸")
+    } else {
+        format!("{grouped},{frac:02}\u{a0}₸")
+    }
+}
+
+/// Порог и уровень события в магазине: настройка или реестр. У закреплённого уровня — всегда реестр.
+async fn config(conn: &mut PgConnection, tenant: Uuid, def: &EventDef) -> AppResult<(Option<i64>, &'static str)> {
+    let row: Option<(Option<i64>, Option<String>)> =
+        sqlx::query_as("SELECT threshold, level FROM notify_events WHERE tenant_id = $1 AND event = $2")
+            .bind(tenant)
+            .bind(def.code)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let threshold = row.as_ref().and_then(|r| r.0).or(def.threshold);
+    let level = match row.and_then(|r| r.1) {
+        Some(l) if !def.pinned => match l.as_str() {
+            "error" => "error",
+            "info" => "info",
+            _ => "warning",
+        },
+        _ => def.level.code(),
+    };
+    Ok((threshold, level))
+}
+
+#[derive(FromRow)]
+struct Recipient {
+    user_id: Uuid,
+    code: String,
+    receive: Option<bool>,
+    in_app: Option<bool>,
+    desktop: Option<bool>,
+    telegram: Option<bool>,
+    my_desktop: Option<bool>,
+}
+
+/// Получатель и его каналы для этого события.
+struct Target {
+    user: Uuid,
+    in_app: bool,
+    desktop: bool,
+    telegram: bool,
+}
+
+/// Получатели события по ролям (настройка роли или реестр) и каналы каждого. Системную ошибку получают все роли;
+/// уровень «Ошибка» у получающей роли в программе и в Telegram не отключается (ADR-0046 п. 2). `requester` — для
+/// «Выгрузка готова»: только тот, кто запросил.
+async fn recipients(
+    conn: &mut PgConnection,
+    def: &EventDef,
+    level: &str,
+    requester: Option<Uuid>,
+) -> AppResult<Vec<Target>> {
+    let rows: Vec<Recipient> = sqlx::query_as(
+        "SELECT u.id AS user_id, r.code, e.receive, e.in_app, e.desktop, e.telegram, p.desktop AS my_desktop
+         FROM users u JOIN roles r ON r.id = u.role_id
+         LEFT JOIN notify_role_events e ON e.role_id = r.id AND e.event = $1
+         LEFT JOIN notify_user_prefs p ON p.user_id = u.id
+         WHERE u.access_closed_at IS NULL",
+    )
+    .bind(def.code)
+    .fetch_all(&mut *conn)
+    .await?;
+    let error = level == "error";
+    Ok(rows
+        .into_iter()
+        .filter(|r| match def.recipients {
+            Recipients::All => error || r.receive.unwrap_or(true),
+            Recipients::Requester => requester == Some(r.user_id),
+            Recipients::Roles(roles) => r.receive.unwrap_or_else(|| roles.iter().any(|c| c.as_str() == r.code)),
+        })
+        .map(|r| Target {
+            user: r.user_id,
+            in_app: error || r.in_app.unwrap_or(def.channels[0]),
+            desktop: r.desktop.unwrap_or(def.channels[1]) && r.my_desktop.unwrap_or(true),
+            telegram: error || r.telegram.unwrap_or(def.channels[2]),
+        })
+        .filter(|t| t.in_app || t.telegram)
+        .collect())
+}
+
+/// Новое уведомление о событии — каждому получателю. `source` — событие-источник: повторная обработка того же
+/// события ничего не добавляет.
+#[allow(clippy::too_many_arguments)]
+pub async fn create(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    store: Option<Uuid>,
+    def: &EventDef,
+    source: &str,
+    title: &str,
+    sub: &str,
+    object_kind: &str,
+    object_id: Option<Uuid>,
+) -> AppResult<usize> {
+    create_for(
+        conn,
+        tenant,
+        store,
+        def,
+        source,
+        (title, sub),
+        (object_kind, object_id),
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn create_for(
+    conn: &mut PgConnection,
+    tenant: Uuid,
+    store: Option<Uuid>,
+    def: &EventDef,
+    source: &str,
+    (title, sub): (&str, &str),
+    (object_kind, object_id): (&str, Option<Uuid>),
+    requester: Option<Uuid>,
+) -> AppResult<usize> {
+    let (_, level) = config(conn, tenant, def).await?;
+    let mut n = 0;
+    for t in recipients(conn, def, level, requester).await? {
+        let done = sqlx::query(
+            "INSERT INTO notifications (id, tenant_id, store_id, user_id, event, section, level, title, sub, object_kind,
+                                        object_id, source, in_app, desktop, telegram)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+             ON CONFLICT (source, user_id) DO NOTHING",
+        )
+        .bind(Uuid::now_v7())
+        .bind(tenant)
+        .bind(store)
+        .bind(t.user)
+        .bind(def.code)
+        .bind(def.section.code())
+        .bind(level)
+        .bind(title)
+        .bind(sub)
+        .bind(object_kind)
+        .bind(object_id)
+        .bind(source)
+        .bind(t.in_app)
+        .bind(t.desktop)
+        .bind(t.telegram)
+        .execute(&mut *conn)
+        .await?;
+        n += usize::try_from(done.rows_affected()).unwrap_or(0);
+    }
+    Ok(n)
+}
+
+#[derive(FromRow)]
+struct ClosedShift {
+    tenant_id: Uuid,
+    store_id: Uuid,
+    number: i32,
+    cash_diff: Option<i64>,
+    comment: Option<String>,
+    reason: Option<String>,
+    first_name: Option<String>,
+}
+
+/// «Смена № 4 закрыта с недостачей 12 000 ₸» — «Закрыла Айгерим · причина: «…»».
+async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let Some(def) = reg::event("pos.shift_diff") else {
+        return Ok(());
+    };
+    let id = payload
+        .get("shift_id")
+        .and_then(Value::as_str)
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| AppError::Internal("pos.shift.closed без shift_id".into()))?;
+    let Some(s): Option<ClosedShift> = sqlx::query_as(
+        "SELECT s.tenant_id, s.store_id, s.number, s.cash_diff, s.diff_comment AS comment, r.name AS reason,
+                u.first_name
+         FROM shifts s LEFT JOIN reasons r ON r.id = s.diff_reason_id LEFT JOIN users u ON u.id = s.closed_by
+         WHERE s.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let diff = s.cash_diff.unwrap_or(0);
+    let (threshold, _) = config(conn, s.tenant_id, def).await?;
+    if diff == 0 || diff.abs() <= threshold.unwrap_or(0) {
+        return Ok(());
+    }
+    let kind = if diff < 0 {
+        "недостачей"
+    } else {
+        "излишком"
+    };
+    let title = format!("Смена № {} закрыта с {kind} {}", s.number, money_text(diff));
+    let mut sub = s.first_name.map(|n| format!("Закрыл(а) {n}")).unwrap_or_default();
+    let why = match (s.reason, s.comment) {
+        (_, Some(c)) if !c.trim().is_empty() => Some(c),
+        (Some(r), _) => Some(r),
+        _ => None,
+    };
+    if let Some(w) = why {
+        if !sub.is_empty() {
+            sub.push_str(" · ");
+        }
+        sub.push_str(&format!("причина: «{w}»"));
+    }
+    create(
+        conn,
+        s.tenant_id,
+        Some(s.store_id),
+        def,
+        &format!("{}:{id}", def.code),
+        &title,
+        &sub,
+        "shift",
+        Some(id),
+    )
+    .await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct Row {
+    id: Uuid,
+    event: String,
+    section: String,
+    level: String,
+    title: String,
+    sub: String,
+    at: chrono::DateTime<chrono::Utc>,
+    read_at: Option<chrono::DateTime<chrono::Utc>>,
+    object_kind: String,
+    object_id: Option<Uuid>,
+    desktop: bool,
+    store: Option<String>,
+}
+
+/// Уведомления вошедшего сотрудника — центр уведомлений и журнал.
+pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<NotificationList> {
+    let user = ctx.user()?;
+    let limit = i64::from(q.limit.unwrap_or(50).clamp(1, 500));
+    let days = i32::max(q.days.unwrap_or(90), 1);
+    let text =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(|t| format!("%{t}%"));
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT n.id, n.event, n.section, n.level, n.title, n.sub, n.at, n.read_at, n.object_kind, n.object_id,
+                n.desktop, st.name AS store
+         FROM notifications n LEFT JOIN stores st ON st.id = n.store_id
+         WHERE n.user_id = $1 AND n.in_app AND n.at > now() - make_interval(days => $2)
+           AND (NOT $3 OR n.read_at IS NULL)
+           AND ($4::text IS NULL OR n.section = $4)
+           AND ($5::text IS NULL OR n.level = $5)
+           AND ($6::text IS NULL OR n.title ILIKE $6 OR n.sub ILIKE $6)
+           AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
+         ORDER BY n.at DESC LIMIT $7",
+    )
+    .bind(user)
+    .bind(days)
+    .bind(q.unread)
+    .bind(q.section.as_deref())
+    .bind(q.level.as_deref())
+    .bind(text.as_deref())
+    .bind(limit)
+    .bind(q.status.as_deref())
+    .fetch_all(&mut *tx)
+    .await?;
+    let unread: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL AND in_app")
+            .bind(user)
+            .fetch_one(&mut *tx)
+            .await?;
+    let stores: i64 = sqlx::query_scalar("SELECT count(*) FROM stores")
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(NotificationList {
+        items: rows
+            .into_iter()
+            .map(|r| NotificationView {
+                id: r.id,
+                event: r.event,
+                section: r.section,
+                level: r.level,
+                title: r.title,
+                sub: r.sub,
+                at: r.at.to_rfc3339(),
+                read: r.read_at.is_some(),
+                object_kind: r.object_kind,
+                object_id: r.object_id,
+                desktop: r.desktop,
+                store: r.store.unwrap_or_default(),
+            })
+            .collect(),
+        unread,
+        many_stores: stores > 1,
+    })
+}
+
+/// Отметить прочитанным — своё уведомление.
+pub async fn read(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
+    let user = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let n = sqlx::query("UPDATE notifications SET read_at = coalesce(read_at, now()) WHERE id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+    if n == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+/// «Прочитать все» — свои непрочитанные (раздел — если выбран).
+pub async fn read_all(db: &Db, ctx: &Ctx, section: Option<&str>) -> AppResult<()> {
+    let user = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    sqlx::query(
+        "UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND ($2::text IS NULL OR section = $2)",
+    )
+    .bind(user)
+    .bind(section)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Фоновая задача: хранение 90 дней (ADR-0046 п. 6) — старые уведомления удаляются; «Смена не закрыта к 23:00» —
+/// проверка открытых смен. Раз в 5 минут.
+pub fn spawn_cleanup(db: Db) {
+    tokio::spawn(async move {
+        loop {
+            match db.system_tx().await {
+                Ok(mut tx) => {
+                    let r = sqlx::query("SELECT notify_cleanup(90)").execute(&mut *tx).await;
+                    if let Err(e) = r {
+                        tracing::warn!(error = %e, "notify: старые уведомления не удалены");
+                    }
+                    let _ = tx.commit().await;
+                }
+                Err(e) => tracing::warn!(error = %e, "notify: нет подключения для очистки"),
+            }
+            if let Err(e) = check_open_shifts(&db).await {
+                tracing::warn!(error = %e, "notify: открытые смены не проверены");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(300)).await;
+        }
+    });
+}
+
+fn uuid_of(payload: &Value, key: &str) -> Option<Uuid> {
+    payload
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|s| Uuid::parse_str(s).ok())
+}
+
+#[derive(FromRow)]
+struct CheckInfo {
+    tenant_id: Uuid,
+    store_id: Uuid,
+    shift_id: Uuid,
+    kind: String,
+    number: Option<i32>,
+    total: i64,
+    discount_total: i64,
+    reason: Option<String>,
+}
+
+#[derive(FromRow)]
+struct SkuLeft {
+    sku_id: Uuid,
+    product_id: Uuid,
+    name: String,
+    size_label: Option<String>,
+    qty: i32,
+}
+
+/// Чек проведён: возврат дороже порога, ручная скидка больше порога, остаток в минусе, размер заканчивается.
+async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let Some(id) = uuid_of(payload, "check_id") else {
+        return Ok(());
+    };
+    let Some(c): Option<CheckInfo> = sqlx::query_as(
+        "SELECT c.tenant_id, c.store_id, c.shift_id, c.kind, c.number, c.total, c.discount_total, rs.name AS reason
+         FROM pos_checks c LEFT JOIN reasons rs ON rs.id = c.return_reason_id WHERE c.id = $1 AND c.status <> 'held'",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let no = c.number.map(|n| n.to_string()).unwrap_or_default();
+    if c.kind == "return" {
+        if let Some(def) = reg::event("pos.return") {
+            let (threshold, _) = config(conn, c.tenant_id, def).await?;
+            if c.total > threshold.unwrap_or(0) {
+                let title = format!("Возврат № {no}‑В на {}", money_text(c.total));
+                let sub = c.reason.map(|r| format!("причина: «{r}»")).unwrap_or_default();
+                create(
+                    conn,
+                    c.tenant_id,
+                    Some(c.store_id),
+                    def,
+                    &format!("{}:{id}", def.code),
+                    &title,
+                    &sub,
+                    "shift",
+                    Some(c.shift_id),
+                )
+                .await?;
+            }
+        }
+    } else if let Some(def) = reg::event("pos.manual_discount") {
+        let (threshold, _) = config(conn, c.tenant_id, def).await?;
+        if c.discount_total > threshold.unwrap_or(0) {
+            let title = format!("Ручная скидка {} в чеке № {no}", money_text(c.discount_total));
+            let sub = format!("сумма чека {}", money_text(c.total));
+            create(
+                conn,
+                c.tenant_id,
+                Some(c.store_id),
+                def,
+                &format!("{}:{id}", def.code),
+                &title,
+                &sub,
+                "shift",
+                Some(c.shift_id),
+            )
+            .await?;
+        }
+    }
+    // Остатки размеров сразу после этого чека: текущий минус движения после него (событие разбирается позже).
+    let left: Vec<SkuLeft> = sqlx::query_as(
+        "SELECT DISTINCT k.id AS sku_id, k.product_id, p.name, v.label AS size_label, (coalesce(b.qty, 0) - coalesce((
+                    SELECT sum(m.qty) FROM stock_moves m
+                    WHERE m.sku_id = k.id AND m.store_id = $2
+                      AND m.id > (SELECT c.id FROM stock_moves c WHERE c.source_id = $1 AND c.sku_id = k.id ORDER BY c.id DESC LIMIT 1)
+                ), 0))::integer AS qty
+         FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
+         LEFT JOIN size_values v ON v.id = k.size_value_id
+         LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $2
+         WHERE l.check_id = $1",
+    )
+    .bind(id)
+    .bind(c.store_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let today = chrono::Utc::now().date_naive();
+    for k in left {
+        let size = k.size_label.clone().unwrap_or_else(|| "—".into());
+        if k.qty < 0 {
+            if let Some(def) = reg::event("stock.negative") {
+                let title = format!("Остаток в минусе: {}, {size}", k.name);
+                let sub = format!("{} после продажи по чеку № {no}", qty_text(k.qty));
+                create(
+                    conn,
+                    c.tenant_id,
+                    Some(c.store_id),
+                    def,
+                    &format!("{}:{}:{id}", def.code, k.sku_id),
+                    &title,
+                    &sub,
+                    "product",
+                    Some(k.product_id),
+                )
+                .await?;
+            }
+        } else if k.qty > 0
+            && let Some(def) = reg::event("stock.low")
+        {
+            let (threshold, _) = config(conn, c.tenant_id, def).await?;
+            if i64::from(k.qty) <= threshold.unwrap_or(2) {
+                let title = format!("Размер заканчивается: {}, {size}", k.name);
+                let sub = format!("осталось {}", qty_text(k.qty));
+                // Не чаще раза в день на размер.
+                create(
+                    conn,
+                    c.tenant_id,
+                    Some(c.store_id),
+                    def,
+                    &format!("{}:{}:{today}", def.code, k.sku_id),
+                    &title,
+                    &sub,
+                    "product",
+                    Some(k.product_id),
+                )
+                .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// «2 пары», «−1 пара».
+fn qty_text(q: i32) -> String {
+    let n = q.unsigned_abs() % 100;
+    let word = if (11..=14).contains(&n) {
+        "пар"
+    } else {
+        match n % 10 {
+            1 => "пара",
+            2..=4 => "пары",
+            _ => "пар",
+        }
+    };
+    if q < 0 {
+        format!("−{} {word}", q.unsigned_abs())
+    } else {
+        format!("{q} {word}")
+    }
+}
+
+/// «5 неверных PIN-кодов подряд: Айгерим» — когда счётчик дошёл до порога.
+async fn pin_failed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(user), Some(count)) = (
+        uuid_of(payload, "user_id"),
+        payload.get("count").and_then(Value::as_i64),
+    ) else {
+        return Ok(());
+    };
+    let Some(def) = reg::event("staff.wrong_pin") else {
+        return Ok(());
+    };
+    let Some((tenant, first)): Option<(Uuid, String)> =
+        sqlx::query_as("SELECT tenant_id, first_name FROM users WHERE id = $1")
+            .bind(user)
+            .fetch_optional(&mut *conn)
+            .await?
+    else {
+        return Ok(());
+    };
+    let (threshold, _) = config(conn, tenant, def).await?;
+    let threshold = threshold.unwrap_or(5);
+    // Вход приостанавливается раньше порога (после 5 ошибок счётчик сбрасывается) — тогда уведомление при паузе.
+    let locked = payload.get("locked").and_then(Value::as_bool).unwrap_or(false);
+    if count != threshold && !(locked && count < threshold) {
+        return Ok(());
+    }
+    let title = format!("{count} неверных PIN-кодов подряд: {first}");
+    let sub = if locked {
+        "Вход по PIN-коду приостановлен"
+    } else {
+        ""
+    };
+    let source = format!("{}:{user}:{}", def.code, chrono::Utc::now().format("%Y%m%d%H%M"));
+    create(conn, tenant, None, def, &source, &title, sub, "user", Some(user)).await?;
+    Ok(())
+}
+
+/// Событие, о котором сообщает программа на компьютере (принтер не отвечает, выгрузка готова) — только эти два.
+pub async fn client_event(db: &Db, ctx: &Ctx, event: &str, title: &str, sub: &str) -> AppResult<()> {
+    let user = ctx.user()?;
+    let def = match event {
+        "system.printer" | "system.export_ready" => reg::event(event).ok_or(AppError::NotFound)?,
+        _ => {
+            return Err(AppError::Validation(
+                "Это событие программа на компьютере не передаёт".into(),
+            ));
+        }
+    };
+    let title: String = title.trim().chars().take(200).collect();
+    if title.is_empty() {
+        return Err(AppError::Validation("Пустое уведомление".into()));
+    }
+    let sub: String = sub.trim().chars().take(300).collect();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let source = format!("{}:{}", def.code, Uuid::now_v7());
+    create_for(
+        &mut tx,
+        ctx.tenant_id,
+        ctx.store_id,
+        def,
+        &source,
+        (&title, &sub),
+        ("", None),
+        Some(user),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct OpenShift {
+    tenant_id: Uuid,
+    store_id: Uuid,
+    shift_id: Uuid,
+    number: i32,
+    opened_at: chrono::DateTime<chrono::Utc>,
+    local_minute: i32,
+    local_date: chrono::NaiveDate,
+}
+
+/// «Смена не закрыта к 23:00» — открытые смены всех магазинов по местному времени магазина (раз в 5 минут).
+pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
+    let mut tx = db.system_tx().await?;
+    let open: Vec<OpenShift> = sqlx::query_as("SELECT * FROM notify_open_shifts()")
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let Some(def) = reg::event("pos.shift_open") else {
+        return Ok(0);
+    };
+    let mut n = 0;
+    for s in open {
+        let mut tx = db.tenant_tx(s.tenant_id).await?;
+        let (threshold, _) = config(&mut tx, s.tenant_id, def).await?;
+        let at = threshold.unwrap_or(23 * 60);
+        if i64::from(s.local_minute) >= at {
+            let title = format!("Смена № {} не закрыта к {:02}:{:02}", s.number, at / 60, at % 60);
+            let sub = format!("открыта {}", s.opened_at.format("%d.%m в %H:%M UTC"));
+            n += create(
+                &mut tx,
+                s.tenant_id,
+                Some(s.store_id),
+                def,
+                &format!("{}:{}:{}", def.code, s.shift_id, s.local_date),
+                &title,
+                &sub,
+                "shift",
+                Some(s.shift_id),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    Ok(n)
+}
+
+/// «Нет связи дольше 1 ч» — сервер ПК без связи с сервером учёта с `since` (раз на один перерыв связи).
+pub async fn offline(db: &Db, tenant: Uuid, since: chrono::DateTime<chrono::Utc>) -> AppResult<usize> {
+    let Some(def) = reg::event("system.offline") else {
+        return Ok(0);
+    };
+    let mut tx = db.tenant_tx(tenant).await?;
+    let (threshold, _) = config(&mut tx, tenant, def).await?;
+    let minutes = threshold.unwrap_or(60);
+    if (chrono::Utc::now() - since).num_minutes() < minutes {
+        return Ok(0);
+    }
+    let title = if minutes % 60 == 0 {
+        format!("Нет связи с сервером дольше {} ч", minutes / 60)
+    } else {
+        format!("Нет связи с сервером дольше {minutes} мин")
+    };
+    let sub = "Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся";
+    let n = create(
+        &mut tx,
+        tenant,
+        None,
+        def,
+        &format!("{}:{}", def.code, since.timestamp()),
+        &title,
+        sub,
+        "",
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(n)
+}
+
+/// «Резервная копия не создана» — сервер ПК не смог сделать ежедневную копию базы (раз в сутки).
+pub async fn backup_failed(db: &Db, tenant: Uuid) -> AppResult<usize> {
+    let Some(def) = reg::event("system.backup_failed") else {
+        return Ok(0);
+    };
+    let mut tx = db.tenant_tx(tenant).await?;
+    let today = chrono::Utc::now().date_naive();
+    let n = create(
+        &mut tx,
+        tenant,
+        None,
+        def,
+        &format!("{}:{today}", def.code),
+        "Резервная копия базы на компьютере не создана",
+        "Проверьте свободное место на диске компьютера",
+        "",
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(n)
+}

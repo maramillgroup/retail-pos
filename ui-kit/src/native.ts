@@ -61,6 +61,12 @@ export async function listPrinters(): Promise<SystemPrinter[] | null> {
  * Letter); в браузере действует `@page`, поэтому он остаётся на странице тем же. В браузере окно печати о результате
  * не сообщает — «printed».
  */
+/** Сбой печати — программа сообщает серверу «Принтер не отвечает» (ADR-0046, реестр событий). */
+let printFailed: ((printer: string | null, message: string) => void) | null = null;
+export function onPrintFailure(cb: ((printer: string | null, message: string) => void) | null): void {
+  printFailed = cb;
+}
+
 export async function printPage(done?: () => void, paper?: PrintPaper, printer?: string | null): Promise<PrintResult> {
   const t = app();
   if (!t) {
@@ -71,7 +77,9 @@ export async function printPage(done?: () => void, paper?: PrintPaper, printer?:
   try {
     return (await t.invoke("print_page", { paper: paper ?? null, printer: printer ?? null })) as PrintResult;
   } catch (e) {
-    throw new Error(typeof e === "string" ? e : "Печать не удалась — попробуйте ещё раз");
+    const message = typeof e === "string" ? e : "Печать не удалась — попробуйте ещё раз";
+    printFailed?.(printer ?? null, message);
+    throw new Error(message);
   } finally {
     done?.();
   }
@@ -206,4 +214,13 @@ export async function localApi(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Системное уведомление Windows / macOS (ADR-0046 п. 7): программа показывает его, только когда окно свёрнуто или
+ * скрыто (src-tauri/src/os_notify.rs). В браузере — ничего.
+ */
+export async function osNotify(title: string, body: string): Promise<boolean> {
+  const t = app();
+  return t ? ((await t.invoke("os_notify", { title, body })) as boolean) : false;
 }

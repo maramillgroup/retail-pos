@@ -235,6 +235,29 @@ pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     result
 }
 
+/// Компания, к которой привязан сервер ПК, и с какого времени нет связи с сервером учёта.
+async fn linked(owner: &PgPool) -> Option<(uuid::Uuid, Option<chrono::DateTime<chrono::Utc>>)> {
+    sqlx::query_as("SELECT tenant_id, offline_since FROM sync_state WHERE id = 1")
+        .fetch_optional(owner)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// «Нет связи дольше 1 ч» (ADR-0046): раз в 5 минут сервер ПК сверяет время без связи с порогом.
+fn spawn_system_watch(db: Db, owner: PgPool) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(300)).await;
+            if let Some((tenant, Some(since))) = linked(&owner).await
+                && let Err(e) = module_notify::offline(&db, tenant, since).await
+            {
+                tracing::warn!(error = %e, "local: уведомление «Нет связи» не создано");
+            }
+        }
+    });
+}
+
 async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u16) -> AppResult<()> {
     prepare(pg_port, s).await?;
     let backups = data.join("backups");
@@ -256,7 +279,10 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
         .connect_with(options(pg_port, "retail_app", &s.app, "retail").options([("retail.node", "local")]))
         .await?;
     let db = Db::from_pool(app_pool);
-    module_core::outbox::spawn_worker(db.clone(), Vec::new());
+    spawn_system_watch(db.clone(), owner.clone());
+    let (daily_db, daily_owner) = (db.clone(), owner.clone());
+    module_core::outbox::spawn_worker(db.clone(), crate::outbox_handlers());
+    module_notify::spawn_cleanup(db.clone());
     module_sync::local::spawn_pusher(owner.clone());
 
     let files = platform::files::FileStore::new(data.join("files"));
@@ -285,6 +311,9 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
                 };
                 if let Err(e) = backup(&pg, &s, &daily_dir, "daily").await {
                     tracing::warn!(error = %e, "local: копия базы не сделана");
+                    if let Some((tenant, _)) = linked(&daily_owner).await {
+                        let _ = module_notify::backup_failed(&daily_db, tenant).await;
+                    }
                 }
             }
         }

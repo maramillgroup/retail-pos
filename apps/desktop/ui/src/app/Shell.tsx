@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppFrame,
+  onPrintFailure,
+  osNotify,
   Button,
   ConfirmDialog,
   DEFAULT_NUMBERS,
@@ -10,6 +12,10 @@ import {
   NumbersContext,
   Sidebar,
   LinkDot,
+  NotifyBell,
+  NotifyBanner,
+  NotifyCenter,
+  type NotifySection,
   Toast,
   TopBar,
   isValidGtin,
@@ -24,11 +30,17 @@ import {
   type StoreMenuItem,
   KitShowcase,
 } from "@retail/ui-kit";
-import { RequestError, api, type Me } from "../api/client";
+import { RequestError, api, type Me, type NotificationList } from "../api/client";
 import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { PosSection } from "../modules/pos/PosSection";
+import { ShiftScreen } from "../modules/money/ShiftScreen";
+import { NotifyLog } from "../modules/notify/NotifyLog";
+import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
+import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
+import { OwnerContext } from "../modules/settings/tabs";
+import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
@@ -104,10 +116,13 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const [toast, setToast] = useState<string | null>(null);
   // Витрина ui-kit — только владельцу, из меню магазина (решение заказчика к b1.7).
   const [kit, setKit] = useState(() => window.location.hash === KIT_HASH);
+  // Экраны вне меню: журнал уведомлений, смена (переход из уведомления; ADR-0046).
+  const [hash, setHash] = useState(() => window.location.hash);
 
   useEffect(() => {
     const onHash = () => {
       setKit(window.location.hash === KIT_HASH);
+      setHash(window.location.hash);
       setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
       // Выбрали пункт выехавшего меню — переход, меню закрывается (замечание 37 к b1.6).
       setPeek(false);
@@ -117,6 +132,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, [allowed]);
 
   useEffect(() => {
+    if (window.location.hash.startsWith(NOTIFY_LOG_HASH) || window.location.hash.startsWith(NOTIFY_SETTINGS_HASH)) return;
     if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(window.history.state, "", `#/${section}`);
   }, [section, allowed]);
 
@@ -299,6 +315,68 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   };
 
   const clearToast = useCallback(() => setToast(null), []);
+  // Уведомления (ADR-0046): счётчик непрочитанных раз в 20 с; центр уведомлений — по колокольчику.
+  const [unread, setUnread] = useState(0);
+  const [ntOpen, setNtOpen] = useState(false);
+  const [ntTab, setNtTab] = useState<"unread" | "all">("unread");
+  const [ntSection, setNtSection] = useState<NotifySection | null>(null);
+  const [ntList, setNtList] = useState<NotificationList | null>(null);
+  const [ntTick, setNtTick] = useState(0);
+  const refreshNotify = useCallback(() => setNtTick((t) => t + 1), []);
+  // Строка нового уведомления (задача 2): новые непрочитанные с прошлой проверки; при входе — без строки.
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<{ list: NotificationList; more: number } | null>(null);
+  // «Принтер не отвечает» — всем ролям; один принтер — не чаще раза в 10 минут.
+  useEffect(() => {
+    const last = new Map<string, number>();
+    onPrintFailure((printer, message) => {
+      const key = printer ?? "";
+      const now = Date.now();
+      if ((last.get(key) ?? 0) > now - 600_000) return;
+      last.set(key, now);
+      void api.clientNotify(session, "system.printer", printer ? `Принтер «${printer}» не отвечает` : "Принтер не отвечает", message).catch(() => undefined);
+    });
+    return () => onPrintFailure(null);
+  }, [session]);
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      void api
+        .notifications(session, { unread: true, limit: 10 })
+        .then((r) => {
+          if (!live) return;
+          setUnread(r.unread);
+          const known = seen.current;
+          const added = known ? r.items.filter((n) => !known.has(n.id)) : [];
+          seen.current = new Set([...(known ?? []), ...r.items.map((n) => n.id)]);
+          if (added.length > 0) setFresh({ list: { ...r, items: added }, more: added.length - 1 });
+          // Программа свёрнута — системное уведомление Windows / macOS, если включено у роли и в «Моих каналах».
+          for (const n of added) if (n.desktop) void osNotify(n.title, n.sub).catch(() => undefined);
+        })
+        .catch(() => undefined);
+    load();
+    const t = window.setInterval(load, 20_000);
+    return () => {
+      live = false;
+      window.clearInterval(t);
+    };
+    // Переход между экранами — сразу свежий счётчик.
+  }, [session, ntTick, hash]);
+  useEffect(() => {
+    if (!ntOpen) return;
+    let live = true;
+    void api
+      .notifications(session, { unread: ntTab === "unread", section: ntSection, limit: 50 })
+      .then((r) => {
+        if (!live) return;
+        setNtList(r);
+        setUnread(r.unread);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [ntOpen, ntTab, ntSection, session, ntTick]);
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
 
   // «Справка» (замечания 31, 74 к b1.2): журнал — на наш сервер, чат — WhatsApp поддержки, если номер задан на сервере.
@@ -468,6 +546,55 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             userLine={`${me.role_name} · ${me.store_name}`}
             menu={menu}
             link={<LinkDot offline={link.offline} since={link.since} />}
+            // В кассе колокольчика и уведомлений нет (ADR-0046 п. 3).
+            bell={
+              section === "pos" ? undefined : (
+              <>
+                <NotifyBell count={unread} open={ntOpen} onClick={() => setNtOpen((o) => !o)} />
+                {fresh && !ntOpen && fresh.list.items[0] && (
+                  <NotifyBanner
+                    item={toItem(fresh.list.items[0], fresh.list.many_stores)}
+                    more={fresh.more}
+                    onOpen={() => {
+                      const n = fresh.list.items[0];
+                      setFresh(null);
+                      if (!n) return;
+                      void api.readNotification(session, n.id).finally(refreshNotify);
+                      const href = objectHref(n);
+                      if (href) window.location.hash = href;
+                    }}
+                    onMore={() => {
+                      setFresh(null);
+                      setNtOpen(true);
+                    }}
+                    onClose={() => setFresh(null)}
+                  />
+                )}
+                {ntOpen && (
+                  <NotifyCenter
+                    items={(ntList?.items ?? []).map((n) => toItem(n, ntList?.many_stores ?? false))}
+                    unread={unread}
+                    tab={ntTab}
+                    onTab={setNtTab}
+                    section={ntSection}
+                    onSection={setNtSection}
+                    loading={ntList === null}
+                    onOpen={(item) => {
+                      const n = ntList?.items.find((x) => x.id === item.id);
+                      setNtOpen(false);
+                      void api.readNotification(session, item.id).finally(refreshNotify);
+                      const href = n ? objectHref(n) : null;
+                      if (href) window.location.hash = href;
+                    }}
+                    onReadAll={() => void api.readAllNotifications(session, ntSection).finally(refreshNotify)}
+                    settingsHref={NOTIFY_SETTINGS_HASH}
+                    logHref={NOTIFY_LOG_HASH}
+                    onClose={() => setNtOpen(false)}
+                  />
+                )}
+              </>
+              )
+            }
           />
         }
         sidebar={
@@ -497,6 +624,19 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
           ) : kit && me.is_owner ? (
             <KitShowcase />
+          ) : hash.startsWith(NOTIFY_SETTINGS_HASH) ? (
+            <OwnerContext.Provider value={me.is_owner}>
+              <NotifySettingsPage
+                session={session}
+                company={me.permissions.includes("settings.company")}
+                roles={me.permissions.includes("settings.roles")}
+                onLock={onLock}
+              />
+            </OwnerContext.Provider>
+          ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
+            <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
+          ) : section === "money" && /^#\/money\/shifts\/[0-9a-f-]{36}/.test(hash) ? (
+            <ShiftScreen session={session} id={hash.split("/")[3] ?? ""} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
@@ -505,6 +645,13 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (
             <PosSection session={session} me={me} onLock={onLock} />
+          ) : section === "home" ? (
+            <>
+              <HomeNotify session={session} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
+              <div className="uk-card">
+                <EmptyState text={SECTION_PLAN.home} />
+              </div>
+            </>
           ) : (
             <div className="uk-card">
               <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? "Здесь будут ваш табель и начисления" : SECTION_PLAN[section]} />

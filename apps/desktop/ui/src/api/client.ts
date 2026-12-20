@@ -39,6 +39,14 @@ import type { CashOpInput } from "./generated/CashOpInput";
 import type { CloseShiftInput } from "./generated/CloseShiftInput";
 import type { ShiftReport } from "./generated/ShiftReport";
 import type { LocalStatus } from "./generated/LocalStatus";
+import type { NotificationList } from "./generated/NotificationList";
+import type { NotificationView } from "./generated/NotificationView";
+import type { NotifyEventSetting } from "./generated/NotifyEventSetting";
+import type { NotifySettings } from "./generated/NotifySettings";
+import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
+import type { TelegramCode } from "./generated/TelegramCode";
+import type { ShiftDetail } from "./generated/ShiftDetail";
+import type { CashMove } from "./generated/CashMove";
 import type { StaffPerson } from "./generated/StaffPerson";
 import type { LinkedCheck } from "./generated/LinkedCheck";
 import type { CartLineInput } from "./generated/CartLineInput";
@@ -127,6 +135,14 @@ export type {
   CloseShiftInput,
   ShiftReport,
   LocalStatus,
+  NotificationList,
+  NotificationView,
+  NotifyEventSetting,
+  NotifySettings,
+  SaveNotifySettings,
+  TelegramCode,
+  ShiftDetail,
+  CashMove,
   StaffPerson,
   LinkedCheck,
   CartLineInput,
@@ -267,6 +283,33 @@ export const api = {
   localBootstrap: (deviceToken: string) =>
     request<LocalStatus>("POST", "/sync/local/bootstrap", {}, { upstream: API_BASE, device_token: deviceToken }),
   localStatus: () => request<LocalStatus>("GET", "/sync/local/status", {}),
+  /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
+  notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; limit?: number } = {}) => {
+    const p = new URLSearchParams();
+    if (q.unread) p.set("unread", "true");
+    if (q.status) p.set("status", q.status);
+    if (q.section) p.set("section", q.section);
+    if (q.level) p.set("level", q.level);
+    if (q.q) p.set("q", q.q);
+    if (q.days) p.set("days", String(q.days));
+    if (q.limit) p.set("limit", String(q.limit));
+    const qs = p.toString();
+    return request<NotificationList>("GET", `/notify/notifications${qs ? `?${qs}` : ""}`, { session });
+  },
+  readNotification: (session: string, id: string) => request<undefined>("POST", `/notify/notifications/${id}/read`, { session }, {}),
+  readAllNotifications: (session: string, section: string | null = null) => request<undefined>("POST", "/notify/read-all", { session }, { section }),
+  /** «Настройки › Уведомления»: своя роль или выбранная (с правом «Настройки уведомлений»). */
+  notifySettings: (session: string, roleId: string | null = null) =>
+    request<NotifySettings>("GET", `/notify/settings${roleId ? `?role_id=${encodeURIComponent(roleId)}` : ""}`, { session }),
+  saveNotifySettings: (session: string, body: SaveNotifySettings) => request<NotifySettings>("POST", "/notify/settings", { session }, body),
+  /** Telegram: одноразовый код привязки для бота (10 минут) и «Отвязать». */
+  telegramCode: (session: string) => request<TelegramCode>("POST", "/notify/telegram/code", { session }, {}),
+  telegramUnlink: (session: string) => request<undefined>("POST", "/notify/telegram/unlink", { session }, {}),
+  /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
+  clientNotify: (session: string, event: "system.printer" | "system.export_ready", title: string, sub = "") =>
+    request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
+  /** Смена целиком (макет ShiftView). */
+  shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   lockScreenUsers: (device: string) => request<LockScreenUser[]>("GET", "/auth/lock-screen/users", { device }),
   loginPin: (device: string, userId: string, pin: string) =>
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),

@@ -36,8 +36,13 @@ async fn serve() -> AppResult<()> {
     let cfg = Config::from_env()?;
     let db = Db::connect_with(&cfg.database_url, cfg.db_max_connections).await?;
     let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
-    // Исполнитель outbox: события модулей (ТЗ §3.6). Подписчики появятся с модулями, которым события нужны.
-    module_core::outbox::spawn_worker(db.clone(), Vec::new());
+    // Исполнитель outbox: события модулей (ТЗ §3.6); подписчики — уведомления (ADR-0046).
+    module_core::outbox::spawn_worker(db.clone(), retail_server::outbox_handlers());
+    module_notify::spawn_cleanup(db.clone());
+    // Telegram-бот — только на сервере учёта и только с токеном из файла переменных окружения (ADR-0046 п. 10).
+    if let Some(tg) = module_notify::telegram::Telegram::from_env() {
+        module_notify::telegram::start(db.clone(), tg);
+    }
     let listener = tokio::net::TcpListener::bind(&cfg.bind)
         .await
         .map_err(|e| AppError::Config(format!("не удалось занять адрес {}: {e}", cfg.bind)))?;
@@ -98,8 +103,8 @@ async fn seed_demo(owner_email: Option<&str>, goods: bool) -> AppResult<()> {
             .find(|u| u.role == contracts::RoleCode::Owner)
             .ok_or_else(|| AppError::Internal("в демо-магазине нет владельца".into()))?;
         let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
-        // Исполнитель outbox: события модулей (ТЗ §3.6). Подписчики появятся с модулями, которым события нужны.
-        module_core::outbox::spawn_worker(db.clone(), Vec::new());
+        // Исполнитель outbox: события модулей (ТЗ §3.6); подписчики — уведомления (ADR-0046).
+        module_core::outbox::spawn_worker(db.clone(), retail_server::outbox_handlers());
         let today = chrono::Utc::now().date_naive().to_string();
         let filled = demo_goods::fill(app(state(db, sessions)), &s.owner_email, &password, owner, &today).await?;
         for line in filled.lines {

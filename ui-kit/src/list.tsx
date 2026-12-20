@@ -311,6 +311,7 @@ export function ListToolbar({
   columns,
   onShare,
   shareCount,
+  tools,
   plus,
   narrow: forceNarrow,
 }: {
@@ -321,8 +322,11 @@ export function ListToolbar({
   filtersOpen: boolean;
   onToggleFilters: () => void;
   columns: ReactNode;
-  onShare: () => void;
+  /** Без «Поделиться» — списки, которые не печатаются (журнал уведомлений, макет NotifyLog). */
+  onShare?: () => void;
   shareCount?: number;
+  /** Значки после «Фильтров» (журнал уведомлений: «Прочитать все»). */
+  tools?: ReactNode;
   plus?: ReactNode;
   /** Узкий вид без сужения окна — для витрины. */
   narrow?: boolean;
@@ -350,8 +354,8 @@ export function ListToolbar({
           badge={filterCount || undefined}
           items={[
             { icon: "filter", label: filterCount ? `Фильтры · ${filterCount}` : "Фильтры", onClick: onToggleFilters },
-            { icon: "gear", label: "Столбцы", onClick: () => ghost.current?.querySelector<HTMLButtonElement>("button")?.click() },
-            { icon: "share", label: shareCount ? `Поделиться · ${shareCount}` : "Поделиться", onClick: onShare },
+            ...(columns ? [{ icon: "gear" as const, label: "Столбцы", onClick: () => ghost.current?.querySelector<HTMLButtonElement>("button")?.click() }] : []),
+            ...(onShare ? [{ icon: "share" as const, label: shareCount ? `Поделиться · ${shareCount}` : "Поделиться", onClick: onShare }] : []),
           ]}
         >
           {/* ⚙ — невидимый, его меню открывается на месте «⋯». */}
@@ -359,6 +363,7 @@ export function ListToolbar({
             {columns}
           </span>
         </MoreMenu>
+        {tools}
         {plus}
       </div>
     );
@@ -366,8 +371,9 @@ export function ListToolbar({
     <div className="uk-ltb">
       {searchBox}
       <ToolButton icon="filter" label="Фильтры" badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
+      {tools}
       {columns}
-      <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" badge={shareCount} popup="dialog" onClick={onShare} />
+      {onShare && <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" badge={shareCount} popup="dialog" onClick={onShare} />}
       {plus}
     </div>
   );

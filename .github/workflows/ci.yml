@@ -33,6 +33,10 @@ jobs:
           tool: cargo-audit
       - name: Форматирование
         run: cargo fmt --all -- --check
+      # Токен бота — только в секретах Actions и в файле переменных окружения сервера (ADR-0046 п. 10).
+      - name: Токена Telegram-бота нет в репозитории
+        if: success() || failure()
+        run: "! git grep -nIE '[0-9]{8,10}:[A-Za-z0-9_-]{35}' -- ."
       # Новые уязвимости ловятся сразу, без страницы Dependabot: критичные, высокие и без уровня (.cargo/audit.toml).
       - name: Уязвимости Rust (cargo audit — сервер и приложение ПК)
         if: success() || failure()
