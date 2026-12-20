@@ -420,3 +420,40 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     central.drop().await;
     local_db.drop().await;
 }
+
+/// Новая таблица магазина не теряется при работе без связи: каждая либо копируется (и на ней стоит триггер журнала),
+/// либо только в начальной копии, либо явно не копируется.
+#[tokio::test]
+async fn every_store_table_is_tracked_or_listed() {
+    let t = TestDb::new().await;
+    let all: Vec<String> = sqlx::query_scalar(
+        "SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind = 'r'
+           AND (EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id') OR c.relname = 'tenants')
+         ORDER BY 1",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    let unlisted: Vec<&String> = all
+        .iter()
+        .filter(|n| {
+            !tables::PUSHED.contains(&n.as_str())
+                && !tables::SNAPSHOT_ONLY.contains(&n.as_str())
+                && !tables::NOT_COPIED.contains(&n.as_str())
+        })
+        .collect();
+    assert!(unlisted.is_empty(), "таблицы без решения о копировании: {unlisted:?}");
+    let tracked: Vec<String> = sqlx::query_scalar(
+        "SELECT c.relname::text FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgname = 'sync_capture'",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    let missing: Vec<&&str> = tables::PUSHED
+        .iter()
+        .filter(|n| !tracked.iter().any(|x| x == *n))
+        .collect();
+    assert!(missing.is_empty(), "нет триггера журнала: {missing:?}");
+    t.drop().await;
+}

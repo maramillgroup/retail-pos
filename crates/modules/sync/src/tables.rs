@@ -30,7 +30,6 @@ pub const PUSHED: &[&str] = &[
     "location_zones",
     "locations",
     "price_history",
-    "storefront_settings",
     "documents",
     "document_lines",
     "doc_counters",
@@ -52,7 +51,14 @@ pub const PUSHED: &[&str] = &[
 pub const SNAPSHOT_ONLY: &[&str] = &["devices", "tenant_modules", "subscriptions", "invoices"];
 
 /// Не копируются совсем (служебные): очередь событий, журнал поддержки, сами таблицы обмена.
-pub const NOT_COPIED: &[&str] = &["outbox", "support_logs", "sync_batches", "sync_state"];
+/// Настройки интернет-магазина (этап 2) — их ведёт сервер, на ПК не нужны.
+pub const NOT_COPIED: &[&str] = &[
+    "outbox",
+    "support_logs",
+    "sync_batches",
+    "sync_state",
+    "storefront_settings",
+];
 
 pub fn known(t: &str) -> bool {
     PUSHED.contains(&t) || SNAPSHOT_ONLY.contains(&t)

@@ -1,6 +1,8 @@
 //! Сборка сервера из модулей (ТЗ 3.6, 3.8 `apps/server`).
 
 pub mod demo_goods;
+#[cfg(feature = "local")]
+pub mod local;
 pub mod seed;
 
 use std::sync::Arc;
@@ -76,10 +78,19 @@ impl Authenticator for ModuleAuthenticator {
 }
 
 pub fn state(db: Db, sessions: platform::session::SessionKeys) -> AppState {
+    state_with_files(db, sessions, platform::files::FileStore::from_env())
+}
+
+/// Состояние с явной папкой файлов (сервер на ПК — папка данных программы).
+pub fn state_with_files(
+    db: Db,
+    sessions: platform::session::SessionKeys,
+    files: platform::files::FileStore,
+) -> AppState {
     AppState {
         db,
         sessions,
-        files: platform::files::FileStore::from_env(),
+        files,
         auth: Arc::new(ModuleAuthenticator),
     }
 }

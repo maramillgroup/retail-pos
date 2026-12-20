@@ -1,0 +1,266 @@
+//! Сервер на ПК (ТЗ §3.3; ADR-0044 п. 1): тот же сервер учёта со своей базой PostgreSQL, встроенной в программу.
+//! Приложение ПК запускает его рядом с собой (`retail-server local --data <папка>`) и обращается только к нему; с
+//! сервером учёта он связан модулем `sync`.
+//!
+//! - База обновляется сама при обновлении программы: перед миграциями — копия базы.
+//! - Раз в сутки — копия базы в `<папка>/backups` (последние 14).
+//! - Каждая операция — одна транзакция PostgreSQL с синхронной записью на диск: выключение посреди операции
+//!   оставляет её целиком или не оставляет вовсе.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use platform::session::SessionKeys;
+use platform::{AppError, AppResult, Db, migrate, secret};
+use postgresql_embedded::{PostgreSQL, Settings};
+use serde::{Deserialize, Serialize};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{Connection, PgConnection, PgPool};
+
+use crate::{app_with_cors, migrations, state_with_files};
+
+/// Копий базы в папке `backups`.
+pub const KEEP_BACKUPS: usize = 14;
+/// Строка в выводе, по которой приложение ПК узнаёт порт сервера.
+pub const LISTEN_MARK: &str = "RETAIL_LOCAL_LISTEN";
+
+/// Пароли базы и ключ сессий ПК — создаются при первом запуске, лежат в папке данных программы.
+#[derive(Serialize, Deserialize)]
+struct Secrets {
+    superuser: String,
+    owner: String,
+    app: String,
+    session: String,
+}
+
+fn io(e: impl std::fmt::Display) -> AppError {
+    AppError::Internal(e.to_string())
+}
+
+fn secrets(dir: &Path) -> AppResult<Secrets> {
+    let file = dir.join("secrets.json");
+    if let Ok(text) = std::fs::read_to_string(&file) {
+        return serde_json::from_str(&text).map_err(io);
+    }
+    let s = Secrets {
+        superuser: secret::random_token(),
+        owner: secret::random_token(),
+        app: secret::random_token(),
+        session: format!("{}{}", secret::random_token(), secret::random_token()),
+    };
+    std::fs::write(&file, serde_json::to_string(&s).map_err(io)?).map_err(io)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).map_err(io)?;
+    }
+    Ok(s)
+}
+
+fn options(port: u16, user: &str, password: &str, db: &str) -> PgConnectOptions {
+    PgConnectOptions::new()
+        .host("127.0.0.1")
+        .port(port)
+        .username(user)
+        .password(password)
+        .database(db)
+}
+
+/// Роли и база — как на сервере учёта (ADR-0009): владелец схемы и роль сервера под RLS.
+async fn prepare(port: u16, s: &Secrets) -> AppResult<()> {
+    let mut c = PgConnection::connect_with(&options(port, "postgres", &s.superuser, "postgres")).await?;
+    for (role, pw) in [("retail_owner", &s.owner), ("retail_app", &s.app)] {
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = $1)")
+            .bind(role)
+            .fetch_one(&mut c)
+            .await?;
+        let verb = if exists { "ALTER" } else { "CREATE" };
+        let pw = pw.replace('\'', "''");
+        sqlx::query(&format!("{verb} ROLE {role} LOGIN PASSWORD '{pw}'"))
+            .execute(&mut c)
+            .await?;
+    }
+    let db: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM pg_database WHERE datname = 'retail')")
+        .fetch_one(&mut c)
+        .await?;
+    if !db {
+        sqlx::query("CREATE DATABASE retail OWNER retail_owner")
+            .execute(&mut c)
+            .await?;
+    }
+    c.close().await.ok();
+    Ok(())
+}
+
+/// Копия базы `pg_dump -Fc` в папку копий; старше последних `KEEP_BACKUPS` — удаляются.
+async fn backup(pg: &PostgreSQL, s: &Secrets, dir: &Path, why: &str) -> AppResult<PathBuf> {
+    let settings = pg.settings();
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let file = dir.join(format!(
+        "retail-{}-{why}.dump",
+        chrono::Utc::now().format("%Y%m%d-%H%M%S")
+    ));
+    let exe = settings
+        .binary_dir()
+        .join(if cfg!(windows) { "pg_dump.exe" } else { "pg_dump" });
+    let out = tokio::process::Command::new(exe)
+        .args([
+            "-Fc",
+            "-h",
+            "127.0.0.1",
+            "-p",
+            &settings.port.to_string(),
+            "-U",
+            "postgres",
+            "-d",
+            "retail",
+            "-f",
+        ])
+        .arg(&file)
+        .env("PGPASSWORD", &s.superuser)
+        .output()
+        .await
+        .map_err(io)?;
+    if !out.status.success() {
+        return Err(AppError::Internal(format!(
+            "копия базы не сделана: {}",
+            String::from_utf8_lossy(&out.stderr)
+        )));
+    }
+    let mut all: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(io)?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "dump"))
+        .collect();
+    all.sort();
+    while all.len() > KEEP_BACKUPS {
+        let old = all.remove(0);
+        std::fs::remove_file(old).ok();
+    }
+    tracing::info!(file = %file.display(), "local: копия базы");
+    Ok(file)
+}
+
+/// Есть ли миграции, которые ещё не применены к базе ПК (тогда перед ними — копия базы).
+async fn pending(owner: &PgPool) -> AppResult<bool> {
+    let table: bool = sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+        .fetch_one(owner)
+        .await?;
+    if !table {
+        return Ok(false);
+    }
+    let applied: Vec<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+        .fetch_all(owner)
+        .await?;
+    Ok(migrations()
+        .iter()
+        .flat_map(|m| m.migrator.iter())
+        .any(|m| m.migration_type.is_up_migration() && !applied.contains(&m.version)))
+}
+
+/// Последняя копия сделана раньше, чем сутки назад (или копий нет).
+fn backup_due(dir: &Path) -> bool {
+    let newest = std::fs::read_dir(dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .max();
+    newest.is_none_or(|t| t.elapsed().map(|d| d > Duration::from_secs(24 * 3600)).unwrap_or(true))
+}
+
+/// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия.
+pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
+    std::fs::create_dir_all(&data).map_err(io)?;
+    let s = secrets(&data)?;
+    let free = std::net::TcpListener::bind("127.0.0.1:0").map_err(io)?;
+    let pg_port = free.local_addr().map_err(io)?.port();
+    drop(free);
+    let mut settings = Settings::new();
+    settings.installation_dir = data.join("pg-bin");
+    settings.data_dir = data.join("pg-data");
+    settings.password_file = data.join("pg-password");
+    settings.host = "127.0.0.1".into();
+    settings.port = pg_port;
+    settings.username = "postgres".into();
+    settings.password = s.superuser.clone();
+    settings.temporary = false;
+    settings.timeout = Some(Duration::from_secs(60));
+    settings
+        .configuration
+        .insert("listen_addresses".into(), "127.0.0.1".into());
+    let mut pg = PostgreSQL::new(settings);
+    pg.setup().await.map_err(io)?;
+    // Программа могла закрыться аварийно — прежний процесс базы останавливается, прежде чем стартовать.
+    pg.stop().await.ok();
+    pg.start().await.map_err(io)?;
+
+    let result = serve(&pg, &s, &data, pg_port, port).await;
+    pg.stop().await.ok();
+    result
+}
+
+async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u16) -> AppResult<()> {
+    prepare(pg_port, s).await?;
+    let backups = data.join("backups");
+    let owner = PgPoolOptions::new()
+        .max_connections(3)
+        .connect_with(options(pg_port, "retail_owner", &s.owner, "retail"))
+        .await?;
+    if pending(&owner).await? {
+        backup(pg, s, &backups, "before-update").await?;
+    }
+    migrate::run_all(&owner, &migrations()).await?;
+    if backup_due(&backups) {
+        backup(pg, s, &backups, "daily").await?;
+    }
+
+    // Подключения сервера ПК пишут журнал изменений (retail.node = 'local').
+    let app_pool = PgPoolOptions::new()
+        .max_connections(8)
+        .connect_with(options(pg_port, "retail_app", &s.app, "retail").options([("retail.node", "local")]))
+        .await?;
+    let db = Db::from_pool(app_pool);
+    module_core::outbox::spawn_worker(db.clone(), Vec::new());
+    module_sync::local::spawn_pusher(owner.clone());
+
+    let files = platform::files::FileStore::new(data.join("files"));
+    let sessions = SessionKeys::new(s.session.clone().into_bytes(), 12);
+    let origins = vec!["tauri://localhost".to_owned(), "http://tauri.localhost".to_owned()];
+    let router =
+        app_with_cors(state_with_files(db, sessions, files), &origins).merge(module_sync::local::local_router(owner));
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.map_err(io)?;
+    let bound = listener.local_addr().map_err(io)?.port();
+    println!("{LISTEN_MARK} {bound}");
+
+    // Ежедневная копия, пока программа открыта.
+    let daily_pg = pg.settings().clone();
+    let daily_secret = s.superuser.clone();
+    let daily_dir = backups.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+            if backup_due(&daily_dir) {
+                let pg = PostgreSQL::new(daily_pg.clone());
+                let s = Secrets {
+                    superuser: daily_secret.clone(),
+                    owner: String::new(),
+                    app: String::new(),
+                    session: String::new(),
+                };
+                if let Err(e) = backup(&pg, &s, &daily_dir, "daily").await {
+                    tracing::warn!(error = %e, "local: копия базы не сделана");
+                }
+            }
+        }
+    });
+
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+        .map_err(io)
+}

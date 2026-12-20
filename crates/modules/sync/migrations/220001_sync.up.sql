@@ -104,7 +104,7 @@ BEGIN
         'tenants', 'stores', 'settings', 'audit_log', 'user_prefs', 'files',
         'users', 'roles', 'role_permissions', 'badges',
         'categories', 'product_types', 'size_scales', 'size_values', 'products', 'product_photos', 'skus', 'barcodes',
-        'suppliers', 'reasons', 'expense_categories', 'location_zones', 'locations', 'price_history', 'storefront_settings',
+        'suppliers', 'reasons', 'expense_categories', 'location_zones', 'locations', 'price_history',
         'documents', 'document_lines', 'doc_counters', 'batches', 'stock_moves', 'stock_balances', 'import_card_fills',
         'carts', 'shifts', 'shift_staff', 'pos_checks', 'pos_check_lines', 'pos_check_payments', 'pos_counters',
         'cash_operations'
