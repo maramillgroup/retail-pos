@@ -4,7 +4,7 @@ import { SectionTabs } from "@retail/ui-kit";
 /** Сотрудник — владелец: вкладка «Связь и копии» (замечание 140 к b1.6). */
 export const OwnerContext = createContext(false);
 
-export type SettingsTab = "company" | "roles" | "notify" | "sync" | "print";
+export type SettingsTab = "company" | "roles" | "notify" | "sync" | "print" | "look";
 
 /**
  * Вкладки «Настроек» (макет Roles). Вкладка без права не показывается вовсе (замечание 138 к b1.6); «скоро» — только
@@ -26,6 +26,8 @@ export function SettingsTabs({ current, company, roles }: { current: SettingsTab
         { key: "customers", label: "Клиенты" },
         { key: "assist", label: "Помощник" },
         ...(owner ? [{ key: "sync", label: "Связь и копии", href: "#/settings/sync" }] : []),
+        // Внешний вид — у каждого (право «Внешний вид» есть у всех ролей; ТЗ 1.11, замечание 349).
+        { key: "look", label: "Внешний вид", href: "#/settings/look" },
         { key: "modules", label: "Модули" },
       ]}
     />
