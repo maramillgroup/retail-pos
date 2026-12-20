@@ -67,7 +67,7 @@ test("Касса: смена → продажа → чек → возврат �
 
   // История → чек → возврат по чеку с PIN.
   await page.getByRole("button", { name: /^История F7$/ }).click();
-  await page.getByRole("dialog", { name: "История чеков смены" }).getByRole("link", { name: `Чек № ${no}` }).or(page.getByRole("button", { name: `Чек № ${no}` })).first().click();
+  await page.getByRole("dialog", { name: "История чеков смены" }).getByRole("link", { name: `Чек № ${no}`, exact: true }).or(page.getByRole("button", { name: `Чек № ${no}`, exact: true })).first().click();
   const check = page.getByRole("dialog", { name: `Чек № ${no}` });
   await expect(check).toContainText("Фискальный чек: 102418");
   await check.getByRole("button", { name: "Оформить возврат" }).click();
@@ -256,7 +256,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(hist.getByRole("columnheader", { name: "Оплата" })).toBeVisible();
   await expect(hist.getByRole("cell", { name: "Смешанная" }).first()).toBeVisible();
   await hist.getByPlaceholder("Номер чека или скан штрихкода чека").fill(String(no));
-  await hist.getByRole("link", { name: `Чек № ${no}` }).or(hist.getByRole("button", { name: `Чек № ${no}` })).first().click();
+  await hist.getByRole("link", { name: `Чек № ${no}`, exact: true }).or(hist.getByRole("button", { name: `Чек № ${no}`, exact: true })).first().click();
   const check = page.getByRole("dialog", { name: `Чек № ${no}` });
   await expect(check.getByRole("button", { name: "‹ История" })).toBeVisible();
   await expect(check.locator(".uk-rmk__meta")).toContainText(/\d\d\.\d\d\.\d{4}, \d\d:\d\d/);
@@ -273,7 +273,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await confirmPin(page, /^Вернуть /, "Вернуть");
   await page.getByRole("dialog", { name: /^Возврат № \d+‑В проведён$/ }).getByRole("button", { name: "Готово" }).click();
   await page.keyboard.press("F7");
-  await page.getByRole("dialog", { name: "История чеков смены" }).getByRole("link", { name: `Чек № ${no}` }).or(page.getByRole("button", { name: `Чек № ${no}` })).first().click();
+  await page.getByRole("dialog", { name: "История чеков смены" }).getByRole("link", { name: `Чек № ${no}`, exact: true }).or(page.getByRole("button", { name: `Чек № ${no}`, exact: true })).first().click();
   await expect(page.getByRole("dialog", { name: `Чек № ${no}` }).getByText(/^Возврат № \d+‑В · /)).toBeVisible();
   await page.keyboard.press("Escape");
 

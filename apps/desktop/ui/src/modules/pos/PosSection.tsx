@@ -1237,7 +1237,7 @@ function HistoryDialog({ env, pos, onOpen, onClose }: { env: PosEnv; pos: PosSta
       ) : rows.length === 0 ? (
         <PosNote>Чек с таким номером не найден</PosNote>
       ) : (
-        <DataTable caption="Чеки смены" columns={cols} rows={rows} rowKey={(c) => c.id} onRowClick={(c) => onOpen(c.id)} rowLabel={(c) => `Чек № ${checkNo(c.kind, c.number)}`} />
+        <DataTable caption="Чеки смены" columns={cols} rows={rows} rowKey={(c) => c.id} onRowClick={(c) => onOpen(c.id)} rowLabel={(c) => `${c.kind === "return" ? "Возврат" : "Чек"} № ${checkNo(c.kind, c.number)}`} />
       )}
     </PosModal>
   );
