@@ -39,13 +39,22 @@ jobs:
           if [ "${{ runner.os }}" = "macOS" ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: |
+            apps/desktop/src-tauri
+            .
 
       - name: Адрес сервера (переменная Actions API_BASE)
         shell: bash
         env:
           API_BASE: ${{ vars.API_BASE }}
         run: node infra/desktop/set-api-base.mjs
+
+      - name: Сервер на ПК со встроенной базой (ADR-0044 п. 1)
+        shell: bash
+        env:
+          # Сборка скачивает PostgreSQL 16 с GitHub (theseus-rs/postgresql-binaries) — токен от лимита запросов.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: infra/desktop/build-local-server.sh
 
       - name: Иконки из app-icon.svg
         run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
@@ -99,7 +108,7 @@ jobs:
           unset SECRET_APPLE_CERTIFICATE SECRET_APPLE_CERTIFICATE_PASSWORD SECRET_APPLE_SIGNING_IDENTITY SECRET_APPLE_API_ISSUER SECRET_APPLE_API_KEY
           # Версия в меню магазина — номер сборки из метки: «0.1.0-b1.3» (замечание 29 к b1.2).
           case "${GITHUB_REF_NAME:-}" in desktop-v*) export RETAIL_BUILD_LABEL="${GITHUB_REF_NAME#desktop-v}" ;; esac
-          pnpm --filter @retail/desktop tauri build ${{ matrix.args }} ${TAURI_EXTRA_ARGS:-}
+          pnpm --filter @retail/desktop tauri build ${{ matrix.args }} --config ../../infra/desktop/tauri.local-server.json ${TAURI_EXTRA_ARGS:-}
 
       - name: Clippy оболочки Tauri
         shell: bash

@@ -9,6 +9,7 @@ import {
   LeaveGuardHost,
   NumbersContext,
   Sidebar,
+  LinkDot,
   Toast,
   TopBar,
   isValidGtin,
@@ -213,7 +214,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // не проходит (замечание 194).
   useEffect(() => {
     const root = document.documentElement;
-    if (!link.offline) {
+    // Сервер на ПК (ADR-0044 п. 1): без связи с сервером учёта работа продолжается — ничего не блокируется.
+    if (!link.offline || link.local) {
       delete root.dataset.offline;
       return;
     }
@@ -229,7 +231,20 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       document.removeEventListener("click", block, true);
       delete root.dataset.offline;
     };
-  }, [link.offline]);
+  }, [link.offline, link.local]);
+  // Короткие уведомления при потере и возврате связи — без плашки поверх страницы (ТЗ §3.3, ADR-0043 п. 1).
+  const wasOffline = useRef(link.offline);
+  useEffect(() => {
+    if (wasOffline.current === link.offline) return;
+    wasOffline.current = link.offline;
+    setToast(
+      link.offline
+        ? link.local
+          ? "Нет связи с сервером. Работа продолжается — данные отправятся, когда связь вернётся"
+          : "Нет связи с сервером. Данные на экране остаются; изменения — когда связь вернётся"
+        : "Связь восстановлена",
+    );
+  }, [link.offline, link.local]);
   const [epoch, setEpoch] = useState(0);
   useReconnect(
     useCallback(() => {
@@ -452,6 +467,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}
             menu={menu}
+            link={<LinkDot offline={link.offline} since={link.since} />}
           />
         }
         sidebar={
@@ -476,13 +492,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       >
         <NumbersContext.Provider value={numbers}>
         <CrumbsProvider set={setScreenCrumbs}>
-          {link.offline && (
-            <div className="uk-shell__offline" role="status">
-              <b>Нет связи с сервером</b>
-              {link.lastOk ? ` — данные на ${String(link.lastOk.getHours()).padStart(2, "0")}:${String(link.lastOk.getMinutes()).padStart(2, "0")}` : ""}. Изменения
-              недоступны, пока связь не вернётся — программа подключится сама
-            </div>
-          )}
           <Fragment key={epoch}>
           {!prefsReady ? (
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />

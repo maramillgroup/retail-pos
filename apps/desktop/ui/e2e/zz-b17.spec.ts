@@ -169,7 +169,7 @@ test("89: карточка товара — «Изменить», «Переоц
   for (const t of ["Изменить", "Переоценить", "Этикетки"]) await expect(page.locator(".uk-tb__text", { hasText: t })).toBeVisible();
 });
 
-test("§8.6 «нет связи», 141–143: данные остаются с плашкой «Нет связи — данные на …», связь вернулась — экран загружается сам", async ({ page }) => {
+test("§8.6 «нет связи», 141–143, 313: данные остаются, в верхней полосе — красная точка «Нет связи · с ЧЧ:ММ» без плашки, связь вернулась — экран загружается сам", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
@@ -178,14 +178,20 @@ test("§8.6 «нет связи», 141–143: данные остаются с �
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики", exact: true }).click();
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Товары", exact: true }).click();
-  const banner = page.locator(".uk-shell__offline");
-  await expect(banner).toContainText(/Нет связи с сервером — данные на \d\d:\d\d/);
+  // 313: индикатор в верхней полосе, без плашки поверх страницы; короткое уведомление о потере связи.
+  const top = page.getByRole("banner", { name: "Верхняя полоса" });
+  const dot = top.getByRole("status").filter({ hasText: /^Нет связи · с \d\d:\d\d$/ });
+  await expect(dot).toBeVisible();
+  await expect(page.locator(".uk-shell__offline")).toHaveCount(0);
+  await expect(page.getByText(/^Нет связи с сервером\. Данные на экране остаются/)).toBeVisible();
   // Последние данные — на экране; кнопки, которые меняют данные, неактивны.
   await expect(table).toBeVisible();
   await expect(page.locator(".uk-shell")).toHaveAttribute("data-offline", "true");
   // Связь вернулась — без «Повторить»: проверка раз в 5 секунд.
   await page.unroute("**/api/v1/**");
-  await expect(banner).toHaveCount(0, { timeout: 15_000 });
+  await expect(dot).toHaveCount(0, { timeout: 15_000 });
+  await expect(top.getByRole("status", { name: "На связи" })).toBeVisible();
+  await expect(page.getByText("Связь восстановлена")).toBeVisible();
   await expect(table).toBeVisible();
 });
 
@@ -202,7 +208,7 @@ test("144: связь пропала на «Сохранить» — панел�
   await expect(panel.getByLabel(/^Название/)).toHaveValue(name);
   await expect(panel).toContainText("Нет связи с сервером");
   await page.unroute("**/api/v1/catalog/suppliers");
-  await expect(page.locator(".uk-shell__offline")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("status", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
   await panel.getByRole("button", { name: /^Сохранить/ }).click();
   await expect(panel).toHaveCount(0);
   await page.getByPlaceholder("Поиск: название, БИН, контакт, телефон").fill(name);
@@ -226,7 +232,7 @@ test("144: связь пропала на «Провести» с PIN — окн
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Нет связи с сервером");
   await page.unroute("**/api/v1/stock/receipts/*/post");
-  await expect(page.locator(".uk-shell__offline")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("status", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
   await dialog.getByLabel("PIN-код").fill("4821");
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -1,7 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { setPinPadInDialogs } from "@retail/ui-kit";
+import { localApi, setPinPadInDialogs } from "@retail/ui-kit";
 
+import { connectLocalServer } from "./api/client";
 import { App } from "./app/App";
 import { installJournal } from "./app/journal";
 import { prefs } from "./app/prefs";
@@ -23,8 +24,14 @@ document.addEventListener("focusin", (e) => {
 
 const root = document.getElementById("root");
 // Токен компьютера читается из хранилища ОС до первого экрана: иначе мелькнёт «Регистрация компьютера».
+// Сервер на ПК (ADR-0044 п. 1) — до первого экрана: первый запуск создаёт базу, пока виден экран загрузки.
+const boot = async () => {
+  const url = await localApi();
+  if (url) connectLocalServer(url);
+  await prefs.init();
+};
 if (root)
-  void prefs.init().finally(() =>
+  void boot().finally(() =>
     createRoot(root).render(
       <StrictMode>
         <App />

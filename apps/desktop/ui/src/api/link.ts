@@ -5,9 +5,13 @@ import { useEffect, useSyncExternalStore } from "react";
  * любой ответ — связь есть. Пока связи нет, сервер проверяется раз в 5 секунд и сразу по событию `online` окна;
  * вернулась — событие `retail:online`, экраны загружаются заново сами.
  */
-type State = { offline: boolean; lastOk: Date | null };
+/**
+ * `local` — программа работает со своим сервером на ПК (ADR-0044 п. 1): «нет связи» — связь ПК с сервером учёта, она
+ * ничего не блокирует; `since` — с какого времени связи нет («Нет связи · с ЧЧ:ММ», замечание 313).
+ */
+type State = { offline: boolean; lastOk: Date | null; since: Date | null; local: boolean };
 
-let state: State = { offline: false, lastOk: null };
+let state: State = { offline: false, lastOk: null, since: null, local: false };
 const subs = new Set<() => void>();
 let probe: number | null = null;
 let base = "";
@@ -23,18 +27,19 @@ export function setLinkBase(url: string) {
 }
 
 export function markOnline() {
+  if (state.local) return;
   const now = new Date();
   if (state.offline) {
-    emit({ offline: false, lastOk: now });
+    emit({ ...state, offline: false, lastOk: now, since: null });
     if (probe !== null) window.clearInterval(probe);
     probe = null;
     window.dispatchEvent(new Event("retail:online"));
-  } else state = { offline: false, lastOk: now };
+  } else state = { ...state, offline: false, lastOk: now };
 }
 
 export function markOffline() {
-  if (state.offline) return;
-  emit({ ...state, offline: true });
+  if (state.offline || state.local) return;
+  emit({ ...state, offline: true, since: new Date() });
   if (probe === null && typeof window !== "undefined") probe = window.setInterval(() => void check(), 5000);
 }
 
@@ -51,6 +56,32 @@ if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
     if (state.offline) void check();
   });
+}
+
+/**
+ * Сервер на ПК: связь с сервером учёта — из его состояния обмена (раз в 5 с). Связь вернулась — событие
+ * `retail:online` (экраны перечитывают данные, как раньше).
+ */
+export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null }>) {
+  state = { ...state, local: true };
+  const tick = async () => {
+    try {
+      const s = await read();
+      if (!s.linked) return;
+      const offline = !s.online;
+      const since = s.offline_since ? new Date(s.offline_since) : null;
+      const lastOk = s.last_ok_at ? new Date(s.last_ok_at) : state.lastOk;
+      if (offline !== state.offline || (since?.getTime() ?? 0) !== (state.since?.getTime() ?? 0)) {
+        const back = state.offline && !offline;
+        emit({ ...state, offline, since: offline ? (since ?? state.since ?? new Date()) : null, lastOk });
+        if (back) window.dispatchEvent(new Event("retail:online"));
+      } else state = { ...state, lastOk };
+    } catch {
+      // сервер ПК не ответил — следующая проверка
+    }
+  };
+  void tick();
+  window.setInterval(() => void tick(), 5000);
 }
 
 /** Связь сейчас и время последнего ответа сервера — для плашки «Нет связи — данные на 13:49». */

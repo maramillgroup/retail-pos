@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Banner, Button } from "@retail/ui-kit";
-import { api, RequestError, type LoginResponse, type Me } from "../api/client";
+import { api, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
 import { ForcedPinChange } from "./ChangePin";
 import { LockScreen } from "./LockScreen";
 import { prefs } from "./prefs";
@@ -13,6 +13,8 @@ const AUTOLOCK_MINUTES = 30;
 
 type Phase =
   | { kind: "register" }
+  // Сервер на ПК ещё не связан с сервером учёта — начальная копия данных магазина (ADR-0044 п. 1).
+  | { kind: "link"; token: string; error: string | null }
   | { kind: "lock"; reason: string | null; previous?: string | null }
   | { kind: "loading"; session: string; pin: string | null }
   | { kind: "change_pin"; session: string; pin: string | null }
@@ -22,7 +24,34 @@ type Phase =
 /** Сессия хранится только в памяти: закрыли приложение — снова экран блокировки. */
 export function App() {
   const [device, setDevice] = useState<string | null>(() => prefs.deviceToken());
-  const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null } : { kind: "register" }));
+  const [phase, setPhase] = useState<Phase>(() => {
+    const token = prefs.deviceToken();
+    if (!token) return { kind: "register" };
+    return isLocalServer() ? { kind: "link", token, error: null } : { kind: "lock", reason: null };
+  });
+
+  // Сервер на ПК: база связана — сразу вход; нет — начальная копия с сервера учёта (нужна связь один раз).
+  useEffect(() => {
+    if (phase.kind !== "link" || phase.error !== null) return;
+    let live = true;
+    void (async () => {
+      try {
+        const st = await api.localStatus();
+        if (!st.linked) await api.localBootstrap(phase.token);
+        if (live) setPhase({ kind: "lock", reason: null });
+      } catch (e) {
+        if (live)
+          setPhase({
+            kind: "link",
+            token: phase.token,
+            error: e instanceof RequestError && !e.offline ? e.message : "Первый запуск: нужна связь с сервером, чтобы загрузить данные магазина на этот компьютер",
+          });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [phase]);
 
   // «Смена пользователя»: прежний сотрудник уже выбран в списке — вернуться можно его PIN или бейджем (ADR-0036 п. 4).
   const lock = useCallback((reason: string | null) => setPhase((p) => ({ kind: "lock", reason, previous: p.kind === "shell" ? p.me.user_id : null })), []);
@@ -76,7 +105,7 @@ export function App() {
           onRegistered={(token, storeName) => {
             prefs.saveDevice(token, storeName);
             setDevice(token);
-            setPhase({ kind: "lock", reason: null });
+            setPhase(isLocalServer() ? { kind: "link", token, error: null } : { kind: "lock", reason: null });
           }}
         />
       );
@@ -84,6 +113,18 @@ export function App() {
       return device ? (
         <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} previous={phase.previous ?? null} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
       ) : null;
+    case "link":
+      return phase.error === null ? (
+        <div className="uk-center-screen" role="status" aria-busy="true" aria-label="Загрузка данных магазина на этот компьютер" />
+      ) : (
+        <div className="uk-center-screen">
+          <main className="uk-scr-narrow">
+            <Banner kind="error" action={<Button onClick={() => setPhase({ kind: "link", token: phase.token, error: null })}>Повторить</Button>}>
+              {phase.error}
+            </Banner>
+          </main>
+        </div>
+      );
     case "loading":
       return <div className="uk-center-screen" aria-busy="true" />;
     case "error":

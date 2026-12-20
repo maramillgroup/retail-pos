@@ -947,3 +947,10 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-theme-sample__row { height: 8px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--line); }
 .uk-theme-sample__row[data-selected] { background: var(--row-selected); }
 .uk-theme-sample__btn { align-self: flex-end; width: 32px; height: 12px; border-radius: var(--radius-pill); background: var(--accent); }
+/* Связь с сервером учёта в верхней полосе (замечание 313): красная пульсирующая точка без связи. */
+.uk-link { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 0 8px; font-size: var(--text-13); font-weight: 600; color: var(--ink); }
+.uk-link__dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--ok); }
+.uk-link[data-offline] .uk-link__dot { background: var(--offline); animation: uk-link-pulse 1.4s ease-in-out infinite; }
+@keyframes uk-link-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) { .uk-link[data-offline] .uk-link__dot { animation: none; } }
+@media (max-width: 760px) { .uk-link__text { display: none; } }
