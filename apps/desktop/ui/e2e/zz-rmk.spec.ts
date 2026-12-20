@@ -225,7 +225,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await page.keyboard.press("F2");
   const noStock = page.getByRole("dialog", { name: "Нет на складе" });
   await expect(noStock).toContainText(/на складе \d+, в чеке \d+/);
-  expect(await noStock.locator(".uk-rmk__confirm-text").innerText()).not.toMatch(/^Нет на складе/);
+  expect(await noStock.locator(".uk-cf__text").innerText()).not.toMatch(/^Нет на складе/);
   await noStock.getByRole("button", { name: "Отмена" }).click();
   // Чек обратно к одной штуке.
   const less = page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Меньше: / });
