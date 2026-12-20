@@ -170,6 +170,14 @@ pub(crate) async fn pin_attempt(
     let failed = user.pin_failed_count + 1;
     let locked = (failed >= pin::PIN_ATTEMPTS).then(|| now + Duration::minutes(pin::PIN_PAUSE_MINUTES));
     repo::record_pin_failure(tx, user.id, if locked.is_some() { 0 } else { failed }, locked).await?;
+    // Неверный PIN-код подряд — событие для уведомления (ADR-0046, «Персонал»); счётчик — подряд с последнего верного.
+    module_core::outbox::publish(
+        tx,
+        tenant_id,
+        "auth.pin_failed",
+        serde_json::json!({ "user_id": user.id, "count": failed, "locked": locked.is_some() }),
+    )
+    .await?;
     if locked.is_some() {
         audit::record(
             tx,

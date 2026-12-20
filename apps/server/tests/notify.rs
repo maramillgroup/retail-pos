@@ -147,13 +147,23 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
     assert_eq!(unread(&app, &manager).await.0, 0);
 
     // Задача 4: журнал — статус «Прочитано»; хранение 90 дней — старое удаляет фоновая задача (роль сервера).
-    let read = get(&app, &owner, "/api/v1/notify/notifications?status=read&days=90").await.body;
+    let read = get(&app, &owner, "/api/v1/notify/notifications?status=read&days=90")
+        .await
+        .body;
     assert_eq!(read["items"].as_array().unwrap().len(), 1);
-    let none = get(&app, &owner, "/api/v1/notify/notifications?status=unread&days=90").await.body;
+    let none = get(&app, &owner, "/api/v1/notify/notifications?status=unread&days=90")
+        .await
+        .body;
     assert!(none["items"].as_array().unwrap().is_empty());
-    sqlx::query("UPDATE notifications SET at = now() - interval '91 days'").execute(&t.owner).await.unwrap();
+    sqlx::query("UPDATE notifications SET at = now() - interval '91 days'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
     let mut tx = t.db.system_tx().await.unwrap();
-    let removed: i32 = sqlx::query_scalar("SELECT notify_cleanup(90)").fetch_one(&mut *tx).await.unwrap();
+    let removed: i32 = sqlx::query_scalar("SELECT notify_cleanup(90)")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(removed, 2);
     t.drop().await;
@@ -188,5 +198,289 @@ async fn shift_closed_without_difference_creates_nothing_and_companies_are_isola
     assert_eq!(unread(&app, &owner_b).await.0, 0);
     let all_b = get(&app, &owner_b, "/api/v1/notify/notifications").await.body;
     assert!(all_b["items"].as_array().unwrap().is_empty(), "{all_b:?}");
+    t.drop().await;
+}
+
+fn id(v: &Value) -> Uuid {
+    Uuid::parse_str(v.as_str().unwrap()).unwrap()
+}
+
+fn pin(p: &str) -> Value {
+    json!({ "by": "pin", "pin": p })
+}
+
+/// Приход «Ботильоны замша» 37 × 2, 38 × 3, продажа 24 000 ₸. Возвращает размеры 37 и 38 и справочники.
+async fn receipt(app: &Router, auth: &str) -> (Uuid, Uuid, Value) {
+    let refs = get(app, auth, "/api/v1/catalog/references").await.body;
+    let category = id(&refs["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Обувь")
+        .unwrap()["id"]);
+    let scale = refs["size_scales"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Обувь RU")
+        .unwrap()
+        .clone();
+    let size = |l: &str| {
+        id(&scale["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["label"] == l)
+            .unwrap()["id"])
+    };
+    let doc = post(
+        app,
+        auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": "2026-12-02", "lines": [] }),
+    )
+    .await;
+    let doc_id = id(&doc.body["id"]);
+    let p = post(
+        app,
+        auth,
+        &format!("/api/v1/stock/receipts/{doc_id}/products"),
+        json!({
+            "version": doc.body["version"], "name": "Ботильоны замша", "article": "BT-001", "category_id": category,
+            "type_name": "Ботильоны", "gender": "female", "season": "demi", "unit_cost": 1_200_000, "sale_price": 2_400_000,
+            "sizes": [{ "size_value_id": size("37"), "qty": 2 }, { "size_value_id": size("38"), "qty": 3 }]
+        }),
+    )
+    .await;
+    assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+    let posted = post(
+        app,
+        auth,
+        &format!("/api/v1/stock/receipts/{doc_id}/post"),
+        json!({ "confirmation": pin("4821") }),
+    )
+    .await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let lines = posted.body["lines"].as_array().unwrap();
+    let sku = |l: &str| id(&lines.iter().find(|x| x["size_label"] == l).unwrap()["sku_id"]);
+    (sku("37"), sku("38"), refs)
+}
+
+async fn run_outbox(t: &TestDb) {
+    module_core::outbox::run_once(&t.db, &retail_server::outbox_handlers(), 100)
+        .await
+        .unwrap();
+}
+
+/// Непрочитанные одного события.
+fn of<'a>(items: &'a [Value], event: &str) -> Vec<&'a Value> {
+    items.iter().filter(|n| n["event"] == event).collect()
+}
+
+/// Задача 5: события кассы и склада — возврат дороже 20 000 ₸, ручная скидка больше 5 000 ₸, остаток в минусе,
+/// размер заканчивается; ниже порога — ничего; отложенный чек — ничего. Получают владелец и управляющий, продавец — нет.
+#[tokio::test]
+async fn pos_and_stock_events_follow_thresholds() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let manager = login(&app, &s, "owner@notify.test", RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, "owner@notify.test", RoleCode::Seller, "6048").await;
+    let (sku37, sku38, refs) = receipt(&app, &owner).await;
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+
+    // Скидка 1 000 ₸ — ниже порога; остаток 38: 3 → 2 — «размер заканчивается».
+    let small = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1, "discount": 100_000 }],
+        "payments": [{ "method": "card", "amount": 2_300_000, "cash_given": null }], "discount_confirmation": pin("4821") })).await;
+    assert_eq!(small.status, StatusCode::OK, "{:?}", small.body);
+    // Скидка 6 000 ₸ — выше порога 5 000 ₸; остаток 38: 2 → 1.
+    let big = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1, "discount": 600_000 }],
+        "payments": [{ "method": "card", "amount": 1_800_000, "cash_given": null }], "discount_confirmation": pin("4821") })).await;
+    assert_eq!(big.status, StatusCode::OK, "{:?}", big.body);
+    // 37 × 3 при остатке 2 — с PIN, остаток −1.
+    let a = Uuid::now_v7();
+    let minus = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": a, "lines": [{ "sku_id": sku37, "qty": 3 }],
+        "payments": [{ "method": "card", "amount": 7_200_000, "cash_given": null }], "no_stock_confirmation": pin("4821") })).await;
+    assert_eq!(minus.status, StatusCode::OK, "{:?}", minus.body);
+    // Отложенный чек — не проведён, уведомлений нет.
+    let held = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1 }], "hold": true }),
+    )
+    .await;
+    assert_eq!(held.status, StatusCode::OK, "{:?}", held.body);
+    // Возврат 1 пары на 24 000 ₸ — дороже 20 000 ₸.
+    let reason = id(&refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "return" && x["name"] != "другое")
+        .unwrap()["id"]);
+    let line = id(&minus.body["lines"][0]["id"]);
+    let ret = post(&app, &owner, "/api/v1/pos/returns", json!({ "id": Uuid::now_v7(), "original_check_id": a,
+        "lines": [{ "line_id": line, "qty": 1 }], "reason_id": reason, "reason_text": null, "confirmation": pin("4821") })).await;
+    assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
+    run_outbox(&t).await;
+    run_outbox(&t).await;
+
+    let (_, items) = unread(&app, &owner).await;
+    let discount = of(&items, "pos.manual_discount");
+    assert_eq!(discount.len(), 1, "{items:?}");
+    assert!(
+        discount[0]["title"]
+            .as_str()
+            .unwrap()
+            .starts_with("Ручная скидка 6\u{a0}000\u{a0}₸"),
+        "{discount:?}"
+    );
+    assert_eq!(discount[0]["level"], "warning");
+    let returned = of(&items, "pos.return");
+    assert_eq!(returned.len(), 1, "{items:?}");
+    assert!(
+        returned[0]["title"].as_str().unwrap().contains("24\u{a0}000\u{a0}₸"),
+        "{returned:?}"
+    );
+    assert_eq!(returned[0]["object_kind"], "shift");
+    let negative = of(&items, "stock.negative");
+    assert_eq!(negative.len(), 1, "{items:?}");
+    assert_eq!(negative[0]["title"], "Остаток в минусе: Ботильоны замша, 37");
+    assert_eq!(negative[0]["object_kind"], "product");
+    assert_eq!(negative[0]["section"], "stock");
+    // 38: остаток 2, затем 1 — одно уведомление за день на размер.
+    let low = of(&items, "stock.low");
+    assert_eq!(low.len(), 1, "{items:?}");
+    assert_eq!(low[0]["title"], "Размер заканчивается: Ботильоны замша, 38");
+    assert_eq!(low[0]["level"], "info");
+    assert_eq!(items.len(), 4, "{items:?}");
+    assert_eq!(unread(&app, &manager).await.0, 4);
+    assert_eq!(unread(&app, &seller).await.0, 0);
+    t.drop().await;
+}
+
+/// Задача 5: «Неверный PIN-код подряд» — на пятой ошибке, только владельцу; «Смена не закрыта» — по местному
+/// времени магазина, раз за день; «Нет связи», «Резервная копия не создана» — всем ролям; принтер — всем, выгрузка —
+/// только тому, кто запросил.
+#[tokio::test]
+async fn staff_and_system_events() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let manager = login(&app, &s, "owner@notify.test", RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, "owner@notify.test", RoleCode::Seller, "6048").await;
+
+    // Пять неверных PIN продавца при входе.
+    let r = call(
+        &app,
+        "POST",
+        "/api/v1/auth/devices/register",
+        &[],
+        Some(json!({"email": "owner@notify.test", "password": PASSWORD,
+        "device_name": "Касса 2", "platform": "windows", "app_version": "0.1.0"})),
+    )
+    .await;
+    let device = r.body["device_token"].as_str().unwrap().to_owned();
+    let sel = s.users.iter().find(|u| u.role == RoleCode::Seller).unwrap();
+    for n in 1..=5 {
+        let w = call(
+            &app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", &device)],
+            Some(json!({"user_id": sel.user_id, "pin": "0000"})),
+        )
+        .await;
+        assert_ne!(w.status, StatusCode::OK, "попытка {n}");
+        if n == 4 {
+            run_outbox(&t).await;
+            assert_eq!(unread(&app, &owner).await.0, 0, "до порога — ничего");
+        }
+    }
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    let pin_items = of(&items, "staff.wrong_pin");
+    assert_eq!(pin_items.len(), 1, "{items:?}");
+    assert!(
+        pin_items[0]["title"]
+            .as_str()
+            .unwrap()
+            .starts_with("5 неверных PIN-кодов подряд: "),
+        "{pin_items:?}"
+    );
+    assert_eq!(pin_items[0]["object_kind"], "user");
+    assert_eq!(unread(&app, &manager).await.0, 0);
+
+    // Смена открыта; порог «к 00:00» — уже наступил в любом часовом поясе. Повторная проверка — без второго.
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    sqlx::query("INSERT INTO notify_events (tenant_id, event, threshold) VALUES ($1, 'pos.shift_open', 0)")
+        .bind(s.tenant_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 2);
+    assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 0);
+    let (_, items) = unread(&app, &manager).await;
+    let open = of(&items, "pos.shift_open");
+    assert_eq!(open.len(), 1, "{items:?}");
+    assert_eq!(open[0]["title"], "Смена № 1 не закрыта к 00:00");
+    assert_eq!(unread(&app, &seller).await.0, 0);
+
+    // Нет связи 30 минут — рано; 2 часа — всем ролям, раз на перерыв связи.
+    let now = chrono::Utc::now();
+    assert_eq!(
+        module_notify::offline(&t.db, s.tenant_id, now - chrono::Duration::minutes(30))
+            .await
+            .unwrap(),
+        0
+    );
+    let since = now - chrono::Duration::hours(2);
+    assert!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap() >= 3);
+    assert_eq!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap(), 0);
+    assert!(module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap() >= 3);
+    let (_, items) = unread(&app, &seller).await;
+    assert_eq!(
+        of(&items, "system.offline")[0]["title"],
+        "Нет связи с сервером дольше 1 ч"
+    );
+    assert_eq!(of(&items, "system.offline")[0]["level"], "error");
+    assert_eq!(of(&items, "system.backup_failed").len(), 1);
+
+    // Принтер не отвечает — всем; выгрузка готова — только запросившему; другое событие программа не передаёт.
+    let r = post(
+        &app,
+        &seller,
+        "/api/v1/notify/client-events",
+        json!({ "event": "system.printer", "title": "Чековый принтер не отвечает" }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = post(
+        &app,
+        &manager,
+        "/api/v1/notify/client-events",
+        json!({ "event": "system.export_ready", "title": "Выгрузка готова: остатки" }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let bad = post(
+        &app,
+        &seller,
+        "/api/v1/notify/client-events",
+        json!({ "event": "pos.return", "title": "x" }),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", bad.body);
+    let (_, o) = unread(&app, &owner).await;
+    let (_, m) = unread(&app, &manager).await;
+    assert_eq!(of(&o, "system.printer").len(), 1);
+    assert_eq!(of(&m, "system.printer").len(), 1);
+    assert_eq!(of(&o, "system.export_ready").len(), 0);
+    assert_eq!(of(&m, "system.export_ready").len(), 1);
+    assert_eq!(of(&m, "system.export_ready")[0]["level"], "info");
     t.drop().await;
 }

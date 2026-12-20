@@ -15,6 +15,7 @@ pub fn routes() -> Routes {
         .get("/notifications", Access::Session, list)
         .post("/notifications/{id}/read", Access::Session, read)
         .post("/read-all", Access::Session, read_all)
+        .post("/client-events", Access::Session, client_event)
 }
 
 async fn list(
@@ -37,5 +38,19 @@ struct ReadAll {
 
 async fn read_all(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ReadAll>) -> AppResult<StatusCode> {
     s::read_all(&st.db, &ctx, b.section.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова».
+#[derive(Deserialize)]
+struct ClientEvent {
+    event: String,
+    title: String,
+    #[serde(default)]
+    sub: String,
+}
+
+async fn client_event(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ClientEvent>) -> AppResult<StatusCode> {
+    s::client_event(&st.db, &ctx, &b.event, &b.title, &b.sub).await?;
     Ok(StatusCode::NO_CONTENT)
 }

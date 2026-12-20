@@ -11,6 +11,10 @@ use uuid::Uuid;
 
 /// Событие шины: смена закрыта (модуль pos).
 const SHIFT_CLOSED: &str = "pos.shift.closed";
+/// Событие шины: чек продажи или возврата проведён (модуль pos).
+const CHECK_CREATED: &str = "pos.check.created";
+/// Событие шины: неверный PIN-код (модуль auth), `count` — подряд.
+const PIN_FAILED: &str = "auth.pin_failed";
 
 /// Подписчики шины событий (outbox) модуля.
 pub fn handlers() -> Vec<Handler> {
@@ -22,6 +26,8 @@ pub fn handlers() -> Vec<Handler> {
 async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppResult<()> {
     match event {
         SHIFT_CLOSED => shift_closed(conn, payload).await,
+        CHECK_CREATED => check_created(conn, payload).await,
+        PIN_FAILED => pin_failed(conn, payload).await,
         _ => Ok(()),
     }
 }
@@ -317,7 +323,8 @@ pub async fn read_all(db: &Db, ctx: &Ctx, section: Option<&str>) -> AppResult<()
     Ok(())
 }
 
-/// Хранение 90 дней (ADR-0046 п. 6): раз в час удаляются старые уведомления всех магазинов.
+/// Фоновая задача: хранение 90 дней (ADR-0046 п. 6) — старые уведомления удаляются; «Смена не закрыта к 23:00» —
+/// проверка открытых смен. Раз в 5 минут.
 pub fn spawn_cleanup(db: Db) {
     tokio::spawn(async move {
         loop {
@@ -331,7 +338,367 @@ pub fn spawn_cleanup(db: Db) {
                 }
                 Err(e) => tracing::warn!(error = %e, "notify: нет подключения для очистки"),
             }
-            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            if let Err(e) = check_open_shifts(&db).await {
+                tracing::warn!(error = %e, "notify: открытые смены не проверены");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(300)).await;
         }
     });
+}
+
+fn uuid_of(payload: &Value, key: &str) -> Option<Uuid> {
+    payload
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|s| Uuid::parse_str(s).ok())
+}
+
+#[derive(FromRow)]
+struct CheckInfo {
+    tenant_id: Uuid,
+    store_id: Uuid,
+    shift_id: Uuid,
+    kind: String,
+    number: Option<i32>,
+    total: i64,
+    discount_total: i64,
+    reason: Option<String>,
+}
+
+#[derive(FromRow)]
+struct SkuLeft {
+    sku_id: Uuid,
+    product_id: Uuid,
+    name: String,
+    size_label: Option<String>,
+    qty: i32,
+}
+
+/// Чек проведён: возврат дороже порога, ручная скидка больше порога, остаток в минусе, размер заканчивается.
+async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let Some(id) = uuid_of(payload, "check_id") else {
+        return Ok(());
+    };
+    let Some(c): Option<CheckInfo> = sqlx::query_as(
+        "SELECT c.tenant_id, c.store_id, c.shift_id, c.kind, c.number, c.total, c.discount_total, rs.name AS reason
+         FROM pos_checks c LEFT JOIN reasons rs ON rs.id = c.return_reason_id WHERE c.id = $1 AND c.status <> 'held'",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let no = c.number.map(|n| n.to_string()).unwrap_or_default();
+    if c.kind == "return" {
+        if let Some(def) = reg::event("pos.return") {
+            let (threshold, _) = config(conn, c.tenant_id, def).await?;
+            if c.total > threshold.unwrap_or(0) {
+                let title = format!("Возврат № {no}‑В на {}", money_text(c.total));
+                let sub = c.reason.map(|r| format!("причина: «{r}»")).unwrap_or_default();
+                create(
+                    conn,
+                    c.tenant_id,
+                    Some(c.store_id),
+                    def,
+                    &format!("{}:{id}", def.code),
+                    &title,
+                    &sub,
+                    "shift",
+                    Some(c.shift_id),
+                )
+                .await?;
+            }
+        }
+    } else if let Some(def) = reg::event("pos.manual_discount") {
+        let (threshold, _) = config(conn, c.tenant_id, def).await?;
+        if c.discount_total > threshold.unwrap_or(0) {
+            let title = format!("Ручная скидка {} в чеке № {no}", money_text(c.discount_total));
+            let sub = format!("сумма чека {}", money_text(c.total));
+            create(
+                conn,
+                c.tenant_id,
+                Some(c.store_id),
+                def,
+                &format!("{}:{id}", def.code),
+                &title,
+                &sub,
+                "shift",
+                Some(c.shift_id),
+            )
+            .await?;
+        }
+    }
+    // Остатки размеров этого чека после проведения.
+    let left: Vec<SkuLeft> = sqlx::query_as(
+        "SELECT DISTINCT k.id AS sku_id, k.product_id, p.name, v.label AS size_label, coalesce(b.qty, 0) AS qty
+         FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
+         LEFT JOIN size_values v ON v.id = k.size_value_id
+         LEFT JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $2
+         WHERE l.check_id = $1",
+    )
+    .bind(id)
+    .bind(c.store_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let today = chrono::Utc::now().date_naive();
+    for k in left {
+        let size = k.size_label.clone().unwrap_or_else(|| "—".into());
+        if k.qty < 0 {
+            if let Some(def) = reg::event("stock.negative") {
+                let title = format!("Остаток в минусе: {}, {size}", k.name);
+                let sub = format!("{} после продажи по чеку № {no}", qty_text(k.qty));
+                create(
+                    conn,
+                    c.tenant_id,
+                    Some(c.store_id),
+                    def,
+                    &format!("{}:{}:{id}", def.code, k.sku_id),
+                    &title,
+                    &sub,
+                    "product",
+                    Some(k.product_id),
+                )
+                .await?;
+            }
+        } else if k.qty > 0
+            && let Some(def) = reg::event("stock.low")
+        {
+            let (threshold, _) = config(conn, c.tenant_id, def).await?;
+            if i64::from(k.qty) <= threshold.unwrap_or(2) {
+                let title = format!("Размер заканчивается: {}, {size}", k.name);
+                let sub = format!("осталось {}", qty_text(k.qty));
+                // Не чаще раза в день на размер.
+                create(
+                    conn,
+                    c.tenant_id,
+                    Some(c.store_id),
+                    def,
+                    &format!("{}:{}:{today}", def.code, k.sku_id),
+                    &title,
+                    &sub,
+                    "product",
+                    Some(k.product_id),
+                )
+                .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// «2 пары», «−1 пара».
+fn qty_text(q: i32) -> String {
+    let n = q.unsigned_abs() % 100;
+    let word = if (11..=14).contains(&n) {
+        "пар"
+    } else {
+        match n % 10 {
+            1 => "пара",
+            2..=4 => "пары",
+            _ => "пар",
+        }
+    };
+    if q < 0 {
+        format!("−{} {word}", q.unsigned_abs())
+    } else {
+        format!("{q} {word}")
+    }
+}
+
+/// «5 неверных PIN-кодов подряд: Айгерим» — когда счётчик дошёл до порога.
+async fn pin_failed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(user), Some(count)) = (
+        uuid_of(payload, "user_id"),
+        payload.get("count").and_then(Value::as_i64),
+    ) else {
+        return Ok(());
+    };
+    let Some(def) = reg::event("staff.wrong_pin") else {
+        return Ok(());
+    };
+    let Some((tenant, first)): Option<(Uuid, String)> =
+        sqlx::query_as("SELECT tenant_id, first_name FROM users WHERE id = $1")
+            .bind(user)
+            .fetch_optional(&mut *conn)
+            .await?
+    else {
+        return Ok(());
+    };
+    let (threshold, _) = config(conn, tenant, def).await?;
+    if count != threshold.unwrap_or(5) {
+        return Ok(());
+    }
+    let title = format!("{count} неверных PIN-кодов подряд: {first}");
+    let source = format!("{}:{user}:{}", def.code, chrono::Utc::now().format("%Y%m%d%H%M"));
+    create(
+        conn,
+        tenant,
+        None,
+        def,
+        &source,
+        &title,
+        "Вход приостановлен на 5 минут",
+        "user",
+        Some(user),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Событие, о котором сообщает программа на компьютере (принтер не отвечает, выгрузка готова) — только эти два.
+pub async fn client_event(db: &Db, ctx: &Ctx, event: &str, title: &str, sub: &str) -> AppResult<()> {
+    let user = ctx.user()?;
+    let def = match event {
+        "system.printer" | "system.export_ready" => reg::event(event).ok_or(AppError::NotFound)?,
+        _ => {
+            return Err(AppError::Validation(
+                "Это событие программа на компьютере не передаёт".into(),
+            ));
+        }
+    };
+    let title: String = title.trim().chars().take(200).collect();
+    if title.is_empty() {
+        return Err(AppError::Validation("Пустое уведомление".into()));
+    }
+    let sub: String = sub.trim().chars().take(300).collect();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let source = format!("{}:{}", def.code, Uuid::now_v7());
+    if matches!(def.recipients, Recipients::Requester) {
+        let (_, level) = config(&mut tx, ctx.tenant_id, def).await?;
+        sqlx::query(
+            "INSERT INTO notifications (id, tenant_id, store_id, user_id, event, section, level, title, sub, source)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(ctx.tenant_id)
+        .bind(ctx.store_id)
+        .bind(user)
+        .bind(def.code)
+        .bind(def.section.code())
+        .bind(level)
+        .bind(&title)
+        .bind(&sub)
+        .bind(&source)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        create(
+            &mut tx,
+            ctx.tenant_id,
+            ctx.store_id,
+            def,
+            &source,
+            &title,
+            &sub,
+            "",
+            None,
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct OpenShift {
+    tenant_id: Uuid,
+    store_id: Uuid,
+    shift_id: Uuid,
+    number: i32,
+    opened_at: chrono::DateTime<chrono::Utc>,
+    local_minute: i32,
+    local_date: chrono::NaiveDate,
+}
+
+/// «Смена не закрыта к 23:00» — открытые смены всех магазинов по местному времени магазина (раз в 5 минут).
+pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
+    let mut tx = db.system_tx().await?;
+    let open: Vec<OpenShift> = sqlx::query_as("SELECT * FROM notify_open_shifts()")
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let Some(def) = reg::event("pos.shift_open") else {
+        return Ok(0);
+    };
+    let mut n = 0;
+    for s in open {
+        let mut tx = db.tenant_tx(s.tenant_id).await?;
+        let (threshold, _) = config(&mut tx, s.tenant_id, def).await?;
+        let at = threshold.unwrap_or(23 * 60);
+        if i64::from(s.local_minute) >= at {
+            let title = format!("Смена № {} не закрыта к {:02}:{:02}", s.number, at / 60, at % 60);
+            let sub = format!("открыта {}", s.opened_at.format("%d.%m в %H:%M UTC"));
+            n += create(
+                &mut tx,
+                s.tenant_id,
+                Some(s.store_id),
+                def,
+                &format!("{}:{}:{}", def.code, s.shift_id, s.local_date),
+                &title,
+                &sub,
+                "shift",
+                Some(s.shift_id),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    Ok(n)
+}
+
+/// «Нет связи дольше 1 ч» — сервер ПК без связи с сервером учёта с `since` (раз на один перерыв связи).
+pub async fn offline(db: &Db, tenant: Uuid, since: chrono::DateTime<chrono::Utc>) -> AppResult<usize> {
+    let Some(def) = reg::event("system.offline") else {
+        return Ok(0);
+    };
+    let mut tx = db.tenant_tx(tenant).await?;
+    let (threshold, _) = config(&mut tx, tenant, def).await?;
+    let minutes = threshold.unwrap_or(60);
+    if (chrono::Utc::now() - since).num_minutes() < minutes {
+        return Ok(0);
+    }
+    let title = if minutes % 60 == 0 {
+        format!("Нет связи с сервером дольше {} ч", minutes / 60)
+    } else {
+        format!("Нет связи с сервером дольше {minutes} мин")
+    };
+    let sub = "Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся";
+    let n = create(
+        &mut tx,
+        tenant,
+        None,
+        def,
+        &format!("{}:{}", def.code, since.timestamp()),
+        &title,
+        sub,
+        "",
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(n)
+}
+
+/// «Резервная копия не создана» — сервер ПК не смог сделать ежедневную копию базы (раз в сутки).
+pub async fn backup_failed(db: &Db, tenant: Uuid) -> AppResult<usize> {
+    let Some(def) = reg::event("system.backup_failed") else {
+        return Ok(0);
+    };
+    let mut tx = db.tenant_tx(tenant).await?;
+    let today = chrono::Utc::now().date_naive();
+    let n = create(
+        &mut tx,
+        tenant,
+        None,
+        def,
+        &format!("{}:{today}", def.code),
+        "Резервная копия базы на компьютере не создана",
+        "Проверьте свободное место на диске компьютера",
+        "",
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(n)
 }

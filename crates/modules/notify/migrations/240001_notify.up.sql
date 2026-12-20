@@ -63,3 +63,15 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT count(*)::integer FROM d;
 $$;
 GRANT EXECUTE ON FUNCTION notify_cleanup(integer) TO retail_app;
+
+-- Открытые смены всех магазинов с местными минутами суток и датой (событие «Смена не закрыта», ADR-0046).
+CREATE FUNCTION notify_open_shifts()
+RETURNS TABLE (tenant_id uuid, store_id uuid, shift_id uuid, number integer, opened_at timestamptz, local_minute integer, local_date date)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT s.tenant_id, s.store_id, s.id, s.number, s.opened_at,
+           (extract(hour FROM now() AT TIME ZONE t.timezone) * 60 + extract(minute FROM now() AT TIME ZONE t.timezone))::integer,
+           (now() AT TIME ZONE t.timezone)::date
+    FROM shifts s JOIN tenants t ON t.id = s.tenant_id
+    WHERE s.status = 'open';
+$$;
+GRANT EXECUTE ON FUNCTION notify_open_shifts() TO retail_app;
