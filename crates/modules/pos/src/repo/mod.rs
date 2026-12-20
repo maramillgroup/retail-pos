@@ -442,6 +442,7 @@ pub struct SummaryRow {
     pub total: i64,
     pub seller_first: Option<String>,
     pub seller_last: Option<String>,
+    pub pay: String,
 }
 
 /// Чеки смены: история (проведённые) или отложенные.
@@ -450,7 +451,9 @@ pub async fn shift_checks(conn: &mut PgConnection, shift_id: Uuid, held: bool) -
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT COALESCE(sum(l.qty), 0) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
-                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?"
+                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
+                   FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
            FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id
            WHERE c.shift_id = $1 AND (c.status = 'held') = $2
            ORDER BY c.at DESC"#,
@@ -609,7 +612,9 @@ pub async fn search_sales(
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT COALESCE(sum(l.qty), 0) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
-                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?"
+                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
+                   FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
            FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id
            JOIN tenants t ON t.id = c.tenant_id
            WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'
@@ -641,4 +646,42 @@ pub async fn set_z(
     .execute(conn)
     .await?
     .rows_affected())
+}
+
+pub struct LinkedRow {
+    pub id: Uuid,
+    pub number: Option<i32>,
+    pub at: DateTime<Utc>,
+    pub total: i64,
+}
+
+/// Возвраты по чеку продажи (окно чека, замечание 287).
+pub async fn returns_of(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<LinkedRow>> {
+    Ok(sqlx::query_as!(
+        LinkedRow,
+        r#"SELECT id, number, at, total FROM pos_checks
+           WHERE original_check_id = $1 AND kind = 'return' AND status <> 'held'
+           ORDER BY at"#,
+        check_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+pub struct PersonRow {
+    pub first_name: String,
+    pub last_name: Option<String>,
+    pub role_name: String,
+}
+
+/// Имя и роль сотрудника — для «✓ Имя» в окне открытия смены и выбора продавца бейджем.
+pub async fn person(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<PersonRow>> {
+    Ok(sqlx::query_as!(
+        PersonRow,
+        r#"SELECT u.first_name, u.last_name, r.name AS role_name
+           FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1"#,
+        user_id
+    )
+    .fetch_optional(conn)
+    .await?)
 }

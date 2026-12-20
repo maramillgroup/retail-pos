@@ -1,4 +1,4 @@
-//! РМК (В2, ADR-0038): смена → продажа (наличные со сдачей, повторная отправка того же чека) → ручная скидка с PIN →
+//! Касса (В2, ADR-0038): смена → продажа (наличные со сдачей, повторная отправка того же чека) → ручная скидка с PIN →
 //! продажа без остатка с PIN сотрудника с правом → возврат по чеку → внесение и изъятие → отложенный чек →
 //! закрытие смены с разменом на завтра. Остатки и деньги — сверка с ожидаемым.
 
@@ -401,6 +401,129 @@ async fn history_search_return_series_and_late_z() {
         (z.body["z_sum"].as_i64(), z.body["z_diff"].as_i64()),
         (Some(100), Some(100))
     );
+    t.drop().await;
+}
+
+/// Касса по макету (ADR-0041): бейдж → сотрудник без изменений, сотрудники бейджем при открытии смены; «Оплата» в
+/// истории (284); возвраты в чеке продажи (287); ручная скидка процентом — сумму считает сервер (278); «Другое» в
+/// причинах возврата, расхождения и кассовых операций — со своим текстом (286).
+#[tokio::test]
+async fn mockup_staff_pay_column_linked_returns_percent_and_other() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let sel = user(&s, RoleCode::Seller);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, sku38, refs) = receipt(&app, &owner).await;
+    let other = |op: &str| {
+        id(&refs["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["operation"] == op && x["name"] == "другое")
+            .unwrap_or_else(|| panic!("нет «другое» для {op}"))["id"])
+    };
+
+    // Бейдж → имя, ничего не меняется; чужой код — ошибка.
+    let badge = json!({ "by": "badge", "code": sel.badge });
+    let who = post(
+        &app,
+        &owner,
+        "/api/v1/pos/staff/identify",
+        json!({ "confirmation": badge }),
+    )
+    .await;
+    assert_eq!(who.status, StatusCode::OK, "{:?}", who.body);
+    assert_eq!(who.body["user_id"], json!(sel.user_id));
+    let bad = post(
+        &app,
+        &owner,
+        "/api/v1/pos/staff/identify",
+        json!({ "confirmation": { "by": "badge", "code": "B00000000000" } }),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", bad.body);
+
+    // Открытие смены с продавцом по бейджу — оба на смене.
+    let opened = post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 0, "staff": [badge] }),
+    )
+    .await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    assert_eq!(opened.body["staff"].as_array().map(Vec::len), Some(2));
+
+    // 278: 10 % от 24 000 ₸ — 2 400 ₸, считает сервер; больше 100 % — нельзя.
+    let q = post(
+        &app,
+        &owner,
+        "/api/v1/pos/quote",
+        json!({ "lines": [{ "sku_id": sku37, "qty": 1, "discount_bp": 1000 }] }),
+    )
+    .await;
+    assert_eq!(q.status, StatusCode::OK, "{:?}", q.body);
+    assert_eq!(q.body["lines"][0]["discount"].as_i64(), Some(240_000));
+    let over = post(
+        &app,
+        &owner,
+        "/api/v1/pos/quote",
+        json!({ "lines": [{ "sku_id": sku37, "qty": 1, "discount_bp": 10_001 }] }),
+    )
+    .await;
+    assert_eq!(over.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", over.body);
+
+    // Смешанная оплата — «mixed» в истории (284).
+    let a = Uuid::now_v7();
+    let sale = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": a, "lines": [{ "sku_id": sku37, "qty": 1 }, { "sku_id": sku38, "qty": 1 }],
+        "payments": [{ "method": "cash", "amount": 1_000_000, "cash_given": null }, { "method": "card", "amount": 3_800_000, "cash_given": null }] })).await;
+    assert_eq!(sale.status, StatusCode::OK, "{:?}", sale.body);
+    let list = get(&app, &owner, "/api/v1/pos/checks").await;
+    assert_eq!(list.body[0]["pay"], "mixed", "{:?}", list.body);
+
+    // 286: «Другое» без текста — нельзя; с текстом — возврат; 287: возврат виден в чеке продажи.
+    let line = id(&sale.body["lines"][0]["id"]);
+    let ret = |text: Value| {
+        json!({ "id": Uuid::now_v7(), "original_check_id": a, "lines": [{ "line_id": line, "qty": 1 }],
+            "reason_id": other("return"), "reason_text": text, "confirmation": pin(PIN) })
+    };
+    let no_text = post(&app, &owner, "/api/v1/pos/returns", ret(Value::Null)).await;
+    assert_eq!(no_text.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", no_text.body);
+    let r = post(&app, &owner, "/api/v1/pos/returns", ret(json!("не подошёл подъём"))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let view = get(&app, &owner, &format!("/api/v1/pos/checks/{a}")).await;
+    assert_eq!(view.body["returns"][0]["id"], r.body["id"], "{:?}", view.body);
+
+    // 286: внесение с «Другое» — только с примечанием.
+    let op = |comment: Value| json!({ "id": Uuid::now_v7(), "kind": "in", "amount": 100_000, "reason_id": other("cash_in"), "comment": comment, "confirmation": pin(PIN) });
+    assert_eq!(
+        post(&app, &owner, "/api/v1/pos/cash-ops", op(Value::Null)).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        post(&app, &owner, "/api/v1/pos/cash-ops", op(json!("размен из сейфа")))
+            .await
+            .status,
+        StatusCode::OK
+    );
+
+    // 286: расхождение с «Другое» — только со своим текстом.
+    let close = |comment: Value| {
+        json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": other("cash_diff"), "diff_comment": comment,
+            "z_sum": null, "z_number": null, "drop_held": true })
+    };
+    let c1 = post(&app, &owner, "/api/v1/pos/shifts/current/close", close(Value::Null)).await;
+    assert_eq!(c1.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", c1.body);
+    let c2 = post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/current/close",
+        close(json!("пересчёт утром")),
+    )
+    .await;
+    assert_eq!(c2.status, StatusCode::OK, "{:?}", c2.body);
     t.drop().await;
 }
 

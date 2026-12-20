@@ -261,7 +261,7 @@ test("202: навигация — Ctrl/⌘ [ ], Ctrl/⌘ 1…8, Alt+← →, б�
   const hash = () => page.evaluate(() => window.location.hash);
   await stockTab(page, "Поставщики");
   await expect.poll(hash).toContain("suppliers");
-  // Разделы меню по порядку: 1 — первый после РМК.
+  // Разделы меню по порядку: 1 — первый после кассы.
   await page.keyboard.press("Control+Digit1");
   await expect.poll(hash).toBe("#/home");
   await page.keyboard.press("Control+BracketLeft");

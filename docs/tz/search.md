@@ -1,7 +1,7 @@
 # Модуль `search` — общий поиск Ctrl K
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 226, выгружено 03.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 240, выгружено 20.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 **Этап 1.**
@@ -56,4 +56,4 @@
 | --- | --- | --- |
 | barcodes | UQ (tenant\_id, code) | поиск по скану за O(log n) |
 | products | GIN trigram (name, article) | поиск по подстроке |
-| customers | UQ (tenant\_id, phone) | поиск по телефону в РМК |
+| customers | UQ (tenant\_id, phone) | поиск по телефону в кассе |

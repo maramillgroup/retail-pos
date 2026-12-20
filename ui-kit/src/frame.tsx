@@ -78,7 +78,7 @@ export function TopBar({
           data-menu-toggle=""
           data-tip="Меню: полное → значки → скрытое. Скрытое открывается при наведении на этот значок"
           onClick={onToggleMenu}
-          onMouseEnter={() => onPeek?.(true)}
+          onMouseEnter={() => !document.documentElement.dataset.nohover && onPeek?.(true)}
           onMouseLeave={() => onPeek?.(false)}
         >
           <Icon name="menu" size={18} strokeWidth={2} />
@@ -208,13 +208,15 @@ export interface SidebarItem {
   icon: IconName;
 }
 
-/** Меню слева (макет Sidebar): кнопка РМК, разделы со значками; режимы «полное / иконки / скрытое». */
+/** Меню слева (макет Sidebar): кнопка «КАССА», разделы со значками; режимы «полное / иконки / скрытое». */
 export function Sidebar({
   mode,
   peek,
   onPeek,
   rmkHref,
   rmkActive,
+  posName = "Касса",
+  posLabel = "КАССА",
   items,
   active,
   drawer,
@@ -229,9 +231,12 @@ export function Sidebar({
    */
   drawer?: boolean;
   onCloseDrawer?: () => void;
-  /** Без права на РМК кнопки нет. */
+  /** Без права на кассу кнопки нет. */
   rmkHref?: string;
   rmkActive?: boolean;
+  /** Название кассы (подсказка) и надпись кнопки прописными — из строк приложения (i18n). */
+  posName?: string;
+  posLabel?: string;
   items: SidebarItem[];
   active: string | null;
 }) {
@@ -250,9 +255,9 @@ export function Sidebar({
       >
         <div className="uk-sb__list">
           {rmkHref && (
-            <a href={rmkHref} className="uk-sb__rmk" aria-label="РМК" data-tip="РМК" aria-current={rmkActive ? "page" : undefined}>
+            <a href={rmkHref} className="uk-sb__rmk" aria-label={posName} data-tip={posName} aria-current={rmkActive ? "page" : undefined}>
               <Icon name="pos" size={22} strokeWidth={2} />
-              {!icons && <span className="uk-sb__rmk-label">РМК</span>}
+              {!icons && <span className="uk-sb__rmk-label">{posLabel}</span>}
             </a>
           )}
           <div className="uk-sb__gap" />

@@ -61,8 +61,19 @@
   --rmk: #c62828;
   --rmk-strong: #a51e1e;
   --on-rmk: #ffffff;
-  /* Возврат в РМК — полоса другого цвета (макет RMK, mode return). */
+  /* Возврат в кассе — полоса другого цвета (макет RMK, mode return). */
   --rmk-return: #8a4208;
+  /* Касса (ADR-0041; макет RMK): «на связи», кнопки на красной полосе, фон экрана. */
+  --rmk-online: #7ce0c3;
+  --on-rmk-soft: rgba(255, 255, 255, 0.18);
+  --on-rmk-line: rgba(255, 255, 255, 0.6);
+  /* Кассовый размер текста (ADR-0041): крупнее шкалы §8.2 — по макету RMK. */
+  --rmk-text-15: 15px;
+  --rmk-text-17: 17px;
+  --rmk-text-18: 18px;
+  --rmk-text-20: 20px;
+  --rmk-text-26: 26px;
+  --rmk-text-38: 38px;
   --danger: #b3261e;
   --danger-strong: #b3261e;
   --on-danger: #ffffff;

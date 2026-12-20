@@ -1,14 +1,15 @@
-//! Сценарии РМК (ТЗ §9.1; ADR-0038): права → транзакция → `domain::pos` → склад → журнал и событие.
+//! Сценарии кассы (ТЗ §9.1; ADR-0038): права → транзакция → `domain::pos` → склад → журнал и событие.
 
 use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::pos::{
     CartLineInput, CartLineView, CashOpInput, CheckInput, CheckLineView, CheckSearch, CheckSummary, CheckView,
-    CloseShiftInput, FiscalInput, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView, ReturnInput,
-    ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, ZInput,
+    CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView,
+    ReturnInput, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
+use domain::pricing;
 use domain::{Currency, Money};
 use module_auth::Confirmer;
 use module_core::audit::{self, Action, Confirmed};
@@ -123,6 +124,7 @@ fn summary(c: r::SummaryRow) -> CheckSummary {
         items: i32::try_from(c.items).unwrap_or(i32::MAX),
         total: c.total,
         seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
+        pay: c.pay,
     }
 }
 
@@ -184,6 +186,14 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     let by = ctx.user()?;
     let d = ctx.device()?;
     let now = Utc::now();
+    // Другие сотрудники из окна открытия смены — каждый своим бейджем или PIN (ADR-0041).
+    let mut crew = Vec::with_capacity(input.staff.len());
+    for c in &input.staff {
+        let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(c), now).await?;
+        if who.user_id != by && !crew.iter().any(|w: &Confirmer| w.user_id == who.user_id) {
+            crew.push(who);
+        }
+    }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if r::open_shift(&mut tx, d.device_id).await?.is_some() {
         return Err(AppError::Validation("Смена на этой кассе уже открыта".into()));
@@ -205,6 +215,22 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     if r::staff_open(&mut tx, by).await?.is_none() {
         r::start_staff(&mut tx, ctx.tenant_id, id, by, now, "pin").await?;
     }
+    for who in &crew {
+        if r::staff_open(&mut tx, who.user_id).await?.is_some() {
+            return Err(AppError::Validation("Сотрудник уже на смене на другой кассе".into()));
+        }
+        r::start_staff(&mut tx, ctx.tenant_id, id, who.user_id, now, who.by.as_str()).await?;
+        record(
+            &mut tx,
+            ctx,
+            "shift_staff",
+            id,
+            Action::Create,
+            who.by,
+            serde_json::json!({ "user_id": who.user_id, "started": true }),
+        )
+        .await?;
+    }
     record(
         &mut tx,
         ctx,
@@ -218,6 +244,20 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     let s = state_in(&mut tx, d.device_id).await?;
     tx.commit().await?;
     Ok(s)
+}
+
+/// Кто это — по бейджу или PIN сотрудника с правом продажи; ничего не меняет (ADR-0041: «✓ Имя» в окне открытия
+/// смены, бейдж в поле скана выбирает продавца).
+pub async fn identify(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<StaffPerson> {
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let p = r::person(&mut tx, who.user_id).await?.ok_or(AppError::NotFound)?;
+    tx.commit().await?;
+    Ok(StaffPerson {
+        user_id: who.user_id,
+        name: name(Some(p.first_name), p.last_name),
+        role_name: p.role_name,
+    })
 }
 
 /// «+ Добавить» на смену бейджем или PIN-кодом сотрудника (ТЗ §9.1 «На смене»).
@@ -284,15 +324,31 @@ async fn price(
     let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
     let infos = module_catalog::sku_infos(&mut *conn, &skus).await?;
     let mut cart = Vec::with_capacity(lines.len());
+    // Скидка процентом — до целого тенге или тиына по «Числам и округлению» (ADR-0033).
+    let step = if lines.iter().any(|l| l.discount_bp.is_some()) {
+        if module_core::settings::numbers(&mut *conn).await?.tiyn {
+            1
+        } else {
+            100
+        }
+    } else {
+        1
+    };
     for l in lines {
         let info = infos
             .iter()
             .find(|i| i.sku_id == l.sku_id && i.draft_doc_id.is_none())
             .ok_or_else(|| AppError::Validation("Товар не найден".into()))?;
+        let price = Money::new(info.sale_price, cur);
+        let discount = match l.discount_bp {
+            Some(bp) => pricing::percent_discount(price, i64::from(l.qty), bp, step)
+                .map_err(|_| AppError::Validation("Скидка — от 0 до 100 %".into()))?,
+            None => Money::new(l.discount, cur),
+        };
         cart.push(CartLine {
             qty: i64::from(l.qty),
-            price: Money::new(info.sale_price, cur),
-            discount: Money::new(l.discount, cur),
+            price,
+            discount,
         });
     }
     let totals = calc::price_cart(cur, &cart).map_err(pos_err)?;
@@ -423,7 +479,10 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
             tx.commit().await?;
         }
     }
-    let discount = input.lines.iter().any(|l| l.discount > 0);
+    let discount = input
+        .lines
+        .iter()
+        .any(|l| l.discount > 0 || l.discount_bp.is_some_and(|b| b > 0));
     let discounted_by = if discount && !input.hold {
         Some(
             confirm_opt(
@@ -638,6 +697,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         .ok_or(AppError::NotFound)?;
     let lines = r::lines(conn, id).await?;
     let payments = r::payments(conn, id).await?;
+    let returns = r::returns_of(conn, id).await?;
     let change = payments.iter().filter_map(|p| p.change).sum();
     Ok(CheckView {
         id: c.id,
@@ -680,6 +740,15 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         original_number: c.original_number,
         original_check_id: c.original_check_id,
         return_reason: c.return_reason,
+        returns: returns
+            .into_iter()
+            .map(|x| LinkedCheck {
+                id: x.id,
+                number: x.number,
+                at: x.at.to_rfc3339(),
+                total: x.total,
+            })
+            .collect(),
     })
 }
 
@@ -881,9 +950,15 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     let operation = if kind == "in" { "cash_in" } else { "cash_out" };
-    r::reason_of(&mut tx, input.reason_id, operation)
+    let reason = r::reason_of(&mut tx, input.reason_id, operation)
         .await?
         .ok_or_else(|| AppError::Validation("Выберите причину".into()))?;
+    // «Другое» — своими словами в примечании (замечание 286).
+    if reason == "другое" && comment.is_none() {
+        return Err(AppError::Validation(
+            "Причина «Другое» — напишите её в примечании".into(),
+        ));
+    }
     if kind == "out" {
         let sums = r::shift_sums(&mut tx, shift.id).await?;
         let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
@@ -1001,9 +1076,14 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
         let reason = input
             .diff_reason_id
             .ok_or_else(|| AppError::Validation("Расхождение — укажите причину".into()))?;
-        r::reason_of(&mut tx, reason, "cash_diff")
+        let name = r::reason_of(&mut tx, reason, "cash_diff")
             .await?
             .ok_or_else(|| AppError::Validation("Расхождение — укажите причину".into()))?;
+        if name == "другое" && comment.is_none() {
+            return Err(AppError::Validation(
+                "Причина «Другое» — напишите её своими словами".into(),
+            ));
+        }
     }
     let z_number = input.z_number.as_deref().map(str::trim).filter(|z| !z.is_empty());
     if z_number.is_some_and(|z| z.chars().count() > 40) {

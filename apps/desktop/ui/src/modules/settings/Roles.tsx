@@ -37,7 +37,7 @@ export const HOME_BLOCKS: [string, string][] = [
 
 /** Пункт меню виден, если у роли есть хоть одно право его раздела (предпросмотр меню роли, ТЗ 9.9). */
 const MENU: [string, string][] = [
-  ["РМК", "pos."],
+  ["Касса", "pos."],
   ["Главная", "home."],
   ["Продажи", "sales."],
   ["Склад", "stock."],
@@ -54,7 +54,7 @@ const MENU: [string, string][] = [
  */
 const PARTS: Record<string, [string, string[]][]> = {
   Главная: [["Доступ", ["home.view", "home.profit"]]],
-  РМК: [
+  Касса: [
     ["Продажа", ["pos.sell", "pos.customer.find", "pos.return"]],
     ["Скидки", ["pos.discount.manual", "pos.discount.birthday"]],
     ["Касса и смена", ["pos.shift.open_close", "pos.cash_in_out"]],
@@ -191,7 +191,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     };
   }, [session, roleId, show, fail]);
 
-  // Разделы — в порядке меню (§9.9; замечание 32 к b1.6): РМК, Главная, Продажи…
+  // Разделы — в порядке меню (§9.9; замечание 32 к b1.6): Касса, Главная, Продажи…
   const sections = useMemo(() => {
     const order = MENU.map(([t]) => t);
     const rank = (t: string) => (order.indexOf(t) < 0 ? 99 : order.indexOf(t));

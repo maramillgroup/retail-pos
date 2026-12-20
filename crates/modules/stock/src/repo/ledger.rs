@@ -107,7 +107,7 @@ pub struct MoveInsert {
     pub source_id: Uuid,
     pub source_line_id: Uuid,
     pub is_reversal: bool,
-    /// `document` — документ склада, `pos_sale` / `pos_return` — чек РМК (ТЗ 6.5).
+    /// `document` — документ склада, `pos_sale` / `pos_return` — чек кассы (ТЗ 6.5).
     pub source_type: &'static str,
 }
 

@@ -1,7 +1,7 @@
 # Модель данных: общие правила и владельцы таблиц
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 226, выгружено 03.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 240, выгружено 20.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 ## 6.1. СУБД и общие правила хранения
@@ -126,7 +126,7 @@ tenant\_id есть во всех таблицах данных магазина
 | --- | --- | --- |
 | barcodes | UQ (tenant\_id, code) | поиск по скану за O(log n) |
 | products | GIN trigram (name, article) | поиск по подстроке |
-| customers | UQ (tenant\_id, phone) | поиск по телефону в РМК |
+| customers | UQ (tenant\_id, phone) | поиск по телефону в кассе |
 | stock\_moves | (store\_id, sku\_id, at) | остатки и оборот |
 | pos\_checks | (store\_id, at), (shift\_id), (customer\_id) | списки, смены, покупки клиента |
 | documents | UQ (store\_id, doc\_type, number); (store\_id, doc\_type, doc\_date) | нумерация, списки |

@@ -279,7 +279,7 @@ export async function sidebar(page: Page, where: string): Promise<void> {
     const l = links.nth(i);
     if (!(await l.isVisible())) continue;
     const name = ((await l.getAttribute("aria-label")) || (await l.innerText())).trim().split("\n")[0];
-    if (!name || name === "РМК") continue;
+    if (!name || name === "Касса") continue;
     const before = await page.evaluate(() => window.location.hash);
     if (!(await l.click({ timeout: 4000 }).then(() => true).catch(() => false))) {
       report(page, { where, kind: "не нажимается", what: `пункт меню «${name}»`, shot: await shot(page, `${where}-меню-${name}`) });

@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
     CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput,
-    PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, StaffInput, ZInput,
+    PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -23,6 +23,7 @@ pub fn routes() -> Routes {
         .get("/shifts/current/report", SHIFT, report)
         .post("/shifts/current/close", SHIFT, close_shift)
         .post("/staff", SELL, add_staff)
+        .post("/staff/identify", SELL, identify)
         .post("/staff/{user_id}/end", SELL, end_staff)
         .post("/quote", SELL, quote)
         .post("/checks", SELL, create_check)
@@ -65,6 +66,10 @@ async fn close_shift(
 
 async fn add_staff(State(st): State<AppState>, ctx: Ctx, Json(b): Json<StaffInput>) -> AppResult<Json<PosState>> {
     Ok(Json(s::add_staff(&st.db, &ctx, &b).await?))
+}
+
+async fn identify(State(st): State<AppState>, ctx: Ctx, Json(b): Json<StaffInput>) -> AppResult<Json<StaffPerson>> {
+    Ok(Json(s::identify(&st.db, &ctx, &b).await?))
 }
 
 async fn end_staff(State(st): State<AppState>, ctx: Ctx, Path(user): Path<Uuid>) -> AppResult<Json<PosState>> {

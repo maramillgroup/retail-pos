@@ -734,7 +734,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           text={[
             [qtyText(doc.qty_units), formatMoney(doc.total_cost ?? doc.total_sale), supplier?.name ?? doc.supplier_name].filter(Boolean).join(" · "),
             // Цена продажи товара в каталоге изменится — сказано заранее (замечание 222).
-            priceChanges > 0 ? `Изменится цена: ${priceChanges} ${plural(priceChanges, ["товар", "товара", "товаров"])} — новая цена в РМК после проведения` : "",
+            priceChanges > 0 ? `Изменится цена: ${priceChanges} ${plural(priceChanges, ["товар", "товара", "товаров"])} — новая цена в кассе после проведения` : "",
           ]
             .filter(Boolean)
             .join(". ")}

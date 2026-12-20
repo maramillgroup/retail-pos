@@ -1012,9 +1012,9 @@ test.describe.serial("склад: приход, этикетки, списани
     // № 2 — как в макете: лак 36 и 37 × 2, челси 38–40, «Залежался», −27 000 ₸.
     await open(2);
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
-    const banner = page.getByRole("status").filter({ hasText: "Новые цены действуют в РМК" });
+    const banner = page.getByRole("status").filter({ hasText: "Новые цены действуют в кассе" });
     await expect(banner).toHaveText(
-      /^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Новые цены действуют в РМК, количество товара не изменилось\. Не забудьте напечатать этикетки с новой ценой: Печать этикеток ›$/,
+      /^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Новые цены действуют в кассе, количество товара не изменилось\. Не забудьте напечатать этикетки с новой ценой: Печать этикеток ›$/,
     );
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −27 000 ₸");
@@ -1451,7 +1451,7 @@ test.describe.serial("склад: приход, этикетки, списани
     const confirm = page.getByRole("dialog", { name: "Изменить цену продажи" });
     await confirm.getByLabel("PIN-код").fill("4821");
     await confirm.getByRole("button", { name: "Подтвердить" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Сохранено. Новая цена действует в РМК" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Сохранено. Новая цена действует в кассе" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Печать этикеток ›" })).toBeVisible();
     await expect(data).toContainText("Цена продажи22 000 ₸");
     await expect(sizes.getByRole("row").filter({ hasText: /^41/ })).toContainText("нет");
