@@ -40,7 +40,14 @@ pg=$(ls -d "$check"/postgresql-*)
 rm -rf "$check"
 echo "Урезанная PostgreSQL: initdb, сервер, pg_dump, pg_restore — работают"
 
-# 4. Сборка с урезанным архивом внутри.
+# 4. Сборка с урезанным архивом внутри. Cargo не следит за файлами сторонних библиотек — отметку о сборке самой
+#    postgresql_embedded убираем, она пересобирается с новым архивом (папку сборочного скрипта с архивом не трогаем).
+for d in target/"$target"/release/.fingerprint/postgresql_embedded-*; do
+  if ls "$d" | grep -q '^lib-postgresql_embedded'; then rm -rf "$d"; fi
+done
 build
 cp "target/$target/release/retail-server$exe" "$out/retail-server-$target$exe"
 ls -l "$out"
+# Архив внутри сервера — урезанный: файл сервера меньше исходного архива PostgreSQL.
+size=$(wc -c < "$out/retail-server-$target$exe")
+if [ "$size" -gt 80000000 ]; then echo "Сервер на ПК $size байт — урезанная PostgreSQL не попала внутрь" >&2; exit 1; fi
