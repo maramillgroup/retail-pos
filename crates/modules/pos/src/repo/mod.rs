@@ -450,7 +450,7 @@ pub async fn shift_checks(conn: &mut PgConnection, shift_id: Uuid, held: bool) -
     Ok(sqlx::query_as!(
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
-                  (SELECT COALESCE(sum(l.qty), 0) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
+                  (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
                   c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
@@ -611,7 +611,7 @@ pub async fn search_sales(
     Ok(sqlx::query_as!(
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
-                  (SELECT COALESCE(sum(l.qty), 0) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
+                  (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
                   c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"

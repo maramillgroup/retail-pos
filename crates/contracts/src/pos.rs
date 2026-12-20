@@ -389,11 +389,15 @@ pub struct ZInput {
 #[ts(export)]
 pub struct CashMove {
     pub at: String,
+    /// Конец промежутка («10:00–20:00 Продажи наличными»); `None` — одно время.
+    pub to: Option<String>,
     pub what: String,
     pub who: String,
     pub reason: String,
     #[ts(type = "number")]
     pub amount: i64,
+    /// Остаток, а не движение: «Начало смены», «Должно быть в кассе», «Посчитано при закрытии» — без знака «+».
+    pub balance: bool,
 }
 
 /// Смена целиком (макет ShiftView; переход из уведомления «Смена закрыта с расхождением», ADR-0046).

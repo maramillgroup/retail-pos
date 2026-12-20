@@ -53,6 +53,20 @@ fn tenge(v: i64) -> String {
     format!("{sign}{out}\u{a0}₸")
 }
 
+/// «1 чек», «2 чека», «5 чеков».
+fn plural(n: usize, forms: [&'static str; 3]) -> &'static str {
+    let (a, b) = (n % 100, n % 10);
+    if (11..=14).contains(&a) {
+        forms[2]
+    } else if b == 1 {
+        forms[0]
+    } else if (2..=4).contains(&b) {
+        forms[1]
+    } else {
+        forms[2]
+    }
+}
+
 fn pos_err(e: PosError) -> AppError {
     AppError::Validation(match e {
         PosError::Empty => "В чеке нет товаров".into(),
@@ -506,6 +520,23 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     {
         return Err(AppError::Validation("Продавец — только из тех, кто на смене".into()));
     }
+    // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317).
+    let seller_id = match input.seller_id {
+        Some(s) => Some(s),
+        None if input.hold => None,
+        None => {
+            let staff = r::staff(&mut tx, shift.id).await?;
+            match staff.as_slice() {
+                [one] => Some(one.user_id),
+                [] => None,
+                _ => {
+                    return Err(AppError::Validation(
+                        "Выберите продавца: на смене несколько сотрудников".into(),
+                    ));
+                }
+            }
+        }
+    };
     let fiscal = input.fiscal_number.as_deref().map(str::trim).filter(|f| !f.is_empty());
     if fiscal.is_some_and(|f| f.chars().count() > 60) {
         return Err(AppError::Validation("№ фискального чека — до 60 символов".into()));
@@ -576,7 +607,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
             at: now,
             status: if input.hold { "held" } else { "paid" },
             cashier_id: cashier,
-            seller_id: input.seller_id,
+            seller_id,
             original_check_id: None,
             return_reason_id: None,
             return_reason_text: None,
@@ -1241,6 +1272,17 @@ struct ShiftClose {
 }
 
 #[derive(sqlx::FromRow)]
+struct CheckCash {
+    at: DateTime<Utc>,
+    kind: String,
+    number: Option<i32>,
+    amount: i64,
+    first_name: Option<String>,
+    last_name: Option<String>,
+    reason: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
 struct CashRow {
     at: DateTime<Utc>,
     kind: String,
@@ -1275,6 +1317,17 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
+    // Наличные чеков смены: продажи — одной строкой, возвраты — по чекам (макет ShiftView, замечание 355).
+    let by_check: Vec<CheckCash> = sqlx::query_as(
+        "SELECT c.at, c.kind, c.number, p.amount, u.first_name, u.last_name,
+                coalesce(nullif(trim(c.return_reason_text), ''), rs.name) AS reason
+         FROM pos_checks c JOIN pos_check_payments p ON p.check_id = c.id AND p.method = 'cash'
+         LEFT JOIN users u ON u.id = c.cashier_id LEFT JOIN reasons rs ON rs.id = c.return_reason_id
+         WHERE c.shift_id = $1 AND c.status <> 'held' ORDER BY c.at",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
     let checks: Vec<CheckSummary> = r::shift_checks(&mut tx, id, false)
         .await?
         .into_iter()
@@ -1284,27 +1337,42 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     tx.commit().await?;
     let mut cash = vec![CashMove {
         at: started.to_rfc3339(),
+        to: None,
         what: "Начало смены".into(),
         who: opener,
         reason: String::new(),
         amount: start,
+        balance: true,
     }];
-    if report.sales_cash > 0 {
+    let sales: Vec<&CheckCash> = by_check.iter().filter(|c| c.kind == "sale").collect();
+    if let (Some(first), Some(last)) = (sales.first(), sales.last()) {
+        let n = sales.len();
         cash.push(CashMove {
-            at: started.to_rfc3339(),
-            what: "Продажи наличными".into(),
+            at: first.at.to_rfc3339(),
+            to: (n > 1).then(|| last.at.to_rfc3339()),
+            what: format!("Продажи наличными · {n} {}", plural(n, ["чек", "чека", "чеков"])),
             who: String::new(),
             reason: String::new(),
-            amount: report.sales_cash,
+            amount: sales.iter().map(|c| c.amount).sum(),
+            balance: false,
         });
     }
-    if report.returns_cash > 0 {
+    for c in by_check.iter().filter(|c| c.kind == "return") {
         cash.push(CashMove {
-            at: started.to_rfc3339(),
-            what: "Возвраты наличными".into(),
-            who: String::new(),
-            reason: String::new(),
-            amount: -report.returns_cash,
+            at: c.at.to_rfc3339(),
+            to: None,
+            what: format!(
+                "Возврат наличными · чек № {}‑В",
+                c.number.map(|n| n.to_string()).unwrap_or_default()
+            ),
+            who: c
+                .first_name
+                .clone()
+                .map(|f| name(Some(f), c.last_name.clone()))
+                .unwrap_or_default(),
+            reason: c.reason.clone().unwrap_or_default(),
+            amount: -c.amount,
+            balance: false,
         });
     }
     for o in ops {
@@ -1322,7 +1390,43 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             who: name(Some(o.first_name), o.last_name),
             reason,
             amount: if o.kind == "in" { o.amount } else { -o.amount },
+            balance: false,
+            to: None,
         });
+    }
+    cash.sort_by(|a, b| a.at.cmp(&b.at));
+    // Закрытие: сколько должно быть по программе и сколько посчитали (макет ShiftView, замечание 355).
+    if let Some(closed) = close.closed_at {
+        let at = closed.to_rfc3339();
+        cash.push(CashMove {
+            at: at.clone(),
+            to: None,
+            what: "Должно быть в кассе".into(),
+            who: String::new(),
+            reason: String::new(),
+            amount: report.cash_expected,
+            balance: true,
+        });
+        if let Some(counted) = report.cash_counted {
+            let diff = report.cash_diff.unwrap_or(0);
+            cash.push(CashMove {
+                at,
+                to: None,
+                what: "Посчитано при закрытии".into(),
+                who: close
+                    .closed_first
+                    .clone()
+                    .map(|f| name(Some(f), close.closed_last.clone()))
+                    .unwrap_or_default(),
+                reason: match diff {
+                    0 => "сходится".into(),
+                    d if d < 0 => format!("недостача {}", tenge(-d)),
+                    d => format!("излишек {}", tenge(d)),
+                },
+                amount: counted,
+                balance: true,
+            });
+        }
     }
     let diff_reason = match (close.reason, close.comment) {
         (_, Some(c)) if !c.trim().is_empty() => Some(c),

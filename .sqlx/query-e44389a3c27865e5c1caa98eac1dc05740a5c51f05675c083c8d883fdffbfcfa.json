@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.kind, c.number, c.at, c.status,\n                  (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS \"items!\",\n                  c.total, su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END\n                   FROM pos_check_payments p WHERE p.check_id = c.id) AS \"pay!\"\n           FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id\n           WHERE c.shift_id = $1 AND (c.status = 'held') = $2\n           ORDER BY c.at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "items!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "total",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "seller_first?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "seller_last?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "pay!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "e44389a3c27865e5c1caa98eac1dc05740a5c51f05675c083c8d883fdffbfcfa"
+}

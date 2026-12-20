@@ -89,6 +89,8 @@ export {
   PosPayMethods,
   PosResult,
   PosResults,
+  PosSearchState,
+  PosLoading,
   PosRow,
   PosScan,
   PosScreen,

@@ -1,3 +1,5 @@
+import { numberText } from "./number";
+import { Skeleton } from "./components";
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
 import type { ConfirmBy } from "./confirm";
@@ -128,6 +130,50 @@ export function PosScan({
         />
       </div>
       {results}
+    </div>
+  );
+}
+
+/**
+ * Касса загружается (замечание 296): кассовый экран полосками-скелетом — поле скана, строки чека, правая колонка;
+ * до ответа сервера не видно ни «Открыть смену», ни пустого чека.
+ */
+export function PosLoading() {
+  return (
+    <PosScreen
+      mode="sale"
+      bar={<Skeleton width="30%" />}
+      main={
+        <div className="uk-rmk__loading" aria-busy="true" aria-label="Загрузка кассы">
+          <Skeleton />
+          <Skeleton width="80%" />
+          <Skeleton width="80%" />
+          <Skeleton width="60%" />
+        </div>
+      }
+      side={
+        <div className="uk-rmk__loading" aria-hidden="true">
+          <Skeleton />
+          <Skeleton width="70%" />
+          <Skeleton />
+        </div>
+      }
+      keys={null}
+    />
+  );
+}
+
+/**
+ * Поиск ещё идёт или ничего не нашёл — та же выпадающая область под полем скана (замечание 322): при загрузке —
+ * полоски-скелет и «Ищем…», без найденного — «Ничего не найдено».
+ */
+export function PosSearchState({ busy, text }: { busy: boolean; text: string }) {
+  return (
+    <div className="uk-rmk__results" role="status" aria-busy={busy || undefined} aria-label={text}>
+      <div className="uk-rmk__searching">
+        {busy && <Skeleton width="60%" />}
+        <span>{text}</span>
+      </div>
     </div>
   );
 }
@@ -408,6 +454,7 @@ export function PosField({
   hideLabel,
   strong,
   inputRef,
+  money,
   ...input
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label: string;
@@ -416,8 +463,22 @@ export function PosField({
   hideLabel?: boolean;
   strong?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  /** Сумма или число: разряды пробелами при наборе — «100 000» (замечание 318), как в общем числовом поле. */
+  money?: boolean;
 }) {
   const id = useId();
+  if (money) {
+    const change = input.onChange;
+    input = {
+      ...input,
+      inputMode: "decimal",
+      autoComplete: "off",
+      onChange: (e) => {
+        e.target.value = numberText(e.target.value);
+        change?.(e);
+      },
+    };
+  }
   return (
     <div className="uk-rmk__field">
       <label htmlFor={id} className={hideLabel ? "uk-visually-hidden" : undefined} data-strong={strong ? "true" : undefined}>

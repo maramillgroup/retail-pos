@@ -3,6 +3,8 @@ import { Banner, CardScreen, DataTable, DocHeader, DocSection, DocTotals, Skelet
 import { api, RequestError, type CashMove, type CheckSummary, type ShiftDetail } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
 
+const CHECKS: [string, string, string] = ["чек", "чека", "чеков"];
+
 /**
  * Смена (макет ShiftView): шапка, «Открыла / Закрыла», итоги плашками, «Наличные за смену», «Чеки смены». Сюда ведёт
  * уведомление «Смена закрыта с расхождением» (ADR-0046). Список «Деньги › Смены» — замечание 274.
@@ -29,11 +31,11 @@ export function ShiftScreen({ session, id, onLock }: { session: string; id: stri
   const day = formatDateTime(s.opened_at).split(",")[0];
   const hm = (iso: string | null) => (iso ? formatDateTime(iso).split(", ")[1] : "");
   const cashCols: Column<CashMove>[] = [
-    { key: "at", title: "Время", render: (m) => hm(m.at) },
+    { key: "at", title: "Время", render: (m) => (m.to ? `${hm(m.at)}–${hm(m.to)}` : hm(m.at)) },
     { key: "what", title: "Что", render: (m) => m.what },
     { key: "who", title: "Сотрудник", render: (m) => m.who || "—" },
     { key: "why", title: "Причина", wrap: true, render: (m) => m.reason || "—" },
-    { key: "sum", title: "Сумма", align: "right", render: (m) => (m.amount > 0 && m.what !== "Начало смены" ? `+${formatMoney(m.amount)}` : formatMoney(m.amount)) },
+    { key: "sum", title: "Сумма", align: "right", render: (m) => (m.amount > 0 && !m.balance ? `+${formatMoney(m.amount)}` : formatMoney(m.amount)) },
   ];
   const checkCols: Column<CheckSummary>[] = [
     { key: "at", title: "Время", render: (c) => hm(c.at) },
@@ -43,6 +45,7 @@ export function ShiftScreen({ session, id, onLock }: { session: string; id: stri
     { key: "pay", title: "Оплата", render: (c) => ({ cash: "Наличные", card: "Карта", mixed: "Смешанная" })[c.pay] ?? "—" },
     { key: "sum", title: "Сумма", align: "right", render: (c) => (c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)) },
   ];
+  const returns = d.checks.filter((c) => c.kind === "return").length;
   const diff = r.cash_diff;
   const diffText = diff === null ? "—" : diff === 0 ? "сходится" : diff < 0 ? `−${formatMoney(-diff)} недостача` : `+${formatMoney(diff)} излишек`;
   return (
@@ -65,11 +68,15 @@ export function ShiftScreen({ session, id, onLock }: { session: string; id: stri
         ["Z-отчёт", r.z_sum === null ? "не введён" : `${formatMoney(r.z_sum)}${d.z_number ? ` · ${d.z_number}` : ""}`],
       ]}
     >
+      {/* Возвраты отдельно, суммы сходятся: продажи − возвраты = выручка; наличными и картой — за вычетом возвратов
+          (замечание 356). */}
       <DocTotals
         items={[
-          { label: "Выручка", value: `${formatMoney(r.revenue)} · ${s.sales_count} ${plural(s.sales_count, ["чек", "чека", "чеков"])}` },
-          { label: "Наличными", value: formatMoney(r.sales_cash) },
-          { label: "Картой", value: formatMoney(r.sales_card) },
+          { label: "Продажи", value: `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECKS)}` },
+          { label: "Возвраты", value: `${s.returns_total > 0 ? "−" : ""}${formatMoney(s.returns_total)} · ${returns} ${plural(returns, CHECKS)}` },
+          { label: "Выручка", value: formatMoney(r.revenue) },
+          { label: "Наличными", value: formatMoney(r.sales_cash - r.returns_cash) },
+          { label: "Картой", value: formatMoney(r.sales_card - r.returns_card) },
           { label: "Расхождение", value: diffText },
         ]}
       />
