@@ -9,8 +9,10 @@ out=apps/desktop/src-tauri/binaries
 mkdir -p "$out"
 case "$(uname -s)" in
   Darwin)
+    # Универсальная сборка Tauri собирает каждую архитектуру отдельно — ей нужны и файлы по архитектурам.
     for t in aarch64-apple-darwin x86_64-apple-darwin; do
       cargo build --release -p retail-server --features local-bundled --target "$t"
+      cp "target/$t/release/retail-server" "$out/retail-server-$t"
     done
     lipo -create -output "$out/retail-server-universal-apple-darwin" \
       target/aarch64-apple-darwin/release/retail-server target/x86_64-apple-darwin/release/retail-server
