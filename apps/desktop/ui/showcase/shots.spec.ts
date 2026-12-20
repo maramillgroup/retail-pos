@@ -44,7 +44,7 @@ const SCENES: Record<string, Shot[]> = {
     { file: "05-row-panel", steps: [{ role: "button", name: "Сапоги зимние кожа/мех, размер 37" }] },
     { file: "06-confirm-post", steps: [{ role: "button", name: "Провести" }] },
     { file: "07-share-save", steps: [SHARE] },
-    { file: "08-share-whatsapp", steps: [SHARE, { role: "radio", name: "WhatsApp" }] },
+    { file: "08-share-whatsapp", steps: [SHARE] },
   ],
   ReceiptDone: [
     { file: "01-default" },

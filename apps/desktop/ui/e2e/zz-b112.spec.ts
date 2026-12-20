@@ -115,7 +115,22 @@ test("набор 1: оплата, суммы с пробелами, отложе
   const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
   await expect(done).toBeVisible();
   await done.getByRole("button", { name: "Готово" }).click();
+  // Смену этого компьютера закрываем: сотрудник не может быть на двух сменах, а следующие сценарии — с другого.
+  await closeShift(page);
 });
+
+async function closeShift(page: Page) {
+  await menuCloseShift(page);
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  await expect(expected).toBeVisible();
+  await close.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
+  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
+  if (await held.isVisible().catch(() => false)) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
+  await page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
+}
 
 test("набор 1: закрытие смены, размен на завтра, «Наличные за смену», «Продажи › Чеки», «Деньги › Касса»", async ({ page }) => {
   await enter(page);

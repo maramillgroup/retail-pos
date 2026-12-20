@@ -80,6 +80,15 @@ test("330 / 349: «Настройки › Внешний вид» — семь �
   await scale.getByRole("radio", { name: /^100/ }).press("Enter");
   await expect(root(page)).toHaveAttribute("data-theme", "classic");
   await expect(root(page)).toHaveAttribute("data-scale", "100");
+  // Возврат тоже сохранён на сервере — следующие сценарии идут в «Классике» и 100 %.
+  const check = await browser.newContext();
+  const third = await check.newPage();
+  await expect(async () => {
+    await enter(third);
+    await expect(root(third)).toHaveAttribute("data-scale", "100", { timeout: 2000 });
+    await expect(root(third)).toHaveAttribute("data-theme", "classic", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await check.close();
 });
 
 test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, семь тем, 1440 / 960 / 640 px", async ({ page }) => {
