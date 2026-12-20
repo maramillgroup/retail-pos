@@ -257,6 +257,7 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
         .await?;
     let db = Db::from_pool(app_pool);
     module_core::outbox::spawn_worker(db.clone(), crate::outbox_handlers());
+    module_notify::spawn_cleanup(db.clone());
     module_sync::local::spawn_pusher(owner.clone());
 
     let files = platform::files::FileStore::new(data.join("files"));

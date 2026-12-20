@@ -228,6 +228,8 @@ pub struct NotificationQuery {
     /// Только непрочитанные.
     #[serde(default)]
     pub unread: bool,
+    /// Статус в журнале: `unread` / `read`.
+    pub status: Option<String>,
     pub section: Option<String>,
     pub level: Option<String>,
     pub q: Option<String>,

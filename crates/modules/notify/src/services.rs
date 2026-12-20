@@ -242,6 +242,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
            AND ($4::text IS NULL OR n.section = $4)
            AND ($5::text IS NULL OR n.level = $5)
            AND ($6::text IS NULL OR n.title ILIKE $6 OR n.sub ILIKE $6)
+           AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
          ORDER BY n.at DESC LIMIT $7",
     )
     .bind(user)
@@ -251,6 +252,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(q.level.as_deref())
     .bind(text.as_deref())
     .bind(limit)
+    .bind(q.status.as_deref())
     .fetch_all(&mut *tx)
     .await?;
     let unread: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL")
@@ -313,4 +315,23 @@ pub async fn read_all(db: &Db, ctx: &Ctx, section: Option<&str>) -> AppResult<()
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Хранение 90 дней (ADR-0046 п. 6): раз в час удаляются старые уведомления всех магазинов.
+pub fn spawn_cleanup(db: Db) {
+    tokio::spawn(async move {
+        loop {
+            match db.system_tx().await {
+                Ok(mut tx) => {
+                    let r = sqlx::query("SELECT notify_cleanup(90)").execute(&mut *tx).await;
+                    if let Err(e) = r {
+                        tracing::warn!(error = %e, "notify: старые уведомления не удалены");
+                    }
+                    let _ = tx.commit().await;
+                }
+                Err(e) => tracing::warn!(error = %e, "notify: нет подключения для очистки"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        }
+    });
 }

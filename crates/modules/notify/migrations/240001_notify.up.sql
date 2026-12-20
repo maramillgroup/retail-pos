@@ -55,3 +55,11 @@ BEGIN
     END LOOP;
 END;
 $$;
+
+-- Хранение 90 дней (ADR-0046 п. 6): очистка всех магазинов фоновой задачей сервера (RLS роли сервера её не пускает).
+CREATE FUNCTION notify_cleanup(days integer) RETURNS integer
+LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    WITH d AS (DELETE FROM notifications WHERE at < now() - make_interval(days => days) RETURNING 1)
+    SELECT count(*)::integer FROM d;
+$$;
+GRANT EXECUTE ON FUNCTION notify_cleanup(integer) TO retail_app;

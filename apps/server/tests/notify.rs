@@ -145,6 +145,17 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
     let r = post(&app, &manager, "/api/v1/notify/read-all", json!({})).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT);
     assert_eq!(unread(&app, &manager).await.0, 0);
+
+    // Задача 4: журнал — статус «Прочитано»; хранение 90 дней — старое удаляет фоновая задача (роль сервера).
+    let read = get(&app, &owner, "/api/v1/notify/notifications?status=read&days=90").await.body;
+    assert_eq!(read["items"].as_array().unwrap().len(), 1);
+    let none = get(&app, &owner, "/api/v1/notify/notifications?status=unread&days=90").await.body;
+    assert!(none["items"].as_array().unwrap().is_empty());
+    sqlx::query("UPDATE notifications SET at = now() - interval '91 days'").execute(&t.owner).await.unwrap();
+    let mut tx = t.db.system_tx().await.unwrap();
+    let removed: i32 = sqlx::query_scalar("SELECT notify_cleanup(90)").fetch_one(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(removed, 2);
     t.drop().await;
 }
 

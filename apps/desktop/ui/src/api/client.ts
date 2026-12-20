@@ -276,9 +276,10 @@ export const api = {
     request<LocalStatus>("POST", "/sync/local/bootstrap", {}, { upstream: API_BASE, device_token: deviceToken }),
   localStatus: () => request<LocalStatus>("GET", "/sync/local/status", {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
-  notifications: (session: string, q: { unread?: boolean; section?: string | null; level?: string | null; q?: string | null; days?: number | null; limit?: number } = {}) => {
+  notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; limit?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.unread) p.set("unread", "true");
+    if (q.status) p.set("status", q.status);
     if (q.section) p.set("section", q.section);
     if (q.level) p.set("level", q.level);
     if (q.q) p.set("q", q.q);

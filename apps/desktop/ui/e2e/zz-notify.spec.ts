@@ -87,4 +87,19 @@ test("уведомление «Смена закрыта с расхождени
   await expect(page.getByRole("heading", { name: new RegExp(`^Смена № ${no} · `) })).toBeVisible();
   // Прочитано: счётчик уменьшился.
   await expect(page.getByRole("button", { name: `Уведомления: непрочитанных ${before}` })).toBeVisible({ timeout: 30_000 });
+
+  // Задача 4: журнал «Все уведомления» — из подвала центра; в боковом меню его нет; поиск, фильтры и таблетки.
+  await expect(page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: /Уведомления/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).click();
+  await page.getByRole("dialog", { name: "Центр уведомлений" }).getByRole("link", { name: "Все уведомления ›" }).click();
+  await expect(page).toHaveURL(/#\/notifications$/);
+  const table = page.getByRole("table", { name: "Все уведомления" });
+  await expect(table.getByRole("row", { name: new RegExp(`Смена № ${no} закрыта с излишком`) })).toBeVisible();
+  await expect(page.getByText("За 30 дней")).toBeVisible();
+  await page.getByPlaceholder("Поиск по тексту уведомления").fill("нет такого уведомления");
+  await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+  await page.getByPlaceholder("Поиск по тексту уведомления").fill(`Смена № ${no}`);
+  await expect(table.getByRole("row", { name: new RegExp(`Смена № ${no}`) })).toBeVisible();
+  await table.getByRole("row", { name: new RegExp(`Смена № ${no}`) }).click();
+  await expect(page).toHaveURL(/#\/money\/shifts\/[0-9a-f-]{36}$/);
 });

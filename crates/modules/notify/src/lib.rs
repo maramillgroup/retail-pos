@@ -13,7 +13,7 @@ use platform::Routes;
 use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
-pub use services::handlers;
+pub use services::{handlers, spawn_cleanup};
 
 pub fn migrations() -> ModuleMigrations {
     ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))

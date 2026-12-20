@@ -994,3 +994,5 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-banner[data-level="error"] .uk-nt-banner__ico { color: var(--danger); }
 .uk-nt-banner__text { flex: 1 1 auto; min-width: 0; overflow: hidden; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .uk-nt-banner__more { flex: 0 0 auto; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
+.uk-nt-cell { display: flex; flex-direction: column; gap: 2px; }
+.uk-nt-cell small { font-size: var(--text-13); color: var(--muted); }
