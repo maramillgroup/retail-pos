@@ -409,7 +409,7 @@ export function PosField({
   strong,
   inputRef,
   ...input
-}: InputHTMLAttributes<HTMLInputElement> & {
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label: string;
   size?: 44 | 48 | 52 | "badge";
   error?: string | null;
