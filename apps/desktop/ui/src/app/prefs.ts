@@ -3,7 +3,7 @@
 // к b1.3): окно читает его при запуске (`prefs.init`) и держит в памяти. В браузере — в хранилище окна.
 // Виды списков сотрудника хранятся на сервере (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2); здесь — копия,
 // чтобы список открывался сразу в своём виде.
-import { osSecretGet, osSecretSet, setPinPadInDialogs } from "@retail/ui-kit";
+import { osSecretGet, osSecretSet, setPinPadInDialogs, themeOf, type ThemeId } from "@retail/ui-kit";
 import { api } from "../api/client";
 
 const DEVICE_KEY = "retail.device_token";
@@ -41,10 +41,19 @@ let session = "";
 const mine = new Map<string, unknown>();
 
 /** Записать личную настройку: в память — сразу, на сервер — без ожидания. */
+/** Сохранения настроек уходят на сервер по очереди: быстрая смена темы или масштаба не даёт старому значению
+ * перезаписать новое (ответы параллельных запросов приходят в любом порядке). */
+let saving: Promise<void> = Promise.resolve();
+
 function setMine(key: string, value: unknown) {
   if (value === null) mine.delete(key);
   else mine.set(key, value);
-  if (session) void api.savePref(session, { key, value: value === null ? null : value }).catch(() => undefined);
+  const s = session;
+  if (!s) return;
+  saving = saving.then(() => api.savePref(s, { key, value: value === null ? null : value }).then(
+    () => undefined,
+    () => undefined,
+  ));
 }
 
 /** Токен компьютера в памяти окна (из хранилища ОС или, в браузере, из хранилища окна). */
@@ -131,11 +140,8 @@ export const prefs = {
     return m === "full" || m === "icons" || m === "hidden" ? m : null;
   },
   saveMenuMode: (m: MenuMode) => set(MENU_KEY, m),
-  /** Тема и масштаб сотрудника (§8.2; «Мой профиль › Внешний вид»): тема — светлая, тёмная или как в системе. */
-  theme: (): Theme => {
-    const v = mine.get("look.theme");
-    return v === "light" || v === "dark" ? v : "system";
-  },
+  /** Тема и масштаб сотрудника (§8.2; «Мой профиль › Внешний вид»): одна из семи тем, по умолчанию «Классика» (ADR-0045). */
+  theme: (): Theme => themeOf(mine.get("look.theme")),
   saveTheme: (t: Theme) => setMine("look.theme", t),
   scale: (): Scale => {
     const v = mine.get("look.scale");
@@ -185,14 +191,13 @@ export interface ListView {
 
 /** Режимы бокового меню (ТЗ 8.1): полное → значки → скрытое → полное. */
 export type MenuMode = "full" | "icons" | "hidden";
-export type Theme = "light" | "dark" | "system";
+export type Theme = ThemeId;
 export type Scale = 90 | 100 | 115;
 
 /** Тема и масштаб — атрибуты корня страницы: значения токенов меняет только `tokens.css` (§8.2). */
 export function applyLook(theme: Theme, scale: Scale) {
   const root = document.documentElement;
-  if (theme === "system") delete root.dataset.theme;
-  else root.dataset.theme = theme;
+  root.dataset.theme = theme;
   root.dataset.scale = String(scale);
 }
 

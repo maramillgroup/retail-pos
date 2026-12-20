@@ -6,7 +6,7 @@ const proc = (globalThis as unknown as { process: { cwd(): string } }).process;
 const css = fs.readFileSync(`${proc.cwd()}/src/tokens.css`, "utf8");
 
 /**
- * Контраст текста не ниже 4,5:1 в обеих темах (§8.2, WCAG AA) — по значениям из `tokens.css`, а не на глаз.
+ * Контраст текста не ниже 4,5:1 во всех семи темах (§8.2, WCAG AA; ADR-0045) — по значениям из `themes.css`, а не на глаз.
  * Пары «текст / фон» — те, что компоненты ui-kit действительно ставят рядом.
  */
 
@@ -19,8 +19,44 @@ function block(selector: string): Record<string, string> {
   return out;
 }
 
-const light = block(":root {");
-const dark = { ...light, ...block(':root[data-theme="dark"] {') };
+const base = block(":root {");
+const themesCss = fs.readFileSync(`${proc.cwd()}/src/themes.css`, "utf8");
+
+/** Тема — токены :root (общие) плюс её блок из themes.css (ADR-0045). */
+function theme(id: string): Record<string, string> {
+  const at = themesCss.indexOf(`[data-theme="${id}"]`);
+  if (at < 0) throw new Error(`нет темы ${id}`);
+  const body = themesCss.slice(themesCss.indexOf("{", at) + 1, themesCss.indexOf("}", at));
+  const out: Record<string, string> = { ...base };
+  for (const m of body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+
+/** Таблица тем ТЗ §8.2 (ревизия 247): фон, поверхность, текст, второстепенный, основной, текст на основном, касса, граница, выделение. */
+const TABLE: [string, string, string][] = [
+  ["classic", "Классика", "#F4F2ED #FFFFFF #1F2421 #676C68 #2F6B5E #FFFFFF #B8382F #E3E0D8 #E4EEEA"],
+  ["graphite", "Графит", "#2B2F33 #363B40 #ECEAE4 #AFB5B9 #6DB39E #10211C #CE493C #474D53 #3B4A45"],
+  ["sea", "Морская", "#F1F5F8 #FFFFFF #1C2733 #5D6B79 #2D6A9F #FFFFFF #C2453A #DCE4EB #E3EDF6"],
+  ["caramel", "Карамель", "#F8F3EA #FFFDF8 #2A2118 #746656 #8C5A2E #FFFFFF #B7402F #E8DFD0 #F1E6D6"],
+  ["dusk", "Сумерки", "#252C38 #303947 #E7EBF0 #A9B3BF #7FB2E5 #0F1B28 #D73D2E #404A5A #34465C"],
+  ["lilac", "Сирень", "#F5F3F9 #FFFFFF #231F2B #6C6577 #6A4C9C #FFFFFF #B83A4A #E2DDEC #ECE6F5"],
+  ["forest", "Лес", "#EEF4EF #FFFFFF #17251C #5B6B60 #1F6B3A #FFFFFF #B8382F #D6E3D9 #DCEBE0"],
+];
+const KEYS = ["ground", "surface", "ink", "muted", "accent", "on-accent", "rmk", "line", "row-selected"];
+const THEMES = TABLE.map(([id, name]) => [name, theme(id)] as const);
+const light = theme("classic");
+
+describe("семь тем — значения таблицы ТЗ (ADR-0045)", () => {
+  for (const [id, name, vals] of TABLE) {
+    it(`${name}: девять цветов темы`, () => {
+      const t = theme(id);
+      expect(KEYS.map((k) => t[k].toLowerCase())).toEqual(vals.toLowerCase().split(" "));
+    });
+  }
+  it("«Классика» — тема по умолчанию (без атрибута)", () => {
+    expect(themesCss).toMatch(/:root,\s*:root\[data-theme="classic"\],/);
+  });
+});
 
 function rgb(v: string): [number, number, number] {
   const hex = v.replace("#", "").toLowerCase();
@@ -68,6 +104,14 @@ const PAIRS: [string, string][] = [
   ["tooltip-ink", "tooltip-bg"],
   ["paper-ink", "paper"],
   ["paper-muted", "paper"],
+  // Второстепенный текст на выделенной строке, смысловые цвета (ТЗ ревизии 247).
+  ["muted", "row-selected"],
+  ["ok", "ok-soft"],
+  ["ok", "surface"],
+  ["draft", "draft-soft"],
+  ["draft", "surface"],
+  ["danger", "danger-soft"],
+  ["warn", "warn-soft"],
 ];
 
 /** Не текст, а элементы управления — флажок, рамка выбранной плитки, главная кнопка на фоне окна: ≥ 3:1 (WCAG 1.4.11). */
@@ -75,15 +119,17 @@ const UI_PAIRS: [string, string][] = [
   ["accent-ink", "surface"],
   ["accent-ink", "ground"],
   ["accent", "ground"],
+  // Рамки полей ввода и элементов выбора, точка «Нет связи» (ТЗ ревизии 247).
+  ["line-strong", "surface"],
+  ["line-strong", "ground"],
+  ["offline", "surface"],
+  ["offline", "ground"],
 ];
 
 describe("контраст элементов управления ≥ 3:1 (замечание 162)", () => {
-  for (const [theme, t] of [
-    ["светлая", light],
-    ["тёмная", dark],
-  ] as const) {
+  for (const [name, t] of THEMES) {
     for (const [fg, bg] of UI_PAIRS) {
-      it(`${theme}: --${fg} на --${bg}`, () => {
+      it(`${name}: --${fg} на --${bg}`, () => {
         expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(3);
       });
     }
@@ -91,25 +137,15 @@ describe("контраст элементов управления ≥ 3:1 (за
 });
 
 describe("контраст токенов ≥ 4,5:1 (§8.2)", () => {
-  for (const [theme, t] of [
-    ["светлая", light],
-    ["тёмная", dark],
-  ] as const) {
+  for (const [name, t] of THEMES) {
     for (const [fg, bg] of PAIRS) {
-      it(`${theme}: --${fg} на --${bg}`, () => {
+      it(`${name}: --${fg} на --${bg}`, () => {
         expect(t[fg], `нет токена --${fg}`).toMatch(/^#[0-9a-fA-F]{3,6}$/);
         expect(t[bg], `нет токена --${bg}`).toMatch(/^#[0-9a-fA-F]{3,6}$/);
         expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
       });
     }
   }
-  it("тёмная тема по настройке системы — те же значения, что выбранная вручную", () => {
-    const sys = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
-    const body = sys.slice(sys.indexOf("{", sys.indexOf(":root:not")) + 1, sys.indexOf("}", sys.indexOf(":root:not")));
-    const vals: Record<string, string> = {};
-    for (const m of body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) vals[m[1]] = m[2].trim();
-    expect(vals).toEqual(block(':root[data-theme="dark"] {'));
-  });
 });
 
 describe("шрифты экрана и печати — только из токенов (§8.2)", () => {
@@ -119,7 +155,7 @@ describe("шрифты экрана и печати — только из ток
       expect(text.match(/font-size:\s*[\d.]+(px|pt|mm|rem)/g) ?? []).toEqual([]);
       expect(text.match(/font-family:(?!\s*(var\(--font|inherit))[^;]+/g) ?? []).toEqual([]);
     });
-    it(`${file}: цвета, тени и затемнения — токены обеих тем`, () => {
+    it(`${file}: цвета, тени и затемнения — токены тем`, () => {
       const code = text.replace(/\/\*[\s\S]*?\*\//g, "");
       expect(code.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).toEqual([]);
     });
@@ -146,7 +182,7 @@ describe("шрифты экрана и печати — только из ток
     expect(bad).toEqual([]);
   });
   it("каждый var(--…) в стилях ui-kit есть в токенах (кроме размеров бумаги, их задаёт PaperBox)", () => {
-    const known = new Set(Object.keys(light));
+    const known = new Set([...Object.keys(light), ...Object.keys(base)]);
     const missing: string[] = [];
     for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {
       const code = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8");

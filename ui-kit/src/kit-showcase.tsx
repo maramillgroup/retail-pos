@@ -51,6 +51,7 @@ import {
 } from "./pos";
 import { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 import { SizePills } from "./sizes";
+import { ThemePicker, themeOf, type ThemeId } from "./theme";
 import { DataTable, type Column } from "./table";
 
 /**
@@ -77,6 +78,10 @@ const COLORS: [string, string][] = [
   ["danger", "ошибки"],
   ["danger-strong", "опасная кнопка"],
   ["danger-soft", "фон ошибки"],
+  ["ok", "проведён"],
+  ["draft", "черновик"],
+  ["warn", "предупреждение"],
+  ["offline", "нет связи (точка)"],
   ["warn", "предупреждение"],
   ["warn-soft", "фон предупреждения"],
   ["info", "сведения"],
@@ -144,7 +149,7 @@ const HIST_COLUMNS: Column<Hist>[] = [
 
 export function KitShowcase() {
   const [part, setPart] = useState<Part>("tokens");
-  const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"));
+  const [theme, setTheme] = useState<ThemeId>(() => themeOf(document.documentElement.dataset.theme));
   // Тема витрины — только пока она открыта: при выходе возвращается тема из «Мой профиль».
   useEffect(() => {
     const root = document.documentElement;
@@ -164,15 +169,8 @@ export function KitShowcase() {
         <h1 className="uk-kit__h1">Витрина ui-kit</h1>
         {/* Разделы витрины — те же «Вкладки», что в приложении: лента со стрелками на узком окне (ADR-0036 п. 8). */}
         <SectionTabs label="Раздел витрины" current={part} tabs={PARTS.map(([key, label]) => ({ key, label }))} onSelect={(k) => setPart(k as Part)} />
-        <Segmented
-          label="Тема"
-          value={theme}
-          onChange={setTheme}
-          options={[
-            ["light", "Светлая"],
-            ["dark", "Тёмная"],
-          ] as const}
-        />
+        {/* Все семь тем (ADR-0045): та же деталь, что в «Внешний вид». */}
+        <ThemePicker value={theme} onChange={setTheme} />
       </div>
       {part === "tokens" && <Tokens />}
       {part === "buttons" && <Buttons />}
@@ -273,7 +271,7 @@ function Kind({ name, where, children }: { name: string; where: string; children
 }
 
 function Buttons() {
-  const [seg, setSeg] = useState<"light" | "dark" | "system">("light");
+  const [seg, setSeg] = useState<"full" | "icons" | "hidden">("full");
   const [size, setSize] = useState("37");
   const [tile, setTile] = useState("classic");
   const where = (k: string) => BUTTON_KINDS.find((b) => b[1] === k)?.[2] ?? "";
@@ -318,13 +316,13 @@ function Buttons() {
       </Kind>
       <Kind name="Сегменты" where={where("segmented")}>
         <Segmented
-          label="Тема (пример)"
+          label="Меню слева (пример)"
           value={seg}
           onChange={setSeg}
           options={[
-            ["light", "Светлая"],
-            ["dark", "Тёмная"],
-            ["system", "Как в системе"],
+            ["full", "Полное"],
+            ["icons", "Значки"],
+            ["hidden", "Скрытое"],
           ] as const}
         />
       </Kind>

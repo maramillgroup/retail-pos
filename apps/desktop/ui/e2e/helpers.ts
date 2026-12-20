@@ -2,7 +2,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 // Обычный прогон — ширины задачи (§12.2: 1440, 960, 640); приёмка вехи — все контрольные ширины §8.5 (E2E_WIDTHS=all).
 const WIDTHS = process.env.E2E_WIDTHS === "all" ? [1920, 1440, 1366, 1280, 960, 760, 640] : [1440, 960, 640];
-const THEMES = ["light", "dark"] as const;
+// Семь тем (ADR-0045) — атрибут корня, как при выборе в «Внешний вид».
+const THEMES = ["classic", "graphite", "sea", "caramel", "dusk", "lilac", "forest"] as const;
 /**
  * Снимки (экраны × ширины × темы, пары «макет | программа») — только при E2E_SHOTS=1. Решение заказчика 17.12.2026:
  * внешний вид он проверяет сам, обычный прогон проверяет действия и не тратит время на снимки.
@@ -29,7 +30,7 @@ async function settleMenu(page: Page, shot: string) {
   appendFileSync("e2e/screenshots/menu-widths.jsonl", `${JSON.stringify({ shot, viewport: vw, mode, menu: want, icon: 20 })}\n`);
 }
 
-/** Скриншоты для отчёта о проверке (ТЗ 12.6, шаг 6): ширины × 2 темы. */
+/** Скриншоты для отчёта о проверке (ТЗ 12.6, шаг 6): ширины × 7 тем. */
 /** `fullPage: false` — только первый экран (длинный документ на сотни строк). */
 export async function shots(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
   if (!SHOTS) {
@@ -40,7 +41,9 @@ export async function shots(page: Page, name: string, opts: { fullPage?: boolean
     return;
   }
   for (const theme of THEMES) {
-    await page.emulateMedia({ colorScheme: theme });
+    await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t;
+    }, theme);
     for (const w of WIDTHS) {
       await page.setViewportSize({ width: w, height: 900 });
       await page.mouse.move(1, 899);
@@ -50,7 +53,9 @@ export async function shots(page: Page, name: string, opts: { fullPage?: boolean
       await page.screenshot({ path: `e2e/screenshots/${name}-${w}-${theme}.png`, fullPage: opts.fullPage ?? true, animations: "disabled" });
     }
   }
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "classic";
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
