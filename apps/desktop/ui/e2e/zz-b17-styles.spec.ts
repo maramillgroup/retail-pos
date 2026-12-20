@@ -30,26 +30,32 @@ async function noSideScroll(page: Page, where: string) {
   expect(over, `${where}: окно прокручивается вбок на ${over} px`).toBeLessThanOrEqual(0);
 }
 
-test("тема и масштаб в «Мой профиль»: светлая, тёмная, как в системе; 90 / 100 / 115 %", async ({ page }) => {
+/** Таблица тем ТЗ §8.2 (ревизия 247): название → фон окна (ADR-0045). */
+const THEME_GROUND: [string, string, string][] = [
+  ["Классика", "classic", "rgb(244, 242, 237)"],
+  ["Графит", "graphite", "rgb(43, 47, 51)"],
+  ["Морская", "sea", "rgb(241, 245, 248)"],
+  ["Карамель", "caramel", "rgb(248, 243, 234)"],
+  ["Сумерки", "dusk", "rgb(37, 44, 56)"],
+  ["Сирень", "lilac", "rgb(245, 243, 249)"],
+  ["Лес", "forest", "rgb(238, 244, 239)"],
+];
+
+test("330: семь тем в «Мой профиль» плитками, применяются сразу; масштаб 90 / 100 / 115 %", async ({ page }) => {
   await enter(page);
   await storeMenu(page);
   await page.getByRole("menuitem", { name: "Мой профиль" }).click();
   const profile = page.getByRole("dialog", { name: "Мой профиль" });
   const theme = profile.getByRole("radiogroup", { name: "Тема" });
   const scale = profile.getByRole("radiogroup", { name: "Масштаб" });
+  await expect(theme.getByRole("radio")).toHaveCount(7);
 
-  await theme.getByRole("radio", { name: "Тёмная" }).click();
-  await expect(root(page)).toHaveAttribute("data-theme", "dark");
-  await expect(theme.getByRole("radio", { name: "Тёмная" })).toHaveAttribute("aria-checked", "true");
-  // Цвета берутся из второго набора токенов: фон окна в тёмной теме тёмный.
-  const dark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-
-  await theme.getByRole("radio", { name: "Как в системе" }).click();
-  await expect(root(page)).not.toHaveAttribute("data-theme", /.+/);
-  await page.emulateMedia({ colorScheme: "dark" });
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(dark);
-  await page.emulateMedia({ colorScheme: "light" });
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(dark);
+  for (const [name, id, ground] of THEME_GROUND) {
+    await theme.getByRole("radio", { name }).click();
+    await expect(root(page)).toHaveAttribute("data-theme", id);
+    await expect(theme.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), name).toBe(ground);
+  }
 
   // Масштаб меняет координаты под указателем — выбор с клавиатуры, как нажатие кнопки.
   await scale.getByRole("radio", { name: /^115/ }).press("Enter");
@@ -57,16 +63,16 @@ test("тема и масштаб в «Мой профиль»: светлая, �
   await scale.getByRole("radio", { name: /^90/ }).press("Enter");
   await expect(root(page)).toHaveAttribute("data-scale", "90");
 
-  // Вернуть как было: светлая, 100 % — тема и масштаб применяются сразу, Esc закрывает без вопроса.
-  await theme.getByRole("radio", { name: "Светлая" }).click();
+  // Вернуть как было: «Классика», 100 % — тема и масштаб применяются сразу, Esc закрывает без вопроса.
+  await theme.getByRole("radio", { name: "Классика" }).click();
   await scale.getByRole("radio", { name: /^100/ }).press("Enter");
-  await expect(root(page)).toHaveAttribute("data-theme", "light");
+  await expect(root(page)).toHaveAttribute("data-theme", "classic");
   await expect(root(page)).toHaveAttribute("data-scale", "100");
   await page.keyboard.press("Escape");
   await expect(profile).toHaveCount(0);
 });
 
-test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, обе темы, 1440 / 960 / 640 px", async ({ page }) => {
+test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, семь тем, 1440 / 960 / 640 px", async ({ page }) => {
   await enter(page);
   // Тема сотрудника до витрины («как в системе» — без атрибута): после ухода с витрины — она же. Читать после того,
   // как каркас применил тему и масштаб сотрудника (настройки приходят с сервера после входа).
@@ -79,12 +85,14 @@ test("витрина ui-kit у владельца: токены, детали, �
   await expect(page.getByRole("navigation", { name: "Главное меню" }).locator('[aria-current="page"]')).toHaveCount(0);
   const parts = page.getByRole("navigation", { name: "Раздел витрины" });
   const themes = page.getByRole("radiogroup", { name: "Тема", exact: true });
+  await expect(themes.getByRole("radio")).toHaveCount(7);
 
   for (const width of [1440, 960, 640]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const t of ["Светлая", "Тёмная"]) {
+    // Все семь тем на 1440 px; на 960 и 640 px — светлая «Классика» и тёмная «Графит».
+    for (const [t, id] of THEME_GROUND.filter(([, i]) => width === 1440 || i === "classic" || i === "graphite")) {
       await themes.getByRole("radio", { name: t }).click();
-      await expect(root(page)).toHaveAttribute("data-theme", t === "Тёмная" ? "dark" : "light");
+      await expect(root(page)).toHaveAttribute("data-theme", id);
 
       await parts.getByRole("button", { name: "Токены", exact: true }).click();
       await expect(page.getByRole("region", { name: "Цвета" })).toContainText("--accent");

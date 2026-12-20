@@ -1,5 +1,6 @@
 // ui-kit (ТЗ 3.8, 8.2–8.4): токены, компоненты, таблица. Данных и запросов здесь нет.
 import "./tokens.css";
+import "./themes.css";
 import "./ui-kit.css";
 import "./screens.css";
 import "./variants.css";
@@ -98,3 +99,4 @@ export {
   type PosLine,
   type ReceiptLine,
 } from "./pos";
+export { DEFAULT_THEME, THEMES, ThemePicker, themeOf, type ThemeId } from "./theme";

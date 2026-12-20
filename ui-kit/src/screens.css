@@ -163,9 +163,9 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 }
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 var(--space-2); border-radius: var(--radius-lg); font-size: var(--text-13); font-weight: 600; white-space: nowrap; }
-.uk-pill--ok { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-pill--ok { background: var(--ok-soft); color: var(--ok); }
 .uk-pill--warn { background: var(--warn-soft); color: var(--warn); }
-.uk-pill--mute { background: var(--neutral-soft); color: var(--ink-2); }
+.uk-pill--mute { background: var(--draft-soft); color: var(--draft); }
 .uk-pill--info { background: var(--info-soft); color: var(--info); }
 
 /* ── Таблица (макеты: шапка 13 px на #FAFAF7, строки 14 px, наведение #F2F8F7) ── */
@@ -932,3 +932,18 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
   .uk-rmk__bar h1 { font-size: var(--text-16); }
   .uk-rmk__choice { flex-direction: column; }
 }
+
+/* Выбор цветовой темы (ADR-0045): плитки с образцом в цветах своей темы. */
+.uk-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.uk-themes__tile { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-13); text-align: left; cursor: pointer; }
+.uk-themes__tile[aria-checked="true"] { border: 2px solid var(--accent-ink); padding: 4px; }
+.uk-themes__tile:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.uk-themes__name { padding: 0 4px 4px; font-weight: 600; }
+.uk-theme-sample { display: flex; height: 56px; border-radius: var(--radius); overflow: hidden; background: var(--ground); border: 1px solid var(--line); }
+.uk-theme-sample__menu { display: flex; flex-direction: column; gap: 4px; width: 28px; padding: 4px; background: var(--surface); border-right: 1px solid var(--line); }
+.uk-theme-sample__pos { height: 8px; border-radius: var(--radius-pill); background: var(--rmk); }
+.uk-theme-sample__item { height: 4px; border-radius: var(--radius-pill); background: var(--muted); }
+.uk-theme-sample__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+.uk-theme-sample__row { height: 8px; border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--line); }
+.uk-theme-sample__row[data-selected] { background: var(--row-selected); }
+.uk-theme-sample__btn { align-self: flex-end; width: 32px; height: 12px; border-radius: var(--radius-pill); background: var(--accent); }

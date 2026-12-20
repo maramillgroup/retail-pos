@@ -5,15 +5,11 @@ import {
   FormPanel,
   Button,
   Segmented,
+  ThemePicker,
 } from "@retail/ui-kit";
 import { ChangePinForm } from "./ChangePin";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "./prefs";
 
-const THEMES: [Theme, string][] = [
-  ["light", "Светлая"],
-  ["dark", "Тёмная"],
-  ["system", "Как в системе"],
-];
 const SCALES: [Scale, string][] = [
   [90, "90 %"],
   [100, "100 %"],
@@ -99,10 +95,9 @@ export function ProfilePanel({
       </PanelSection>
       <PanelSection title="Внешний вид">
         {/* Тема и масштаб §8.2 — применяются сразу. */}
-        <div className="uk-sp__row">
-          <span className="uk-sp__label">Тема</span>
-          <Segmented label="Тема" value={theme} options={THEMES} onChange={(v) => look(v, scale)} noDirty />
-        </div>
+        {/* Семь тем плитками с образцом (ADR-0045); тема — лично для сотрудника, хранится на сервере. */}
+        <span className="uk-sp__label">Тема</span>
+        <ThemePicker value={theme} onChange={(v) => look(v, scale)} />
         <div className="uk-sp__row">
           <span className="uk-sp__label">Масштаб</span>
           <Segmented label="Масштаб" value={scale} options={SCALES} onChange={(v) => look(theme, v)} noDirty />

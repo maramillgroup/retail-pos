@@ -1,5 +1,5 @@
-/* Дизайн-токены (ТЗ 8.2). Светлая тема — из дизайн-системы макетов «Учёт магазина» (tokens.json);
-   тёмная подобрана исполнителем с контрастом текста не ниже 4,5:1 (WCAG AA). */
+/* Дизайн-токены (ТЗ 8.2). Цвета семи тем — в themes.css (создаёт ui-kit/scripts/themes.py по таблице ТЗ, ADR-0045);
+   здесь — шрифты, размеры, отступы и цвета, одинаковые во всех темах (бумага, касса, превью программ). */
 
 /* Inter v20 — тот же файл, что подключают макеты холста (Google Fonts, переменная толщина 100–900),
    лежит в приложении: шрифт нужен без интернета. Лицензия — fonts/LICENSE-Inter.txt (OFL). */
@@ -37,30 +37,6 @@
 }
 
 :root {
-  --ground: #f6f6f3;
-  --surface: #ffffff;
-  --soft: #f4f4f0;
-  --soft-line: #ececE6;
-  --seg: #eaeae5;
-  --row-hover: #f2f8f7;
-  --row-selected: #eef6f4;
-  --faint: #8a8a83;
-  --surface-2: #fafaf7;
-  --ink: #1b1b19;
-  --ink-2: #3f3f3a;
-  --muted: #5e5e58;
-  --line: #e4e4df;
-  --line-soft: #efefea;
-  --line-strong: #d6d6d0;
-  --accent: #0f6e66;
-  --accent-hover: #0a4f49;
-  --on-accent: #ffffff;
-  --accent-ink: #0f6e66;
-  --accent-soft: #e3f1ef;
-  --accent-soft-ink: #0a4f49;
-  --rmk: #c62828;
-  --rmk-strong: #a51e1e;
-  --on-rmk: #ffffff;
   /* Возврат в кассе — полоса другого цвета (макет RMK, mode return). */
   --rmk-return: #8a4208;
   /* Касса (ADR-0041; макет RMK): «на связи», кнопки на красной полосе, фон экрана. */
@@ -74,37 +50,11 @@
   --rmk-text-20: 20px;
   --rmk-text-26: 26px;
   --rmk-text-38: 38px;
-  --danger: #b3261e;
-  --danger-strong: #b3261e;
-  --on-danger: #ffffff;
-  --danger-soft: #fbebeb;
-  --warn: #8a4208;
-  --warn-soft: #fdf1e4;
   /* Строка таблицы с ошибкой (макет ImportExcel). */
-  --row-error: #fff8f0;
-  --info: #24418a;
-  --info-soft: #e8eef9;
-  --neutral-soft: #f1f1ec;
-  --key: #ededE8;
-  --hover: #f1f1ec;
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
   --shadow-rmk: 0 6px 16px rgba(198, 40, 40, 0.28);
-  --scrim: rgba(27, 27, 25, 0.45);
   /* Тени и затемнения (решение заказчика к b1.7: без цветов вне токенов). */
-  --scrim-soft: rgba(20, 20, 18, 0.32);
-  --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.08);
-  --shadow-paper: 0 2px 10px rgba(0, 0, 0, 0.12);
-  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.16);
-  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.3);
-  --shadow-panel: -8px 0 24px rgba(0, 0, 0, 0.12);
-  --shadow-drawer: 8px 0 24px rgba(0, 0, 0, 0.16);
-  --shadow-dock: 0 -6px 16px rgba(0, 0, 0, 0.06);
-  --fade-edge: rgba(0, 0, 0, 0.12);
   --on-dark-hover: rgba(255, 255, 255, 0.12);
-  --accent-press: rgba(10, 79, 73, 0.12);
   --wa-att: rgba(255, 255, 255, 0.6);
-  --tooltip-bg: #1b1b19;
-  --tooltip-ink: #ffffff;
   /* Печать — цвета бумаги, одинаковые в обеих темах (§8.2: печать из тех же токенов). */
   --paper: #ffffff;
   --paper-ink: #1b1b19;
@@ -200,119 +150,6 @@
   --sidebar-w: 240px;
   --sidebar-w-icons: 76px;
 
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --ground: #121211;
-    --surface: #1c1c1a;
-    --soft: #262623;
-    --soft-line: #34342f;
-    --seg: #2a2a27;
-    --row-hover: #1d2725;
-    --row-selected: #1f302d;
-    --faint: #8e8e86;
-    --surface-2: #22221f;
-    --ink: #ededE8;
-    --ink-2: #d2d2cb;
-    --muted: #a7a79f;
-    --line: #34342f;
-    --line-soft: #2a2a27;
-    --line-strong: #46463f;
-    --accent: #0f6e66;
-    --accent-hover: #138277;
-    --on-accent: #ffffff;
-    --accent-ink: #62c7ba;
-    --accent-soft: #163330;
-    --accent-soft-ink: #8adbd0;
-    --danger: #f08a80;
-    --danger-strong: #c0392b;
-    --on-danger: #ffffff;
-    --danger-soft: #3a1d1b;
-    --rmk: #c62828;
-    --rmk-strong: #e04848;
-    --tooltip-bg: #ededE8;
-    --tooltip-ink: #1b1b19;
-    --warn: #f0b27a;
-    --warn-soft: #3a2614;
-  --row-error: #2a1f17;
-    --info: #a9c0f5;
-    --info-soft: #1b2643;
-    --neutral-soft: #2a2a27;
-    --key: #2c2c29;
-    --hover: #2a2a27;
-    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
-    --scrim: rgba(0, 0, 0, 0.6);
-    --scrim-soft: rgba(0, 0, 0, 0.55);
-    --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-paper: 0 2px 10px rgba(0, 0, 0, 0.5);
-    --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.5);
-    --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
-    --shadow-panel: -8px 0 24px rgba(0, 0, 0, 0.5);
-    --shadow-drawer: 8px 0 24px rgba(0, 0, 0, 0.5);
-    --shadow-dock: 0 -6px 16px rgba(0, 0, 0, 0.4);
-    --fade-edge: rgba(0, 0, 0, 0.4);
-    --on-dark-hover: rgba(255, 255, 255, 0.12);
-    --accent-press: rgba(120, 200, 190, 0.18);
-    --wa-att: rgba(255, 255, 255, 0.6);
-    color-scheme: dark;
-  }
-}
-
-:root[data-theme="dark"] {
-  --ground: #121211;
-  --surface: #1c1c1a;
-  --soft: #262623;
-  --soft-line: #34342f;
-  --seg: #2a2a27;
-  --row-hover: #1d2725;
-  --row-selected: #1f302d;
-  --faint: #8e8e86;
-  --surface-2: #22221f;
-  --ink: #ededE8;
-  --ink-2: #d2d2cb;
-  --muted: #a7a79f;
-  --line: #34342f;
-  --line-soft: #2a2a27;
-  --line-strong: #46463f;
-  --accent: #0f6e66;
-  --accent-hover: #138277;
-  --on-accent: #ffffff;
-  --accent-ink: #62c7ba;
-  --accent-soft: #163330;
-  --accent-soft-ink: #8adbd0;
-  --danger: #f08a80;
-  --danger-strong: #c0392b;
-  --on-danger: #ffffff;
-  --danger-soft: #3a1d1b;
-  --rmk: #c62828;
-  --rmk-strong: #e04848;
-  --tooltip-bg: #ededE8;
-  --tooltip-ink: #1b1b19;
-  --warn: #f0b27a;
-  --warn-soft: #3a2614;
-  --row-error: #2a1f17;
-  --info: #a9c0f5;
-  --info-soft: #1b2643;
-  --neutral-soft: #2a2a27;
-  --key: #2c2c29;
-  --hover: #2a2a27;
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
-  --scrim: rgba(0, 0, 0, 0.6);
-  --scrim-soft: rgba(0, 0, 0, 0.55);
-  --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-paper: 0 2px 10px rgba(0, 0, 0, 0.5);
-  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.5);
-  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
-  --shadow-panel: -8px 0 24px rgba(0, 0, 0, 0.5);
-  --shadow-drawer: 8px 0 24px rgba(0, 0, 0, 0.5);
-  --shadow-dock: 0 -6px 16px rgba(0, 0, 0, 0.4);
-  --fade-edge: rgba(0, 0, 0, 0.4);
-  --on-dark-hover: rgba(255, 255, 255, 0.12);
-  --accent-press: rgba(120, 200, 190, 0.18);
-  --wa-att: rgba(255, 255, 255, 0.6);
-  color-scheme: dark;
 }
 
 :root[data-density="compact"] { --row-h: 36px; }
