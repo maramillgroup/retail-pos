@@ -72,7 +72,8 @@ test("РМК: смена → продажа → чек → возврат → в
   await pick(ret, "Причина возврата", "Не подошёл размер");
   await ret.getByRole("button", { name: "Вернуть" }).click();
   await confirmPin(page, `Возврат по чеку № ${no}`, "Вернуть");
-  await expect(page.getByRole("dialog", { name: /^Возврат № \d+ проведён$/ })).toBeVisible();
+  // Возврат — своя серия номеров «№ N‑В» (замечание 276).
+  await expect(page.getByRole("dialog", { name: /^Возврат № \d+‑В проведён$/ })).toBeVisible();
   await page.getByRole("button", { name: "Готово" }).click();
 
   // Внесение с PIN.
@@ -93,6 +94,8 @@ test("РМК: смена → продажа → чек → возврат → в
   await close.getByLabel("Посчитано наличных").fill(sum);
   await close.getByLabel("Размен на завтра").fill("5000");
   await close.getByRole("button", { name: "Закрыть смену" }).click();
+  // Z-отчёт не введён — вопрос (ADR-0040 п. 1).
+  await page.getByRole("dialog", { name: "Z-отчёт внешней кассы не введён" }).getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
   const held = page.getByRole("dialog", { name: /^Отложенных чеков: / });
   if (await held.isVisible().catch(() => false)) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
   await expect(page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ })).toBeVisible();
@@ -113,4 +116,78 @@ test("«Настройки › Печать»: после оплаты — «П�
   expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBe("print");
   await after.getByRole("radio", { name: "Спрашивать" }).click();
   expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBeNull();
+});
+
+test("касса b1.9: возврат по поиску чека (275), ошибки до PIN и у поля (277, 269), закрытие — поля, затем вопросы (270, 271), таблица в ширину (266)", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/pos";
+  });
+  const open = page.getByRole("button", { name: "Открыть смену" });
+  const sale = page.getByRole("heading", { name: "РМК · Продажа" });
+  await expect(open.or(sale)).toBeVisible();
+  if (await open.isVisible()) {
+    await page.getByLabel("Наличные в кассе на начало").fill("0");
+    await open.click();
+  }
+  // Продажа картой — чек для возврата.
+  await page.getByLabel("Сканер или поиск товара").fill("Сапоги");
+  await page.getByRole("button", { name: /, размер / }).first().click();
+  // 266: «Сумма» и × видны без прокрутки на 1330 / 930 / 640.
+  for (const width of [1330, 930, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    const wrap = page.getByRole("table", { name: "Чек" }).locator("xpath=ancestor::*[contains(@class,'uk-table-wrap')][1]");
+    await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(page.getByRole("table", { name: "Чек" }).getByRole("columnheader", { name: "Сумма" })).toBeVisible();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // 277: скидка больше суммы строки — ошибка у поля до PIN.
+  await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
+  const disc = page.getByRole("dialog", { name: /^Скидка · / });
+  await disc.getByLabel("Скидка на строку").fill("999999");
+  await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+  await expect(disc.getByRole("alert")).toContainText("Скидка");
+  await expect(page.getByLabel("PIN-код")).toHaveCount(0);
+  // 269: ошибка уходит, как только поле исправляют.
+  await disc.getByLabel("Скидка на строку").fill("1");
+  await expect(disc.getByRole("alert")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
+  await page.getByRole("button", { name: /^Оплатить / }).click();
+  const noStock = page.getByRole("dialog", { name: "Нет на складе" });
+  const payDlg = page.getByRole("dialog", { name: /^Оплата · / });
+  await expect(noStock.or(payDlg)).toBeVisible();
+  if (await noStock.isVisible()) await confirmPin(page, "Нет на складе", "Продать");
+  await payDlg.getByRole("button", { name: "Провести оплату" }).click();
+  const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
+  const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
+  await done.getByRole("button", { name: "Готово" }).click();
+  // 275: «Возврат» — поиск чека по номеру.
+  await page.getByRole("button", { name: "Возврат", exact: true }).click();
+  const find = page.getByRole("dialog", { name: "Возврат: найти чек" });
+  await find.getByLabel("Номер чека").fill(String(no));
+  await find.getByRole("button", { name: "Найти" }).click();
+  await expect(page.getByRole("dialog", { name: `Чек № ${no}` })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // 277: изъятие больше наличных — ошибка до PIN.
+  await page.getByRole("button", { name: "Внесение / изъятие" }).click();
+  const cash = page.getByRole("dialog", { name: "Внесение / изъятие" });
+  await cash.getByRole("radio", { name: "Изъятие — забрать из кассы" }).click();
+  await cash.getByLabel("Сумма").fill("9999999");
+  await pick(cash, "Причина", /^Инкассация/);
+  await cash.getByRole("button", { name: "Провести" }).click();
+  await expect(cash.getByRole("alert")).toContainText("Изъять можно не больше");
+  await page.keyboard.press("Escape");
+  // 270, 271: отложенный чек и расхождение без причины — сначала ошибка у поля; расхождение — сразу при вводе.
+  await page.getByLabel("Сканер или поиск товара").fill("Сапоги");
+  await page.getByRole("button", { name: /, размер / }).first().click();
+  await page.getByRole("button", { name: /^Отложенные/ }).click();
+  await page.getByRole("button", { name: /^Отложить текущий чек/ }).click();
+  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  await close.getByLabel("Посчитано наличных").fill("1");
+  await expect(close.getByText(/излишек|недостача/)).toBeVisible();
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await expect(close.getByRole("alert")).toContainText("выберите причину");
+  await expect(page.getByRole("dialog", { name: /^Отложенных чеков: / })).toHaveCount(0);
 });

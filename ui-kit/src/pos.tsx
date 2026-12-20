@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Code128 } from "./barcode";
 
 /**
  * РМК (макет RMK; ADR-0038): красная полоса сверху — знак кассы (возврат — оранжевая), слева — поиск и корзина,
@@ -87,7 +88,10 @@ export function CheckReceipt({
   lines,
   totals,
   footer,
+  barcode,
 }: {
+  /** Штрихкод номера чека — скан в кассе открывает возврат по чеку (ADR-0040 п. 2). */
+  barcode?: string;
   store: string;
   title: string;
   meta: string[];
@@ -125,6 +129,11 @@ export function CheckReceipt({
         </div>
       ))}
       {footer && <div className="uk-rcpt__foot">{footer}</div>}
+      {barcode && (
+        <div className="uk-rcpt__code">
+          <Code128 value={barcode} width={200} height={40} />
+        </div>
+      )}
     </div>
   );
 }

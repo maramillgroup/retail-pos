@@ -45,8 +45,14 @@ async fn open_shift(State(st): State<AppState>, ctx: Ctx, Json(b): Json<OpenShif
     Ok(Json(s::open_shift(&st.db, &ctx, &b).await?))
 }
 
-async fn report(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<ShiftReport>> {
-    Ok(Json(s::report(&st.db, &ctx).await?))
+#[derive(serde::Deserialize)]
+struct ReportQuery {
+    counted: Option<i64>,
+    z_sum: Option<i64>,
+}
+
+async fn report(State(st): State<AppState>, ctx: Ctx, Query(q): Query<ReportQuery>) -> AppResult<Json<ShiftReport>> {
+    Ok(Json(s::report(&st.db, &ctx, q.counted, q.z_sum).await?))
 }
 
 async fn close_shift(

@@ -953,12 +953,21 @@ async fn report_in(conn: &mut PgConnection, shift: r::ShiftRow) -> AppResult<Shi
     })
 }
 
-/// Итоги открытой смены — для окна закрытия.
-pub async fn report(db: &Db, ctx: &Ctx) -> AppResult<ShiftReport> {
+/// Итоги открытой смены — для окна закрытия. `counted`, `z_sum` — введённое в окне: расхождения считает сервер сразу при
+/// вводе (замечание 271), до закрытия.
+pub async fn report(db: &Db, ctx: &Ctx, counted: Option<i64>, z_sum: Option<i64>) -> AppResult<ShiftReport> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
-    let rep = report_in(&mut tx, shift).await?;
+    let mut rep = report_in(&mut tx, shift).await?;
     tx.commit().await?;
+    if let Some(c) = counted {
+        rep.cash_counted = Some(c);
+        rep.cash_diff = Some(c - rep.cash_expected);
+    }
+    if let Some(z) = z_sum {
+        rep.z_sum = Some(z);
+        rep.z_diff = Some(z - rep.revenue);
+    }
     Ok(rep)
 }
 
