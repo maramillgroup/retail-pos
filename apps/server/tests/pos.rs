@@ -117,7 +117,7 @@ async fn shift_sale_return_cash_and_close() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|x| x["operation"] == op)
+            .find(|x| x["operation"] == op && x["name"] != "другое")
             .unwrap()["id"])
     };
 
@@ -335,7 +335,7 @@ async fn history_search_return_series_and_late_z() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["operation"] == "return")
+        .find(|x| x["operation"] == "return" && x["name"] != "другое")
         .unwrap()["id"]);
     post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     let a = Uuid::now_v7();

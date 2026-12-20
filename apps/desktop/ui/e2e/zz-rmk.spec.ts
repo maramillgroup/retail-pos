@@ -202,7 +202,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toBeVisible();
   await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
   await confirmPin(page, "Ручная скидка", "Применить");
-  await expect(page.getByRole("table", { name: "Чек" }).getByText(/^−/).first()).toBeVisible();
+  await expect(page.getByRole("table", { name: "Чек" }).locator('td[data-c="ds"]', { hasText: /^−/ }).first()).toBeVisible();
 
   // 279: нет на складе — «на складе N, в чеке M», текст не повторяет заголовок.
   const more = page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Больше: / });
