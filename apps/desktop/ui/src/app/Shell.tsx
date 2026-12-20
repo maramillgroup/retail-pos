@@ -35,7 +35,9 @@ import { openDraftOf } from "../modules/stock/drafts";
 import { PosSection } from "../modules/pos/PosSection";
 import { ShiftScreen } from "../modules/money/ShiftScreen";
 import { NotifyLog } from "../modules/notify/NotifyLog";
-import { NOTIFY_LOG_HASH, objectHref, toItem } from "../modules/notify/notify";
+import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
+import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
+import { OwnerContext } from "../modules/settings/tabs";
 import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
@@ -128,7 +130,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, [allowed]);
 
   useEffect(() => {
-    if (window.location.hash.startsWith(NOTIFY_LOG_HASH)) return;
+    if (window.location.hash.startsWith(NOTIFY_LOG_HASH) || window.location.hash.startsWith(NOTIFY_SETTINGS_HASH)) return;
     if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(window.history.state, "", `#/${section}`);
   }, [section, allowed]);
 
@@ -569,7 +571,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
                       if (href) window.location.hash = href;
                     }}
                     onReadAll={() => void api.readAllNotifications(session, ntSection).finally(refreshNotify)}
-                    settingsHref={me.permissions.some((p) => p.startsWith("settings.")) ? "#/settings/notify" : undefined}
+                    settingsHref={NOTIFY_SETTINGS_HASH}
                     logHref={NOTIFY_LOG_HASH}
                     onClose={() => setNtOpen(false)}
                   />
@@ -606,6 +608,15 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
           ) : kit && me.is_owner ? (
             <KitShowcase />
+          ) : hash.startsWith(NOTIFY_SETTINGS_HASH) ? (
+            <OwnerContext.Provider value={me.is_owner}>
+              <NotifySettingsPage
+                session={session}
+                company={me.permissions.includes("settings.company")}
+                roles={me.permissions.includes("settings.roles")}
+                onLock={onLock}
+              />
+            </OwnerContext.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "money" && /^#\/money\/shifts\/[0-9a-f-]{36}/.test(hash) ? (

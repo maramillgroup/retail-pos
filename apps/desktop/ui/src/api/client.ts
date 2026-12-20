@@ -41,6 +41,9 @@ import type { ShiftReport } from "./generated/ShiftReport";
 import type { LocalStatus } from "./generated/LocalStatus";
 import type { NotificationList } from "./generated/NotificationList";
 import type { NotificationView } from "./generated/NotificationView";
+import type { NotifyEventSetting } from "./generated/NotifyEventSetting";
+import type { NotifySettings } from "./generated/NotifySettings";
+import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
 import type { ShiftDetail } from "./generated/ShiftDetail";
 import type { CashMove } from "./generated/CashMove";
 import type { StaffPerson } from "./generated/StaffPerson";
@@ -133,6 +136,9 @@ export type {
   LocalStatus,
   NotificationList,
   NotificationView,
+  NotifyEventSetting,
+  NotifySettings,
+  SaveNotifySettings,
   ShiftDetail,
   CashMove,
   StaffPerson,
@@ -290,6 +296,13 @@ export const api = {
   },
   readNotification: (session: string, id: string) => request<undefined>("POST", `/notify/notifications/${id}/read`, { session }, {}),
   readAllNotifications: (session: string, section: string | null = null) => request<undefined>("POST", "/notify/read-all", { session }, { section }),
+  /** «Настройки › Уведомления»: своя роль или выбранная (с правом «Настройки уведомлений»). */
+  notifySettings: (session: string, roleId: string | null = null) =>
+    request<NotifySettings>("GET", `/notify/settings${roleId ? `?role_id=${encodeURIComponent(roleId)}` : ""}`, { session }),
+  saveNotifySettings: (session: string, body: SaveNotifySettings) => request<NotifySettings>("POST", "/notify/settings", { session }, body),
+  /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
+  clientNotify: (session: string, event: "system.printer" | "system.export_ready", title: string, sub = "") =>
+    request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   lockScreenUsers: (device: string) => request<LockScreenUser[]>("GET", "/auth/lock-screen/users", { device }),

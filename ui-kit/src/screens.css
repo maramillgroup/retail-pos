@@ -1005,3 +1005,21 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-home__all { margin-left: auto; color: var(--accent-ink); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .uk-nt-home__all:hover { text-decoration: underline; }
 .uk-nt-home__empty { margin: 0; padding: 16px; min-height: 52px; border-top: 1px solid var(--line-soft); color: var(--muted); }
+
+/* «Настройки › Уведомления» (макет SetNotify). */
+.uk-nset-group { border-top: 1px solid var(--line-soft); }
+.uk-nset-group:first-of-type { border-top: 0; }
+.uk-nset-group__sum { margin-left: auto; color: var(--muted); font-size: var(--text-13); white-space: nowrap; }
+.uk-nset-scroll { overflow-x: auto; }
+.uk-nset-table { width: 100%; border-collapse: collapse; }
+.uk-nset-table th, .uk-nset-table td { padding: 8px 10px; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; white-space: nowrap; }
+.uk-nset-table thead th { color: var(--muted); font-weight: 600; font-size: var(--text-13); border-top: 0; }
+.uk-nset-table tbody th { font-weight: 500; color: var(--ink); white-space: normal; min-width: 200px; }
+.uk-nset-table td[data-check] { text-align: center; }
+.uk-nset-table thead th:nth-child(n + 4) { text-align: center; }
+.uk-nset-th { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.uk-nset-th__input { width: 96px; min-height: 40px; text-align: right; }
+.uk-nset-th__unit { color: var(--muted); }
+.uk-nset-th__err { flex-basis: 100%; color: var(--danger); font-size: var(--text-12); }
+.uk-nset-time { display: inline-flex; align-items: center; gap: 8px; }
+.uk-nset-time .uk-fp__input { width: 84px; text-align: center; }

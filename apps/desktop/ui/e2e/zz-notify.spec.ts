@@ -113,3 +113,48 @@ test("уведомление «Смена закрыта с расхождени
   await block.getByRole("link", { name: "Все уведомления ›" }).click();
   await expect(page).toHaveURL(/#\/notifications$/);
 });
+
+test("«Настройки › Уведомления»: роль, порог для всех ролей, закреплённое не снимается, «Мои каналы»", async ({ page }) => {
+  await enter(page);
+  // ⚙ в центре уведомлений → «Настройки › Уведомления».
+  await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).click();
+  await page.getByRole("dialog", { name: "Центр уведомлений" }).getByRole("link", { name: /Настройки уведомлений/ }).click();
+  await expect(page).toHaveURL(/#\/settings\/notify$/);
+  await expect(page.getByRole("tab", { name: "Уведомления" }).or(page.getByRole("link", { name: "Уведомления" })).first()).toBeVisible();
+
+  // Владелец выбирает роль; раздел «Касса» раскрыт, «Система» — свёрнут.
+  await expect(page.getByRole("button", { name: /^Роль/ })).toBeEnabled();
+  const cash = page.getByRole("table", { name: "Касса" });
+  await expect(cash.getByRole("columnheader")).toHaveText(["Событие", "Порог", "Уровень", "Получает", "В программе", "На компьютере", "В Telegram"]);
+  await expect(page.getByRole("table", { name: "Система" })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Система/ }).click();
+  await expect(page.getByRole("checkbox", { name: "Нет связи дольше: получает роль" })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "Нет связи дольше: в Telegram" })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "Нет связи дольше: в Telegram" })).toBeChecked();
+
+  // Порог «Возврат дороже»: ошибка у поля, затем 30 000 ₸ — сохранено, после перехода — то же.
+  const threshold = cash.getByRole("textbox", { name: "Возврат дороже: порог" });
+  await expect(threshold).toHaveValue("20 000");
+  await threshold.fill("тридцать");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(cash.getByText("Введите целое число")).toBeVisible();
+  await threshold.fill("30 000");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Настройки уведомлений сохранены")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" })).toHaveValue("30 000");
+
+  // «Мои каналы»: тихие часы 22:00–08:00 по умолчанию; неверное время — ошибка у поля.
+  await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
+  await expect(page.getByRole("textbox", { name: "Тихие часы: до" })).toHaveValue("08:00");
+  await page.getByRole("textbox", { name: "Тихие часы: с" }).fill("25:00");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Время — от 00:00 до 23:59")).toBeVisible();
+  await page.getByRole("button", { name: "Отменить" }).click();
+  await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
+
+  // Вернуть порог 20 000 ₸ — другие сценарии рассчитывают на значение по умолчанию.
+  await page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" }).fill("20 000");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Настройки уведомлений сохранены")).toBeVisible();
+});

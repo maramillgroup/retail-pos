@@ -3,6 +3,8 @@ import type { NotificationView } from "../../api/client";
 
 /** Журнал уведомлений — открывается из центра уведомлений и с Главной; в боковом меню его нет (ADR-0046 п. 6). */
 export const NOTIFY_LOG_HASH = "#/notifications";
+/** «Настройки › Уведомления» — у каждого сотрудника (своя роль, «Мои каналы»), даже без других настроек. */
+export const NOTIFY_SETTINGS_HASH = "#/settings/notify";
 
 /** Куда ведёт нажатие на уведомление: объект события. */
 export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id">): string | null {
