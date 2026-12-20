@@ -51,7 +51,7 @@ export { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, Set
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { labelPaper, listPrinters, localApi, logRead, logWrite, openSupportChat, openWhatsApp, osSecretGet, osSecretSet, outputSheet, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
+export { labelPaper, listPrinters, localApi, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputSheet, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";

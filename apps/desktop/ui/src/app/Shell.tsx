@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppFrame,
+  onPrintFailure,
+  osNotify,
   Button,
   ConfirmDialog,
   DEFAULT_NUMBERS,
@@ -324,6 +326,18 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // Строка нового уведомления (задача 2): новые непрочитанные с прошлой проверки; при входе — без строки.
   const seen = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<{ list: NotificationList; more: number } | null>(null);
+  // «Принтер не отвечает» — всем ролям; один принтер — не чаще раза в 10 минут.
+  useEffect(() => {
+    const last = new Map<string, number>();
+    onPrintFailure((printer, message) => {
+      const key = printer ?? "";
+      const now = Date.now();
+      if ((last.get(key) ?? 0) > now - 600_000) return;
+      last.set(key, now);
+      void api.clientNotify(session, "system.printer", printer ? `Принтер «${printer}» не отвечает` : "Принтер не отвечает", message).catch(() => undefined);
+    });
+    return () => onPrintFailure(null);
+  }, [session]);
   useEffect(() => {
     let live = true;
     const load = () =>
@@ -336,6 +350,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           const added = known ? r.items.filter((n) => !known.has(n.id)) : [];
           seen.current = new Set([...(known ?? []), ...r.items.map((n) => n.id)]);
           if (added.length > 0) setFresh({ list: { ...r, items: added }, more: added.length - 1 });
+          // Программа свёрнута — системное уведомление Windows / macOS, если включено у роли и в «Моих каналах».
+          for (const n of added) if (n.desktop) void osNotify(n.title, n.sub).catch(() => undefined);
         })
         .catch(() => undefined);
     load();
