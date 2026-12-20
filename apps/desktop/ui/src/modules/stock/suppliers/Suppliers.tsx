@@ -14,7 +14,7 @@ import {
   ShareSheet,
   XLSX_MIME,
   buildXlsx,
-  downloadFile,
+  outputFile,
   formatMoney,
   formatPhone,
   plural,
@@ -163,8 +163,8 @@ export function Suppliers({ env }: { env: StockEnv }) {
 
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
-      downloadFile(s.fileName, buildXlsx("Поставщики", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Поставщики · ${subtitle}`), XLSX_MIME);
+    if (s.output !== "print" && s.file === "xlsx") {
+      outputFile(s, s.fileName, buildXlsx("Поставщики", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Поставщики · ${subtitle}`), XLSX_MIME);
       return;
     }
     setPrinting(s);

@@ -10,7 +10,7 @@ import {
   dmy,
   DOC_STATUS,
   DocStatus,
-  downloadFile,
+  outputFile,
   FilterField,
   FilterPanel,
   formatMoney,
@@ -386,14 +386,14 @@ export function ReceiptList({ env }: { env: StockEnv }) {
 
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
+    if (s.output !== "print" && s.file === "xlsx") {
       const bytes = buildXlsx(
         "Приходы",
         shown.map((c) => c.title),
         sheetRows.map((d) => shown.map((c) => cellValue(c, d))),
         `Приходы · ${subtitle}`,
       );
-      downloadFile(s.fileName, bytes, XLSX_MIME);
+      outputFile(s, s.fileName, bytes, XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (PDF — «Сохранить как PDF» в нём; файлом PDF — веха В8, ТЗ 10.2).

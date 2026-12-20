@@ -84,7 +84,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "Suppliers", "04-share");
-    await page.getByRole("dialog", { name: "Поставщики" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "Suppliers", "07-share-save");
     await page.keyboard.press("Escape");
     await suppliers.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
@@ -216,7 +215,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "Receipt", "04-share");
-    await page.getByRole("dialog", { name: "Приход № 1" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "Receipt", "07-share-save");
     await page.keyboard.press("Escape");
   });
@@ -248,7 +246,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "ReceiptDone", "03-share");
-    await page.getByRole("dialog", { name: "Приход № 1" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "ReceiptDone", "06-share-save");
     await page.keyboard.press("Escape");
     await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны замша, чёрные, размер 37", exact: true }).click();
@@ -306,7 +303,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "Places", "05-share");
-    await page.getByRole("dialog", { name: "Места хранения" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "Places", "08-share-save");
     await page.keyboard.press("Escape");
     await places.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
@@ -359,7 +355,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "ReceiptList", "05-share");
-    await page.getByRole("dialog", { name: "Приходы" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "ReceiptList", "07-share-save");
     await page.keyboard.press("Escape");
     await list.getByRole("checkbox", { name: "Выбрать строку" }).check();
@@ -382,10 +377,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" })).toHaveText("1");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     const share = page.getByRole("dialog", { name: "Приходы" });
-    await share.getByRole("radio", { name: "Сохранить как" }).click();
     await share.getByRole("radio", { name: "Excel" }).click();
     const download = page.waitForEvent("download");
-    await share.getByRole("button", { name: "Сохранить Excel" }).click();
+    await share.getByRole("button", { name: "Сохранить", exact: true }).click();
     expect((await download).suggestedFilename()).toMatch(/^Приходы_\d\d\.\d\d\.\d{4}\.xlsx$/);
     await list.getByRole("link", { name: "Приход № 1" }).click();
     await expect(page.getByRole("heading", { name: "Приход № 1", level: 1 })).toBeVisible();
@@ -427,7 +421,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "WriteoffDoc", "04-share");
-    await page.getByRole("dialog", { name: "Списание № 1" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "WriteoffDoc", "07-share-save");
     await page.keyboard.press("Escape");
     await wlines.getByRole("button", { name: "Ботильоны замша, чёрные, размер 37, Брак", exact: true }).click();
@@ -461,7 +454,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "WriteoffDone", "03-share");
-    await page.getByRole("dialog", { name: "Списание № 1" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "WriteoffDone", "06-share-save");
     await page.keyboard.press("Escape");
     await page.getByRole("table", { name: "Позиции документа" }).getByRole("button", { name: "Ботильоны замша, чёрные, размер 37, Брак", exact: true }).click();
@@ -550,7 +542,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "Writeoff", "04-share");
-    await page.getByRole("dialog", { name: "Списания" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "Writeoff", "06-share-save");
     await page.keyboard.press("Escape");
     await row(3).getByRole("checkbox", { name: "Выбрать строку" }).check();
@@ -823,11 +814,10 @@ test.describe.serial("склад: приход, этикетки, списани
     const share = page.getByRole("dialog", { name: "Переоценка" });
     await expect(share).toContainText(/Период: \d\d\.\d\d\.\d{4}–\d\d\.\d\d\.\d{4} · 3 переоценки/);
     await pair(page, "RevalueList", "04-share");
-    await share.getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "RevalueList", "06-share-save");
     await share.getByRole("radio", { name: "Excel" }).click();
     const download = page.waitForEvent("download");
-    await share.getByRole("button", { name: "Сохранить Excel" }).click();
+    await share.getByRole("button", { name: "Сохранить", exact: true }).click();
     expect((await download).suggestedFilename()).toMatch(/^Переоценка_\d\d\.\d\d\.\d{4}\.xlsx$/);
     await row(3).getByRole("checkbox", { name: "Выбрать строку" }).check();
     await expect(page.getByText("Выбрано: 1 · 3 пары · −18 400 ₸")).toBeVisible();
@@ -880,7 +870,6 @@ test.describe.serial("склад: приход, этикетки, списани
     const share = page.getByRole("dialog", { name: "Переоценка № 3" });
     await expect(share.getByRole("checkbox", { name: "Акт переоценки" })).toBeChecked();
     await pair(page, "RevalueDoc", "04-share");
-    await share.getByRole("radio", { name: "Сохранить как" }).click();
     // Расширение — рядом с полем, имя набирается без «.pdf» после каждой буквы (замечание 18 к b1.3).
     await expect(share.getByLabel("Имя файла")).toHaveValue("Переоценка_3");
     await share.getByLabel("Имя файла").fill("при/ход");
@@ -1024,7 +1013,6 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     await pair(page, "RevalueDone", "03-share");
-    await page.getByRole("dialog", { name: "Переоценка № 2" }).getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "RevalueDone", "06-share-save");
     await page.keyboard.press("Escape");
     // Панель «Товар» — только просмотр: размеры с количеством, цена и процент без правки, только выбранная причина.
@@ -1357,15 +1345,13 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Products", "05-selected");
     await first.getByRole("checkbox").uncheck();
 
-    // «Поделиться»: печать и «Сохранить как»; «Также: Этикетки ›».
+    // «Поделиться»: одно окно — «Печать · Поделиться · Сохранить» (ADR-0044 п. 3); «Также: Этикетки ›».
     await page.getByRole("button", { name: "Поделиться" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Этикетки ›" })).toBeVisible();
     await pair(page, "Products", "04-share");
-    await dialog.getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "Products", "06-share-save");
     // Ничего не выбрано — пустой список этикеток, путь «Склад › Товары › Печать этикеток» (макет LabelsFree).
-    await dialog.getByRole("radio", { name: "Печать", exact: true }).click();
     await dialog.getByRole("button", { name: "Этикетки ›" }).click();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Товары›Печать этикеток");
     await expect(page.getByText("Список пуст")).toBeVisible();
@@ -1422,7 +1408,6 @@ test.describe.serial("склад: приход, этикетки, списани
     const share = page.getByRole("dialog");
     await expect(share.getByRole("checkbox", { name: "Размеры и остатки" })).toBeChecked();
     await pair(page, "Product", "03-share");
-    await share.getByRole("radio", { name: "Сохранить как" }).click();
     await pair(page, "Product", "04-share-save");
     await share.getByRole("button", { name: "Отмена" }).click();
 

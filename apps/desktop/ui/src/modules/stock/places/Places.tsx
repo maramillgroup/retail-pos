@@ -14,7 +14,7 @@ import {
   ShareSheet,
   XLSX_MIME,
   buildXlsx,
-  downloadFile,
+  outputFile,
   plural,
   todayIso,
   type Cell,
@@ -167,8 +167,8 @@ export function Places({ env }: { env: StockEnv }) {
 
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
-      downloadFile(s.fileName, buildXlsx("Места хранения", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Места хранения · ${subtitle}`), XLSX_MIME);
+    if (s.output !== "print" && s.file === "xlsx") {
+      outputFile(s, s.fileName, buildXlsx("Места хранения", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Места хранения · ${subtitle}`), XLSX_MIME);
       return;
     }
     setPrinting(s);

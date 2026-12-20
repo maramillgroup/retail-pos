@@ -80,6 +80,11 @@ pub async fn save_pdf(
     platform::pdf(&window, paper, path.to_string_lossy().into_owned()).await
 }
 
+/// PDF листа в файл `path` без окна — для «Поделиться» (src/share.rs).
+pub async fn pdf_file(window: &WebviewWindow, paper: Option<Paper>, path: String) -> Result<bool, String> {
+    platform::pdf(window, paper, path).await
+}
+
 #[cfg(target_os = "macos")]
 mod platform {
     use std::cell::RefCell;

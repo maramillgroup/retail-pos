@@ -16,7 +16,7 @@ import {
   ToolButton,
   XLSX_MIME,
   buildXlsx,
-  downloadFile,
+  outputFile,
   formatMoney,
   plural,
   todayIso,
@@ -273,9 +273,9 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   );
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
+    if (s.output !== "print" && s.file === "xlsx") {
       const rows = [...cardRows, ...extra(s).flatMap((x) => [[], [x.title], x.head, ...x.rows])];
-      downloadFile(s.fileName, buildXlsx("Товар", ["", ""], rows, `${card.name} · ${meta}`), XLSX_MIME);
+      outputFile(s, s.fileName, buildXlsx("Товар", ["", ""], rows, `${card.name} · ${meta}`), XLSX_MIME);
       return;
     }
     setPrinting(s);

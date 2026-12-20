@@ -12,7 +12,7 @@ import {
   DocStatus,
   DocTotals,
   DoneBanner,
-  downloadFile,
+  outputFile,
   ErrorBanner,
   formatMoney,
   plural,
@@ -478,9 +478,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
+    if (s.output !== "print" && s.file === "xlsx") {
       const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
-      downloadFile(s.fileName, buildXlsx("Переоценка", sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
+      outputFile(s, s.fileName, buildXlsx("Переоценка", sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (PDF файлом — веха В8).
