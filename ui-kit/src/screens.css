@@ -784,3 +784,6 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__sizes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .uk-rmk__item b { font-weight: 700; }
 .uk-rmk[data-embedded] { position: static; min-height: 640px; z-index: auto; }
+.uk-rcpt__code { display: flex; justify-content: center; margin-top: 2mm; }
+.uk-rmk__item { display: flex; flex-direction: column; gap: var(--space-1); }
+.uk-rmk__item small { color: var(--ink-2); font-size: var(--text-13); }

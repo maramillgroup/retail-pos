@@ -235,6 +235,10 @@ async fn events(
     for m in r::move_events(conn, store, id).await? {
         docs.entry((m.doc_id, m.is_reversal)).or_default().push(m);
     }
+    // Продажи и возвраты на кассе — по чеку (замечание 273).
+    for m in r::check_events(conn, store, id).await? {
+        docs.entry((m.doc_id, false)).or_default().push(m);
+    }
     for ((doc_id, reversal), list) in docs {
         let Some(first) = list.first() else { continue };
         let at = list.iter().map(|m| m.at).min().unwrap_or(first.at);
@@ -356,6 +360,8 @@ fn doc_title(doc_type: &str) -> &'static str {
         "writeoff" => "Списание",
         "revalue" => "Переоценка",
         "inventory" => "Инвентаризация",
+        "pos_sale" => "Продажа",
+        "pos_return" => "Возврат",
         _ => "Документ",
     }
 }

@@ -103,7 +103,7 @@ pub async fn sizes_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid)
                   (SELECT bc.code FROM barcodes bc WHERE bc.sku_id = k.id AND bc.is_primary) AS "barcode?",
                   COALESCE(b.qty, 0) AS "qty!",
                   COALESCE((SELECT -sum(m.qty) FROM stock_moves m
-                            WHERE m.sku_id = k.id AND m.store_id = $1 AND m.source_type = 'pos_sale'
+                            WHERE m.sku_id = k.id AND m.store_id = $1 AND m.source_type IN ('pos_sale', 'pos_return')
                               AND m.at > now() - interval '30 days'), 0)::int AS "sold_30!",
                   (EXISTS (SELECT 1 FROM stock_moves m WHERE m.sku_id = k.id)
                    OR EXISTS (SELECT 1 FROM document_lines l WHERE l.sku_id = k.id)
@@ -193,6 +193,29 @@ pub async fn move_events(conn: &mut PgConnection, store_id: Uuid, product_id: Uu
            LEFT JOIN users u ON u.id = CASE WHEN m.is_reversal THEN d.unposted_by ELSE d.created_by END
            WHERE k.product_id = $2 AND m.store_id = $1 AND m.source_type = 'document'
            GROUP BY d.id, d.doc_type, d.number, m.is_reversal, m.sku_id, v.label, v.sort_order, u.first_name, u.last_name
+           ORDER BY v.sort_order NULLS FIRST"#,
+        store_id,
+        product_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Продажи и возвраты товара на кассе — чек на событие, по размерам (замечание 273). Номер чека — для показа.
+pub async fn check_events(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<MoveEvent>> {
+    Ok(sqlx::query_as!(
+        MoveEvent,
+        r#"SELECT c.id AS doc_id, m.source_type AS doc_type, COALESCE(c.number, 0) AS "number!", false AS "is_reversal!",
+                  min(m.at) AS "at!", sum(m.qty)::int AS "qty!",
+                  v.label AS "label?", u.first_name AS "first_name?", u.last_name AS "last_name?",
+                  NULL::text AS reasons
+           FROM stock_moves m
+           JOIN skus k ON k.id = m.sku_id
+           LEFT JOIN size_values v ON v.id = k.size_value_id
+           JOIN pos_checks c ON c.id = m.source_id
+           LEFT JOIN users u ON u.id = c.cashier_id
+           WHERE k.product_id = $2 AND m.store_id = $1 AND m.source_type IN ('pos_sale', 'pos_return')
+           GROUP BY c.id, m.source_type, c.number, m.sku_id, v.label, v.sort_order, u.first_name, u.last_name
            ORDER BY v.sort_order NULLS FIRST"#,
         store_id,
         product_id

@@ -304,7 +304,17 @@ export const api = {
   // РМК (ADR-0038): касса — расчёты и проверки на сервере.
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
   openShift: (session: string, cashStart: number) => request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart }),
-  shiftReport: (session: string) => request<ShiftReport>("GET", "/pos/shifts/current/report", { session }),
+  shiftReport: (session: string, typed: { counted?: number | null; z_sum?: number | null } = {}) => {
+    const q = [typed.counted != null ? `counted=${typed.counted}` : "", typed.z_sum != null ? `z_sum=${typed.z_sum}` : ""].filter(Boolean).join("&");
+    return request<ShiftReport>("GET", `/pos/shifts/current/report${q ? `?${q}` : ""}`, { session });
+  },
+  setShiftZ: (session: string, shiftId: string, z: { z_sum: number | null; z_number: string | null }) =>
+    request<ShiftReport>("POST", `/pos/shifts/${shiftId}/z`, { session }, z),
+  searchChecks: (session: string, q: { number: number | null; date: string | null }) => {
+    const p = [q.number != null ? `number=${q.number}` : "", q.date ? `date=${q.date}` : ""].filter(Boolean).join("&");
+    return request<CheckSummary[]>("GET", `/pos/checks/search${p ? `?${p}` : ""}`, { session });
+  },
+  checkByCode: (session: string, code: string) => request<CheckView>("GET", `/pos/checks/by-code/${encodeURIComponent(code)}`, { session }),
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
   addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
   endStaff: (session: string, userId: string) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, {}),

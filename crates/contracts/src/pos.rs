@@ -334,3 +334,20 @@ pub struct ShiftReport {
     pub z_diff: Option<i64>,
     pub held: i32,
 }
+
+/// Поиск чека для возврата (ТЗ §9.1): номер, дата `ГГГГ-ММ-ДД`; телефон — В3.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckSearch {
+    pub number: Option<i32>,
+    pub date: Option<String>,
+}
+
+/// Z-отчёт закрытой смены — дописать позже (ADR-0040 п. 1).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ZInput {
+    #[ts(type = "number | null")]
+    pub z_sum: Option<i64>,
+    pub z_number: Option<String>,
+}

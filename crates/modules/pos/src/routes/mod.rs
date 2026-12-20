@@ -1,12 +1,12 @@
 //! Маршруты `/api/v1/pos` (ТЗ §9.1). Каждый маршрут объявляет право; PIN-подтверждение — в сервисах.
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
-    CashOpInput, CheckInput, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput, PosState,
-    QuoteInput, QuoteView, ReturnInput, ShiftReport, StaffInput,
+    CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput,
+    PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, StaffInput, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -27,7 +27,10 @@ pub fn routes() -> Routes {
         .post("/quote", SELL, quote)
         .post("/checks", SELL, create_check)
         .get("/checks", SELL, shift_checks)
+        .get("/checks/search", SELL, search)
+        .get("/checks/by-code/{code}", SELL, by_code)
         .get("/checks/{id}", SELL, check)
+        .post("/shifts/{id}/z", Access::Permission(Permission::MoneyCashView), set_z)
         .post("/checks/{id}/delete-held", SELL, delete_held)
         .post("/checks/{id}/fiscal", SELL, set_fiscal)
         .post("/returns", Access::Permission(Permission::PosReturn), return_check)
@@ -42,8 +45,14 @@ async fn open_shift(State(st): State<AppState>, ctx: Ctx, Json(b): Json<OpenShif
     Ok(Json(s::open_shift(&st.db, &ctx, &b).await?))
 }
 
-async fn report(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<ShiftReport>> {
-    Ok(Json(s::report(&st.db, &ctx).await?))
+#[derive(serde::Deserialize)]
+struct ReportQuery {
+    counted: Option<i64>,
+    z_sum: Option<i64>,
+}
+
+async fn report(State(st): State<AppState>, ctx: Ctx, Query(q): Query<ReportQuery>) -> AppResult<Json<ShiftReport>> {
+    Ok(Json(s::report(&st.db, &ctx, q.counted, q.z_sum).await?))
 }
 
 async fn close_shift(
@@ -85,6 +94,27 @@ async fn set_fiscal(
     Json(b): Json<FiscalInput>,
 ) -> AppResult<Json<CheckView>> {
     Ok(Json(s::set_fiscal(&st.db, &ctx, id, &b).await?))
+}
+
+async fn search(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Query(q): Query<CheckSearch>,
+) -> AppResult<Json<Vec<CheckSummary>>> {
+    Ok(Json(s::search(&st.db, &ctx, &q).await?))
+}
+
+async fn by_code(State(st): State<AppState>, ctx: Ctx, Path(code): Path<String>) -> AppResult<Json<CheckView>> {
+    Ok(Json(s::by_code(&st.db, &ctx, &code).await?))
+}
+
+async fn set_z(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<ZInput>,
+) -> AppResult<Json<ShiftReport>> {
+    Ok(Json(s::set_z(&st.db, &ctx, id, &b).await?))
 }
 
 async fn delete_held(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {

@@ -586,3 +586,59 @@ pub async fn set_fiscal(conn: &mut PgConnection, id: Uuid, fiscal: Option<&str>)
         .await?;
     Ok(())
 }
+
+/// Чек продажи магазина по номеру (скан штрихкода чека, поиск для возврата).
+pub async fn sale_by_number(conn: &mut PgConnection, store_id: Uuid, number: i32) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM pos_checks WHERE store_id = $1 AND kind = 'sale' AND number = $2 AND status <> 'held'",
+        store_id,
+        number
+    )
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Чеки продажи для возврата: по номеру и/или дате (ТЗ §9.1; телефон — В3), новые сверху, до 100.
+pub async fn search_sales(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    number: Option<i32>,
+    date: Option<chrono::NaiveDate>,
+) -> AppResult<Vec<SummaryRow>> {
+    Ok(sqlx::query_as!(
+        SummaryRow,
+        r#"SELECT c.id, c.kind, c.number, c.at, c.status,
+                  (SELECT COALESCE(sum(l.qty), 0) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
+                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?"
+           FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id
+           JOIN tenants t ON t.id = c.tenant_id
+           WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'
+             AND ($2::int IS NULL OR c.number = $2)
+             AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)
+           ORDER BY c.at DESC
+           LIMIT 100"#,
+        store_id,
+        number,
+        date
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Z-отчёт закрытой смены дописывается позже (ADR-0040 п. 1).
+pub async fn set_z(
+    conn: &mut PgConnection,
+    shift_id: Uuid,
+    z_sum: Option<i64>,
+    z_number: Option<&str>,
+) -> AppResult<u64> {
+    Ok(sqlx::query!(
+        "UPDATE shifts SET z_sum = $2, z_number = $3 WHERE id = $1 AND status = 'closed'",
+        shift_id,
+        z_sum,
+        z_number
+    )
+    .execute(conn)
+    .await?
+    .rows_affected())
+}
