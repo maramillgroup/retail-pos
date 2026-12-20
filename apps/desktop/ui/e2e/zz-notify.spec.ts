@@ -74,7 +74,10 @@ test("уведомление «Смена закрыта с расхождени
   await banner.getByRole("button", { name: "Закрыть уведомление" }).click();
   await expect(banner).toHaveCount(0);
   // Счётчик обновляется при переходе и раз в 20 с.
-  await expect(page.getByRole("button", { name: `Уведомления: непрочитанных ${before + 1}` })).toBeVisible({ timeout: 30_000 });
+  // Счётчик вырос (могут прийти и другие уведомления — например, «Смена не закрыта к 23:00» вечером).
+  const unread = async () => Number(((await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).getAttribute("aria-label")) ?? "").replace(/\D/g, ""));
+  await expect.poll(unread, { timeout: 30_000 }).toBeGreaterThan(before);
+  const grown = await unread();
 
   // Центр уведомлений: строка нажимается целиком, справа «›»; Esc закрывает.
   const counter = page.getByRole("button", { name: /^Уведомления: непрочитанных/ });
@@ -93,7 +96,7 @@ test("уведомление «Смена закрыта с расхождени
   await expect(page).toHaveURL(/#\/money\/shifts\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: new RegExp(`^Смена № ${no} · `) })).toBeVisible();
   // Прочитано: счётчик уменьшился.
-  await expect(page.getByRole("button", { name: `Уведомления: непрочитанных ${before}` })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(unread, { timeout: 30_000 }).toBeLessThan(grown);
 
   // Задача 4: журнал «Все уведомления» — из подвала центра; в боковом меню его нет; поиск, фильтры и таблетки.
   await expect(page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: /Уведомления/ })).toHaveCount(0);
