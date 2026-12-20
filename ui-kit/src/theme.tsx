@@ -21,11 +21,11 @@ export function themeOf(v: unknown): ThemeId {
 
 /**
  * Выбор темы плитками (ADR-0045): на каждой — маленький образец в цветах своей темы (меню, строка, кнопка); выбор
- * применяется сразу.
+ * применяется сразу — это не «несохранённая правка» панели (`data-no-dirty`).
  */
 export function ThemePicker({ value, onChange }: { value: ThemeId; onChange: (t: ThemeId) => void }) {
   return (
-    <div className="uk-themes" role="radiogroup" aria-label="Тема">
+    <div className="uk-themes" role="radiogroup" aria-label="Тема" data-no-dirty>
       {THEMES.map(([id, name]) => (
         <button key={id} type="button" role="radio" aria-checked={id === value} className="uk-themes__tile" onClick={() => onChange(id)}>
           <span className="uk-theme-sample" data-theme={id} aria-hidden="true">

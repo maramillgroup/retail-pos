@@ -48,10 +48,11 @@ export function ProfilePanel({
   const [theme, setTheme] = useState<Theme>(prefs.theme());
   const [scale, setScale] = useState<Scale>(prefs.scale());
   const look = (t: Theme, n: Scale) => {
+    // Сохраняется только то, что поменяли.
+    if (t !== theme) prefs.saveTheme(t);
+    if (n !== scale) prefs.saveScale(n);
     setTheme(t);
     setScale(n);
-    prefs.saveTheme(t);
-    prefs.saveScale(n);
     applyLook(t, n);
   };
   const [resetDone, setResetDone] = useState(false);

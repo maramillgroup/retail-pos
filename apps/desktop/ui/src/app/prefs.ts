@@ -41,10 +41,19 @@ let session = "";
 const mine = new Map<string, unknown>();
 
 /** Записать личную настройку: в память — сразу, на сервер — без ожидания. */
+/** Сохранения настроек уходят на сервер по очереди: быстрая смена темы или масштаба не даёт старому значению
+ * перезаписать новое (ответы параллельных запросов приходят в любом порядке). */
+let saving: Promise<void> = Promise.resolve();
+
 function setMine(key: string, value: unknown) {
   if (value === null) mine.delete(key);
   else mine.set(key, value);
-  if (session) void api.savePref(session, { key, value: value === null ? null : value }).catch(() => undefined);
+  const s = session;
+  if (!s) return;
+  saving = saving.then(() => api.savePref(s, { key, value: value === null ? null : value }).then(
+    () => undefined,
+    () => undefined,
+  ));
 }
 
 /** Токен компьютера в памяти окна (из хранилища ОС или, в браузере, из хранилища окна). */
