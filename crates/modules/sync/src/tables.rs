@@ -57,6 +57,7 @@ pub const NOT_COPIED: &[&str] = &[
     "sync_batches",
     "sync_state",
     "storefront_settings",
+    "carts",
 ];
 
 pub fn known(t: &str) -> bool {
@@ -69,23 +70,30 @@ pub fn quote(id: &str) -> String {
 
 /// Колонки таблицы и её первичного ключа — из каталога БД.
 pub struct Shape {
+    /// Колонки, которые вставляются (без вычисляемых `GENERATED ... STORED`).
     pub columns: Vec<String>,
+    /// Колонки с номером от базы (`GENERATED ALWAYS AS IDENTITY`): вставляются как есть, не обновляются.
+    pub identity: Vec<String>,
     pub pk: Vec<String>,
     /// У роли сервера есть UPDATE (у журнала действий его нет — строки только добавляются).
     pub can_update: bool,
 }
 
 pub async fn shape(conn: &mut PgConnection, t: &str) -> AppResult<Shape> {
-    let columns: Vec<String> = sqlx::query(
-        "SELECT a.attname::text AS name FROM pg_attribute a
-         WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+    let cols = sqlx::query(
+        "SELECT a.attname::text AS name, a.attidentity::text AS ident FROM pg_attribute a
+         WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
+         ORDER BY a.attnum",
     )
     .bind(t)
     .fetch_all(&mut *conn)
-    .await?
-    .iter()
-    .map(|r| r.get::<String, _>("name"))
-    .collect();
+    .await?;
+    let columns: Vec<String> = cols.iter().map(|r| r.get::<String, _>("name")).collect();
+    let identity: Vec<String> = cols
+        .iter()
+        .filter(|r| !r.get::<String, _>("ident").is_empty())
+        .map(|r| r.get::<String, _>("name"))
+        .collect();
     let pk: Vec<String> = sqlx::query(
         "SELECT a.attname::text AS name FROM pg_index i
          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
@@ -103,6 +111,7 @@ pub async fn shape(conn: &mut PgConnection, t: &str) -> AppResult<Shape> {
         .await?;
     Ok(Shape {
         columns,
+        identity,
         pk,
         can_update,
     })
@@ -112,7 +121,12 @@ pub async fn shape(conn: &mut PgConnection, t: &str) -> AppResult<Shape> {
 pub async fn upsert(conn: &mut PgConnection, t: &str, s: &Shape, row: &serde_json::Value) -> AppResult<()> {
     let tq = quote(t);
     let pk = s.pk.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", ");
-    let rest: Vec<&String> = s.columns.iter().filter(|c| !s.pk.contains(c)).collect();
+    let rest: Vec<&String> = s
+        .columns
+        .iter()
+        .filter(|c| !s.pk.contains(c) && !s.identity.contains(c))
+        .collect();
+    let all = s.columns.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", ");
     let action = if rest.is_empty() || !s.can_update {
         "DO NOTHING".to_owned()
     } else {
@@ -124,8 +138,14 @@ pub async fn upsert(conn: &mut PgConnection, t: &str, s: &Shape, row: &serde_jso
             .join(", ");
         format!("DO UPDATE SET ({cols}) = ROW({ex})")
     };
-    let sql =
-        format!("INSERT INTO {tq} SELECT * FROM jsonb_populate_record(NULL::{tq}, $1) ON CONFLICT ({pk}) {action}");
+    let overriding = if s.identity.is_empty() {
+        ""
+    } else {
+        "OVERRIDING SYSTEM VALUE "
+    };
+    let sql = format!(
+        "INSERT INTO {tq} ({all}) {overriding}SELECT {all} FROM jsonb_populate_record(NULL::{tq}, $1) ON CONFLICT ({pk}) {action}"
+    );
     sqlx::query(&sql).bind(row).execute(conn).await?;
     Ok(())
 }
@@ -140,5 +160,21 @@ pub async fn delete(conn: &mut PgConnection, t: &str, s: &Shape, pk: &serde_json
             .join(" AND ");
     let sql = format!("DELETE FROM {tq} t USING jsonb_populate_record(NULL::{tq}, $1) r WHERE {cond}");
     sqlx::query(&sql).bind(pk).execute(conn).await?;
+    Ok(())
+}
+
+/// После загрузки строк с номерами от базы — счётчик номера дальше самого большого номера.
+pub async fn bump_identity(conn: &mut PgConnection, t: &str, s: &Shape) -> AppResult<()> {
+    let tq = quote(t);
+    for c in &s.identity {
+        let cq = quote(c);
+        sqlx::query(&format!(
+            "SELECT setval(pg_get_serial_sequence($1, $2), coalesce((SELECT max({cq}) FROM {tq}), 0) + 1, false)"
+        ))
+        .bind(t)
+        .bind(c)
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(())
 }

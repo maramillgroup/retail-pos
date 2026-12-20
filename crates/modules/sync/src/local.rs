@@ -172,6 +172,7 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
             for r in rows {
                 tables::upsert(&mut tx, name, &s, r).await?;
             }
+            tables::bump_identity(&mut tx, name, &s).await?;
         }
     }
     sqlx::query(
@@ -272,7 +273,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
         .await?;
     let row = sqlx::query(
         "SELECT last_ok_at, offline_since, last_error,
-                coalesce(last_ok_at > now() - $1 * interval '1 second', false) AS online
+                (offline_since IS NULL AND coalesce(last_ok_at > now() - $1 * interval '1 second', false)) AS online
          FROM sync_state WHERE id = 1",
     )
     .bind(ONLINE_WINDOW_SECS)
