@@ -4,9 +4,9 @@ use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::pos::{
-    CartLineInput, CartLineView, CashOpInput, CheckInput, CheckLineView, CheckSummary, CheckView, CloseShiftInput,
-    FiscalInput, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView, ReturnInput, ShiftReport, ShiftView,
-    Shortage, StaffInput, StaffOnShift,
+    CartLineInput, CartLineView, CashOpInput, CheckInput, CheckLineView, CheckSearch, CheckSummary, CheckView,
+    CloseShiftInput, FiscalInput, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView, ReturnInput,
+    ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::{Currency, Money};
@@ -766,7 +766,8 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     if cash > drawer {
         return Err(AppError::Validation("В кассе не хватает наличных для возврата".into()));
     }
-    let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "check").await?;
+    // Возврат — своя серия номеров (замечание 276).
+    let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "return").await?;
     let fiscal = input.fiscal_number.as_deref().map(str::trim).filter(|f| !f.is_empty());
     r::insert_check(
         &mut tx,
@@ -1042,4 +1043,100 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
     let rep = report_in(&mut tx, closed).await?;
     tx.commit().await?;
     Ok(rep)
+}
+
+/// Код штрихкода чека: `99` + номер из 10 цифр (ADR-0040 п. 2); номер цифрами — тоже.
+pub fn check_number_from_code(code: &str) -> Option<i32> {
+    let c = code.trim();
+    if !c.chars().all(|ch| ch.is_ascii_digit()) || c.is_empty() {
+        return None;
+    }
+    let digits = if c.len() == 12 && c.starts_with("99") {
+        &c[2..]
+    } else {
+        c
+    };
+    digits
+        .parse::<i64>()
+        .ok()
+        .and_then(|n| i32::try_from(n).ok())
+        .filter(|n| *n > 0)
+}
+
+/// Чек продажи по скану его штрихкода — сразу к возврату (ADR-0040 п. 2).
+pub async fn by_code(db: &Db, ctx: &Ctx, code: &str) -> AppResult<CheckView> {
+    let store = ctx.device()?.store_id;
+    let number = check_number_from_code(code).ok_or(AppError::NotFound)?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let id = r::sale_by_number(&mut tx, store, number)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// Чеки продажи для возврата — по номеру и дате (ТЗ §9.1; по телефону — В3).
+pub async fn search(db: &Db, ctx: &Ctx, q: &CheckSearch) -> AppResult<Vec<CheckSummary>> {
+    let store = ctx.device()?.store_id;
+    let date = match q.date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => Some(
+            chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")
+                .map_err(|_| AppError::Validation("Дата чека — ДД.ММ.ГГГГ".into()))?,
+        ),
+        None => None,
+    };
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let list = r::search_sales(&mut tx, store, q.number, date)
+        .await?
+        .into_iter()
+        .map(summary)
+        .collect();
+    tx.commit().await?;
+    Ok(list)
+}
+
+/// Z-отчёт закрытой смены дописывает владелец или управляющий (право «касса, смены»), с записью в журнал;
+/// расхождение с выручкой считается заново при показе смены (ADR-0040 п. 1).
+pub async fn set_z(db: &Db, ctx: &Ctx, shift_id: Uuid, input: &ZInput) -> AppResult<ShiftReport> {
+    let z_number = input.z_number.as_deref().map(str::trim).filter(|z| !z.is_empty());
+    if z_number.is_some_and(|z| z.chars().count() > 40) {
+        return Err(AppError::Validation("Номер Z-отчёта — до 40 символов".into()));
+    }
+    if input.z_sum.is_some_and(|z| z < 0) {
+        return Err(AppError::Validation("Сумма Z-отчёта — не меньше нуля".into()));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if r::set_z(&mut tx, shift_id, input.z_sum, z_number).await? == 0 {
+        return Err(AppError::Validation("Z-отчёт дописывается в закрытой смене".into()));
+    }
+    record(
+        &mut tx,
+        ctx,
+        "shifts",
+        shift_id,
+        Action::Update,
+        Confirmed::None,
+        serde_json::json!({ "z_sum": input.z_sum, "z_number": z_number }),
+    )
+    .await?;
+    let shift = r::shift(&mut tx, shift_id).await?.ok_or(AppError::NotFound)?;
+    let rep = report_in(&mut tx, shift).await?;
+    tx.commit().await?;
+    Ok(rep)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_number_from_code;
+
+    #[test]
+    fn check_code_to_number() {
+        assert_eq!(check_number_from_code("990000000123"), Some(123));
+        assert_eq!(check_number_from_code("417"), Some(417));
+        // Штрихкод товара (13 цифр) — не номер чека.
+        assert_eq!(check_number_from_code("2000000000428"), None);
+        assert_eq!(check_number_from_code("abc"), None);
+        assert_eq!(check_number_from_code("0"), None);
+    }
 }

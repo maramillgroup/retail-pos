@@ -319,3 +319,135 @@ async fn shift_sale_return_cash_and_close() {
     assert_eq!(events, 4);
     t.drop().await;
 }
+
+/// Замечания к кассе b1.9: 273 — продажа и возврат в истории товара, «Продано за 30 дней» за вычетом возвратов;
+/// 275 — чек для возврата по номеру, дате и скану штрихкода; 276 — своя серия номеров у возврата; 272 — смена без
+/// Z-отчёта закрывается, Z дописывает владелец (ADR-0040).
+#[tokio::test]
+async fn history_search_return_series_and_late_z() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, _, refs) = receipt(&app, &owner).await;
+    let reason = id(&refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "return")
+        .unwrap()["id"]);
+    post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    let a = Uuid::now_v7();
+    let sale = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": a, "lines": [{ "sku_id": sku37, "qty": 1 }], "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] })).await;
+    assert_eq!(sale.status, StatusCode::OK, "{:?}", sale.body);
+    let number = sale.body["number"].as_i64().unwrap();
+
+    // 275: по номеру, по дате, по штрихкоду чека.
+    let by_no = get(&app, &owner, &format!("/api/v1/pos/checks/search?number={number}")).await;
+    assert_eq!(by_no.body.as_array().map(Vec::len), Some(1), "{:?}", by_no.body);
+    let today = chrono::Utc::now().date_naive().to_string();
+    let by_date = get(&app, &owner, &format!("/api/v1/pos/checks/search?date={today}")).await;
+    assert!(!by_date.body.as_array().unwrap().is_empty(), "{:?}", by_date.body);
+    let code = format!("99{number:010}");
+    let scanned = get(&app, &owner, &format!("/api/v1/pos/checks/by-code/{code}")).await;
+    assert_eq!(scanned.body["id"], json!(a), "{:?}", scanned.body);
+
+    // 276: возврат — своя серия, № 1.
+    let line = id(&sale.body["lines"][0]["id"]);
+    let ret = post(&app, &owner, "/api/v1/pos/returns", json!({ "id": Uuid::now_v7(), "original_check_id": a, "lines": [{ "line_id": line, "qty": 1 }], "reason_id": reason, "reason_text": null, "confirmation": pin(PIN) })).await;
+    assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
+    assert_eq!(ret.body["number"].as_i64(), Some(1));
+
+    // 273: история товара — продажа и возврат; «Продано за 30 дней» = 0.
+    let card_id: Uuid = sqlx::query_scalar("SELECT product_id FROM skus WHERE id = $1")
+        .bind(sku37)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let h = get(&app, &owner, &format!("/api/v1/stock/products/{card_id}/history")).await;
+    let titles: Vec<&str> = h
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["title"].as_str())
+        .collect();
+    assert!(titles.contains(&"Продажа") && titles.contains(&"Возврат"), "{titles:?}");
+    let card = get(&app, &owner, &format!("/api/v1/stock/products/{card_id}/card")).await;
+    let size = card.body["sizes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["sku_id"] == json!(sku37))
+        .unwrap()
+        .clone();
+    assert_eq!(size["sold_30"].as_i64(), Some(0), "{size:?}");
+
+    // 272: закрытие без Z — можно; Z дописывает владелец, расхождение с выручкой пересчитано.
+    let closed = post(&app, &owner, "/api/v1/pos/shifts/current/close", json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null, "z_number": null, "drop_held": false })).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    assert_eq!(closed.body["z_sum"], Value::Null);
+    let shift = id(&closed.body["shift"]["id"]);
+    let z = post(
+        &app,
+        &owner,
+        &format!("/api/v1/pos/shifts/{shift}/z"),
+        json!({ "z_sum": 100, "z_number": "Z-1" }),
+    )
+    .await;
+    assert_eq!(z.status, StatusCode::OK, "{:?}", z.body);
+    assert_eq!(
+        (z.body["z_sum"].as_i64(), z.body["z_diff"].as_i64()),
+        (Some(100), Some(100))
+    );
+    t.drop().await;
+}
+
+/// ADR-0040 п. 3 (замечание 229): миграция убирает пустой размер без движений (с журналом), размеры с движениями
+/// остаются.
+#[tokio::test]
+async fn unused_sizes_are_removed_by_migration() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, _, _) = receipt(&app, &owner).await;
+    let product: Uuid = sqlx::query_scalar("SELECT product_id FROM skus WHERE id = $1")
+        .bind(sku37)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    // Пустой размер 40 — как от старого удалённого черновика.
+    let empty = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO skus (id, tenant_id, product_id, size_value_id) SELECT $1, tenant_id, product_id, NULL FROM skus WHERE id = $2",
+    )
+    .bind(empty)
+    .bind(sku37)
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../crates/modules/pos/migrations/140003_drop_unused_sizes.up.sql"
+    ))
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let left: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM skus WHERE product_id = $1")
+        .bind(product)
+        .fetch_all(&t.owner)
+        .await
+        .unwrap();
+    assert!(!left.contains(&empty) && left.contains(&sku37), "{left:?}");
+    let logged: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity_id = $1 AND diff->>'removed_sku_id' = $2")
+            .bind(product)
+            .bind(empty.to_string())
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(logged, 1);
+    t.drop().await;
+}
