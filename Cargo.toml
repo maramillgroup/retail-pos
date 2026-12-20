@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-exclude = ["apps/desktop/src-tauri"]
+exclude = ["apps/desktop/src-tauri", "third_party/postgresql_embedded"]
 members = [
     "crates/domain",
     "crates/contracts",
@@ -81,8 +81,19 @@ unwrap_used = "deny"
 expect_used = "deny"
 float_arithmetic = "deny"
 
+# Сервер учёта и сервер на ПК (ADR-0047 п. 5): без отладочных символов и с межмодульной оптимизацией — меньше файл
+# установщика.
+[profile.release]
+strip = true
+lto = "thin"
+
 [profile.dev]
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Встроенная PostgreSQL сервера на ПК (ADR-0047 п. 5): архив — `static`, а не `const`, чтобы он попадал в файл программы
+# один раз. Копия postgresql_embedded 0.20.0 (лицензия Apache-2.0 OR MIT), правка — в src/settings.rs.
+[patch.crates-io]
+postgresql_embedded = { path = "third_party/postgresql_embedded" }

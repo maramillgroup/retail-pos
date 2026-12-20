@@ -13,3 +13,4 @@ apps/desktop/ui/mockups-out/
 apps/desktop/ui/showcase-out/
 # Логи прогонов CI и отладки (замечание 228)
 *.log
+__pycache__/
