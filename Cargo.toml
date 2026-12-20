@@ -81,6 +81,12 @@ unwrap_used = "deny"
 expect_used = "deny"
 float_arithmetic = "deny"
 
+# Сервер учёта и сервер на ПК (ADR-0047 п. 5): без отладочных символов и с межмодульной оптимизацией — меньше файл
+# установщика.
+[profile.release]
+strip = true
+lto = "thin"
+
 [profile.dev]
 debug = "line-tables-only"
 
