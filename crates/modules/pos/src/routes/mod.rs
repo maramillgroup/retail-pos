@@ -6,7 +6,8 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
     CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput,
-    PosState, QuoteInput, QuoteView, ReturnInput, ShiftDetail, ShiftReport, StaffInput, StaffPerson, ZInput,
+    PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ShiftDetail, ShiftList, ShiftQuery,
+    ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -37,6 +38,13 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::MoneyCashView),
             shift_detail,
         )
+        .get("/receipts", Access::Permission(Permission::SalesReceiptsView), receipts)
+        .get(
+            "/receipts/{id}",
+            Access::Permission(Permission::SalesReceiptsView),
+            receipt,
+        )
+        .get("/shifts", Access::Permission(Permission::MoneyCashView), shifts)
         .post("/checks/{id}/delete-held", SELL, delete_held)
         .post("/checks/{id}/fiscal", SELL, set_fiscal)
         .post("/returns", Access::Permission(Permission::PosReturn), return_check)
@@ -142,4 +150,18 @@ async fn cash_op(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CashOpInput
 
 async fn shift_detail(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<ShiftDetail>> {
     Ok(Json(s::shift_detail(&st.db, &ctx, id).await?))
+}
+
+/// «Продажи › Чеки» (макет Trade; замечания 274 / 324).
+async fn receipts(State(st): State<AppState>, ctx: Ctx, Query(q): Query<ReceiptQuery>) -> AppResult<Json<ReceiptList>> {
+    Ok(Json(s::lists::receipts(&st.db, &ctx, &q).await?))
+}
+
+async fn receipt(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<CheckView>> {
+    Ok(Json(s::lists::receipt(&st.db, &ctx, id).await?))
+}
+
+/// «Деньги › Касса» — смены (макет Shifts; замечания 274 / 324).
+async fn shifts(State(st): State<AppState>, ctx: Ctx, Query(q): Query<ShiftQuery>) -> AppResult<Json<ShiftList>> {
+    Ok(Json(s::lists::shifts(&st.db, &ctx, &q).await?))
 }

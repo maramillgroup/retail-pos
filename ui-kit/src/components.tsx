@@ -275,3 +275,18 @@ export function Toast({ message, onDone }: { message: string; onDone: () => void
     </div>
   );
 }
+
+/** Плашки-показатели над списком (макет Shifts: «Сейчас», «В кассе наличными», «Смен в ноябре»). */
+export function KpiCards({ label, items }: { label: string; items: { label: string; value: string; sub?: string }[] }) {
+  return (
+    <div className="uk-kpis" role="group" aria-label={label}>
+      {items.map((k) => (
+        <div key={k.label} className="uk-kpi">
+          <small>{k.label}</small>
+          <b>{k.value}</b>
+          {k.sub && <span>{k.sub}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}

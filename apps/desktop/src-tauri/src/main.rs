@@ -8,6 +8,7 @@ mod local_server;
 mod os_notify;
 mod printing;
 mod secret;
+mod share;
 
 use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -136,6 +137,8 @@ fn main() {
             save_file,
             local_server::local_api,
             os_notify::os_notify,
+            share::share_pdf,
+            share::share_file,
             selftest_log
         ])
         .setup(|app| {

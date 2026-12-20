@@ -27,6 +27,7 @@ export function ConfirmDialog({
   blocked,
   danger = true,
   pin = true,
+  top,
   onConfirm,
   onClose,
 }: {
@@ -43,6 +44,8 @@ export function ConfirmDialog({
   danger?: boolean;
   /** Без PIN — простое «Отмена / действие» (удаление черновика). */
   pin?: boolean;
+  /** Поверх окон кассы (PIN в кассе — тот же компонент, замечание 352). */
+  top?: boolean;
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -119,7 +122,7 @@ export function ConfirmDialog({
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
   return (
-    <div className="uk-cf-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="uk-cf-bg" data-top={top ? "true" : undefined} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className={`uk-cf uk-cf--pin uk-cf--${variant}`}
         role="dialog"

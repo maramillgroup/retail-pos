@@ -2,7 +2,7 @@ import { Button, SelectBox } from "./components";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
-import { formatDateTime, formatMoney, phoneError, phoneText } from "./format";
+import { formatDateTime, formatMoney } from "./format";
 import { alignOfTitle } from "./table";
 import { MoneyValue, sheetRows } from "./xlsx";
 
@@ -19,7 +19,7 @@ function dmyNow(): string {
 /** Копии печати — целое от 1 до 99. */
 const COPIES: NumberRules = { decimals: 0, min: 1, max: 99 };
 
-export type ShareOutput = "print" | "save" | "wa";
+export type ShareOutput = "print" | "share" | "save" | "wa";
 export type ShareFile = "pdf" | "xlsx";
 
 export interface ShareSettings {
@@ -64,16 +64,15 @@ const MARGIN_HINT: Record<ShareSettings["margins"], string> = {
 };
 
 /**
- * «Поделиться» (макеты ReceiptList 05-share / 07-share-save, Receipt 04-share / 08-share-whatsapp):
- * слева вывод, состав и настройки, справа предварительный просмотр. Печать идёт через окно печати
- * системы — принтер выбирается там.
+ * «Поделиться» (макеты ReceiptList 05-share / 07-share-save, Receipt 04-share; ADR-0044 п. 3, замечание 329): одно
+ * окно — слева формат (PDF / Excel), состав и вид листа, справа образец; внизу «Печать · Поделиться · Сохранить».
+ * «Печать» — окно печати системы (принтер выбирается там), «Поделиться» — меню системы с файлом, «Сохранить» — файл.
  */
 export function ShareDialog({
   title,
   subtitle,
   defaultFileName,
   canExcel,
-  whatsapp,
   phone,
   waMessage,
   parts,
@@ -89,7 +88,7 @@ export function ShareDialog({
   /** Имя файла без расширения. */
   defaultFileName: string;
   canExcel: boolean;
-  /** Кому в WhatsApp: «поставщику». Без него вывода WhatsApp нет. */
+  /** Устарело: WhatsApp — через «Поделиться» системы (ADR-0044 п. 3). */
   whatsapp?: string;
   /** Номер WhatsApp из карточки (поставщика, покупателя) — подставляется в поле «Кому». */
   phone?: string;
@@ -128,12 +127,13 @@ export function ShareDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const excel = s.output === "save" && s.file === "xlsx";
+  // Формат — сверху окна; «Печать» всегда листом A4 / A5, «Поделиться» и «Сохранить» — выбранным форматом (ADR-0044 п. 3).
+  const excel = s.file === "xlsx";
   const ext = excel ? ".xlsx" : ".pdf";
   const fileName = `${s.fileName.trim()}${ext}`;
   // Имя файла без расширения: пусто и знаки / \ : * ? " < > | — ошибка; копии 1–99 — ошибка, а не молчаливая правка
   // (замечания 18, 21 к b1.3).
-  const nameError = s.output !== "save" ? null : !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Имя файла не должно содержать знаки / \\ : * ? \" < > |" : null;
+  const nameError = !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Имя файла не должно содержать знаки / \\ : * ? \" < > |" : null;
   const [copiesText, setCopiesText] = useState("1");
   // Предпросмотр на узком окне: лист уменьшается под ширину области, а не обрезается (замечание 122 к b1.6).
   const prevRef = useRef<HTMLDivElement>(null);
@@ -155,15 +155,16 @@ export function ShareDialog({
     ro.observe(box);
     return () => ro.disconnect();
   }, [s.orientation, s.output, s.file]);
-  const copiesError = s.output === "print" ? numberError(copiesText, COPIES) : null;
-  const phoneErr = s.output === "wa" ? (s.phone.trim() ? phoneError(s.phone) : "Введите номер") : null;
-  const blocked = Boolean(nameError || copiesError || phoneErr);
-  const okLabel = s.output === "print" ? "Печать" : s.output === "wa" ? "Отправить" : excel ? "Сохранить Excel" : "Сохранить PDF";
-  const outs: { value: ShareOutput; label: string; icon: IconName }[] = [
-    { value: "print", label: "Печать", icon: "print" },
-    { value: "save", label: "Сохранить как", icon: "file" },
-  ];
-  if (whatsapp) outs.push({ value: "wa", label: "WhatsApp", icon: "whatsapp" });
+  const copiesError = numberError(copiesText, COPIES);
+  // Одно окно, внизу «Печать · Поделиться · Сохранить» — одинаково на Mac и Windows (ADR-0044 п. 3, замечание 329).
+  const go = (output: ShareOutput, e: { currentTarget: HTMLElement }) => {
+    const bad = output === "print" ? copiesError : nameError;
+    if (bad) {
+      e.currentTarget.closest(".uk-sh")?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
+    onDone(output === "print" ? { ...s, output, file: "pdf", fileName: `${s.fileName.trim()}.pdf` } : { ...s, output, fileName });
+  };
   const togglePart = (p: SharePart, on: boolean) => {
     const next = on ? [...s.parts, p.key] : s.parts.filter((k) => k !== p.key);
     const forms = (parts ?? []).filter((x) => x.form).map((x) => x.key);
@@ -188,7 +189,17 @@ export function ShareDialog({
             </button>
           </header>
           <div className="uk-sh__body">
-            <Seg label="Вывод" value={s.output} onChange={(v) => set({ output: v })} options={outs} />
+            {canExcel && (
+              <Seg
+                label="Формат"
+                value={s.file}
+                onChange={(v) => set({ file: v })}
+                options={[
+                  { value: "pdf" as const, label: "PDF" },
+                  { value: "xlsx" as const, label: "Excel" },
+                ]}
+              />
+            )}
             {parts && parts.length > 0 && (
               <div className="uk-sh__field">
                 <span className="uk-sh__lbl">Состав</span>
@@ -204,83 +215,39 @@ export function ShareDialog({
               </div>
             )}
             <div className="uk-sh__set">
-              {s.output === "print" && (
-                <>
-                  <Field label="Принтер">
-                    {(fid) => (
-                      <span id={fid} className="uk-sh__input uk-sh__fixed" title="Принтер выбирается в окне печати системы">
-                        Выбирается в окне печати системы
+              <Field label="Имя файла">
+                {(fid) => (
+                  <span className={nameError ? "uk-numf uk-numf--err" : "uk-numf"}>
+                    <span className="uk-sh__name">
+                      <input id={fid} className="uk-sh__input" autoComplete="off" spellCheck={false} aria-invalid={nameError ? true : undefined} value={s.fileName} onChange={(e) => set({ fileName: e.target.value })} />
+                      <span className="uk-sh__ext">{ext}</span>
+                    </span>
+                    {nameError && (
+                      <span className="uk-numf__err" role="alert">
+                        {nameError}
                       </span>
                     )}
-                  </Field>
-                  <div className="uk-sh__two">
-                    <Field label="Копии">
-                      {(fid) => (
-                        <NumberField
-                          id={fid}
-                          className="uk-sh__input"
-                          rules={COPIES}
-                          value={copiesText}
-                          onChange={(v) => {
-                            setCopiesText(v);
-                            const n = parseNumber(v, COPIES);
-                            if (n !== null) set({ copies: n });
-                          }}
-                        />
-                      )}
-                    </Field>
-                    <FormatField value={s.format} onChange={(v) => set({ format: v })} />
-                  </div>
-                </>
-              )}
-              {s.output === "save" && (
-                <>
-                  {canExcel && (
-                    <Seg
-                      label="Тип файла"
-                      value={s.file}
-                      onChange={(v) => set({ file: v })}
-                      options={[
-                        { value: "pdf" as const, label: "PDF" },
-                        { value: "xlsx" as const, label: "Excel" },
-                      ]}
+                  </span>
+                )}
+              </Field>
+              <div className="uk-sh__two">
+                <Field label="Копии при печати">
+                  {(fid) => (
+                    <NumberField
+                      id={fid}
+                      className="uk-sh__input"
+                      rules={COPIES}
+                      value={copiesText}
+                      onChange={(v) => {
+                        setCopiesText(v);
+                        const n = parseNumber(v, COPIES);
+                        if (n !== null) set({ copies: n });
+                      }}
                     />
                   )}
-                  <Field label="Имя файла">
-                    {(fid) => (
-                      <span className={nameError ? "uk-numf uk-numf--err" : "uk-numf"}>
-                        <span className="uk-sh__name">
-                          <input id={fid} className="uk-sh__input" autoComplete="off" spellCheck={false} aria-invalid={nameError ? true : undefined} value={s.fileName} onChange={(e) => set({ fileName: e.target.value })} />
-                          <span className="uk-sh__ext">{ext}</span>
-                        </span>
-                        {nameError && (
-                          <span className="uk-numf__err" role="alert">
-                            {nameError}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </Field>
-                  {!excel && <FormatField value={s.format} onChange={(v) => set({ format: v })} />}
-                </>
-              )}
-              {s.output === "wa" && (
-                <>
-                  <Field label={`Кому — номер WhatsApp ${whatsapp ?? ""}`}>
-                    {(fid) => (
-                      <span className={phoneErr && s.phone ? "uk-numf uk-numf--err" : "uk-numf"}>
-                        <input id={fid} className="uk-sh__input" type="tel" inputMode="tel" autoComplete="off" placeholder="+7 7__ ___ __ __" aria-invalid={phoneErr && s.phone ? true : undefined} value={s.phone} onChange={(e) => set({ phone: phoneText(e.target.value) })} />
-                        {phoneErr && s.phone && (
-                          <span className="uk-numf__err" role="alert">
-                            {phoneErr}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </Field>
-                  <span className="uk-sh__hint">Уйдёт файлом PDF с коротким сообщением.</span>
-                </>
-              )}
+                </Field>
+                {!excel && <FormatField value={s.format} onChange={(v) => set({ format: v })} />}
+              </div>
               {!excel && (
                 <>
                   <Seg
@@ -326,19 +293,15 @@ export function ShareDialog({
             <Button variant="secondary" size="lg" onClick={onClose}>
               Отмена
             </Button>
-            {/* Кнопка не гаснет — как в остальных формах: с ошибкой нажатие ведёт к полю с ошибкой (замечание 123 к b1.6). */}
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={(e) => {
-                if (blocked) {
-                  e.currentTarget.closest(".uk-sh")?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-                  return;
-                }
-                onDone({ ...s, fileName });
-              }}
-            >
-              {okLabel}
+            {/* Кнопки не гаснут — как в остальных формах: с ошибкой нажатие ведёт к полю с ошибкой (замечание 123 к b1.6). */}
+            <Button variant="secondary" size="lg" onClick={(e) => go("print", e)}>
+              Печать
+            </Button>
+            <Button variant="secondary" size="lg" onClick={(e) => go("share", e)}>
+              Поделиться
+            </Button>
+            <Button variant="primary" size="lg" onClick={(e) => go("save", e)}>
+              Сохранить
             </Button>
           </footer>
         </div>
@@ -413,7 +376,7 @@ export function ShareSheet({
 }) {
   const page = useRef<HTMLDivElement>(null);
   const [padding, setPadding] = useState<string | undefined>(undefined);
-  const excel = settings.output === "save" && settings.file === "xlsx";
+  const excel = settings.file === "xlsx";
   useLayoutEffect(() => {
     const el = page.current;
     if (!el) return;

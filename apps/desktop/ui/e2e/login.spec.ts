@@ -103,7 +103,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");
   });
 
-  test("меню значков; меню магазина — «Мой профиль» (свой PIN-код, внешний вид), «Сменить пользователя», версия", async () => {
+  test("меню значков; меню магазина — «Мой профиль» (свой PIN-код, ссылка на внешний вид), «Сменить пользователя», версия", async () => {
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
@@ -115,12 +115,13 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByRole("menuitem", { name: "Мой профиль" }).click();
     const profile = page.getByRole("dialog", { name: "Мой профиль" });
     await expect(profile.getByText("Сменить свой PIN-код")).toBeVisible();
-    await profile.getByRole("radio", { name: "Значки" }).click();
-    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
-    await profile.getByRole("radio", { name: "Полное" }).click();
-    // Переключение меню применяется сразу — Esc закрывает панель без вопроса.
-    await page.keyboard.press("Escape");
+    // Внешний вид — в «Настройки › Внешний вид» (замечание 349): ссылка из профиля, меню применяется сразу.
+    await profile.getByRole("link", { name: /Настройки › Внешний вид/ }).click();
     await expect(profile).toHaveCount(0);
+    await page.getByRole("radiogroup", { name: "Меню слева" }).getByRole("radio", { name: "Значки" }).click();
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
+    await page.getByRole("radiogroup", { name: "Меню слева" }).getByRole("radio", { name: "Полное" }).click();
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "full");
   });
 
   test("смена пользователя: продавец входит по бейджу (сканер) и видит только свои разделы", async () => {

@@ -4,7 +4,7 @@ import type { StringKey } from "./ru";
 export const kk: Record<StringKey, string> = {
   "pos.name": "Касса",
   "pos.menu": "КАССА",
-  "pos.title.sale": "Касса · Сату",
+  "pos.title.sale": "Касса",
   "pos.title.return": "Касса · Қайтару",
   "pos.permissions": "Касса",
   "pos.price.live": "Жаңа баға кассада бірден қолданылады.",

@@ -45,6 +45,10 @@ import type { NotifyEventSetting } from "./generated/NotifyEventSetting";
 import type { NotifySettings } from "./generated/NotifySettings";
 import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
 import type { TelegramCode } from "./generated/TelegramCode";
+import type { ReceiptList } from "./generated/ReceiptList";
+import type { ReceiptRow } from "./generated/ReceiptRow";
+import type { ShiftList } from "./generated/ShiftList";
+import type { ShiftRowView } from "./generated/ShiftRowView";
 import type { ShiftDetail } from "./generated/ShiftDetail";
 import type { CashMove } from "./generated/CashMove";
 import type { StaffPerson } from "./generated/StaffPerson";
@@ -141,6 +145,10 @@ export type {
   NotifySettings,
   SaveNotifySettings,
   TelegramCode,
+  ReceiptList,
+  ReceiptRow,
+  ShiftList,
+  ShiftRowView,
   ShiftDetail,
   CashMove,
   StaffPerson,
@@ -310,6 +318,26 @@ export const api = {
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
+  /** «Деньги › Касса» — смены (замечания 274 / 324). */
+  shifts: (session: string, q: { month?: string | null; q?: string | null } = {}) => {
+    const p = new URLSearchParams();
+    if (q.month) p.set("month", q.month);
+    if (q.q) p.set("q", q.q);
+    const qs = p.toString();
+    return request<ShiftList>("GET", `/pos/shifts${qs ? `?${qs}` : ""}`, { session });
+  },
+  /** «Продажи › Чеки» (замечания 274 / 324). */
+  receipts: (session: string, q: { days?: number | null; kind?: string | null; seller?: string | null; pay?: string | null; q?: string | null } = {}) => {
+    const p = new URLSearchParams();
+    if (q.days) p.set("days", String(q.days));
+    if (q.kind) p.set("kind", q.kind);
+    if (q.seller) p.set("seller", q.seller);
+    if (q.pay) p.set("pay", q.pay);
+    if (q.q) p.set("q", q.q);
+    const qs = p.toString();
+    return request<ReceiptList>("GET", `/pos/receipts${qs ? `?${qs}` : ""}`, { session });
+  },
+  receipt: (session: string, id: string) => request<CheckView>("GET", `/pos/receipts/${id}`, { session }),
   lockScreenUsers: (device: string) => request<LockScreenUser[]>("GET", "/auth/lock-screen/users", { device }),
   loginPin: (device: string, userId: string, pin: string) =>
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),

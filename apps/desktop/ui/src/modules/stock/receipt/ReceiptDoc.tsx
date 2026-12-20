@@ -13,7 +13,7 @@ import {
   DocStatus,
   DocTotals,
   DoneBanner,
-  downloadFile,
+  outputFile,
   ErrorBanner,
   formatMoney,
   formatPercentBp,
@@ -522,9 +522,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
+    if (s.output !== "print" && s.file === "xlsx") {
       const rows = [...sheetLines, sheetTotal, [sheetSummary], ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
-      downloadFile(s.fileName, buildXlsx("Приход", sheetHead, rows, `${title} · ${subtitle}`), XLSX_MIME);
+      outputFile(s, s.fileName, buildXlsx("Приход", sheetHead, rows, `${title} · ${subtitle}`), XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (PDF файлом — веха В8, ADR-0014).

@@ -389,11 +389,15 @@ pub struct ZInput {
 #[ts(export)]
 pub struct CashMove {
     pub at: String,
+    /// Конец промежутка («10:00–20:00 Продажи наличными»); `None` — одно время.
+    pub to: Option<String>,
     pub what: String,
     pub who: String,
     pub reason: String,
     #[ts(type = "number")]
     pub amount: i64,
+    /// Остаток, а не движение: «Начало смены», «Должно быть в кассе», «Посчитано при закрытии» — без знака «+».
+    pub balance: bool,
 }
 
 /// Смена целиком (макет ShiftView; переход из уведомления «Смена закрыта с расхождением», ADR-0046).
@@ -407,4 +411,92 @@ pub struct ShiftDetail {
     pub z_number: Option<String>,
     pub cash: Vec<CashMove>,
     pub checks: Vec<CheckSummary>,
+}
+
+/// Отбор «Продажи › Чеки» (макет Trade): период, тип, продавец, оплата, поиск по номеру, товару, штрихкоду чека.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReceiptQuery {
+    /// За сколько дней: 1 — сегодня, 2 — последние 2 дня, 7, 30, 90; нет — все.
+    pub days: Option<i32>,
+    /// `sale` / `return`; нет — продажи и возвраты.
+    pub kind: Option<String>,
+    pub seller: Option<Uuid>,
+    /// `cash` / `card` / `mixed`.
+    pub pay: Option<String>,
+    pub q: Option<String>,
+}
+
+/// Строка «Продажи › Чеки»: товары — «Название · размер», до трёх.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReceiptRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub number: Option<i32>,
+    pub at: String,
+    pub items: Vec<String>,
+    /// Позиций в чеке больше показанных.
+    pub more: i32,
+    pub seller: Option<String>,
+    pub pay: String,
+    #[ts(type = "number")]
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReceiptList {
+    pub rows: Vec<ReceiptRow>,
+    #[ts(type = "number")]
+    pub sales_total: i64,
+    #[ts(type = "number")]
+    pub returns_total: i64,
+    /// Продавцы магазина — для фильтра.
+    pub sellers: Vec<StaffPerson>,
+}
+
+/// Отбор «Деньги › Касса» (макет Shifts): месяц «2026-12» или все, поиск по дате и продавцу.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ShiftQuery {
+    pub month: Option<String>,
+    pub q: Option<String>,
+}
+
+/// Строка списка смен.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ShiftRowView {
+    pub id: Uuid,
+    pub number: i32,
+    pub opened_at: String,
+    pub closed_at: Option<String>,
+    pub staff: Vec<String>,
+    #[ts(type = "number")]
+    pub revenue: i64,
+    /// Наличные за смену: продажи наличными минус возвраты наличными.
+    #[ts(type = "number")]
+    pub cash: i64,
+    #[ts(type = "number | null")]
+    pub z_sum: Option<i64>,
+    #[ts(type = "number | null")]
+    pub cash_diff: Option<i64>,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ShiftList {
+    pub rows: Vec<ShiftRowView>,
+    #[ts(type = "number")]
+    pub revenue: i64,
+    /// Открытая сейчас смена (плашка «Сейчас»).
+    pub current: Option<ShiftRowView>,
+    /// В кассе наличными по программе — у открытой смены.
+    #[ts(type = "number | null")]
+    pub cash_now: Option<i64>,
+    /// Смен за выбранный месяц и из них с расхождением.
+    pub month_count: i32,
+    pub month_diff: i32,
 }

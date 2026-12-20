@@ -227,15 +227,19 @@ describe("«Поделиться» (макет ReceiptList, 05-share)", () => {
     <ShareSheet settings={s} storeName="Магазин" storeLine="г. Астана" title="Приходы" subtitle="Весь список" head={["№"]} rows={[["№ 13"]]} date="24.11.2026" />
   );
 
-  it("вывод меняет кнопку и настройки; Excel — лист с буквами столбцов", () => {
+  it("329: одно окно — «Печать · Поделиться · Сохранить»; Excel — лист с буквами столбцов; печать — всегда лист PDF", () => {
     const done = vi.fn();
     render(<ShareDialog title="Приходы" subtitle="Весь список" defaultFileName="Приходы" canExcel preview={sheet} onDone={done} onClose={() => {}} />);
     expect(screen.getByRole("button", { name: "Печать" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "Сохранить как" }));
+    expect(screen.getByRole("button", { name: "Поделиться" })).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Excel" }));
     expect(screen.getByText("Лист «Приходы»")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Сохранить Excel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
     expect(done.mock.calls[0][0]).toMatchObject({ output: "save", file: "xlsx", fileName: "Приходы.xlsx" });
+    fireEvent.click(screen.getByRole("button", { name: "Поделиться" }));
+    expect(done.mock.calls[1][0]).toMatchObject({ output: "share", file: "xlsx", fileName: "Приходы.xlsx" });
+    fireEvent.click(screen.getByRole("button", { name: "Печать" }));
+    expect(done.mock.calls[2][0]).toMatchObject({ output: "print", file: "pdf" });
   });
 
   it("печатную форму нельзя снять последней", () => {

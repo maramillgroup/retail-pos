@@ -102,10 +102,48 @@ export async function savePdf(name: string, paper?: PrintPaper): Promise<boolean
   }
 }
 
-/** Лист «Поделиться»: «Печать» — окно печати системы, «Сохранить как» PDF — файл. `done` — убрать лист. */
+/**
+ * «Поделиться» листом PDF (ADR-0044 п. 3): файл без окна и системное меню «Поделиться» (Mac — меню служб, Windows —
+ * окно «Поделиться»). В браузере — окно печати (в нём «Сохранить как PDF»).
+ */
+export async function sharePdf(name: string, paper?: PrintPaper): Promise<boolean> {
+  const t = app();
+  if (!t) {
+    window.print();
+    return true;
+  }
+  try {
+    return (await t.invoke("share_pdf", { name, paper: paper ?? null })) as boolean;
+  } catch (e) {
+    throw new Error(typeof e === "string" ? e : "Не удалось поделиться — попробуйте ещё раз");
+  }
+}
+
+/** «Поделиться» готовым файлом (Excel): системное меню; в браузере — загрузка. */
+export async function shareBytes(name: string, bytes: Uint8Array, mime: string): Promise<boolean> {
+  const t = app();
+  if (!t) {
+    browserDownload(name, bytes, mime);
+    return true;
+  }
+  try {
+    return (await t.invoke("share_file", { name, data: Array.from(bytes) })) as boolean;
+  } catch (e) {
+    throw new Error(typeof e === "string" ? e : "Не удалось поделиться — попробуйте ещё раз");
+  }
+}
+
+/** Лист: «Печать» — окно печати системы, «Поделиться» — меню системы, «Сохранить» PDF — файл. `done` — убрать лист. */
 export function outputSheet(s: { output: string; file: string; fileName: string }, paper: PrintPaper, done: () => void, onError?: (message: string) => void): void {
-  const job = s.output === "save" && s.file === "pdf" ? savePdf(`${s.fileName}.pdf`, paper) : printPage(undefined, paper);
+  const job =
+    s.output === "share" ? sharePdf(`${s.fileName}.pdf`, paper) : s.output === "save" && s.file === "pdf" ? savePdf(`${s.fileName}.pdf`, paper) : printPage(undefined, paper);
   job.catch((e: unknown) => onError?.(e instanceof Error ? e.message : String(e))).finally(done);
+}
+
+/** Excel из окна: «Поделиться» — меню системы, «Сохранить» — окно «Сохранить как». */
+export function outputFile(s: { output: string }, name: string, bytes: Uint8Array, mime: string, onError?: (message: string) => void): void {
+  if (s.output === "share") void shareBytes(name, bytes, mime).catch((e: unknown) => onError?.(e instanceof Error ? e.message : String(e)));
+  else saveBytes(name, bytes, mime);
 }
 
 /** Сохранить файл: в программе — окно «Сохранить как» системы, в браузере — загрузка. */

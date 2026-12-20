@@ -1,0 +1,247 @@
+//! Списки вне кассы: «Продажи › Чеки» (макет Trade, CheckView) и «Деньги › Касса» — смены (макет Shifts, ShiftView);
+//! замечания 274 / 324. Продавец с правом «свои» видит только свои чеки — где он продавец или кассир.
+
+use chrono::{DateTime, Utc};
+use contracts::Permission;
+use contracts::pos::{
+    CheckView, ReceiptList, ReceiptQuery, ReceiptRow, ShiftList, ShiftQuery, ShiftRowView, StaffPerson,
+};
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+use super::{check_number_from_code, name};
+
+/// Товаров в строке списка, дальше — «и ещё N».
+const ITEMS_SHOWN: usize = 3;
+
+#[derive(FromRow)]
+struct ReceiptDb {
+    id: Uuid,
+    kind: String,
+    number: Option<i32>,
+    at: DateTime<Utc>,
+    total: i64,
+    seller_first: Option<String>,
+    seller_last: Option<String>,
+    pay: String,
+}
+
+#[derive(FromRow)]
+struct ItemDb {
+    check_id: Uuid,
+    name: String,
+    size: Option<String>,
+}
+
+fn own_only(ctx: &Ctx, p: Permission) -> Option<Uuid> {
+    if ctx.granted.all(p) { None } else { ctx.user_id }
+}
+
+/// «Продажи › Чеки»: проведённые продажи и возвраты магазина, новые сверху.
+pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<ReceiptList> {
+    let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
+    let number = text.and_then(check_number_from_code);
+    let like = text.filter(|_| number.is_none()).map(|t| format!("%{t}%"));
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows: Vec<ReceiptDb> = sqlx::query_as(
+        "SELECT c.id, c.kind, c.number, c.at, c.total, su.first_name AS seller_first, su.last_name AS seller_last,
+                (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
+                 FROM pos_check_payments p WHERE p.check_id = c.id) AS pay
+         FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id LEFT JOIN users su ON su.id = c.seller_id
+         WHERE c.status <> 'held'
+           AND ($1::uuid IS NULL OR c.store_id = $1)
+           AND ($2::int IS NULL OR (c.at AT TIME ZONE t.timezone)::date > (now() AT TIME ZONE t.timezone)::date - $2)
+           AND ($3::text IS NULL OR c.kind = $3)
+           AND ($4::uuid IS NULL OR c.seller_id = $4)
+           AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5)
+           AND ($6::int IS NULL OR c.number = $6)
+           AND ($7::text IS NULL OR EXISTS (
+                 SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
+                 WHERE l.check_id = c.id AND (pr.name ILIKE $7 OR pr.article ILIKE $7)))
+         ORDER BY c.at DESC LIMIT 500",
+    )
+    .bind(ctx.store_id)
+    .bind(q.days.filter(|d| *d > 0))
+    .bind(q.kind.as_deref().filter(|k| matches!(*k, "sale" | "return")))
+    .bind(q.seller)
+    .bind(own_only(ctx, Permission::SalesReceiptsView))
+    .bind(number)
+    .bind(like)
+    .fetch_all(&mut *tx)
+    .await?;
+    let rows: Vec<ReceiptDb> = match q.pay.as_deref().filter(|p| matches!(*p, "cash" | "card" | "mixed")) {
+        Some(p) => rows.into_iter().filter(|r| r.pay == p).collect(),
+        None => rows,
+    };
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let items: Vec<ItemDb> = sqlx::query_as(
+        "SELECT l.check_id, pr.name, v.label AS size
+         FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
+         LEFT JOIN size_values v ON v.id = k.size_value_id
+         WHERE l.check_id = ANY($1) ORDER BY l.check_id, l.line_no",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let sellers: Vec<(Uuid, String, Option<String>, String)> = sqlx::query_as(
+        "SELECT u.id, u.first_name, u.last_name, r.name FROM users u JOIN roles r ON r.id = u.role_id
+         WHERE u.access_closed_at IS NULL ORDER BY u.first_name",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let sales_total = rows.iter().filter(|r| r.kind == "sale").map(|r| r.total).sum();
+    let returns_total = rows.iter().filter(|r| r.kind == "return").map(|r| r.total).sum();
+    Ok(ReceiptList {
+        rows: rows
+            .into_iter()
+            .map(|r| {
+                let mine: Vec<String> = items
+                    .iter()
+                    .filter(|i| i.check_id == r.id)
+                    .map(|i| match &i.size {
+                        Some(s) => format!("{} · {s}", i.name),
+                        None => i.name.clone(),
+                    })
+                    .collect();
+                let more = mine.len().saturating_sub(ITEMS_SHOWN);
+                ReceiptRow {
+                    id: r.id,
+                    kind: r.kind,
+                    number: r.number,
+                    at: r.at.to_rfc3339(),
+                    items: mine.into_iter().take(ITEMS_SHOWN).collect(),
+                    more: i32::try_from(more).unwrap_or(i32::MAX),
+                    seller: r.seller_first.map(|f| name(Some(f), r.seller_last)),
+                    pay: r.pay,
+                    total: r.total,
+                }
+            })
+            .collect(),
+        sales_total,
+        returns_total,
+        sellers: sellers
+            .into_iter()
+            .map(|(user_id, first, last, role_name)| StaffPerson {
+                user_id,
+                name: name(Some(first), last),
+                role_name,
+            })
+            .collect(),
+    })
+}
+
+/// Чек из «Продажи › Чеки» — по праву «список и карточка чеков»; «свои» — только свой чек.
+pub async fn receipt(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CheckView> {
+    if let Some(me) = own_only(ctx, Permission::SalesReceiptsView) {
+        let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+        let mine: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pos_checks WHERE id = $1 AND (seller_id = $2 OR cashier_id = $2))",
+        )
+        .bind(id)
+        .bind(me)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        if !mine {
+            return Err(AppError::NotFound);
+        }
+    }
+    super::view(db, ctx, id).await
+}
+
+#[derive(FromRow)]
+struct ShiftDb {
+    id: Uuid,
+    number: i32,
+    opened_at: DateTime<Utc>,
+    closed_at: Option<DateTime<Utc>>,
+    status: String,
+    z_sum: Option<i64>,
+    cash_diff: Option<i64>,
+    revenue: i64,
+    cash: i64,
+    cash_now: i64,
+    staff: Vec<String>,
+    month: String,
+}
+
+/// «Деньги › Касса»: смены магазина, новые сверху; плашки — открытая смена, наличные в кассе, смен за месяц.
+pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> {
+    let month = q.month.as_deref().map(str::trim).filter(|m| !m.is_empty());
+    if month.is_some_and(|m| chrono::NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").is_err()) {
+        return Err(AppError::Validation("Месяц — ГГГГ-ММ".into()));
+    }
+    let text =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(|t| t.to_lowercase());
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let all: Vec<ShiftDb> = sqlx::query_as(
+        "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff,
+                coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total ELSE -c.total END)
+                         FILTER (WHERE c.status <> 'held'), 0)::bigint AS revenue,
+                coalesce((SELECT sum(CASE WHEN c2.kind = 'sale' THEN p.amount ELSE -p.amount END)
+                          FROM pos_checks c2 JOIN pos_check_payments p ON p.check_id = c2.id AND p.method = 'cash'
+                          WHERE c2.shift_id = s.id AND c2.status <> 'held'), 0)::bigint AS cash,
+                (s.cash_start
+                 + coalesce((SELECT sum(CASE WHEN c2.kind = 'sale' THEN p.amount ELSE -p.amount END)
+                             FROM pos_checks c2 JOIN pos_check_payments p ON p.check_id = c2.id AND p.method = 'cash'
+                             WHERE c2.shift_id = s.id AND c2.status <> 'held'), 0)
+                 + coalesce((SELECT sum(CASE WHEN o.kind = 'in' THEN o.amount ELSE -o.amount END)
+                             FROM cash_operations o WHERE o.shift_id = s.id), 0))::bigint AS cash_now,
+                coalesce((SELECT array_agg(DISTINCT u.first_name ORDER BY u.first_name)
+                          FROM shift_staff st JOIN users u ON u.id = st.user_id WHERE st.shift_id = s.id),
+                         ARRAY[]::text[]) AS staff,
+                to_char(s.opened_at AT TIME ZONE t.timezone, 'YYYY-MM') AS month
+         FROM shifts s JOIN tenants t ON t.id = s.tenant_id LEFT JOIN pos_checks c ON c.shift_id = s.id
+         WHERE ($1::uuid IS NULL OR s.store_id = $1)
+         GROUP BY s.id, t.timezone
+         ORDER BY s.opened_at DESC LIMIT 1000",
+    )
+    .bind(ctx.store_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let view = |s: &ShiftDb| ShiftRowView {
+        id: s.id,
+        number: s.number,
+        opened_at: s.opened_at.to_rfc3339(),
+        closed_at: s.closed_at.map(|t| t.to_rfc3339()),
+        staff: s.staff.clone(),
+        revenue: s.revenue,
+        cash: s.cash,
+        z_sum: s.z_sum,
+        cash_diff: s.cash_diff,
+        status: s.status.clone(),
+    };
+    let current = all.iter().find(|s| s.status == "open");
+    let cash_now = current.map(|s| s.cash_now);
+    let current = current.map(view);
+    let in_month: Vec<&ShiftDb> = all.iter().filter(|s| month.is_none_or(|m| s.month == m)).collect();
+    let month_count = i32::try_from(in_month.len()).unwrap_or(i32::MAX);
+    let month_diff =
+        i32::try_from(in_month.iter().filter(|s| s.cash_diff.is_some_and(|d| d != 0)).count()).unwrap_or(0);
+    let rows: Vec<ShiftRowView> = in_month
+        .into_iter()
+        .filter(|s| {
+            text.as_deref().is_none_or(|t| {
+                s.staff.iter().any(|n| n.to_lowercase().contains(t))
+                    || s.opened_at.format("%d.%m.%Y").to_string().contains(t)
+                    || s.number.to_string() == t
+            })
+        })
+        .map(view)
+        .collect();
+    let revenue = rows.iter().map(|r| r.revenue).sum();
+    Ok(ShiftList {
+        rows,
+        revenue,
+        current,
+        cash_now,
+        month_count,
+        month_diff,
+    })
+}

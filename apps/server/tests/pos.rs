@@ -312,6 +312,79 @@ async fn shift_sale_return_cash_and_close() {
         (st.body["shift"].clone(), st.body["cash_suggested"].as_i64()),
         (Value::Null, Some(500_000))
     );
+
+    // 355: «Наличные за смену» — продажи наличными со временем чека, возврат — своим чеком, затем «Должно быть в
+    // кассе» и «Посчитано при закрытии».
+    let shift_id = closed.body["shift"]["id"].as_str().unwrap().to_owned();
+    let detail = get(&app, &owner, &format!("/api/v1/pos/shifts/{shift_id}")).await;
+    assert_eq!(detail.status, StatusCode::OK, "{:?}", detail.body);
+    let cash = detail.body["cash"].as_array().unwrap();
+    let what: Vec<String> = cash.iter().map(|m| m["what"].as_str().unwrap().to_owned()).collect();
+    let ret_no = r1.body["number"].as_i64().unwrap();
+    assert_eq!(
+        what,
+        vec![
+            "Начало смены".to_owned(),
+            "Продажи наличными · 1 чек".into(),
+            format!("Возврат наличными · чек № {ret_no}\u{2011}В"),
+            "Внесение".into(),
+            "Изъятие".into(),
+            "Должно быть в кассе".into(),
+            "Посчитано при закрытии".into(),
+        ]
+    );
+    assert_eq!(cash[1]["at"], c1.body["at"], "{cash:?}");
+    assert_eq!(cash[2]["amount"].as_i64(), Some(-2_400_000));
+    assert_eq!(cash[2]["at"], r1.body["at"]);
+    let last = &cash[6];
+    assert_eq!(
+        (
+            last["amount"].as_i64(),
+            last["reason"].as_str(),
+            last["balance"].as_bool()
+        ),
+        (Some(1_200_000), Some("сходится"), Some(true))
+    );
+
+    // 274 / 324: «Продажи › Чеки» — продажи и возвраты за сегодня, отбор по типу, номеру и товару; «Деньги › Касса» —
+    // смена с выручкой и наличными за вычетом возвратов.
+    let list = get(&app, &owner, "/api/v1/pos/receipts?days=1").await;
+    assert_eq!(list.status, StatusCode::OK, "{:?}", list.body);
+    let rows = list.body["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert_eq!(
+        (list.body["sales_total"].as_i64(), list.body["returns_total"].as_i64()),
+        (Some(9_200_000), Some(2_400_000))
+    );
+    assert_eq!(rows[0]["kind"], "return");
+    assert_eq!(rows[0]["items"][0], "Ботильоны замша · 37");
+    let only_returns = get(&app, &owner, "/api/v1/pos/receipts?days=1&kind=return").await;
+    assert_eq!(only_returns.body["rows"].as_array().unwrap().len(), 1);
+    let by_no = get(&app, &owner, "/api/v1/pos/receipts?q=1&kind=sale").await;
+    assert_eq!(by_no.body["rows"].as_array().unwrap().len(), 1, "{:?}", by_no.body);
+    let by_name = get(&app, &owner, "/api/v1/pos/receipts?q=%D0%B7%D0%B0%D0%BC%D1%88%D0%B0").await;
+    assert_eq!(by_name.body["rows"].as_array().unwrap().len(), 4, "{:?}", by_name.body);
+    let one = get(
+        &app,
+        &owner,
+        &format!("/api/v1/pos/receipts/{}", rows[0]["id"].as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(one.status, StatusCode::OK, "{:?}", one.body);
+    let shifts = get(&app, &owner, "/api/v1/pos/shifts").await;
+    assert_eq!(shifts.status, StatusCode::OK, "{:?}", shifts.body);
+    let sh = &shifts.body["rows"][0];
+    assert_eq!(
+        (
+            sh["revenue"].as_i64(),
+            sh["cash"].as_i64(),
+            sh["cash_diff"].as_i64(),
+            sh["status"].as_str()
+        ),
+        (Some(6_800_000), Some(0), Some(0), Some("closed"))
+    );
+    assert_eq!(shifts.body["current"], Value::Null);
+    assert_eq!(shifts.body["month_count"].as_i64(), Some(1));
     let events: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE event = 'pos.check.created'")
         .fetch_one(&t.owner)
         .await
@@ -346,7 +419,13 @@ async fn history_search_return_series_and_late_z() {
     // 275: по номеру, по дате, по штрихкоду чека.
     let by_no = get(&app, &owner, &format!("/api/v1/pos/checks/search?number={number}")).await;
     assert_eq!(by_no.body.as_array().map(Vec::len), Some(1), "{:?}", by_no.body);
-    let today = chrono::Utc::now().date_naive().to_string();
+    // Дата чека — по времени магазина (Алматы), а не UTC: вечером по UTC там уже завтра.
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")
+            .bind(s.tenant_id)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
     let by_date = get(&app, &owner, &format!("/api/v1/pos/checks/search?date={today}")).await;
     assert!(!by_date.body.as_array().unwrap().is_empty(), "{:?}", by_date.body);
     let code = format!("99{number:010}");
@@ -475,9 +554,34 @@ async fn mockup_staff_pay_column_linked_returns_percent_and_other() {
     .await;
     assert_eq!(over.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", over.body);
 
-    // Смешанная оплата — «mixed» в истории (284).
+    // 317: двое на смене — без продавца продажа не проходит; отложить чек — можно.
     let a = Uuid::now_v7();
-    let sale = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": a, "lines": [{ "sku_id": sku37, "qty": 1 }, { "sku_id": sku38, "qty": 1 }],
+    let no_seller = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": a, "lines": [{ "sku_id": sku37, "qty": 1 }],
+        "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(
+        no_seller.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        no_seller.body
+    );
+    assert_eq!(
+        no_seller.body["message"],
+        "Выберите продавца: на смене несколько сотрудников"
+    );
+    let held = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku37, "qty": 2 }, { "sku_id": sku38, "qty": 1 }], "hold": true })).await;
+    assert_eq!(held.status, StatusCode::OK, "{:?}", held.body);
+    // 323: «позиции» — строки чека, как «Позиций» в чеке: 2, а не 3 пары.
+    let st = get(&app, &owner, "/api/v1/pos/state").await;
+    assert_eq!(st.body["held"][0]["items"].as_i64(), Some(2), "{:?}", st.body);
+
+    // Смешанная оплата — «mixed» в истории (284); продавец — из тех, кто на смене.
+    let sale = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": a, "seller_id": sel.user_id, "lines": [{ "sku_id": sku37, "qty": 1 }, { "sku_id": sku38, "qty": 1 }],
         "payments": [{ "method": "cash", "amount": 1_000_000, "cash_given": null }, { "method": "card", "amount": 3_800_000, "cash_given": null }] })).await;
     assert_eq!(sale.status, StatusCode::OK, "{:?}", sale.body);
     let list = get(&app, &owner, "/api/v1/pos/checks").await;

@@ -12,7 +12,7 @@ import {
   ShareSheet,
   XLSX_MIME,
   buildXlsx,
-  downloadFile,
+  outputFile,
   formatMoney,
   NumberField,
   numberError,
@@ -368,8 +368,8 @@ export function Products({ env }: { env: StockEnv }) {
 
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
-      downloadFile(s.fileName, buildXlsx("Товары", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Товары · ${subtitle}`), XLSX_MIME);
+    if (s.output !== "print" && s.file === "xlsx") {
+      outputFile(s, s.fileName, buildXlsx("Товары", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Товары · ${subtitle}`), XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (PDF файлом — веха В8).

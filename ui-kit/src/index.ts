@@ -8,7 +8,7 @@ import { installTips } from "./tips";
 
 installTips();
 
-export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
+export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
@@ -51,7 +51,7 @@ export { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, Set
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { labelPaper, listPrinters, localApi, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputSheet, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
+export { labelPaper, listPrinters, localApi, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
@@ -89,6 +89,10 @@ export {
   PosPayMethods,
   PosResult,
   PosResults,
+  PosSearchState,
+  PosLoading,
+  PosMenu,
+  type PosMenuItem,
   PosRow,
   PosScan,
   PosScreen,

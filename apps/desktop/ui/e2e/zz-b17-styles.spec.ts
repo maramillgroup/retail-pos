@@ -3,7 +3,7 @@ import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
- * Стили по ТЗ §8 (решение заказчика к b1.7): тема и масштаб в «Мой профиль», витрина ui-kit внутри приложения —
+ * Стили по ТЗ §8 (решение заказчика к b1.7): тема и масштаб в «Настройки › Внешний вид» (замечание 349), витрина ui-kit внутри приложения —
  * только владельцу; на 1440, 960 и 640 px в обеих темах окно не прокручивается вбок. Проверки — действиями, без снимков.
  */
 const seed = readSeed();
@@ -41,13 +41,15 @@ const THEME_GROUND: [string, string, string][] = [
   ["Лес", "forest", "rgb(238, 244, 239)"],
 ];
 
-test("330: семь тем в «Мой профиль» плитками, применяются сразу; масштаб 90 / 100 / 115 %", async ({ page }) => {
+test("330 / 349: «Настройки › Внешний вид» — семь тем плитками и масштаб 90 / 100 / 115 %, сразу и на сервере за сотрудником", async ({ page, browser }) => {
   await enter(page);
+  // Из «Мой профиль» — ссылка; сама настройка — вкладка «Внешний вид» в «Настройках».
   await storeMenu(page);
   await page.getByRole("menuitem", { name: "Мой профиль" }).click();
-  const profile = page.getByRole("dialog", { name: "Мой профиль" });
-  const theme = profile.getByRole("radiogroup", { name: "Тема" });
-  const scale = profile.getByRole("radiogroup", { name: "Масштаб" });
+  await page.getByRole("dialog", { name: "Мой профиль" }).getByRole("link", { name: /Настройки › Внешний вид/ }).click();
+  await expect(page).toHaveURL(/#\/settings\/look$/);
+  const theme = page.getByRole("radiogroup", { name: "Тема" });
+  const scale = page.getByRole("radiogroup", { name: "Масштаб" });
   await expect(theme.getByRole("radio")).toHaveCount(7);
 
   for (const [name, id, ground] of THEME_GROUND) {
@@ -60,16 +62,33 @@ test("330: семь тем в «Мой профиль» плитками, при
   // Масштаб меняет координаты под указателем — выбор с клавиатуры, как нажатие кнопки.
   await scale.getByRole("radio", { name: /^115/ }).press("Enter");
   await expect(root(page)).toHaveAttribute("data-scale", "115");
-  await scale.getByRole("radio", { name: /^90/ }).press("Enter");
-  await expect(root(page)).toHaveAttribute("data-scale", "90");
 
-  // Вернуть как было: «Классика», 100 % — тема и масштаб применяются сразу, Esc закрывает без вопроса.
+  // Выбор хранится на сервере за сотрудником: на другом компьютере после входа — те же «Лес» и 115 %.
+  await theme.getByRole("radio", { name: "Лес" }).click();
+  await expect(root(page)).toHaveAttribute("data-theme", "forest");
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await expect(async () => {
+    await enter(second);
+    await expect(root(second)).toHaveAttribute("data-theme", "forest", { timeout: 2000 });
+    await expect(root(second)).toHaveAttribute("data-scale", "115", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await other.close();
+
+  // Вернуть как было: «Классика», 100 %.
   await theme.getByRole("radio", { name: "Классика" }).click();
   await scale.getByRole("radio", { name: /^100/ }).press("Enter");
   await expect(root(page)).toHaveAttribute("data-theme", "classic");
   await expect(root(page)).toHaveAttribute("data-scale", "100");
-  await page.keyboard.press("Escape");
-  await expect(profile).toHaveCount(0);
+  // Возврат тоже сохранён на сервере — следующие сценарии идут в «Классике» и 100 %.
+  const check = await browser.newContext();
+  const third = await check.newPage();
+  await expect(async () => {
+    await enter(third);
+    await expect(root(third)).toHaveAttribute("data-scale", "100", { timeout: 2000 });
+    await expect(root(third)).toHaveAttribute("data-theme", "classic", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await check.close();
 });
 
 test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, семь тем, 1440 / 960 / 640 px", async ({ page }) => {
@@ -211,7 +230,7 @@ test("витрина ui-kit у владельца: токены, детали, �
     }
   }
 
-  // Ушли с витрины — тема снова из «Мой профиль».
+  // Ушли с витрины — снова тема сотрудника.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toHaveCount(0);

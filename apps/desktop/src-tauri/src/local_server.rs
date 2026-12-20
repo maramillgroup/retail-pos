@@ -25,7 +25,11 @@ pub struct LocalServer {
 
 fn sidecar() -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    let exe = dir.join(if cfg!(windows) { "retail-server.exe" } else { "retail-server" });
+    let exe = dir.join(if cfg!(windows) {
+        "retail-server.exe"
+    } else {
+        "retail-server"
+    });
     exe.exists().then_some(exe)
 }
 

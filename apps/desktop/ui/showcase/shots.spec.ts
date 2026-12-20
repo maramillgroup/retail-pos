@@ -35,7 +35,7 @@ const SCENES: Record<string, Shot[]> = {
     { file: "04-columns", steps: [{ role: "button", name: "Столбцы: показать, скрыть, порядок" }] },
     { file: "05-share", steps: [SHARE] },
     { file: "06-selected", steps: [{ role: "checkbox", name: "Выбрать строку" }] },
-    { file: "07-share-save", steps: [SHARE, { role: "radio", name: "Сохранить как" }] },
+    { file: "07-share-save", steps: [SHARE] },
   ],
   Receipt: [
     { file: "01-default" },
@@ -43,8 +43,8 @@ const SCENES: Record<string, Shot[]> = {
     { file: "04-share", steps: [SHARE] },
     { file: "05-row-panel", steps: [{ role: "button", name: "Сапоги зимние кожа/мех, размер 37" }] },
     { file: "06-confirm-post", steps: [{ role: "button", name: "Провести" }] },
-    { file: "07-share-save", steps: [SHARE, { role: "radio", name: "Сохранить как" }] },
-    { file: "08-share-whatsapp", steps: [SHARE, { role: "radio", name: "WhatsApp" }] },
+    { file: "07-share-save", steps: [SHARE] },
+    { file: "08-share-whatsapp", steps: [SHARE] },
   ],
   ReceiptDone: [
     { file: "01-default" },

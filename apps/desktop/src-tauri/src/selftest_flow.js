@@ -140,30 +140,28 @@
     log("файл: шаблон_прихода.xlsx — окно сохранения открыто");
     await wait(12000);
 
-    // «Поделиться» → «Сохранить как» → Excel.
+    // «Поделиться»: формат Excel → «Сохранить» (одно окно «Печать · Поделиться · Сохранить», ADR-0044 п. 3).
     await stock("Приход");
     await press(/^Поделиться/);
     const dlg = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
-    await press("Сохранить как", dlg);
     await press("Excel", dlg);
-    await until(() => control("Сохранить Excel", dlg), "кнопка «Сохранить Excel»");
+    await until(() => control("Сохранить", dlg), "кнопка «Сохранить»");
     // Имя набирается без расширения, «.xlsx» дописывает окно (замечание 18 к b1.3).
     const fileName = `${field("Имя файла").value}.xlsx`;
     log(`файл: ${fileName} — окно сохранения открыто`);
     window.__retailShareFile = fileName;
-    await press("Сохранить Excel", dlg);
+    await press("Сохранить", dlg);
     await wait(12000);
 
-    // «Поделиться» → «Сохранить как» → PDF: файл PDF через окно «Сохранить как» (ADR-0031 п. 2).
+    // «Поделиться»: формат PDF → «Сохранить» — файл PDF через окно «Сохранить как» (ADR-0031 п. 2).
     await stock("Приход");
     await press(/^Поделиться/);
     const dlgPdf = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
-    await press("Сохранить как", dlgPdf);
     await press("PDF", dlgPdf);
-    await until(() => control("Сохранить PDF", dlgPdf), "кнопка «Сохранить PDF»");
+    await until(() => control("Сохранить", dlgPdf), "кнопка «Сохранить»");
     const pdfName = `${field("Имя файла").value}.pdf`;
     log(`файл: ${pdfName} — окно сохранения PDF открыто`);
-    await press("Сохранить PDF", dlgPdf);
+    await press("Сохранить", dlgPdf);
     await wait(12000);
     log(`ГОТОВО ${JSON.stringify({ prints: window.__retailPrints, share: fileName, pdf: pdfName })}`);
   }

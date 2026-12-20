@@ -8,6 +8,13 @@ import { readSeed } from "./seed";
  */
 const seed = readSeed();
 
+
+/** «Закрыть смену» — из меню кассы ☰ (ТЗ §9.1, замечание 326). */
+async function menuCloseShift(page: Page) {
+  await page.getByRole("button", { name: "Меню кассы" }).click();
+  await page.getByRole("menu", { name: "Меню кассы" }).getByRole("menuitem", { name: "Закрыть смену" }).click();
+}
+
 async function enter(page: Page) {
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);
@@ -30,7 +37,7 @@ test("уведомление «Смена закрыта с расхождени
     window.location.hash = "#/pos";
   });
   const openDlg = page.getByRole("dialog", { name: "Открытие смены" });
-  const sale = page.getByRole("heading", { name: "Касса · Продажа" });
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(openDlg.or(sale)).toBeVisible();
   if (await openDlg.isVisible()) {
     await openDlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
@@ -38,7 +45,7 @@ test("уведомление «Смена закрыта с расхождени
   }
   await expect(sale).toBeVisible();
   await expect(page.getByRole("button", { name: /^Уведомления/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await expect(expected).toBeVisible();

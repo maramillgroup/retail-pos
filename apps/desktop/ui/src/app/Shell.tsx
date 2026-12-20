@@ -35,11 +35,13 @@ import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
 import { PosSection } from "../modules/pos/PosSection";
-import { ShiftScreen } from "../modules/money/ShiftScreen";
+import { MoneySection } from "../modules/money/MoneySection";
+import { SalesSection } from "../modules/sales/SalesSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { OwnerContext } from "../modules/settings/tabs";
+import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
 import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
@@ -132,7 +134,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   }, [allowed]);
 
   useEffect(() => {
-    if (window.location.hash.startsWith(NOTIFY_LOG_HASH) || window.location.hash.startsWith(NOTIFY_SETTINGS_HASH)) return;
+    if ([NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, LOOK_HASH].some((h) => window.location.hash.startsWith(h))) return;
     if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(window.history.state, "", `#/${section}`);
   }, [section, allowed]);
 
@@ -451,6 +453,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     const mac = detectPlatform(navigator.userAgent) === "macos";
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
     const onKey = (e: KeyboardEvent) => {
+      // Delete и Backspace вне поля ввода никогда не «Назад» — ни в программе, ни в окне системы (ADR-0043, замечание 328).
+      if ((e.key === "Backspace" || e.key === "Delete") && !typing(e.target)) {
+        e.preventDefault();
+        return;
+      }
       if (e.defaultPrevented) return;
       const mod = mac ? e.metaKey : e.ctrlKey;
       if (mod && !e.shiftKey && !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight")) {
@@ -624,6 +631,18 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
           ) : kit && me.is_owner ? (
             <KitShowcase />
+          ) : hash.startsWith(LOOK_HASH) ? (
+            <OwnerContext.Provider value={me.is_owner}>
+              <LookPage
+                company={me.permissions.includes("settings.company")}
+                roles={me.permissions.includes("settings.roles")}
+                menuMode={menuMode}
+                onMenuMode={(m) => {
+                  setMenuMode(m);
+                  prefs.saveMenuMode(m);
+                }}
+              />
+            </OwnerContext.Provider>
           ) : hash.startsWith(NOTIFY_SETTINGS_HASH) ? (
             <OwnerContext.Provider value={me.is_owner}>
               <NotifySettingsPage
@@ -635,8 +654,10 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             </OwnerContext.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
-          ) : section === "money" && /^#\/money\/shifts\/[0-9a-f-]{36}/.test(hash) ? (
-            <ShiftScreen session={session} id={hash.split("/")[3] ?? ""} onLock={onLock} />
+          ) : section === "money" ? (
+            <MoneySection session={session} hash={hash} permissions={me.permissions} onLock={onLock} />
+          ) : section === "sales" ? (
+            <SalesSection session={session} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
@@ -677,17 +698,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
         />
       )}
       {profile && (
-        <ProfilePanel
-          session={session}
-          name={me.display_name}
-          role={me.role_name}
-          menuMode={menuMode}
-          onMenuMode={(m) => {
-            setMenuMode(m);
-            prefs.saveMenuMode(m);
-          }}
-          onClose={() => setProfile(false)}
-        />
+        <ProfilePanel session={session} name={me.display_name} role={me.role_name} onClose={() => setProfile(false)} />
       )}
       <LeaveGuardHost />
       {toast && <Toast message={toast} onDone={clearToast} />}

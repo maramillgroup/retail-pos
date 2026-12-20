@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { labelPaper, listPrinters, outputSheet, printPage, sheetPaper } from "./native";
+import { labelPaper, listPrinters, outputFile, outputSheet, printPage, sheetPaper } from "./native";
 
 describe("бумага печати (macOS берёт размер только отсюда)", () => {
   it("лист «Поделиться»: A4 и A5, книжный и альбомный, поля", () => {
@@ -52,6 +52,16 @@ describe("печать и PDF в окне программы (ADR-0031 п. 1–2
     expect(calls[0]).toEqual({ cmd: "save_pdf", args: { name: "Приходы_17.12.2026.pdf", paper: sheetPaper("A4", "portrait", "normal") } });
     outputSheet({ output: "print", file: "pdf", fileName: "x" }, sheetPaper("A4", "portrait", "normal"), done);
     await vi.waitFor(() => expect(calls[1]?.cmd).toBe("print_page"));
+  });
+
+  it("329: «Поделиться» — PDF через share_pdf (меню системы), Excel — share_file", async () => {
+    setApp(() => true);
+    const done = vi.fn();
+    outputSheet({ output: "share", file: "pdf", fileName: "Приходы" }, sheetPaper("A4", "portrait", "normal"), done);
+    await vi.waitFor(() => expect(done).toHaveBeenCalled());
+    expect(calls[0]).toEqual({ cmd: "share_pdf", args: { name: "Приходы.pdf", paper: sheetPaper("A4", "portrait", "normal") } });
+    outputFile({ output: "share" }, "Приходы.xlsx", new Uint8Array([1, 2]), "application/x");
+    await vi.waitFor(() => expect(calls[1]).toEqual({ cmd: "share_file", args: { name: "Приходы.xlsx", data: [1, 2] } }));
   });
 
   it("список принтеров: в браузере нет (null), в программе — от системы", async () => {

@@ -7,7 +7,7 @@ import {
   DataTable,
   DOC_STATUS,
   DocStatus,
-  downloadFile,
+  outputFile,
   FilterField,
   FilterPanel,
   formatMoney,
@@ -370,14 +370,14 @@ export function WriteoffList({ env }: { env: StockEnv }) {
 
   const done = (s: ShareSettings) => {
     setShare(false);
-    if (s.output === "save" && s.file === "xlsx") {
+    if (s.output !== "print" && s.file === "xlsx") {
       const bytes = buildXlsx(
         "Списания",
         shown.map((c) => c.title),
         sheetRows.map((d) => shown.map((c) => cellValue(c, d))),
         `Списания · ${subtitle}`,
       );
-      downloadFile(s.fileName, bytes, XLSX_MIME);
+      outputFile(s, s.fileName, bytes, XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (файлом PDF — веха В8, ТЗ 10.2).

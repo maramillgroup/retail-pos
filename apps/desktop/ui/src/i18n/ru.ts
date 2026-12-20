@@ -5,7 +5,7 @@
 export const ru = {
   "pos.name": "Касса",
   "pos.menu": "КАССА",
-  "pos.title.sale": "Касса · Продажа",
+  "pos.title.sale": "Касса",
   "pos.title.return": "Касса · Возврат",
   "pos.permissions": "Касса",
   "pos.price.live": "Новая цена сразу действует в кассе.",
