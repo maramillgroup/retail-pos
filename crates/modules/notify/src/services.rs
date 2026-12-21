@@ -153,6 +153,38 @@ pub async fn create(
     .await
 }
 
+/// Демо-набор (замечание 342): по одному уведомлению каждого события реестра — все разделы и уровни — получателям
+/// по настройкам роли, с пометкой «Демо» в тексте; запись в журнал действий. Только для демо-магазинов сервера
+/// разработки; повторный запуск в тот же день ничего не дублирует.
+pub async fn demo(conn: &mut PgConnection, tenant: Uuid, day: &str) -> AppResult<usize> {
+    let mut n = 0;
+    for def in reg::EVENTS {
+        n += create(
+            conn,
+            tenant,
+            None,
+            def,
+            &format!("demo:{}:{day}", def.code),
+            &format!("Демо: {}", def.name),
+            "Пример для проверки уведомлений — не настоящее событие",
+            "",
+            None,
+        )
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO audit_log (id, tenant_id, entity, entity_id, action, confirmed_by, diff, comment)
+         VALUES ($1, $2, 'notifications', $2, 'create', 'none', jsonb_build_object('demo', $3::int), $4)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(tenant)
+    .bind(i32::try_from(n).unwrap_or(i32::MAX))
+    .bind("Демо-уведомления всех разделов и уровней добавлены скриптом демо-набора (замечание 342)")
+    .execute(&mut *conn)
+    .await?;
+    Ok(n)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn create_for(
     conn: &mut PgConnection,

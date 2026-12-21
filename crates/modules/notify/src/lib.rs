@@ -15,7 +15,7 @@ use platform::Routes;
 use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
-pub use services::{backup_failed, check_open_shifts, handlers, offline, spawn_cleanup};
+pub use services::{backup_failed, check_open_shifts, demo, handlers, offline, spawn_cleanup};
 
 pub fn migrations() -> ModuleMigrations {
     ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))
