@@ -411,7 +411,8 @@ export function LinkDot({ offline, since }: { offline: boolean; since: Date | nu
   return (
     <span className="uk-link" data-offline={offline ? "true" : undefined} role="img" aria-label={text} data-tip={offline ? "Работа продолжается — данные отправятся, когда связь вернётся" : "Связь с сервером учёта есть"}>
       <span className="uk-link__dot" aria-hidden="true" />
-      {offline && <span className="uk-link__text">{text}</span>}
+      {/* Подпись в обоих состояниях — как в кассе (замечание 313); на узком окне — только точка. */}
+      <span className="uk-link__text">{text}</span>
     </span>
   );
 }

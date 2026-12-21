@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Banner,
+  Button,
   ErrorBanner,
   PinEntry,
   Select,
@@ -22,6 +23,7 @@ export function LockScreen({
   previous = null,
   onLogin,
   onDeviceRevoked,
+  onCancel,
 }: {
   deviceToken: string;
   storeName: string;
@@ -30,6 +32,8 @@ export function LockScreen({
   previous?: string | null;
   onLogin: (r: LoginResponse, enteredPin: string | null) => void;
   onDeviceRevoked: () => void;
+  /** «Сменить пользователя» передумали — вернуться к прежней работе (замечание 186). */
+  onCancel?: () => void;
 }) {
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -124,6 +128,11 @@ export function LockScreen({
           {error && <Banner kind="error">{error}</Banner>}
           {/* PIN — один компонент на всё приложение; на входе цифры всегда (ADR-0036 п. 2). */}
           <PinEntry place="entry" value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
+          {onCancel && (
+            <Button variant="text" onClick={onCancel}>
+              Отмена
+            </Button>
+          )}
         </section>
         {/* «Подключить другой магазин» — только в «Настройки › Связь и копии» с PIN владельца: экран входа доступен
             любому у компьютера (замечание 69 к b1.6). */}

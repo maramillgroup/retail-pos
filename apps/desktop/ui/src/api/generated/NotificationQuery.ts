@@ -4,4 +4,8 @@ export type NotificationQuery = { unread: boolean,
 /**
  * Статус в журнале: `unread` / `read`.
  */
-status: string | null, section: string | null, level: string | null, q: string | null, days: number | null, limit: number | null, };
+status: string | null, section: string | null, level: string | null, q: string | null, days: number | null, 
+/**
+ * Период по дням магазина «ГГГГ-ММ-ДД»: «Вчера» и свой период (замечание 340).
+ */
+from: string | null, to: string | null, limit: number | null, };

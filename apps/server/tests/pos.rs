@@ -676,5 +676,20 @@ async fn unused_sizes_are_removed_by_migration() {
             .await
             .unwrap();
     assert_eq!(logged, 1);
+    // 320: в истории товара — «Система» и почему размер пропал.
+    let h = get(&app, &owner, &format!("/api/v1/stock/products/{product}/history")).await;
+    let ev = h
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["author"] == "Система")
+        .cloned();
+    assert!(
+        ev.as_ref()
+            .is_some_and(|e| e["comment"].as_str().unwrap_or_default().contains("миграцией")),
+        "{:?}",
+        h.body
+    );
     t.drop().await;
 }

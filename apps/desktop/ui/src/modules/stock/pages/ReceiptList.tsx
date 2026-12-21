@@ -32,6 +32,7 @@ import {
   type ShareSettings,
   sortRows,
   ListScreen,
+  filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
@@ -259,10 +260,14 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         hideBelow: 1050,
         title: "Типы товаров",
         wrap: true,
-        // Целиком, без «…» (замечание 82 к b1.6).
-        clamp: false,
-        minWidth: 160,
-        render: (d) => (d.type_qty.length ? d.type_qty.map((t) => `${t.name} ${qtyText(units_, t.qty, t.unit_code)}`).join(" · ") : "—"),
+        // Не больше двух строк: три типа и «ещё N», весь список — в подсказке (замечания 82, 181).
+        minWidth: 240,
+        render: (d) => {
+          if (!d.type_qty.length) return "—";
+          const all = d.type_qty.map((t) => `${t.name} ${qtyText(units_, t.qty, t.unit_code)}`);
+          const shown = all.length > 3 ? [...all.slice(0, 3), `ещё ${all.length - 3}`] : all;
+          return <span title={all.join(" · ")}>{shown.join(" · ")}</span>;
+        },
       },
       {
         key: "qty",
@@ -361,7 +366,12 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
-    c.key === "status" ? DOC_STATUS[d.status === "posted" ? "posted" : "draft"] : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
+    c.key === "status"
+      ? DOC_STATUS[d.status === "posted" ? "posted" : "draft"]
+      : // В печати и Excel — все типы целиком.
+        c.key === "types"
+        ? d.type_qty.map((t) => `${t.name} ${qtyText(units, t.qty, t.unit_code)}`).join(" · ") || "—"
+        : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : d.total_cost / 100) : c.key === "price" ? d.total_sale / 100 : cellText(c, d);
   const subtitle = `${chosen.length ? "Выбранные приходы" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
@@ -418,7 +428,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       ].filter(Boolean)
     : null;
 
-  const filtered = chips.length > 0 || q.trim() !== "";
+  // Только период по умолчанию — «Всего», как на вкладках без периода; изменили фильтры или ищут — «Найдено»
+  // (замечание 314).
+  const filtered = filtersDiffer(filters, defaultFilters(today)) || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);
 
   return (
@@ -461,7 +473,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
           onClose={openPanel}
           onReset={() => setDraft(resetDraft)}
           // «Сбросить» — только когда есть что сбрасывать (замечание 209).
-          canReset={JSON.stringify(draft) !== JSON.stringify(resetDraft)}
+          canReset={filtersDiffer(draft, resetDraft)}
           onShow={() => {
             if (!draftFilters) return;
             setFilters(draftFilters);

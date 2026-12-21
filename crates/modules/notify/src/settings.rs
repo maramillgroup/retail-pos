@@ -80,7 +80,11 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let (role_id, role_code) = role_for(&mut tx, ctx, user, role).await?;
     let roles: Vec<(Uuid, String)> = if can_manage {
-        sqlx::query_as("SELECT id, name FROM roles ORDER BY created_at, name")
+        // Владелец, Управляющий, Продавец, затем свои роли (замечание 338).
+        sqlx::query_as(
+            "SELECT id, name FROM roles
+             ORDER BY CASE code WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'seller' THEN 2 ELSE 3 END, created_at, name",
+        )
             .fetch_all(&mut *tx)
             .await?
     } else {

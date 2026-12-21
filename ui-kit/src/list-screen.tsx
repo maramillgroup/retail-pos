@@ -1,6 +1,7 @@
-import { useState, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Button, EmptyState, ErrorBanner, Skeleton } from "./components";
 import { FilterChips, ListToolbar, PageLead } from "./list";
+import { notFoundText } from "./codes";
 
 type Chip = { key: string; label: string; onRemove: () => void };
 
@@ -64,16 +65,13 @@ export function ListScreen({
   /** Панели и окна экрана. */
   after?: ReactNode;
 }) {
-  // Таблетки уже были на экране — после удаления последней место остаётся, таблица не прыгает (замечание 10 к b1.1).
-  const [hadChips, setHadChips] = useState(chips.length > 0);
-  if (chips.length > 0 && !hadChips) setHadChips(true);
   return (
     <>
       {lead && <PageLead>{lead}</PageLead>}
       <ListToolbar {...toolbar} />
       {filters}
-      {/* Открыли без фильтров — пустой полосы между поиском и итогами нет (замечание 55 к b1.6). */}
-      {!error && !denied && (chips.length > 0 || hadChips) && <FilterChips chips={chips} />}
+      {/* Без таблеток полосы нет — ни при открытии, ни после снятия последней (замечания 55, 264). */}
+      {!error && !denied && chips.length > 0 && <FilterChips chips={chips} />}
       {!error && !denied && found}
       {notice}
       {denied ? (
@@ -96,7 +94,7 @@ export function ListScreen({
         <div className="uk-table-wrap">
           {filtered ? (
             <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
+              text={notFoundText(toolbar.search, "Ничего не найдено. Измените поиск или фильтры")}
               action={
                 onClear && (
                   <Button variant="text" onClick={onClear}>

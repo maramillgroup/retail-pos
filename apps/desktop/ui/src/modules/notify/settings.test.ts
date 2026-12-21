@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { parseThreshold, parseTime, thresholdText, thresholdUnit, timeText } from "./settings";
+import { parseThreshold, parseTime, thresholdInput, thresholdText, thresholdUnit, timeText } from "./settings";
 
 describe("порог события в настройках уведомлений (ADR-0046 п. 7)", () => {
   it("деньги — тенге в поле, тиыны на сервере", () => {
     expect(thresholdText("tiyn", 2_000_000)).toBe("20 000");
     expect(parseThreshold("tiyn", "30 000")).toBe(3_000_000);
     expect(parseThreshold("tiyn", "abc")).toBe("Введите целое число");
+    // 333: минус — «Не меньше 0»; 334: «20000» → «20 000» при наборе.
+    expect(parseThreshold("tiyn", "-5")).toBe("Не меньше 0");
+    expect(parseThreshold("qty", "−2")).toBe("Не меньше 1");
+    expect(thresholdInput("tiyn", "20000")).toBe("20 000");
+    expect(thresholdInput("tiyn", "20 0001")).toBe("200 001");
+    expect(thresholdInput("minute_of_day", "2300")).toBe("2300");
   });
   it("время суток — «23:00»", () => {
     expect(thresholdText("minute_of_day", 23 * 60)).toBe("23:00");

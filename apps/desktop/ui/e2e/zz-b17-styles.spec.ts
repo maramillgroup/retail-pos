@@ -97,8 +97,14 @@ test("витрина ui-kit у владельца: токены, детали, �
   // как каркас применил тему и масштаб сотрудника (настройки приходят с сервера после входа).
   await expect(root(page)).toHaveAttribute("data-scale", /^\d+$/);
   const before = await root(page).getAttribute("data-theme");
+  // 351, 359: пункта в меню магазина нет — витрина открывается только по адресу.
   await storeMenu(page);
-  await page.getByRole("menuitem", { name: "Витрина ui-kit" }).click();
+  await expect(page.getByRole("menuitem", { name: "Мой профиль" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Витрина ui-kit" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    window.location.hash = "#/kit";
+  });
   await expect(page.getByRole("heading", { name: "Витрина ui-kit" })).toBeVisible();
   // Замечание 161: на витрине в левом меню ничего не подсвечено.
   await expect(page.getByRole("navigation", { name: "Главное меню" }).locator('[aria-current="page"]')).toHaveCount(0);

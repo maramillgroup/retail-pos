@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels,\n                  a.user_id, u.first_name AS \"first_name?\", u.last_name AS \"last_name?\",\n                  a.diff AS changes\n           FROM audit_log a LEFT JOIN users u ON u.id = a.user_id\n           WHERE a.entity = 'documents' AND a.entity_id = $1\n           ORDER BY a.at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "action",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "confirmed_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "comment",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "labels",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "first_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "last_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "changes",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b125d92f3485b2204f37649af785a1a21d315e0f8c069e95b451dda15166dd33"
+}

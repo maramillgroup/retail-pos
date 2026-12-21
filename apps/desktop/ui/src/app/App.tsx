@@ -8,6 +8,9 @@ import { RegisterDevice } from "./RegisterDevice";
 import { Shell } from "./Shell";
 import { useIdleLock } from "./useIdleLock";
 
+/** «Сменить пользователя» из меню магазина — единственная блокировка с «Отменой» (автоблокировка и касса — без неё). */
+export const CHANGE_USER = "Смена пользователя";
+
 /** Автоблокировка по умолчанию — 30 минут без действий (ТЗ 4.3, 9.9 `security.autolock_min`). */
 const AUTOLOCK_MINUTES = 30;
 
@@ -15,7 +18,8 @@ type Phase =
   | { kind: "register" }
   // Сервер на ПК ещё не связан с сервером учёта — начальная копия данных магазина (ADR-0044 п. 1).
   | { kind: "link"; token: string; error: string | null }
-  | { kind: "lock"; reason: string | null; previous?: string | null }
+  // `resume` — «Сменить пользователя»: «Отмена» возвращает в ту же сессию (замечание 186).
+  | { kind: "lock"; reason: string | null; previous?: string | null; resume?: { session: string; me: Me } }
   | { kind: "loading"; session: string; pin: string | null }
   | { kind: "change_pin"; session: string; pin: string | null }
   | { kind: "shell"; session: string; me: Me }
@@ -27,7 +31,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>(() => {
     const token = prefs.deviceToken();
     if (!token) return { kind: "register" };
-    return isLocalServer() ? { kind: "link", token, error: null } : { kind: "lock", reason: null };
+    return isLocalServer() ? { kind: "link", token, error: null } : { kind: "lock", reason: null, previous: prefs.lastUser() };
   });
 
   // Сервер на ПК: база связана — сразу вход; нет — начальная копия с сервера учёта (нужна связь один раз).
@@ -38,7 +42,7 @@ export function App() {
       try {
         const st = await api.localStatus();
         if (!st.linked) await api.localBootstrap(phase.token);
-        if (live) setPhase({ kind: "lock", reason: null });
+        if (live) setPhase({ kind: "lock", reason: null, previous: prefs.lastUser() });
       } catch (e) {
         if (live)
           setPhase({
@@ -54,7 +58,16 @@ export function App() {
   }, [phase]);
 
   // «Смена пользователя»: прежний сотрудник уже выбран в списке — вернуться можно его PIN или бейджем (ADR-0036 п. 4).
-  const lock = useCallback((reason: string | null) => setPhase((p) => ({ kind: "lock", reason, previous: p.kind === "shell" ? p.me.user_id : null })), []);
+  const lock = useCallback(
+    (reason: string | null) =>
+      setPhase((p) => ({
+        kind: "lock",
+        reason,
+        previous: p.kind === "shell" ? p.me.user_id : prefs.lastUser(),
+        resume: reason === CHANGE_USER && p.kind === "shell" ? { session: p.session, me: p.me } : undefined,
+      })),
+    [],
+  );
 
   const deviceRevoked = useCallback(() => {
     prefs.forgetDevice();
@@ -79,6 +92,7 @@ export function App() {
       setPhase({ kind: "loading", session, pin });
       try {
         const me = await api.me(session);
+        prefs.saveLastUser(me.user_id);
         setPhase(me.must_change_pin ? { kind: "change_pin", session, pin } : { kind: "shell", session, me });
       } catch (e) {
         if (e instanceof RequestError && e.status === 401) lock("Сессия завершена. Войдите снова");
@@ -111,7 +125,15 @@ export function App() {
       );
     case "lock":
       return device ? (
-        <LockScreen deviceToken={device} storeName={prefs.storeName()} reason={phase.reason} previous={phase.previous ?? null} onLogin={onLogin} onDeviceRevoked={deviceRevoked} />
+        <LockScreen
+          deviceToken={device}
+          storeName={prefs.storeName()}
+          reason={phase.reason}
+          previous={phase.previous ?? null}
+          onLogin={onLogin}
+          onDeviceRevoked={deviceRevoked}
+          onCancel={phase.resume ? () => phase.resume && setPhase({ kind: "shell", ...phase.resume }) : undefined}
+        />
       ) : null;
     case "link":
       return phase.error === null ? (

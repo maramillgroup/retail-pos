@@ -5,6 +5,7 @@
 //!   retail-server local --data <папка> [--port N] — сервер на ПК со встроенной базой (сборка с `--features local`)
 //!   retail-server seed-demo <e-mail владельца> [--goods] — создать демонстрационный магазин (только тестовые данные);
 //!                                              --goods — с выдуманными товарами и документами (demo_goods.rs)
+//!   retail-server seed-demo-notify            — демо-уведомления всех разделов и уровней в демо-магазинах (замечание 342)
 
 use platform::config::Config;
 use platform::session::SessionKeys;
@@ -22,8 +23,10 @@ async fn main() {
         #[cfg(feature = "local")]
         Some("local") => local(&args).await,
         Some("seed-demo") => seed_demo(args.get(1).map(String::as_str), args.iter().any(|a| a == "--goods")).await,
+        Some("seed-demo-notify") => seed_demo_notify().await,
         _ => Err(AppError::Config(
-            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods]".into(),
+            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods] | seed-demo-notify"
+                .into(),
         )),
     };
     if let Err(e) = result {
@@ -77,6 +80,28 @@ async fn run_migrations(undo: bool) -> AppResult<()> {
     } else {
         migrate::run_all(&pool, &migrations()).await
     }
+}
+
+/// Демо-уведомления в каждом демо-магазине («Демо…»): по событию реестра, получателям по ролям, с записью в журнал.
+async fn seed_demo_notify() -> AppResult<()> {
+    let cfg = Config::from_env()?;
+    let db = Db::connect(&cfg.database_url).await?;
+    let day = chrono::Utc::now().date_naive().to_string();
+    let tenants: Vec<uuid::Uuid> = {
+        let mut tx = db.system_tx().await?;
+        let ids = sqlx::query_scalar("SELECT notify_demo_tenants()")
+            .fetch_all(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        ids
+    };
+    for tenant in tenants {
+        let mut tx = db.tenant_tx(tenant).await?;
+        let n = module_notify::demo(&mut tx, tenant, &day).await?;
+        tx.commit().await?;
+        println!("Демо-магазин {tenant}: уведомлений добавлено {n}");
+    }
+    Ok(())
 }
 
 async fn seed_demo(owner_email: Option<&str>, goods: bool) -> AppResult<()> {

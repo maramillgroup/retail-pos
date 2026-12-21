@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBackdropClose } from "./backdrop";
 import { QtyInput } from "./fields";
 import { useReorder } from "./reorder";
 
@@ -81,15 +82,19 @@ export function SizeTable({
   showStock = true,
   showBarcode = true,
   showNtin = false,
+  note,
 }: {
   rows: SizeRow[];
   qtyHead?: string;
   showStock?: boolean;
   showBarcode?: boolean;
   showNtin?: boolean;
+  /** Ошибка формы по размерам («Укажите количество хотя бы по одному размеру») — в той же строке под таблицей. */
+  note?: string | null;
 }) {
-  // Ошибки количества и «Не хватает N» — строками под таблицей: не наезжают на соседний столбец и не раздвигают строку
-  // (замечания 169, 199).
+  // Ошибки количества и «Не хватает N» — одной строкой под таблицей: не наезжают на соседний столбец и не раздвигают
+  // строку (замечания 169, 199). Место под строку есть заранее, пока количество можно менять, — форма не сдвигается;
+  // об одной ошибке одна надпись (замечания 14, 16, 238).
   const [errors, setErrors] = useState<Record<string, string>>({});
   const setError = (key: string, m: string | null) =>
     setErrors((e) => {
@@ -129,7 +134,7 @@ export function SizeTable({
           ))}
         </tbody>
       </table>
-      {notes.length > 0 && (
+      {(notes.length > 0 || note || rows.some((r) => r.onQty)) && (
         <div className="uk-szt__notes">
           {notes.map((r) =>
             errors[r.key] ? (
@@ -141,6 +146,11 @@ export function SizeTable({
                 Размер {r.size}: {r.warn}
               </span>
             ),
+          )}
+          {notes.length === 0 && note && (
+            <span className="uk-szt__err" role="alert">
+              {note}
+            </span>
           )}
         </div>
       )}
@@ -247,8 +257,9 @@ export function PhotoViewer({ urls, start = 0, title, onClose }: { urls: (string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose, n]);
   const u = urls[i];
+  const backdrop = useBackdropClose(onClose);
   return (
-    <div className="uk-pv-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="uk-pv-bg" {...backdrop}>
       <div className="uk-pv" role="dialog" aria-modal="true" aria-label={title}>
         <div className="uk-pv__head">
           <b>{title}</b>

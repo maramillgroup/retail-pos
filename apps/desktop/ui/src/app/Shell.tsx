@@ -3,10 +3,8 @@ import {
   AppFrame,
   onPrintFailure,
   osNotify,
-  Button,
   ConfirmDialog,
   DEFAULT_NUMBERS,
-  Dialog,
   EmptyState,
   LeaveGuardHost,
   NumbersContext,
@@ -40,7 +38,8 @@ import { SalesSection } from "../modules/sales/SalesSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
-import { OwnerContext } from "../modules/settings/tabs";
+import { SettingsAccess } from "../modules/settings/tabs";
+import { NOTICE_EVENT } from "./notice";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
 import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
@@ -116,7 +115,12 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const [peek, setPeek] = useState(false);
   const justToggled = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
-  // Витрина ui-kit — только владельцу, из меню магазина (решение заказчика к b1.7).
+  useEffect(() => {
+    const on = (e: Event) => setToast((e as CustomEvent<string>).detail);
+    window.addEventListener(NOTICE_EVENT, on);
+    return () => window.removeEventListener(NOTICE_EVENT, on);
+  }, []);
+  // Витрина ui-kit — только владельцу и только по адресу #/kit: в меню магазина её нет (замечания 351, 359).
   const [kit, setKit] = useState(() => window.location.hash === KIT_HASH);
   // Экраны вне меню: журнал уведомлений, смена (переход из уведомления; ADR-0046).
   const [hash, setHash] = useState(() => window.location.hash);
@@ -168,23 +172,14 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       setPeek(false);
     }, 500);
   };
-  const toggleMenu = () => {
-    if (narrow) {
-      // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
-      setDrawer(!drawer);
-      setPeek(false);
-      justToggled.current = true;
-      return;
-    }
-    const m = nextMenuMode(menuMode);
-    // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1); скрытое не выезжает от самой кнопки
-    // (замечание 2 к b1.5) — только от левого края окна.
-    setPeek(false);
+  // Сразу после нажатия, пока курсор на значке, меню не выезжает; запрет снимает только движение мыши за пределами
+  // значка — и в узком окне тоже: раньше там запрет оставался навсегда, и после одного нажатия меню открывалось только
+  // кнопкой (замечания 37, 315). Сдвиг вёрстки даёт «уход» и «приход» курсора без движения — он не в счёт: считается
+  // только настоящее движение, дальше нескольких пикселей от первой точки. Пока запрет — у оболочки
+  // `data-just-toggled`: по нему же выключено и раскрытие меню через CSS.
+  const armHover = () => {
     justToggled.current = true;
-    // Запрет снимает только движение мыши за пределами значка: сдвиг вёрстки при скрытии меню даёт «уход» и
-    // «приход» курсора без движения — меню от этого не выезжает.
-    // Браузер после сдвига вёрстки сам присылает «движение» на том же месте — считается только настоящее, дальше
-    // нескольких пикселей от первой точки.
+    document.querySelector(".uk-shell")?.setAttribute("data-just-toggled", "");
     let origin: { x: number; y: number } | null = null;
     const off = (e: MouseEvent) => {
       if (!origin) {
@@ -194,9 +189,23 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) return;
       if ((e.target as Element | null)?.closest?.(".uk-topbar__ic[data-menu-toggle]")) return;
       justToggled.current = false;
+      document.querySelector(".uk-shell")?.removeAttribute("data-just-toggled");
       window.removeEventListener("mousemove", off);
     };
     window.addEventListener("mousemove", off);
+  };
+  const toggleMenu = () => {
+    if (narrow) {
+      // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
+      setDrawer(!drawer);
+      setPeek(false);
+      armHover();
+      return;
+    }
+    // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1).
+    const m = nextMenuMode(menuMode);
+    setPeek(false);
+    armHover();
     setMenuMode(m);
     prefs.saveMenuMode(m);
   };
@@ -484,9 +493,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       }
     };
     // Свайп двумя пальцами вбок — если под курсором нечего прокручивать вбок (таблица прокручивается сама).
+    // Одно движение — один шаг (замечание 311): после шага жест «занят», пока идут события прокрутки (в том числе
+    // инерция тачпада); новый шаг — только после паузы.
     let sum = 0;
     let last = 0;
-    let fired = 0;
+    let busy = false;
     const scrollsSideways = (t: EventTarget | null) => {
       for (let el = t instanceof Element ? t : null; el; el = el.parentElement) {
         if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
@@ -496,11 +507,14 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 2 || scrollsSideways(e.target)) return;
       const now = e.timeStamp;
-      if (now - last > 250) sum = 0;
+      const pause = now - last > 300;
       last = now;
+      if (busy && !pause) return;
+      busy = false;
+      if (pause) sum = 0;
       sum += e.deltaX;
-      if (now - fired < 800 || Math.abs(sum) < 160) return;
-      fired = now;
+      if (Math.abs(sum) < 160) return;
+      busy = true;
       if (sum < 0) window.history.back();
       else window.history.forward();
       sum = 0;
@@ -521,7 +535,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
     { label: "Мой профиль", icon: "key", onClick: () => setProfile(true) },
-    ...(me.is_owner ? [{ label: "Витрина ui-kit", icon: "badge" as const, onClick: () => void (window.location.hash = KIT_HASH) }] : []),
     { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Смена пользователя") /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
     ...(noHelpMenu
       ? [
@@ -632,7 +645,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : kit && me.is_owner ? (
             <KitShowcase />
           ) : hash.startsWith(LOOK_HASH) ? (
-            <OwnerContext.Provider value={me.is_owner}>
+            <SettingsAccess.Provider value={me.permissions}>
               <LookPage
                 company={me.permissions.includes("settings.company")}
                 roles={me.permissions.includes("settings.roles")}
@@ -642,16 +655,16 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
                   prefs.saveMenuMode(m);
                 }}
               />
-            </OwnerContext.Provider>
+            </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_SETTINGS_HASH) ? (
-            <OwnerContext.Provider value={me.is_owner}>
+            <SettingsAccess.Provider value={me.permissions}>
               <NotifySettingsPage
                 session={session}
                 company={me.permissions.includes("settings.company")}
                 roles={me.permissions.includes("settings.roles")}
                 onLock={onLock}
               />
-            </OwnerContext.Provider>
+            </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "money" ? (
@@ -661,7 +674,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
-            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} isOwner={me.is_owner} />
+            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (
@@ -703,15 +716,16 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       <LeaveGuardHost />
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (
-        <Dialog title="Штрихкод не найден" onClose={() => setUnknownCode(null)}>
-          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — штрихкод будет привязан к первому размеру, проверьте его при добавлении.`}</p>
-          <div className="uk-dialog__actions">
-            <Button onClick={() => setUnknownCode(null)}>Закрыть</Button>
-            <Button variant="primary" onClick={() => void createWithCode(unknownCode)}>
-              Создать товар с этим кодом
-            </Button>
-          </div>
-        </Dialog>
+        // Вопрос — тем же окном подтверждения, что и везде (замечания 103, 246).
+        <ConfirmDialog
+          title="Штрихкод не найден"
+          text={`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — штрихкод будет привязан к первому размеру, проверьте его при добавлении.`}
+          okLabel="Создать товар с этим кодом"
+          pin={false}
+          danger={false}
+          onConfirm={async () => createWithCode(unknownCode)}
+          onClose={() => setUnknownCode(null)}
+        />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DataTable, FilterField, FilterPanel, FoundLine, ListScreen, PickList, StatusPill, formatMoney, plural, type Column } from "@retail/ui-kit";
+import { DataTable, FilterField, FilterPanel, FoundLine, ListScreen, PickList, StatusPill, formatMoney, plural, type Column, filtersDiffer } from "@retail/ui-kit";
 import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/client";
 import { useLink } from "../../api/link";
 
@@ -141,7 +141,7 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
           <FilterPanel
             columns={4}
             onReset={() => setDraft(DEFAULTS)}
-            canReset={JSON.stringify(draft) !== JSON.stringify(DEFAULTS)}
+            canReset={filtersDiffer(draft, DEFAULTS)}
             onShow={() => {
               setFilters(draft);
               setOpen(false);

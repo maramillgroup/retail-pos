@@ -10,6 +10,16 @@ export interface Column<T> {
   align?: Align;
   /** Перенос разрешён только длинным текстовым столбцам (8.4). */
   wrap?: boolean;
+  /**
+   * Первый столбец-ссылка обычным начертанием: дата в истории — одинаковая у строк с документом и без
+   * (замечание 263).
+   */
+  plain?: boolean;
+  /**
+   * Столбец забирает всю свободную ширину, остальные — по содержимому и только растут: добавили или убрали строку —
+   * столбцы не меняют ширину (замечания 108, 119). Обычно «Товар» в позициях документа.
+   */
+  flex?: boolean;
   /** Значение для сортировки; без него столбец не сортируется. */
   sortValue?: (row: T) => string | number;
   render: (row: T) => ReactNode;
@@ -153,7 +163,12 @@ export function DataTable<T>({
     },
     (k) => k !== allKeys[0],
   );
-  const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && boxWidth < c.hideBelow);
+  // Таблица всё равно шире окна (длинные значения, крупный масштаб, полное меню на ~1330 px) — прячется следующий
+  // второстепенный столбец, начиная с самого «широкого» порога, пока главные и «›» не поместятся (замечания 164,
+  // 165, 188, 261). Ширина окна поменялась — заново.
+  const [overHidden, setOverHidden] = useState<{ box: number; keys: string[] }>({ box: 0, keys: [] });
+  const over = overHidden.box === boxWidth ? overHidden.keys : [];
+  const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && (boxWidth < c.hideBelow || over.includes(c.key)));
   const cols = ordered.filter((c) => !hidden?.includes(c.key) && !narrowHidden(c));
   // Спрятанные по ширине столбцы уменьшают ширину таблицы, но не отменяют её: оставшиеся не сжимаются, а таблица
   // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
@@ -181,6 +196,17 @@ export function DataTable<T>({
     });
     if (changed) setGrownTick((n) => n + 1);
   }, [shown, layoutKey]);
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    if (!w || boxWidth === 0) return;
+    // Тесно и тогда, когда «Товару» (столбец `flex`) осталось меньше 160 px.
+    const flexTh = w.querySelector<HTMLElement>("thead th[data-flex]");
+    const tight = w.scrollWidth > w.clientWidth + 1 || (flexTh !== null && flexTh.getBoundingClientRect().width < 160);
+    if (!tight) return;
+    const next = cols.filter((c) => c.hideBelow && !over.includes(c.key)).sort((a, b) => (b.hideBelow ?? 0) - (a.hideBelow ?? 0))[0];
+    if (next) setOverHidden({ box: boxWidth, keys: [...over, next.key] });
+  });
+  const hasFlex = cols.some((c) => c.flex);
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);
   const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));
@@ -197,7 +223,9 @@ export function DataTable<T>({
     <div className="uk-table-shell" data-more-right={more ? "true" : undefined}>
     <div className="uk-table-wrap" ref={wrap} onScroll={check}>
       {/* Столбцы спрятаны по ширине — таблица не шире окна (без «Статуса» за краем). */}
-      <table className="uk-table" style={tableMin ? { minWidth: tableMin } : undefined}>
+      {/* Со столбцом `flex` ширины заданы и не зависят от строк: добавили или убрали строку — столбцы на месте
+          (замечания 108, 119). */}
+      <table className="uk-table" data-fixed={hasFlex || undefined} style={tableMin ? { minWidth: tableMin } : undefined}>
         <caption className="uk-visually-hidden">{caption}</caption>
         <thead>
           <tr>
@@ -223,8 +251,17 @@ export function DataTable<T>({
                   data-align={alignOf(c)}
                   aria-sort={ariaSort}
                   scope="col"
-                  style={c.width ? { width: c.width } : grown.current.w[c.key] ? { minWidth: grown.current.w[c.key] } : undefined}
-                  data-col={c.width || c.wrap ? undefined : c.key}
+                  style={
+                    c.width
+                      ? { width: c.width }
+                      : hasFlex && !c.flex
+                        ? { width: 120 }
+                        : grown.current.w[c.key]
+                          ? { minWidth: grown.current.w[c.key] }
+                          : undefined
+                  }
+                  data-col={c.width || c.wrap || c.flex ? undefined : c.key}
+                  data-flex={c.flex || undefined}
                   data-reorder={onReorder && c.key !== allKeys[0] ? c.key : undefined}
                   data-drag={reorder.drag === c.key ? "true" : reorder.over === c.key ? "over" : undefined}
                   onPointerDown={onReorder && c.key !== allKeys[0] ? reorder.start(c.key) : undefined}
@@ -290,11 +327,11 @@ export function DataTable<T>({
                 {cols.map((c, i) => (
                   <td key={c.key} data-align={alignOf(c)} data-wrap={c.wrap ? "true" : undefined} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
                     {i === 0 && href ? (
-                      <a className="uk-rowlink" href={href} aria-label={rowLabel?.(r)}>
+                      <a className={c.plain ? "uk-rowlink uk-rowlink--plain" : "uk-rowlink"} href={href} aria-label={rowLabel?.(r)}>
                         {cell(c, r)}
                       </a>
                     ) : i === 0 && onRowClick ? (
-                      <button type="button" className="uk-rowlink" aria-label={rowLabel?.(r)} onClick={() => onRowClick(r)}>
+                      <button type="button" className={c.plain ? "uk-rowlink uk-rowlink--plain" : "uk-rowlink"} aria-label={rowLabel?.(r)} onClick={() => onRowClick(r)}>
                         {cell(c, r)}
                       </button>
                     ) : (
@@ -314,6 +351,18 @@ export function DataTable<T>({
       </table>
       {footer}
     </div>
+    {/* Таблица шире окна — видно, что справа есть ещё: затухание и кнопка «›», она листает вправо (замечание 98). */}
+    {more && (
+      <button
+        type="button"
+        className="uk-table-more"
+        aria-label="Прокрутить таблицу вправо"
+        tabIndex={-1}
+        onClick={() => wrap.current?.scrollBy({ left: Math.max(120, (wrap.current?.clientWidth ?? 0) * 0.7), behavior: "smooth" })}
+      >
+        ›
+      </button>
+    )}
     </div>
   );
 }

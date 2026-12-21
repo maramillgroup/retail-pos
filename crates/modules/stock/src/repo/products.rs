@@ -15,6 +15,7 @@ pub struct ProductListRow {
     pub type_id: Option<Uuid>,
     pub product_type: String,
     pub season: String,
+    pub gender: String,
     pub unit_code: String,
     pub sale_price: i64,
     pub supplier_id: Option<Uuid>,
@@ -40,7 +41,7 @@ pub async fn list(
     Ok(sqlx::query_as!(
         ProductListRow,
         r#"SELECT p.id, p.name, p.article, c.id AS category_id, c.name AS category, t.id AS "type_id?",
-                  COALESCE(t.name, '') AS "product_type!", COALESCE(p.season, '') AS "season!", p.unit_code, p.sale_price, p.supplier_id,
+                  COALESCE(t.name, '') AS "product_type!", COALESCE(p.season, '') AS "season!", COALESCE(p.gender, '') AS "gender!", p.unit_code, p.sale_price, p.supplier_id,
                   l.code AS "location_code?",
                   (SELECT ph.file_id FROM product_photos ph WHERE ph.product_id = p.id
                    ORDER BY ph.position LIMIT 1) AS "photo_file_id?",
@@ -258,13 +259,18 @@ pub struct CardEvent {
     pub first_name: Option<String>,
     pub last_name: Option<String>,
     pub diff: Option<serde_json::Value>,
+    /// Пояснение журнала (изменение миграцией — почему, замечание 320).
+    pub comment: Option<String>,
+    /// Без сотрудника — изменение программой («Система»).
+    pub system: bool,
 }
 
 /// Создание и правка карточки — из журнала аудита.
 pub async fn card_events(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<CardEvent>> {
     Ok(sqlx::query_as!(
         CardEvent,
-        r#"SELECT a.at, a.action, u.first_name AS "first_name?", u.last_name AS "last_name?", a.diff
+        r#"SELECT a.at, a.action, u.first_name AS "first_name?", u.last_name AS "last_name?", a.diff, a.comment,
+                  (a.user_id IS NULL) AS "system!"
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
            WHERE a.entity = 'products' AND a.entity_id = $1 AND a.action IN ('create', 'update')"#,
         product_id

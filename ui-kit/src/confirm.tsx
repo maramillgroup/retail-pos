@@ -1,4 +1,5 @@
 import { Button, SelectBox } from "./components";
+import { useBackdropClose } from "./backdrop";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
 import { PinEntry } from "./pin";
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   danger = true,
   pin = true,
   top,
+  other,
   onConfirm,
   onClose,
 }: {
@@ -46,6 +48,8 @@ export function ConfirmDialog({
   pin?: boolean;
   /** Поверх окон кассы (PIN в кассе — тот же компонент, замечание 352). */
   top?: boolean;
+  /** Третья кнопка между «Отменой» и действием: «Не сохранять» в «Сохранить изменения?» (замечание 335). */
+  other?: { label: string; onClick: () => void };
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -121,8 +125,9 @@ export function ConfirmDialog({
   );
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
+  const backdrop = useBackdropClose(onClose);
   return (
-    <div className="uk-cf-bg" data-top={top ? "true" : undefined} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="uk-cf-bg" data-top={top ? "true" : undefined} {...backdrop}>
       <form
         className={`uk-cf uk-cf--pin uk-cf--${variant}`}
         role="dialog"
@@ -236,6 +241,11 @@ export function ConfirmDialog({
               <Button variant="secondary" size="lg" block onClick={onClose}>
                 Отмена
               </Button>
+              {other && (
+                <Button variant="secondary" size="lg" block onClick={other.onClick}>
+                  {other.label}
+                </Button>
+              )}
               <Button type="submit" variant={danger ? "danger" : "primary"} size="lg" block disabled={busy}>
                 {okLabel}
               </Button>

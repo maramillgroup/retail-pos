@@ -181,7 +181,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-wo-result { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-3); border-bottom: 1px solid var(--line-soft); }
 .uk-wo-result:last-child { border-bottom: 0; }
 .uk-wo-result__thumb { flex: 0 0 52px; width: 52px; height: 52px; border-radius: var(--radius); background: var(--key); }
-.uk-wo-result__text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.uk-wo-result__text { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.uk-wo-result__go { align-self: center; color: var(--muted); font-size: var(--text-16); }
 .uk-wo-result__text b { font-size: var(--text-16); font-weight: 700; }
 .uk-wo-result__text small { font-size: var(--text-13); color: var(--muted); }
 .uk-wo-result__sizes { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
@@ -206,6 +207,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-rv-pct input:focus { outline: none; border-color: var(--accent-ink); }
 .uk-rv-pct input[aria-invalid="true"] { border-color: var(--danger); }
 .uk-rv-price .uk-numf { flex: 0 0 auto; }
+/* Цена и «%» в одной строке — одной высоты и одного вида, цифры справа (замечание 242). */
+.uk-rv-price .uk-numf > input, .uk-rv-price input.uk-rv-price__new, .uk-rv-pct input { height: 44px; min-height: 44px; box-sizing: border-box; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .uk-rv-facts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); font-size: var(--text-13); color: var(--muted); }
 
 /* Список товаров (макет Products, ADR-0026): миниатюра 44 px, тип под названием, размеры в наличии. */
@@ -228,7 +231,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-card-scr__thumb img { width: 100%; height: 100%; object-fit: cover; }
 .uk-card-scr__fields { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-4); align-content: start; }
 .uk-card-scr__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.uk-card-scr__field dt { font-size: var(--text-13); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Подпись целиком: на узком окне переносится, а не обрезается «…» (замечание 102). */
+.uk-card-scr__field dt { font-size: var(--text-13); color: var(--muted); overflow-wrap: break-word; }
 .uk-card-scr__field dd { margin: 0; font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
 .uk-card-scr__desc { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
 .uk-card-scr__desc span { font-size: var(--text-13); color: var(--muted); }
@@ -274,7 +278,7 @@ div.imp-step { cursor: default; }
 .uk-imp-step[aria-disabled="true"] { opacity: 0.6; }
 .uk-imp-tabs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .uk-imp-tabs__tools { display: flex; align-items: center; gap: var(--space-4); }
-.uk-imp-input { width: 100%; max-width: 150px; min-height: 40px; box-sizing: border-box; border-radius: var(--radius); border: 1.5px solid var(--danger); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); color: var(--ink); }
+.uk-imp-input { width: 100%; min-width: 14ch; max-width: 200px; min-height: 40px; box-sizing: border-box; border-radius: var(--radius); border: 1.5px solid var(--danger); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); color: var(--ink); }
 .uk-imp-cell { display: flex; flex-direction: column; gap: var(--space-1); }
 .uk-imp-error { color: var(--warn); font-size: var(--text-14); }
 .uk-imp-warn { display: inline-block; padding: 4px var(--space-2); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--text-13); }
@@ -333,7 +337,8 @@ div.imp-step { cursor: default; }
    справа; на узком окне предпросмотр уходит под права, ещё уже — всё в столбик. */
 .uk-roles { display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(220px, 280px); gap: var(--space-4); align-items: start; }
 /* Предпросмотр — справа, как в макете, до узкого окна (замечание 26 к b1.3): права в один столбец, а не под ними. */
-@container (max-width: 1100px) { .uk-roles__parts { grid-template-columns: minmax(0, 1fr); } }
+/* Два столбца, как в макете, на любом окне шире 760 px (замечание 344). */
+@container (max-width: 760px) { .uk-roles__parts { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 860px) { .uk-roles { grid-template-columns: 200px minmax(0, 1fr); } .uk-roles__preview { grid-column: 2; } }
 /* Узкое окно (§8.5, замечание 27 к b1.3): роли сверху компактным списком — строка по тексту, «+ Создать роль» — обычная кнопка. */
 @container (max-width: 700px) {
@@ -381,11 +386,17 @@ div.imp-step { cursor: default; }
 
 /* «Настройки › Компания» — числа и округление (ADR-0033). */
 .uk-set-card { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); max-width: 760px; }
+.uk-set-card--wide { max-width: none; }
+.uk-set-dock { position: sticky; bottom: 0; z-index: 30; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow-dock); }
+.uk-set-dock > span { margin-right: auto; font-size: var(--text-14); color: var(--ink-2); }
 .uk-set-card__title { margin: 0; font-size: var(--text-16); font-weight: 600; }
 .uk-set-row { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; gap: var(--space-1) var(--space-4); }
 .uk-set-row .uk-pick { justify-self: start; }
 .uk-set-row__label { font-size: var(--text-14); color: var(--ink-2); }
 .uk-set-row__hint { grid-column: 2; font-size: var(--text-13); color: var(--muted); }
+/* Ошибка под полем настроек — с края поля, как подсказка, без отступа боковой панели (замечание 305). */
+/* Ошибка под полем настроек — красная, а не серая подсказка (замечание 337). */
+.uk-set-row__hint.uk-sp__err { margin-left: 0; color: var(--danger); }
 .uk-set-units { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-14); color: var(--ink); }
 .uk-set-card__foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); }
 @media (max-width: 760px) { .uk-set-row { grid-template-columns: minmax(0, 1fr); } .uk-set-row__hint { grid-column: 1; } }

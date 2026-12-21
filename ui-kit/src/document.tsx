@@ -11,13 +11,16 @@ export function DocHeader({
   title,
   status,
   meta,
+  metaAction,
   saved,
   actions,
 }: {
   title: string;
   status: ReactNode;
-  /** Строка под заголовком; нажимаемая, если шапку можно изменить. */
+  /** Строка под заголовком — серая во всех документах (ADR-0037 п. 3). */
   meta: ReactNode;
+  /** Рядом со строкой — «✎ Изменить шапку» (только приход). */
+  metaAction?: ReactNode;
   saved?: string;
   actions: ReactNode;
 }) {
@@ -28,7 +31,10 @@ export function DocHeader({
           <h1 className="uk-dh__h1">{title}</h1>
           {status}
         </div>
-        <span className="uk-dh__meta">{meta}</span>
+        <span className="uk-dh__meta">
+          {meta}
+          {metaAction}
+        </span>
       </div>
       <div className="uk-dh__actions">
         {saved && (
@@ -66,8 +72,12 @@ export function DocSection({ title, tools, label, children }: { title: string; t
   );
 }
 
-/** Итоги документа справа: «Количество: **10**   Сумма закупа: **152 000 ₸**   Наценка: **75 %**». */
-export function DocTotals({ items, note }: { items: { label: string; value: string }[]; note?: string }) {
+/**
+ * Итоги документа справа: «Количество: **10**   Сумма закупа: **152 000 ₸**   Наценка: **75 %**». В документе без
+ * строк (`empty`) итогов нет — не «Количество: 0 · Сумма закупа: 0 ₸» (замечание 109).
+ */
+export function DocTotals({ items, note, empty }: { items: { label: string; value: string }[]; note?: string; empty?: boolean }) {
+  if (empty) return null;
   return (
     <section className="uk-dt" aria-label="Итоги">
       {note && <span className="uk-dt__note">{note}</span>}

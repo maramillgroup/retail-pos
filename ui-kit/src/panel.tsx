@@ -1,4 +1,5 @@
 import { Button } from "./components";
+import { useBackdropClose } from "./backdrop";
 import { ConfirmDialog } from "./confirm";
 import { scrollToFirstError } from "./fields";
 import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
@@ -74,8 +75,9 @@ export function SidePanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [tryClose, asking]);
+  const backdrop = useBackdropClose(tryClose);
   return (
-    <div className="uk-sp-bg" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
+    <div className="uk-sp-bg" {...backdrop}>
       <aside
         className="uk-sp"
         role="dialog"

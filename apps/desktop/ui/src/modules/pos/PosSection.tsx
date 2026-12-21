@@ -31,6 +31,7 @@ import {
   PosSearchState,
   PosLoading,
   PosMenu,
+  PosBarIcon,
   PosRow,
   PosScan,
   PosScreen,
@@ -46,6 +47,8 @@ import {
   moneyRules,
   openWhatsApp,
   parseMoneyField,
+  notFoundText,
+  PHONE_PLACEHOLDER,
   numberText,
   plural,
   useNumbers,
@@ -112,7 +115,8 @@ type Modal =
   | { kind: "discount"; sku: string }
   | { kind: "nostock" }
   | { kind: "return"; check: CheckView }
-  | { kind: "find" };
+  | { kind: "find" }
+  | { kind: "report" };
 
 function errText(env: PosEnv, e: unknown, fallback: string): string | null {
   if (e instanceof RequestError && e.status === 401) {
@@ -314,7 +318,7 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
         }
       >
         <PosNote>{today}</PosNote>
-        <PosLabel>Кто на смене</PosLabel>
+        <PosLabel>Состав смены</PosLabel>
         <PosNote>Каждый сотрудник регистрирует начало работы: сканирует бейдж или вводит PIN-код. Первый открывает смену. Табель заполняется автоматически.</PosNote>
         <BadgeField
           skip={[env.me.user_id, ...crew.map((c) => c.person.user_id)]}
@@ -615,24 +619,30 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
     };
   });
   const total = quote?.total ?? 0;
-  const staffNames = pos.staff.map((s) => s.name).join(", ") || "никого";
   return (
     <>
       <PosScreen
         mode="sale"
         bar={
           <>
-            {/* Шапка по ТЗ §9.1 (ADR-0043 п. 2, замечание 326): ← Касса ● ☰; смена, «Кто на смене», «Закрыть смену» —
-                в меню ☰. */}
+            {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи и четыре значка с
+                подсказками; на узком окне — точка и ☰ с теми же пунктами. Колокольчика в кассе нет. */}
             <PosBack label="На главную" onClick={() => (window.location.hash = "#/home")} />
             <h1>{t("pos.title.sale")}</h1>
-            <PosLink online={!link.offline} />
             <PosFill />
+            <PosLink online={!link.offline} />
+            <span className="uk-rmk__icons uk-rmk__wide-only">
+              <PosBarIcon icon="user" label="Состав смены" onClick={() => setModal({ kind: "crew" })} />
+              <PosBarIcon icon="info" label="Отчёт о смене" onClick={() => setModal({ kind: "report" })} />
+              <PosBarIcon icon="lock" label="Заблокировать кассу" onClick={() => env.onLock("Касса заблокирована. Смена открыта — войдите, чтобы продолжить")} />
+              {can("pos.shift.open_close") && <PosBarIcon icon="exit" label="Закрыть смену" onClick={() => setModal({ kind: "close" })} />}
+            </span>
             <PosMenu
               items={[
-                ...(shift ? [{ text: `Смена № ${shift.number} с ${hhmm(shift.opened_at)} · в кассе ${formatMoney(shift.cash_now)}`, info: true }] : []),
-                { text: `Кто на смене: ${staffNames}`, onClick: () => setModal({ kind: "crew" }) },
-                ...(can("pos.shift.open_close") ? [{ text: "Закрыть смену", danger: true, onClick: () => setModal({ kind: "close" }) }] : []),
+                { text: "Состав смены", onClick: () => setModal({ kind: "crew" }) },
+                { text: "Отчёт о смене", onClick: () => setModal({ kind: "report" }) },
+                { text: "Заблокировать кассу", onClick: () => env.onLock("Касса заблокирована. Смена открыта — войдите, чтобы продолжить") },
+                ...(can("pos.shift.open_close") ? [{ text: "Закрыть смену", danger: true, separated: true, onClick: () => setModal({ kind: "close" }) }] : []),
               ]}
             />
           </>
@@ -668,7 +678,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
                     ))}
                   </PosResults>
                 ) : searching ? (
-                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? "Ищем…" : "Ничего не найдено"} />
+                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? "Ищем…" : notFoundText(q)} />
                 ) : undefined
               }
             />
@@ -851,6 +861,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       )}
       {modal?.kind === "close" && <CloseDialog env={env} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => void refresh()} />}
       {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onClose={() => setModal(null)} />}
+      {modal?.kind === "report" && <ReportDialog env={env} onClose={() => setModal(null)} />}
       {toast && <PosToast message={toast} onDone={() => setToast(null)} />}
     </>
   );
@@ -1066,7 +1077,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
           label="Номер покупателя"
           size={48}
           inputMode="tel"
-          placeholder="+7 7__ ___ __ __"
+          placeholder={PHONE_PLACEHOLDER}
           value={phone}
           onChange={(e) => {
             setPhone(e.target.value);
@@ -1804,12 +1815,75 @@ function CloseDialog({
   );
 }
 
-/** Кто на смене (макет RMK, окно 520 px): строки с «Окончание работы» и вопросом, бейдж или PIN — начало работы. */
+/**
+ * «Отчёт о смене» (ТЗ ревизии 255): № смены, время, продажи, возвраты, выручка, наличными, картой, в кассе по программе;
+ * «Печать» — на чековый принтер. Не фискальный X-отчёт.
+ */
+function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
+  const [rep, setRep] = useState<ShiftReport | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    api
+      .shiftReport(env.session)
+      .then(setRep)
+      .catch((e: unknown) => setErr(errText(env, e, "Не удалось загрузить отчёт о смене")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const s = rep?.shift;
+  const rows: [string, string][] = rep && s
+    ? [
+        ["Смена", `№ ${s.number}, с ${hhmm(s.opened_at)}`],
+        ["Продажи", `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECK_FORMS)}`],
+        ["Возвраты", s.returns_total > 0 ? `−${formatMoney(s.returns_total)}` : formatMoney(0)],
+        ["Выручка", formatMoney(rep.revenue)],
+        ["Наличными", formatMoney(rep.sales_cash - rep.returns_cash)],
+        ["Картой", formatMoney(rep.sales_card - rep.returns_card)],
+        ["В кассе по программе", formatMoney(rep.cash_expected)],
+      ]
+    : [];
+  return (
+    <PosModal title="Отчёт о смене" width={520} onClose={onClose}>
+      {!rep && !err && <Skeleton />}
+      {err && <PosError>{err}</PosError>}
+      {rows.map(([label, value]) => (
+        <PosRow key={label} label={label} value={value} strong={label === "Выручка"} />
+      ))}
+      {rep && <PosNote small>Это не фискальный X-отчёт — сведения программы о смене.</PosNote>}
+      <div className="uk-rmk__actions">
+        <PosButton kind="plain" onClick={onClose}>
+          Закрыть
+        </PosButton>
+        <PosButton
+          kind="go"
+          disabled={!rep || printing}
+          onClick={() => {
+            setPrinting(true);
+            setErr(null);
+            void printReceipt(() => setPrinting(false)).then((e) => {
+              setPrinting(false);
+              if (e) setErr(e);
+            });
+          }}
+        >
+          Печать
+        </PosButton>
+      </div>
+      {rep && s && (
+        <PrintArea className="uk-print-area--receipt">
+          <CheckReceipt tape={prefs.receiptTape()} store={env.me.store_name} title={`Отчёт о смене № ${s.number}`} meta={[formatDateTime(new Date().toISOString()), "Не фискальный документ"]} lines={[]} totals={rows.slice(1)} />
+        </PrintArea>
+      )}
+    </PosModal>
+  );
+}
+
+/** Состав смены (макет RMK, окно 520 px): строки с «Окончание работы» и вопросом, бейдж или PIN — начало работы. */
 function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState; setPos: (p: PosState) => void; onClose: () => void }) {
   const [leave, setLeave] = useState<{ id: string; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <PosModal title="Кто на смене" width={520} onClose={onClose}>
+    <PosModal title="Состав смены" width={520} onClose={onClose}>
       {pos.staff.map((s) => (
         <PosStaff
           key={s.user_id}

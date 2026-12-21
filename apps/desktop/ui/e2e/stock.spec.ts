@@ -1394,7 +1394,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(data).toContainText("Высота каблука6 см");
     await expect(data).toContainText("Размеры36–40");
     const sizes = page.getByRole("table", { name: "Размеры" });
-    await expect(sizes.getByRole("row").filter({ hasText: /^37/ })).toContainText("нет");
+    // 257: нулевой остаток — «0», как везде, не «нет».
+    await expect(sizes.getByRole("row").filter({ hasText: /^37/ }).locator(".uk-prod-none")).toHaveText("0");
+    await expect(sizes).not.toContainText("нет");
     for (const b of ["Изменить", "Переоценить", "Печать этикеток"]) await expect(page.getByRole("button", { name: b, exact: true })).toBeVisible();
     // Фото загружены и показаны под политикой безопасности окна приложения (CSP из tauri.conf.json, img-src blob:).
     const photo = page.getByLabel("Главное фото").locator("img");
@@ -1439,7 +1441,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("status").filter({ hasText: "Сохранено. Новая цена действует в кассе" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Печать этикеток ›" })).toBeVisible();
     await expect(data).toContainText("Цена продажи22 000 ₸");
-    await expect(sizes.getByRole("row").filter({ hasText: /^41/ })).toContainText("нет");
+    await expect(sizes.getByRole("row").filter({ hasText: /^41/ }).locator(".uk-prod-none")).toHaveText("0");
     const history = page.getByRole("table", { name: "История товара" });
     await expect(history.getByRole("row").filter({ hasText: "Изменение цены" })).toContainText("24 000 → 22 000 ₸");
     await expect(history.getByRole("row").filter({ hasText: "Изменение цены" })).toContainText("Дарья С.");

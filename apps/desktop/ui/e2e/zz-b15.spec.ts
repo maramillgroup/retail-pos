@@ -72,7 +72,7 @@ test("6: «Числа и округление» — уход на «Роли» �
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  await pick(page, "Проценты: знаков после запятой", "0 — 12 %");
+  await pick(page, "Проценты: знаков после запятой", "0");
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
   const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
   await expect(ask).toBeVisible();

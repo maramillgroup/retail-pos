@@ -37,6 +37,7 @@ import {
   Button,
   Banner,
 } from "@retail/ui-kit";
+import { showNotice } from "../../../app/notice";
 import {
   api,
   RequestError,
@@ -441,21 +442,22 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteDocument(env.session, "receipts", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     window.location.replace(stockHref("receipts"));
+    showNotice(`Черновик прихода${numSuffix(doc?.number ?? null)} удалён`);
   };
 
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
   // Без права «видеть себестоимость» закупки нет ни в столбцах, ни в ⚙, ни в печати (замечания 132, 135 к b1.6).
   const seeCost = can(env, "stock.products.view_cost");
   const lineColumns: Column<Line>[] = ([
-    { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
-    { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
-    { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
+    { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={env.session} line={l} /> },
+    { key: "size", width: 80, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
+    { key: "qty", width: 100, title: "Количество", render: (l) => <b>{l.qty}</b> },
     // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом
     // «Закупочная цена»; «Сумма закупа» и «×» остаются видны.
-    { key: "place", hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
-    { key: "cost", hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="uk-imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
-    { key: "price", hideBelow: 760, title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
-    { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
+    { key: "place", width: 90, hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
+    { key: "cost", width: 150, hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="uk-imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
+    { key: "price", width: 120, hideBelow: 760, title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
+    { key: "sum", width: 130, title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
     {
       key: "x",
       title: "",
@@ -481,7 +483,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", hideBelow: 600, title: "Комментарий", render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
+    { key: "note", hideBelow: 600, title: "Комментарий", wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
@@ -537,14 +539,14 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 <DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
-        meta={
-          editable ? (
+        // Подпись под заголовком серая, как в списании и переоценке; рядом — «✎ Изменить шапку» (ADR-0037 п. 3, замечание 244).
+        meta={metaText}
+        metaAction={
+          editable && (
             <Button variant="text" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">
-              {metaText}
               <Icon name="pencil" size={14} strokeWidth={2} />
+              Изменить шапку
             </Button>
-          ) : (
-            metaText
           )
         }
         saved={editable ? savedText : undefined}
@@ -642,6 +644,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       totals={
 <DocTotals
+        empty={noLines}
         items={[
           { label: "Количество", value: String(doc.total_qty) },
           ...(doc.total_cost !== null ? [{ label: "Сумма закупа", value: formatMoney(doc.total_cost) }] : []),

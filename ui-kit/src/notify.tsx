@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBackdropClose } from "./backdrop";
 import { Icon } from "./icons";
 
 /**
@@ -119,9 +120,11 @@ export function NotifyCenter({
       if (e.key === "Escape") close.current();
     };
     // Щелчок вне панели и вне колокольчика закрывает её (колокольчик сам переключает панель).
+    // Щелчок по затемнению закрывает панель само затемнение — целым щелчком, страница под ним его не получает
+    // (замечание 347).
     const onDown = (e: MouseEvent) => {
       const t = e.target as Element | null;
-      if (box.current?.contains(t) || t?.closest?.(".uk-bell")) return;
+      if (box.current?.contains(t) || t?.closest?.(".uk-bell, .uk-nt-dim")) return;
       close.current();
     };
     window.addEventListener("keydown", onKey);
@@ -139,13 +142,22 @@ export function NotifyCenter({
   }
   let body: ReactNode;
   if (loading && items.length === 0) body = <div className="uk-nt__empty" aria-busy="true" />;
-  else if (items.length === 0)
+  else if (items.length === 0) {
+    // Выбран раздел — так и сказать: «В разделе «Склад» непрочитанных нет» (замечание 358).
+    const where = section ? NOTIFY_SECTIONS.find(([k]) => k === section)?.[1] : null;
     body = (
       <div className="uk-nt__empty">
-        <b>{tab === "unread" ? "Новых уведомлений нет" : "Уведомлений нет"}</b>
+        <b>
+          {where
+            ? `В разделе «${where}» ${tab === "unread" ? "непрочитанных" : "уведомлений"} нет`
+            : tab === "unread"
+              ? "Новых уведомлений нет"
+              : "Уведомлений нет"}
+        </b>
         {tab === "unread" && <span>Прочитанные — на вкладке «Все»</span>}
       </div>
     );
+  }
   else
     body = groups.map(([g, list]) => (
       <div key={g} role="group" aria-label={g}>
@@ -155,11 +167,15 @@ export function NotifyCenter({
         ))}
       </div>
     ));
+  const dim = useBackdropClose(onClose);
   return (
+    <>
+    <div className="uk-nt-dim" aria-hidden="true" {...dim} />
     <section ref={box} className="uk-nt" role="dialog" aria-label="Центр уведомлений">
       <div className="uk-nt__head">
         <h2>Уведомления</h2>
-        <button type="button" className="uk-topbar__ic" aria-label="Прочитать все" data-tip="Прочитать все" onClick={onReadAll}>
+        {/* ✓✓ — «Отметить все прочитанными» (замечание 346). */}
+        <button type="button" className="uk-topbar__ic" aria-label="Отметить все прочитанными" data-tip="Отметить все прочитанными" onClick={onReadAll}>
           <Icon name="readAll" size={20} strokeWidth={2} />
         </button>
         {settingsHref && (
@@ -188,6 +204,7 @@ export function NotifyCenter({
         Все уведомления ›
       </a>
     </section>
+    </>
   );
 }
 

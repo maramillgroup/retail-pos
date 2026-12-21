@@ -92,7 +92,7 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
 
 /// Автосохранения черновика — в историю записью «Изменение» (§8.7; замечание 50 к b1.6), но не каждое: подряд идущие
 /// правки одного сотрудника в пределах 15 минут — одна строка. В ней — что именно изменилось: «добавлено: …»,
-/// «убрано: …», «количество: …» (замечание 237); без изменений товаров — «позиций: N».
+/// «убрано: …», «количество: …» (замечание 237), «шапка: поставщик, № накладной» (замечание 295).
 fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
     let list = |v: &Option<serde_json::Value>, k: &str| -> Vec<String> {
         v.as_ref()
@@ -102,7 +102,7 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
             .unwrap_or_default()
     };
     // Строки — от новых к старым; серия собирается в первую (самую новую) запись.
-    let mut out: Vec<(docs::HistoryRow, Option<[Vec<String>; 3]>)> = Vec::new();
+    let mut out: Vec<(docs::HistoryRow, Option<[Vec<String>; 4]>)> = Vec::new();
     for h in rows {
         let auto = h.action == "update" && h.comment.is_none();
         if !auto {
@@ -113,6 +113,7 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
             list(&h.changes, "added"),
             list(&h.changes, "removed"),
             list(&h.changes, "qty"),
+            list(&h.changes, "header"),
         ];
         if let Some((last, Some(acc))) = out.last_mut()
             && last.user_id == h.user_id
@@ -132,8 +133,11 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
     }
     out.into_iter()
         .map(|(mut h, acc)| {
-            if let Some([added, removed, qty]) = acc {
+            if let Some([added, removed, qty, header]) = acc {
                 let mut text: Vec<String> = Vec::new();
+                if !header.is_empty() {
+                    text.push(format!("шапка: {}", header.join(", ")));
+                }
                 if !added.is_empty() {
                     text.push(format!("добавлено: {}", added.join(", ")));
                 }
@@ -143,9 +147,9 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
                 if !qty.is_empty() {
                     text.push(format!("количество: {}", qty.join(", ")));
                 }
+                // Старые записи без подробностей — «изменён черновик», а не «позиций: 0» (замечание 295).
                 h.comment = Some(if text.is_empty() {
-                    h.lines
-                        .map_or_else(|| "изменены позиции".to_owned(), |n| format!("позиций: {n}"))
+                    "изменён черновик".to_owned()
                 } else {
                     text.join("; ")
                 });

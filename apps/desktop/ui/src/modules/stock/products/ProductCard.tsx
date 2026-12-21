@@ -69,6 +69,17 @@ export function eventComment(e: ProductEvent): string {
 
 const docHref = (e: ProductEvent) => (e.doc_id && e.doc_type && KIND_BY_TYPE[e.doc_type] ? stockHref(KIND_BY_TYPE[e.doc_type], e.doc_id) : null);
 
+/**
+ * Событие во «Всей истории»: документ с причиной — «Списание № 1 · Брак» (замечание 22), смена цены — «было → стало».
+ */
+export function allEventText(e: Pick<ProductEvent, "document" | "kind" | "title" | "old_price" | "new_price" | "comment">): string {
+  if (e.document && e.kind !== "price") {
+    const reason = e.title.split(" · ").slice(1).join(" · ");
+    return reason ? `${e.document} · ${reason}` : e.document;
+  }
+  return e.old_price !== null && e.new_price !== null ? `${e.title} ${eventComment(e as ProductEvent).replace(/\s₸$/, "")}` : e.title;
+}
+
 export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [data, setData] = useState<ProductScreen | null>(null);
   const [refs, setRefs] = useState<References | null>(null);
@@ -131,7 +142,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     () => [
       { key: "size", title: "Размер", render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: "Штрихкод", render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
-      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">нет</span>) },
+      // Ноль везде — «0», не «нет» (замечание 257); нулевой остаток выделен цветом.
+      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">0</span>) },
       { key: "sold", title: "Продано за 30 дней", render: (z) => z.sold_30 },
       // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
       {
@@ -157,7 +169,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
   const eventColumns: Column<ProductEvent>[] = useMemo(
     () => [
-      { key: "at", title: "Дата и время", width: 160, render: (e) => dateTime(e.at) },
+      // Дата — одним начертанием у строк с документом и без (замечание 263).
+      { key: "at", title: "Дата и время", width: 160, plain: true, render: (e) => dateTime(e.at) },
       // Все строки истории — одинаковым начертанием (замечание 49 к b1.6).
       { key: "event", title: "Событие", render: (e) => e.title },
       { key: "doc", title: "Документ", render: (e) => e.document ?? "—" },
@@ -171,8 +184,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [eventView, saveEventView] = useStoredView("product.history", eventColumns);
   const allColumns: Column<ProductEvent>[] = useMemo(
     () => [
-      { key: "at", title: "Дата", render: (e) => shortDate(e.at) },
-      { key: "event", title: "Событие", wrap: true, render: (e) => (e.document && e.kind !== "price" ? e.document : e.old_price !== null && e.new_price !== null ? `${e.title} ${eventComment(e).replace(/\s₸$/, "")}` : e.title) },
+      { key: "at", title: "Дата", plain: true, render: (e) => shortDate(e.at) },
+      { key: "event", title: "Событие", wrap: true, render: (e) => allEventText(e) },
       { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: "Количество", render: (e) => qtySigned(e.qty) },
       { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
@@ -260,7 +273,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   const shownSizes = sizeView.order.map((k) => sizeColumns.find((c) => c.key === k)).filter((c): c is Column<ProductSizeView> => Boolean(c) && !sizeView.hidden.includes(c?.key ?? ""));
   const shownEvents = eventView.order.map((k) => eventColumns.find((c) => c.key === k)).filter((c): c is Column<ProductEvent> => Boolean(c) && !eventView.hidden.includes(c?.key ?? ""));
-  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? (z.qty > 0 ? String(z.qty) : "нет") : String(z.sold_30));
+  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? String(z.qty) : String(z.sold_30));
   const eventText = (c: Column<ProductEvent>, e: ProductEvent) =>
     c.key === "at" ? dateTime(e.at) : c.key === "event" ? e.title : c.key === "doc" ? (e.document ?? "—") : c.key === "size" ? e.sizes || "—" : c.key === "qty" ? qtySigned(e.qty) : c.key === "author" ? e.author || "—" : eventComment(e);
   const cardRows = fields.map(([k, v]) => [k, v]);

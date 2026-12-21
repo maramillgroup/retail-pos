@@ -200,7 +200,7 @@ test("192–195: без связи — последние данные спис�
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // «Роли» без данных — «нет связи», а не полосы загрузки (195).
   await page.evaluate(() => {
-    window.location.hash = "#/settings";
+    window.location.hash = "#/settings/roles";
   });
   await expect(page.getByText("Нет связи с сервером — роли появятся, когда связь вернётся")).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -396,7 +396,7 @@ test("187: продавец в «Персонале» видит только п
 test("179: у владельца раздел «Главная» полный — блок продавца не считается недостающим", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
-    window.location.hash = "#/settings";
+    window.location.hash = "#/settings/roles";
   });
   await pick(page, "Роль", /^Владелец/);
   const all = page.getByRole("checkbox", { name: "Весь раздел «Главная»" });
@@ -423,11 +423,23 @@ test("168, 170: «Добавить товар» — кнопка не гасне
   await pick(panel, "Размеры от", "37");
   await pick(panel, "Размеры до", "38");
   const qty = (size: string) => panel.getByRole("group", { name: `Количество, размер ${size}`, exact: true }).getByRole("textbox");
+  // 14, 16, 238: ошибка количества не сдвигает форму и пишется один раз.
+  const below = panel.getByText("Цена и место", { exact: true });
+  // Положение заголовка внутри прокручиваемой панели — не зависит от прокрутки.
+  const at = () =>
+    below.evaluate((el) => {
+      const body = el.closest(".uk-sp__body");
+      return body ? el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop : 0;
+    });
+  const y0 = await at();
   await qty("37").fill("100000");
   await qty("38").fill("1,5");
   await expect(panel.getByText(/^Итого:/)).toHaveText(/Итого: 0 пар/);
   await add.click();
-  await expect(panel.getByRole("alert").filter({ hasText: "Исправьте количество в размерах" })).toBeVisible();
+  await expect(panel.locator(".uk-szt__err").first()).toContainText(/^Размер 3[78]:/);
+  await expect(panel.getByText("Исправьте количество в размерах")).toHaveCount(0);
+  await expect(panel.getByText("Количество по размеру — не больше 999")).toHaveCount(0);
+  expect(Math.abs((await at()) - y0)).toBeLessThan(2);
   await qty("38").fill("2");
   await expect(panel.getByText(/^Итого:/)).toHaveText(/Итого: 2 пары/);
 });
@@ -497,6 +509,8 @@ test("198: удаление черновика списания без фото 
   const ask = page.getByRole("dialog", { name: /^Удалить черновик списания/ });
   await expect(ask).toContainText("Черновик будет удалён. Остатки не изменятся.");
   await ask.getByRole("button", { name: "Удалить" }).click();
+  // 245: после удаления — сообщение «Черновик списания … удалён».
+  await expect(page.locator(".uk-toast")).toHaveText(/^Черновик списания( № \d+)? удалён$/);
 });
 
 test("200: переоценка — закупочная и себестоимость столбиком под ценой, предупреждение после них, «₸» вплотную к полю", async ({ page }) => {
@@ -669,17 +683,31 @@ test("222: «Провести приход» предупреждает, что 
   await dialog.getByRole("button", { name: "Отмена" }).click();
 });
 
-test("172: новый товар — пол по настройке магазина («Женский» у демо-магазина), сезон пустой; настройка — в «Компании»", async ({ page }) => {
+test("172, 309: «Пол новых товаров» в настройках нет — пол выбирается у каждого товара; в «Товарах» — столбец «Пол» в ⚙ и фильтр", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
     window.location.hash = "#/settings/company";
   });
-  await expect(page.getByRole("button", { name: "Пол новых товаров", exact: true })).toContainText("Женский");
+  await expect(page.getByRole("heading", { name: "Магазин и регион" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Пол новых товаров", exact: true })).toHaveCount(0);
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
-  await expect(panel.getByRole("button", { name: "Пол", exact: true })).toContainText("Женское");
+  await expect(panel.getByRole("button", { name: "Пол", exact: true })).not.toContainText("Женское");
+  await panel.getByRole("button", { name: "Пол", exact: true }).click();
+  for (const g of ["Женское", "Мужское", "Унисекс", "Детское"]) await expect(page.getByRole("option", { name: g })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(panel.getByRole("button", { name: "Сезон", exact: true })).toContainText("не указан");
+  await panel.getByRole("button", { name: "Отмена" }).click();
+  const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
+  if (await ask.count()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+
+  await stockTab(page, "Товары");
+  const table = page.getByRole("table", { name: "Товары", exact: true });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Пол" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await expect(page.locator("#filters").getByRole("button", { name: "Пол", exact: true })).toBeVisible();
 });
 
 async function newWriteoffPanel(page: Page) {
@@ -705,6 +733,18 @@ test("196, 197, 199: списание — «Не хватает» под таб�
   // 199: «Не хватает 1» — строкой под таблицей, строка размера не раздвигается.
   await expect(panel.getByRole("status").filter({ hasText: /: Не хватает 1$/ })).toBeVisible();
   expect(Math.abs(((await row.boundingBox())?.height ?? 0) - before)).toBeLessThan(2);
+  // 241: поле с «Не хватает» — красное и толстое, как любая ошибка количества, а не тонкое коричневое.
+  const look = await row.getByRole("textbox").evaluate((el) => {
+    const c = getComputedStyle(el);
+    const probe = document.createElement("span");
+    probe.style.color = "var(--danger)";
+    document.body.append(probe);
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    return { border: c.borderTopColor, danger, shadow: c.boxShadow };
+  });
+  expect(look.border).toBe(look.danger);
+  expect(look.shadow).not.toBe("none");
   // 197: «Другое» без текста — ошибка у поля и видна, а не под нижней панелью.
   await panel.getByRole("radio", { name: "Другое" }).click();
   await panel.getByRole("button", { name: /^Добавить в списание/ }).click();

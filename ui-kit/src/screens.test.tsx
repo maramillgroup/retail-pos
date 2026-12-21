@@ -259,8 +259,15 @@ describe("«Поделиться» (макет ReceiptList, 05-share)", () => {
       />,
     );
     const form = screen.getByRole("checkbox", { name: "Приход" }) as HTMLInputElement;
+    // 297: последний бланк неактивен — галочка не расходится с превью.
+    expect(form.disabled).toBe(true);
     fireEvent.click(form);
     expect(form.checked).toBe(true);
+    const hist = screen.getByRole("checkbox", { name: "История изменений" }) as HTMLInputElement;
+    fireEvent.click(hist);
+    expect(hist.checked).toBe(true);
+    fireEvent.click(hist);
+    expect(hist.checked).toBe(false);
   });
 });
 
@@ -378,6 +385,14 @@ describe("коды у поля (замечание 8 к b1.4) — как на с
     expect(taxIdError("12345abc")).toBe("БИН или ИИН — 12 цифр");
     expect(taxIdError("000000000000")).toContain("нулей");
   });
+
+  it("115: поиск по штрихкоду с ошибкой — не просто «Ничего не найдено»", async () => {
+    const { notFoundText } = await import("./codes");
+    expect(notFoundText("4600000000016")).toContain("не сходится контрольная цифра");
+    expect(notFoundText("4600000000015")).toBe("Ничего не найдено");
+    expect(notFoundText("ботинки", "Ничего не найдено на складе")).toBe("Ничего не найдено на складе");
+    expect(notFoundText("D-101")).toBe("Ничего не найдено");
+  });
 });
 
 describe("FormPanel", () => {
@@ -418,5 +433,28 @@ describe("набор кнопок (ADR-0036 п. 1, замечание 154)", () 
     expect(BUTTON_KINDS.map((k) => k[0])).toEqual(["Главная", "Вторичная", "Опасная", "Текстовая", "Значок", "Сегменты", "Таблетка", "Плитка выбора"]);
     // Старого набора «других видов» больше нет.
     expect("Press" in kit).toBe(false);
+  });
+});
+
+describe("DocTotals", () => {
+  it("109: в документе без строк итогов нет — не «Количество: 0 · Сумма закупа: 0 ₸»", async () => {
+    const { DocTotals } = await import("./document");
+    const items = [
+      { label: "Количество", value: "0" },
+      { label: "Сумма закупа", value: "0 ₸" },
+    ];
+    const { rerender } = render(<DocTotals empty items={items} />);
+    expect(screen.queryByRole("region", { name: "Итоги" })).toBeNull();
+    rerender(<DocTotals items={[{ label: "Количество", value: "2" }]} />);
+    expect(screen.getByRole("region", { name: "Итоги" }).textContent).toBe("Количество: 2");
+  });
+});
+
+describe("filtersDiffer", () => {
+  it("209: порядок полей и пустые значения не делают фильтры «изменёнными»", async () => {
+    const { filtersDiffer } = await import("./list");
+    expect(filtersDiffer({ a: "", b: "x", c: null }, { b: "x", a: null })).toBe(false);
+    expect(filtersDiffer({ from: "01.12.2026", rest: { s: "" } }, { rest: {}, from: "01.12.2026" })).toBe(false);
+    expect(filtersDiffer({ status: "posted" }, { status: "" })).toBe(true);
   });
 });

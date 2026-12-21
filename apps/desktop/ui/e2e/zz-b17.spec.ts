@@ -117,7 +117,9 @@ test("116, 117: второй скан закрывает «Штрихкод не
   await expect(dialog).toContainText("штрихкод будет привязан к первому размеру");
   await scanCode(page, "4870000000883");
   await expect(dialog).toContainText("4870000000883");
-  await dialog.getByRole("button", { name: "Закрыть" }).click();
+  // Окно подтверждения — общее для всей программы: «Отмена» (замечания 103, 246).
+  await expect(dialog.locator(".uk-cf__text")).toBeVisible();
+  await dialog.getByRole("button", { name: "Отмена" }).click();
 });
 
 test("122: «Поделиться» на 640 px — лист вписан в ширину, кнопки внизу окна", async ({ page }) => {

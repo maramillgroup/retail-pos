@@ -121,8 +121,24 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
     };
     let mut created = Vec::with_capacity(shelves.len());
     for shelf in shelves {
-        let id = Uuid::now_v7();
         let code = location_code(&zone.letter, n.rack, shelf);
+        if let Some((id, last_counted_at, label_printed)) =
+            r::restore_disabled(&mut tx, store, &code, description.as_deref(), by).await?
+        {
+            created.push(LocationView {
+                id,
+                label_code: format!("L{code}"),
+                code,
+                rack: n.rack,
+                shelf,
+                disabled: false,
+                description: description.clone(),
+                last_counted_at: last_counted_at.map(|t| t.date_naive().to_string()),
+                label_printed,
+            });
+            continue;
+        }
+        let id = Uuid::now_v7();
         r::insert_location(
             &mut tx,
             id,
@@ -191,8 +207,33 @@ pub async fn create_location(db: &Db, ctx: &Ctx, p: &LocationInput) -> AppResult
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let zone = r::zone(&mut tx, store, p.zone_id).await?.ok_or(AppError::NotFound)?;
-    let id = Uuid::now_v7();
     let code = location_code(&zone.letter, p.rack, p.shelf);
+    if let Some((id, last_counted_at, label_printed)) =
+        r::restore_disabled(&mut tx, store, &code, description.as_deref(), by).await?
+    {
+        record(
+            &mut tx,
+            ctx,
+            "locations",
+            id,
+            Action::Update,
+            serde_json::json!({ "code": code, "disabled": false }),
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(LocationView {
+            id,
+            label_code: format!("L{code}"),
+            code,
+            rack: p.rack,
+            shelf: p.shelf,
+            disabled: false,
+            description,
+            last_counted_at: last_counted_at.map(|t| t.date_naive().to_string()),
+            label_printed,
+        });
+    }
+    let id = Uuid::now_v7();
     r::insert_location(
         &mut tx,
         id,

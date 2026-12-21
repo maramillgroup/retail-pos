@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Button,
   Checkbox,
+  ConfirmDialog,
   currencySign,
   ErrorBanner,
   NOTIFY_SECTIONS,
@@ -10,7 +11,7 @@ import {
   NotifyThreshold,
   PickList,
   SettingsCard,
-  SettingsFoot,
+  SettingsDock,
   SettingsNote,
   SettingsRow,
   SettingsScreen,
@@ -20,7 +21,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type NotifyEventSetting, type NotifySettings, type TelegramCode } from "../../api/client";
 import { SettingsTabs } from "../settings/tabs";
-import { parseThreshold, parseTime, thresholdText, thresholdUnit, timeText } from "./settings";
+import { parseThreshold, parseTime, thresholdInput, thresholdText, thresholdUnit, timeText } from "./settings";
 
 const LEVELS: [string, string][] = [
   ["error", "Ошибка"],
@@ -88,8 +89,8 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
     setMine((m) => ({ ...m, ...p }));
     setErrors((x) => ({ ...x, quiet: "" }));
   };
-  const save = async () => {
-    if (!data) return;
+  const save = async (): Promise<boolean> => {
+    if (!data) return false;
     const errs: Record<string, string> = {};
     const out = events.map((e) => {
       const t = e.unit && data.can_manage ? parseThreshold(e.unit, e.text) : e.threshold;
@@ -100,18 +101,38 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
     const to = parseTime(mine.to);
     if (from === null || to === null) errs.quiet = "Время — от 00:00 до 23:59";
     setErrors(errs);
-    if (Object.values(errs).some(Boolean) || from === null || to === null) return;
+    if (Object.values(errs).some(Boolean) || from === null || to === null) {
+      // К первому полю с ошибкой — его видно, даже если раздел ниже (замечание 333).
+      window.setTimeout(() => {
+        const bad = document.querySelector<HTMLElement>('.uk-nset-table [aria-invalid="true"], .uk-nset-time [aria-invalid="true"]');
+        bad?.scrollIntoView({ block: "center" });
+        bad?.focus({ preventScroll: true });
+      });
+      return false;
+    }
     setBusy(true);
     setError(null);
     try {
       adopt(await api.saveNotifySettings(session, { role_id: data.role_id, events: out, mine: { desktop: mine.desktop, quiet_from: from, quiet_to: to } }));
       setDone(true);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось сохранить");
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  // Сменили роль с несохранёнными правками — «Сохранить изменения?», а не молча потерять их (замечание 335).
+  const [askRole, setAskRole] = useState<string | null>(null);
+  const pickRole = (v: string) => {
+    if (changed) return setAskRole(v);
+    setDone(false);
+    setRole(v);
+  };
+  // Тихие часы: неверное время — поле красное и ошибка под полями сразу (замечание 337).
+  const badFrom = mine.from.trim() !== "" && parseTime(mine.from) === null;
+  const badTo = mine.to.trim() !== "" && parseTime(mine.to) === null;
   const currency = currencySign();
   return (
     <SettingsScreen
@@ -132,14 +153,11 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
                 value={data.role_id}
                 options={data.roles.map((r): [string, string] => [r.id, r.name])}
                 disabled={!data.can_manage}
-                onChange={(v) => {
-                  setDone(false);
-                  setRole(v);
-                }}
+                onChange={pickRole}
               />
             </SettingsRow>
           </SettingsCard>
-          <SettingsCard title="Параметры событий">
+          <SettingsCard title="Параметры событий" wide>
             <SettingsNote>Перечень событий задан в программе. Порог и уровень едины для всех ролей; «Получает» и каналы — для выбранной роли</SettingsNote>
             {NOTIFY_SECTIONS.map(([section, title]) => {
               const rows = events.filter((e) => e.section === section);
@@ -167,7 +185,13 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
                                 value={e.text}
                                 unit={thresholdUnit(e.unit, e.threshold, currency)}
                                 error={errors[e.code] || null}
-                                onChange={(v) => edit(e.code, { text: v })}
+                                onChange={(v) => {
+                                  const text = thresholdInput(e.unit, v);
+                                  edit(e.code, { text });
+                                  // Ошибка — у поля сразу при наборе, а не после «Сохранить» (замечание 333).
+                                  const r = text.trim() ? parseThreshold(e.unit, text) : null;
+                                  if (typeof r === "string") setErrors((x) => ({ ...x, [e.code]: r }));
+                                }}
                               />
                             ) : (
                               `${e.text} ${thresholdUnit(e.unit, e.threshold, currency)}`.trim()
@@ -213,15 +237,23 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
                 })
               }
             />
-            <SettingsRow label="Тихие часы Telegram" hint="В этот интервал доставляются только ошибки, остальное — одним сообщением после окончания" error={errors.quiet || null} reserve>
+            <SettingsRow
+              label="Тихие часы Telegram"
+              hint="В этот интервал доставляются только ошибки, остальное — одним сообщением после окончания"
+              error={badFrom || badTo ? "Время — от 00:00 до 23:59" : errors.quiet || null}
+              reserve
+            >
               <span className="uk-nset-time">
                 с
-                <input className="uk-fp__input" aria-label="Тихие часы: с" value={mine.from} onChange={(ev) => editMine({ from: ev.target.value })} />
+                <input className="uk-fp__input" aria-label="Тихие часы: с" aria-invalid={badFrom || undefined} value={mine.from} onChange={(ev) => editMine({ from: ev.target.value })} />
                 до
-                <input className="uk-fp__input" aria-label="Тихие часы: до" value={mine.to} onChange={(ev) => editMine({ to: ev.target.value })} />
+                <input className="uk-fp__input" aria-label="Тихие часы: до" aria-invalid={badTo || undefined} value={mine.to} onChange={(ev) => editMine({ to: ev.target.value })} />
               </span>
             </SettingsRow>
-            <SettingsFoot>
+          </SettingsCard>
+          {/* «Отменить · Сохранить» — закреплённой полосой внизу экрана, как в «Ролях и правах» (замечание 336). */}
+          {(changed || done) && (
+            <SettingsDock>
               {done && !changed && <span aria-live="polite">Настройки уведомлений сохранены</span>}
               <Button variant="secondary" disabled={!changed || busy} onClick={() => adopt(data)}>
                 Отменить
@@ -229,8 +261,32 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
               <Button variant="primary" disabled={!changed || busy} onClick={() => void save()}>
                 Сохранить
               </Button>
-            </SettingsFoot>
-          </SettingsCard>
+            </SettingsDock>
+          )}
+          {askRole && (
+            <ConfirmDialog
+              title="Сохранить изменения?"
+              text={`Изменения для роли «${data.roles.find((r) => r.id === data.role_id)?.name ?? ""}» не сохранены.`}
+              okLabel="Сохранить"
+              danger={false}
+              pin={false}
+              other={{
+                label: "Не сохранять",
+                onClick: () => {
+                  const next = askRole;
+                  setAskRole(null);
+                  setDone(false);
+                  setRole(next);
+                },
+              }}
+              onConfirm={async () => {
+                const next = askRole;
+                setAskRole(null);
+                if (await save()) setRole(next);
+              }}
+              onClose={() => setAskRole(null)}
+            />
+          )}
         </>
       )}
     </SettingsScreen>

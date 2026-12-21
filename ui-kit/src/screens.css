@@ -66,6 +66,11 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-sb[data-mode="hidden"]:not([data-drawer]):not([data-peek="true"]) > .uk-sb__nav, .uk-sb[data-drawer="closed"] > .uk-sb__nav { pointer-events: none; }
 /* Выезжает только по наведению на значок меню (data-peek) или с клавиатуры — не от края окна (замечание 37 к b1.6). */
 .uk-sb[data-mode="hidden"]:not([data-drawer])[data-peek="true"] > .uk-sb__nav, .uk-sb[data-mode="hidden"]:not([data-drawer]):focus-within > .uk-sb__nav { transform: translateX(0); box-shadow: var(--shadow-drawer); }
+/* Запасной путь без событий мыши в скрипте (окно Mac): наведение на значок меню или на выехавшее меню раскрывает его
+   средствами CSS; сразу после нажатия значка (data-just-toggled) — нет (замечания 37, 315). */
+.uk-shell:not([data-just-toggled]):has([data-menu-toggle]:hover) .uk-sb[data-mode="hidden"]:not([data-drawer]) > .uk-sb__nav,
+.uk-shell:not([data-just-toggled]):has([data-menu-toggle]:hover) .uk-sb[data-drawer="closed"] > .uk-sb__nav,
+.uk-shell:not([data-just-toggled]) .uk-sb[data-mode="hidden"] > .uk-sb__nav:hover { transform: translateX(0); box-shadow: var(--shadow-drawer); pointer-events: auto; }
 /* Узкое окно: меню кнопкой поверх затемнения (замечание 43 к b1.2). */
 .uk-sb[data-drawer="open"] > .uk-sb__nav { transform: translateX(0); box-shadow: var(--shadow-drawer); z-index: 19; }
 /* Ниже верхней полосы: значок меню остаётся под мышью, меню открытое наведением не мигает (замечание 37 к b1.6). */
@@ -77,12 +82,11 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 /* Лента вкладок прокручивается вбок; у края со скрытыми вкладками — затухание и стрелка ‹ › (ADR-0036 п. 8). */
 .uk-stabs__strip { position: relative; margin-bottom: -1px; display: flex; flex-wrap: nowrap; gap: var(--space-1); flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
 .uk-stabs__strip::-webkit-scrollbar { display: none; }
-.uk-stabs[data-left] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px); mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px); }
-.uk-stabs[data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to left, transparent 0, var(--ink) 56px); mask-image: linear-gradient(to left, transparent 0, var(--ink) 56px); }
-.uk-stabs[data-left][data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px, var(--ink) calc(100% - 56px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px, var(--ink) calc(100% - 56px), transparent 100%); }
-.uk-stabs__arrow { position: absolute; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; }
-.uk-stabs__arrow--left { left: 0; }
-.uk-stabs__arrow--right { right: 0; }
+.uk-stabs[data-left] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px); mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px); }
+.uk-stabs[data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to left, transparent 0, var(--ink) 24px); mask-image: linear-gradient(to left, transparent 0, var(--ink) 24px); }
+.uk-stabs[data-left][data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px, var(--ink) calc(100% - 24px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px, var(--ink) calc(100% - 24px), transparent 100%); }
+/* Стрелки — рядом с лентой, а не поверх неё: буквы вкладки под стрелкой не видны (замечания 191, 230). */
+.uk-stabs__arrow { position: static; flex: 0 0 auto; display: flex; align-items: center; }
 /* Рамка фокуса — внутри вкладки: полоса вкладок прокручивается и обрезает внешнюю рамку (замечание 118 к b1.6). */
 .uk-stabs .uk-stabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--radius); }
 .uk-stabs__tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; padding: 0 var(--space-4); font-size: var(--text-14); font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; box-sizing: content-box; }
@@ -144,7 +148,6 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-fp__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 
 .uk-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.uk-chips--empty { min-height: 32px; }
 .uk-list-skeleton { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
 .uk-chip { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--radius-lg); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--text-13); font-weight: 600; }
 .uk-chip__x { width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: var(--accent-soft-ink); font: inherit; cursor: pointer; }
@@ -153,6 +156,11 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); min-height: var(--control-h); margin-top: -8px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-found__sel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .uk-found__part { white-space: nowrap; }
+/* Узкая рабочая область: «Выбрано» — своей строкой, место под неё есть заранее, таблица не сдвигается (замечание 262). */
+@container (max-width: 760px) {
+  .uk-found { align-content: flex-start; }
+  .uk-found__sel { flex: 1 0 100%; min-height: var(--control-h); }
+}
 /* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
 /* Текущая часть не сжимается до одной буквы: ей место отдаёт верхний поиск (замечание 29 к b1.3). */
 @media (max-width: 800px) {
@@ -179,7 +187,11 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-weight: 600; font-size: var(--text-13); color: var(--muted); text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; line-height: 1.25; }
 .uk-table td { font-size: var(--text-14); padding: var(--space-3); border-bottom: 1px solid var(--line-soft); white-space: nowrap; background: var(--surface); }
 .uk-table tbody tr:last-child td { border-bottom: 0; }
-.uk-table td[data-wrap="true"] { white-space: normal; min-width: 120px; }
+.uk-table[data-fixed] { table-layout: fixed; }
+.uk-table[data-fixed] td { overflow: hidden; text-overflow: ellipsis; }
+.uk-table[data-fixed] th.uk-table__chev { width: 56px; }
+.uk-table[data-fixed] th.uk-table__sel { width: 44px; }
+.uk-table td[data-wrap="true"] { white-space: normal; overflow-wrap: anywhere; min-width: 120px; }
 .uk-table [data-align="right"] { text-align: right; }
 .uk-table [data-align="center"] { text-align: center; }
 .uk-table tr.uk-row { position: relative; cursor: pointer; }
@@ -193,6 +205,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-table tr.uk-row:hover td { background: var(--row-hover); }
 .uk-table tr[data-selected="true"] td { background: var(--row-selected); }
 .uk-rowlink { color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; white-space: nowrap; }
+.uk-rowlink--plain { font-weight: inherit; }
 button.uk-rowlink { vertical-align: top; }
 .uk-rowlink::after { content: ""; position: absolute; inset: 0; }
 .uk-rowlink:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; border-radius: var(--radius); }
@@ -210,7 +223,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-dh__left { display: flex; flex-direction: column; gap: var(--space-1); }
 .uk-dh__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .uk-dh__h1 { margin: 0; font-size: var(--text-28); font-weight: 700; }
-.uk-dh__meta { font-size: var(--text-14); color: var(--muted); }
+.uk-dh__meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: var(--text-14); color: var(--muted); }
 .uk-dh__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .uk-dh__saved { font-size: var(--text-13); color: var(--muted); white-space: nowrap; margin-right: var(--space-1); }
 .uk-done { padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--text-14); }
@@ -246,6 +259,10 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-sp__foot { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line-soft); }
 .uk-sp__foot-start { font-size: var(--text-14); }
 .uk-sp__foot-end { display: flex; gap: var(--space-2); }
+/* Подсказка у кнопки в подвале панели открывается вверх и не уходит за край; у неактивной кнопки наведение ловит обёртка (замечание 265). */
+.uk-sp__foot [data-tip]:hover::after, .uk-sp__foot [data-tip]:focus-visible::after { top: auto; bottom: calc(100% + 6px); }
+.uk-sp__foot-start [data-tip]:hover::after, .uk-sp__foot-start [data-tip]:focus-visible::after { right: auto; left: 0; }
+[data-tip] > .uk-btn:disabled { pointer-events: none; }
 .uk-sp__row { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .uk-sp__label { flex: 0 0 160px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-sp__req { color: var(--danger); margin-left: 4px; }
@@ -422,7 +439,8 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-ds__toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-soft-ink); border: 1px solid var(--accent); box-shadow: var(--shadow-menu); font-size: var(--text-14); font-weight: 600; }
 /* Карточки справочников (макет Suppliers): подпись 180 px, поле переносится под подпись на узком окне. */
 .uk-sp__row--wide { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-.uk-sp__row--wide > .uk-sp__label { flex-basis: 180px; }
+/* Поле начинается там же, где у остальных строк панели (замечание 251). */
+.uk-sp__row--wide > .uk-sp__label { flex-basis: 160px; }
 .uk-sp__row--wide > input, .uk-sp__row--wide > textarea, .uk-sp__row--wide > select { flex: 1 1 300px; }
 .uk-sp__row--wide > textarea { min-height: 84px; padding: var(--space-2) var(--space-3); }
 .uk-sp__link { align-self: flex-start; font-size: var(--text-14); font-weight: 600; color: var(--accent-ink); text-decoration: none; }
@@ -519,6 +537,8 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* Таблица документа шире карточки — прокрутка вбок внутри карточки, «›» не обрезается (замечание 98 к b1.6). */
 .uk-ds { max-width: 100%; box-sizing: border-box; }
 .uk-ds > .uk-table-shell, .uk-ds .uk-table-wrap { max-width: 100%; }
+.uk-table-more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 3; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-16); line-height: 1; box-shadow: var(--shadow-menu); cursor: pointer; }
+.uk-table-more:hover { background: var(--hover); }
 .uk-table-shell[data-more-right]::after { content: ""; position: absolute; top: 1px; right: 1px; bottom: 11px; width: 28px; pointer-events: none; border-top-right-radius: var(--radius-lg); background: linear-gradient(to right, transparent, var(--fade-edge)); }
 .uk-table-wrap::-webkit-scrollbar { height: 10px; }
 .uk-table-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
@@ -612,10 +632,14 @@ body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; use
 .uk-numf { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 auto; min-width: 0; }
 .uk-numf > input { flex: 1 1 auto; min-width: 0; min-height: 40px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); color: var(--ink); box-sizing: border-box; font-variant-numeric: var(--print-digits); }
 .uk-numf__err { font-size: var(--text-13); color: var(--danger); }
+/* Ошибка у поля цены в панели — одной строкой, даже если поле узкое (замечание 77). */
+.uk-sp__row .uk-numf__err, .uk-rv-price .uk-numf__err { white-space: nowrap; }
 /* Окно «Поделиться»: место под ошибку поля есть заранее — ничего не прыгает (замечание 123 к b1.6). */
 .uk-sh__field .uk-numf { position: relative; padding-bottom: var(--space-5); }
 .uk-sh__field .uk-numf__err { position: absolute; left: 0; bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow: 0 0 0 1px var(--danger); }
+/* Подсказка в пустом поле — бледнее любого значения во всех темах (замечание 45). */
+input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 /* Имя файла: расширение — подписью рядом, а не в поле (замечание 18 к b1.3). */
 .uk-sh__name { display: flex; align-items: center; gap: var(--space-1); }
 .uk-sh__name > input { flex: 1 1 auto; min-width: 0; }
@@ -738,9 +762,10 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-kit__frame { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: var(--ground); }
 
 /* Ошибки и предупреждения таблицы размеров — под таблицей (замечания 169, 199). */
-.uk-szt__notes { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); font-size: var(--text-13); }
+.uk-szt__notes { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-height: calc(1.35em + 2 * var(--space-2)); box-sizing: border-box; padding: var(--space-2) var(--space-3); font-size: var(--text-13); line-height: 1.35; border-top: 1px solid var(--line-soft); }
 .uk-szt__err { color: var(--danger); }
-.uk-szt tr[data-warn="true"] .uk-stepper__input { border-color: var(--warn); }
+/* «Не хватает N» не даёт провести — поле красное, как любая ошибка количества (замечание 241). */
+.uk-szt tr[data-warn="true"] .uk-stepper__input { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 
 /* Ошибка пары «от — до» — строкой под полями, место есть всегда (замечание 208). */
 .uk-fp__pair--row > .uk-fp__pair-err { min-height: 18px; }
@@ -780,8 +805,10 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__barbtn--outline { height: 40px; padding: 0 12px; border: 1px solid var(--on-rmk-line); background: transparent; }
 .uk-rmk__fill { flex: 1 1 auto; }
 .uk-rmk__net { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-13); }
-.uk-rmk__dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--rmk-online); }
-.uk-rmk__net[data-online="false"] .uk-rmk__dot { background: var(--warn-soft); }
+.uk-rmk__dot { width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--on-rmk); border-radius: var(--radius-pill); background: var(--rmk-online); }
+/* Зелёная мигает — на связи; красная — нет связи (ТЗ ревизии 255). */
+.uk-rmk__net[data-online="true"] .uk-rmk__dot { animation: uk-link-pulse 1.6s ease-in-out infinite; }
+.uk-rmk__net[data-online="false"] .uk-rmk__dot { background: var(--danger-strong); animation: uk-link-pulse 1.4s ease-in-out infinite; }
 .uk-rmk__grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; padding: 12px; }
 .uk-rmk__check { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .uk-rmk__side { min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 4px; margin: -4px; }
@@ -805,6 +832,11 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__table { width: 100%; border-collapse: collapse; }
 .uk-rmk__table th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: var(--text-13); font-weight: 600; text-align: left; white-space: nowrap; }
 .uk-rmk__table td { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); font-size: var(--rmk-text-15); vertical-align: middle; }
+/* Свободная ширина — у «Товара», остальные по содержимому с запасом под суммы: добавили или убрали строку — столбцы
+   на месте (замечания 108, 119). */
+.uk-rmk__table th:not(:nth-child(2)), .uk-rmk__table td:not(:nth-child(2)) { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.uk-rmk__table th:nth-child(4) { min-width: 9ch; }
+.uk-rmk__table th:nth-child(5), .uk-rmk__table th:nth-child(6), .uk-rmk__table th:nth-child(7) { min-width: 11ch; }
 .uk-rmk__table td[data-c="n"] { color: var(--muted); }
 .uk-rmk__table td[data-c="st"] { font-size: var(--text-13); color: var(--ink-2); }
 .uk-rmk__table td[data-c="ds"] em, .uk-rmk__narrow em { font-style: normal; font-size: var(--text-13); color: var(--accent-soft-ink); font-weight: 600; }
@@ -954,14 +986,18 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 /* Связь с сервером учёта в верхней полосе (замечание 313): красная пульсирующая точка без связи. */
 .uk-link { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 0 8px; font-size: var(--text-13); font-weight: 600; color: var(--ink); }
 .uk-link__dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--ok); }
+/* Одинаково в кассе и на остальных экранах: зелёная мигает — на связи, красная мигает — нет связи (замечание 313). */
+.uk-link__dot { animation: uk-link-pulse 1.6s ease-in-out infinite; }
 .uk-link[data-offline] .uk-link__dot { background: var(--offline); animation: uk-link-pulse 1.4s ease-in-out infinite; }
 @keyframes uk-link-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
-@media (prefers-reduced-motion: reduce) { .uk-link[data-offline] .uk-link__dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .uk-link__dot, .uk-rmk__dot { animation: none !important; } }
 @media (max-width: 760px) { .uk-link__text { display: none; } }
 
 /* Уведомления (ADR-0046; макет TopBar): колокольчик со счётчиком, центр уведомлений под верхней полосой. */
 .uk-bell { position: relative; }
 .uk-bell__count { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: var(--radius-pill); border: 2px solid var(--surface); background: var(--danger-strong); color: var(--on-danger); font-size: var(--text-12); font-weight: 700; line-height: 14px; text-align: center; }
+/* Затемнение под панелью колокольчика: первый щелчок только закрывает панель (замечание 347). */
+.uk-nt-dim { position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 59; background: var(--scrim-soft); }
 .uk-nt { position: fixed; left: 0; right: 0; top: var(--topbar-h); z-index: 60; max-height: 70vh; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); color: var(--ink); border-bottom: 1px solid var(--line); border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: var(--shadow-pop); }
 .uk-nt__head { display: flex; align-items: center; gap: 8px; padding: 12px 16px 8px; }
 .uk-nt__head h2 { flex: 1 1 auto; margin: 0; font-size: var(--text-16); font-weight: 700; }
@@ -1015,16 +1051,22 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-group:first-of-type { border-top: 0; }
 .uk-nset-group__sum { margin-left: auto; color: var(--muted); font-size: var(--text-13); white-space: nowrap; }
 .uk-nset-scroll { overflow-x: auto; }
-.uk-nset-table { width: 100%; border-collapse: collapse; }
+/* Одна сетка во всех разделах: ширины столбцов заданы, «Событие» забирает остальное (замечание 331). */
+.uk-nset-table { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; }
+.uk-nset-table thead th:nth-child(2) { width: 190px; }
+.uk-nset-table thead th:nth-child(3) { width: 130px; }
+.uk-nset-table thead th:nth-child(4) { width: 170px; }
+.uk-nset-table thead th:nth-child(n + 5) { width: 120px; }
 .uk-nset-table th, .uk-nset-table td { padding: 8px 12px; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; white-space: nowrap; }
 .uk-nset-table thead th { color: var(--muted); font-weight: 600; font-size: var(--text-13); border-top: 0; }
-.uk-nset-table tbody th { font-weight: 500; color: var(--ink); white-space: normal; min-width: 200px; }
+.uk-nset-table tbody th { font-weight: 500; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
 .uk-nset-table td[data-check] { text-align: center; }
 .uk-nset-table thead th:nth-child(n + 4) { text-align: center; }
-.uk-nset-th { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Порог: поле и единица в одной строке всегда, ошибка — под ними и не сдвигает единицу (замечание 332). */
+.uk-nset-th { display: inline-grid; grid-template-columns: 96px auto; align-items: center; column-gap: 8px; row-gap: 4px; }
 .uk-nset-th__input { width: 96px; min-height: 40px; text-align: right; }
-.uk-nset-th__unit { color: var(--muted); }
-.uk-nset-th__err { flex-basis: 100%; color: var(--danger); font-size: var(--text-12); }
+.uk-nset-th__unit { color: var(--muted); white-space: nowrap; }
+.uk-nset-th__err { grid-column: 1 / -1; color: var(--danger); font-size: var(--text-12); white-space: normal; }
 .uk-nset-time { display: inline-flex; align-items: center; gap: 8px; }
 .uk-nset-time .uk-fp__input { width: 84px; text-align: center; }
 .uk-nset-tg { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -1048,3 +1090,14 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__menu-pop button:hover { background: var(--row-hover); }
 .uk-rmk__menu-pop button[data-danger] { color: var(--danger); }
 .uk-rmk__menu-info { padding: 8px 12px; color: var(--muted); font-size: var(--text-14); border-bottom: 1px solid var(--line-soft); }
+
+/* Значки полосы кассы (ТЗ ревизии 255); на узком окне вместо них — меню ☰. */
+.uk-rmk__icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius); background: var(--on-rmk-soft); color: var(--on-rmk); cursor: pointer; }
+.uk-rmk__icon:hover { background: var(--on-rmk-line); }
+.uk-rmk__icons { display: contents; }
+.uk-rmk__narrow-only { display: none; }
+.uk-rmk__menu-pop button[data-separated] { margin-top: 4px; border-top: 1px solid var(--line-soft); border-radius: 0 0 var(--radius) var(--radius); }
+@media (max-width: 760px) {
+  .uk-rmk__wide-only { display: none; }
+  .uk-rmk__narrow-only { display: inline-flex; }
+}

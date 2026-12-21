@@ -11,6 +11,7 @@ import {
   PanelSection,
   PanelValue,
   PhotoPicker,
+  ProductResult,
   ProductSearch,
   FormPanel,
   SizeTable,
@@ -254,20 +255,6 @@ export function ProductPanel({
   }, []);
 
   // Новый товар: пол — по настройке магазина «Пол новых товаров» (ADR-0036 п. 3).
-  useEffect(() => {
-    if (mode.kind !== "add" || mode.scan) return;
-    let live = true;
-    void api
-      .company(session)
-      .then((c) => {
-        if (live && c.new_product_gender) setCard((x) => (x.gender ? x : { ...x, gender: c.new_product_gender ?? "" }));
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Новый товар: место — с прошлого прихода.
   useEffect(() => {
@@ -666,7 +653,7 @@ export function ProductPanel({
         : "Новый товар: заполните карточку, размеры и цены";
   // Неверное количество в каком-то размере — итог не показывается, он был бы неправдой (замечание 15 к b1.5).
   const okLabel =
-    badQty.size > 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
+    badQty.size > 0 || total === 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
 
   return (
     <FormPanel
@@ -701,16 +688,11 @@ export function ProductPanel({
             onCode={(code) => void openByCode(code)}
             empty="Не нашли — заполните карточку нового товара ниже"
             renderRow={(p) => (
-              <span className="uk-sp__result">
-                <span className="uk-stack">
-                  <b>{p.name}</b>
-                  <small>
-                    {/* С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6). */}
-                    арт. {p.article} · на складе {stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code)}
-                  </small>
-                </span>
-                <span aria-hidden="true">›</span>
-              </span>
+              <ProductResult
+                name={p.name}
+                // С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6).
+                meta={[`арт. ${p.article}`, p.product_type, `на складе ${stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code)}`].filter(Boolean).join(" · ")}
+              />
             )}
           />
           <span className="uk-sp__note">{note}</span>
@@ -954,7 +936,8 @@ export function ProductPanel({
             </div>
           </div>
         )}
-        {rows.length > 0 ? <SizeTable rows={rows} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
+        {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
+        {rows.length > 0 ? <SizeTable rows={rows} note={badQty.size > 0 || sizes.some((z) => z.qty > 999) ? null : errs.sizes} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
         {Object.entries(errs)
           .filter(([k]) => k.startsWith("code:"))
           .map(([k, m]) => (
@@ -964,13 +947,6 @@ export function ProductPanel({
               </span>
             </div>
           ))}
-        {errs.sizes && (
-          <div className="uk-sp__field uk-sp__field--err">
-            <span className="uk-sp__err uk-sp__err--block" role="alert">
-              {errs.sizes}
-            </span>
-          </div>
-        )}
       </PanelSection>
       <PanelSection title="Цена и место">
         {seeCost && (

@@ -105,10 +105,15 @@ pub(crate) fn doc_date(value: &str) -> AppResult<NaiveDate> {
 pub(crate) const MAX_PRICE: i64 = 10_000_000_000;
 
 /// Цена за единицу: не отрицательная и не больше [`MAX_PRICE`].
-/// Цены без тиынов (настройка «Числа и округление», ADR-0033): только целые тенге.
-pub(crate) fn check_tiyn(value: i64, tiyn: bool, what: &str) -> AppResult<()> {
-    if !tiyn && value % 100 != 0 {
+/// Знаки цены по «Числам и округлению» (ADR-0033, ADR-0044 п. 2): шаг 100 — целые тенге, 10 — один знак.
+pub(crate) fn check_tiyn(value: i64, step: i64, what: &str) -> AppResult<()> {
+    if step == 100 && value % 100 != 0 {
         return Err(AppError::Validation(format!("{what} — в целых тенге, без тиынов")));
+    }
+    if step == 10 && value % 10 != 0 {
+        return Err(AppError::Validation(format!(
+            "{what} — не больше 1 знака после запятой"
+        )));
     }
     Ok(())
 }

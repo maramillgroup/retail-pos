@@ -20,13 +20,14 @@ import {
   CheckReceipt,
   listPrinters,
   type SystemPrinter,
+  priceDecimals,
 } from "@retail/ui-kit";
 import { api, type CompanyView, type UnitView } from "../../api/client";
 import { prefs, type AfterPay } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { printReceipt } from "../pos/receiptPrint";
 import { RolesPage } from "./Roles";
-import { OwnerContext, SettingsTabs } from "./tabs";
+import { SettingsAccess, SettingsTabs } from "./tabs";
 
 /** «Настройки»: «#/settings/company» — компания (числа и округление), иначе — роли и права. */
 export function SettingsSection({
@@ -36,7 +37,6 @@ export function SettingsSection({
   onNumbers,
   onUnlink,
   storeName,
-  isOwner,
 }: {
   session: string;
   permissions: string[];
@@ -44,7 +44,6 @@ export function SettingsSection({
   onNumbers: (n: NumberSettings) => void;
   onUnlink: (revoked?: boolean) => Promise<void>;
   storeName: string;
-  isOwner: boolean;
 }) {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
@@ -54,18 +53,22 @@ export function SettingsSection({
   }, []);
   const company = permissions.includes("settings.company");
   const roles = permissions.includes("settings.roles");
-  // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — только владельцу (замечание 140).
+  // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — по праву «Компания», отвязка — PIN-кодом
+  // владельца (замечание 303).
   const page =
-    hash.startsWith("#/settings/sync") && isOwner ? (
+    hash.startsWith("#/settings/sync") && company ? (
       <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />
     ) : hash.startsWith("#/settings/print") ? (
       <PrintPage roles={roles} company={company} />
-    ) : (hash.startsWith("#/settings/company") && company) || !roles ? (
+    ) : hash.startsWith("#/settings/roles") && roles ? (
+      <RolesPage session={session} onLock={onLock} canCompany={company} />
+    ) : company || !roles ? (
+      // «Настройки» открываются на первой вкладке — «Компания» (замечание 345).
       <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />
     ) : (
       <RolesPage session={session} onLock={onLock} canCompany={company} />
     );
-  return <OwnerContext.Provider value={isOwner}>{page}</OwnerContext.Provider>;
+  return <SettingsAccess.Provider value={permissions}>{page}</SettingsAccess.Provider>;
 }
 
 const UNIT_WORDS: Record<string, string> = { pair: "пары", pcs: "штуки", set: "комплекты" };
@@ -81,6 +84,10 @@ const STEPS = (): [string, string][] => [
  * процентов, округление цены по проценту в переоценке; знаки количества — у единиц (пара, штука, комплект — 0).
  * Остальные поля макета Company появятся вместе с ним.
  */
+/** Примеры под полями «Числа» (замечание 310). */
+const PRICE_EXAMPLE = ["12 500", "12 500,5", "12 500,50"];
+const PERCENT_EXAMPLE = ["12", "12,5", "12,55"];
+
 function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRoles: boolean; onNumbers: (n: NumberSettings) => void }) {
   const [saved, setSaved] = useState<NumberSettings | null>(null);
   const [n, setN] = useState<NumberSettings | null>(null);
@@ -133,25 +140,30 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
         ) : (
           <>
               {/* Без «тиын» в тексте: знаки после запятой, знак валюты — из настроек (замечание 35 к b1.6). */}
-            <SettingsRow label="Цены: знаков после запятой" hint="Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются">
+            {/* Знаки — выбором 0 / 1 / 2, пример — строкой под полем (ADR-0044 п. 2, замечание 310). */}
+            <SettingsRow
+              label="Цены: знаков после запятой"
+              hint={`Пример: ${PRICE_EXAMPLE[priceDecimals(n)]} ${currencySign()}. Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются`}
+            >
               <PickList
                 label="Цены: знаков после запятой"
-                value={n.tiyn ? "yes" : "no"}
+                value={String(priceDecimals(n))}
                 options={[
-                  ["no", `0 — 12 500 ${currencySign()}`],
-                  ["yes", `2 — 12 500,50 ${currencySign()}`],
+                  ["0", "0"],
+                  ["1", "1"],
+                  ["2", "2"],
                 ]}
-                onChange={(v) => set({ tiyn: v === "yes" })}
+                onChange={(v) => set({ tiyn: v !== "0", price_decimals: Number(v) })}
               />
             </SettingsRow>
-            <SettingsRow label="Проценты: знаков после запятой" hint="Наценка, переоценка, скидка">
+            <SettingsRow label="Проценты: знаков после запятой" hint={`Пример: ${PERCENT_EXAMPLE[n.percent_decimals] ?? ""} %. Наценка, переоценка, скидка`}>
               <PickList
                 label="Проценты: знаков после запятой"
                 value={String(n.percent_decimals)}
                 options={[
-                  ["0", "0 — 12 %"],
-                  ["1", "1 — 12,5 %"],
-                  ["2", "2 — 12,55 %"],
+                  ["0", "0"],
+                  ["1", "1"],
+                  ["2", "2"],
                 ]}
                 onChange={(v) => set({ percent_decimals: Number(v) })}
               />
@@ -243,14 +255,14 @@ const TZ_NAMES: Record<string, string> = {
  */
 function RegionCard({ session }: { session: string }) {
   const [c, setC] = useState<CompanyView | null>(null);
-  const [f, setF] = useState({ name: "", tax_id: "", address: "", timezone: "", gender: "" });
+  const [f, setF] = useState({ name: "", tax_id: "", address: "", timezone: "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const adopt = (x: CompanyView) => {
     setC(x);
-    setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone, gender: x.new_product_gender ?? "" });
+    setF({ name: x.name, tax_id: x.tax_id, address: x.address ?? "", timezone: x.timezone });
     // Старый БИН с ошибкой — сразу виден у поля, но остальное сохранять не мешает (замечание 234).
     setErrs({ tax_id: taxIdError(x.tax_id) ?? "" });
   };
@@ -260,7 +272,7 @@ function RegionCard({ session }: { session: string }) {
       .then(adopt)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Не удалось загрузить данные магазина"));
   }, [session]);
-  const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone || f.gender !== (c.new_product_gender ?? "")));
+  const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone));
   useLeaveGuard(changed);
   const check = (k: string): string | null => (k === "name" ? (f.name.trim() ? null : "Введите название магазина") : k === "tax_id" ? taxIdError(f.tax_id) ?? (f.tax_id.trim() ? null : "Введите БИН или ИИН") : null);
   const set = (k: keyof typeof f, v: string) => {
@@ -281,7 +293,7 @@ function RegionCard({ session }: { session: string }) {
     setBusy(true);
     setError(null);
     try {
-      adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone, new_product_gender: f.gender || null }));
+      adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone, new_product_gender: null }));
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось сохранить");
@@ -327,19 +339,7 @@ function RegionCard({ session }: { session: string }) {
           <SettingsRow label="Часовой пояс" reserve>
             <PickList label="Часовой пояс" value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
           </SettingsRow>
-          {/* Подставляется в новый товар; сезон нового товара всегда пустой (ADR-0036 п. 3). */}
-          <SettingsRow label="Пол новых товаров" hint="Подставляется в новый товар — в приходе и карточке">
-            <PickList
-              label="Пол новых товаров"
-              value={f.gender}
-              options={[
-                ["", "Не заполнять"],
-                ["female", "Женский"],
-                ["male", "Мужской"],
-              ]}
-              onChange={(v) => set("gender", v)}
-            />
-          </SettingsRow>
+          {/* «Пол новых товаров» убран: пол — свойство каждого товара, выбирается при создании (замечание 309). */}
           <SettingsRow label="Язык программы и чека" hint="Язык по умолчанию для магазина">
             <PickList
               label="Язык программы и чека"

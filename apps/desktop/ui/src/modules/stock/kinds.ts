@@ -126,7 +126,8 @@ const DOC_CASES: Record<DocKind, [string, string, string]> = {
  */
 export function lineNote(kind: DocKind, action: "added" | "changed" | "removed", name: string, qty?: string): string {
   const [to, at, from] = DOC_CASES[kind];
-  const tail = qty ? ` · ${qty}` : "";
+  // «4 пары» не разрывается на узком окне: между числом и словом — неразрывный пробел (замечание 253).
+  const tail = qty ? ` · ${qty.replace(/(\d) /g, "$1\u00a0")}` : "";
   if (action === "added") return `Добавлено ${to}: ${name}${tail}`;
   if (action === "changed") return `Изменено ${at}: ${name}${tail}`;
   return `Убрано ${from}: ${name}`;

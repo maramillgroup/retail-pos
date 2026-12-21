@@ -21,7 +21,7 @@ async function stockTab(page: Page, tab: string) {
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
 }
 
-test("10: убрали последнюю таблетку фильтра — таблица не прыгает вверх", async ({ page }) => {
+test("10, 55, 264: убрали последнюю таблетку фильтра — пустой полосы не остаётся", async ({ page }) => {
   // Чистый список: виды Дарьи с сервера сброшены до входа (замечание 73 к b1.2).
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);
@@ -38,12 +38,11 @@ test("10: убрали последнюю таблетку фильтра — т
   await expect(table).toBeVisible();
   const chips = page.getByRole("button", { name: /^Убрать фильтр/ });
   await expect(chips.first()).toBeVisible();
-  const before = (await table.boundingBox())?.y ?? 0;
   for (let n = await chips.count(); n > 0; n--) await chips.first().click();
   await expect(chips).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toBeVisible();
-  const after = (await table.boundingBox())?.y ?? 0;
-  expect(Math.abs(after - before), "таблица сдвинулась").toBeLessThan(2);
+  // Полоса таблеток исчезла вместе с последней (решение владельца в замечании 264 заменяет замечание 10).
+  await expect(page.locator(".uk-chips")).toHaveCount(0);
 });
 
 test("11: подсказка типа в панели товара — свой список с фоном, выбор щелчком", async ({ page }) => {

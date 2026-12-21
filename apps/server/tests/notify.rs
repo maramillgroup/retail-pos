@@ -822,3 +822,53 @@ async fn telegram_binding_and_delivery() {
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);
     t.drop().await;
 }
+
+/// Замечание 342: демо-набор уведомлений — все разделы и уровни, у владельца в журнале; запись в журнал действий;
+/// повтор в тот же день не дублирует; магазин не «Демо…» не затрагивается.
+#[tokio::test]
+async fn demo_notifications_cover_sections_and_levels() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо-магазин обуви", "owner@demo-notify.test", PASSWORD)
+        .await
+        .unwrap();
+    let other = seed::demo(&t.db, "Магазин Б", "b@demo-notify.test", PASSWORD)
+        .await
+        .unwrap();
+    let ids: Vec<Uuid> = {
+        let mut tx = t.db.system_tx().await.unwrap();
+        let ids = sqlx::query_scalar("SELECT notify_demo_tenants()")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        ids
+    };
+    assert!(ids.contains(&s.tenant_id) && !ids.contains(&other.tenant_id), "{ids:?}");
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let n = module_notify::demo(&mut tx, s.tenant_id, "2026-12-21").await.unwrap();
+    let again = module_notify::demo(&mut tx, s.tenant_id, "2026-12-21").await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(n > 0);
+    assert_eq!(again, 0);
+    let owner = login(&app, &s, "owner@demo-notify.test", RoleCode::Owner, "4821").await;
+    let list = get(&app, &owner, "/api/v1/notify/notifications?days=1&limit=500").await;
+    let items = list.body["items"].as_array().unwrap();
+    let demo: Vec<&Value> = items
+        .iter()
+        .filter(|i| i["title"].as_str().unwrap_or("").starts_with("Демо: "))
+        .collect();
+    for section in ["pos", "stock", "staff", "system"] {
+        assert!(demo.iter().any(|i| i["section"] == section), "{section}: {demo:?}");
+    }
+    for level in ["error", "warning", "info"] {
+        assert!(demo.iter().any(|i| i["level"] == level), "{level}: {demo:?}");
+    }
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity = 'notifications' AND tenant_id = $1 AND comment LIKE 'Демо-уведомления%'")
+        .bind(s.tenant_id)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(logged, 2);
+    t.drop().await;
+}

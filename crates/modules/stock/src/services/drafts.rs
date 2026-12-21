@@ -64,8 +64,21 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, t, id, input.version).await?;
     let before = r::lines(&mut tx, id).await?;
+    let head_before: HeadRow = sqlx::query_as(
+        "SELECT doc_date, supplier_id, supplier_doc_no, supplier_doc_date, comment FROM documents WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
     write_draft(&mut tx, ctx, t, id, h.store_id, input).await?;
     let changes = line_changes(&mut tx, &before, input).await?;
+    let head_after: HeadRow = sqlx::query_as(
+        "SELECT doc_date, supplier_id, supplier_doc_no, supplier_doc_date, comment FROM documents WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let header = head_before.changed(&head_after);
     if t == DocType::Receipt {
         // Товар, заведённый в этом черновике и убранный «×», удаляется вместе со своей последней строкой.
         let skus: Vec<Uuid> = input.lines.iter().map(|l| l.sku_id).collect();
@@ -76,19 +89,55 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
             .collect();
         module_catalog::drop_unused_draft_products(&mut tx, ctx, id, &used).await?;
     }
-    record(
-        &mut tx,
-        ctx,
-        id,
-        Action::Update,
-        Confirmed::None,
-        serde_json::json!({ "lines": input.lines.len(), "added": changes.added, "removed": changes.removed, "qty": changes.qty }),
-        None,
-    )
-    .await?;
+    // Сохранение без изменений в историю не пишется; изменённая шапка — какими полями (замечание 295).
+    if !(changes.added.is_empty() && changes.removed.is_empty() && changes.qty.is_empty() && header.is_empty()) {
+        record(
+            &mut tx,
+            ctx,
+            id,
+            Action::Update,
+            Confirmed::None,
+            serde_json::json!({ "lines": input.lines.len(), "added": changes.added, "removed": changes.removed, "qty": changes.qty, "header": header }),
+            None,
+        )
+        .await?;
+    }
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
+}
+
+/// Шапка документа — что сравнивается при сохранении черновика.
+#[derive(sqlx::FromRow, PartialEq)]
+struct HeadRow {
+    doc_date: chrono::NaiveDate,
+    supplier_id: Option<Uuid>,
+    supplier_doc_no: Option<String>,
+    supplier_doc_date: Option<chrono::NaiveDate>,
+    comment: Option<String>,
+}
+
+impl HeadRow {
+    /// Изменённые поля шапки — словами: «дата документа», «поставщик», «№ накладной», «дата накладной», «комментарий».
+    fn changed(&self, after: &HeadRow) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.doc_date != after.doc_date {
+            out.push("дата документа");
+        }
+        if self.supplier_id != after.supplier_id {
+            out.push("поставщик");
+        }
+        if self.supplier_doc_no != after.supplier_doc_no {
+            out.push("№ накладной");
+        }
+        if self.supplier_doc_date != after.supplier_doc_date {
+            out.push("дата накладной");
+        }
+        if self.comment != after.comment {
+            out.push("комментарий");
+        }
+        out
+    }
 }
 
 /// Что изменилось в строках черновика — для истории документа (замечание 237): добавленные и убранные товары,
@@ -242,7 +291,7 @@ fn check_cost_right(ctx: &Ctx, p: &NewProductInput) -> AppResult<()> {
 }
 
 async fn check_new_product_tiyn(conn: &mut PgConnection, p: &NewProductInput) -> AppResult<()> {
-    let tiyn = module_core::settings::numbers(conn).await?.tiyn;
+    let tiyn = module_core::settings::numbers(conn).await?.price_step();
     if let Some(c) = p.unit_cost {
         check_tiyn(c, tiyn, "Закупочная цена")?;
     }
@@ -636,7 +685,7 @@ async fn write_draft(
         .into_iter()
         .map(|i| (i.sku_id, i))
         .collect();
-    let tiyn = module_core::settings::numbers(conn).await?.tiyn;
+    let tiyn = module_core::settings::numbers(conn).await?.price_step();
     let balances: HashMap<Uuid, i32> = ledger::balances(conn, store, &sku_ids)
         .await?
         .into_iter()
@@ -765,7 +814,7 @@ async fn line_for(
     doc_reason: Option<Uuid>,
     info: &SkuInfo,
     balance: i32,
-    tiyn: bool,
+    tiyn: i64,
 ) -> AppResult<LineData> {
     let comment = opt(l.comment.as_deref());
     max_len(&comment, 500, "Комментарий строки")?;

@@ -714,6 +714,24 @@ async fn search_history_and_labels_for_screens() {
         card.body["skus"][0]["barcodes"][0]["code"].as_str().unwrap().to_owned()
     };
 
+    // 309: пол — в строке списка товаров и фильтр по нему.
+    let female = get(&app, &owner, "/api/v1/stock/catalog?gender=female").await;
+    assert_eq!(female.status, StatusCode::OK, "{:?}", female.body);
+    let rows = female.body["rows"].as_array().unwrap();
+    assert!(
+        !rows.is_empty() && rows.iter().all(|r| r["gender"] == "female"),
+        "{:?}",
+        female.body
+    );
+    let male = get(&app, &owner, "/api/v1/stock/catalog?gender=male").await;
+    assert!(
+        male.body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["gender"] == "male")
+    );
+
     // Поиск по части артикула и по штрихкоду — с остатками по размерам; одна буква — пусто.
     for q in ["bt-0", "Ботиль", barcode37.as_str()] {
         let found = get(&app, &seller, &format!("/api/v1/stock/products?q={}", urlencode(q))).await;
@@ -1356,6 +1374,51 @@ async fn places_show_goods_and_are_edited_by_code() {
         .find(|l| l["id"] == json!(place))
         .unwrap();
     assert_eq!(l["label_printed"], true);
+
+    // 293: убранное пустое место создаётся снова — возвращается то же место, без «уже есть».
+    let a21 = after.body[0]["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["code"] == "A2-1")
+        .unwrap()["id"]
+        .clone();
+    let off = post(
+        &app,
+        &owner,
+        &format!("/api/v1/catalog/locations/{}/disable", a21.as_str().unwrap()),
+        json!({}),
+    )
+    .await;
+    assert_eq!(off.status, StatusCode::NO_CONTENT, "{:?}", off.body);
+    let back = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations",
+        json!({ "zone_id": zone_id, "rack": 2, "shelf": 1, "description": "возвращено" }),
+    )
+    .await;
+    assert_eq!(back.status, StatusCode::OK, "{:?}", back.body);
+    assert_eq!((&back.body["id"], back.body["code"].as_str()), (&a21, Some("A2-1")));
+    let after = get(&app, &owner, "/api/v1/catalog/locations").await;
+    let l = after.body[0]["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["id"] == a21)
+        .unwrap();
+    assert_eq!(
+        (l["disabled"].as_bool(), l["description"].as_str()),
+        (Some(false), Some("возвращено"))
+    );
+    let again = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations",
+        json!({ "zone_id": zone_id, "rack": 2, "shelf": 1, "description": null }),
+    )
+    .await;
+    assert_eq!(again.body["message"], "Место A2-1 уже есть");
     t.drop().await;
 }
 
@@ -2719,6 +2782,17 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
     let saved = post(&app, &manager, &edit, body(version, 2_400_000, json!({}))).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(saved.body["card"]["color"], "чёрный");
+    // 299: «Изменение товара» — что изменилось и кто изменил.
+    let edited = saved.body["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "edited")
+        .unwrap()
+        .clone();
+    let what = edited["comment"].as_str().unwrap_or_default();
+    assert!(what.starts_with("изменено: ") && what.contains("цвет"), "{edited:?}");
+    assert_ne!(edited["author"], "");
     let version = saved.body["card"]["version"].as_i64().unwrap();
     let unit = post(
         &app,
@@ -4050,7 +4124,7 @@ async fn number_settings_tiyn_and_revalue_step() {
     let n = get(&app, &owner, "/api/v1/core/settings/numbers").await;
     assert_eq!(
         n.body,
-        json!({ "tiyn": true, "percent_decimals": 2, "revalue_step": 100 })
+        json!({ "tiyn": true, "price_decimals": 2, "percent_decimals": 2, "revalue_step": 100 })
     );
     // По умолчанию тиыны можно: 12 345,67 ₸.
     let d = post(
@@ -4098,6 +4172,22 @@ async fn number_settings_tiyn_and_revalue_step() {
     )
     .await;
     assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // 310: один знак у цены — 12 345,6 ₸ можно, 12 345,67 ₸ — нет (ADR-0044 п. 2).
+    let one = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/numbers",
+        json!({ "tiyn": true, "price_decimals": 1, "percent_decimals": 2, "revalue_step": 100 }),
+    )
+    .await;
+    assert_eq!(one.body["price_decimals"], 1, "{:?}", one.body);
+    let n = get(&app, &owner, "/api/v1/core/settings/numbers").await;
+    assert_eq!(n.body["price_decimals"], 1);
+    let ok1 = post(&app, &owner, &path, card(&ok.body["version"], "N-3", 1_234_560)).await;
+    assert_eq!(ok1.status, StatusCode::OK, "{:?}", ok1.body);
+    let bad1 = post(&app, &owner, &path, card(&ok1.body["version"], "N-4", 1_234_567)).await;
+    assert_eq!(bad1.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", bad1.body);
+    assert!(bad1.body.to_string().contains("1 знака"), "{:?}", bad1.body);
     t.drop().await;
 }
 
@@ -4220,6 +4310,23 @@ async fn old_invalid_tax_id_does_not_block_company() {
     )
     .await;
     assert_eq!(changed.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", changed.body);
+    // 234 / 305: демо-магазин с нулевым БИН получает верный БИН миграцией, с записью в журнал.
+    sqlx::raw_sql(include_str!(
+        "../../../crates/modules/core/migrations/100007_demo_tax_id.up.sql"
+    ))
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let c = get(&app, &owner, "/api/v1/core/company").await;
+    assert_eq!(c.body["tax_id"].as_str(), Some("260040000011"));
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE entity = 'tenants' AND entity_id = $1 AND comment LIKE 'Демо-БИН%'",
+    )
+    .bind(s.tenant_id)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(logged, 1);
     t.drop().await;
 }
 
@@ -4886,6 +4993,36 @@ async fn draft_sizes_go_with_deleted_draft_and_history_and_journal() {
         "{:?}",
         history.body
     );
+    // 295: сохранение шапки — «шапка: № накладной», без «позиций: N»; сохранение без изменений в историю не пишется.
+    let header = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": saved.body["version"], "doc_date": DATE, "supplier_doc_no": "Н-77", "lines": lines }),
+    )
+    .await;
+    assert_eq!(header.status, StatusCode::OK, "{:?}", header.body);
+    let same = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": header.body["version"], "doc_date": DATE, "supplier_doc_no": "Н-77", "lines": lines }),
+    )
+    .await;
+    assert_eq!(same.status, StatusCode::OK, "{:?}", same.body);
+    let history = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
+    let comments: Vec<String> = history
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|h| h["comment"].as_str().map(str::to_owned))
+        .collect();
+    assert!(
+        comments.iter().any(|c| c.contains("шапка: № накладной")),
+        "{comments:?}"
+    );
+    assert!(!comments.iter().any(|c| c.contains("позиций:")), "{comments:?}");
     let del = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/delete"), json!({})).await;
     assert_eq!(del.status, StatusCode::NO_CONTENT, "{:?}", del.body);
     assert_eq!(sizes(&t).await, 2);

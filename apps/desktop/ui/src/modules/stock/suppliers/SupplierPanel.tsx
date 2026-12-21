@@ -11,6 +11,7 @@ import {
   scrollToFirstError,
   taxIdError,
   Button,
+  PHONE_PLACEHOLDER,
 } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
@@ -148,10 +149,10 @@ export function SupplierPanel({
       title={supplier ? supplier.name : "Новый поставщик"}
       onClose={onClose}
       dirty={canEdit && dirty}
-      // Есть приходы — «Удалить поставщика» неактивна, при наведении — почему (замечание 42 к b1.6).
+      // Есть приходы — «Удалить поставщика» красная неактивная, при наведении — почему (замечания 42 к b1.6, 265).
       remove={
         canEdit && supplier && onDeleted
-          ? { label: "Удалить поставщика", kind: "secondary", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
+          ? { label: "Удалить поставщика", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
           : undefined
       }
       primary={canEdit ? { label: "Сохранить", disabled: busy, onClick: () => void save() } : undefined}
@@ -177,8 +178,8 @@ export function SupplierPanel({
       {field("Название", "name", f.name, (v) => set({ name: v }), "ТОО или ИП", { required: true })}
       {field("БИН / ИИН", "tax_id", f.tax_id, (v) => set({ tax_id: opt(v) }), "12 цифр", { max: 12, mode: "numeric", check: taxIdError })}
       {field("Контактное лицо", "contact_name", f.contact_name, (v) => set({ contact_name: opt(v) }), "", { max: 80 })}
-      {field("Телефон", "phone", f.phone, (v) => set({ phone: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel", check: phoneError })}
-      {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), "+7 701 123 45 67", { type: "tel", max: 20, mode: "tel", check: phoneError })}
+      {field("Телефон", "phone", f.phone, (v) => set({ phone: opt(v) }), PHONE_PLACEHOLDER, { type: "tel", max: 20, mode: "tel", check: phoneError })}
+      {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), PHONE_PLACEHOLDER, { type: "tel", max: 20, mode: "tel", check: phoneError })}
       {field("Город", "city", f.city, (v) => set({ city: opt(v) }), "", { max: 60 })}
       {field("Адрес", "address", f.address, (v) => set({ address: opt(v) }), "", { max: 200 })}
       {!canEdit ? (

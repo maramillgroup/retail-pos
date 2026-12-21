@@ -342,11 +342,7 @@ async fn price(
     let mut cart = Vec::with_capacity(lines.len());
     // Скидка процентом — до целого тенге или тиына по «Числам и округлению» (ADR-0033).
     let step = if lines.iter().any(|l| l.discount_bp.is_some()) {
-        if module_core::settings::numbers(&mut *conn).await?.tiyn {
-            1
-        } else {
-            100
-        }
+        module_core::settings::numbers(&mut *conn).await?.price_step()
     } else {
         1
     };

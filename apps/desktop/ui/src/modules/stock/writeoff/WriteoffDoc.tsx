@@ -32,6 +32,7 @@ import {
   Icon,
   Banner,
 } from "@retail/ui-kit";
+import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
@@ -422,6 +423,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteDocument(session, "writeoffs", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     window.location.replace(stockHref("writeoffs"));
+    showNotice(`Черновик списания${numSuffix(doc?.number ?? null)} удалён`);
   };
 
   const reasonName = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
@@ -431,10 +433,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
   const lineColumns: Column<Line>[] = ([
-    { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
-    { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
+    { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={session} line={l} /> },
+    { key: "size", width: 96, hideBelow: 1, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
+      width: 130,
       title: "Количество",
       render: (l) => (
         <span className="uk-wo-qty">
@@ -443,17 +446,21 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         </span>
       ),
     },
-    { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "supplier", hideBelow: 1100, title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
+    { key: "place", width: 90, hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
+    { key: "supplier", width: 150, hideBelow: 1100, title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
     // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
     {
       key: "reason",
+      width: 150,
+      // Прячется, только когда строка не помещается: «×» и «›» важнее (замечание 248); размер — после неё.
+      hideBelow: 2,
       title: "Причина",
       render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === "брак" ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
     },
-    { key: "photo", hideBelow: 900, title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
+    { key: "photo", width: 90, hideBelow: 900, title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
     {
       key: "cost",
+      width: 170,
       title: "Себестоимость",
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).
@@ -487,7 +494,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", hideBelow: 600, title: "Комментарий", render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
+    { key: "note", hideBelow: 600, title: "Комментарий", wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("writeoff.lines", lineColumns);
   const [histView, setHistView] = useStoredView("writeoff.history", histColumns);
@@ -618,6 +625,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       totals={
 <DocTotals
+        empty={noLines}
         items={[
           { label: "Количество", value: String(totalQty) },
           // Пока сервер не посчитал новые строки — «…», а не неполная сумма.

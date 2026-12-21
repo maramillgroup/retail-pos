@@ -14,19 +14,19 @@ export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
-export { ProductSearch } from "./search";
+export { ProductResult, ProductSearch } from "./search";
 export { DateField, PeriodField, dateError, dmy, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
-export { currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, setCurrencySign, todayIso } from "./format";
+export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, setCurrencySign, todayIso } from "./format";
 export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
   FilterChips,
   FilterField,
-  FilterPanel,
+  FilterPanel, filtersDiffer,
   FoundLine,
   ListToolbar,
   MoreMenu,
@@ -47,17 +47,17 @@ export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCe
 export { CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
-export { EntryScreen, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
+export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 export { ShareDialog, ShareSheet, type ShareFile, type ShareOutput, type SharePart, type ShareSettings } from "./share";
 export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
 export { labelPaper, listPrinters, localApi, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
-export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
+export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
 export { LeaveGuardHost, useLeaveGuard } from "./leave";
-export { barcodeError, isValidGtin, taxIdError } from "./codes";
+export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
 export {
   CheckReceipt,
@@ -92,6 +92,7 @@ export {
   PosSearchState,
   PosLoading,
   PosMenu,
+  PosBarIcon,
   type PosMenuItem,
   PosRow,
   PosScan,

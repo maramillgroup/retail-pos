@@ -153,6 +153,38 @@ pub async fn create(
     .await
 }
 
+/// Демо-набор (замечание 342): по одному уведомлению каждого события реестра — все разделы и уровни — получателям
+/// по настройкам роли, с пометкой «Демо» в тексте; запись в журнал действий. Только для демо-магазинов сервера
+/// разработки; повторный запуск в тот же день ничего не дублирует.
+pub async fn demo(conn: &mut PgConnection, tenant: Uuid, day: &str) -> AppResult<usize> {
+    let mut n = 0;
+    for def in reg::EVENTS {
+        n += create(
+            conn,
+            tenant,
+            None,
+            def,
+            &format!("demo:{}:{day}", def.code),
+            &format!("Демо: {}", def.name),
+            "Пример для проверки уведомлений — не настоящее событие",
+            "",
+            None,
+        )
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO audit_log (id, tenant_id, entity, entity_id, action, confirmed_by, diff, comment)
+         VALUES ($1, $2, 'notifications', $2, 'create', 'none', jsonb_build_object('demo', $3::int), $4)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(tenant)
+    .bind(i32::try_from(n).unwrap_or(i32::MAX))
+    .bind("Демо-уведомления всех разделов и уровней добавлены скриптом демо-набора (замечание 342)")
+    .execute(&mut *conn)
+    .await?;
+    Ok(n)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn create_for(
     conn: &mut PgConnection,
@@ -206,7 +238,7 @@ struct ClosedShift {
     first_name: Option<String>,
 }
 
-/// «Смена № 4 закрыта с недостачей 12 000 ₸» — «Закрыла Айгерим · причина: «…»».
+/// «Смена № 4 закрыта с недостачей 12 000 ₸» — «Закрыта: Айгерим С. · причина: «…»».
 async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let Some(def) = reg::event("pos.shift_diff") else {
         return Ok(());
@@ -218,7 +250,7 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         .ok_or_else(|| AppError::Internal("pos.shift.closed без shift_id".into()))?;
     let Some(s): Option<ClosedShift> = sqlx::query_as(
         "SELECT s.tenant_id, s.store_id, s.number, s.cash_diff, s.diff_comment AS comment, r.name AS reason,
-                u.first_name
+                u.first_name || COALESCE(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS first_name
          FROM shifts s LEFT JOIN reasons r ON r.id = s.diff_reason_id LEFT JOIN users u ON u.id = s.closed_by
          WHERE s.id = $1",
     )
@@ -239,7 +271,8 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         "излишком"
     };
     let title = format!("Смена № {} закрыта с {kind} {}", s.number, money_text(diff));
-    let mut sub = s.first_name.map(|n| format!("Закрыл(а) {n}")).unwrap_or_default();
+    // «Закрыта: Дарья С.» — без «Закрыл(а)», имя с инициалом фамилии (замечание 353).
+    let mut sub = s.first_name.map(|n| format!("Закрыта: {n}")).unwrap_or_default();
     let why = match (s.reason, s.comment) {
         (_, Some(c)) if !c.trim().is_empty() => Some(c),
         (Some(r), _) => Some(r),
@@ -287,6 +320,16 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     let user = ctx.user()?;
     let limit = i64::from(q.limit.unwrap_or(50).clamp(1, 500));
     let days = i32::max(q.days.unwrap_or(90), 1);
+    let date = |v: &Option<String>, what: &str| -> AppResult<Option<chrono::NaiveDate>> {
+        v.as_deref()
+            .filter(|t| !t.is_empty())
+            .map(|t| {
+                chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d")
+                    .map_err(|_| AppError::Validation(format!("{what}: дата ГГГГ-ММ-ДД")))
+            })
+            .transpose()
+    };
+    let (from, to) = (date(&q.from, "Период с")?, date(&q.to, "Период по")?);
     let text =
         q.q.as_deref()
             .map(str::trim)
@@ -303,6 +346,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
            AND ($5::text IS NULL OR n.level = $5)
            AND ($6::text IS NULL OR n.title ILIKE $6 OR n.sub ILIKE $6)
            AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
+           AND ($9::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date >= $9)
+           AND ($10::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date <= $10)
          ORDER BY n.at DESC LIMIT $7",
     )
     .bind(user)
@@ -313,6 +358,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(text.as_deref())
     .bind(limit)
     .bind(q.status.as_deref())
+    .bind(from)
+    .bind(to)
     .fetch_all(&mut *tx)
     .await?;
     let unread: i64 =

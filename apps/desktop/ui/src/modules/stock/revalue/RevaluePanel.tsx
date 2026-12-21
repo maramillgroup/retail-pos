@@ -19,6 +19,7 @@ import {
   useNumbers,
   plural,
   type SizeRow,
+  ProductResult,
   ProductSearch,
   fold,
   MoneyInput,
@@ -282,7 +283,7 @@ export function RevaluePanel({
 
   const submit = () => {
     setError(null);
-    if (!product) return;
+    if (!product) return setError("Найдите товар");
     if (priceErr) return setError(priceErr);
     if (numberError(price, mr)) return;
     if (newPrice === null) return setError("Укажите новую цену");
@@ -329,8 +330,9 @@ export function RevaluePanel({
       remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
       total={view ? undefined : `${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}
       primary={{
-        label: edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`,
-        disabled: !product || uploading || newPrice === null,
+        // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
+        label: !product || total === 0 ? (edit ? "Сохранить" : "Добавить в переоценку") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${total}`,
+        disabled: uploading,
         onClick: submit,
       }}
     >
@@ -354,28 +356,18 @@ export function RevaluePanel({
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
-                <div className="uk-wo-result">
-                  <span className="uk-wo-result__thumb" aria-hidden="true" />
-                  <span className="uk-wo-result__text">
-                    <b>{p.name}</b>
-                    <small>
-                      арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
-                    </small>
-                    <span className="uk-wo-result__sizes">
-                      {p.skus
-                        .filter((s) => s.qty > 0)
-                        .map((s) => (
-                          <Pill
-                            key={s.sku_id}
-                            aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
-                            onClick={() => setProduct(p)}
-                          >
-                            {s.size_label ?? "—"}
-                          </Pill>
-                        ))}
-                    </span>
-                  </span>
-                </div>
+                <ProductResult
+                  name={p.name}
+                  meta={[`арт. ${p.article}`, p.product_type, `на складе ${left} ${plural(left, FORMS)}`].filter(Boolean).join(" · ")}
+                  sizes={p.skus
+                    .filter((s) => s.qty > 0)
+                    .map((s) => ({
+                      key: s.sku_id,
+                      label: s.size_label ?? "—",
+                      ariaLabel: `${p.name}, размер ${s.size_label ?? "—"}`,
+                      onClick: () => setProduct(p),
+                    }))}
+                />
               );
             }}
           />

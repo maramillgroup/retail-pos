@@ -28,6 +28,7 @@ import {
   type ShareSettings,
   sortRows,
   ListScreen,
+  filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
@@ -402,7 +403,9 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       ].filter(Boolean)
     : null;
 
-  const filtered = chips.length > 0 || q.trim() !== "";
+  // Только период по умолчанию — «Всего», как на вкладках без периода; изменили фильтры или ищут — «Найдено»
+  // (замечание 314).
+  const filtered = filtersDiffer(filters, defaultFilters(today)) || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);
   const setRest = (p: Partial<Filters>) => setDraft({ ...draft, rest: { ...draft.rest, ...p } });
 
@@ -437,7 +440,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
           onClose={openPanel}
           onReset={() => setDraft(resetDraft)}
           // «Сбросить» — только когда есть что сбрасывать (замечание 209).
-          canReset={JSON.stringify(draft) !== JSON.stringify(resetDraft)}
+          canReset={filtersDiffer(draft, resetDraft)}
           onShow={() => {
             if (!draftFilters) return;
             setFilters(draftFilters);

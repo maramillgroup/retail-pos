@@ -7,8 +7,16 @@ use uuid::Uuid;
 
 /// «Числа и округление» магазина (ADR-0033); не задано — по умолчанию: тиыны, 2 знака процента, шаг 1 ₸.
 pub async fn numbers(conn: &mut PgConnection) -> AppResult<contracts::api::NumberSettings> {
+    // Записано до 0 / 1 / 2 знаков (только «тиыны да / нет») — знаков 2 или 0.
     Ok(get(conn, NUMBERS)
         .await?
+        .map(|mut v| {
+            if v.get("price_decimals").is_none() {
+                let two = v.get("tiyn").and_then(serde_json::Value::as_bool).unwrap_or(true);
+                v["price_decimals"] = serde_json::json!(if two { 2 } else { 0 });
+            }
+            v
+        })
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default())
 }
@@ -23,6 +31,16 @@ pub async fn save_numbers(
     if n.percent_decimals > 2 {
         return Err(platform::AppError::Validation("Знаков у процента — 0, 1 или 2".into()));
     }
+    if n.price_decimals > 2 {
+        return Err(platform::AppError::Validation("Знаков у цены — 0, 1 или 2".into()));
+    }
+    // «Без тиынов» — всегда 0 знаков (прежний вид настройки присылает только `tiyn`).
+    let decimals = if n.tiyn { n.price_decimals } else { 0 };
+    let n = &contracts::api::NumberSettings {
+        tiyn: decimals > 0,
+        price_decimals: decimals,
+        ..*n
+    };
     if ![100, 1000, 10000].contains(&n.revalue_step) {
         return Err(platform::AppError::Validation(
             "Округление цены — до 1, 10 или 100 ₸".into(),

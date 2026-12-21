@@ -21,17 +21,24 @@ export interface NumberRules {
 /** Настройки магазина «Числа и округление» (сервер `/core/settings/numbers`). */
 export interface NumberSettings {
   tiyn: boolean;
+  /** Знаков у цен: 0, 1 или 2 (ADR-0044 п. 2). */
+  price_decimals: number;
   percent_decimals: number;
   revalue_step: number;
 }
 
-export const DEFAULT_NUMBERS: NumberSettings = { tiyn: true, percent_decimals: 2, revalue_step: 100 };
+export const DEFAULT_NUMBERS: NumberSettings = { tiyn: true, price_decimals: 2, percent_decimals: 2, revalue_step: 100 };
+
+/** Знаков после запятой у цен по настройке магазина. */
+export function priceDecimals(n: NumberSettings): number {
+  return n.tiyn ? n.price_decimals : 0;
+}
 export const NumbersContext = createContext<NumberSettings>(DEFAULT_NUMBERS);
 export const useNumbers = () => useContext(NumbersContext);
 
 /** Цена за единицу: до 100 000 000 ₸, с тиынами или без (ADR-0033, замечание 4 к b1.2). */
 export function moneyRules(n: NumberSettings): NumberRules {
-  return { decimals: n.tiyn ? 2 : 0, min: 0, max: 100_000_000, unit: currencySign() };
+  return { decimals: priceDecimals(n), min: 0, max: 100_000_000, unit: currencySign() };
 }
 
 /** Процент изменения (переоценка, наценка, скидка). */
@@ -74,8 +81,10 @@ export function numberError(text: string, rules: NumberRules): string | null {
   if (parts.length === 2 && rules.decimals === 0) return "Только целое число";
   if (parts.length === 2 && parts[1].length > rules.decimals) return `Не больше ${rules.decimals} ${rules.decimals === 1 ? "знака" : "знаков"} после запятой`;
   const v = (minus ? -1 : 1) * Number(`${parts[0] || "0"}.${parts[1] ?? ""}`);
-  if (rules.max !== undefined && v > rules.max) return `Не больше ${show(rules.max)}${rules.unit ? ` ${rules.unit}` : ""}`;
-  if (rules.min !== undefined && v < rules.min) return `Не меньше ${show(rules.min)}${rules.unit ? ` ${rules.unit}` : ""}`;
+  // Число с единицей не разрывается: «100 000 000 ₸» — одной строкой (замечание 77).
+  const limit = (n: number) => `${show(n)}${rules.unit ? ` ${rules.unit}` : ""}`.replace(/ /g, "\u00a0");
+  if (rules.max !== undefined && v > rules.max) return `Не больше ${limit(rules.max)}`;
+  if (rules.min !== undefined && v < rules.min) return `Не меньше ${limit(rules.min)}`;
   return null;
 }
 

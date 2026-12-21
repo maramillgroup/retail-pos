@@ -72,8 +72,10 @@ async fn save_numbers(
     let by = ctx.user()?;
     let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
     settings::save_numbers(&mut tx, ctx.tenant_id, &n, by).await?;
+    // Как записано: «без тиынов» — 0 знаков (ADR-0044 п. 2).
+    let saved = settings::numbers(&mut tx).await?;
     tx.commit().await?;
-    Ok(Json(n))
+    Ok(Json(saved))
 }
 
 async fn support_info() -> Json<SupportInfo> {

@@ -263,6 +263,9 @@ pub struct NotificationQuery {
     pub q: Option<String>,
     /// За сколько дней (журнал: 1 / 7 / 30 / 90).
     pub days: Option<i32>,
+    /// Период по дням магазина «ГГГГ-ММ-ДД»: «Вчера» и свой период (замечание 340).
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i32>,
 }
 

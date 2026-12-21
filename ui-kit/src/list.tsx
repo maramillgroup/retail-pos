@@ -507,6 +507,24 @@ export function useNarrow(px: number) {
   return narrow;
 }
 
+/**
+ * Фильтры отличаются от исходных — есть что сбрасывать. Порядок полей и пустые значения («», null, нет поля) не важны:
+ * иначе «Сбросить» видна без фильтров (замечание 209).
+ */
+export function filtersDiffer(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): unknown => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (Array.isArray(v)) return v.length ? v.map(norm) : null;
+    if (typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      const keys = Object.keys(o).filter((k) => norm(o[k]) !== null).sort();
+      return keys.length ? keys.map((k) => [k, norm(o[k])]) : null;
+    }
+    return v;
+  };
+  return JSON.stringify(norm(a)) !== JSON.stringify(norm(b));
+}
+
 /** Панель фильтров под воронкой (макет ReceiptList, 02-filters): поля по три в ряд, «Сбросить», «Показать N». */
 export function FilterPanel({
   children,
@@ -577,8 +595,8 @@ export function FilterField({ label, children }: { label: string; children: (id:
 
 /** Таблетки активных фильтров с × (макет: «Ноябрь 2026 ×»). */
 export function FilterChips({ chips }: { chips: { key: string; label: string; onRemove: () => void }[] }) {
-  // Без таблеток строка остаётся пустой той же высоты: убрали последнюю — таблица не прыгает (ТЗ 8.x, замечание 10).
-  if (chips.length === 0) return <div className="uk-chips uk-chips--empty" aria-hidden="true" />;
+  // Без таблеток полосы нет: сняли последнюю — полоса исчезает (замечания 55, 264; заменяет замечание 10 к b1.1).
+  if (chips.length === 0) return null;
   return (
     <div className="uk-chips">
       {chips.map((c) => (

@@ -11,6 +11,7 @@ import {
   SizeTable,
   plural,
   type SizeRow,
+  ProductResult,
   ProductSearch,
   fold,
   Pill,
@@ -207,7 +208,8 @@ export function WriteoffPanel({
 
   const submit = () => {
     setError(null);
-    if (!product) return;
+    if (!product) return setError("Найдите товар и выберите размер");
+    if (badQty.size > 0) return scrollToFirstError();
     if (total === 0) return setError("Укажите количество хотя бы у одного размера");
     if (!reason) {
       setReasonErr("Выберите причину");
@@ -267,8 +269,9 @@ export function WriteoffPanel({
       remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
       total={view ? undefined : `${total} ${plural(total, FORMS)}`}
       primary={{
-        label: badQty.size > 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`,
-        disabled: total === 0 || uploading,
+        // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
+        label: badQty.size > 0 || total === 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`,
+        disabled: uploading,
         onClick: submit,
       }}
     >
@@ -292,31 +295,21 @@ export function WriteoffPanel({
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
-                <div className="uk-wo-result">
-                  <span className="uk-wo-result__thumb" aria-hidden="true" />
-                  <span className="uk-wo-result__text">
-                    <b>{p.name}</b>
-                    <small>
-                      арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
-                    </small>
-                    <span className="uk-wo-result__sizes">
-                      {p.skus
-                        .filter((s) => s.qty > 0)
-                        .map((s) => (
-                          <Pill
-                            key={s.sku_id}
-                            aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
-                            onClick={() => {
-                              setProduct(p);
-                              setQty({ [s.sku_id]: 1 });
-                            }}
-                          >
-                            {s.size_label ?? "—"}
-                          </Pill>
-                        ))}
-                    </span>
-                  </span>
-                </div>
+                <ProductResult
+                  name={p.name}
+                  meta={[`арт. ${p.article}`, p.product_type, `на складе ${left} ${plural(left, FORMS)}`].filter(Boolean).join(" · ")}
+                  sizes={p.skus
+                    .filter((s) => s.qty > 0)
+                    .map((s) => ({
+                      key: s.sku_id,
+                      label: s.size_label ?? "—",
+                      ariaLabel: `${p.name}, размер ${s.size_label ?? "—"}`,
+                      onClick: () => {
+                        setProduct(p);
+                        setQty({ [s.sku_id]: 1 });
+                      },
+                    }))}
+                />
               );
             }}
           />

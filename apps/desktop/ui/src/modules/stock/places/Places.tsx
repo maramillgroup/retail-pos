@@ -26,6 +26,7 @@ import {
   sheetPaper,
   sortRows,
   ListScreen,
+  filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
@@ -255,7 +256,7 @@ export function Places({ env }: { env: StockEnv }) {
         <FilterPanel
           onClose={() => setFiltersOpen(false)}
           onReset={() => setDraft(NONE)}
-          canReset={JSON.stringify(draft) !== JSON.stringify(NONE)}
+          canReset={filtersDiffer(draft, NONE)}
           onShow={() => {
             setFilters(draft);
             setFiltersOpen(false);
