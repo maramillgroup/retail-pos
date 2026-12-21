@@ -1356,6 +1356,51 @@ async fn places_show_goods_and_are_edited_by_code() {
         .find(|l| l["id"] == json!(place))
         .unwrap();
     assert_eq!(l["label_printed"], true);
+
+    // 293: убранное пустое место создаётся снова — возвращается то же место, без «уже есть».
+    let a21 = after.body[0]["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["code"] == "A2-1")
+        .unwrap()["id"]
+        .clone();
+    let off = post(
+        &app,
+        &owner,
+        &format!("/api/v1/catalog/locations/{}/disable", a21.as_str().unwrap()),
+        json!({}),
+    )
+    .await;
+    assert_eq!(off.status, StatusCode::NO_CONTENT, "{:?}", off.body);
+    let back = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations",
+        json!({ "zone_id": zone_id, "rack": 2, "shelf": 1, "description": "возвращено" }),
+    )
+    .await;
+    assert_eq!(back.status, StatusCode::OK, "{:?}", back.body);
+    assert_eq!((&back.body["id"], back.body["code"].as_str()), (&a21, Some("A2-1")));
+    let after = get(&app, &owner, "/api/v1/catalog/locations").await;
+    let l = after.body[0]["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["id"] == a21)
+        .unwrap();
+    assert_eq!(
+        (l["disabled"].as_bool(), l["description"].as_str()),
+        (Some(false), Some("возвращено"))
+    );
+    let again = post(
+        &app,
+        &owner,
+        "/api/v1/catalog/locations",
+        json!({ "zone_id": zone_id, "rack": 2, "shelf": 1, "description": null }),
+    )
+    .await;
+    assert_eq!(again.body["message"], "Место A2-1 уже есть");
     t.drop().await;
 }
 

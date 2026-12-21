@@ -138,6 +138,30 @@ pub async fn disable(conn: &mut PgConnection, id: Uuid, by: Uuid) -> AppResult<b
     Ok(r.rows_affected() == 1)
 }
 
+/// Убранное место с тем же кодом возвращается в работу вместо ошибки «уже есть» (замечание 293).
+pub async fn restore_disabled(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    code: &str,
+    description: Option<&str>,
+    by: Uuid,
+) -> AppResult<Option<(Uuid, Option<chrono::DateTime<chrono::Utc>>, bool)>> {
+    Ok(
+        sqlx::query_as::<_, (Uuid, Option<chrono::DateTime<chrono::Utc>>, bool)>(
+            r#"UPDATE locations SET disabled_at = NULL, description = COALESCE($3, description),
+                  updated_at = now(), updated_by = $4, version = version + 1
+           WHERE store_id = $1 AND code = $2 AND disabled_at IS NOT NULL
+           RETURNING id, last_counted_at, label_printed_at IS NOT NULL"#,
+        )
+        .bind(store_id)
+        .bind(code)
+        .bind(description)
+        .bind(by)
+        .fetch_optional(conn)
+        .await?,
+    )
+}
+
 /// Правка места: код и метка собираются заново; метку нужно напечатать снова.
 #[allow(clippy::too_many_arguments)]
 pub async fn update_location(
