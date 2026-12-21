@@ -49,3 +49,36 @@ test("37, 315: узкое окно — после нажатия на значо
   await expect(nav.getByRole("link", { name: "Склад" })).toBeInViewport();
   while ((await shell.getAttribute("data-menu")) !== "full") await toggle.click();
 });
+
+for (const [w, menu] of [
+  [1330, "full"],
+  [760, "full"],
+] as const)
+  test(`164, 165, 188, 261: ${w} px, меню ${menu} — «›» в строках прихода, списания и товаров видно без прокрутки`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: 900 });
+    await enter(page);
+    for (const [tab, name] of [
+      ["Приход", "Приходы"],
+      ["Списание", "Списания"],
+      ["Товары", "Товары"],
+    ] as const) {
+      await stockTab(page, tab);
+      const table = page.getByRole("table", { name, exact: true });
+      await expect(table.locator("tbody tr").first()).toBeVisible();
+      const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
+      await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), { message: tab }).toBe(true);
+    }
+  });
+
+test("262: 640 px — «Выбрано» не сдвигает таблицу", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 900 });
+  await enter(page);
+  await stockTab(page, "Товары");
+  const table = page.getByRole("table", { name: "Товары", exact: true });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  const y0 = (await table.boundingBox())?.y ?? 0;
+  await table.locator("tbody tr").first().getByRole("checkbox").check();
+  await expect(page.getByText(/^Выбрано:/)).toBeVisible();
+  expect(Math.abs(((await table.boundingBox())?.y ?? 0) - y0)).toBeLessThan(2);
+  await table.locator("tbody tr").first().getByRole("checkbox").uncheck();
+});

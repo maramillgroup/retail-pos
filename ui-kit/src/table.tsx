@@ -163,7 +163,12 @@ export function DataTable<T>({
     },
     (k) => k !== allKeys[0],
   );
-  const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && boxWidth < c.hideBelow);
+  // Таблица всё равно шире окна (длинные значения, крупный масштаб, полное меню на ~1330 px) — прячется следующий
+  // второстепенный столбец, начиная с самого «широкого» порога, пока главные и «›» не поместятся (замечания 164,
+  // 165, 188, 261). Ширина окна поменялась — заново.
+  const [overHidden, setOverHidden] = useState<{ box: number; keys: string[] }>({ box: 0, keys: [] });
+  const over = overHidden.box === boxWidth ? overHidden.keys : [];
+  const narrowHidden = (c: Column<T>) => Boolean(c.hideBelow && boxWidth > 0 && (boxWidth < c.hideBelow || over.includes(c.key)));
   const cols = ordered.filter((c) => !hidden?.includes(c.key) && !narrowHidden(c));
   // Спрятанные по ширине столбцы уменьшают ширину таблицы, но не отменяют её: оставшиеся не сжимаются, а таблица
   // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
@@ -191,6 +196,12 @@ export function DataTable<T>({
     });
     if (changed) setGrownTick((n) => n + 1);
   }, [shown, layoutKey]);
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    if (!w || boxWidth === 0 || w.scrollWidth <= w.clientWidth + 1) return;
+    const next = cols.filter((c) => c.hideBelow && !over.includes(c.key)).sort((a, b) => (b.hideBelow ?? 0) - (a.hideBelow ?? 0))[0];
+    if (next) setOverHidden({ box: boxWidth, keys: [...over, next.key] });
+  });
   const hasFlex = cols.some((c) => c.flex);
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);

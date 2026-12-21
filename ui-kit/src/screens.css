@@ -157,6 +157,11 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); min-height: var(--control-h); margin-top: -8px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-found__sel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .uk-found__part { white-space: nowrap; }
+/* Узкая рабочая область: «Выбрано» — своей строкой, место под неё есть заранее, таблица не сдвигается (замечание 262). */
+@container (max-width: 760px) {
+  .uk-found { align-content: flex-start; }
+  .uk-found__sel { flex: 1 0 100%; min-height: var(--control-h); }
+}
 /* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
 /* Текущая часть не сжимается до одной буквы: ей место отдаёт верхний поиск (замечание 29 к b1.3). */
 @media (max-width: 800px) {
