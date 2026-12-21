@@ -259,8 +259,15 @@ describe("«Поделиться» (макет ReceiptList, 05-share)", () => {
       />,
     );
     const form = screen.getByRole("checkbox", { name: "Приход" }) as HTMLInputElement;
+    // 297: последний бланк неактивен — галочка не расходится с превью.
+    expect(form.disabled).toBe(true);
     fireEvent.click(form);
     expect(form.checked).toBe(true);
+    const hist = screen.getByRole("checkbox", { name: "История изменений" }) as HTMLInputElement;
+    fireEvent.click(hist);
+    expect(hist.checked).toBe(true);
+    fireEvent.click(hist);
+    expect(hist.checked).toBe(false);
   });
 });
 

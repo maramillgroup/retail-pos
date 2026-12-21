@@ -169,9 +169,13 @@ export function ShareDialog({
   const togglePart = (p: SharePart, on: boolean) => {
     const next = on ? [...s.parts, p.key] : s.parts.filter((k) => k !== p.key);
     const forms = (parts ?? []).filter((x) => x.form).map((x) => x.key);
-    if (p.form && !next.some((k) => forms.includes(k))) return;
+    // Последний бланк не снимается — галочку не трогаем, а не меняем только на экране: иначе она расходится с превью
+    // (замечание 297).
+    if (p.form && !next.some((k) => forms.includes(k))) return setS((x) => ({ ...x }));
     set({ parts: next });
   };
+  // Бланк, который отмечен один, — неактивен: снять его нельзя (документ без бланка не печатается).
+  const lastForm = (p: SharePart) => p.form === true && s.parts.includes(p.key) && (parts ?? []).filter((x) => x.form && s.parts.includes(x.key)).length === 1;
 
   const backdrop = useBackdropClose(onClose);
   return (
@@ -206,8 +210,8 @@ export function ShareDialog({
               <div className="uk-sh__field">
                 <span className="uk-sh__lbl">Состав</span>
                 {parts.map((p) => (
-                  <label key={p.key} className="uk-sh__check uk-sh__check--two">
-                    <input type="checkbox" checked={s.parts.includes(p.key)} disabled={p.locked} onChange={(e) => togglePart(p, e.target.checked)} />
+                  <label key={p.key} className="uk-sh__check uk-sh__check--two" title={lastForm(p) ? "Нужен хотя бы один бланк" : undefined}>
+                    <input type="checkbox" checked={s.parts.includes(p.key)} disabled={p.locked || lastForm(p)} onChange={(e) => togglePart(p, e.target.checked)} />
                     <span>
                       <b>{p.label}</b>
                       {p.desc && <small>{p.desc}</small>}
