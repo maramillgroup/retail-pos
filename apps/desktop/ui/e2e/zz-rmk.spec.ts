@@ -454,8 +454,9 @@ test("в интерфейсе нет слова «РМК» — везде «Ка
     await noRmk(page, where);
   }
   // Витрина ui-kit, вкладка «Касса».
-  await page.locator(".uk-store__btn").first().click();
-  await page.getByRole("menuitem", { name: "Витрина ui-kit" }).click();
+  await page.evaluate(() => {
+    window.location.hash = "#/kit";
+  });
   await page.getByRole("navigation", { name: "Раздел витрины" }).getByRole("button", { name: "Касса", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await noRmk(page, "витрина «Касса»");

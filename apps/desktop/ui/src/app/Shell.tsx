@@ -120,7 +120,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     window.addEventListener(NOTICE_EVENT, on);
     return () => window.removeEventListener(NOTICE_EVENT, on);
   }, []);
-  // Витрина ui-kit — только владельцу, из меню магазина (решение заказчика к b1.7).
+  // Витрина ui-kit — только владельцу и только по адресу #/kit: в меню магазина её нет (замечания 351, 359).
   const [kit, setKit] = useState(() => window.location.hash === KIT_HASH);
   // Экраны вне меню: журнал уведомлений, смена (переход из уведомления; ADR-0046).
   const [hash, setHash] = useState(() => window.location.hash);
@@ -535,7 +535,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
     { label: "Мой профиль", icon: "key", onClick: () => setProfile(true) },
-    ...(me.is_owner ? [{ label: "Витрина ui-kit", icon: "badge" as const, onClick: () => void (window.location.hash = KIT_HASH) }] : []),
     { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Смена пользователя") /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
     ...(noHelpMenu
       ? [
