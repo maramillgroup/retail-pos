@@ -32,6 +32,7 @@ import {
   type ShareSettings,
   sortRows,
   ListScreen,
+  filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
@@ -461,7 +462,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
           onClose={openPanel}
           onReset={() => setDraft(resetDraft)}
           // «Сбросить» — только когда есть что сбрасывать (замечание 209).
-          canReset={JSON.stringify(draft) !== JSON.stringify(resetDraft)}
+          canReset={filtersDiffer(draft, resetDraft)}
           onShow={() => {
             if (!draftFilters) return;
             setFilters(draftFilters);

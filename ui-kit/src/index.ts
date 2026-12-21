@@ -26,7 +26,7 @@ export {
   ColumnsMenu,
   FilterChips,
   FilterField,
-  FilterPanel,
+  FilterPanel, filtersDiffer,
   FoundLine,
   ListToolbar,
   MoreMenu,

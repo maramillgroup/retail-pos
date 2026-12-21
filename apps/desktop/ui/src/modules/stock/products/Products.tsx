@@ -33,6 +33,7 @@ import {
   PanelRow,
   PickList,
   Skeleton,
+  filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView, type ZoneView } from "../../../api/client";
@@ -436,7 +437,7 @@ export function Products({ env }: { env: StockEnv }) {
           onClose={openPanel}
           columns={4}
           onReset={() => setDraft(EMPTY)}
-          canReset={JSON.stringify(draft) !== JSON.stringify(EMPTY)}
+          canReset={filtersDiffer(draft, EMPTY)}
           onShow={() => {
             if (!pricesOk(draft)) return;
             setFilters(draft);

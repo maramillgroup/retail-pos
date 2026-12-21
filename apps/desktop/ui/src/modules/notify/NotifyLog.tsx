@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DataTable, FilterField, FoundLine, FilterPanel, ListScreen, NOTIFY_SECTIONS, PickList, StatusPill, ToolButton, formatDateTime, plural, type Column } from "@retail/ui-kit";
+import { DataTable, FilterField, FoundLine, FilterPanel, ListScreen, NOTIFY_SECTIONS, PickList, StatusPill, ToolButton, formatDateTime, plural, type Column, filtersDiffer } from "@retail/ui-kit";
 import { api, RequestError, type NotificationList, type NotificationView } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useCrumbs } from "../../app/crumbs";
@@ -138,7 +138,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
           <FilterPanel
             columns={4}
             onReset={() => setDraft(DEFAULTS)}
-            canReset={JSON.stringify(draft) !== JSON.stringify(DEFAULTS)}
+            canReset={filtersDiffer(draft, DEFAULTS)}
             onShow={() => {
               setFilters(draft);
               setOpen(false);

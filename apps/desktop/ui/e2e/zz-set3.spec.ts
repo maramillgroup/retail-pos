@@ -205,3 +205,20 @@ test("263: история в карточке товара — даты одни
   );
   expect(new Set(weights).size).toBe(1);
 });
+
+test("209: «Приход» — после сброса и повторного входа «Сбросить» в фильтрах нет", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  const open = () => page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  const panel = page.locator("#filters");
+  await open();
+  if (await panel.getByRole("button", { name: "Сбросить" }).count()) await panel.getByRole("button", { name: "Сбросить" }).click();
+  await panel.getByRole("button", { name: /^Показать/ }).click();
+  // Сохранённые фильтры возвращаются с сервера — «Сбросить» всё равно нет.
+  await page.reload();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+  await stockTab(page, "Приход");
+  await open();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Сбросить" })).toHaveCount(0);
+});

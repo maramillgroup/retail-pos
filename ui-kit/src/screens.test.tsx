@@ -442,3 +442,12 @@ describe("DocTotals", () => {
     expect(screen.getByRole("region", { name: "Итоги" }).textContent).toBe("Количество: 2");
   });
 });
+
+describe("filtersDiffer", () => {
+  it("209: порядок полей и пустые значения не делают фильтры «изменёнными»", async () => {
+    const { filtersDiffer } = await import("./list");
+    expect(filtersDiffer({ a: "", b: "x", c: null }, { b: "x", a: null })).toBe(false);
+    expect(filtersDiffer({ from: "01.12.2026", rest: { s: "" } }, { rest: {}, from: "01.12.2026" })).toBe(false);
+    expect(filtersDiffer({ status: "posted" }, { status: "" })).toBe(true);
+  });
+});

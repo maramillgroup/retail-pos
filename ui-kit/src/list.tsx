@@ -507,6 +507,24 @@ export function useNarrow(px: number) {
   return narrow;
 }
 
+/**
+ * Фильтры отличаются от исходных — есть что сбрасывать. Порядок полей и пустые значения («», null, нет поля) не важны:
+ * иначе «Сбросить» видна без фильтров (замечание 209).
+ */
+export function filtersDiffer(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): unknown => {
+    if (v === "" || v === null || v === undefined) return null;
+    if (Array.isArray(v)) return v.length ? v.map(norm) : null;
+    if (typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      const keys = Object.keys(o).filter((k) => norm(o[k]) !== null).sort();
+      return keys.length ? keys.map((k) => [k, norm(o[k])]) : null;
+    }
+    return v;
+  };
+  return JSON.stringify(norm(a)) !== JSON.stringify(norm(b));
+}
+
 /** Панель фильтров под воронкой (макет ReceiptList, 02-filters): поля по три в ряд, «Сбросить», «Показать N». */
 export function FilterPanel({
   children,
