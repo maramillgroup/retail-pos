@@ -139,3 +139,24 @@ test("243: причина в списании — наведение и фоку
   expect(await bg(other)).not.toBe(picked);
   await expect(other).toHaveAttribute("aria-checked", "false");
 });
+
+test("244: подпись под заголовком серая в приходе и списании; в приходе рядом «✎ Изменить шапку»", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  const meta = page.locator(".uk-dh__meta");
+  const color = () => meta.evaluate((el) => getComputedStyle(el.firstChild instanceof Element ? el.firstChild : el).color);
+  const metaColor = await meta.evaluate((el) => getComputedStyle(el).color);
+  await expect(meta.getByRole("button", { name: "Изменить шапку" })).toBeVisible();
+  await meta.getByRole("button", { name: "Изменить шапку" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await color()).toBe(metaColor);
+
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await expect(page.locator(".uk-dh__meta")).toBeVisible();
+  expect(await page.locator(".uk-dh__meta").evaluate((el) => getComputedStyle(el).color)).toBe(metaColor);
+  await expect(page.locator(".uk-dh__meta").getByRole("button")).toHaveCount(0);
+});

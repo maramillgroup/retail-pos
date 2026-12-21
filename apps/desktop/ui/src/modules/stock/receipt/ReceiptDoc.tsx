@@ -539,14 +539,14 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 <DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
-        meta={
-          editable ? (
+        // Подпись под заголовком серая, как в списании и переоценке; рядом — «✎ Изменить шапку» (ADR-0037 п. 3, замечание 244).
+        meta={metaText}
+        metaAction={
+          editable && (
             <Button variant="text" onClick={() => setHeadPanel(true)} title="Поставщик, накладная, дата">
-              {metaText}
               <Icon name="pencil" size={14} strokeWidth={2} />
+              Изменить шапку
             </Button>
-          ) : (
-            metaText
           )
         }
         saved={editable ? savedText : undefined}

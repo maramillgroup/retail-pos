@@ -11,13 +11,16 @@ export function DocHeader({
   title,
   status,
   meta,
+  metaAction,
   saved,
   actions,
 }: {
   title: string;
   status: ReactNode;
-  /** Строка под заголовком; нажимаемая, если шапку можно изменить. */
+  /** Строка под заголовком — серая во всех документах (ADR-0037 п. 3). */
   meta: ReactNode;
+  /** Рядом со строкой — «✎ Изменить шапку» (только приход). */
+  metaAction?: ReactNode;
   saved?: string;
   actions: ReactNode;
 }) {
@@ -28,7 +31,10 @@ export function DocHeader({
           <h1 className="uk-dh__h1">{title}</h1>
           {status}
         </div>
-        <span className="uk-dh__meta">{meta}</span>
+        <span className="uk-dh__meta">
+          {meta}
+          {metaAction}
+        </span>
       </div>
       <div className="uk-dh__actions">
         {saved && (
