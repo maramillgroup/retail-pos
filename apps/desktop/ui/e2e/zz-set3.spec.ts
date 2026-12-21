@@ -270,3 +270,22 @@ test("82, 181: «Типы товаров» в списке приходов — 
   ))
     expect(lines).toBeLessThanOrEqual(2);
 });
+
+test("59: печать прихода — под таблицей «В ценах продажи» и наценка", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найти в базе").fill("BT-001");
+  await panel.getByLabel("Найти в базе").press("Enter");
+  await panel.getByRole("group", { name: /^Количество, размер / }).first().getByRole("button", { name: "Больше" }).click();
+  await panel.getByRole("button", { name: /^Добавить в приход · / }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Наценка:");
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  const summary = page.getByRole("dialog").locator(".uk-a4__summary");
+  await expect(summary).toContainText("В ценах продажи:");
+  await expect(summary).toContainText("Наценка:");
+  await page.keyboard.press("Escape");
+});
