@@ -100,3 +100,19 @@ test("240: поиск товара в приходе и в списании — 
   await expect(rowW.locator(".uk-wo-result__thumb")).toHaveCount(1);
   expect(heightR).toBeGreaterThan(50);
 });
+
+test("242: переоценка — поле «%» вровень с новой ценой: та же высота и верх", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Переоценка");
+  await page.getByRole("button", { name: "Новая переоценка", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новая переоценка", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("option").first().click();
+  const price = await panel.getByLabel("Новая цена").boundingBox();
+  const pct = await panel.getByLabel("Изменение, %").boundingBox();
+  expect(Math.abs((price?.height ?? 0) - (pct?.height ?? 1))).toBeLessThan(1);
+  expect(Math.abs((price?.y ?? 0) - (pct?.y ?? 1))).toBeLessThan(1);
+});
