@@ -160,3 +160,19 @@ test("244: подпись под заголовком серая в приход
   expect(await page.locator(".uk-dh__meta").evaluate((el) => getComputedStyle(el).color)).toBe(metaColor);
   await expect(page.locator(".uk-dh__meta").getByRole("button")).toHaveCount(0);
 });
+
+test("251: списание — «Комментарий» вровень со «Своей причиной»", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("button", { name: /, размер / }).first().click();
+  await panel.getByRole("radio", { name: "Другое" }).click();
+  const own = await panel.getByLabel(/^Своя причина/).boundingBox();
+  const comment = await panel.getByLabel("Комментарий").boundingBox();
+  expect(Math.abs((own?.x ?? 0) - (comment?.x ?? 1))).toBeLessThan(1);
+});
