@@ -21,17 +21,24 @@ export interface NumberRules {
 /** Настройки магазина «Числа и округление» (сервер `/core/settings/numbers`). */
 export interface NumberSettings {
   tiyn: boolean;
+  /** Знаков у цен: 0, 1 или 2 (ADR-0044 п. 2); нет — по `tiyn`: 2 или 0. */
+  price_decimals?: number;
   percent_decimals: number;
   revalue_step: number;
 }
 
-export const DEFAULT_NUMBERS: NumberSettings = { tiyn: true, percent_decimals: 2, revalue_step: 100 };
+export const DEFAULT_NUMBERS: NumberSettings = { tiyn: true, price_decimals: 2, percent_decimals: 2, revalue_step: 100 };
+
+/** Знаков после запятой у цен по настройке магазина. */
+export function priceDecimals(n: NumberSettings): number {
+  return n.tiyn ? (n.price_decimals ?? 2) : 0;
+}
 export const NumbersContext = createContext<NumberSettings>(DEFAULT_NUMBERS);
 export const useNumbers = () => useContext(NumbersContext);
 
 /** Цена за единицу: до 100 000 000 ₸, с тиынами или без (ADR-0033, замечание 4 к b1.2). */
 export function moneyRules(n: NumberSettings): NumberRules {
-  return { decimals: n.tiyn ? 2 : 0, min: 0, max: 100_000_000, unit: currencySign() };
+  return { decimals: priceDecimals(n), min: 0, max: 100_000_000, unit: currencySign() };
 }
 
 /** Процент изменения (переоценка, наценка, скидка). */

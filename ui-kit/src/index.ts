@@ -53,7 +53,7 @@ export { XLSX_MIME, buildXlsx, buildXlsxBook, downloadFile, type Cell, type Xlsx
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
 export { labelPaper, listPrinters, localApi, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
-export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, useNumbers, type NumberRules, type NumberSettings } from "./number";
+export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
 export { LeaveGuardHost, useLeaveGuard } from "./leave";

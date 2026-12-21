@@ -124,8 +124,11 @@ pub struct SupportLogInput {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NumberSettings {
-    /// Цены с тиынами (до 2 знаков); нет — только целые тенге.
+    /// Цены с тиынами (есть знаки после запятой); нет — только целые тенге. Считается из `price_decimals`.
     pub tiyn: bool,
+    /// Знаков после запятой у цен: 0, 1 или 2 (ADR-0044 п. 2, замечание 310).
+    #[serde(default = "two")]
+    pub price_decimals: u8,
     /// Знаков после запятой у процентов: 0, 1 или 2.
     pub percent_decimals: u8,
     /// Шаг округления цены по проценту в переоценке, тиын: 100 (1 ₸), 1000 (10 ₸), 10000 (100 ₸).
@@ -133,10 +136,26 @@ pub struct NumberSettings {
     pub revalue_step: i64,
 }
 
+fn two() -> u8 {
+    2
+}
+
+impl NumberSettings {
+    /// Шаг цены в тиынах: 100 — целые тенге, 10 — один знак, 1 — два знака.
+    pub fn price_step(&self) -> i64 {
+        match self.price_decimals {
+            0 => 100,
+            1 => 10,
+            _ => 1,
+        }
+    }
+}
+
 impl Default for NumberSettings {
     fn default() -> Self {
         NumberSettings {
             tiyn: true,
+            price_decimals: 2,
             percent_decimals: 2,
             revalue_step: 100,
         }

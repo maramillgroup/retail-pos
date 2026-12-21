@@ -4124,7 +4124,7 @@ async fn number_settings_tiyn_and_revalue_step() {
     let n = get(&app, &owner, "/api/v1/core/settings/numbers").await;
     assert_eq!(
         n.body,
-        json!({ "tiyn": true, "percent_decimals": 2, "revalue_step": 100 })
+        json!({ "tiyn": true, "price_decimals": 2, "percent_decimals": 2, "revalue_step": 100 })
     );
     // По умолчанию тиыны можно: 12 345,67 ₸.
     let d = post(
@@ -4172,6 +4172,22 @@ async fn number_settings_tiyn_and_revalue_step() {
     )
     .await;
     assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // 310: один знак у цены — 12 345,6 ₸ можно, 12 345,67 ₸ — нет (ADR-0044 п. 2).
+    let one = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/numbers",
+        json!({ "tiyn": true, "price_decimals": 1, "percent_decimals": 2, "revalue_step": 100 }),
+    )
+    .await;
+    assert_eq!(one.body["price_decimals"], 1, "{:?}", one.body);
+    let n = get(&app, &owner, "/api/v1/core/settings/numbers").await;
+    assert_eq!(n.body["price_decimals"], 1);
+    let ok1 = post(&app, &owner, &path, card(&ok.body["version"], "N-3", 1_234_560)).await;
+    assert_eq!(ok1.status, StatusCode::OK, "{:?}", ok1.body);
+    let bad1 = post(&app, &owner, &path, card(&ok1.body["version"], "N-4", 1_234_567)).await;
+    assert_eq!(bad1.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", bad1.body);
+    assert!(bad1.body.to_string().contains("1 знака"), "{:?}", bad1.body);
     t.drop().await;
 }
 

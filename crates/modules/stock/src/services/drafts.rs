@@ -291,7 +291,7 @@ fn check_cost_right(ctx: &Ctx, p: &NewProductInput) -> AppResult<()> {
 }
 
 async fn check_new_product_tiyn(conn: &mut PgConnection, p: &NewProductInput) -> AppResult<()> {
-    let tiyn = module_core::settings::numbers(conn).await?.tiyn;
+    let tiyn = module_core::settings::numbers(conn).await?.price_step();
     if let Some(c) = p.unit_cost {
         check_tiyn(c, tiyn, "Закупочная цена")?;
     }
@@ -685,7 +685,7 @@ async fn write_draft(
         .into_iter()
         .map(|i| (i.sku_id, i))
         .collect();
-    let tiyn = module_core::settings::numbers(conn).await?.tiyn;
+    let tiyn = module_core::settings::numbers(conn).await?.price_step();
     let balances: HashMap<Uuid, i32> = ledger::balances(conn, store, &sku_ids)
         .await?
         .into_iter()
@@ -814,7 +814,7 @@ async fn line_for(
     doc_reason: Option<Uuid>,
     info: &SkuInfo,
     balance: i32,
-    tiyn: bool,
+    tiyn: i64,
 ) -> AppResult<LineData> {
     let comment = opt(l.comment.as_deref());
     max_len(&comment, 500, "Комментарий строки")?;

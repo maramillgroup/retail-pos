@@ -20,6 +20,7 @@ import {
   CheckReceipt,
   listPrinters,
   type SystemPrinter,
+  priceDecimals,
 } from "@retail/ui-kit";
 import { api, type CompanyView, type UnitView } from "../../api/client";
 import { prefs, type AfterPay } from "../../app/prefs";
@@ -80,6 +81,10 @@ const STEPS = (): [string, string][] => [
  * процентов, округление цены по проценту в переоценке; знаки количества — у единиц (пара, штука, комплект — 0).
  * Остальные поля макета Company появятся вместе с ним.
  */
+/** Примеры под полями «Числа» (замечание 310). */
+const PRICE_EXAMPLE = ["12 500", "12 500,5", "12 500,50"];
+const PERCENT_EXAMPLE = ["12", "12,5", "12,55"];
+
 function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRoles: boolean; onNumbers: (n: NumberSettings) => void }) {
   const [saved, setSaved] = useState<NumberSettings | null>(null);
   const [n, setN] = useState<NumberSettings | null>(null);
@@ -132,25 +137,30 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
         ) : (
           <>
               {/* Без «тиын» в тексте: знаки после запятой, знак валюты — из настроек (замечание 35 к b1.6). */}
-            <SettingsRow label="Цены: знаков после запятой" hint="Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются">
+            {/* Знаки — выбором 0 / 1 / 2, пример — строкой под полем (ADR-0044 п. 2, замечание 310). */}
+            <SettingsRow
+              label="Цены: знаков после запятой"
+              hint={`Пример: ${PRICE_EXAMPLE[priceDecimals(n)]} ${currencySign()}. Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются`}
+            >
               <PickList
                 label="Цены: знаков после запятой"
-                value={n.tiyn ? "yes" : "no"}
+                value={String(priceDecimals(n))}
                 options={[
-                  ["no", `0 — 12 500 ${currencySign()}`],
-                  ["yes", `2 — 12 500,50 ${currencySign()}`],
+                  ["0", "0"],
+                  ["1", "1"],
+                  ["2", "2"],
                 ]}
-                onChange={(v) => set({ tiyn: v === "yes" })}
+                onChange={(v) => set({ tiyn: v !== "0", price_decimals: Number(v) })}
               />
             </SettingsRow>
-            <SettingsRow label="Проценты: знаков после запятой" hint="Наценка, переоценка, скидка">
+            <SettingsRow label="Проценты: знаков после запятой" hint={`Пример: ${PERCENT_EXAMPLE[n.percent_decimals] ?? ""} %. Наценка, переоценка, скидка`}>
               <PickList
                 label="Проценты: знаков после запятой"
                 value={String(n.percent_decimals)}
                 options={[
-                  ["0", "0 — 12 %"],
-                  ["1", "1 — 12,5 %"],
-                  ["2", "2 — 12,55 %"],
+                  ["0", "0"],
+                  ["1", "1"],
+                  ["2", "2"],
                 ]}
                 onChange={(v) => set({ percent_decimals: Number(v) })}
               />
