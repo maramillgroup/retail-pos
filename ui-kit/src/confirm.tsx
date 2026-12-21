@@ -29,6 +29,7 @@ export function ConfirmDialog({
   danger = true,
   pin = true,
   top,
+  other,
   onConfirm,
   onClose,
 }: {
@@ -47,6 +48,8 @@ export function ConfirmDialog({
   pin?: boolean;
   /** Поверх окон кассы (PIN в кассе — тот же компонент, замечание 352). */
   top?: boolean;
+  /** Третья кнопка между «Отменой» и действием: «Не сохранять» в «Сохранить изменения?» (замечание 335). */
+  other?: { label: string; onClick: () => void };
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -238,6 +241,11 @@ export function ConfirmDialog({
               <Button variant="secondary" size="lg" block onClick={onClose}>
                 Отмена
               </Button>
+              {other && (
+                <Button variant="secondary" size="lg" block onClick={other.onClick}>
+                  {other.label}
+                </Button>
+              )}
               <Button type="submit" variant={danger ? "danger" : "primary"} size="lg" block disabled={busy}>
                 {okLabel}
               </Button>

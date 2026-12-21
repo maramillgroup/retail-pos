@@ -67,6 +67,11 @@ export function SettingsRow({
   );
 }
 
+/** Полоса внизу экрана настроек, закреплённая при прокрутке: «Отменить · Сохранить» — как в «Ролях и правах» (замечание 336). */
+export function SettingsDock({ children }: { children: ReactNode }) {
+  return <div className="uk-set-dock">{children}</div>;
+}
+
 /** Кнопки внизу карточки настроек: «Сохранено», «Сохранить». */
 export function SettingsFoot({ children }: { children: ReactNode }) {
   return <div className="uk-set-card__foot">{children}</div>;
