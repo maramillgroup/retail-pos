@@ -37,6 +37,7 @@ import {
   Button,
   Banner,
 } from "@retail/ui-kit";
+import { showNotice } from "../../../app/notice";
 import {
   api,
   RequestError,
@@ -441,6 +442,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteDocument(env.session, "receipts", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     window.location.replace(stockHref("receipts"));
+    showNotice(`Черновик прихода${numSuffix(doc.number)} удалён`);
   };
 
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.

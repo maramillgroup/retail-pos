@@ -41,6 +41,7 @@ import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SettingsAccess } from "../modules/settings/tabs";
+import { NOTICE_EVENT } from "./notice";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
 import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
@@ -116,6 +117,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const [peek, setPeek] = useState(false);
   const justToggled = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setToast((e as CustomEvent<string>).detail);
+    window.addEventListener(NOTICE_EVENT, on);
+    return () => window.removeEventListener(NOTICE_EVENT, on);
+  }, []);
   // Витрина ui-kit — только владельцу, из меню магазина (решение заказчика к b1.7).
   const [kit, setKit] = useState(() => window.location.hash === KIT_HASH);
   // Экраны вне меню: журнал уведомлений, смена (переход из уведомления; ADR-0046).
