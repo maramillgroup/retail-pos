@@ -174,23 +174,14 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       setPeek(false);
     }, 500);
   };
-  const toggleMenu = () => {
-    if (narrow) {
-      // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
-      setDrawer(!drawer);
-      setPeek(false);
-      justToggled.current = true;
-      return;
-    }
-    const m = nextMenuMode(menuMode);
-    // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1); скрытое не выезжает от самой кнопки
-    // (замечание 2 к b1.5) — только от левого края окна.
-    setPeek(false);
+  // Сразу после нажатия, пока курсор на значке, меню не выезжает; запрет снимает только движение мыши за пределами
+  // значка — и в узком окне тоже: раньше там запрет оставался навсегда, и после одного нажатия меню открывалось только
+  // кнопкой (замечания 37, 315). Сдвиг вёрстки даёт «уход» и «приход» курсора без движения — он не в счёт: считается
+  // только настоящее движение, дальше нескольких пикселей от первой точки. Пока запрет — у оболочки
+  // `data-just-toggled`: по нему же выключено и раскрытие меню через CSS.
+  const armHover = () => {
     justToggled.current = true;
-    // Запрет снимает только движение мыши за пределами значка: сдвиг вёрстки при скрытии меню даёт «уход» и
-    // «приход» курсора без движения — меню от этого не выезжает.
-    // Браузер после сдвига вёрстки сам присылает «движение» на том же месте — считается только настоящее, дальше
-    // нескольких пикселей от первой точки.
+    document.querySelector(".uk-shell")?.setAttribute("data-just-toggled", "");
     let origin: { x: number; y: number } | null = null;
     const off = (e: MouseEvent) => {
       if (!origin) {
@@ -200,9 +191,23 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) return;
       if ((e.target as Element | null)?.closest?.(".uk-topbar__ic[data-menu-toggle]")) return;
       justToggled.current = false;
+      document.querySelector(".uk-shell")?.removeAttribute("data-just-toggled");
       window.removeEventListener("mousemove", off);
     };
     window.addEventListener("mousemove", off);
+  };
+  const toggleMenu = () => {
+    if (narrow) {
+      // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
+      setDrawer(!drawer);
+      setPeek(false);
+      armHover();
+      return;
+    }
+    // Кнопка меню переключает по кругу «полное → значки → скрытое» (§8.1).
+    const m = nextMenuMode(menuMode);
+    setPeek(false);
+    armHover();
     setMenuMode(m);
     prefs.saveMenuMode(m);
   };

@@ -66,6 +66,11 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-sb[data-mode="hidden"]:not([data-drawer]):not([data-peek="true"]) > .uk-sb__nav, .uk-sb[data-drawer="closed"] > .uk-sb__nav { pointer-events: none; }
 /* Выезжает только по наведению на значок меню (data-peek) или с клавиатуры — не от края окна (замечание 37 к b1.6). */
 .uk-sb[data-mode="hidden"]:not([data-drawer])[data-peek="true"] > .uk-sb__nav, .uk-sb[data-mode="hidden"]:not([data-drawer]):focus-within > .uk-sb__nav { transform: translateX(0); box-shadow: var(--shadow-drawer); }
+/* Запасной путь без событий мыши в скрипте (окно Mac): наведение на значок меню или на выехавшее меню раскрывает его
+   средствами CSS; сразу после нажатия значка (data-just-toggled) — нет (замечания 37, 315). */
+.uk-shell:not([data-just-toggled]):has([data-menu-toggle]:hover) .uk-sb[data-mode="hidden"]:not([data-drawer]) > .uk-sb__nav,
+.uk-shell:not([data-just-toggled]):has([data-menu-toggle]:hover) .uk-sb[data-drawer="closed"] > .uk-sb__nav,
+.uk-shell:not([data-just-toggled]) .uk-sb[data-mode="hidden"] > .uk-sb__nav:hover { transform: translateX(0); box-shadow: var(--shadow-drawer); pointer-events: auto; }
 /* Узкое окно: меню кнопкой поверх затемнения (замечание 43 к b1.2). */
 .uk-sb[data-drawer="open"] > .uk-sb__nav { transform: translateX(0); box-shadow: var(--shadow-drawer); z-index: 19; }
 /* Ниже верхней полосы: значок меню остаётся под мышью, меню открытое наведением не мигает (замечание 37 к b1.6). */
