@@ -1,4 +1,5 @@
 import { numberText } from "./number";
+import { Icon, type IconName } from "./icons";
 import { Skeleton } from "./components";
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
@@ -82,7 +83,7 @@ export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "o
   );
 }
 
-/** Точка связи на полосе (ТЗ §9.1, ADR-0043): «На связи» / «Нет связи» — подсказкой и для чтения с экрана. */
+/** Точка связи на полосе (ТЗ ревизии 255): зелёная мигает — «На связи», красная — «Нет связи»; текст — подсказкой. */
 export function PosLink({ online }: { online: boolean }) {
   const text = online ? "На связи" : "Нет связи";
   return (
@@ -92,8 +93,19 @@ export function PosLink({ online }: { online: boolean }) {
   );
 }
 
+/** Значок полосы кассы с подсказкой при наведении: «Состав смены», «Отчёт о смене», «Заблокировать кассу», «Закрыть смену». */
+export function PosBarIcon({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="uk-rmk__icon" aria-label={label} title={label} onClick={onClick}>
+      <Icon name={icon} size={22} strokeWidth={2} />
+    </button>
+  );
+}
+
 export interface PosMenuItem {
   text: string;
+  /** Разделитель перед пунктом («Закрыть смену» — последним, после черты). */
+  separated?: boolean;
   /** Строка-сведение без действия: «Смена № 12 с 10:00 · в кассе 65 000 ₸». */
   info?: boolean;
   danger?: boolean;
@@ -101,8 +113,8 @@ export interface PosMenuItem {
 }
 
 /**
- * Меню кассы ☰ справа на полосе (ТЗ §9.1, ADR-0043 п. 2): смена и наличные, «Кто на смене», «Закрыть смену».
- * Закрывается щелчком вне меню и Esc.
+ * Меню кассы ☰ на узком окне (≤ 760 px; ТЗ ревизии 255): те же пункты, что значки полосы; «Закрыть смену» — последним,
+ * красным, после разделителя. Закрывается щелчком вне меню и Esc.
  */
 export function PosMenu({ items }: { items: PosMenuItem[] }) {
   const [open, setOpen] = useState(false);
@@ -125,7 +137,7 @@ export function PosMenu({ items }: { items: PosMenuItem[] }) {
     };
   }, [open]);
   return (
-    <span className="uk-rmk__menu" ref={box}>
+    <span className="uk-rmk__menu uk-rmk__narrow-only" ref={box}>
       <button type="button" className="uk-rmk__back" aria-label="Меню кассы" aria-haspopup="menu" aria-expanded={open} title="Меню кассы" onClick={() => setOpen((o) => !o)}>
         ☰
       </button>
@@ -141,6 +153,7 @@ export function PosMenu({ items }: { items: PosMenuItem[] }) {
                 key={it.text}
                 type="button"
                 role="menuitem"
+                data-separated={it.separated ? "true" : undefined}
                 data-danger={it.danger ? "true" : undefined}
                 onClick={() => {
                   setOpen(false);

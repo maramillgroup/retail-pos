@@ -9,10 +9,9 @@ import { readSeed } from "./seed";
 const seed = readSeed();
 
 
-/** «Закрыть смену» — из меню кассы ☰ (ТЗ §9.1, замечание 326). */
+/** «Закрыть смену» — значок на полосе кассы (ТЗ ревизии 255, замечание 326). */
 async function menuCloseShift(page: Page) {
-  await page.getByRole("button", { name: "Меню кассы" }).click();
-  await page.getByRole("menu", { name: "Меню кассы" }).getByRole("menuitem", { name: "Закрыть смену" }).click();
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Закрыть смену" }).click();
 }
 
 async function enter(page: Page) {
@@ -194,4 +193,19 @@ test("328: Delete и Backspace вне поля ввода нигде не «На
     await page.waitForTimeout(200);
     await expect(page, `${hash}: Backspace / Delete увели назад`).toHaveURL(new RegExp(`${hash.replace(/\//g, "\\/")}$`));
   }
+});
+
+test("326: «Заблокировать кассу» — экран блокировки, смена остаётся открытой", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Заблокировать кассу" }).click();
+  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await go(page, "#/pos");
+  // Смена не закрылась — сразу продажа, без «Открыть смену».
+  await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Открыть смену" })).toHaveCount(0);
+  await closeShift(page);
 });

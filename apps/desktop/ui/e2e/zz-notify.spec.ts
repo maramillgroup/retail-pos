@@ -9,10 +9,9 @@ import { readSeed } from "./seed";
 const seed = readSeed();
 
 
-/** «Закрыть смену» — из меню кассы ☰ (ТЗ §9.1, замечание 326). */
+/** «Закрыть смену» — значок на полосе кассы (ТЗ ревизии 255, замечание 326). */
 async function menuCloseShift(page: Page) {
-  await page.getByRole("button", { name: "Меню кассы" }).click();
-  await page.getByRole("menu", { name: "Меню кассы" }).getByRole("menuitem", { name: "Закрыть смену" }).click();
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Закрыть смену" }).click();
 }
 
 async function enter(page: Page) {

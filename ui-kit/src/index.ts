@@ -92,6 +92,7 @@ export {
   PosSearchState,
   PosLoading,
   PosMenu,
+  PosBarIcon,
   type PosMenuItem,
   PosRow,
   PosScan,
