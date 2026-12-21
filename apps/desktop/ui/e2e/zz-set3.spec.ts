@@ -116,3 +116,26 @@ test("242: переоценка — поле «%» вровень с новой 
   expect(Math.abs((price?.height ?? 0) - (pct?.height ?? 1))).toBeLessThan(1);
   expect(Math.abs((price?.y ?? 0) - (pct?.y ?? 1))).toBeLessThan(1);
 });
+
+test("243: причина в списании — наведение и фокус на таблетке не выглядят как выбор", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("button", { name: /, размер / }).first().click();
+  const chosen = panel.getByRole("radio", { name: "Порча" });
+  const other = panel.getByRole("radio", { name: "Брак" });
+  await chosen.click();
+  await expect(chosen).toHaveAttribute("aria-checked", "true");
+  const bg = (l: typeof chosen) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const picked = await bg(chosen);
+  await other.hover();
+  expect(await bg(other)).not.toBe(picked);
+  await other.focus();
+  expect(await bg(other)).not.toBe(picked);
+  await expect(other).toHaveAttribute("aria-checked", "false");
+});
