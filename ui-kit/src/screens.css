@@ -1063,7 +1063,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-table td[data-check] { text-align: center; }
 .uk-nset-table thead th:nth-child(n + 4) { text-align: center; }
 /* Порог: поле и единица в одной строке всегда, ошибка — под ними и не сдвигает единицу (замечание 332). */
-.uk-nset-th { display: inline-grid; grid-template-columns: 96px auto; align-items: center; column-gap: 8px; row-gap: 2px; }
+.uk-nset-th { display: inline-grid; grid-template-columns: 96px auto; align-items: center; column-gap: 8px; row-gap: 4px; }
 .uk-nset-th__input { width: 96px; min-height: 40px; text-align: right; }
 .uk-nset-th__unit { color: var(--muted); white-space: nowrap; }
 .uk-nset-th__err { grid-column: 1 / -1; color: var(--danger); font-size: var(--text-12); white-space: normal; }
