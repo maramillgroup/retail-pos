@@ -207,7 +207,8 @@ export function WriteoffPanel({
 
   const submit = () => {
     setError(null);
-    if (!product) return;
+    if (!product) return setError("Найдите товар и выберите размер");
+    if (badQty.size > 0) return scrollToFirstError();
     if (total === 0) return setError("Укажите количество хотя бы у одного размера");
     if (!reason) {
       setReasonErr("Выберите причину");
@@ -267,8 +268,9 @@ export function WriteoffPanel({
       remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
       total={view ? undefined : `${total} ${plural(total, FORMS)}`}
       primary={{
-        label: badQty.size > 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`,
-        disabled: total === 0 || uploading,
+        // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
+        label: badQty.size > 0 || total === 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`,
+        disabled: uploading,
         onClick: submit,
       }}
     >

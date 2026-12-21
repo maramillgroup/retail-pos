@@ -282,7 +282,7 @@ export function RevaluePanel({
 
   const submit = () => {
     setError(null);
-    if (!product) return;
+    if (!product) return setError("Найдите товар");
     if (priceErr) return setError(priceErr);
     if (numberError(price, mr)) return;
     if (newPrice === null) return setError("Укажите новую цену");
@@ -329,8 +329,9 @@ export function RevaluePanel({
       remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
       total={view ? undefined : `${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}
       primary={{
-        label: edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${product ? total : 0}`,
-        disabled: !product || uploading || newPrice === null,
+        // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
+        label: !product || total === 0 ? (edit ? "Сохранить" : "Добавить в переоценку") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${total}`,
+        disabled: uploading,
         onClick: submit,
       }}
     >

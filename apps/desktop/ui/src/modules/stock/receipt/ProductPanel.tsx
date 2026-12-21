@@ -666,7 +666,7 @@ export function ProductPanel({
         : "Новый товар: заполните карточку, размеры и цены";
   // Неверное количество в каком-то размере — итог не показывается, он был бы неправдой (замечание 15 к b1.5).
   const okLabel =
-    badQty.size > 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
+    badQty.size > 0 || total === 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
 
   return (
     <FormPanel

@@ -45,3 +45,30 @@ test("76, 212, 252: список «Место» открывается вниз 
   expect((l?.y ?? 0) >= (price?.y ?? 0) + (price?.height ?? 0)).toBe(true);
   await page.keyboard.press("Escape");
 });
+
+test("239: «Добавить в …» без количества — одинаково в приходе и списании: активна, без «· 0», нажатие говорит, чего не хватает", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const receipt = page.getByRole("dialog", { name: "Добавить товар" });
+  const addR = receipt.getByRole("button", { name: /^Добавить в приход/ });
+  await expect(addR).toHaveText("Добавить в приход");
+  await expect(addR).toBeEnabled();
+  const look = (b: typeof addR) => b.evaluate((el) => `${el.className}|${getComputedStyle(el).opacity}|${getComputedStyle(el).backgroundColor}`);
+  const lookR = await look(addR);
+  await receipt.getByRole("button", { name: "Отмена" }).click();
+
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const writeoff = page.getByRole("dialog", { name: "Добавить товар" });
+  const addW = writeoff.getByRole("button", { name: /^Добавить в списание/ });
+  await expect(addW).toHaveText("Добавить в списание");
+  await expect(addW).toBeEnabled();
+  await addW.click();
+  await expect(writeoff.getByRole("alert").filter({ hasText: "Найдите товар" })).toBeVisible();
+  // Вид одинаковый: тот же класс, цвет и прозрачность кнопки.
+  expect(await look(addW)).toBe(lookR);
+});
