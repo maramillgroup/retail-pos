@@ -24,6 +24,7 @@ async function switchUser(page: Page, who: string, pin: string) {
 
 async function setLabelsRight(page: Page, on: boolean) {
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
   await page.getByRole("button", { name: "Роль", exact: true }).click();
   await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: /^Продавец/ }).click();
   await expect(page.getByLabel("Название роли")).toHaveValue("Продавец");

@@ -60,7 +60,10 @@ export function SettingsSection({
       <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />
     ) : hash.startsWith("#/settings/print") ? (
       <PrintPage roles={roles} company={company} />
-    ) : (hash.startsWith("#/settings/company") && company) || !roles ? (
+    ) : hash.startsWith("#/settings/roles") && roles ? (
+      <RolesPage session={session} onLock={onLock} canCompany={company} />
+    ) : company || !roles ? (
+      // «Настройки» открываются на первой вкладке — «Компания» (замечание 345).
       <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />
     ) : (
       <RolesPage session={session} onLock={onLock} canCompany={company} />

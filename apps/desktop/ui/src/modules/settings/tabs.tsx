@@ -20,7 +20,9 @@ export function SettingsTabs({ current, company, roles }: { current: SettingsTab
       current={current}
       tabs={[
         ...(company ? [{ key: "company", label: "Компания", href: "#/settings/company" }] : []),
-        ...(roles ? [{ key: "roles", label: "Роли и права", href: "#/settings" }] : []),
+        ...(roles ? [{ key: "roles", label: "Роли и права", href: "#/settings/roles" }] : []),
+        // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350); экрана ещё нет — «скоро».
+        ...(can.includes("settings.security") ? [{ key: "security", label: "PIN и защита" }] : []),
         // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
         { key: "notify", label: "Уведомления", href: "#/settings/notify" },
         { key: "print", label: "Печать", href: "#/settings/print" },

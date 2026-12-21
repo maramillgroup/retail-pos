@@ -63,6 +63,9 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "full");
     await shots(page, "04-shell-owner");
     await menu.getByRole("link", { name: "Настройки" }).click();
+    // «Настройки» открываются на первой вкладке — «Компания» (замечание 345); роли — своей вкладкой.
+    await expect(page.getByRole("navigation", { name: "Разделы настроек" }).locator('[aria-current="page"]')).toHaveText("Компания");
+    await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
     // Роль — выпадающим списком со счётчиком прав, рядом «+ Создать роль» (замечание 27 к b1.6).
     const pickRole = async (re: RegExp) => {
       await page.getByRole("button", { name: "Роль", exact: true }).click();

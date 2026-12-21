@@ -200,7 +200,7 @@ test("192–195: без связи — последние данные спис�
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // «Роли» без данных — «нет связи», а не полосы загрузки (195).
   await page.evaluate(() => {
-    window.location.hash = "#/settings";
+    window.location.hash = "#/settings/roles";
   });
   await expect(page.getByText("Нет связи с сервером — роли появятся, когда связь вернётся")).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -396,7 +396,7 @@ test("187: продавец в «Персонале» видит только п
 test("179: у владельца раздел «Главная» полный — блок продавца не считается недостающим", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
-    window.location.hash = "#/settings";
+    window.location.hash = "#/settings/roles";
   });
   await pick(page, "Роль", /^Владелец/);
   const all = page.getByRole("checkbox", { name: "Весь раздел «Главная»" });
