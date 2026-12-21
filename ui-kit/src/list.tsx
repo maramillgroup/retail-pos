@@ -595,8 +595,8 @@ export function FilterField({ label, children }: { label: string; children: (id:
 
 /** Таблетки активных фильтров с × (макет: «Ноябрь 2026 ×»). */
 export function FilterChips({ chips }: { chips: { key: string; label: string; onRemove: () => void }[] }) {
-  // Без таблеток строка остаётся пустой той же высоты: убрали последнюю — таблица не прыгает (ТЗ 8.x, замечание 10).
-  if (chips.length === 0) return <div className="uk-chips uk-chips--empty" aria-hidden="true" />;
+  // Без таблеток полосы нет: сняли последнюю — полоса исчезает (замечания 55, 264; заменяет замечание 10 к b1.1).
+  if (chips.length === 0) return null;
   return (
     <div className="uk-chips">
       {chips.map((c) => (
