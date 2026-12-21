@@ -2,7 +2,9 @@
 //!
 //! - разделитель размеров — запятая с пробелом после неё или точка с запятой;
 //! - запятая или точка без пробела между цифрами — половинный размер («36,5» и «36.5» = 36,5);
-//! - несколько пар — повтором «37, 37» или множителем «37×2» (знаки «×», «x», «х», «*»).
+//! - несколько пар — повтором «37, 37» или множителем «37×2» (знаки «×», «x», «х», «*»);
+//! - ряд размеров — через дефис или тире: «36-38» = 36, 37, 38; с половинным краем шаг — половина
+//!   («36,5-37,5» = 36,5, 37, 37,5); множитель — к каждому размеру ряда («36-38×2»; замечание 300).
 
 use std::fmt;
 
@@ -67,10 +69,15 @@ pub fn parse(cell: &str) -> Result<Vec<SizeQty>, SizesError> {
             }
             None => (part.clone(), 1),
         };
-        let label = label(&size).ok_or_else(|| SizesError::Bad(size.clone()))?;
-        match out.iter_mut().find(|s| s.label == label) {
-            Some(s) => s.qty += count,
-            None => out.push(SizeQty { label, qty: count }),
+        let labels = match range(&size) {
+            Some(r) => r,
+            None => vec![label(&size).ok_or_else(|| SizesError::Bad(size.clone()))?],
+        };
+        for label in labels {
+            match out.iter_mut().find(|s| s.label == label) {
+                Some(s) => s.qty += count,
+                None => out.push(SizeQty { label, qty: count }),
+            }
         }
     }
     if out.is_empty() {
@@ -113,6 +120,36 @@ fn split(cell: &str) -> Vec<String> {
         .map(|p| p.trim().to_owned())
         .filter(|p| !p.is_empty())
         .collect()
+}
+
+/// Ряд «36-38» / «36–38» / «36 — 38»: размеры по порядку; шаг 1, а если край половинный — 0,5. Не ряд — `None`.
+fn range(s: &str) -> Option<Vec<String>> {
+    let i = s.find(['-', '–', '—'])?;
+    let dash = s[i..].chars().next()?.len_utf8();
+    let halves = |t: &str| -> Option<u32> {
+        let l = label(t)?;
+        match l.split_once(',') {
+            Some((w, _)) => w.parse::<u32>().ok().map(|w| w * 2 + 1),
+            None => l.parse::<u32>().ok().map(|w| w * 2),
+        }
+    };
+    let (a, b) = (halves(&s[..i])?, halves(&s[i + dash..])?);
+    if b <= a || b - a > 60 {
+        return None;
+    }
+    let step = if a % 2 == 1 || b % 2 == 1 { 1 } else { 2 };
+    Some(
+        (a..=b)
+            .step_by(step)
+            .map(|h| {
+                if h % 2 == 1 {
+                    format!("{},5", h / 2)
+                } else {
+                    (h / 2).to_string()
+                }
+            })
+            .collect(),
+    )
 }
 
 /// «36.5» → «36,5»; только числа с половиной («36», «36,5») или буквенные размеры одежды («M», «XL»).
@@ -178,6 +215,20 @@ mod tests {
             assert_eq!(p(c), vec![("37".into(), 2)], "{c}");
         }
         assert_eq!(p("36×2, 36"), vec![("36".into(), 3)]);
+    }
+
+    #[test]
+    fn ranges_with_dash_and_halves() {
+        let three = vec![("36".into(), 1), ("37".into(), 1), ("38".into(), 1)];
+        for c in ["36-38", "36–38", "36 - 38", "36 — 38"] {
+            assert_eq!(p(c), three, "{c}");
+        }
+        assert_eq!(
+            p("36,5-37,5"),
+            vec![("36,5".into(), 1), ("37".into(), 1), ("37,5".into(), 1)]
+        );
+        assert_eq!(p("36-37×2, 37"), vec![("36".into(), 2), ("37".into(), 3)]);
+        assert_eq!(parse("38-36"), Err(SizesError::Bad("38-36".into())));
     }
 
     #[test]
