@@ -243,7 +243,8 @@ test("108, 119: позиции прихода — добавили и убрал
   const widths = () => table.locator("thead th").evaluateAll((ths) => ths.map((th) => Math.round(th.getBoundingClientRect().width)));
   await addByArticle("A-124", 1);
   const one = await widths();
-  await addByArticle("A-124", 12);
+  await addByArticle("BT-001", 12);
+  await expect(table.locator("tbody tr")).toHaveCount(2);
   const two = await widths();
   expect(two).toEqual(one);
   await table.locator("tbody tr").last().getByRole("button", { name: /^Убрать из документа/ }).click();
