@@ -229,3 +229,25 @@ test("314: склад — «Всего» на всех вкладках без �
     await expect(found(), tab).toHaveText(/^Всего:/);
   }
 });
+
+test("231: «✎ Изменить» одного вида в ролях и в карточке товара", async ({ page }) => {
+  await enter(page);
+  const look = () =>
+    page
+      .getByRole("button", { name: "Изменить", exact: true })
+      .first()
+      .evaluate((el) => {
+        const c = getComputedStyle(el);
+        return `${el.className}|${c.backgroundColor}|${c.borderTopWidth}|${c.height}`;
+      });
+  await stockTab(page, "Товары");
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("A-124");
+  await page.getByRole("table", { name: "Товары" }).getByRole("link").first().click();
+  await page.mouse.move(5, 500);
+  const card = await look();
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
+  await expect(page.getByRole("button", { name: "Изменить", exact: true })).toBeVisible();
+  await page.mouse.move(5, 500);
+  expect(await look()).toBe(card);
+});

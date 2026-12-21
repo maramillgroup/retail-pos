@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Button,
+  ToolButton,
   ConfirmDialog,
   Dialog,
   ErrorBanner,
-  Icon,
   PickList,
   plural,
   Select,
@@ -394,9 +394,8 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                 }}
               />
               {!editing && (
-                <Button variant="secondary" onClick={() => setEditing(true)}>
-                  <Icon name="pencil" size={16} strokeWidth={2} /> Изменить
-                </Button>
+                // «✎ Изменить» — та же кнопка, что в карточке товара (замечание 231).
+                <ToolButton icon="pencil" label="Изменить" text="Изменить" onClick={() => setEditing(true)} />
               )}
             </div>
             <span className={nameErr ? "uk-sp__err uk-roles__name-err" : "uk-roles__name-err"} role={nameErr ? "alert" : undefined}>
