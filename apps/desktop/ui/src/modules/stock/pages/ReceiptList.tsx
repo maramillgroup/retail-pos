@@ -428,7 +428,9 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       ].filter(Boolean)
     : null;
 
-  const filtered = chips.length > 0 || q.trim() !== "";
+  // Только период по умолчанию — «Всего», как на вкладках без периода; изменили фильтры или ищут — «Найдено»
+  // (замечание 314).
+  const filtered = filtersDiffer(filters, defaultFilters(today)) || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);
 
   return (

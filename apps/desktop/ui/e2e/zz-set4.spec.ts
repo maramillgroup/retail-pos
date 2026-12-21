@@ -212,3 +212,20 @@ test("313: индикатор связи на всех экранах — точ
     expect(await top.locator(".uk-link__dot").evaluate((el) => getComputedStyle(el).animationName)).not.toBe("none");
   }
 });
+
+test("314: склад — «Всего» на всех вкладках без своих фильтров (период по умолчанию не в счёт)", async ({ page }) => {
+  await enter(page);
+  const found = () => page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
+  for (const tab of ["Товары", "Приход", "Списание", "Переоценка", "Места хранения", "Поставщики"]) {
+    await stockTab(page, tab);
+    // Фильтры сотрудника хранятся на сервере и могли остаться от прошлых тестов.
+    const clear = page.getByRole("button", { name: /^Убрать фильтр/ });
+    const open = page.getByRole("button", { name: "Фильтры", exact: true });
+    await open.click();
+    const reset = page.locator("#filters").getByRole("button", { name: "Сбросить" });
+    if (await reset.count()) await reset.click();
+    await page.locator("#filters").getByRole("button", { name: /^Показать/ }).click();
+    void clear;
+    await expect(found(), tab).toHaveText(/^Всего:/);
+  }
+});

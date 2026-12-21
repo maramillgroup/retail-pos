@@ -359,7 +359,9 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const foundRest = totals?.rest ?? [];
   const selectedLine = chosen.length ? [String(chosen.length), chosenTotals ? unitsText(units, chosenTotals.all_qty) : "", chosenTotals ? signed(chosenTotals.all_change) : ""].filter(Boolean) : null;
 
-  const filtered = chips.length > 0 || q.trim() !== "";
+  // Только период по умолчанию — «Всего», как на вкладках без периода; изменили фильтры или ищут — «Найдено»
+  // (замечание 314).
+  const filtered = filtersDiffer(filters, defaultFilters(today)) || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);
   const setRest = (p: Partial<Filters>) => setDraft({ ...draft, rest: { ...draft.rest, ...p } });
 
