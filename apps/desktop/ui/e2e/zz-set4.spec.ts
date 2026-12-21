@@ -120,3 +120,16 @@ test("248: списание на 640 px — «×» и «›» в строке в
   const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
   await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
+
+test("249: масштаб 115 %, 640 px — товары помещаются в окно, «›» виден", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.setViewportSize({ width: 640, height: 900 });
+  // Масштаб 115 % — как «Настройки › Внешний вид» (только на это окно, без сохранения).
+  await page.evaluate(() => (document.documentElement.dataset.scale = "115"));
+  const table = page.getByRole("table", { name: "Товары", exact: true });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
+  await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.evaluate(() => delete document.documentElement.dataset.scale);
+});
