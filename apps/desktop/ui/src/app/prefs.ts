@@ -9,6 +9,8 @@ import { api } from "../api/client";
 const DEVICE_KEY = "retail.device_token";
 const STORE_KEY = "retail.store_name";
 const MENU_KEY = "retail.menu_mode";
+/** Кто входил последним на этом компьютере — выбран в списке при следующем запуске (замечание 186). */
+const LAST_USER_KEY = "retail.last_user";
 /** Цифры в окнах PIN-кода — настройка компьютера, не сотрудника (ADR-0036 п. 2). */
 const PIN_PAD_KEY = "retail.pin_pad";
 /** Что делать с товарным чеком после оплаты (ADR-0038 п. 7) — настройка этого компьютера кассы. */
@@ -148,8 +150,11 @@ export const prefs = {
     device = null;
     set(DEVICE_KEY, null);
     set(STORE_KEY, null);
+    set(LAST_USER_KEY, null);
     void osSecretSet(null);
   },
+  lastUser: (): string | null => get(LAST_USER_KEY),
+  saveLastUser: (id: string) => set(LAST_USER_KEY, id),
   menuMode: (): MenuMode | null => {
     const m = get(MENU_KEY);
     return m === "full" || m === "icons" || m === "hidden" ? m : null;
