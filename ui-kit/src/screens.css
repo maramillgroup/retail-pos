@@ -813,6 +813,11 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__table { width: 100%; border-collapse: collapse; }
 .uk-rmk__table th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: var(--text-13); font-weight: 600; text-align: left; white-space: nowrap; }
 .uk-rmk__table td { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); font-size: var(--rmk-text-15); vertical-align: middle; }
+/* Свободная ширина — у «Товара», остальные по содержимому с запасом под суммы: добавили или убрали строку — столбцы
+   на месте (замечания 108, 119). */
+.uk-rmk__table th:not(:nth-child(2)), .uk-rmk__table td:not(:nth-child(2)) { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.uk-rmk__table th:nth-child(4) { min-width: 9ch; }
+.uk-rmk__table th:nth-child(5), .uk-rmk__table th:nth-child(6), .uk-rmk__table th:nth-child(7) { min-width: 11ch; }
 .uk-rmk__table td[data-c="n"] { color: var(--muted); }
 .uk-rmk__table td[data-c="st"] { font-size: var(--text-13); color: var(--ink-2); }
 .uk-rmk__table td[data-c="ds"] em, .uk-rmk__narrow em { font-style: normal; font-size: var(--text-13); color: var(--accent-soft-ink); font-weight: 600; }

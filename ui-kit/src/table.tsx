@@ -15,6 +15,11 @@ export interface Column<T> {
    * (замечание 263).
    */
   plain?: boolean;
+  /**
+   * Столбец забирает всю свободную ширину, остальные — по содержимому и только растут: добавили или убрали строку —
+   * столбцы не меняют ширину (замечания 108, 119). Обычно «Товар» в позициях документа.
+   */
+  flex?: boolean;
   /** Значение для сортировки; без него столбец не сортируется. */
   sortValue?: (row: T) => string | number;
   render: (row: T) => ReactNode;
@@ -186,6 +191,7 @@ export function DataTable<T>({
     });
     if (changed) setGrownTick((n) => n + 1);
   }, [shown, layoutKey]);
+  const hasFlex = cols.some((c) => c.flex);
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);
   const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));
@@ -228,8 +234,16 @@ export function DataTable<T>({
                   data-align={alignOf(c)}
                   aria-sort={ariaSort}
                   scope="col"
-                  style={c.width ? { width: c.width } : grown.current.w[c.key] ? { minWidth: grown.current.w[c.key] } : undefined}
-                  data-col={c.width || c.wrap ? undefined : c.key}
+                  style={
+                    c.width
+                      ? { width: c.width }
+                      : hasFlex && !c.flex && !c.wrap
+                        ? { width: "1%", minWidth: grown.current.w[c.key] }
+                        : grown.current.w[c.key]
+                          ? { minWidth: grown.current.w[c.key] }
+                          : undefined
+                  }
+                  data-col={c.width || c.wrap || c.flex ? undefined : c.key}
                   data-reorder={onReorder && c.key !== allKeys[0] ? c.key : undefined}
                   data-drag={reorder.drag === c.key ? "true" : reorder.over === c.key ? "over" : undefined}
                   onPointerDown={onReorder && c.key !== allKeys[0] ? reorder.start(c.key) : undefined}

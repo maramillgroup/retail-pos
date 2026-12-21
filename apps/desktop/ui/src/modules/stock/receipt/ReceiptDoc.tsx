@@ -449,7 +449,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // Без права «видеть себестоимость» закупки нет ни в столбцах, ни в ⚙, ни в печати (замечания 132, 135 к b1.6).
   const seeCost = can(env, "stock.products.view_cost");
   const lineColumns: Column<Line>[] = ([
-    { key: "product", title: "Товар", render: (l) => <LineProduct session={env.session} line={l} /> },
+    { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={env.session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
     // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом

@@ -225,3 +225,28 @@ test("209: «Приход» — после сброса и повторного 
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("button", { name: "Сбросить" })).toHaveCount(0);
 });
+
+test("108, 119: позиции прихода — добавили и убрали строку, столбцы не меняют ширину", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  const addByArticle = async (article: string, clicks: number) => {
+    await page.getByRole("button", { name: "Добавить товар" }).click();
+    const panel = page.getByRole("dialog", { name: "Добавить товар" });
+    await panel.getByLabel("Найти в базе").fill(article);
+    await panel.getByLabel("Найти в базе").press("Enter");
+    for (let i = 0; i < clicks; i++) await panel.getByRole("group", { name: /^Количество, размер / }).first().getByRole("button", { name: "Больше" }).click();
+    await panel.getByRole("button", { name: /^Добавить в приход · / }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
+  };
+  const table = page.getByRole("table", { name: "Позиции документа" });
+  const widths = () => table.locator("thead th").evaluateAll((ths) => ths.map((th) => Math.round(th.getBoundingClientRect().width)));
+  await addByArticle("A-124", 1);
+  const one = await widths();
+  await addByArticle("A-124", 12);
+  const two = await widths();
+  expect(two).toEqual(one);
+  await table.locator("tbody tr").last().getByRole("button", { name: /^Убрать из документа/ }).click();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  expect(await widths()).toEqual(one);
+});

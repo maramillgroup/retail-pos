@@ -422,7 +422,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const money = (v: number | null, sign = false) => (v === null ? (pending ? "…" : "—") : formatMoney(v, sign));
 
   const lineColumns: Column<Line>[] = [
-    { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
+    { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
     { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },

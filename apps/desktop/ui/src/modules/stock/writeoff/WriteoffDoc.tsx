@@ -433,7 +433,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
   const lineColumns: Column<Line>[] = ([
-    { key: "product", title: "Товар", render: (l) => <LineProduct session={session} line={l} /> },
+    { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={session} line={l} /> },
     { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
