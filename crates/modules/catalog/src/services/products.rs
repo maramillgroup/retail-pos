@@ -776,6 +776,54 @@ pub async fn price_and_version(conn: &mut PgConnection, id: Uuid) -> AppResult<O
 
 /// `confirmed` — чем подтверждена смена цены (PIN, бейдж), для аудита.
 /// Размерная сетка категории (`None` — категории нет): смена категории у товара с движением — только на категорию с
+/// Карточка товара для сравнения до и после правки (история товара, замечание 299).
+const PRODUCT_STATE: &str = "SELECT p.name, p.article, p.category_id, t.name AS type_name, p.gender, p.season, p.color, p.material, p.brand,
+                p.country, p.attributes, p.description, p.location_id,
+                coalesce((SELECT array_agg(f.file_id ORDER BY f.position) FROM product_photos f WHERE f.product_id = p.id),
+                         ARRAY[]::uuid[]) AS photos
+         FROM products p LEFT JOIN product_types t ON t.id = p.type_id WHERE p.id = $1";
+
+#[derive(sqlx::FromRow, PartialEq)]
+struct ProductBefore {
+    name: String,
+    article: String,
+    category_id: Uuid,
+    type_name: Option<String>,
+    gender: Option<String>,
+    season: Option<String>,
+    color: Option<String>,
+    material: Option<String>,
+    brand: Option<String>,
+    country: Option<String>,
+    attributes: serde_json::Value,
+    description: Option<String>,
+    location_id: Option<Uuid>,
+    photos: Vec<Uuid>,
+}
+
+impl ProductBefore {
+    /// Изменённые поля карточки словами: «название», «цвет», «фото»…
+    fn changed(&self, a: &ProductBefore) -> Vec<&'static str> {
+        let pairs: [(bool, &'static str); 14] = [
+            (self.name != a.name, "название"),
+            (self.article != a.article, "артикул"),
+            (self.category_id != a.category_id, "категория"),
+            (self.type_name != a.type_name, "тип"),
+            (self.gender != a.gender, "пол"),
+            (self.season != a.season, "сезон"),
+            (self.color != a.color, "цвет"),
+            (self.material != a.material, "материал"),
+            (self.brand != a.brand, "бренд"),
+            (self.country != a.country, "страна"),
+            (self.attributes != a.attributes, "характеристики"),
+            (self.description != a.description, "описание"),
+            (self.location_id != a.location_id, "место"),
+            (self.photos != a.photos, "фото"),
+        ];
+        pairs.into_iter().filter(|(c, _)| *c).map(|(_, n)| n).collect()
+    }
+}
+
 /// той же сеткой (замечание 91 к b1.6, ADR-0035).
 pub async fn category_scale(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Option<Uuid>>> {
     Ok(r::category(conn, id).await?.map(|c| c.size_scale_id))
@@ -801,6 +849,8 @@ pub async fn update_product(
             "Товар уже изменили на другом компьютере — обновите карточку".into(),
         ));
     }
+    // Карточка до правки — для истории: какие поля изменились (замечание 299).
+    let before: ProductBefore = sqlx::query_as(PRODUCT_STATE).bind(id).fetch_one(&mut *conn).await?;
     let name = required(&p.name, 120, "Название")?;
     let article = required(&p.article, 40, "Артикул")?;
     let (gender, season) = gender_season(&p.gender, &p.season)?;
@@ -937,6 +987,8 @@ pub async fn update_product(
         });
     }
 
+    let after: ProductBefore = sqlx::query_as(PRODUCT_STATE).bind(id).fetch_one(&mut *conn).await?;
+    let changed = before.changed(&after);
     audit::record(
         conn,
         audit::Entry {
@@ -949,7 +1001,8 @@ pub async fn update_product(
             confirmed_by: confirmed,
             diff: Some(serde_json::json!({
                 "article": article, "name": name, "added_sizes": added.len(), "removed_sizes": p.remove_skus.len(),
-                "sale_price": [lock.sale_price, p.sale_price.amount()], "unit_code": [lock.unit_code, unit_code]
+                "sale_price": [lock.sale_price, p.sale_price.amount()], "unit_code": [lock.unit_code, unit_code],
+                "changed": changed
             })),
             comment: None,
         },

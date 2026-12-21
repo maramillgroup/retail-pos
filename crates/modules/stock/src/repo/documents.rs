@@ -740,12 +740,10 @@ pub struct HistoryRow {
     pub confirmed_by: String,
     pub comment: Option<String>,
     pub labels: Option<i32>,
-    /// Позиций после автосохранения черновика.
-    pub lines: Option<i32>,
     pub user_id: Option<Uuid>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
-    /// Изменения строк черновика: `added`, `removed`, `qty` (замечание 237).
+    /// Изменения черновика: строки `added`, `removed`, `qty` (замечание 237), шапка `header` (замечание 295).
     pub changes: Option<serde_json::Value>,
 }
 
@@ -754,7 +752,7 @@ pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<History
     Ok(sqlx::query_as!(
         HistoryRow,
         r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels,
-                  (a.diff->>'lines')::int AS lines, a.user_id, u.first_name AS "first_name?", u.last_name AS "last_name?",
+                  a.user_id, u.first_name AS "first_name?", u.last_name AS "last_name?",
                   a.diff AS changes
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
            WHERE a.entity = 'documents' AND a.entity_id = $1

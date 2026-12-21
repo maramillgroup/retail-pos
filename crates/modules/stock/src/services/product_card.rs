@@ -325,9 +325,34 @@ async fn events(
                 .collect();
             // Смена места размера или всех размеров — «Место размера 38: A1 → A2» (замечание 233).
             let place = d.get("place").and_then(serde_json::Value::as_str).map(str::to_owned);
-            let parts: Vec<String> = parts.into_iter().chain(place).collect();
+            // Какие поля карточки изменились — «изменено: название, цвет» (замечание 299).
+            let fields: Vec<String> = d
+                .get("changed")
+                .and_then(serde_json::Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let fields = (!fields.is_empty()).then(|| format!("изменено: {}", fields.join(", ")));
+            // Размер, убранный программой (миграцией), — какой и почему (замечание 320).
+            let removed_size = d.get("size").and_then(serde_json::Value::as_str).map(|z| {
+                format!(
+                    "убран размер {z}{}",
+                    c.comment.as_deref().map(|r| format!(": {r}")).unwrap_or_default()
+                )
+            });
+            let parts: Vec<String> = fields
+                .into_iter()
+                .chain(parts)
+                .chain(place)
+                .chain(removed_size)
+                .collect();
             (!created && !parts.is_empty()).then(|| parts.join(", "))
         });
+        let comment = comment.or_else(|| c.comment.clone().filter(|_| !created));
         out.push((
             c.at,
             ProductEvent {
@@ -343,7 +368,11 @@ async fn events(
                 document: None,
                 sizes: String::new(),
                 qty: None,
-                author: author(c.first_name, c.last_name),
+                author: if c.system {
+                    "Система".into()
+                } else {
+                    author(c.first_name, c.last_name)
+                },
                 comment,
                 old_price: None,
                 new_price: None,

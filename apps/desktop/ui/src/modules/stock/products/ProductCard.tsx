@@ -69,6 +69,17 @@ export function eventComment(e: ProductEvent): string {
 
 const docHref = (e: ProductEvent) => (e.doc_id && e.doc_type && KIND_BY_TYPE[e.doc_type] ? stockHref(KIND_BY_TYPE[e.doc_type], e.doc_id) : null);
 
+/**
+ * Событие во «Всей истории»: документ с причиной — «Списание № 1 · Брак» (замечание 22), смена цены — «было → стало».
+ */
+export function allEventText(e: Pick<ProductEvent, "document" | "kind" | "title" | "old_price" | "new_price" | "comment">): string {
+  if (e.document && e.kind !== "price") {
+    const reason = e.title.split(" · ").slice(1).join(" · ");
+    return reason ? `${e.document} · ${reason}` : e.document;
+  }
+  return e.old_price !== null && e.new_price !== null ? `${e.title} ${eventComment(e as ProductEvent).replace(/\s₸$/, "")}` : e.title;
+}
+
 export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [data, setData] = useState<ProductScreen | null>(null);
   const [refs, setRefs] = useState<References | null>(null);
@@ -172,7 +183,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const allColumns: Column<ProductEvent>[] = useMemo(
     () => [
       { key: "at", title: "Дата", render: (e) => shortDate(e.at) },
-      { key: "event", title: "Событие", wrap: true, render: (e) => (e.document && e.kind !== "price" ? e.document : e.old_price !== null && e.new_price !== null ? `${e.title} ${eventComment(e).replace(/\s₸$/, "")}` : e.title) },
+      { key: "event", title: "Событие", wrap: true, render: (e) => allEventText(e) },
       { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: "Количество", render: (e) => qtySigned(e.qty) },
       { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },

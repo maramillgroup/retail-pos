@@ -2719,6 +2719,17 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
     let saved = post(&app, &manager, &edit, body(version, 2_400_000, json!({}))).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(saved.body["card"]["color"], "чёрный");
+    // 299: «Изменение товара» — что изменилось и кто изменил.
+    let edited = saved.body["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "edited")
+        .unwrap()
+        .clone();
+    let what = edited["comment"].as_str().unwrap_or_default();
+    assert!(what.starts_with("изменено: ") && what.contains("цвет"), "{edited:?}");
+    assert_ne!(edited["author"], "");
     let version = saved.body["card"]["version"].as_i64().unwrap();
     let unit = post(
         &app,
@@ -4886,6 +4897,36 @@ async fn draft_sizes_go_with_deleted_draft_and_history_and_journal() {
         "{:?}",
         history.body
     );
+    // 295: сохранение шапки — «шапка: № накладной», без «позиций: N»; сохранение без изменений в историю не пишется.
+    let header = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": saved.body["version"], "doc_date": DATE, "supplier_doc_no": "Н-77", "lines": lines }),
+    )
+    .await;
+    assert_eq!(header.status, StatusCode::OK, "{:?}", header.body);
+    let same = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}"),
+        json!({ "version": header.body["version"], "doc_date": DATE, "supplier_doc_no": "Н-77", "lines": lines }),
+    )
+    .await;
+    assert_eq!(same.status, StatusCode::OK, "{:?}", same.body);
+    let history = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
+    let comments: Vec<String> = history
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|h| h["comment"].as_str().map(str::to_owned))
+        .collect();
+    assert!(
+        comments.iter().any(|c| c.contains("шапка: № накладной")),
+        "{comments:?}"
+    );
+    assert!(!comments.iter().any(|c| c.contains("позиций:")), "{comments:?}");
     let del = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/delete"), json!({})).await;
     assert_eq!(del.status, StatusCode::NO_CONTENT, "{:?}", del.body);
     assert_eq!(sizes(&t).await, 2);

@@ -258,13 +258,18 @@ pub struct CardEvent {
     pub first_name: Option<String>,
     pub last_name: Option<String>,
     pub diff: Option<serde_json::Value>,
+    /// Пояснение журнала (изменение миграцией — почему, замечание 320).
+    pub comment: Option<String>,
+    /// Без сотрудника — изменение программой («Система»).
+    pub system: bool,
 }
 
 /// Создание и правка карточки — из журнала аудита.
 pub async fn card_events(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<CardEvent>> {
     Ok(sqlx::query_as!(
         CardEvent,
-        r#"SELECT a.at, a.action, u.first_name AS "first_name?", u.last_name AS "last_name?", a.diff
+        r#"SELECT a.at, a.action, u.first_name AS "first_name?", u.last_name AS "last_name?", a.diff, a.comment,
+                  (a.user_id IS NULL) AS "system!"
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
            WHERE a.entity = 'products' AND a.entity_id = $1 AND a.action IN ('create', 'update')"#,
         product_id
