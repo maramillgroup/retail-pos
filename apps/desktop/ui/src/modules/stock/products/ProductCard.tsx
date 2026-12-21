@@ -142,7 +142,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     () => [
       { key: "size", title: "Размер", render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: "Штрихкод", render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
-      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">нет</span>) },
+      // Ноль везде — «0», не «нет» (замечание 257); нулевой остаток выделен цветом.
+      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">0</span>) },
       { key: "sold", title: "Продано за 30 дней", render: (z) => z.sold_30 },
       // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
       {
@@ -271,7 +272,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   const shownSizes = sizeView.order.map((k) => sizeColumns.find((c) => c.key === k)).filter((c): c is Column<ProductSizeView> => Boolean(c) && !sizeView.hidden.includes(c?.key ?? ""));
   const shownEvents = eventView.order.map((k) => eventColumns.find((c) => c.key === k)).filter((c): c is Column<ProductEvent> => Boolean(c) && !eventView.hidden.includes(c?.key ?? ""));
-  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? (z.qty > 0 ? String(z.qty) : "нет") : String(z.sold_30));
+  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? String(z.qty) : String(z.sold_30));
   const eventText = (c: Column<ProductEvent>, e: ProductEvent) =>
     c.key === "at" ? dateTime(e.at) : c.key === "event" ? e.title : c.key === "doc" ? (e.document ?? "—") : c.key === "size" ? e.sizes || "—" : c.key === "qty" ? qtySigned(e.qty) : c.key === "author" ? e.author || "—" : eventComment(e);
   const cardRows = fields.map(([k, v]) => [k, v]);
