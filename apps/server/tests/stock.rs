@@ -4276,6 +4276,23 @@ async fn old_invalid_tax_id_does_not_block_company() {
     )
     .await;
     assert_eq!(changed.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", changed.body);
+    // 234 / 305: демо-магазин с нулевым БИН получает верный БИН миграцией, с записью в журнал.
+    sqlx::raw_sql(include_str!(
+        "../../../crates/modules/core/migrations/100007_demo_tax_id.up.sql"
+    ))
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let c = get(&app, &owner, "/api/v1/core/company").await;
+    assert_eq!(c.body["tax_id"].as_str(), Some("260040000011"));
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE entity = 'tenants' AND entity_id = $1 AND comment LIKE 'Демо-БИН%'",
+    )
+    .bind(s.tenant_id)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(logged, 1);
     t.drop().await;
 }
 
