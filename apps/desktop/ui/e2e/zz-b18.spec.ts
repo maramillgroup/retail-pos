@@ -719,6 +719,18 @@ test("196, 197, 199: списание — «Не хватает» под таб�
   // 199: «Не хватает 1» — строкой под таблицей, строка размера не раздвигается.
   await expect(panel.getByRole("status").filter({ hasText: /: Не хватает 1$/ })).toBeVisible();
   expect(Math.abs(((await row.boundingBox())?.height ?? 0) - before)).toBeLessThan(2);
+  // 241: поле с «Не хватает» — красное и толстое, как любая ошибка количества, а не тонкое коричневое.
+  const look = await row.getByRole("textbox").evaluate((el) => {
+    const c = getComputedStyle(el);
+    const probe = document.createElement("span");
+    probe.style.color = "var(--danger)";
+    document.body.append(probe);
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    return { border: c.borderTopColor, danger, shadow: c.boxShadow };
+  });
+  expect(look.border).toBe(look.danger);
+  expect(look.shadow).not.toBe("none");
   // 197: «Другое» без текста — ошибка у поля и видна, а не под нижней панелью.
   await panel.getByRole("radio", { name: "Другое" }).click();
   await panel.getByRole("button", { name: /^Добавить в списание/ }).click();
