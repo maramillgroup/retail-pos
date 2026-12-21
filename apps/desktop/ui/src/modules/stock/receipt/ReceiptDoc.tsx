@@ -450,14 +450,14 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const seeCost = can(env, "stock.products.view_cost");
   const lineColumns: Column<Line>[] = ([
     { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={env.session} line={l} /> },
-    { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
-    { key: "qty", title: "Количество", render: (l) => <b>{l.qty}</b> },
+    { key: "size", width: 96, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
+    { key: "qty", width: 110, title: "Количество", render: (l) => <b>{l.qty}</b> },
     // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом
     // «Закупочная цена»; «Сумма закупа» и «×» остаются видны.
-    { key: "place", hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
-    { key: "cost", hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="uk-imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
-    { key: "price", hideBelow: 760, title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
-    { key: "sum", title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
+    { key: "place", width: 90, hideBelow: 1000, title: "Место", render: (l) => locationCode(l.location_id) },
+    { key: "cost", width: 170, hideBelow: 800, title: "Закупочная цена", render: (l) => (l.cost_unknown ? <span className="uk-imp-muted">закупка не указана</span> : l.unit_cost === null ? "—" : formatMoney(l.unit_cost)) },
+    { key: "price", width: 140, hideBelow: 760, title: "Цена продажи", render: (l) => formatMoney(l.sale_price) },
+    { key: "sum", width: 150, title: "Сумма закупа", align: "right", render: (l) => <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : formatMoney(l.amount)}</b> },
     {
       key: "x",
       title: "",

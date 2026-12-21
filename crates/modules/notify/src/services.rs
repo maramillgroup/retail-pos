@@ -287,6 +287,16 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     let user = ctx.user()?;
     let limit = i64::from(q.limit.unwrap_or(50).clamp(1, 500));
     let days = i32::max(q.days.unwrap_or(90), 1);
+    let date = |v: &Option<String>, what: &str| -> AppResult<Option<chrono::NaiveDate>> {
+        v.as_deref()
+            .filter(|t| !t.is_empty())
+            .map(|t| {
+                chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d")
+                    .map_err(|_| AppError::Validation(format!("{what}: дата ГГГГ-ММ-ДД")))
+            })
+            .transpose()
+    };
+    let (from, to) = (date(&q.from, "Период с")?, date(&q.to, "Период по")?);
     let text =
         q.q.as_deref()
             .map(str::trim)
@@ -303,6 +313,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
            AND ($5::text IS NULL OR n.level = $5)
            AND ($6::text IS NULL OR n.title ILIKE $6 OR n.sub ILIKE $6)
            AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
+           AND ($9::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date >= $9)
+           AND ($10::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date <= $10)
          ORDER BY n.at DESC LIMIT $7",
     )
     .bind(user)
@@ -313,6 +325,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(text.as_deref())
     .bind(limit)
     .bind(q.status.as_deref())
+    .bind(from)
+    .bind(to)
     .fetch_all(&mut *tx)
     .await?;
     let unread: i64 =

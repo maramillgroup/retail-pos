@@ -197,9 +197,10 @@ test("311: жест «назад» двумя пальцами с инерцие
     await page.mouse.wheel(-40, 0);
     await page.waitForTimeout(30);
   }
-  await expect(crumbs).toContainText("Списание");
+  // Шаг назад — на «Товары» (переход в «Склад» перед вкладкой — свой шаг); два шага привели бы в «Списание».
+  await expect(crumbs).toHaveText("Склад›Товары");
   await page.waitForTimeout(500);
-  await expect(crumbs).toContainText("Списание");
+  await expect(crumbs).toHaveText("Склад›Товары");
 });
 
 test("313: индикатор связи на всех экранах — точка и «На связи», как в кассе", async ({ page }) => {

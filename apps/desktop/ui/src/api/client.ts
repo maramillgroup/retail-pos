@@ -292,7 +292,7 @@ export const api = {
     request<LocalStatus>("POST", "/sync/local/bootstrap", {}, { upstream: API_BASE, device_token: deviceToken }),
   localStatus: () => request<LocalStatus>("GET", "/sync/local/status", {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
-  notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; limit?: number } = {}) => {
+  notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.unread) p.set("unread", "true");
     if (q.status) p.set("status", q.status);
@@ -300,6 +300,8 @@ export const api = {
     if (q.level) p.set("level", q.level);
     if (q.q) p.set("q", q.q);
     if (q.days) p.set("days", String(q.days));
+    if (q.from) p.set("from", q.from);
+    if (q.to) p.set("to", q.to);
     if (q.limit) p.set("limit", String(q.limit));
     const qs = p.toString();
     return request<NotificationList>("GET", `/notify/notifications${qs ? `?${qs}` : ""}`, { session });

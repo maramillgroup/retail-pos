@@ -198,7 +198,11 @@ export function DataTable<T>({
   }, [shown, layoutKey]);
   useLayoutEffect(() => {
     const w = wrap.current;
-    if (!w || boxWidth === 0 || w.scrollWidth <= w.clientWidth + 1) return;
+    if (!w || boxWidth === 0) return;
+    // Тесно и тогда, когда «Товару» (столбец `flex`) осталось меньше 200 px.
+    const flexTh = w.querySelector<HTMLElement>("thead th[data-flex]");
+    const tight = w.scrollWidth > w.clientWidth + 1 || (flexTh !== null && flexTh.getBoundingClientRect().width < 200);
+    if (!tight) return;
     const next = cols.filter((c) => c.hideBelow && !over.includes(c.key)).sort((a, b) => (b.hideBelow ?? 0) - (a.hideBelow ?? 0))[0];
     if (next) setOverHidden({ box: boxWidth, keys: [...over, next.key] });
   });
@@ -219,7 +223,9 @@ export function DataTable<T>({
     <div className="uk-table-shell" data-more-right={more ? "true" : undefined}>
     <div className="uk-table-wrap" ref={wrap} onScroll={check}>
       {/* Столбцы спрятаны по ширине — таблица не шире окна (без «Статуса» за краем). */}
-      <table className="uk-table" style={tableMin ? { minWidth: tableMin } : undefined}>
+      {/* Со столбцом `flex` ширины заданы и не зависят от строк: добавили или убрали строку — столбцы на месте
+          (замечания 108, 119). */}
+      <table className="uk-table" data-fixed={hasFlex || undefined} style={tableMin ? { minWidth: tableMin } : undefined}>
         <caption className="uk-visually-hidden">{caption}</caption>
         <thead>
           <tr>
@@ -248,13 +254,14 @@ export function DataTable<T>({
                   style={
                     c.width
                       ? { width: c.width }
-                      : hasFlex && !c.flex && !c.wrap
-                        ? { width: "1%", minWidth: grown.current.w[c.key] }
+                      : hasFlex && !c.flex
+                        ? { width: 120 }
                         : grown.current.w[c.key]
                           ? { minWidth: grown.current.w[c.key] }
                           : undefined
                   }
                   data-col={c.width || c.wrap || c.flex ? undefined : c.key}
+                  data-flex={c.flex || undefined}
                   data-reorder={onReorder && c.key !== allKeys[0] ? c.key : undefined}
                   data-drag={reorder.drag === c.key ? "true" : reorder.over === c.key ? "over" : undefined}
                   onPointerDown={onReorder && c.key !== allKeys[0] ? reorder.start(c.key) : undefined}

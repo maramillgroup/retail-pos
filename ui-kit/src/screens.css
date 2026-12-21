@@ -187,6 +187,10 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-weight: 600; font-size: var(--text-13); color: var(--muted); text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; line-height: 1.25; }
 .uk-table td { font-size: var(--text-14); padding: var(--space-3); border-bottom: 1px solid var(--line-soft); white-space: nowrap; background: var(--surface); }
 .uk-table tbody tr:last-child td { border-bottom: 0; }
+.uk-table[data-fixed] { table-layout: fixed; }
+.uk-table[data-fixed] td { overflow: hidden; text-overflow: ellipsis; }
+.uk-table[data-fixed] th.uk-table__chev { width: 56px; }
+.uk-table[data-fixed] th.uk-table__sel { width: 44px; }
 .uk-table td[data-wrap="true"] { white-space: normal; overflow-wrap: anywhere; min-width: 120px; }
 .uk-table [data-align="right"] { text-align: right; }
 .uk-table [data-align="center"] { text-align: center; }
@@ -627,8 +631,9 @@ body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; use
 /* Общее числовое поле (замечание 1 к b1.3): ошибка под полем, поле красным. */
 .uk-numf { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 auto; min-width: 0; }
 .uk-numf > input { flex: 1 1 auto; min-width: 0; min-height: 40px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); color: var(--ink); box-sizing: border-box; font-variant-numeric: var(--print-digits); }
-/* Ошибка у поля — одной строкой, даже если поле узкое; на ширину поля не влияет (замечание 77). */
-.uk-numf__err { font-size: var(--text-13); color: var(--danger); white-space: nowrap; contain: inline-size; }
+.uk-numf__err { font-size: var(--text-13); color: var(--danger); }
+/* Ошибка у поля цены в панели — одной строкой, даже если поле узкое (замечание 77). */
+.uk-sp__row .uk-numf__err, .uk-rv-price .uk-numf__err { white-space: nowrap; }
 /* Окно «Поделиться»: место под ошибку поля есть заранее — ничего не прыгает (замечание 123 к b1.6). */
 .uk-sh__field .uk-numf { position: relative; padding-bottom: var(--space-5); }
 .uk-sh__field .uk-numf__err { position: absolute; left: 0; bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

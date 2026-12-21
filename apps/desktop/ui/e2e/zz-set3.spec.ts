@@ -253,7 +253,8 @@ test("108, 119: позиции прихода — добавили и убрал
 });
 
 test("82, 181: «Типы товаров» в списке приходов — не больше двух строк", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // Широкое окно: столбец не прячется по ширине.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await enter(page);
   await stockTab(page, "Приход");
   const table = page.getByRole("table", { name: "Приходы" });
@@ -279,7 +280,11 @@ test("59: печать прихода — под таблицей «В цена�
   await panel.getByLabel("Найти в базе").fill("BT-001");
   await panel.getByLabel("Найти в базе").press("Enter");
   await panel.getByRole("group", { name: /^Количество, размер / }).first().getByRole("button", { name: "Больше" }).click();
+  // Наценка считается от закупочной цены — указать её.
+  await panel.getByLabel(/^Закупочная цена/).fill("12000");
   await panel.getByRole("button", { name: /^Добавить в приход · / }).click();
+  const sure = page.getByRole("dialog").filter({ hasText: "Цена продажи изменится" });
+  if (await sure.count()) await sure.getByRole("button", { name: "Да, всё верно" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Наценка:");

@@ -434,9 +434,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
   const lineColumns: Column<Line>[] = ([
     { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={session} line={l} /> },
-    { key: "size", title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
+    { key: "size", width: 96, hideBelow: 1, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
+      width: 130,
       title: "Количество",
       render: (l) => (
         <span className="uk-wo-qty">
@@ -445,19 +446,21 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         </span>
       ),
     },
-    { key: "place", hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "supplier", hideBelow: 1100, title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
+    { key: "place", width: 90, hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
+    { key: "supplier", width: 150, hideBelow: 1100, title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
     // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
     {
       key: "reason",
-      // Прячется последним и только когда строка не помещается: «×» и «›» важнее (замечание 248).
-      hideBelow: 1,
+      width: 150,
+      // Прячется, только когда строка не помещается: «×» и «›» важнее (замечание 248); размер — после неё.
+      hideBelow: 2,
       title: "Причина",
       render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === "брак" ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
     },
-    { key: "photo", hideBelow: 900, title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
+    { key: "photo", width: 90, hideBelow: 900, title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
     {
       key: "cost",
+      width: 170,
       title: "Себестоимость",
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).
