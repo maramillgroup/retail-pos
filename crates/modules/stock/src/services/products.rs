@@ -72,6 +72,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
             && f.category_id.is_none_or(|c| p.category_id == c)
             && f.type_id.is_none_or(|t| p.type_id == Some(t))
             && f.season.as_deref().is_none_or(|s| p.season == s)
+            && f.gender.as_deref().is_none_or(|g| p.gender == g)
             && f.supplier_id.is_none_or(|s| p.supplier_id == Some(s))
             && f.price_from.is_none_or(|v| p.sale_price >= v)
             && f.price_to.is_none_or(|v| p.sale_price <= v)
@@ -92,6 +93,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
             category: p.category,
             product_type: p.product_type,
             season: p.season,
+            gender: p.gender,
             unit_code: p.unit_code,
             photo_file_id: p.photo_file_id,
             amount: p.sale_price * i64::from(qty),

@@ -21,6 +21,10 @@ category_id: string | null, type_id: string | null,
  */
 season: string | null, 
 /**
+ * Пол: `female` / `male` / `unisex` / `kids` (замечание 309).
+ */
+gender: string | null, 
+/**
  * Размер, например «38».
  */
 size: string | null, supplier_id: string | null, 

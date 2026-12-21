@@ -561,6 +561,8 @@ pub struct ProductFilter {
     pub type_id: Option<Uuid>,
     /// `winter` / `demi` / `summer` / `all`.
     pub season: Option<String>,
+    /// Пол: `female` / `male` / `unisex` / `kids` (замечание 309).
+    pub gender: Option<String>,
     /// Размеры через «;», например «37;38» — товары, где есть любой из них; количество и сумма — только по ним
     /// (замечание 49 к b1.2).
     pub size: Option<String>,
@@ -594,6 +596,8 @@ pub struct ProductRow {
     pub category: String,
     pub product_type: String,
     pub season: String,
+    /// Пол товара; пусто — не указан (замечание 309).
+    pub gender: String,
     pub unit_code: String,
     pub photo_file_id: Option<Uuid>,
     pub sizes: Vec<ProductSizeQty>,

@@ -683,17 +683,31 @@ test("222: «Провести приход» предупреждает, что 
   await dialog.getByRole("button", { name: "Отмена" }).click();
 });
 
-test("172: новый товар — пол по настройке магазина («Женский» у демо-магазина), сезон пустой; настройка — в «Компании»", async ({ page }) => {
+test("172, 309: «Пол новых товаров» в настройках нет — пол выбирается у каждого товара; в «Товарах» — столбец «Пол» в ⚙ и фильтр", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
     window.location.hash = "#/settings/company";
   });
-  await expect(page.getByRole("button", { name: "Пол новых товаров", exact: true })).toContainText("Женский");
+  await expect(page.getByRole("heading", { name: "Магазин и регион" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Пол новых товаров", exact: true })).toHaveCount(0);
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
-  await expect(panel.getByRole("button", { name: "Пол", exact: true })).toContainText("Женское");
+  await expect(panel.getByRole("button", { name: "Пол", exact: true })).not.toContainText("Женское");
+  await panel.getByRole("button", { name: "Пол", exact: true }).click();
+  for (const g of ["Женское", "Мужское", "Унисекс", "Детское"]) await expect(page.getByRole("option", { name: g })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(panel.getByRole("button", { name: "Сезон", exact: true })).toContainText("не указан");
+  await panel.getByRole("button", { name: "Отмена" }).click();
+  const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
+  if (await ask.count()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+
+  await stockTab(page, "Товары");
+  const table = page.getByRole("table", { name: "Товары", exact: true });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Пол" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await expect(page.locator("#filters").getByRole("button", { name: "Пол", exact: true })).toBeVisible();
 });
 
 async function newWriteoffPanel(page: Page) {

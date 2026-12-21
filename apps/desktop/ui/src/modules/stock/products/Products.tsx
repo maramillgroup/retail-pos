@@ -40,7 +40,7 @@ import { api, type CategoryView, type ProductFilter, type ProductList, type Prod
 import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
-import { SEASONS as SEASON_LIST, stockHref } from "../kinds";
+import { GENDERS, SEASONS as SEASON_LIST, stockHref } from "../kinds";
 import { useServerTotals } from "../totals";
 import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
@@ -73,6 +73,8 @@ interface Filters {
   /** `c:<id>` — категория со всеми типами, `t:<id>` — тип (ADR-0026 п. 1). */
   category: string;
   season: string;
+  /** Пол (замечание 309). */
+  gender?: string;
   size: string;
   supplier: string;
   priceFrom: string;
@@ -80,7 +82,7 @@ interface Filters {
   idle: string;
 }
 
-const EMPTY: Filters = { stock: "", category: "", season: "", size: "", supplier: "", priceFrom: "", priceTo: "", idle: "" };
+const EMPTY: Filters = { stock: "", category: "", season: "", gender: "", size: "", supplier: "", priceFrom: "", priceTo: "", idle: "" };
 /** По умолчанию — «В наличии», как в макете. */
 const DEFAULT: Filters = { ...EMPTY, stock: "in" };
 
@@ -91,6 +93,7 @@ function toQuery(f: Filters, q: string): Partial<ProductFilter> {
     category_id: f.category.startsWith("c:") ? f.category.slice(2) : null,
     type_id: f.category.startsWith("t:") ? f.category.slice(2) : null,
     season: f.season || null,
+    gender: f.gender || null,
     size: f.size || null,
     supplier_id: f.supplier || null,
     price_from: parseMoney(f.priceFrom),
@@ -275,6 +278,8 @@ export function Products({ env }: { env: StockEnv }) {
     () => [
       { key: "name", title: "Товар", wrap: true, minWidth: 160, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
       { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
+      // «Пол» — в ⚙, по умолчанию выключен (замечание 309).
+      { key: "gender", hideBelow: 1050, title: "Пол", sortValue: (r) => r.gender, render: (r) => GENDERS.find(([k]) => k === r.gender)?.[1] ?? "—" },
       { key: "season", hideBelow: 1050, title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
       {
         key: "sizes",
@@ -293,13 +298,14 @@ export function Products({ env }: { env: StockEnv }) {
     ],
     [session],
   );
-  const defaultView = (): ListView => ({ order: columns.map((c) => c.key), hidden: ["place"], perPage: 50 });
+  const defaultView = (): ListView => ({ order: columns.map((c) => c.key), hidden: ["place", "gender"], perPage: 50 });
   const [view, setView] = useState<ListView>(() => {
     const saved = prefs.listView(LIST);
     const all = defaultView();
     if (!saved) return all;
     const order = [...saved.order.filter((k) => all.order.includes(k)), ...all.order.filter((k) => !saved.order.includes(k))];
-    return { order, hidden: saved.hidden.filter((k) => all.order.includes(k)), perPage: saved.perPage };
+    // Новый столбец, выключенный по умолчанию, в сохранённом виде тоже выключен.
+    return { order, hidden: [...saved.hidden.filter((k) => all.order.includes(k)), ...all.hidden.filter((k) => !saved.order.includes(k))], perPage: saved.perPage };
   });
   const saveView = (v: ListView | null) => {
     setView(v ?? defaultView());
@@ -325,6 +331,7 @@ export function Products({ env }: { env: StockEnv }) {
   const chips = [
     ...(filters.stock ? [{ key: "stock", label: name(STOCK, filters.stock), onRemove: () => setFilters({ ...filters, stock: "" }) }] : []),
     ...(filters.category ? [{ key: "category", label: categoryName(filters.category), onRemove: () => setFilters({ ...filters, category: "" }) }] : []),
+    ...(filters.gender ? [{ key: "gender", label: GENDERS.find(([k]) => k === filters.gender)?.[1] ?? "", onRemove: () => setFilters({ ...filters, gender: "" }) }] : []),
     ...(filters.season ? [{ key: "season", label: SEASONS.find(([k]) => k === filters.season)?.[1] ?? "", onRemove: () => setFilters({ ...filters, season: "" }) }] : []),
     ...(filters.size ? [{ key: "size", label: `${sizesOf(filters.size).length > 1 ? "Размеры" : "Размер"} ${sizesOf(filters.size).join(", ")}`, onRemove: () => setFilters({ ...filters, size: "" }) }] : []),
     ...(filters.supplier
@@ -466,6 +473,7 @@ export function Products({ env }: { env: StockEnv }) {
               </SelectBox>
             )}
           </FilterField>
+          <Choice label="Пол" all="Все" value={draft.gender ?? ""} options={GENDERS} onChange={(v) => setDraft({ ...draft, gender: v })} />
           <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
           <FilterField label="Размер">
             {() => (
