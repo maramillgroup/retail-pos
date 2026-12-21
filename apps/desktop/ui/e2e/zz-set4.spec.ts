@@ -82,3 +82,18 @@ test("262: 640 px — «Выбрано» не сдвигает таблицу", 
   expect(Math.abs(((await table.boundingBox())?.y ?? 0) - y0)).toBeLessThan(2);
   await table.locator("tbody tr").first().getByRole("checkbox").uncheck();
 });
+
+for (const w of [640, 664])
+  test(`191, 230: ${w} px — стрелка вкладок склада рядом с лентой, не поверх букв`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: 800 });
+    await enter(page);
+    await stockTab(page, "Места хранения");
+    const tabs = page.getByRole("navigation", { name: "Разделы склада" });
+    const strip = await tabs.locator(".uk-stabs__strip").boundingBox();
+    for (const arrow of await tabs.locator(".uk-stabs__arrow").all()) {
+      const a = await arrow.boundingBox();
+      if (!a || !strip) continue;
+      const overlap = Math.min(a.x + a.width, strip.x + strip.width) - Math.max(a.x, strip.x);
+      expect(overlap).toBeLessThanOrEqual(0);
+    }
+  });

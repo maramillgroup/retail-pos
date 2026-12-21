@@ -82,12 +82,11 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 /* Лента вкладок прокручивается вбок; у края со скрытыми вкладками — затухание и стрелка ‹ › (ADR-0036 п. 8). */
 .uk-stabs__strip { position: relative; margin-bottom: -1px; display: flex; flex-wrap: nowrap; gap: var(--space-1); flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
 .uk-stabs__strip::-webkit-scrollbar { display: none; }
-.uk-stabs[data-left] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px); mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px); }
-.uk-stabs[data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to left, transparent 0, var(--ink) 56px); mask-image: linear-gradient(to left, transparent 0, var(--ink) 56px); }
-.uk-stabs[data-left][data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px, var(--ink) calc(100% - 56px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, var(--ink) 56px, var(--ink) calc(100% - 56px), transparent 100%); }
-.uk-stabs__arrow { position: absolute; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; }
-.uk-stabs__arrow--left { left: 0; }
-.uk-stabs__arrow--right { right: 0; }
+.uk-stabs[data-left] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px); mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px); }
+.uk-stabs[data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to left, transparent 0, var(--ink) 24px); mask-image: linear-gradient(to left, transparent 0, var(--ink) 24px); }
+.uk-stabs[data-left][data-right] .uk-stabs__strip { -webkit-mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px, var(--ink) calc(100% - 24px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, var(--ink) 24px, var(--ink) calc(100% - 24px), transparent 100%); }
+/* Стрелки — рядом с лентой, а не поверх неё: буквы вкладки под стрелкой не видны (замечания 191, 230). */
+.uk-stabs__arrow { position: static; flex: 0 0 auto; display: flex; align-items: center; }
 /* Рамка фокуса — внутри вкладки: полоса вкладок прокручивается и обрезает внешнюю рамку (замечание 118 к b1.6). */
 .uk-stabs .uk-stabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--radius); }
 .uk-stabs__tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; padding: 0 var(--space-4); font-size: var(--text-14); font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; box-sizing: content-box; }
