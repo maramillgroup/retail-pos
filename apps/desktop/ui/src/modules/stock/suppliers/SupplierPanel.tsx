@@ -148,10 +148,10 @@ export function SupplierPanel({
       title={supplier ? supplier.name : "Новый поставщик"}
       onClose={onClose}
       dirty={canEdit && dirty}
-      // Есть приходы — «Удалить поставщика» неактивна, при наведении — почему (замечание 42 к b1.6).
+      // Есть приходы — «Удалить поставщика» красная неактивная, при наведении — почему (замечания 42 к b1.6, 265).
       remove={
         canEdit && supplier && onDeleted
-          ? { label: "Удалить поставщика", kind: "secondary", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
+          ? { label: "Удалить поставщика", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
           : undefined
       }
       primary={canEdit ? { label: "Сохранить", disabled: busy, onClick: () => void save() } : undefined}

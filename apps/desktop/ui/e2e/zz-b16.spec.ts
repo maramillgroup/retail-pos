@@ -142,4 +142,18 @@ test("25: поставщик с приходами — «Нельзя удали
   // Кнопка неактивна, подсказка — почему (замечание 42 к b1.6).
   await expect(page.getByRole("button", { name: "Удалить поставщика" })).toBeDisabled();
   await expect(page.locator('[data-tip^="Нельзя удалить: есть приходы"]')).toHaveCount(1);
+  // 265: кнопка красная (не серая), подсказка видна при наведении и не уходит за край панели.
+  const del = page.getByRole("button", { name: "Удалить поставщика" });
+  expect(await del.evaluate((el) => el.classList.contains("uk-btn--danger"))).toBe(true);
+  const wrap = page.locator('[data-tip^="Нельзя удалить: есть приходы"]');
+  await wrap.hover();
+  const tip = await wrap.evaluate((el) => {
+    const a = getComputedStyle(el, "::after");
+    const r = el.getBoundingClientRect();
+    const h = parseFloat(a.height) || 0;
+    return { content: a.content, top: r.top - h, bottom: r.bottom, vh: window.innerHeight, pos: a.bottom };
+  });
+  expect(tip.content).toContain("Нельзя удалить: есть приходы");
+  expect(tip.top).toBeGreaterThan(0);
+  expect(tip.pos).not.toBe("auto");
 });
