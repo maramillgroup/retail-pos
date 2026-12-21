@@ -251,3 +251,22 @@ test("108, 119: позиции прихода — добавили и убрал
   await expect(table.locator("tbody tr")).toHaveCount(1);
   expect(await widths()).toEqual(one);
 });
+
+test("82, 181: «Типы товаров» в списке приходов — не больше двух строк", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await enter(page);
+  await stockTab(page, "Приход");
+  const table = page.getByRole("table", { name: "Приходы" });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  const col = (await table.locator("thead th").allInnerTexts()).findIndex((t) => t.trim() === "Типы товаров");
+  expect(col).toBeGreaterThan(-1);
+  const cells = table.locator(`tbody tr td:nth-child(${col + 1})`);
+  for (const lines of await cells.evaluateAll((tds) =>
+    tds.map((td) => {
+      const lh = parseFloat(getComputedStyle(td).lineHeight) || 20;
+      const inner = td.firstElementChild ?? td;
+      return Math.round(inner.getBoundingClientRect().height / lh);
+    }),
+  ))
+    expect(lines).toBeLessThanOrEqual(2);
+});
