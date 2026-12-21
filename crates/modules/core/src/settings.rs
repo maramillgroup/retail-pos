@@ -81,3 +81,21 @@ pub async fn put(
     .await?;
     Ok(())
 }
+
+/// Смещение часового пояса магазина от UTC сейчас (в Казахстане без перехода на летнее время): даты и время в
+/// текстах сервера — по магазину, а не по UTC (замечание 360). Вне транзакции магазина — UTC.
+pub async fn tenant_offset(conn: &mut PgConnection) -> AppResult<chrono::FixedOffset> {
+    let secs: Option<i32> = sqlx::query_scalar(
+        "SELECT EXTRACT(EPOCH FROM (now() AT TIME ZONE timezone) - (now() AT TIME ZONE 'UTC'))::int
+         FROM tenants WHERE id = app_tenant()",
+    )
+    .fetch_optional(conn)
+    .await?;
+    let utc = chrono::FixedOffset::east_opt(0).ok_or_else(|| platform::AppError::Internal("смещение UTC".into()))?;
+    Ok(secs.and_then(chrono::FixedOffset::east_opt).unwrap_or(utc))
+}
+
+/// «20.12 в 22:13» — по часовому поясу магазина.
+pub fn local_text(at: chrono::DateTime<chrono::Utc>, offset: chrono::FixedOffset) -> String {
+    at.with_timezone(&offset).format("%d.%m в %H:%M").to_string()
+}

@@ -28,6 +28,8 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<ZoneView>> {
 pub async fn list_in(conn: &mut sqlx::PgConnection, store: Uuid) -> AppResult<Vec<ZoneView>> {
     let zones = r::zones(&mut *conn, store).await?;
     let places = r::locations(&mut *conn, store).await?;
+    // Дата пересчёта — по часовому поясу магазина (замечание 360).
+    let offset = module_core::settings::tenant_offset(&mut *conn).await?;
     Ok(zones
         .into_iter()
         .map(|z| ZoneView {
@@ -42,7 +44,9 @@ pub async fn list_in(conn: &mut sqlx::PgConnection, store: Uuid) -> AppResult<Ve
                     shelf: l.shelf,
                     disabled: l.disabled,
                     description: l.description.clone(),
-                    last_counted_at: l.last_counted_at.map(|t| t.date_naive().to_string()),
+                    last_counted_at: l
+                        .last_counted_at
+                        .map(|t| t.with_timezone(&offset).date_naive().to_string()),
                     label_printed: l.label_printed,
                 })
                 .collect(),
@@ -114,6 +118,7 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let zone = r::zone(&mut tx, store, n.zone_id).await?.ok_or(AppError::NotFound)?;
+    let offset = module_core::settings::tenant_offset(&mut tx).await?;
     let shelves: Vec<Option<i16>> = if n.shelves == 0 {
         vec![None]
     } else {
@@ -133,7 +138,7 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
                 shelf,
                 disabled: false,
                 description: description.clone(),
-                last_counted_at: last_counted_at.map(|t| t.date_naive().to_string()),
+                last_counted_at: last_counted_at.map(|t| t.with_timezone(&offset).date_naive().to_string()),
                 label_printed,
             });
             continue;
@@ -207,6 +212,7 @@ pub async fn create_location(db: &Db, ctx: &Ctx, p: &LocationInput) -> AppResult
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let zone = r::zone(&mut tx, store, p.zone_id).await?.ok_or(AppError::NotFound)?;
+    let offset = module_core::settings::tenant_offset(&mut tx).await?;
     let code = location_code(&zone.letter, p.rack, p.shelf);
     if let Some((id, last_counted_at, label_printed)) =
         r::restore_disabled(&mut tx, store, &code, description.as_deref(), by).await?
@@ -229,7 +235,7 @@ pub async fn create_location(db: &Db, ctx: &Ctx, p: &LocationInput) -> AppResult
             shelf: p.shelf,
             disabled: false,
             description,
-            last_counted_at: last_counted_at.map(|t| t.date_naive().to_string()),
+            last_counted_at: last_counted_at.map(|t| t.with_timezone(&offset).date_naive().to_string()),
             label_printed,
         });
     }
