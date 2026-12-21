@@ -1,3 +1,4 @@
+import { useBackdropClose } from "./backdrop";
 import {
   Children,
   Fragment,
@@ -243,15 +244,14 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      prev?.focus();
+      prev?.focus({ preventScroll: true });
     };
   }, [onClose]);
+  const backdrop = useBackdropClose(onClose);
   return (
     <div
       className="uk-scrim"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...backdrop}
     >
       <section ref={ref} className="uk-dialog" role="dialog" aria-modal="true" aria-labelledby={id}>
         <h2 id={id} className="uk-dialog__title">

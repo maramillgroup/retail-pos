@@ -319,3 +319,37 @@ test("300–302: Excel — размеры «36-38», «Что будет» ви�
     expect(await fix.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
 });
+
+test("348: щелчок по затемнению закрывает «Добавить товар», страница не прокручивается и строка под ним не открывается", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await enter(page);
+  await newReceipt(page);
+  const scroller = () =>
+    page.evaluate(() => {
+      const main = document.querySelector(".uk-frame__main, main");
+      return { win: window.scrollY, main: main ? main.scrollTop : 0, hash: window.location.hash };
+    });
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await expect(panel).toBeVisible();
+  const before = await scroller();
+  // Затемнение слева от панели.
+  const box = await panel.boundingBox();
+  await page.mouse.click(Math.max(20, (box?.x ?? 400) / 2), 300);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await scroller()).toEqual(before);
+});
+
+test("348: окно подтверждения — щелчок по затемнению закрывает только его", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Удалить черновик" }).click();
+  const ask = page.getByRole("dialog", { name: /^Удалить черновик прихода/ });
+  await expect(ask).toBeVisible();
+  const before = await page.evaluate(() => window.location.hash);
+  await page.mouse.click(10, 300);
+  await expect(ask).toHaveCount(0);
+  expect(await page.evaluate(() => window.location.hash)).toBe(before);
+});

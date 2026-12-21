@@ -1,4 +1,5 @@
 import { Button, SelectBox } from "./components";
+import { useBackdropClose } from "./backdrop";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
@@ -172,8 +173,9 @@ export function ShareDialog({
     set({ parts: next });
   };
 
+  const backdrop = useBackdropClose(onClose);
   return (
-    <div className="uk-sh-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="uk-sh-bg" {...backdrop}>
       <section className="uk-sh" role="dialog" aria-modal="true" aria-labelledby={id}>
         <div className="uk-sh__side">
           <header className="uk-sh__head">

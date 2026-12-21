@@ -1,4 +1,5 @@
 import { numberText } from "./number";
+import { useBackdropClose } from "./backdrop";
 import { Icon, type IconName } from "./icons";
 import { Skeleton } from "./components";
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
@@ -500,8 +501,9 @@ export function PosModal({
       prev?.focus();
     };
   }, []);
+  const backdrop = useBackdropClose(onClose);
   return (
-    <div className="uk-rmk__scrim" data-center={center ? "true" : undefined} onMouseDown={(e) => onClose && e.target === e.currentTarget && onClose()}>
+    <div className="uk-rmk__scrim" data-center={center ? "true" : undefined} {...backdrop}>
       <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
         <div className="uk-rmk__modal-head">
           {head}

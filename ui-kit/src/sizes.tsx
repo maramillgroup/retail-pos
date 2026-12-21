@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBackdropClose } from "./backdrop";
 import { QtyInput } from "./fields";
 import { useReorder } from "./reorder";
 
@@ -256,8 +257,9 @@ export function PhotoViewer({ urls, start = 0, title, onClose }: { urls: (string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose, n]);
   const u = urls[i];
+  const backdrop = useBackdropClose(onClose);
   return (
-    <div className="uk-pv-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="uk-pv-bg" {...backdrop}>
       <div className="uk-pv" role="dialog" aria-modal="true" aria-label={title}>
         <div className="uk-pv__head">
           <b>{title}</b>
