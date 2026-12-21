@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { notFoundText } from "./codes";
+import { Pill } from "./buttons";
 
 /**
  * Поиск товара в панелях документов (приход, списание, переоценка) — один и тот же (ADR-0031 п. 4, замечание 8 к
@@ -142,6 +143,42 @@ export function ProductSearch<T>({
         </ul>
       )}
       {items && items.length > shown && <span className="uk-sp__note">Ещё {items.length - shown} — уточните поиск</span>}
+    </div>
+  );
+}
+
+/**
+ * Строка найденного товара — одна во всех документах (приход, списание, переоценка; замечание 240): миниатюра,
+ * название, «арт. · тип · на складе», размеры в наличии таблетками (если выбор размера сразу) и «›».
+ */
+export function ProductResult({
+  name,
+  meta,
+  sizes,
+}: {
+  name: string;
+  meta: string;
+  sizes?: { key: string; label: string; ariaLabel: string; onClick: () => void }[];
+}) {
+  return (
+    <div className="uk-wo-result">
+      <span className="uk-wo-result__thumb" aria-hidden="true" />
+      <span className="uk-wo-result__text">
+        <b>{name}</b>
+        <small>{meta}</small>
+        {sizes && sizes.length > 0 && (
+          <span className="uk-wo-result__sizes">
+            {sizes.map((z) => (
+              <Pill key={z.key} aria-label={z.ariaLabel} onClick={z.onClick}>
+                {z.label}
+              </Pill>
+            ))}
+          </span>
+        )}
+      </span>
+      <span className="uk-wo-result__go" aria-hidden="true">
+        ›
+      </span>
     </div>
   );
 }

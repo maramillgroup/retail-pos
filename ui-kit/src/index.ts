@@ -14,7 +14,7 @@ export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
-export { ProductSearch } from "./search";
+export { ProductResult, ProductSearch } from "./search";
 export { DateField, PeriodField, dateError, dmy, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";

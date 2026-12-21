@@ -19,6 +19,7 @@ import {
   useNumbers,
   plural,
   type SizeRow,
+  ProductResult,
   ProductSearch,
   fold,
   MoneyInput,
@@ -355,28 +356,18 @@ export function RevaluePanel({
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
-                <div className="uk-wo-result">
-                  <span className="uk-wo-result__thumb" aria-hidden="true" />
-                  <span className="uk-wo-result__text">
-                    <b>{p.name}</b>
-                    <small>
-                      арт. {p.article} · {p.product_type} · на складе {left} {plural(left, FORMS)}
-                    </small>
-                    <span className="uk-wo-result__sizes">
-                      {p.skus
-                        .filter((s) => s.qty > 0)
-                        .map((s) => (
-                          <Pill
-                            key={s.sku_id}
-                            aria-label={`${p.name}, размер ${s.size_label ?? "—"}`}
-                            onClick={() => setProduct(p)}
-                          >
-                            {s.size_label ?? "—"}
-                          </Pill>
-                        ))}
-                    </span>
-                  </span>
-                </div>
+                <ProductResult
+                  name={p.name}
+                  meta={[`арт. ${p.article}`, p.product_type, `на складе ${left} ${plural(left, FORMS)}`].filter(Boolean).join(" · ")}
+                  sizes={p.skus
+                    .filter((s) => s.qty > 0)
+                    .map((s) => ({
+                      key: s.sku_id,
+                      label: s.size_label ?? "—",
+                      ariaLabel: `${p.name}, размер ${s.size_label ?? "—"}`,
+                      onClick: () => setProduct(p),
+                    }))}
+                />
               );
             }}
           />

@@ -72,3 +72,31 @@ test("239: «Добавить в …» без количества — один�
   // Вид одинаковый: тот же класс, цвет и прозрачность кнопки.
   expect(await look(addW)).toBe(lookR);
 });
+
+test("240: поиск товара в приходе и в списании — одна и та же строка найденного товара", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const receipt = page.getByRole("dialog", { name: "Добавить товар" });
+  await receipt.getByLabel("Найти в базе").fill("Сапоги");
+  const rowR = receipt.getByRole("option").first();
+  await expect(rowR.locator(".uk-wo-result")).toBeVisible();
+  await expect(rowR.locator(".uk-wo-result__thumb")).toHaveCount(1);
+  await expect(rowR.locator(".uk-wo-result__go")).toHaveText("›");
+  const heightR = (await rowR.boundingBox())?.height ?? 0;
+  await receipt.getByRole("button", { name: "Отмена" }).click();
+  const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
+  if (await ask.count()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const writeoff = page.getByRole("dialog", { name: "Добавить товар" });
+  await writeoff.getByLabel("Найдите товар").fill("Сапоги");
+  const rowW = writeoff.getByRole("option").first();
+  await expect(rowW.locator(".uk-wo-result__go")).toHaveText("›");
+  await expect(rowW.locator(".uk-wo-result__thumb")).toHaveCount(1);
+  expect(heightR).toBeGreaterThan(50);
+});

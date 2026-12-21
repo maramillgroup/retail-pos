@@ -11,6 +11,7 @@ import {
   PanelSection,
   PanelValue,
   PhotoPicker,
+  ProductResult,
   ProductSearch,
   FormPanel,
   SizeTable,
@@ -701,16 +702,11 @@ export function ProductPanel({
             onCode={(code) => void openByCode(code)}
             empty="Не нашли — заполните карточку нового товара ниже"
             renderRow={(p) => (
-              <span className="uk-sp__result">
-                <span className="uk-stack">
-                  <b>{p.name}</b>
-                  <small>
-                    {/* С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6). */}
-                    арт. {p.article} · на складе {stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code)}
-                  </small>
-                </span>
-                <span aria-hidden="true">›</span>
-              </span>
+              <ProductResult
+                name={p.name}
+                // С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6).
+                meta={[`арт. ${p.article}`, p.product_type, `на складе ${stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code)}`].filter(Boolean).join(" · ")}
+              />
             )}
           />
           <span className="uk-sp__note">{note}</span>
