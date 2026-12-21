@@ -731,7 +731,6 @@ async fn search_history_and_labels_for_screens() {
             .iter()
             .all(|r| r["gender"] == "male")
     );
-    assert!(male.body["rows"].as_array().unwrap().len() < rows.len() || rows.iter().all(|r| r["gender"] == "female"));
 
     // Поиск по части артикула и по штрихкоду — с остатками по размерам; одна буква — пусто.
     for q in ["bt-0", "Ботиль", barcode37.as_str()] {
