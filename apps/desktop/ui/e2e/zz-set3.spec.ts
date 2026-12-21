@@ -216,6 +216,9 @@ test("209: «Приход» — после сброса и повторного 
   await panel.getByRole("button", { name: /^Показать/ }).click();
   // Сохранённые фильтры возвращаются с сервера — «Сбросить» всё равно нет.
   await page.reload();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   await stockTab(page, "Приход");
   await open();
