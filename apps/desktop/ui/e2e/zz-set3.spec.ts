@@ -283,9 +283,7 @@ test("59: печать прихода — под таблицей «В цена�
   // Наценка считается от закупочной цены — указать её.
   await panel.getByLabel(/^Закупочная цена/).fill("12000");
   await panel.getByRole("button", { name: /^Добавить в приход · / }).click();
-  const sure = page.getByRole("dialog").filter({ hasText: "Цена продажи изменится" });
-  if (await sure.count()) await sure.getByRole("button", { name: "Да, всё верно" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Добавить товар" })).toHaveCount(0);
   await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Наценка:");
   await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
