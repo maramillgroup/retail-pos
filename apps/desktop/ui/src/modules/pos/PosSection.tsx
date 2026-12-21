@@ -57,6 +57,7 @@ import {
   type Column,
   type PosLine,
 } from "@retail/ui-kit";
+import { hhmm } from "./time";
 import {
   api,
   RequestError,
@@ -141,10 +142,6 @@ function checkCode(kind: string, n: number | null): string | undefined {
   return kind === "sale" && n !== null ? `99${String(n).padStart(10, "0")}` : undefined;
 }
 
-function hhmm(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
