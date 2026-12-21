@@ -413,7 +413,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteDocument(session, "revaluations", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     window.location.replace(stockHref("revaluations"));
-    showNotice(`Черновик переоценки${numSuffix(doc.number)} удалён`);
+    showNotice(`Черновик переоценки${numSuffix(doc?.number ?? null)} удалён`);
   };
 
   // Причина — с заглавной, как в списке переоценок (ADR-0018 п. 2; замечание 22 к b1.5).

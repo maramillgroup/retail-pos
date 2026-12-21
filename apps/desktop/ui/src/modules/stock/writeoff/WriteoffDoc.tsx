@@ -423,7 +423,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteDocument(session, "writeoffs", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     window.location.replace(stockHref("writeoffs"));
-    showNotice(`Черновик списания${numSuffix(doc.number)} удалён`);
+    showNotice(`Черновик списания${numSuffix(doc?.number ?? null)} удалён`);
   };
 
   const reasonName = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
