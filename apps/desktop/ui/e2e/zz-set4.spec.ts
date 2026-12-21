@@ -71,9 +71,10 @@ for (const [w, menu] of [
   });
 
 test("262: 640 px — «Выбрано» не сдвигает таблицу", async ({ page }) => {
-  await page.setViewportSize({ width: 640, height: 900 });
   await enter(page);
   await stockTab(page, "Товары");
+  // Узкое окно — после перехода: меню там открывается кнопкой.
+  await page.setViewportSize({ width: 640, height: 900 });
   const table = page.getByRole("table", { name: "Товары", exact: true });
   await expect(table.locator("tbody tr").first()).toBeVisible();
   const y0 = (await table.boundingBox())?.y ?? 0;
@@ -85,9 +86,10 @@ test("262: 640 px — «Выбрано» не сдвигает таблицу", 
 
 for (const w of [640, 664])
   test(`191, 230: ${w} px — стрелка вкладок склада рядом с лентой, не поверх букв`, async ({ page }) => {
-    await page.setViewportSize({ width: w, height: 800 });
     await enter(page);
     await stockTab(page, "Места хранения");
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.waitForTimeout(300);
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
     const strip = await tabs.locator(".uk-stabs__strip").boundingBox();
     for (const arrow of await tabs.locator(".uk-stabs__arrow").all()) {
