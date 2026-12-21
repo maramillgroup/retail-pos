@@ -206,7 +206,7 @@ struct ClosedShift {
     first_name: Option<String>,
 }
 
-/// «Смена № 4 закрыта с недостачей 12 000 ₸» — «Закрыла Айгерим · причина: «…»».
+/// «Смена № 4 закрыта с недостачей 12 000 ₸» — «Закрыта: Айгерим С. · причина: «…»».
 async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let Some(def) = reg::event("pos.shift_diff") else {
         return Ok(());
@@ -218,7 +218,7 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         .ok_or_else(|| AppError::Internal("pos.shift.closed без shift_id".into()))?;
     let Some(s): Option<ClosedShift> = sqlx::query_as(
         "SELECT s.tenant_id, s.store_id, s.number, s.cash_diff, s.diff_comment AS comment, r.name AS reason,
-                u.first_name
+                u.first_name || COALESCE(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS first_name
          FROM shifts s LEFT JOIN reasons r ON r.id = s.diff_reason_id LEFT JOIN users u ON u.id = s.closed_by
          WHERE s.id = $1",
     )
@@ -239,7 +239,8 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         "излишком"
     };
     let title = format!("Смена № {} закрыта с {kind} {}", s.number, money_text(diff));
-    let mut sub = s.first_name.map(|n| format!("Закрыл(а) {n}")).unwrap_or_default();
+    // «Закрыта: Дарья С.» — без «Закрыл(а)», имя с инициалом фамилии (замечание 353).
+    let mut sub = s.first_name.map(|n| format!("Закрыта: {n}")).unwrap_or_default();
     let why = match (s.reason, s.comment) {
         (_, Some(c)) if !c.trim().is_empty() => Some(c),
         (Some(r), _) => Some(r),

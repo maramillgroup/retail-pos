@@ -111,3 +111,73 @@ test("337: тихие часы «25:99» — поле красное, ошибк
   expect(c).toBe(d);
   await page.getByRole("button", { name: "Отменить" }).click();
 });
+
+async function journal(page: Page) {
+  await page.evaluate(() => {
+    window.location.hash = "#/notifications";
+  });
+  await expect(page.getByRole("table", { name: "Все уведомления" })).toBeVisible();
+}
+
+test("339, 340, 341, 343, 357: журнал — без строки-пояснения, путь «Все уведомления», «Вчера» и свой период, ⚙ и сортировка", async ({ page }) => {
+  await enter(page);
+  await journal(page);
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Все уведомления");
+  await expect(page.getByText(/^Уведомления за 90 дней/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" })).toBeVisible();
+  // Сортировка по дате — щелчком по заголовку.
+  await page.getByRole("table", { name: "Все уведомления" }).getByRole("button", { name: /^Дата и время/ }).click();
+  await expect(page.getByRole("table", { name: "Все уведомления" }).getByRole("columnheader", { name: /Дата и время/ })).toHaveAttribute("aria-sort", /ascending|descending/);
+  // Период: «Вчера» и свой период по календарю.
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  const panel = page.locator("#filters");
+  await panel.getByRole("button", { name: "Период", exact: true }).click();
+  const opts = await page.getByRole("listbox", { name: "Период" }).getByRole("option").allInnerTexts();
+  expect(opts).toEqual(["Сегодня", "Вчера", "7 дней", "30 дней", "90 дней", "Свой период"]);
+  await page.getByRole("listbox", { name: "Период" }).getByRole("option", { name: "Свой период" }).click();
+  await expect(panel.getByLabel("Период с")).toBeVisible();
+  await expect(panel.getByLabel("Период по")).toBeVisible();
+  await panel.getByRole("button", { name: /^Показать/ }).click();
+  // 341: пусто по поиску — «Ничего не найдено»; одно состояние на любой период.
+  await page.getByPlaceholder("Поиск по тексту уведомления").fill("нет такого уведомления");
+  await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
+});
+
+test("журнал по макету NotifyLog: галочки в строках, «Выбрано: N», «Отметить прочитанными» и «✕»; ✓✓ в журнале нет; дата прочитанных не жирная", async ({ page }) => {
+  await enter(page);
+  await journal(page);
+  const table = page.getByRole("table", { name: "Все уведомления" });
+  await expect(page.getByRole("button", { name: /Прочитать все|Отметить все прочитанными/ })).toHaveCount(0);
+  await table.locator("tbody tr").first().getByRole("checkbox").check();
+  await expect(page.getByText(/^Выбрано: 1/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Отметить прочитанными" })).toBeVisible();
+  await page.getByRole("button", { name: "Снять выбор" }).click();
+  await expect(page.getByText(/^Выбрано:/)).toHaveCount(0);
+  const read = table.locator("tbody tr").filter({ hasText: "Прочитано" }).first();
+  if (await read.count()) {
+    const w = await read.locator("td").nth(1).evaluate((td) => getComputedStyle(td.querySelector("a, button, b") ?? td).fontWeight);
+    expect(Number(w)).toBeLessThan(600);
+  }
+});
+
+test("346, 347, 353, 358: панель колокольчика — ✓✓ «Отметить все прочитанными», затемнение закрывает только панель, «Закрыта: Дарья С.»", async ({ page }) => {
+  await enter(page);
+  const before = await page.evaluate(() => window.location.hash);
+  await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).click();
+  const center = page.getByRole("dialog", { name: "Центр уведомлений" });
+  await expect(center.getByRole("button", { name: "Отметить все прочитанными" })).toHaveAttribute("data-tip", "Отметить все прочитанными");
+  await center.getByRole("tab", { name: "Все" }).click();
+  const shift = center.getByRole("button", { name: /Смена № \d+ закрыта с/ }).first();
+  if (await shift.count()) await expect(shift).toContainText("Закрыта: Дарья С.");
+  // Раздел без уведомлений — так и сказано.
+  for (const s of ["Персонал", "Склад", "Система"]) {
+    await center.getByRole("button", { name: s, exact: true }).click();
+    const empty = center.locator(".uk-nt__empty b");
+    if (await empty.count()) await expect(empty).toHaveText(new RegExp(`^В разделе «${s}» уведомлений нет$`));
+    await center.getByRole("button", { name: s, exact: true }).click();
+  }
+  await expect(page.locator(".uk-nt-dim")).toBeVisible();
+  await page.mouse.click(700, 500);
+  await expect(center).toHaveCount(0);
+  expect(await page.evaluate(() => window.location.hash)).toBe(before);
+});
