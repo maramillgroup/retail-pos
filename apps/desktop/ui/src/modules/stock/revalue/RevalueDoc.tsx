@@ -583,6 +583,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       totals={
 <DocTotals
+        empty={noLines}
         items={[
           { label: "Количество", value: String(totalQty) },
           // Итоги — расчёт сервера; пока черновик не сохранён — «…».

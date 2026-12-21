@@ -66,8 +66,12 @@ export function DocSection({ title, tools, label, children }: { title: string; t
   );
 }
 
-/** Итоги документа справа: «Количество: **10**   Сумма закупа: **152 000 ₸**   Наценка: **75 %**». */
-export function DocTotals({ items, note }: { items: { label: string; value: string }[]; note?: string }) {
+/**
+ * Итоги документа справа: «Количество: **10**   Сумма закупа: **152 000 ₸**   Наценка: **75 %**». В документе без
+ * строк (`empty`) итогов нет — не «Количество: 0 · Сумма закупа: 0 ₸» (замечание 109).
+ */
+export function DocTotals({ items, note, empty }: { items: { label: string; value: string }[]; note?: string; empty?: boolean }) {
+  if (empty) return null;
   return (
     <section className="uk-dt" aria-label="Итоги">
       {note && <span className="uk-dt__note">{note}</span>}

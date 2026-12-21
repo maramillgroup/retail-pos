@@ -428,3 +428,17 @@ describe("набор кнопок (ADR-0036 п. 1, замечание 154)", () 
     expect("Press" in kit).toBe(false);
   });
 });
+
+describe("DocTotals", () => {
+  it("109: в документе без строк итогов нет — не «Количество: 0 · Сумма закупа: 0 ₸»", async () => {
+    const { DocTotals } = await import("./document");
+    const items = [
+      { label: "Количество", value: "0" },
+      { label: "Сумма закупа", value: "0 ₸" },
+    ];
+    const { rerender } = render(<DocTotals empty items={items} />);
+    expect(screen.queryByRole("region", { name: "Итоги" })).toBeNull();
+    rerender(<DocTotals items={[{ label: "Количество", value: "2" }]} />);
+    expect(screen.getByRole("region", { name: "Итоги" }).textContent).toBe("Количество: 2");
+  });
+});

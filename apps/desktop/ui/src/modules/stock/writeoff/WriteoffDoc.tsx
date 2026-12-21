@@ -618,6 +618,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       totals={
 <DocTotals
+        empty={noLines}
         items={[
           { label: "Количество", value: String(totalQty) },
           // Пока сервер не посчитал новые строки — «…», а не неполная сумма.

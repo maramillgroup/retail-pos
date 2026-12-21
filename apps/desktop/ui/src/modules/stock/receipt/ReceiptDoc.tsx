@@ -642,6 +642,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       totals={
 <DocTotals
+        empty={noLines}
         items={[
           { label: "Количество", value: String(doc.total_qty) },
           ...(doc.total_cost !== null ? [{ label: "Сумма закупа", value: formatMoney(doc.total_cost) }] : []),
