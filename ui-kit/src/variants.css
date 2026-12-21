@@ -337,7 +337,8 @@ div.imp-step { cursor: default; }
    справа; на узком окне предпросмотр уходит под права, ещё уже — всё в столбик. */
 .uk-roles { display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(220px, 280px); gap: var(--space-4); align-items: start; }
 /* Предпросмотр — справа, как в макете, до узкого окна (замечание 26 к b1.3): права в один столбец, а не под ними. */
-@container (max-width: 1100px) { .uk-roles__parts { grid-template-columns: minmax(0, 1fr); } }
+/* Два столбца, как в макете, на любом окне шире 760 px (замечание 344). */
+@container (max-width: 760px) { .uk-roles__parts { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 860px) { .uk-roles { grid-template-columns: 200px minmax(0, 1fr); } .uk-roles__preview { grid-column: 2; } }
 /* Узкое окно (§8.5, замечание 27 к b1.3): роли сверху компактным списком — строка по тексту, «+ Создать роль» — обычная кнопка. */
 @container (max-width: 700px) {

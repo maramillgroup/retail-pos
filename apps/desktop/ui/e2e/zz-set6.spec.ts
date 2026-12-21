@@ -181,3 +181,16 @@ test("346, 347, 353, 358: панель колокольчика — ✓✓ «О�
   await expect(center).toHaveCount(0);
   expect(await page.evaluate(() => window.location.hash)).toBe(before);
 });
+
+test("344: «Роли и права» на 1280 px — раскрытая группа в два столбца", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/roles";
+  });
+  await page.getByRole("button", { name: "Развернуть все" }).click();
+  const parts = page.locator(".uk-roles__parts").first();
+  await expect(parts).toBeVisible();
+  const cols = await parts.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  expect(cols).toBe(2);
+});
