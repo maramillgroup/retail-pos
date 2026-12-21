@@ -322,7 +322,6 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
 
   // 267: ~930 px — полоса в одну строку; уже 1050 px — одна колонка.
   await page.setViewportSize({ width: 930, height: 800 });
-  const bar = page.locator(".uk-rmk__bar");
   expect((await box(bar)).height).toBeLessThan(64);
   const sideBox = await box(side);
   const checkBox = await box(page.getByRole("region", { name: "Чек" }).or(page.locator("section.uk-rmk__check")).first());

@@ -25,7 +25,7 @@ test("305: «Магазин и регион» — подсказки и ошиб
   await tax.fill("000000000000");
   await tax.blur();
   await expect(card.getByRole("alert")).toContainText("нулей");
-  const left = (await tax.boundingBox())!.x;
+  const left = (await tax.boundingBox())?.x ?? -1;
   const hints = card.locator(".uk-set-row__hint");
   const n = await hints.count();
   expect(n).toBeGreaterThan(2);
