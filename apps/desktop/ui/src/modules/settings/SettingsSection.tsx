@@ -26,7 +26,7 @@ import { prefs, type AfterPay } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { printReceipt } from "../pos/receiptPrint";
 import { RolesPage } from "./Roles";
-import { OwnerContext, SettingsTabs } from "./tabs";
+import { SettingsAccess, SettingsTabs } from "./tabs";
 
 /** «Настройки»: «#/settings/company» — компания (числа и округление), иначе — роли и права. */
 export function SettingsSection({
@@ -36,7 +36,6 @@ export function SettingsSection({
   onNumbers,
   onUnlink,
   storeName,
-  isOwner,
 }: {
   session: string;
   permissions: string[];
@@ -44,7 +43,6 @@ export function SettingsSection({
   onNumbers: (n: NumberSettings) => void;
   onUnlink: (revoked?: boolean) => Promise<void>;
   storeName: string;
-  isOwner: boolean;
 }) {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
@@ -54,9 +52,10 @@ export function SettingsSection({
   }, []);
   const company = permissions.includes("settings.company");
   const roles = permissions.includes("settings.roles");
-  // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — только владельцу (замечание 140).
+  // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — по праву «Компания», отвязка — PIN-кодом
+  // владельца (замечание 303).
   const page =
-    hash.startsWith("#/settings/sync") && isOwner ? (
+    hash.startsWith("#/settings/sync") && company ? (
       <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />
     ) : hash.startsWith("#/settings/print") ? (
       <PrintPage roles={roles} company={company} />
@@ -65,7 +64,7 @@ export function SettingsSection({
     ) : (
       <RolesPage session={session} onLock={onLock} canCompany={company} />
     );
-  return <OwnerContext.Provider value={isOwner}>{page}</OwnerContext.Provider>;
+  return <SettingsAccess.Provider value={permissions}>{page}</SettingsAccess.Provider>;
 }
 
 const UNIT_WORDS: Record<string, string> = { pair: "пары", pcs: "штуки", set: "комплекты" };

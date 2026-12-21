@@ -40,7 +40,7 @@ import { SalesSection } from "../modules/sales/SalesSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
-import { OwnerContext } from "../modules/settings/tabs";
+import { SettingsAccess } from "../modules/settings/tabs";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
 import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
@@ -632,7 +632,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : kit && me.is_owner ? (
             <KitShowcase />
           ) : hash.startsWith(LOOK_HASH) ? (
-            <OwnerContext.Provider value={me.is_owner}>
+            <SettingsAccess.Provider value={me.permissions}>
               <LookPage
                 company={me.permissions.includes("settings.company")}
                 roles={me.permissions.includes("settings.roles")}
@@ -642,16 +642,16 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
                   prefs.saveMenuMode(m);
                 }}
               />
-            </OwnerContext.Provider>
+            </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_SETTINGS_HASH) ? (
-            <OwnerContext.Provider value={me.is_owner}>
+            <SettingsAccess.Provider value={me.permissions}>
               <NotifySettingsPage
                 session={session}
                 company={me.permissions.includes("settings.company")}
                 roles={me.permissions.includes("settings.roles")}
                 onLock={onLock}
               />
-            </OwnerContext.Provider>
+            </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "money" ? (
@@ -661,7 +661,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : section === null ? (
             <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
-            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} isOwner={me.is_owner} />
+            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (

@@ -34,3 +34,28 @@ test("305: «Магазин и регион» — подсказки и ошиб
     if (b && b.width > 0) expect(Math.abs(b.x - left), await hints.nth(i).innerText()).toBeLessThan(1.5);
   }
 });
+
+test("303, 304: управляющий — «Связь и копии» по праву «Компания», отвязка PIN-кодом владельца; «Помощник» и «Модули» без прав не видны", async ({ page }) => {
+  await enter(page);
+  const tabs = () => page.getByRole("navigation", { name: "Разделы настроек" });
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  // Владелец — все вкладки.
+  await expect(tabs()).toContainText("Помощник");
+  await expect(tabs()).toContainText("Модули");
+  await expect(tabs().getByRole("link", { name: "Связь и копии" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await pick(page, "Сотрудник", "Марина — Управляющий");
+  await typePin(page, "7395");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  await expect(tabs().getByRole("link", { name: "Компания" })).toBeVisible();
+  await expect(tabs()).not.toContainText("Помощник");
+  await expect(tabs()).not.toContainText("Модули");
+  await tabs().getByRole("link", { name: "Связь и копии" }).click();
+  await expect(page.getByText("Отвязать может только владелец своим PIN-кодом")).toBeVisible();
+  await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  await expect(page.getByRole("dialog", { name: "Отвязать этот компьютер?" })).toContainText("PIN-кодом владельца");
+  await page.keyboard.press("Escape");
+});
