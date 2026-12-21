@@ -74,8 +74,10 @@ export function numberError(text: string, rules: NumberRules): string | null {
   if (parts.length === 2 && rules.decimals === 0) return "Только целое число";
   if (parts.length === 2 && parts[1].length > rules.decimals) return `Не больше ${rules.decimals} ${rules.decimals === 1 ? "знака" : "знаков"} после запятой`;
   const v = (minus ? -1 : 1) * Number(`${parts[0] || "0"}.${parts[1] ?? ""}`);
-  if (rules.max !== undefined && v > rules.max) return `Не больше ${show(rules.max)}${rules.unit ? ` ${rules.unit}` : ""}`;
-  if (rules.min !== undefined && v < rules.min) return `Не меньше ${show(rules.min)}${rules.unit ? ` ${rules.unit}` : ""}`;
+  // Число с единицей не разрывается: «100 000 000 ₸» — одной строкой (замечание 77).
+  const limit = (n: number) => `${show(n)}${rules.unit ? ` ${rules.unit}` : ""}`.replace(/ /g, "\u00a0");
+  if (rules.max !== undefined && v > rules.max) return `Не больше ${limit(rules.max)}`;
+  if (rules.min !== undefined && v < rules.min) return `Не меньше ${limit(rules.min)}`;
   return null;
 }
 

@@ -161,3 +161,24 @@ test("98: таблица шире окна — видна кнопка «›», 
   await more.click();
   await expect.poll(() => wrap.evaluate((el) => el.scrollLeft)).toBeGreaterThan(x0);
 });
+
+test("77: «Не больше 100 000 000 ₸» — одной строкой", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Цена продажи").fill("150000000");
+  await panel.getByLabel("Цена продажи").blur();
+  const err = panel.getByRole("alert").filter({ hasText: /Не больше 100.000.000/ }).first();
+  await expect(err).toBeVisible();
+  const lines = await err.evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+  });
+  expect(lines).toBe(1);
+});
