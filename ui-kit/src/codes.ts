@@ -26,6 +26,17 @@ export function barcodeError(raw: string): string | null {
   return null;
 }
 
+/**
+ * Поиск ничего не нашёл: если запрос — штрихкод с неверной контрольной цифрой, сказать это, а не только
+ * «Ничего не найдено» (замечание 115). Одно правило для кассы, списков и поиска в документах.
+ */
+export function notFoundText(query: string, base = "Ничего не найдено"): string {
+  const c = query.trim();
+  return /^\d+$/.test(c) && [8, 12, 13, 14].includes(c.length) && !isValidGtin(c)
+    ? "Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз"
+    : base;
+}
+
 /** БИН / ИИН Казахстана: 12 цифр и контрольная цифра (ADR-0033 п. 4); пусто — можно. */
 export function taxIdError(raw: string): string | null {
   const v = raw.replace(/\s/g, "");

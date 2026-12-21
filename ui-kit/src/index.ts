@@ -57,7 +57,7 @@ export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, nu
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
 export { LeaveGuardHost, useLeaveGuard } from "./leave";
-export { barcodeError, isValidGtin, taxIdError } from "./codes";
+export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
 export {
   CheckReceipt,

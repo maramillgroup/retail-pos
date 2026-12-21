@@ -47,6 +47,7 @@ import {
   moneyRules,
   openWhatsApp,
   parseMoneyField,
+  notFoundText,
   numberText,
   plural,
   useNumbers,
@@ -676,7 +677,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
                     ))}
                   </PosResults>
                 ) : searching ? (
-                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? "Ищем…" : "Ничего не найдено"} />
+                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? "Ищем…" : notFoundText(q)} />
                 ) : undefined
               }
             />

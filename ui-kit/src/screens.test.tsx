@@ -378,6 +378,14 @@ describe("коды у поля (замечание 8 к b1.4) — как на с
     expect(taxIdError("12345abc")).toBe("БИН или ИИН — 12 цифр");
     expect(taxIdError("000000000000")).toContain("нулей");
   });
+
+  it("115: поиск по штрихкоду с ошибкой — не просто «Ничего не найдено»", async () => {
+    const { notFoundText } = await import("./codes");
+    expect(notFoundText("4600000000016")).toContain("не сходится контрольная цифра");
+    expect(notFoundText("4600000000015")).toBe("Ничего не найдено");
+    expect(notFoundText("ботинки", "Ничего не найдено на складе")).toBe("Ничего не найдено на складе");
+    expect(notFoundText("D-101")).toBe("Ничего не найдено");
+  });
 });
 
 describe("FormPanel", () => {

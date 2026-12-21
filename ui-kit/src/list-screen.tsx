@@ -1,6 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { Button, EmptyState, ErrorBanner, Skeleton } from "./components";
 import { FilterChips, ListToolbar, PageLead } from "./list";
+import { notFoundText } from "./codes";
 
 type Chip = { key: string; label: string; onRemove: () => void };
 
@@ -96,7 +97,7 @@ export function ListScreen({
         <div className="uk-table-wrap">
           {filtered ? (
             <EmptyState
-              text="Ничего не найдено. Измените поиск или фильтры"
+              text={notFoundText(toolbar.search, "Ничего не найдено. Измените поиск или фильтры")}
               action={
                 onClear && (
                   <Button variant="text" onClick={onClear}>
