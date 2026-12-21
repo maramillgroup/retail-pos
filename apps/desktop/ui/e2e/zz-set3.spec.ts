@@ -213,7 +213,11 @@ test("209: «Приход» — после сброса и повторного 
   const panel = page.locator("#filters");
   await open();
   if (await panel.getByRole("button", { name: "Сбросить" }).count()) await panel.getByRole("button", { name: "Сбросить" }).click();
+  // Фильтры сохраняются на сервер за сотрудником — дождаться записи, иначе после перезагрузки вернутся прежние.
+  const saved = page.waitForResponse((r) => r.url().includes("/prefs") && r.request().method() !== "GET", { timeout: 5000 });
   await panel.getByRole("button", { name: /^Показать/ }).click();
+  await saved.catch(() => undefined);
+  await page.waitForLoadState("networkidle");
   // Сохранённые фильтры возвращаются с сервера — «Сбросить» всё равно нет.
   await page.reload();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
