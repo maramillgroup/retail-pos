@@ -423,11 +423,23 @@ test("168, 170: «Добавить товар» — кнопка не гасне
   await pick(panel, "Размеры от", "37");
   await pick(panel, "Размеры до", "38");
   const qty = (size: string) => panel.getByRole("group", { name: `Количество, размер ${size}`, exact: true }).getByRole("textbox");
+  // 14, 16, 238: ошибка количества не сдвигает форму и пишется один раз.
+  const below = panel.getByText("Цена и место", { exact: true });
+  // Положение заголовка внутри прокручиваемой панели — не зависит от прокрутки.
+  const at = () =>
+    below.evaluate((el) => {
+      const body = el.closest(".uk-sp__body");
+      return body ? el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop : 0;
+    });
+  const y0 = await at();
   await qty("37").fill("100000");
   await qty("38").fill("1,5");
   await expect(panel.getByText(/^Итого:/)).toHaveText(/Итого: 0 пар/);
   await add.click();
-  await expect(panel.getByRole("alert").filter({ hasText: "Исправьте количество в размерах" })).toBeVisible();
+  await expect(panel.locator(".uk-szt__err").first()).toContainText(/^Размер 3[78]:/);
+  await expect(panel.getByText("Исправьте количество в размерах")).toHaveCount(0);
+  await expect(panel.getByText("Количество по размеру — не больше 999")).toHaveCount(0);
+  expect(Math.abs((await at()) - y0)).toBeLessThan(2);
   await qty("38").fill("2");
   await expect(panel.getByText(/^Итого:/)).toHaveText(/Итого: 2 пары/);
 });

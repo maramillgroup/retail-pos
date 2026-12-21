@@ -954,7 +954,8 @@ export function ProductPanel({
             </div>
           </div>
         )}
-        {rows.length > 0 ? <SizeTable rows={rows} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
+        {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
+        {rows.length > 0 ? <SizeTable rows={rows} note={badQty.size > 0 || sizes.some((z) => z.qty > 999) ? null : errs.sizes} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
         {Object.entries(errs)
           .filter(([k]) => k.startsWith("code:"))
           .map(([k, m]) => (
@@ -964,13 +965,6 @@ export function ProductPanel({
               </span>
             </div>
           ))}
-        {errs.sizes && (
-          <div className="uk-sp__field uk-sp__field--err">
-            <span className="uk-sp__err uk-sp__err--block" role="alert">
-              {errs.sizes}
-            </span>
-          </div>
-        )}
       </PanelSection>
       <PanelSection title="Цена и место">
         {seeCost && (
