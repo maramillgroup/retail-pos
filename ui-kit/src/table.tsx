@@ -199,9 +199,9 @@ export function DataTable<T>({
   useLayoutEffect(() => {
     const w = wrap.current;
     if (!w || boxWidth === 0) return;
-    // Тесно и тогда, когда «Товару» (столбец `flex`) осталось меньше 200 px.
+    // Тесно и тогда, когда «Товару» (столбец `flex`) осталось меньше 160 px.
     const flexTh = w.querySelector<HTMLElement>("thead th[data-flex]");
-    const tight = w.scrollWidth > w.clientWidth + 1 || (flexTh !== null && flexTh.getBoundingClientRect().width < 200);
+    const tight = w.scrollWidth > w.clientWidth + 1 || (flexTh !== null && flexTh.getBoundingClientRect().width < 160);
     if (!tight) return;
     const next = cols.filter((c) => c.hideBelow && !over.includes(c.key)).sort((a, b) => (b.hideBelow ?? 0) - (a.hideBelow ?? 0))[0];
     if (next) setOverHidden({ box: boxWidth, keys: [...over, next.key] });
