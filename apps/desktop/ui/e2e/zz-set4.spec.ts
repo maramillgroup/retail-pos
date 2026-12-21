@@ -146,3 +146,18 @@ for (const w of [760, 800, 830])
     for (const clipped of await labels.evaluateAll((dts) => dts.filter((d) => d.scrollWidth > d.clientWidth + 1).map((d) => d.textContent)))
       expect(clipped, "подпись обрезана").toBeNull();
   });
+
+test("98: таблица шире окна — видна кнопка «›», она листает вправо", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  const table = page.getByRole("table", { name: "Приходы" });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  // Окно уже наименьшей ширины таблицы — она прокручивается вбок.
+  await page.setViewportSize({ width: 480, height: 800 });
+  const more = page.getByRole("button", { name: "Прокрутить таблицу вправо" });
+  await expect(more).toBeVisible();
+  const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
+  const x0 = await wrap.evaluate((el) => el.scrollLeft);
+  await more.click();
+  await expect.poll(() => wrap.evaluate((el) => el.scrollLeft)).toBeGreaterThan(x0);
+});

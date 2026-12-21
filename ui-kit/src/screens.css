@@ -533,6 +533,8 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* Таблица документа шире карточки — прокрутка вбок внутри карточки, «›» не обрезается (замечание 98 к b1.6). */
 .uk-ds { max-width: 100%; box-sizing: border-box; }
 .uk-ds > .uk-table-shell, .uk-ds .uk-table-wrap { max-width: 100%; }
+.uk-table-more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 3; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-16); line-height: 1; box-shadow: var(--shadow-menu); cursor: pointer; }
+.uk-table-more:hover { background: var(--hover); }
 .uk-table-shell[data-more-right]::after { content: ""; position: absolute; top: 1px; right: 1px; bottom: 11px; width: 28px; pointer-events: none; border-top-right-radius: var(--radius-lg); background: linear-gradient(to right, transparent, var(--fade-edge)); }
 .uk-table-wrap::-webkit-scrollbar { height: 10px; }
 .uk-table-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }

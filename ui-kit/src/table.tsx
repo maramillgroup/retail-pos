@@ -344,6 +344,18 @@ export function DataTable<T>({
       </table>
       {footer}
     </div>
+    {/* Таблица шире окна — видно, что справа есть ещё: затухание и кнопка «›», она листает вправо (замечание 98). */}
+    {more && (
+      <button
+        type="button"
+        className="uk-table-more"
+        aria-label="Прокрутить таблицу вправо"
+        tabIndex={-1}
+        onClick={() => wrap.current?.scrollBy({ left: Math.max(120, (wrap.current?.clientWidth ?? 0) * 0.7), behavior: "smooth" })}
+      >
+        ›
+      </button>
+    )}
     </div>
   );
 }
