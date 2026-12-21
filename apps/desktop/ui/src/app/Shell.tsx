@@ -3,10 +3,8 @@ import {
   AppFrame,
   onPrintFailure,
   osNotify,
-  Button,
   ConfirmDialog,
   DEFAULT_NUMBERS,
-  Dialog,
   EmptyState,
   LeaveGuardHost,
   NumbersContext,
@@ -719,15 +717,16 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       <LeaveGuardHost />
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (
-        <Dialog title="Штрихкод не найден" onClose={() => setUnknownCode(null)}>
-          <p>{`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — штрихкод будет привязан к первому размеру, проверьте его при добавлении.`}</p>
-          <div className="uk-dialog__actions">
-            <Button onClick={() => setUnknownCode(null)}>Закрыть</Button>
-            <Button variant="primary" onClick={() => void createWithCode(unknownCode)}>
-              Создать товар с этим кодом
-            </Button>
-          </div>
-        </Dialog>
+        // Вопрос — тем же окном подтверждения, что и везде (замечания 103, 246).
+        <ConfirmDialog
+          title="Штрихкод не найден"
+          text={`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — штрихкод будет привязан к первому размеру, проверьте его при добавлении.`}
+          okLabel="Создать товар с этим кодом"
+          pin={false}
+          danger={false}
+          onConfirm={async () => createWithCode(unknownCode)}
+          onClose={() => setUnknownCode(null)}
+        />
       )}
     </div>
   );
