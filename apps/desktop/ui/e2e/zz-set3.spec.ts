@@ -176,3 +176,19 @@ test("251: списание — «Комментарий» вровень со �
   const comment = await panel.getByLabel("Комментарий").boundingBox();
   expect(Math.abs((own?.x ?? 0) - (comment?.x ?? 1))).toBeLessThan(1);
 });
+
+test("256: история черновика — длинный комментарий переносится, таблица не уходит за правый край", async ({ page }) => {
+  await enter(page);
+  await newReceipt(page);
+  // Длинная накладная попадает в историю изменений шапки.
+  await page.locator(".uk-dh__meta").getByRole("button", { name: "Изменить шапку" }).click();
+  const head = page.getByRole("dialog");
+  const invoice = head.getByLabel(/накладн/i).first();
+  await invoice.fill("Накладная-поставщика-очень-длинная-без-пробелов-1234567890-ABCDEFGHIJ");
+  await head.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const history = page.getByRole("table", { name: /История/ }).last();
+  await expect(history).toBeVisible();
+  const wrap = history.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
+  expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});

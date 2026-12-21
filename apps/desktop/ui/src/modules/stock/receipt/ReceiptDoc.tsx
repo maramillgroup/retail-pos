@@ -483,7 +483,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
     { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", hideBelow: 600, title: "Комментарий", render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
+    { key: "note", hideBelow: 600, title: "Комментарий", wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
