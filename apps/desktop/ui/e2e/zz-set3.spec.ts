@@ -289,3 +289,33 @@ test("59: печать прихода — под таблицей «В цена�
   await expect(summary).toContainText("Наценка:");
   await page.keyboard.press("Escape");
 });
+
+test("300–302: Excel — размеры «36-38», «Что будет» видно на 800 px, шаг 1 без скачивания без ✓", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 });
+  await enter(page);
+  await stockTab(page, "Приход");
+  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
+  await expect(page.getByRole("heading", { name: "Новый приход из Excel" })).toBeVisible();
+  const csv = ["Артикул;Название;Категория;Размеры;Цена продажи", "EX-R;Ряд размеров;Обувь;36-38;20000", "EX-P;Цена большая;Обувь;37;150000000000"].join("\n");
+  await page.getByLabel("Файл прихода").setInputFiles({ name: "ряд.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+  const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
+  if (await map.isVisible().catch(() => false)) await map.getByRole("button", { name: "Проверить строки" }).click();
+  // 302: свой файл без образца — у шага 1 нет ✓, у шага 2 есть.
+  await expect(page.getByText("Шаг 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Шаг 2 ✓", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: /^Все · / }).click();
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Что будет" }) });
+  // 300: «36-38» — три размера.
+  await expect(table.getByRole("row").filter({ hasText: "Ряд размеров" })).toContainText("36 · 37 · 38");
+  // 301: «Что будет» в окне без прокрутки вбок.
+  const head = await table.getByRole("columnheader", { name: "Что будет" }).boundingBox();
+  expect((head?.x ?? 9999) + (head?.width ?? 0)).toBeLessThanOrEqual(800);
+  // Поле исправления цены вмещает число целиком.
+  await page.getByRole("radio", { name: /^С ошибками · / }).click();
+  const fix = table.getByLabel(/^Цена, строка/);
+  if (await fix.count()) {
+    await fix.fill("150 000 000");
+    expect(await fix.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+});

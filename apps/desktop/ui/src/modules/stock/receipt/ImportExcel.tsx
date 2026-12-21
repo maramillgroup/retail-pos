@@ -275,13 +275,10 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             <strong>{r.name || "—"}</strong>
           ),
       },
-      { key: "sizes", title: "Размер", wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", "Размер", raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
-      { key: "qty", title: "Количество", render: (r) => (r.qty || "—") },
-      { key: "cost", title: "Закупочная цена", render: (r) => (r.error_field === "cost" ? fix(r, "cost", "Закупочная цена", raw(r.line)?.cost ?? "") : r.cost === null ? <span className="uk-imp-muted">не указана</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
-      { key: "price", title: "Цена продажи", render: (r) => (r.error_field === "price" ? fix(r, "price", "Цена", raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
       {
         key: "error",
-        // Новый товар, найден по артикулу или ошибки — «Что будет» со строкой (замечание 220).
+        // Новый товар, найден по артикулу или ошибки — «Что будет» со строкой (замечание 220); сразу после товара —
+        // видно и на узком окне, без прокрутки вбок (замечание 301).
         title: "Что будет",
         wrap: true,
         clamp: false,
@@ -308,6 +305,10 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             <span className="uk-imp-muted">{r.status === "found" ? "найден по артикулу" : "новый товар"}</span>
           ),
       },
+      { key: "sizes", title: "Размер", wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", "Размер", raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
+      { key: "qty", title: "Количество", render: (r) => (r.qty || "—") },
+      { key: "cost", title: "Закупочная цена", render: (r) => (r.error_field === "cost" ? fix(r, "cost", "Закупочная цена", raw(r.line)?.cost ?? "") : r.cost === null ? <span className="uk-imp-muted">не указана</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
+      { key: "price", title: "Цена продажи", render: (r) => (r.error_field === "price" ? fix(r, "price", "Цена", raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
     ],
     // Строки и исправления меняются вместе с проверкой.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -352,8 +353,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       </div>
       <div className="uk-imp-steps">
         {/* Шаг — блок, действие — кнопка внутри (ADR-0036 п. 1; замечание 213). */}
-        <div className="uk-imp-step" data-done={downloaded || file ? "true" : undefined}>
-          <span className="uk-imp-step__no">Шаг 1{downloaded || file ? " ✓" : ""}</span>
+        {/* ✓ у шага 1 — только когда образец скачали; свой файл без образца ✓ не ставит (замечание 302). */}
+        <div className="uk-imp-step" data-done={downloaded ? "true" : undefined}>
+          <span className="uk-imp-step__no">Шаг 1{downloaded ? " ✓" : ""}</span>
           <b>Скачайте шаблон</b>
           <span>{TEMPLATE}</span>
           <Button
