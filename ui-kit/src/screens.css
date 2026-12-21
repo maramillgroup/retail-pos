@@ -633,6 +633,8 @@ body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; use
 .uk-sh__field .uk-numf { position: relative; padding-bottom: var(--space-5); }
 .uk-sh__field .uk-numf__err { position: absolute; left: 0; bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow: 0 0 0 1px var(--danger); }
+/* Подсказка в пустом поле — бледнее любого значения во всех темах (замечание 45). */
+input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 /* Имя файла: расширение — подписью рядом, а не в поле (замечание 18 к b1.3). */
 .uk-sh__name { display: flex; align-items: center; gap: var(--space-1); }
 .uk-sh__name > input { flex: 1 1 auto; min-width: 0; }

@@ -48,6 +48,7 @@ import {
   openWhatsApp,
   parseMoneyField,
   notFoundText,
+  PHONE_PLACEHOLDER,
   numberText,
   plural,
   useNumbers,
@@ -1076,7 +1077,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
           label="Номер покупателя"
           size={48}
           inputMode="tel"
-          placeholder="+7 7__ ___ __ __"
+          placeholder={PHONE_PLACEHOLDER}
           value={phone}
           onChange={(e) => {
             setPhone(e.target.value);

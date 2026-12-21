@@ -251,3 +251,15 @@ test("231: «✎ Изменить» одного вида в ролях и в к
   await page.mouse.move(5, 500);
   expect(await look()).toBe(card);
 });
+
+test("45: телефон поставщика — подсказка маской, бледнее значения", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Поставщики");
+  await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
+  const card = page.getByRole("dialog", { name: "Новый поставщик" });
+  const phone = card.getByLabel("Телефон");
+  await expect(phone).toHaveAttribute("placeholder", "+7 7__ ___ __ __");
+  const [ph, val] = await phone.evaluate((el) => [getComputedStyle(el, "::placeholder").color, getComputedStyle(el).color]);
+  expect(ph).not.toBe(val);
+  await card.getByRole("button", { name: "Отмена" }).click();
+});
