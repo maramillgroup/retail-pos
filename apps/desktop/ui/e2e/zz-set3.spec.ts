@@ -192,3 +192,16 @@ test("256: история черновика — длинный коммента
   const wrap = history.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
   expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
+
+test("263: история в карточке товара — даты одним начертанием у строк с документом и без", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Товары");
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("A-124");
+  await page.getByRole("table", { name: "Товары" }).getByRole("link").first().click();
+  const history = page.getByRole("table", { name: "История товара" });
+  await expect(history.getByRole("row").nth(1)).toBeVisible();
+  const weights = await history.locator("tbody tr td:first-child").evaluateAll((cells) =>
+    cells.map((td) => getComputedStyle(td.querySelector("a, button") ?? td).fontWeight),
+  );
+  expect(new Set(weights).size).toBe(1);
+});

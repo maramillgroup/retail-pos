@@ -193,6 +193,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-table tr.uk-row:hover td { background: var(--row-hover); }
 .uk-table tr[data-selected="true"] td { background: var(--row-selected); }
 .uk-rowlink { color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; white-space: nowrap; }
+.uk-rowlink--plain { font-weight: inherit; }
 button.uk-rowlink { vertical-align: top; }
 .uk-rowlink::after { content: ""; position: absolute; inset: 0; }
 .uk-rowlink:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; border-radius: var(--radius); }

@@ -10,6 +10,11 @@ export interface Column<T> {
   align?: Align;
   /** Перенос разрешён только длинным текстовым столбцам (8.4). */
   wrap?: boolean;
+  /**
+   * Первый столбец-ссылка обычным начертанием: дата в истории — одинаковая у строк с документом и без
+   * (замечание 263).
+   */
+  plain?: boolean;
   /** Значение для сортировки; без него столбец не сортируется. */
   sortValue?: (row: T) => string | number;
   render: (row: T) => ReactNode;
@@ -290,11 +295,11 @@ export function DataTable<T>({
                 {cols.map((c, i) => (
                   <td key={c.key} data-align={alignOf(c)} data-wrap={c.wrap ? "true" : undefined} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
                     {i === 0 && href ? (
-                      <a className="uk-rowlink" href={href} aria-label={rowLabel?.(r)}>
+                      <a className={c.plain ? "uk-rowlink uk-rowlink--plain" : "uk-rowlink"} href={href} aria-label={rowLabel?.(r)}>
                         {cell(c, r)}
                       </a>
                     ) : i === 0 && onRowClick ? (
-                      <button type="button" className="uk-rowlink" aria-label={rowLabel?.(r)} onClick={() => onRowClick(r)}>
+                      <button type="button" className={c.plain ? "uk-rowlink uk-rowlink--plain" : "uk-rowlink"} aria-label={rowLabel?.(r)} onClick={() => onRowClick(r)}>
                         {cell(c, r)}
                       </button>
                     ) : (

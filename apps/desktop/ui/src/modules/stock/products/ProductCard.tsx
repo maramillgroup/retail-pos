@@ -169,7 +169,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
   const eventColumns: Column<ProductEvent>[] = useMemo(
     () => [
-      { key: "at", title: "Дата и время", width: 160, render: (e) => dateTime(e.at) },
+      // Дата — одним начертанием у строк с документом и без (замечание 263).
+      { key: "at", title: "Дата и время", width: 160, plain: true, render: (e) => dateTime(e.at) },
       // Все строки истории — одинаковым начертанием (замечание 49 к b1.6).
       { key: "event", title: "Событие", render: (e) => e.title },
       { key: "doc", title: "Документ", render: (e) => e.document ?? "—" },
@@ -183,7 +184,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [eventView, saveEventView] = useStoredView("product.history", eventColumns);
   const allColumns: Column<ProductEvent>[] = useMemo(
     () => [
-      { key: "at", title: "Дата", render: (e) => shortDate(e.at) },
+      { key: "at", title: "Дата", plain: true, render: (e) => shortDate(e.at) },
       { key: "event", title: "Событие", wrap: true, render: (e) => allEventText(e) },
       { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: "Количество", render: (e) => qtySigned(e.qty) },
