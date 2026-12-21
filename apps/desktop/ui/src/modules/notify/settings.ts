@@ -35,9 +35,11 @@ export function parseThreshold(unit: string, text: string): number | string {
     const minutes = Math.round(Number(t.replace(",", ".")) * 60);
     return minutes >= 1 ? minutes : "Не меньше 1 минуты";
   }
+  // Минус — «Не меньше 0», а не «Введите целое число» (замечание 333).
+  if (/^[-−]\d+$/.test(t)) return unit === "qty" || unit === "times" ? "Не меньше 1" : "Не меньше 0";
   if (!/^\d+$/.test(t)) return "Введите целое число";
   const n = Number(t);
-  if (unit === "tiyn") return n > 100_000_000 ? "Не больше 100 000 000" : n * 100;
+  if (unit === "tiyn") return n > 100_000_000 ? "Не больше 100\u00a0000\u00a0000" : n * 100;
   if ((unit === "qty" || unit === "times") && n < 1) return "Не меньше 1";
   return n;
 }
@@ -63,4 +65,11 @@ export const timeText = (v: number) => `${pad(Math.floor(v / 60))}:${pad(v % 60)
 export function parseTime(text: string): number | null {
   const r = parseThreshold("minute_of_day", text);
   return typeof r === "number" ? r : null;
+}
+
+/** Порог при наборе: «20000» → «20 000» сразу, до сохранения (замечание 334); остальное — как набрано. */
+export function thresholdInput(unit: string, text: string): string {
+  if (unit !== "tiyn" && unit !== "qty" && unit !== "times") return text;
+  const digits = text.replace(/[\s\u00a0]/g, "");
+  return /^\d+$/.test(digits) ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, " ") : text;
 }

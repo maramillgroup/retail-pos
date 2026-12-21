@@ -1044,16 +1044,22 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-group:first-of-type { border-top: 0; }
 .uk-nset-group__sum { margin-left: auto; color: var(--muted); font-size: var(--text-13); white-space: nowrap; }
 .uk-nset-scroll { overflow-x: auto; }
-.uk-nset-table { width: 100%; border-collapse: collapse; }
+/* Одна сетка во всех разделах: ширины столбцов заданы, «Событие» забирает остальное (замечание 331). */
+.uk-nset-table { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; }
+.uk-nset-table thead th:nth-child(2) { width: 190px; }
+.uk-nset-table thead th:nth-child(3) { width: 130px; }
+.uk-nset-table thead th:nth-child(4) { width: 170px; }
+.uk-nset-table thead th:nth-child(n + 5) { width: 120px; }
 .uk-nset-table th, .uk-nset-table td { padding: 8px 12px; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; white-space: nowrap; }
 .uk-nset-table thead th { color: var(--muted); font-weight: 600; font-size: var(--text-13); border-top: 0; }
-.uk-nset-table tbody th { font-weight: 500; color: var(--ink); white-space: normal; min-width: 200px; }
+.uk-nset-table tbody th { font-weight: 500; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
 .uk-nset-table td[data-check] { text-align: center; }
 .uk-nset-table thead th:nth-child(n + 4) { text-align: center; }
-.uk-nset-th { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Порог: поле и единица в одной строке всегда, ошибка — под ними и не сдвигает единицу (замечание 332). */
+.uk-nset-th { display: inline-grid; grid-template-columns: 96px auto; align-items: center; column-gap: 8px; row-gap: 2px; }
 .uk-nset-th__input { width: 96px; min-height: 40px; text-align: right; }
-.uk-nset-th__unit { color: var(--muted); }
-.uk-nset-th__err { flex-basis: 100%; color: var(--danger); font-size: var(--text-12); }
+.uk-nset-th__unit { color: var(--muted); white-space: nowrap; }
+.uk-nset-th__err { grid-column: 1 / -1; color: var(--danger); font-size: var(--text-12); white-space: normal; }
 .uk-nset-time { display: inline-flex; align-items: center; gap: 8px; }
 .uk-nset-time .uk-fp__input { width: 84px; text-align: center; }
 .uk-nset-tg { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }

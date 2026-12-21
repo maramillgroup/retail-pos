@@ -15,9 +15,10 @@ export function SettingsScreen({ tabs, lead, label, children, after }: { tabs?: 
   );
 }
 
-export function SettingsCard({ title, busy, foot, children }: { title?: string; busy?: boolean; foot?: ReactNode; children: ReactNode }) {
+export function SettingsCard({ title, busy, foot, wide, children }: { title?: string; busy?: boolean; foot?: ReactNode; wide?: boolean; children: ReactNode }) {
+  // `wide` — карточка с таблицей во всю ширину экрана (замечание 331).
   return (
-    <div className="uk-card uk-set-card" aria-busy={busy || undefined}>
+    <div className={wide ? "uk-card uk-set-card uk-set-card--wide" : "uk-card uk-set-card"} aria-busy={busy || undefined}>
       {title && <h2 className="uk-set-card__title">{title}</h2>}
       {children}
       {foot && <div className="uk-set-card__foot">{foot}</div>}
