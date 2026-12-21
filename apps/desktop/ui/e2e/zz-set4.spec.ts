@@ -99,3 +99,24 @@ for (const w of [640, 664])
       expect(overlap).toBeLessThanOrEqual(0);
     }
   });
+
+test("248: списание на 640 px — «×» и «›» в строке видны без прокрутки", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Списание");
+  await page.getByRole("button", { name: "Новое списание", exact: true }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Новое списание", exact: true });
+  if (await menuItem.count()) await menuItem.click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await panel.getByLabel("Найдите товар").fill("Сапоги");
+  await panel.getByRole("button", { name: /, размер / }).first().click();
+  await panel.getByRole("radio", { name: "Брак" }).click();
+  await panel.getByRole("button", { name: /^Добавить в списание/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.setViewportSize({ width: 640, height: 900 });
+  const table = page.getByRole("table", { name: "Позиции документа" });
+  const row = table.locator("tbody tr").first();
+  await expect(row.getByRole("button", { name: /^Убрать из документа/ })).toBeInViewport();
+  const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
+  await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});

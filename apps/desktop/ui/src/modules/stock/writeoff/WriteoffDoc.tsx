@@ -450,6 +450,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
     {
       key: "reason",
+      // Прячется последним и только когда строка не помещается: «×» и «›» важнее (замечание 248).
+      hideBelow: 1,
       title: "Причина",
       render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === "брак" ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
     },
