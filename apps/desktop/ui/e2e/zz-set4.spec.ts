@@ -201,3 +201,14 @@ test("311: жест «назад» двумя пальцами с инерцие
   await page.waitForTimeout(500);
   await expect(crumbs).toContainText("Списание");
 });
+
+test("313: индикатор связи на всех экранах — точка и «На связи», как в кассе", async ({ page }) => {
+  await enter(page);
+  const top = page.getByRole("banner", { name: "Верхняя полоса" });
+  for (const tab of ["Товары", "Приход"]) {
+    await stockTab(page, tab);
+    await expect(top.getByRole("img", { name: "На связи" })).toBeVisible();
+    await expect(top.locator(".uk-link__text")).toHaveText("На связи");
+    expect(await top.locator(".uk-link__dot").evaluate((el) => getComputedStyle(el).animationName)).not.toBe("none");
+  }
+});

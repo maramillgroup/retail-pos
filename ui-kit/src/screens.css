@@ -801,7 +801,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__dot { width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--on-rmk); border-radius: var(--radius-pill); background: var(--rmk-online); }
 /* Зелёная мигает — на связи; красная — нет связи (ТЗ ревизии 255). */
 .uk-rmk__net[data-online="true"] .uk-rmk__dot { animation: uk-link-pulse 1.6s ease-in-out infinite; }
-.uk-rmk__net[data-online="false"] .uk-rmk__dot { background: var(--danger-strong); }
+.uk-rmk__net[data-online="false"] .uk-rmk__dot { background: var(--danger-strong); animation: uk-link-pulse 1.4s ease-in-out infinite; }
 .uk-rmk__grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; padding: 12px; }
 .uk-rmk__check { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .uk-rmk__side { min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 4px; margin: -4px; }
@@ -979,9 +979,11 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 /* Связь с сервером учёта в верхней полосе (замечание 313): красная пульсирующая точка без связи. */
 .uk-link { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 0 8px; font-size: var(--text-13); font-weight: 600; color: var(--ink); }
 .uk-link__dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--ok); }
+/* Одинаково в кассе и на остальных экранах: зелёная мигает — на связи, красная мигает — нет связи (замечание 313). */
+.uk-link__dot { animation: uk-link-pulse 1.6s ease-in-out infinite; }
 .uk-link[data-offline] .uk-link__dot { background: var(--offline); animation: uk-link-pulse 1.4s ease-in-out infinite; }
 @keyframes uk-link-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
-@media (prefers-reduced-motion: reduce) { .uk-link[data-offline] .uk-link__dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .uk-link__dot, .uk-rmk__dot { animation: none !important; } }
 @media (max-width: 760px) { .uk-link__text { display: none; } }
 
 /* Уведомления (ADR-0046; макет TopBar): колокольчик со счётчиком, центр уведомлений под верхней полосой. */

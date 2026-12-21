@@ -90,6 +90,10 @@ export function PosLink({ online }: { online: boolean }) {
   return (
     <span className="uk-rmk__net" data-online={online ? "true" : "false"} role="img" aria-label={text} title={text}>
       <span className="uk-rmk__dot" aria-hidden="true" />
+      {/* Подпись — как у точки связи в верхней полосе (замечание 313); на узком окне — только точка. */}
+      <span className="uk-rmk__net-text" aria-hidden="true">
+        {text}
+      </span>
     </span>
   );
 }
