@@ -67,10 +67,10 @@ test("239: «Добавить в …» без количества — один�
   const addW = writeoff.getByRole("button", { name: /^Добавить в списание/ });
   await expect(addW).toHaveText("Добавить в списание");
   await expect(addW).toBeEnabled();
+  // Вид одинаковый: тот же класс, цвет и прозрачность кнопки (без наведения мыши).
+  expect(await look(addW)).toBe(lookR);
   await addW.click();
   await expect(writeoff.getByRole("alert").filter({ hasText: "Найдите товар" })).toBeVisible();
-  // Вид одинаковый: тот же класс, цвет и прозрачность кнопки.
-  expect(await look(addW)).toBe(lookR);
 });
 
 test("240: поиск товара в приходе и в списании — одна и та же строка найденного товара", async ({ page }) => {
