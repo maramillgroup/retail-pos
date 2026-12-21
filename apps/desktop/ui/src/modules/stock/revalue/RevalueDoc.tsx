@@ -423,16 +423,16 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const lineColumns: Column<Line>[] = [
     { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={session} line={l} /> },
-    { key: "size", width: 96, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
-    { key: "qty", width: 110, title: "Количество", render: (l) => <b>{l.qty}</b> },
-    { key: "place", width: 90, hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "old", width: 130, title: "Было", render: (l) => <span className="uk-rv-money">{formatMoney(l.sale_price)}</span> },
-    { key: "new", width: 130, title: "Стало", render: (l) => <b className="uk-rv-money">{formatMoney(l.new_price)}</b> },
+    { key: "size", width: 80, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
+    { key: "qty", width: 90, title: "Количество", render: (l) => <b>{l.qty}</b> },
+    { key: "place", width: 80, hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
+    { key: "old", width: 110, title: "Было", render: (l) => <span className="uk-rv-money">{formatMoney(l.sale_price)}</span> },
+    { key: "new", width: 110, title: "Стало", render: (l) => <b className="uk-rv-money">{formatMoney(l.new_price)}</b> },
     // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
-    { key: "reason", width: 150, hideBelow: 900, title: "Причина", wrap: true, render: (l) => reasonOf(l) || "—" },
+    { key: "reason", width: 130, hideBelow: 900, title: "Причина", wrap: true, render: (l) => reasonOf(l) || "—" },
     // Плашка «−58,3 %» не обрезается: столбец не уже её (замечание 11).
     { key: "pct", width: 90, hideBelow: 760, title: "Изменение", minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
-    { key: "sum", width: 160, title: "Сумма изменения", align: "right", render: (l) => <b className="uk-rv-money">{money(l.amount, true)}</b> },
+    { key: "sum", width: 130, title: "Сумма изменения", align: "right", render: (l) => <b className="uk-rv-money">{money(l.amount, true)}</b> },
     {
       key: "x",
       title: "",
