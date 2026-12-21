@@ -133,3 +133,16 @@ test("249: масштаб 115 %, 640 px — товары помещаются в
   await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.evaluate(() => delete document.documentElement.dataset.scale);
 });
+
+for (const w of [760, 800, 830])
+  test(`102: карточка товара на ${w} px — подписи данных целиком`, async ({ page }) => {
+    await enter(page);
+    await stockTab(page, "Товары");
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("A-124");
+    await page.getByRole("table", { name: "Товары" }).getByRole("link").first().click();
+    await page.setViewportSize({ width: w, height: 900 });
+    const labels = page.locator(".uk-card-scr__field dt");
+    await expect(labels.first()).toBeVisible();
+    for (const clipped of await labels.evaluateAll((dts) => dts.filter((d) => d.scrollWidth > d.clientWidth + 1).map((d) => d.textContent)))
+      expect(clipped, "подпись обрезана").toBeNull();
+  });
