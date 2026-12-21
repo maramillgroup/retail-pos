@@ -714,6 +714,25 @@ async fn search_history_and_labels_for_screens() {
         card.body["skus"][0]["barcodes"][0]["code"].as_str().unwrap().to_owned()
     };
 
+    // 309: пол — в строке списка товаров и фильтр по нему.
+    let female = get(&app, &owner, "/api/v1/stock/catalog?gender=female").await;
+    assert_eq!(female.status, StatusCode::OK, "{:?}", female.body);
+    let rows = female.body["rows"].as_array().unwrap();
+    assert!(
+        !rows.is_empty() && rows.iter().all(|r| r["gender"] == "female"),
+        "{:?}",
+        female.body
+    );
+    let male = get(&app, &owner, "/api/v1/stock/catalog?gender=male").await;
+    assert!(
+        male.body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["gender"] == "male")
+    );
+    assert!(male.body["rows"].as_array().unwrap().len() < rows.len() || rows.iter().all(|r| r["gender"] == "female"));
+
     // Поиск по части артикула и по штрихкоду — с остатками по размерам; одна буква — пусто.
     for q in ["bt-0", "Ботиль", barcode37.as_str()] {
         let found = get(&app, &seller, &format!("/api/v1/stock/products?q={}", urlencode(q))).await;
