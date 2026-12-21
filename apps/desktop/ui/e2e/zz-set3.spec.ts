@@ -111,8 +111,8 @@ test("242: переоценка — поле «%» вровень с новой 
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel("Найдите товар").fill("Сапоги");
   await panel.getByRole("option").first().click();
-  const price = await panel.getByLabel("Новая цена").boundingBox();
-  const pct = await panel.getByLabel("Изменение, %").boundingBox();
+  const price = await panel.getByRole("textbox", { name: "Новая цена", exact: true }).boundingBox();
+  const pct = await panel.getByRole("textbox", { name: "Изменение, %", exact: true }).boundingBox();
   expect(Math.abs((price?.height ?? 0) - (pct?.height ?? 1))).toBeLessThan(1);
   expect(Math.abs((price?.y ?? 0) - (pct?.y ?? 1))).toBeLessThan(1);
 });
