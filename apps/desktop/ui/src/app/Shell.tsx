@@ -495,9 +495,11 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       }
     };
     // Свайп двумя пальцами вбок — если под курсором нечего прокручивать вбок (таблица прокручивается сама).
+    // Одно движение — один шаг (замечание 311): после шага жест «занят», пока идут события прокрутки (в том числе
+    // инерция тачпада); новый шаг — только после паузы.
     let sum = 0;
     let last = 0;
-    let fired = 0;
+    let busy = false;
     const scrollsSideways = (t: EventTarget | null) => {
       for (let el = t instanceof Element ? t : null; el; el = el.parentElement) {
         if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
@@ -507,11 +509,14 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 2 || scrollsSideways(e.target)) return;
       const now = e.timeStamp;
-      if (now - last > 250) sum = 0;
+      const pause = now - last > 300;
       last = now;
+      if (busy && !pause) return;
+      busy = false;
+      if (pause) sum = 0;
       sum += e.deltaX;
-      if (now - fired < 800 || Math.abs(sum) < 160) return;
-      fired = now;
+      if (Math.abs(sum) < 160) return;
+      busy = true;
       if (sum < 0) window.history.back();
       else window.history.forward();
       sum = 0;

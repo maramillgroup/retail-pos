@@ -182,3 +182,22 @@ test("77: «Не больше 100 000 000 ₸» — одной строкой", 
   });
   expect(lines).toBe(1);
 });
+
+test("311: жест «назад» двумя пальцами с инерцией — один шаг", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  await stockTab(page, "Списание");
+  await stockTab(page, "Переоценка");
+  const crumbs = page.getByRole("navigation", { name: "Где вы" });
+  await expect(crumbs).toContainText("Переоценка");
+  // Пустое место страницы — под курсором нечего прокручивать вбок.
+  await page.mouse.move(700, 120);
+  // Одно движение: 1,5 с событий вбок, как тачпад с инерцией.
+  for (let i = 0; i < 50; i++) {
+    await page.mouse.wheel(-40, 0);
+    await page.waitForTimeout(30);
+  }
+  await expect(crumbs).toContainText("Списание");
+  await page.waitForTimeout(500);
+  await expect(crumbs).toContainText("Списание");
+});
