@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { DataTable, FilterField, FilterPanel, FoundLine, ListScreen, PickList, StatusPill, formatMoney, plural, type Column, filtersDiffer } from "@retail/ui-kit";
+import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, ListScreen, PickList, StatusPill, formatMoney, plural, type Column, type SortState, filtersDiffer } from "@retail/ui-kit";
 import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/client";
 import { useLink } from "../../api/link";
+import { useStoredView } from "../stock/receipt/ReceiptDoc";
 
 interface Filters {
   days: string;
@@ -61,6 +62,9 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
   const [list, setList] = useState<ReceiptList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  // ⚙ столбцов, сортировка и выбор строк — как в «Товарах» (замечание 370).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<SortState | null>(null);
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
@@ -99,8 +103,8 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
   ];
   const rows = list?.rows ?? [];
   const columns: Column<ReceiptRow>[] = [
-    { key: "no", title: "Чек", render: (r) => <b>{receiptNo(r.kind, r.number)}</b> },
-    { key: "at", title: "Время", render: (r) => receiptTime(r.at) },
+    { key: "no", title: "Чек", sortValue: (r) => r.number ?? 0, render: (r) => <b>{receiptNo(r.kind, r.number)}</b> },
+    { key: "at", title: "Время", sortValue: (r) => r.at, render: (r) => receiptTime(r.at) },
     { key: "kind", title: "Тип", render: (r) => <StatusPill kind={r.kind === "return" ? "warn" : "ok"}>{r.kind === "return" ? "Возврат" : "Продажа"}</StatusPill> },
     {
       key: "items",
@@ -115,11 +119,13 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
         </span>
       ),
     },
-    { key: "seller", title: "Продавец", render: (r) => r.seller ?? "—" },
+    { key: "seller", title: "Продавец", sortValue: (r) => r.seller ?? "", render: (r) => r.seller ?? "—" },
     { key: "pay", title: "Оплата", render: (r) => PAY_TEXT[r.pay] ?? "—" },
     { key: "channel", title: "Канал", render: () => "Магазин" },
-    { key: "sum", title: "Сумма", align: "right", render: (r) => <b>{r.kind === "return" ? `−${formatMoney(r.total)}` : formatMoney(r.total)}</b> },
+    { key: "sum", title: "Сумма", align: "right", sortValue: (r) => (r.kind === "return" ? -r.total : r.total), render: (r) => <b>{r.kind === "return" ? `−${formatMoney(r.total)}` : formatMoney(r.total)}</b> },
   ];
+  const [view, saveView] = useStoredView("sales.receipts", columns);
+  const chosen = rows.filter((r) => selected.has(r.id));
   return (
     <ListScreen
       offline={link.offline}
@@ -134,7 +140,18 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
           if (!open) setDraft(filters);
           setOpen(!open);
         },
-        columns: null,
+        columns: (
+          <ColumnsMenu
+            columns={view.order
+              .map((k) => columns.find((c) => c.key === k))
+              .filter((c): c is Column<ReceiptRow> => Boolean(c))
+              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "no" }))}
+            order={view.order}
+            hidden={view.hidden}
+            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
+            onReset={() => saveView(null)}
+          />
+        ),
       }}
       filters={
         open && (
@@ -163,7 +180,12 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
             filtered
             count={`${rows.length} ${plural(rows.length, CHECKS)}`}
             rest={[`продажи ${formatMoney(list.sales_total)}`, `возвраты ${formatMoney(list.returns_total)}`]}
-            selected={null}
+            selected={chosen.length ? [String(chosen.length)] : null}
+            actions={
+              <IconButton label="Снять выбор" onClick={() => setSelected(new Set())}>
+                <Icon name="close" size={16} strokeWidth={2} />
+              </IconButton>
+            }
           />
         )
       }
@@ -185,6 +207,12 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
         rows={rows}
         rowKey={(r) => r.id}
         rowLabel={(r) => `${r.kind === "return" ? "Возврат" : "Чек"} ${receiptNo(r.kind, r.number)}`}
+        order={view.order}
+        hidden={view.hidden}
+        sort={sort}
+        onSortChange={setSort}
+        selected={selected}
+        onSelect={setSelected}
         onRowClick={(r) => {
           window.location.hash = `#/sales/checks/${r.id}`;
         }}

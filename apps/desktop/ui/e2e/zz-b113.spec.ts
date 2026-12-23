@@ -161,3 +161,25 @@ test("368: карточка возврата — «По чеку №» и «См
   await fields.getByRole("link", { name: /^По чеку № \d+$/ }).click();
   await expect(page.getByRole("navigation", { name: "Где вы" })).toContainText(/Чек №/);
 });
+
+test("369, 370: «Деньги › Касса» — «№ смены», пустое «—»; «Продажи › Чеки» и смены — ⚙ столбцов и выбор строк", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/money");
+  const shifts = page.getByRole("table", { name: "Смены" });
+  await expect(shifts.locator("tbody tr").first()).toBeVisible();
+  await expect(shifts.getByRole("columnheader", { name: /№ смены/ })).toBeVisible();
+  await expect(shifts.locator("tbody")).not.toContainText(/^нет$/);
+  expect(await shifts.locator("tbody td").evaluateAll((tds) => tds.filter((td) => td.textContent?.trim() === "нет").length)).toBe(0);
+  await expect(page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" })).toBeVisible();
+  await shifts.locator("tbody tr").first().getByRole("checkbox").check();
+  await expect(page.getByText(/^Выбрано: 1/)).toBeVisible();
+
+  await go(page, "#/sales");
+  const checks = page.getByRole("table", { name: "Чеки" });
+  await expect(checks.locator("tbody tr").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" })).toBeVisible();
+  await checks.locator("tbody tr").first().getByRole("checkbox").check();
+  await expect(page.getByText(/^Выбрано: 1/)).toBeVisible();
+  await page.getByRole("button", { name: "Снять выбор" }).click();
+  await expect(page.getByText(/^Выбрано:/)).toHaveCount(0);
+});
