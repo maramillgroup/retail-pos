@@ -1,0 +1,14 @@
+name: tmp strings
+on: { push: { branches: [feat/strings-ru-kk] } }
+permissions: { contents: read }
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i -g pnpm@9.15.4 && pnpm install --frozen-lockfile
+      - run: cd apps/desktop/ui && (node scripts/strings.mjs --json strings.json || true)
+      - uses: actions/upload-artifact@v4
+        with: { name: strings, path: apps/desktop/ui/strings.json }
