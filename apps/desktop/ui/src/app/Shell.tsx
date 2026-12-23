@@ -212,6 +212,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     const narrowed = narrow && !was.narrow;
     if (!narrowed && !(was.inPos && !inPos)) return;
     setPeek(false);
+    // До замеров: они уже запускают анимацию.
+    const shell = document.querySelector(".uk-shell");
+    if (narrowed) shell?.setAttribute("data-no-slide", "");
     const at = mouse.current;
     const on = (sel: string) => {
       const r = document.querySelector(sel)?.getBoundingClientRect();
@@ -219,8 +222,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     };
     if (on("[data-menu-toggle]") || on(".uk-sb__nav")) armHover(at);
     if (!narrowed) return;
-    const shell = document.querySelector(".uk-shell");
-    shell?.setAttribute("data-no-slide", "");
     const t = window.setTimeout(() => shell?.removeAttribute("data-no-slide"), 100);
     return () => {
       window.clearTimeout(t);
