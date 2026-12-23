@@ -111,10 +111,16 @@ test("242: переоценка — поле «%» вровень с новой 
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel("Найдите товар").fill("Сапоги");
   await panel.getByRole("option").first().click();
-  const price = await panel.getByRole("textbox", { name: "Новая цена", exact: true }).boundingBox();
-  const pct = await panel.getByRole("textbox", { name: "Изменение, %", exact: true }).boundingBox();
-  expect(Math.abs((price?.height ?? 0) - (pct?.height ?? 1))).toBeLessThan(1);
-  expect(Math.abs((price?.y ?? 0) - (pct?.y ?? 1))).toBeLessThan(1);
+  // Оба поля — одним замером: панель может прокручиваться к полю цены, пока идут два отдельных замера.
+  await expect(panel.getByRole("textbox", { name: "Изменение, %", exact: true })).toBeVisible();
+  const [price, pct] = await panel.locator(".uk-rv-price").evaluate((row) =>
+    ["Новая цена", "Изменение, %"].map((name) => {
+      const r = row.querySelector(`input[aria-label="${name}"]`)?.getBoundingClientRect();
+      return { y: r?.top ?? -999, height: r?.height ?? -999 };
+    }),
+  );
+  expect(Math.abs(price.height - pct.height)).toBeLessThan(1);
+  expect(Math.abs(price.y - pct.y)).toBeLessThan(1);
 });
 
 test("243: причина в списании — наведение и фокус на таблетке не выглядят как выбор", async ({ page }) => {

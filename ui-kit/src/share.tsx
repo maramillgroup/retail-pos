@@ -1,4 +1,5 @@
 import { Button, SelectBox } from "./components";
+import { rememberShareAnchor } from "./native";
 import { useBackdropClose } from "./backdrop";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
@@ -159,6 +160,7 @@ export function ShareDialog({
   const copiesError = numberError(copiesText, COPIES);
   // Одно окно, внизу «Печать · Поделиться · Сохранить» — одинаково на Mac и Windows (ADR-0044 п. 3, замечание 329).
   const go = (output: ShareOutput, e: { currentTarget: HTMLElement }) => {
+    if (output === "share") rememberShareAnchor(e.currentTarget);
     const bad = output === "print" ? copiesError : nameError;
     if (bad) {
       e.currentTarget.closest(".uk-sh")?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();

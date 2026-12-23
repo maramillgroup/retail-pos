@@ -5213,3 +5213,60 @@ async fn markup_and_selection_totals_on_server() {
     );
     t.drop().await;
 }
+
+/// Замечание 376 (ТЗ §10.3): настройки чека магазина — текст внизу, размер текста, логотип; читает продавец,
+/// меняет только право «Компания»; длинный текст и неизвестный размер — ошибка.
+#[tokio::test]
+async fn receipt_settings_footer_size_logo() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let d = get(&app, &seller, "/api/v1/core/settings/receipt").await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    assert_eq!(
+        d.body,
+        json!({ "footer": "Спасибо за покупку!", "text_size": "m", "logo_file_id": null })
+    );
+    let logo = uuid::Uuid::now_v7();
+    let saved = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/receipt",
+        json!({ "footer": "  Обмен — 14 дней  ", "text_size": "l", "logo_file_id": logo }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["footer"], "Обмен — 14 дней");
+    let r = get(&app, &seller, "/api/v1/core/settings/receipt").await;
+    assert_eq!(
+        (r.body["text_size"].as_str(), r.body["logo_file_id"].as_str()),
+        (Some("l"), Some(logo.to_string().as_str()))
+    );
+    let long = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/receipt",
+        json!({ "footer": "я".repeat(201), "text_size": "m", "logo_file_id": null }),
+    )
+    .await;
+    assert_eq!(long.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let size = post(
+        &app,
+        &owner,
+        "/api/v1/core/settings/receipt",
+        json!({ "footer": "", "text_size": "xl", "logo_file_id": null }),
+    )
+    .await;
+    assert_eq!(size.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let denied = post(
+        &app,
+        &seller,
+        "/api/v1/core/settings/receipt",
+        json!({ "footer": "", "text_size": "m", "logo_file_id": null }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    t.drop().await;
+}

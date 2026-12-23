@@ -548,7 +548,8 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     .bind(c.store_id)
     .fetch_all(&mut *conn)
     .await?;
-    let today = chrono::Utc::now().date_naive();
+    let offset = module_core::settings::tenant_offset(&mut *conn).await?;
+    let today = chrono::Utc::now().with_timezone(&offset).date_naive();
     for k in left {
         let size = k.size_label.clone().unwrap_or_else(|| "—".into());
         if k.qty < 0 {
@@ -711,7 +712,9 @@ pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
         let at = threshold.unwrap_or(23 * 60);
         if i64::from(s.local_minute) >= at {
             let title = format!("Смена № {} не закрыта к {:02}:{:02}", s.number, at / 60, at % 60);
-            let sub = format!("открыта {}", s.opened_at.format("%d.%m в %H:%M UTC"));
+            // По часовому поясу магазина, не UTC (замечание 360).
+            let offset = module_core::settings::tenant_offset(&mut tx).await?;
+            let sub = format!("открыта {}", module_core::settings::local_text(s.opened_at, offset));
             n += create(
                 &mut tx,
                 s.tenant_id,
@@ -769,7 +772,8 @@ pub async fn backup_failed(db: &Db, tenant: Uuid) -> AppResult<usize> {
         return Ok(0);
     };
     let mut tx = db.tenant_tx(tenant).await?;
-    let today = chrono::Utc::now().date_naive();
+    let offset = module_core::settings::tenant_offset(&mut tx).await?;
+    let today = chrono::Utc::now().with_timezone(&offset).date_naive();
     let n = create(
         &mut tx,
         tenant,

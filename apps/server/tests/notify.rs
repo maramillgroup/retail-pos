@@ -428,6 +428,27 @@ async fn staff_and_system_events() {
     let open = of(&items, "pos.shift_open");
     assert_eq!(open.len(), 1, "{items:?}");
     assert_eq!(open[0]["title"], "Смена № 1 не закрыта к 00:00");
+    // 360: время открытия — по часовому поясу магазина, без «UTC».
+    let opened_at: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT opened_at FROM shifts WHERE tenant_id = $1 ORDER BY opened_at DESC LIMIT 1")
+            .bind(s.tenant_id)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    let tz: String = sqlx::query_scalar("SELECT timezone FROM tenants WHERE id = $1")
+        .bind(s.tenant_id)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let local: String = sqlx::query_scalar(
+        "SELECT to_char($1 AT TIME ZONE $2, 'DD.MM') || ' в ' || to_char($1 AT TIME ZONE $2, 'HH24:MI')",
+    )
+    .bind(opened_at)
+    .bind(&tz)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(open[0]["sub"], format!("открыта {local}"), "{tz}");
     assert_eq!(unread(&app, &seller).await.0, 0);
 
     // Нет связи 30 минут — рано; 2 часа — всем ролям, раз на перерыв связи.

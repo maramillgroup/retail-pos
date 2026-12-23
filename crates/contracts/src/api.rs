@@ -162,6 +162,36 @@ impl Default for NumberSettings {
     }
 }
 
+/// «Настройки › Печать › Чек» (ТЗ §10.3, ADR-0039 п. 2; замечание 376): общие для магазина — текст внизу чека,
+/// размер текста, логотип. Лента и принтер — настройка компьютера кассы.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReceiptSettings {
+    /// Текст внизу чека, до 200 знаков; пусто — без текста.
+    #[serde(default)]
+    pub footer: String,
+    /// Размер текста: `s` — мелкий, `m` — обычный, `l` — крупный.
+    #[serde(default = "medium")]
+    pub text_size: String,
+    /// Логотип — файл, загруженный через `/core/files`; нет — без логотипа.
+    #[serde(default)]
+    pub logo_file_id: Option<Uuid>,
+}
+
+fn medium() -> String {
+    "m".into()
+}
+
+impl Default for ReceiptSettings {
+    fn default() -> Self {
+        ReceiptSettings {
+            footer: "Спасибо за покупку!".into(),
+            text_size: medium(),
+            logo_file_id: None,
+        }
+    }
+}
+
 /// Записать настройку; `value` пусто — удалить.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

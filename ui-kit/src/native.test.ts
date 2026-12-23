@@ -59,9 +59,10 @@ describe("печать и PDF в окне программы (ADR-0031 п. 1–2
     const done = vi.fn();
     outputSheet({ output: "share", file: "pdf", fileName: "Приходы" }, sheetPaper("A4", "portrait", "normal"), done);
     await vi.waitFor(() => expect(done).toHaveBeenCalled());
-    expect(calls[0]).toEqual({ cmd: "share_pdf", args: { name: "Приходы.pdf", paper: sheetPaper("A4", "portrait", "normal") } });
+    // 373: место кнопки «Поделиться» — для меню служб Mac; без нажатой кнопки — нет.
+    expect(calls[0]).toEqual({ cmd: "share_pdf", args: { name: "Приходы.pdf", paper: sheetPaper("A4", "portrait", "normal"), at: null } });
     outputFile({ output: "share" }, "Приходы.xlsx", new Uint8Array([1, 2]), "application/x");
-    await vi.waitFor(() => expect(calls[1]).toEqual({ cmd: "share_file", args: { name: "Приходы.xlsx", data: [1, 2] } }));
+    await vi.waitFor(() => expect(calls[1]).toEqual({ cmd: "share_file", args: { name: "Приходы.xlsx", data: [1, 2], at: null } }));
   });
 
   it("список принтеров: в браузере нет (null), в программе — от системы", async () => {

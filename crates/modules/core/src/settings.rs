@@ -50,6 +50,39 @@ pub async fn save_numbers(
     put(conn, tenant_id, NUMBERS, &v, by).await
 }
 
+/// «Настройки › Печать › Чек» магазина (замечание 376); не задано — «Спасибо за покупку!», обычный размер.
+pub async fn receipt(conn: &mut PgConnection) -> AppResult<contracts::api::ReceiptSettings> {
+    Ok(get(conn, RECEIPT)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default())
+}
+
+/// Записать настройки чека: текст внизу — до 200 знаков, размер — `s`, `m` или `l`.
+pub async fn save_receipt(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    r: &contracts::api::ReceiptSettings,
+    by: Uuid,
+) -> AppResult<contracts::api::ReceiptSettings> {
+    let footer = r.footer.trim().to_owned();
+    if footer.chars().count() > 200 {
+        return Err(platform::AppError::Validation(
+            "Текст внизу чека — до 200 знаков".into(),
+        ));
+    }
+    if !["s", "m", "l"].contains(&r.text_size.as_str()) {
+        return Err(platform::AppError::Validation(
+            "Размер текста — мелкий, обычный или крупный".into(),
+        ));
+    }
+    let r = contracts::api::ReceiptSettings { footer, ..r.clone() };
+    let v = serde_json::to_value(&r).map_err(|e| platform::AppError::Internal(e.to_string()))?;
+    put(conn, tenant_id, RECEIPT, &v, by).await?;
+    Ok(r)
+}
+
+const RECEIPT: &str = "receipt";
 const NUMBERS: &str = "numbers";
 
 /// Значение ключа или `None`.
@@ -80,4 +113,22 @@ pub async fn put(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// Смещение часового пояса магазина от UTC сейчас (в Казахстане без перехода на летнее время): даты и время в
+/// текстах сервера — по магазину, а не по UTC (замечание 360). Вне транзакции магазина — UTC.
+pub async fn tenant_offset(conn: &mut PgConnection) -> AppResult<chrono::FixedOffset> {
+    let secs: Option<i32> = sqlx::query_scalar(
+        "SELECT EXTRACT(EPOCH FROM (now() AT TIME ZONE timezone) - (now() AT TIME ZONE 'UTC'))::int
+         FROM tenants WHERE id = app_tenant()",
+    )
+    .fetch_optional(conn)
+    .await?;
+    let utc = chrono::FixedOffset::east_opt(0).ok_or_else(|| platform::AppError::Internal("смещение UTC".into()))?;
+    Ok(secs.and_then(chrono::FixedOffset::east_opt).unwrap_or(utc))
+}
+
+/// «20.12 в 22:13» — по часовому поясу магазина.
+pub fn local_text(at: chrono::DateTime<chrono::Utc>, offset: chrono::FixedOffset) -> String {
+    at.with_timezone(&offset).format("%d.%m в %H:%M").to_string()
 }

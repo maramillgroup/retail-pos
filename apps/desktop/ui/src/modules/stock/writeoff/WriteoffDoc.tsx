@@ -206,7 +206,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     void load();
   }, [load]);
 
-  const save = useCallback(async () => {
+  const saveNow = useCallback(async () => {
     const d0 = docRef.current;
     if (!d0) return;
     const mine = edits.current;
@@ -218,6 +218,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       setDoc(d);
       // История — сразу: что добавлено, убрано, изменено (замечание 237).
       void loadHistory();
+      savedEdits.current = mine;
       if (edits.current === mine) {
         // Ответ сервера несёт расчёт: себестоимость, остаток и поставщика по строкам.
         setLines(linesFrom(d));
@@ -235,6 +236,17 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       }
     }
   }, [session, id, loadHistory]);
+  // Сохранения идут по очереди, и добавление товара ждёт идущее сохранение: иначе товар уходит со старой версией
+  // документа — «Документ изменили на другом компьютере» (найдено аудитом на медленном прогоне, 23.12).
+  const inflight = useRef<Promise<void>>(Promise.resolve());
+  const savedEdits = useRef(0);
+  const save = useCallback(() => {
+    const p = inflight.current.then(saveNow);
+    inflight.current = p.catch(() => undefined);
+    return p;
+  }, [saveNow]);
+  const stateRef = useRef(saveState);
+  stateRef.current = saveState;
 
   // Автосохранение через секунду после изменения (ТЗ 7.1).
   useEffect(() => {
@@ -255,7 +267,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   };
   const undoRm = useUndoRemove<Line>(setLines, touch);
   const flush = async () => {
-    if (saveState === "dirty" || saveState === "error") await save();
+    await inflight.current;
+    if (edits.current !== savedEdits.current || stateRef.current === "error") await save();
   };
 
   const draft = doc?.status === "draft";

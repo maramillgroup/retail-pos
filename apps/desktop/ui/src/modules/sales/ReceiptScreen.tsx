@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Banner, CardScreen, DataTable, DocHeader, DocSection, DocTotals, Skeleton, StatusPill, formatDateTime, formatMoney, plural, type Column } from "@retail/ui-kit";
 import { api, RequestError, type CheckLineView, type CheckView } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
@@ -39,7 +39,9 @@ export function ReceiptScreen({ session, id, onLock }: { session: string; id: st
     { key: "disc", title: "Скидка", align: "right", render: (l) => (l.discount > 0 ? `−${formatMoney(l.discount)}` : "—") },
     { key: "sum", title: "Сумма", align: "right", render: (l) => <b>{formatMoney(l.amount)}</b> },
   ];
-  const pays = c.payments.map((p) => ({ label: PAY_TEXT[p.method] ?? p.method, value: formatMoney(p.amount) }));
+  // У возврата деньги уходят покупателю — суммы оплаты с минусом, как «Итого» (замечание 368).
+  const pays = c.payments.map((p) => ({ label: PAY_TEXT[p.method] ?? p.method, value: ret ? `−${formatMoney(p.amount)}` : formatMoney(p.amount) }));
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   return (
     <CardScreen
       header={
@@ -55,13 +57,17 @@ export function ReceiptScreen({ session, id, onLock }: { session: string; id: st
         ["Кассир", c.cashier],
         ["Покупатель", "—"],
         ["Канал", "Магазин"],
-        ["Смена", `№ ${c.shift_number}`],
+        // Смена и исходный чек — ссылками (замечание 368).
+        ["Смена", <a href={`#/money/shifts/${c.shift_id}`}>{`Смена № ${c.shift_number}`}</a>],
         ["Фискальный чек", c.fiscal_number ?? "—"],
         ...(ret
           ? ([
-              ["По чеку", c.original_number !== null ? `№ ${c.original_number}` : "—"],
-              ["Причина возврата", c.return_reason ?? "—"],
-            ] as [string, string][])
+              [
+                "По чеку",
+                c.original_check_id && c.original_number !== null ? <a href={`#/sales/checks/${c.original_check_id}`}>{`По чеку № ${c.original_number}`}</a> : "—",
+              ],
+              ["Причина возврата", c.return_reason ? cap(c.return_reason) : "—"],
+            ] as [string, ReactNode][])
           : []),
       ]}
     >

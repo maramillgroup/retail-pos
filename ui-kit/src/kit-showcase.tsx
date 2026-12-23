@@ -171,7 +171,7 @@ export function KitShowcase() {
         <h1 className="uk-kit__h1">Витрина ui-kit</h1>
         {/* Разделы витрины — те же «Вкладки», что в приложении: лента со стрелками на узком окне (ADR-0036 п. 8). */}
         <SectionTabs label="Раздел витрины" current={part} tabs={PARTS.map(([key, label]) => ({ key, label }))} onSelect={(k) => setPart(k as Part)} />
-        {/* Все семь тем (ADR-0045): та же деталь, что в «Внешний вид». */}
+        {/* Все девять тем (ADR-0045): та же деталь, что в «Внешний вид». */}
         <ThemePicker value={theme} onChange={setTheme} />
       </div>
       {part === "tokens" && <Tokens />}

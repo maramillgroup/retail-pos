@@ -165,7 +165,8 @@ test("набор 1: закрытие смены, размен на завтра,
   await go(page, "#/money");
   await expect(page.getByRole("group", { name: "Касса сейчас" })).toBeVisible();
   const shifts = page.getByRole("table", { name: "Смены" });
-  await shifts.getByRole("row", { name: /^Смена № \d+/ }).first().click();
+  // В строке теперь галочка выбора (замечание 370) — открываем по ссылке строки.
+  await shifts.getByRole("button", { name: /^Смена № \d+/ }).first().click();
   await expect(page).toHaveURL(/#\/money\/shifts\/[0-9a-f-]{36}$/);
   const cash = page.getByRole("table", { name: "Наличные за смену" });
   await expect(cash.getByRole("row", { name: /Продажи наличными · \d+ чек/ })).toBeVisible();
@@ -176,7 +177,7 @@ test("набор 1: закрытие смены, размен на завтра,
   // «Продажи › Чеки» — чек в списке, строка открывает чек.
   await go(page, "#/sales");
   const checks = page.getByRole("table", { name: "Чеки" });
-  await checks.getByRole("row", { name: /^Чек № \d+/ }).first().click();
+  await checks.getByRole("button", { name: /^Чек № \d+/ }).first().click();
   await expect(page).toHaveURL(/#\/sales\/checks\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: /^Чек № \d+/ })).toBeVisible();
   await expect(page.getByRole("table", { name: "Товары" })).toBeVisible();

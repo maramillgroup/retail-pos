@@ -41,12 +41,15 @@ const TABLE: [string, string, string][] = [
   ["dusk", "Сумерки", "#252C38 #303947 #E7EBF0 #A9B3BF #7FB2E5 #0F1B28 #D73D2E #404A5A #34465C"],
   ["lilac", "Сирень", "#F5F3F9 #FFFFFF #231F2B #6C6577 #6A4C9C #FFFFFF #B83A4A #E2DDEC #ECE6F5"],
   ["forest", "Лес", "#EEF4EF #FFFFFF #17251C #5B6B60 #1F6B3A #FFFFFF #B8382F #D6E3D9 #DCEBE0"],
+  // Решение владельца 23.12.2026: девять тем — светлая «Роза» и тёмная «Полночь».
+  ["rose", "Роза", "#F8F3F4 #FFFFFF #2B1F23 #74636A #A23B5E #FFFFFF #B83A4A #ECDFE3 #F5E4EA"],
+  ["midnight", "Полночь", "#1E1B29 #2A2638 #ECE8F4 #B0A8C4 #B9A2F2 #1A1030 #D73D2E #433E55 #3C3257"],
 ];
 const KEYS = ["ground", "surface", "ink", "muted", "accent", "on-accent", "rmk", "line", "row-selected"];
 const THEMES = TABLE.map(([id, name]) => [name, theme(id)] as const);
 const light = theme("classic");
 
-describe("семь тем — значения таблицы ТЗ (ADR-0045)", () => {
+describe("девять тем — значения таблицы ТЗ (ADR-0045)", () => {
   for (const [id, name, vals] of TABLE) {
     it(`${name}: девять цветов темы`, () => {
       const t = theme(id);
@@ -124,6 +127,9 @@ const UI_PAIRS: [string, string][] = [
   ["line-strong", "ground"],
   ["offline", "surface"],
   ["offline", "ground"],
+  // Выбранный вариант переключателя: рамка на фоне переключателя (замечание 372).
+  ["accent-ink", "seg"],
+  ["accent-ink", "accent-soft"],
 ];
 
 describe("контраст элементов управления ≥ 3:1 (замечание 162)", () => {

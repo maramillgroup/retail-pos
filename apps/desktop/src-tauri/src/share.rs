@@ -21,20 +21,20 @@ fn share_path(name: &str) -> Result<PathBuf, String> {
 
 /// «Поделиться» листом PDF: сначала файл без окна, затем меню системы. `false` — файл не записан.
 #[tauri::command]
-pub async fn share_pdf(window: WebviewWindow, name: String, paper: Option<Paper>) -> Result<bool, String> {
+pub async fn share_pdf(window: WebviewWindow, name: String, paper: Option<Paper>, at: Option<[f64; 4]>) -> Result<bool, String> {
     let path = share_path(&name)?;
     if !pdf_file(&window, paper, path.to_string_lossy().into_owned()).await? {
         return Ok(false);
     }
-    platform::share(&window, path).await.map(|()| true)
+    platform::share(&window, path, at).await.map(|()| true)
 }
 
 /// «Поделиться» готовым файлом (Excel).
 #[tauri::command]
-pub async fn share_file(window: WebviewWindow, name: String, data: Vec<u8>) -> Result<bool, String> {
+pub async fn share_file(window: WebviewWindow, name: String, data: Vec<u8>, at: Option<[f64; 4]>) -> Result<bool, String> {
     let path = share_path(&name)?;
     std::fs::write(&path, data).map_err(|e| e.to_string())?;
-    platform::share(&window, path).await.map(|()| true)
+    platform::share(&window, path, at).await.map(|()| true)
 }
 
 #[cfg(target_os = "macos")]
@@ -55,7 +55,8 @@ mod platform {
         static PICKER: RefCell<Option<Retained<NSSharingServicePicker>>> = const { RefCell::new(None) };
     }
 
-    pub async fn share(window: &WebviewWindow, path: PathBuf) -> Result<(), String> {
+    /// `at` — кнопка «Поделиться» в CSS px окна (левый верхний угол, ширина, высота): меню — у неё (замечание 373).
+    pub async fn share(window: &WebviewWindow, path: PathBuf, at: Option<[f64; 4]>) -> Result<(), String> {
         let path = path.to_string_lossy().into_owned();
         window
             .with_webview(move |wv| {
@@ -68,12 +69,12 @@ mod platform {
                     let item: Retained<AnyObject> = Retained::into_super(Retained::into_super(url));
                     let items = NSArray::from_retained_slice(&[item]);
                     let picker = NSSharingServicePicker::initWithItems(mtm.alloc(), &items);
-                    // Меню — у правого верхнего угла окна, где кнопка «Поделиться».
+                    // Меню — у нажатой кнопки; без неё — у правого верхнего угла окна. Координаты страницы идут
+                    // сверху вниз, у неперевёрнутого вида AppKit — снизу вверх.
                     let b = view.bounds();
-                    let at = NSRect::new(
-                        NSPoint::new(b.size.width - 64.0, b.size.height - 64.0),
-                        NSSize::new(1.0, 1.0),
-                    );
+                    let [x, y, w, h] = at.unwrap_or([b.size.width - 64.0, 16.0, 1.0, 1.0]);
+                    let top = if view.isFlipped() { y } else { b.size.height - y - h };
+                    let at = NSRect::new(NSPoint::new(x, top), NSSize::new(w.max(1.0), h.max(1.0)));
                     picker.showRelativeToRect_ofView_preferredEdge(at, view, NSRectEdge::MinY);
                     PICKER.with(|p| *p.borrow_mut() = Some(picker));
                 }
@@ -99,7 +100,7 @@ mod platform {
     /// Подписка на «данные для меню» прошлого «Поделиться» — снимается перед новым.
     static LAST: Mutex<Option<i64>> = Mutex::new(None);
 
-    pub async fn share(window: &WebviewWindow, path: PathBuf) -> Result<(), String> {
+    pub async fn share(window: &WebviewWindow, path: PathBuf, _at: Option<[f64; 4]>) -> Result<(), String> {
         // Файл — заранее, вне главного потока: ожидание асинхронной операции там запрещено.
         let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))
             .and_then(|op| op.get())
@@ -152,7 +153,7 @@ mod platform {
 
     use tauri::WebviewWindow;
 
-    pub async fn share(_window: &WebviewWindow, _path: PathBuf) -> Result<(), String> {
+    pub async fn share(_window: &WebviewWindow, _path: PathBuf, _at: Option<[f64; 4]>) -> Result<(), String> {
         Err("«Поделиться» есть в программе для Mac и Windows".into())
     }
 }

@@ -5,6 +5,7 @@ import { Skeleton } from "./components";
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
 import { ConfirmDialog, type ConfirmBy } from "./confirm";
+import { DateField } from "./period";
 
 /**
  * Касса — кассовый размер (ADR-0041; макет RMK, `project/RMK.dc.html`): касса — особый экран для быстрой работы и
@@ -537,6 +538,7 @@ export function PosField({
   strong,
   inputRef,
   money,
+  reserve,
   ...input
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label: string;
@@ -547,6 +549,8 @@ export function PosField({
   inputRef?: Ref<HTMLInputElement>;
   /** Сумма или число: разряды пробелами при наборе — «100 000» (замечание 318), как в общем числовом поле. */
   money?: boolean;
+  /** Место под ошибку есть заранее — ошибка не сдвигает кнопки (замечание 366, как 238). */
+  reserve?: boolean;
 }) {
   const id = useId();
   if (money) {
@@ -567,6 +571,24 @@ export function PosField({
         {label}
       </label>
       <input ref={inputRef} id={id} data-size={size} aria-invalid={error ? true : undefined} {...input} />
+      {error ? (
+        <span className="uk-rmk__err" role="alert">
+          {error}
+        </span>
+      ) : (
+        reserve && <span className="uk-rmk__err uk-rmk__err--slot" aria-hidden="true" />
+      )}
+    </div>
+  );
+}
+
+/** Дата в окне кассы — общее поле даты: маска, ошибка у поля, календарь (ADR-0031, замечание 365). */
+export function PosDateField({ label, value, error, max, onChange }: { label: string; value: string; error?: string | null; max?: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="uk-rmk__field">
+      <label htmlFor={id}>{label}</label>
+      <DateField id={id} label={label} value={value} invalid={Boolean(error)} max={max} onChange={onChange} />
       {error && (
         <span className="uk-rmk__err" role="alert">
           {error}
@@ -671,7 +693,20 @@ export function PosStat({ label, value, tone }: { label: string; value: string; 
 }
 
 /** Отложенный чек, найденный чек, связанный возврат — рамка 10 px: заголовок, подпись, кнопка справа. */
-export function PosItem({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+export function PosItem({ title, sub, action, onOpen }: { title: ReactNode; sub?: ReactNode; action?: ReactNode; onOpen?: () => void }) {
+  // Строка списка нажимается целиком, справа «›» — как во всех списках (замечание 364).
+  if (onOpen)
+    return (
+      <button type="button" className="uk-rmk__item-box uk-rmk__item-box--open" role="option" aria-selected={false} onClick={onOpen}>
+        <span className="uk-rmk__item">
+          <b>{title}</b>
+          {sub && <small>{sub}</small>}
+        </span>
+        <span className="uk-rmk__item-go" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
   return (
     <div className="uk-rmk__item-box">
       <span className="uk-rmk__item">
@@ -829,7 +864,13 @@ export function CheckReceipt({
   totals,
   footer,
   barcode,
+  logo,
+  size = "m",
 }: {
+  /** Логотип магазина над названием (настройка «Чек», замечание 376). */
+  logo?: string | null;
+  /** Размер текста чека: мелкий, обычный, крупный (ТЗ §10.3). */
+  size?: "s" | "m" | "l";
   /** Штрихкод номера чека — скан в кассе открывает возврат по чеку (ADR-0040 п. 2). */
   barcode?: string;
   /** Чековая лента: 80 или 58 мм (настройка компьютера, ADR-0044 п. 3). */
@@ -842,7 +883,8 @@ export function CheckReceipt({
   footer?: string;
 }) {
   return (
-    <div className="uk-rcpt" data-tape={tape}>
+    <div className="uk-rcpt" data-tape={tape} data-size={size}>
+      {logo && <img className="uk-rcpt__logo" src={logo} alt="" />}
       <div className="uk-rcpt__store">{store}</div>
       <div className="uk-rcpt__title">{title}</div>
       {meta.map((m) => (

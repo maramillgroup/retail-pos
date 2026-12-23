@@ -15,7 +15,7 @@ export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
-export { DateField, PeriodField, dateError, dmy, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
+export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
@@ -78,7 +78,7 @@ export {
   PosCard,
   PosChoice,
   PosError,
-  PosField,
+  PosDateField, PosField,
   PosKey,
   PosLabel,
   PosLines,

@@ -4,7 +4,9 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use contracts::Permission;
-use contracts::api::{FileRef, Health, NumberSettings, SupportInfo, SupportLogInput, UserPref, UserPrefInput};
+use contracts::api::{
+    FileRef, Health, NumberSettings, ReceiptSettings, SupportInfo, SupportLogInput, UserPref, UserPrefInput,
+};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
@@ -28,6 +30,13 @@ pub fn routes() -> Routes {
             "/settings/numbers",
             Access::Permission(Permission::SettingsCompany),
             save_numbers,
+        )
+        // Чек магазина (замечание 376): читает касса, меняет право «Компания».
+        .get("/settings/receipt", Access::Session, get_receipt)
+        .post(
+            "/settings/receipt",
+            Access::Permission(Permission::SettingsCompany),
+            save_receipt,
         )
         .get("/support", Access::Device, support_info)
         .post("/support/logs", Access::Device, support_log)
@@ -127,4 +136,23 @@ async fn download(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> 
         ],
         bytes,
     ))
+}
+
+async fn get_receipt(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<ReceiptSettings>> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let r = settings::receipt(&mut tx).await?;
+    tx.commit().await?;
+    Ok(Json(r))
+}
+
+async fn save_receipt(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(r): Json<ReceiptSettings>,
+) -> AppResult<Json<ReceiptSettings>> {
+    let by = ctx.user()?;
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let saved = settings::save_receipt(&mut tx, ctx.tenant_id, &r, by).await?;
+    tx.commit().await?;
+    Ok(Json(saved))
 }

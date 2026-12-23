@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PickList, StatusPill, formatDateTime, formatMoney, plural, type Column } from "@retail/ui-kit";
+import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, PickList, StatusPill, formatDateTime, formatMoney, plural, type Column, type SortState } from "@retail/ui-kit";
 import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/client";
 import { useLink } from "../../api/link";
+import { useStoredView } from "../stock/receipt/ReceiptDoc";
 
 const SHIFTS: [string, string, string] = ["смена", "смены", "смен"];
 const MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
@@ -36,6 +37,9 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
   const [list, setList] = useState<ShiftList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  // ⚙ столбцов, сортировка и выбор строк — как в «Товарах» (замечание 370).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<SortState | null>(null);
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
@@ -61,27 +65,29 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
   const rows = list?.rows ?? [];
   const monthName = month ? months.find(([k]) => k === month)?.[1] ?? month : "";
   const chips = month ? [{ key: "month", label: monthName, onRemove: () => setMonth("") }] : [];
+  // «№ смены» — первым столбцом; пустое значение везде «—» (замечание 369).
   const columns: Column<ShiftRowView>[] = [
-    { key: "date", title: "Дата", render: (s) => <b>{formatDateTime(s.opened_at).split(",")[0].slice(0, 5)}</b> },
+    { key: "no", title: "№ смены", sortValue: (s) => s.number, render: (s) => <b>{`№ ${s.number}`}</b> },
+    { key: "date", title: "Дата", sortValue: (s) => s.opened_at, render: (s) => formatDateTime(s.opened_at).split(",")[0].slice(0, 5) },
     { key: "open", title: "Открыта", render: (s) => hm(s.opened_at) },
     { key: "close", title: "Закрыта", render: (s) => (s.closed_at ? hm(s.closed_at) : <StatusPill kind="ok">открыта</StatusPill>) },
     { key: "staff", title: "Продавцы", wrap: true, render: (s) => s.staff.join(", ") || "—" },
-    { key: "rev", title: "Выручка", align: "right", render: (s) => formatMoney(s.revenue) },
-    { key: "cash", title: "Наличные", align: "right", render: (s) => formatMoney(s.cash) },
+    { key: "rev", title: "Выручка", align: "right", sortValue: (s) => s.revenue, render: (s) => formatMoney(s.revenue) },
+    { key: "cash", title: "Наличные", align: "right", sortValue: (s) => s.cash, render: (s) => formatMoney(s.cash) },
     { key: "z", title: "Z-отчёт", align: "right", render: (s) => (s.z_sum === null ? "—" : formatMoney(s.z_sum)) },
     {
       key: "diff",
       title: "Расхождение",
       render: (s) =>
-        s.cash_diff === null ? (
+        s.cash_diff === null || s.cash_diff === 0 ? (
           "—"
-        ) : s.cash_diff === 0 ? (
-          <StatusPill kind="ok">нет</StatusPill>
         ) : (
           <StatusPill kind="warn">{`${s.cash_diff > 0 ? "+" : "−"}${formatMoney(Math.abs(s.cash_diff))}`}</StatusPill>
         ),
     },
   ];
+  const [view, saveView] = useStoredView("money.shifts", columns);
+  const chosen = rows.filter((r) => selected.has(r.id));
   const now = list?.current;
   const mIdx = Number(month.slice(5, 7)) - 1;
   return (
@@ -114,7 +120,18 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
           if (!open) setDraft(month);
           setOpen(!open);
         },
-        columns: null,
+        columns: (
+          <ColumnsMenu
+            columns={view.order
+              .map((k) => columns.find((c) => c.key === k))
+              .filter((c): c is Column<ShiftRowView> => Boolean(c))
+              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "no" }))}
+            order={view.order}
+            hidden={view.hidden}
+            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
+            onReset={() => saveView(null)}
+          />
+        ),
       }}
       filters={
         open && (
@@ -134,7 +151,21 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
         )
       }
       chips={chips}
-      found={list && <FoundLine filtered count={`${rows.length} ${plural(rows.length, SHIFTS)}`} rest={[`выручка ${formatMoney(list.revenue)}`]} selected={null} />}
+      found={
+        list && (
+          <FoundLine
+            filtered
+            count={`${rows.length} ${plural(rows.length, SHIFTS)}`}
+            rest={[`выручка ${formatMoney(list.revenue)}`]}
+            selected={chosen.length ? [String(chosen.length), `выручка ${formatMoney(chosen.reduce((n, r) => n + r.revenue, 0))}`] : null}
+            actions={
+              <IconButton label="Снять выбор" onClick={() => setSelected(new Set())}>
+                <Icon name="close" size={16} strokeWidth={2} />
+              </IconButton>
+            }
+          />
+        )
+      }
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={list === null}
@@ -153,6 +184,12 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
         rows={rows}
         rowKey={(s) => s.id}
         rowLabel={(s) => `Смена № ${s.number}`}
+        order={view.order}
+        hidden={view.hidden}
+        sort={sort}
+        onSortChange={setSort}
+        selected={selected}
+        onSelect={setSelected}
         onRowClick={(s) => {
           window.location.hash = `#/money/shifts/${s.id}`;
         }}

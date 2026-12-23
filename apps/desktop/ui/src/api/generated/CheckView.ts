@@ -3,7 +3,11 @@ import type { CheckLineView } from "./CheckLineView";
 import type { LinkedCheck } from "./LinkedCheck";
 import type { PaymentView } from "./PaymentView";
 
-export type CheckView = { id: string, kind: string, number: number | null, at: string, status: string, shift_number: number, cashier: string, seller: string | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, original_number: number | null, original_check_id: string | null, return_reason: string | null, 
+export type CheckView = { id: string, kind: string, number: number | null, at: string, status: string, 
+/**
+ * Смена чека — ссылка из карточки чека (замечание 368).
+ */
+shift_id: string, shift_number: number, cashier: string, seller: string | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, original_number: number | null, original_check_id: string | null, return_reason: string | null, 
 /**
  * Продажа: возвраты по ней.
  */
