@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
+import { apiAs, closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -429,6 +429,20 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   await cash.getByRole("button", { name: "Провести" }).click();
   await expect(cash.getByRole("alert")).toContainText("Изъять можно не больше");
   await page.keyboard.press("Escape");
+  // ADR-0052: началась полная инвентаризация — касса сама это видит, «Оплатить» неактивна; отменили счёт — продаёт снова.
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  const confirmation = { by: "pin", pin: "4821", user_id: null };
+  const inv = await call<{ id: string; number: number }>("POST", "/stock/inventories", { kind: "full", confirmation });
+  await page.getByLabel("Сканер или поиск товара").fill("Сапоги");
+  await page.getByRole("button", { name: /, размер / }).first().click();
+  await expect(page.getByRole("alert").filter({ hasText: `Идёт инвентаризация № ${inv.number}` })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^Оплатить / })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Возврат F3$/ })).toHaveCount(0);
+  await call("POST", `/stock/inventories/${inv.id}/cancel`, { confirmation });
+  await call("POST", `/stock/inventories/${inv.id}/delete`, {});
+  await expect(page.getByRole("button", { name: /^Оплатить / })).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByText(/Идёт инвентаризация/)).toHaveCount(0);
+  await page.getByRole("table", { name: "Чек" }).locator("tbody tr").getByRole("button", { name: /^(Убрать|Удалить)/ }).first().click();
   // 270, 271: отложенный чек и расхождение без причины — сначала ошибка у поля; расхождение — сразу при вводе.
   await page.getByLabel("Сканер или поиск товара").fill("Сапоги");
   await page.getByRole("button", { name: /, размер / }).first().click();

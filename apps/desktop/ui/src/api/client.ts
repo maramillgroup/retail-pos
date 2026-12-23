@@ -128,6 +128,23 @@ import type { StaffConfirm } from "./generated/StaffConfirm";
 import type { CloseAccess } from "./generated/CloseAccess";
 import type { BadgesRequest } from "./generated/BadgesRequest";
 import type { Badge } from "./generated/Badge";
+import type { InventoryAdd } from "./generated/InventoryAdd";
+import type { InventoryCurrent } from "./generated/InventoryCurrent";
+import type { InventoryDiff } from "./generated/InventoryDiff";
+import type { InventoryFilter } from "./generated/InventoryFilter";
+import type { InventoryFound } from "./generated/InventoryFound";
+import type { InventoryLine } from "./generated/InventoryLine";
+import type { InventoryList } from "./generated/InventoryList";
+import type { InventoryMoved } from "./generated/InventoryMoved";
+import type { InventoryPlace } from "./generated/InventoryPlace";
+import type { InventoryReview } from "./generated/InventoryReview";
+import type { InventoryReviewConfirm } from "./generated/InventoryReviewConfirm";
+import type { InventoryReviewList } from "./generated/InventoryReviewList";
+import type { InventoryReviewRow } from "./generated/InventoryReviewRow";
+import type { InventoryRow } from "./generated/InventoryRow";
+import type { InventorySheetRow } from "./generated/InventorySheetRow";
+import type { InventoryStart } from "./generated/InventoryStart";
+import type { InventoryView } from "./generated/InventoryView";
 import { lang, tr } from "../i18n";
 
 export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
@@ -235,7 +252,25 @@ export type {
   SupplierView,
   UnitView,
   ZoneView,
+  InventoryAdd,
+  InventoryCurrent,
+  InventoryDiff,
+  InventoryFilter,
+  InventoryFound,
+  InventoryLine,
+  InventoryList,
+  InventoryMoved,
+  InventoryPlace,
+  InventoryReview,
+  InventoryReviewList,
+  InventoryReviewRow,
+  InventoryRow,
+  InventorySheetRow,
+  InventoryView,
 };
+
+/** Шаги инвентаризации: счёт, сверка, проведение. */
+export type InventoryStep = "counter" | "place" | "scan" | "add" | "remove" | "undo" | "done" | "finish" | "recount" | "regrade" | "start" | "cancel" | "post";
 
 /** Вид складского документа и его путь в API. */
 export type DocKind = "receipts" | "writeoffs" | "revaluations";
@@ -544,6 +579,24 @@ export const api = {
       .join("&");
     return request<DocumentList>("GET", `/stock/${kind}${q ? `?${q}` : ""}`, { session });
   },
+  // Инвентаризация (ADR-0052): каждый шаг счёта возвращает документ целиком.
+  inventories: (session: string, filter: Partial<InventoryFilter> = {}) => {
+    const q = Object.entries(filter)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return request<InventoryList>("GET", `/stock/inventories${q ? `?${q}` : ""}`, { session });
+  },
+  inventory: (session: string, id: string) => request<InventoryView>("GET", `/stock/inventories/${id}`, { session }),
+  startInventory: (session: string, body: InventoryStart) => request<InventoryView>("POST", "/stock/inventories", { session }, body),
+  inventoryStep: (session: string, id: string, step: InventoryStep, body: unknown = {}) =>
+    request<InventoryView>("POST", `/stock/inventories/${id}/${step}`, { session }, body),
+  deleteInventory: (session: string, id: string) => request<undefined>("POST", `/stock/inventories/${id}/delete`, { session }, {}),
+  inventoryGoods: (session: string, q: string) => request<InventoryFound[]>("GET", `/stock/inventories/goods?q=${encodeURIComponent(q)}`, { session }),
+  /** Строки печатных форм: `sheet` — «Лист счёта» без количества, `act` — опись. */
+  inventorySheet: (session: string, id: string, form: "sheet" | "act") => request<InventorySheetRow[]>("GET", `/stock/inventories/${id}/${form}`, { session }),
+  inventoryReviews: (session: string) => request<InventoryReviewList>("GET", "/stock/inventory-reviews", { session }),
+  confirmReviews: (session: string, body: InventoryReviewConfirm) => request<InventoryReviewList>("POST", "/stock/inventory-reviews/confirm", { session }, body),
   document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
   createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
     request<DocumentView>("POST", `/stock/${kind}`, { session }, body),

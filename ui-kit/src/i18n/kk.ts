@@ -303,4 +303,6 @@ export const kk: Record<KitKey, string> = {
   "kit.theme_graphite": "Графит",
   "kit.theme_dusk": "Ымырт",
   "kit.theme_midnight": "Түн ортасы",
+  "kit.steps": "Қадамдар",
+  "kit.place": "Орын",
 };

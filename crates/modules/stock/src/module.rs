@@ -1,8 +1,7 @@
 use contracts::Permission;
 use platform::module::Manifest;
 
-/// Права складских документов (ТЗ 5.2). Права товаров, поставщиков и мест объявляет catalog (ADR-0007);
-/// инвентаризация (`stock.inventory.*`) — веха В4.
+/// Права складских документов (ТЗ 5.2). Права товаров, поставщиков и мест объявляет catalog (ADR-0007).
 pub const MANIFEST: Manifest = Manifest {
     code: "stock",
     depends_on: &["core", "auth", "catalog"],
@@ -12,6 +11,8 @@ pub const MANIFEST: Manifest = Manifest {
         Permission::StockReceiptPost,
         Permission::StockWriteoffDraft,
         Permission::StockWriteoffPost,
+        Permission::StockInventoryCount,
+        Permission::StockInventoryPost,
         Permission::StockRevalueDraft,
         Permission::StockRevaluePost,
         Permission::StockUnpost,

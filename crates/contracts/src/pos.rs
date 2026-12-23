@@ -17,6 +17,8 @@ pub struct PosState {
     /// «Размен на завтра» прошлой смены этой кассы — подстановка в «Наличные на начало».
     #[ts(type = "number | null")]
     pub cash_suggested: Option<i64>,
+    /// Номер идущей полной инвентаризации: продажи остановлены до её проведения (ADR-0052).
+    pub inventory: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

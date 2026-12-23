@@ -86,6 +86,18 @@ describe("сканер (3.5)", () => {
     for (const ch of "4821") b.push(ch, (t += 300));
     expect(b.push("Enter", (t += 10))).toBeNull();
   });
+
+  it("метка места «LA2» — 3 знака — читается там, где её ждут (инвентаризация)", () => {
+    for (const [min, want] of [
+      [3, "LA2"],
+      [4, null],
+    ] as const) {
+      const b = new ScanBuffer(50, min);
+      let t = 1000;
+      for (const ch of "LA2") b.push(ch, (t += 10));
+      expect(b.push("Enter", (t += 10))).toBe(want);
+    }
+  });
 });
 
 describe("выпадающий список (8.4)", () => {

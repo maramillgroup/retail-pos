@@ -17,6 +17,7 @@ use uuid::Uuid;
 use super::drafts::{lock_doc, now_micros, view_in};
 use super::{DocType, record};
 use crate::repo::documents::{self as docs, LineRow};
+use crate::repo::inventory as inv;
 use crate::repo::ledger as reg;
 
 pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -> AppResult<DocumentView> {
@@ -97,7 +98,7 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
 
 /// Событие проведения или отмены документа склада в outbox (замечание 226).
 #[allow(clippy::too_many_arguments)]
-async fn publish(
+pub(super) async fn publish(
     conn: &mut PgConnection,
     ctx: &Ctx,
     event: &str,
@@ -211,6 +212,8 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
             .any(|b| b.qty_left != b.qty_in)
     {
         Some(i18n::tr("unpost-receipt-spent").to_owned())
+    } else if t == DocType::Writeoff && inv::has_parent(&mut tx, id).await? {
+        Some(i18n::tr("unpost-writeoff-inventory").to_owned())
     } else {
         None
     };
@@ -241,6 +244,9 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
     let h = lock_doc(&mut tx, ctx, t, id).await?;
     if h.status != "posted" {
         return Err(AppError::Validation(i18n::tr("document-not-posted").into()));
+    }
+    if t == DocType::Writeoff && inv::has_parent(&mut tx, id).await? {
+        return Err(AppError::Validation(i18n::tr("unpost-writeoff-inventory").into()));
     }
     let posted_at = docs::posted_at(&mut tx, id).await?.ok_or(AppError::NotFound)?;
     let lines = docs::lines(&mut tx, id).await?;
@@ -300,7 +306,7 @@ async fn doc_type(conn: &mut PgConnection, id: Uuid) -> AppResult<DocType> {
         .ok_or(AppError::NotFound)
 }
 
-fn currency(code: &str) -> AppResult<Currency> {
+pub(super) fn currency(code: &str) -> AppResult<Currency> {
     Currency::new(code).map_err(|e| AppError::Internal(e.to_string()))
 }
 
@@ -316,7 +322,7 @@ pub(super) fn domain_err(e: StockError) -> AppError {
     AppError::Internal(e.to_string())
 }
 
-fn qty32(q: i64) -> AppResult<i32> {
+pub(super) fn qty32(q: i64) -> AppResult<i32> {
     i32::try_from(q).map_err(|_| AppError::Validation(i18n::tr("qty-too-big").into()))
 }
 
@@ -499,7 +505,7 @@ impl Posting<'_> {
     }
 
     /// Списание: расход по FIFO, остаток не уходит в минус (ТЗ 7.1–7.3).
-    async fn writeoff(&self, conn: &mut PgConnection, lines: &[LineRow]) -> AppResult<()> {
+    pub(super) async fn writeoff(&self, conn: &mut PgConnection, lines: &[LineRow]) -> AppResult<()> {
         let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
         let (mut ledger, before) = self.ledger(conn, &skus).await?;
         let infos: HashMap<Uuid, module_catalog::SkuInfo> = module_catalog::sku_infos(conn, &skus)

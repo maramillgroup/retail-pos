@@ -10,16 +10,28 @@ interface Saved<F> {
   period?: string;
 }
 
+/** «3 месяца» — период списка инвентаризаций по умолчанию (макет Inventory): этот месяц и два прошлых. */
+export function threeMonths(today: string): { from: string; to: string } {
+  const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 3, 1));
+  return { from: d.toISOString().slice(0, 10), to: today };
+}
+
+/** Периоды, которые хранятся видом: быстрые и «3 месяца». */
+function periods(today: string): [string, string, string][] {
+  const m = threeMonths(today);
+  return [...quickPeriods(today), ["3m", m.from, m.to]];
+}
+
 type Dated = { from?: unknown; to?: unknown };
 
 /** Вид периода, если даты совпадают с быстрым периодом на сегодня. */
 function periodKind(f: Dated, today: string): string | null {
-  return quickPeriods(today).find(([, from, to]) => f.from === from && f.to === to)?.[0] ?? null;
+  return periods(today).find(([, from, to]) => f.from === from && f.to === to)?.[0] ?? null;
 }
 
 /** Даты быстрого периода на сегодня — поверх сохранённых. */
 function withPeriod<F extends object>(f: F, kind: string | undefined, today: string): F {
-  const p = kind ? quickPeriods(today).find(([label]) => label === kind) : undefined;
+  const p = kind ? periods(today).find(([label]) => label === kind) : undefined;
   return p && "from" in f && "to" in f ? { ...f, from: p[1], to: p[2] } : f;
 }
 

@@ -3,4 +3,4 @@ import type { CheckSummary } from "./CheckSummary";
 import type { ShiftView } from "./ShiftView";
 import type { StaffOnShift } from "./StaffOnShift";
 
-export type PosState = { shift: ShiftView | null, staff: Array<StaffOnShift>, held: Array<CheckSummary>, cash_suggested: number | null, };
+export type PosState = { shift: ShiftView | null, staff: Array<StaffOnShift>, held: Array<CheckSummary>, cash_suggested: number | null, inventory: number | null, };

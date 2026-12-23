@@ -6,6 +6,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // Одна поломка в начале роняет всё, что идёт дальше: после 15 падений прогон останавливается и показывает причину.
+  maxFailures: process.env.CI ? 15 : 0,
   // Сценарии склада снимают десятки экранов и пар «макет | программа» — им нужно больше 30 с по умолчанию.
   timeout: 120_000,
   reporter: [["list"], ["html", { open: "never" }]],

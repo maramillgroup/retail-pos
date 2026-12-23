@@ -1,5 +1,6 @@
 pub mod drafts;
 pub mod import;
+pub mod inventory;
 pub mod lookup;
 pub mod places;
 pub mod posting;
@@ -14,7 +15,7 @@ use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx};
 use uuid::Uuid;
 
-/// Вид складского документа этапа В1. Инвентаризация — веха В4.
+/// Вид складского документа с черновиком и строками. Инвентаризация идёт своим порядком — [`inventory`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocType {
     Receipt,

@@ -4,6 +4,7 @@
 pub mod api;
 pub mod catalog;
 pub mod events;
+pub mod inventory;
 pub mod menu;
 pub mod notify;
 pub mod permissions;

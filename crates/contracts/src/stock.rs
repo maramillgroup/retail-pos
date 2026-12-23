@@ -743,6 +743,8 @@ pub struct ProductScreen {
     pub batches: Vec<ProductBatchView>,
     pub history: Vec<ProductEvent>,
     pub history_count: i32,
+    /// Расхождения частичной инвентаризации, которые ждут решения («На проверке»).
+    pub reviews: Vec<crate::inventory::InventoryReviewRow>,
 }
 
 /// Правка карточки товара (ADR-0027). Смена цены продажи — с подтверждением PIN или бейджем.

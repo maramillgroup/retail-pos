@@ -10,10 +10,12 @@ import { ReceiptDoc } from "./receipt/ReceiptDoc";
 import { ImportExcel } from "./receipt/ImportExcel";
 import { Suppliers } from "./suppliers/Suppliers";
 import { Places } from "./places/Places";
+import { Inventory } from "./inventory/Inventory";
+import { InventoryDoc } from "./inventory/InventoryDoc";
 import { ProductCard } from "./products/ProductCard";
 import { Products } from "./products/Products";
 import { can, type StockEnv } from "./env";
-import { KINDS, stockHref, stockRoute } from "./kinds";
+import { KINDS, stockHref, stockRoute, type StockTab } from "./kinds";
 import { tr } from "../../i18n";
 
 /**
@@ -34,16 +36,25 @@ export function StockSection(env: StockEnv) {
     ...(can(env, "stock.products.view") ? [{ key: "products", label: tr("common.goods"), href: stockHref("products") }] : []),
     ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
     ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
-    ...(doc("receipts") ? [{ key: "inventory", label: tr("common.inventory") }, { key: "places", label: tr("common.storage_places"), href: stockHref("places") }] : []),
+    ...(can(env, "stock.inventory.count") || can(env, "stock.inventory.post") ? [{ key: "inventory", label: tr("common.inventory"), href: stockHref("inventory") }] : []),
+    ...(doc("receipts") ? [{ key: "places", label: tr("common.storage_places"), href: stockHref("places") }] : []),
     ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
     ...(doc("receipts") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
   ];
   const open = tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
-  const title =
-    open === "products" ? tr("common.goods") : open === "suppliers" ? tr("common.suppliers") : open === "places" ? tr("common.storage_places") : open ? KINDS[open].tab : null;
+  const names: Record<StockTab, string> = {
+    products: tr("common.goods"),
+    suppliers: tr("common.suppliers"),
+    places: tr("common.storage_places"),
+    inventory: tr("common.inventory"),
+    receipts: KINDS.receipts.tab,
+    writeoffs: KINDS.writeoffs.tab,
+    revaluations: KINDS.revaluations.tab,
+  };
+  const title = open ? names[open] : null;
   // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
   // Карточка товара — тоже сама: «Склад › Товары › Ботильоны замша, чёрные».
-  const ownDoc = (open === "receipts" && Boolean(route.id)) || (open === "products" && Boolean(route.id));
+  const ownDoc = Boolean(route.id) && (open === "receipts" || open === "products" || open === "inventory");
   useCrumbs(
     title ? [{ label: tr("kit.stock"), href: "#/stock" }, ...(route.id ? [{ label: title, href: stockHref(open ?? "receipts") }] : [{ label: title }])] : [{ label: tr("kit.stock") }],
     !ownDoc,
@@ -56,6 +67,10 @@ export function StockSection(env: StockEnv) {
         <Suppliers env={env} />
       ) : open === "places" ? (
         <Places env={env} />
+      ) : open === "inventory" && route.id ? (
+        <InventoryDoc key={route.id} env={env} id={route.id} />
+      ) : open === "inventory" ? (
+        <Inventory env={env} />
       ) : open === "products" && route.id ? (
         <ProductCard key={route.id} env={env} id={route.id} />
       ) : open === "products" ? (

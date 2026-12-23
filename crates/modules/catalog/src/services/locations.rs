@@ -24,6 +24,20 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<ZoneView>> {
     Ok(v)
 }
 
+/// Последний счёт мест — дата проведённой инвентаризации.
+pub async fn mark_counted(
+    conn: &mut sqlx::PgConnection,
+    ids: &[Uuid],
+    at: chrono::DateTime<chrono::Utc>,
+) -> AppResult<()> {
+    sqlx::query("UPDATE locations SET last_counted_at = $2 WHERE id = ANY($1)")
+        .bind(ids)
+        .bind(at)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Зоны и места магазина для других модулей (список мест со сводкой товара — `stock`).
 pub async fn list_in(conn: &mut sqlx::PgConnection, store: Uuid) -> AppResult<Vec<ZoneView>> {
     let zones = r::zones(&mut *conn, store).await?;

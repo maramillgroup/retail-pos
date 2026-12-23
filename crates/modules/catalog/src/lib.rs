@@ -11,7 +11,7 @@ use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
 pub use services::defaults::setup_defaults;
-pub use services::locations::list_in as places_list;
+pub use services::locations::{list_in as places_list, mark_counted as mark_places_counted};
 pub use services::products::{
     ChangedProduct, CreatedProduct, CreatedSku, FoundProduct, FoundSkuView, LabelRow, NewProduct, NewSku,
     ProductChange, ProductFillIn, ReasonInfo, SkuInfo, activate_draft_products, add_sizes as add_product_sizes,

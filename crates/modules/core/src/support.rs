@@ -70,6 +70,7 @@ async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
         let kind = match r.doc_type.as_deref() {
             Some("receipt") => "Приход",
             Some("writeoff") => "Списание",
+            Some("inventory") => "Инвентаризация",
             Some("revalue") => "Переоценка",
             _ => "Документ",
         };

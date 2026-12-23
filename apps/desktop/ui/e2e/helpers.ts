@@ -268,3 +268,18 @@ export async function closeShift(page: Page) {
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   await (await finishShift(page)).getByRole("button", { name: "Готово" }).click();
 }
+
+/** Запросы к серверу от имени сотрудника (вход по бейджу) — подготовить данные, не проходя экраны. */
+export async function apiAs(page: Page, badge: string) {
+  const api = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  if (!device) throw new Error("нет токена компьютера");
+  const login = await page.request.post(`${api}/auth/login/badge`, { headers: { "x-device-token": device }, data: { code: badge } });
+  expect(login.ok(), await login.text()).toBe(true);
+  const session = ((await login.json()) as { session_token: string }).session_token;
+  return async <T>(method: "GET" | "POST", path: string, data?: unknown): Promise<T> => {
+    const r = await page.request.fetch(`${api}${path}`, { method, headers: { authorization: `Bearer ${session}` }, data });
+    expect(r.ok(), `${method} ${path}: ${await r.text()}`).toBe(true);
+    return (await r.text()) ? ((await r.json()) as T) : (undefined as T);
+  };
+}

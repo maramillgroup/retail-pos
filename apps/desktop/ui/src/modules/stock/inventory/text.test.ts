@@ -1,0 +1,89 @@
+import type { InventoryLine, InventoryView } from "../../../api/client";
+import type { Units } from "../kinds";
+import { countNote, countTime, goodsName, metaText, rowStatus, signedMoney, signedQty, sizePair } from "./text";
+
+const units: Units = new Map([["pair", { code: "pair", name_short: "пар", plural_forms: ["пара", "пары", "пар"] } as never]]);
+const line = (sku: string, qty: number, size = "38"): InventoryLine => ({ sku_id: sku, product_id: "p", name: "Ботильоны", article: "1", size_label: size, unit_code: "pair", qty, manual: false });
+const view = (p: Partial<InventoryView>): InventoryView => ({
+  id: "i",
+  number: 8,
+  kind: "partial",
+  status: "counting",
+  created_at: "2026-11-24T14:10:00Z",
+  started_at: null,
+  finished_at: null,
+  posted_at: null,
+  author: "Дана",
+  places_text: "",
+  places: [],
+  places_done: 0,
+  places_total: 0,
+  qty: [],
+  counter: { id: "u", name: "Айгерим" },
+  current: null,
+  review: null,
+  writeoffs: [],
+  reviews_open: 0,
+  reviews_due: null,
+  ...p,
+});
+const at = (id: string, lines: InventoryLine[], last: string | null = null) => ({
+  location_id: id,
+  location_code: id,
+  lines,
+  qty: lines.length ? [{ unit_code: "pair", qty: lines.reduce((a, l) => a + l.qty, 0) }] : [],
+  last_sku: last,
+});
+
+describe("тексты инвентаризации (ADR-0052)", () => {
+  it("суммы и количества — со знаком, без права на закуп — «—»", () => {
+    expect(signedMoney(-1_050_000)).toMatch(/^−10.500.₸$/);
+    expect(signedMoney(950_000)).toMatch(/^\+9.500.₸$/);
+    expect(signedMoney(0)).toMatch(/^0.₸$/);
+    expect(signedMoney(null)).toBe("—");
+    expect([signedQty(-1), signedQty(2), signedQty(0)]).toEqual(["−1", "+2", "0"]);
+  });
+
+  it("пересортица — «37 ↔ 38»; товар без размера — только название", () => {
+    expect(sizePair("37", "38")).toBe("37 ↔ 38");
+    expect(sizePair("37", null)).toBe("37");
+    expect(goodsName({ name: "Крем", size_label: null })).toBe("Крем");
+  });
+
+  it("статус: у идущего счёта — сколько мест готово", () => {
+    expect(rowStatus({ status: "counting", places_done: 2, places_total: 4, reviews_open: 0 })).toBe("Идёт счёт · 2 из 4");
+    expect(rowStatus({ status: "counting", places_done: 0, places_total: 0, reviews_open: 0 })).toBe("Идёт счёт");
+    expect(rowStatus({ status: "posted", places_done: 4, places_total: 4, reviews_open: 0 })).toBe("Проведена");
+    expect(rowStatus({ status: "posted", places_done: 4, places_total: 4, reviews_open: 3 })).toBe("На проверке · 3");
+  });
+
+  it("сколько шёл счёт", () => {
+    expect(countTime("2026-11-24T10:05:00Z", "2026-11-24T10:48:00Z")).toBe("43 минуты");
+    expect(countTime("2026-11-24T10:05:00Z", "2026-11-24T12:10:00Z")).toBe("2 ч 5 мин");
+    expect(countTime(null, "2026-11-24T12:10:00Z")).toBe("");
+  });
+
+  it("строка под заголовком", () => {
+    expect(metaText(view({ kind: "full" }))).toBe("Полная · весь склад");
+    expect(metaText(view({}))).toBe("Частичная · места по факту счёта");
+    expect(metaText(view({ status: "posted", places_text: "C1–C4", started_at: "2026-11-17T05:05:00Z", finished_at: "2026-11-17T05:48:00Z" }))).toMatch(
+      /^Частичная · места C1–C4 · \d\d\.11\.2026, \d\d:\d\d–\d\d:\d\d · только просмотр$/,
+    );
+  });
+
+  it("сообщения счёта: бейдж, место, скан, вручную, «Место готово»", () => {
+    const start = view({ counter: null });
+    const who = view({});
+    expect(countNote(units, start, who)).toBe("Айгерим, теперь отсканируйте метку места");
+    const open = view({ current: at("A2", []) });
+    expect(countNote(units, who, open)).toBe("Место A2 — сканируйте товары на нём");
+    const one = view({ current: at("A2", [line("s", 1)], "s") });
+    expect(countNote(units, open, one)).toBe("+1 · Ботильоны · 38");
+    const four = view({ current: at("A2", [line("s", 4)], "s") });
+    expect(countNote(units, one, four)).toBe("+3 · Ботильоны · 38");
+    expect(countNote(units, four, view({ places_done: 1, places_total: 1 }))).toBe("Место A2 готово · 4 пары. Отсканируйте метку следующего места");
+    expect(countNote(units, open, view({ kind: "full", places_done: 2, places_total: 2 }))).toBe("Место A2 готово · пусто. Все места посчитаны");
+    const done = view({ places: [{ location_id: "A2", code: "A2", state: "done", qty: [], by: "Дана" }] });
+    expect(countNote(units, done, open)).toBe("Место A2 считается заново — прошлый счёт заменится");
+  });
+});

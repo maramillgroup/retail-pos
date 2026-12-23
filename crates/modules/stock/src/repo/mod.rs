@@ -2,5 +2,6 @@
 
 pub mod documents;
 pub mod import;
+pub mod inventory;
 pub mod ledger;
 pub mod products;

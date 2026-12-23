@@ -187,6 +187,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-pill--mute { background: var(--draft-soft); color: var(--draft); }
 .uk-pill--danger { background: var(--danger-soft); color: var(--danger); }
 .uk-pill--info { background: var(--info-soft); color: var(--info); }
+.uk-pill--danger { background: var(--danger-soft); color: var(--danger); }
 
 /* ── Таблица (макеты: шапка 13 px на #FAFAF7, строки 14 px, наведение #F2F8F7) ── */
 .uk-table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow-x: auto; }
@@ -1166,3 +1167,52 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
   .uk-rmk__wide-only { display: none; }
   .uk-rmk__narrow-only { display: inline-flex; }
 }
+
+/* Инвентаризация (макет InventoryDoc, ADR-0052): шаги, порядок счёта, места. */
+.uk-steps { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.uk-steps__item { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4) 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
+.uk-steps__item[aria-current] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-steps__item:disabled { color: var(--muted); cursor: default; }
+.uk-steps__num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--neutral-soft); font-size: var(--text-13); font-weight: 700; }
+.uk-steps__item[aria-current] .uk-steps__num { background: var(--accent); color: var(--on-accent); }
+.uk-guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.uk-guide__card { display: flex; align-items: center; gap: var(--space-3); min-height: 72px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); font: inherit; text-align: left; }
+.uk-guide__card:not(:disabled) { cursor: pointer; }
+.uk-guide__card--active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-guide__card--later { color: var(--muted); }
+.uk-guide__num { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--neutral-soft); font-size: var(--text-16); font-weight: 700; }
+.uk-guide__card--active .uk-guide__num { background: var(--accent); color: var(--on-accent); }
+.uk-guide__card--done .uk-guide__num { background: var(--ok-soft); color: var(--ok); }
+.uk-guide__text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.uk-guide__text b { font-size: var(--text-16); font-weight: 700; }
+.uk-guide__text small { font-size: var(--text-13); }
+@media (max-width: 760px) { .uk-guide { grid-template-columns: minmax(0, 1fr); } .uk-guide__card { min-height: 56px; } }
+.uk-curplace { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; color: var(--muted); font-size: var(--text-14); }
+.uk-curplace b { color: var(--ink); font-size: var(--text-24); font-weight: 800; }
+.uk-dsbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); }
+.uk-dsbar > .uk-wo-search { flex: 1 1 260px; min-width: 0; }
+.uk-dsbar--foot { justify-content: space-between; border-top: 1px solid var(--line-soft); border-bottom: 0; color: var(--muted); font-size: var(--text-13); }
+.uk-dsbar__grow { flex: 1 1 auto; min-width: 0; }
+.uk-dsbar__btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.uk-ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); padding: var(--space-4); }
+.uk-ptile { display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); min-height: 72px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; }
+.uk-ptile:not(:disabled) { cursor: pointer; }
+.uk-ptile b { font-size: var(--text-16); font-weight: 800; }
+.uk-ptile span { font-size: var(--text-13); }
+.uk-ptile--done { background: var(--ok-soft); color: var(--ok); }
+.uk-ptile--current { border: 2px solid var(--accent); }
+.uk-ptile--busy { background: var(--info-soft); color: var(--info); }
+.uk-ptile--todo { border-style: dashed; color: var(--muted); }
+.uk-progress { display: block; width: calc(100% - 2 * var(--space-4)); height: 8px; margin: var(--space-3) var(--space-4) 0; border: 0; border-radius: var(--radius); background: var(--neutral-soft); overflow: hidden; appearance: none; }
+.uk-progress::-webkit-progress-bar { background: var(--neutral-soft); }
+.uk-progress::-webkit-progress-value { background: var(--accent); }
+.uk-stepfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
+.uk-stepfoot__note { color: var(--warn); font-size: var(--text-14); }
+.uk-inv-moved { margin: 0; padding: var(--space-3) var(--space-4); font-size: var(--text-14); overflow-wrap: anywhere; }
+.uk-inv-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: var(--space-3) var(--space-4); list-style: none; font-size: var(--text-14); }
+.uk-inv-missing { display: flex; flex-direction: column; gap: var(--space-1); max-height: 240px; margin-top: var(--space-2); overflow-y: auto; color: var(--ink); }
+.uk-inv-link { color: var(--ink); font-weight: 600; text-decoration: none; }
+.uk-inv-link:hover, .uk-inv-link:focus-visible { color: var(--accent-ink); text-decoration: underline; }
+.uk-inv-hint { display: block; color: var(--muted); font-size: var(--text-13); white-space: normal; }
+.uk-inv-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+@media (max-width: 760px) { .uk-inv-kinds { grid-template-columns: minmax(0, 1fr); } }
