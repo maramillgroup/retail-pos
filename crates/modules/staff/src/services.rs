@@ -48,6 +48,7 @@ fn employee(r: EmployeeRow, personal: bool) -> Employee {
         hired_at: date(r.hired_at),
         note: r.note,
         birth_date: date(r.birth_date).filter(|_| personal),
+        discount_max_bp: r.discount_max_bp,
         on_shift: r.on_shift,
         login_at: time(r.login_at),
         login_device: r.login_device,
@@ -73,6 +74,7 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<EmployeeList> {
             .into_iter()
             .map(|r| StaffRole {
                 id: r.id,
+                discount_max_bp: module_auth::default_discount(&r.code),
                 code: r.code,
                 name: r.name,
             })
@@ -136,6 +138,7 @@ struct Clean {
     hired_at: Option<NaiveDate>,
     whatsapp: Option<String>,
     note: Option<String>,
+    discount_max_bp: Option<i32>,
     birth_date: Option<NaiveDate>,
     tax_id: Option<String>,
 }
@@ -171,9 +174,13 @@ fn clean(b: &EmployeeInput, personal: bool) -> AppResult<Clean> {
         hired_at: day(b.hired_at.as_deref())?,
         whatsapp: country::phone(b.whatsapp.as_deref(), i18n::tr("staff-field-whatsapp"))?,
         note: text(b.note.as_deref(), 500, i18n::tr("staff-note-length"))?,
+        discount_max_bp: b.discount_max_bp,
         birth_date: None,
         tax_id: None,
     };
+    if c.discount_max_bp.is_some_and(|bp| !(1..=10_000).contains(&bp)) {
+        return refuse(i18n::tr("staff-discount-range"));
+    }
     // Без права присланные личные данные не читаются: сохранение карточки их не затирает.
     if personal {
         c.birth_date = day(b.birth_date.as_deref())?;
@@ -195,6 +202,7 @@ impl Clean {
             last_name: self.last_name.as_deref(),
             phone: self.phone.as_deref(),
             role_id: self.role_id,
+            discount_max_bp: self.discount_max_bp,
         }
     }
 
@@ -253,11 +261,18 @@ pub async fn create(db: &Db, ctx: &Ctx, b: &EmployeeInput) -> AppResult<NewEmplo
     let role = role(&mut tx, by, c.role_id).await?;
     let created = module_auth::create_employee(&mut tx, ctx.tenant_id, &c.account(), by).await?;
     repo::save_profile(&mut tx, ctx.tenant_id, created.user_id, &c.profile(personal(ctx)), by).await?;
-    let changes = vec![EmployeeChange {
+    let mut changes = vec![EmployeeChange {
         field: "role".into(),
         old: None,
         new: Some(role.name),
     }];
+    if let Some(bp) = c.discount_max_bp {
+        changes.push(EmployeeChange {
+            field: "discount".into(),
+            old: None,
+            new: Some(bp.to_string()),
+        });
+    }
     let diff = json!({ "event": "create", "changes": changes });
     log(&mut tx, ctx, created.user_id, Action::Create, Confirmed::None, diff).await?;
     tx.commit().await?;
@@ -282,6 +297,10 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &EmployeeInput) -> AppResul
         }
         role_name = role(&mut tx, by, c.role_id).await?.name;
     }
+    // Право менять карточки не даёт поднять скидку самому себе.
+    if old.discount_max_bp != c.discount_max_bp && id == by && !module_auth::is_owner(&mut tx, by).await? {
+        return refuse(i18n::tr("staff-own-discount"));
+    }
     let changes = changes(&old, &c, role_name, personal(ctx));
     if changes.is_empty() {
         return Ok(());
@@ -304,6 +323,11 @@ fn changes(old: &EmployeeRow, c: &Clean, role: String, personal: bool) -> Vec<Em
         ("whatsapp", old.whatsapp.clone(), c.whatsapp.clone()),
         ("hired_at", date(old.hired_at), date(c.hired_at)),
         ("note", old.note.clone(), c.note.clone()),
+        (
+            "discount",
+            old.discount_max_bp.map(|v| v.to_string()),
+            c.discount_max_bp.map(|v| v.to_string()),
+        ),
     ];
     let mut out: Vec<EmployeeChange> = fields
         .into_iter()

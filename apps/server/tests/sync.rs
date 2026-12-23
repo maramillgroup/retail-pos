@@ -742,3 +742,77 @@ async fn offline_test_sends_nothing_until_switched_off() {
     central.drop().await;
     local_db.drop().await;
 }
+
+/// Ручная скидка сотрудника (ADR-0055) приходит на ПК начальной копией, меняется без связи и уходит на сервер. Строка с
+/// ПК прежней версии, где колонки ещё нет, скидку на сервере не стирает.
+#[tokio::test]
+async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
+    let central = TestDb::new().await;
+    let local_db = TestDb::new().await;
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let of = |role: RoleCode| s.users.iter().find(|u| u.role == role).unwrap();
+    let (o, m) = (of(RoleCode::Owner), of(RoleCode::Manager));
+    let capp = central.app();
+    let (device, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let up = TestUpstream {
+        app: capp.clone(),
+        token: device.clone(),
+        online: AtomicBool::new(true),
+    };
+    let input = BootstrapInput {
+        upstream: "http://test".into(),
+        device_token: device.clone(),
+    };
+    local::bootstrap(&local_db.owner, &up, &input).await.unwrap();
+    let max = async |pool: &PgPool| -> Option<i32> {
+        sqlx::query_scalar("SELECT discount_max_bp FROM users WHERE id = $1")
+            .bind(m.user_id)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(max(&local_db.owner).await, Some(1_000));
+
+    up.online.store(false, Ordering::SeqCst);
+    let lapp = local_app(&local_db).await;
+    let login = call(
+        &lapp,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &device)],
+        Some(json!({ "user_id": o.user_id, "pin": PIN })),
+    )
+    .await;
+    let auth = format!("Bearer {}", login.body["session_token"].as_str().unwrap());
+    let path = format!("/api/v1/staff/employees/{}", m.user_id);
+    let card = call(&lapp, "GET", &path, &[("authorization", &auth)], None).await;
+    let body = json!({ "first_name": "Марина", "role_id": card.body["employee"]["role_id"], "discount_max_bp": 1_500 });
+    let saved = post(&lapp, &auth, &path, body).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{:?}", saved.body);
+    assert_eq!(
+        (max(&local_db.owner).await, max(&central.owner).await),
+        (Some(1_500), Some(1_000))
+    );
+    up.online.store(true, Ordering::SeqCst);
+    local::push_all(&local_db.owner, &up).await.unwrap();
+    assert_eq!(max(&central.owner).await, Some(1_500));
+
+    let mut row: Value = sqlx::query_scalar("SELECT to_jsonb(u) FROM users u WHERE id = $1")
+        .bind(m.user_id)
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    row.as_object_mut().unwrap().remove("discount_max_bp");
+    row["first_name"] = json!("Марина К.");
+    let old = json!({ "batch_id": Uuid::now_v7(),
+        "rows": [{ "seq": 1, "tbl": "users", "op": "upsert", "pk": { "id": m.user_id }, "row": row }] });
+    up.send("POST", "/api/v1/sync/push", Some(old)).await.unwrap();
+    let name: String = sqlx::query_scalar("SELECT first_name FROM users WHERE id = $1")
+        .bind(m.user_id)
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!((name.as_str(), max(&central.owner).await), ("Марина К.", Some(1_500)));
+    central.drop().await;
+    local_db.drop().await;
+}

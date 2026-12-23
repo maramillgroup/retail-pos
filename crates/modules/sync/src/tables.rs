@@ -133,16 +133,23 @@ pub async fn shape(conn: &mut PgConnection, t: &str) -> AppResult<Shape> {
     })
 }
 
-/// Вставить строку или обновить её по ключу; строка — JSON всей строки (`to_jsonb`).
+/// Вставить строку или обновить её по ключу; строка — JSON всей строки (`to_jsonb`). Колонки, которой в строке нет
+/// (ПК прежней версии), запись не трогает.
 pub async fn upsert(conn: &mut PgConnection, t: &str, s: &Shape, row: &serde_json::Value) -> AppResult<()> {
     let tq = quote(t);
     let pk = s.pk.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", ");
     let rest: Vec<&String> = s
         .columns
         .iter()
-        .filter(|c| !s.pk.contains(c) && !s.identity.contains(c))
+        .filter(|c| !s.pk.contains(c) && !s.identity.contains(c) && row.get(c.as_str()).is_some())
         .collect();
-    let all = s.columns.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", ");
+    let all = s
+        .columns
+        .iter()
+        .filter(|c| row.get(c.as_str()).is_some())
+        .map(|c| quote(c))
+        .collect::<Vec<_>>()
+        .join(", ");
     let action = if rest.is_empty() || !s.can_update {
         "DO NOTHING".to_owned()
     } else {

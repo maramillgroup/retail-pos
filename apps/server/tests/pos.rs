@@ -1034,3 +1034,77 @@ async fn mixed_return_seller_history_and_cash_left() {
     assert_eq!(fixed, 2);
     t.drop().await;
 }
+
+/// Вопросы 111, 115, 116 (ADR-0055): предел скидки — у того, кто подтверждает. Управляющий — до 10 %, продавец — после
+/// разрешения в его карточке; проверяет сервер и заранее, и вместе с чеком.
+#[tokio::test]
+async fn discount_limit_of_the_employee_who_confirms() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (man, sel) = (user(&s, RoleCode::Manager), user(&s, RoleCode::Seller));
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (_, sku38, _) = receipt(&app, &owner).await;
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let badge = |code: &str| json!({ "by": "badge", "code": code });
+    let approve = async |check: Uuid, qty: i32, discount: i64, by: Value| {
+        let body = json!({ "check_id": check, "kind": "discount", "confirmation": by,
+            "lines": [{ "sku_id": sku38, "qty": qty, "discount": discount }] });
+        post(&app, &owner, "/api/v1/pos/approvals", body).await
+    };
+    let sell = async |check: Uuid, qty: i32, discount: i64, by: Value| {
+        let sum = 2_400_000 * i64::from(qty) - discount;
+        let body = json!({ "id": check, "lines": [{ "sku_id": sku38, "qty": qty, "discount": discount }],
+            "payments": [{ "method": "card", "amount": sum, "cash_given": null }], "discount_confirmation": by });
+        post(&app, &owner, "/api/v1/pos/checks", body).await
+    };
+
+    // Управляющий: ровно 10 % — можно, больше — отказ с его пределом, и заранее, и вместе с чеком.
+    let a = Uuid::now_v7();
+    let over = approve(a, 1, 240_100, badge(&man.badge)).await;
+    assert_eq!(over.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", over.body);
+    assert!(
+        over.body["message"].as_str().unwrap().contains("до 10 %"),
+        "{:?}",
+        over.body
+    );
+    let over = sell(a, 1, 240_100, badge(&man.badge)).await;
+    assert_eq!(over.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", over.body);
+    // Две пары — 480 000; убрали одну, та же сумма стала 20 % — согласие больше не действует.
+    let ok = approve(a, 2, 480_000, badge(&man.badge)).await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    let fewer = sell(a, 1, 480_000, Value::Null).await;
+    assert_eq!(fewer.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", fewer.body);
+    assert!(
+        fewer.body["message"]
+            .as_str()
+            .unwrap()
+            .contains("Задайте скидку ещё раз"),
+        "{:?}",
+        fewer.body
+    );
+    let ok = approve(a, 1, 240_000, badge(&man.badge)).await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    let paid = sell(a, 1, 240_000, Value::Null).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+
+    // Продавец: скидка выключена; владелец разрешил ему 5 % — действует сразу.
+    let b = Uuid::now_v7();
+    let off = approve(b, 1, 100_000, badge(&sel.badge)).await;
+    assert_eq!(off.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", off.body);
+    let card = get(&app, &owner, &format!("/api/v1/staff/employees/{}", sel.user_id)).await;
+    let body = json!({ "first_name": "Татьяна", "role_id": card.body["employee"]["role_id"], "discount_max_bp": 500 });
+    let saved = post(&app, &owner, &format!("/api/v1/staff/employees/{}", sel.user_id), body).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{:?}", saved.body);
+    let over = approve(b, 1, 130_000, badge(&sel.badge)).await;
+    assert_eq!(over.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", over.body);
+    let paid = sell(b, 1, 120_000, badge(&sel.badge)).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+
+    // Владелец — как раньше, без предела.
+    let paid = sell(Uuid::now_v7(), 1, 1_200_000, pin(PIN)).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    t.drop().await;
+}

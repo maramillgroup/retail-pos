@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::repo;
 
-/// Права роли сотрудника. Закрытый доступ — отказ во входе; временный PIN — прав нет,
+/// Права роли сотрудника и ручная скидка из его карточки. Закрытый доступ — отказ во входе; временный PIN — прав нет,
 /// пока сотрудник не задаст свой PIN (доступны только свои данные и смена PIN).
 pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid) -> AppResult<Granted> {
     let mut tx = db.tenant_tx(tenant_id).await?;
@@ -21,8 +21,16 @@ pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid) -> AppResult<Grant
         return Ok(Granted::default());
     }
     let codes = repo::role_permission_codes(&mut tx, user_id).await?;
+    let discount = repo::discount_max_bp(&mut tx, user_id).await?;
     tx.commit().await?;
-    let mut permissions: Vec<Permission> = codes.iter().filter_map(|(c, _)| Permission::from_code(c)).collect();
+    let mut permissions: Vec<Permission> = codes
+        .iter()
+        .filter_map(|(c, _)| Permission::from_code(c))
+        .filter(|p| !p.by_employee())
+        .collect();
+    if discount.is_some() {
+        permissions.push(Permission::PosDiscountManual);
+    }
     permissions.sort();
     let own: Vec<Permission> = codes
         .iter()
@@ -30,6 +38,19 @@ pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid) -> AppResult<Grant
         .filter_map(|(c, _)| Permission::from_code(c))
         .collect();
     Ok(Granted { permissions, own })
+}
+
+/// Нужен ли для действия бейдж или PIN-код; `None` — права нет. Ручная скидка — из карточки сотрудника (ADR-0055) и
+/// всегда с подтверждением.
+pub(crate) async fn requires_pin(
+    conn: &mut sqlx::PgConnection,
+    user_id: Uuid,
+    permission: Permission,
+) -> AppResult<Option<bool>> {
+    if permission.by_employee() {
+        return Ok(repo::discount_max_bp(conn, user_id).await?.map(|_| true));
+    }
+    repo::permission_requires_pin(conn, user_id, permission.code()).await
 }
 
 /// Сотрудник — владелец магазина (встроенная роль `owner`): то, что ТЗ разрешает только владельцу без отдельного

@@ -147,3 +147,49 @@ test("свой доступ закрыть нельзя, свою роль из�
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), { message: `${width}` }).toBe(false);
   }
 });
+
+test("ручная скидка — у каждого сотрудника: начальная по роли, предел в карточке, в ролях её нет (111, 115, 116)", async ({ page }) => {
+  await enter(page);
+  await openStaff(page);
+
+  // Новый сотрудник: управляющему — до 10 %, продавцу — выключена.
+  await page.getByRole("button", { name: "Новый сотрудник" }).click();
+  const create = page.getByRole("dialog", { name: "Новый сотрудник" });
+  const allow = create.getByRole("checkbox", { name: "Разрешить ручную скидку в кассе" });
+  await pick(create, /^Роль/, "Управляющий");
+  await expect(allow).toBeChecked();
+  await expect(create.getByLabel(/^Наибольшая скидка/)).toHaveValue("10");
+  await pick(create, /^Роль/, "Продавец");
+  await expect(allow).not.toBeChecked();
+  await expect(create.getByLabel(/^Наибольшая скидка/)).toHaveCount(0);
+  await closePanel(create);
+
+  // Свой предел одному сотруднику; больше 100 % и пустое поле — ошибка.
+  await page.getByRole("table", { name: "Сотрудники" }).getByRole("row", { name: /Марина/ }).locator("a.uk-rowlink").click();
+  await expect(page.getByRole("heading", { level: 1, name: /Марина/ })).toBeVisible();
+  const setMax = async (value: string) => {
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Изменить сотрудника" });
+    const max = panel.getByLabel(/^Наибольшая скидка/);
+    for (const [bad, text] of [["101", /Не больше 100/], ["", /Введите наибольшую скидку/]] as const) {
+      await max.fill(bad);
+      await panel.getByRole("button", { name: "Сохранить" }).click();
+      await expect(panel.getByText(text)).toBeVisible();
+    }
+    await max.fill(value);
+    await panel.getByRole("button", { name: "Сохранить" }).click();
+    await expect(panel).toHaveCount(0);
+  };
+  await setMax("12,5");
+  await expect(page.getByText("до 12,5 %", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "История" })).toContainText("до 10 % → до 12,5 %");
+  await setMax("10");
+  await expect(page.getByText("до 10 %", { exact: true })).toBeVisible();
+
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/roles";
+  });
+  await page.getByRole("button", { name: "Развернуть все" }).click();
+  await expect(page.getByText("Скидка ко дню рождения").first()).toBeVisible();
+  await expect(page.getByText("Ручная скидка")).toHaveCount(0);
+});
