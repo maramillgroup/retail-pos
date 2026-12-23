@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackdropClose } from "./backdrop";
 import { Icon } from "./icons";
+import { StatusPill } from "./list";
 import { tr } from "./i18n";
 
 /**
@@ -18,6 +19,30 @@ export const NOTIFY_SECTIONS: [NotifySection, string][] = [
   ["system", tr("kit.system")],
 ];
 
+/** Уровни событий — одни названия в журнале, центре уведомлений и настройках (замечание 401). */
+export const NOTIFY_LEVELS: [string, string][] = [
+  ["error", tr("kit.error")],
+  ["warning", tr("kit.warning")],
+  ["info", tr("kit.info")],
+];
+
+const LEVEL_KIND: Record<string, "danger" | "warn" | "mute"> = { error: "danger", warning: "warn", info: "mute" };
+
+/** Метка уровня: «Ошибка» — красная, «Предупреждение» — жёлтая, «Информация» — серая (макет NotifyLog). */
+export function NotifyLevel({ level }: { level: string }) {
+  return <StatusPill kind={LEVEL_KIND[level] ?? "mute"}>{NOTIFY_LEVELS.find(([k]) => k === level)?.[1] ?? level}</StatusPill>;
+}
+
+/** Текст уведомления в журнале: заголовок до двух строк, под ним пояснение (замечание 402). */
+export function NotifyText({ title, sub, unread }: { title: string; sub?: string; unread: boolean }) {
+  return (
+    <span className="uk-nt-text" data-unread={unread ? "true" : undefined}>
+      <span className="uk-nt-text__title">{title}</span>
+      {sub && <small className="uk-nt-text__sub">{sub}</small>}
+    </span>
+  );
+}
+
 const GLYPH: Record<string, string> = { pos: "₸", stock: "▦", staff: "◉", system: "⚙" };
 
 export interface NotifyItem {
@@ -32,6 +57,8 @@ export interface NotifyItem {
   /** «Сегодня», «Вчера», «Ранее». */
   group: string;
   unread: boolean;
+  /** Есть что открыть: справа «›» (замечание 398). */
+  opens: boolean;
   /** Магазин — если магазинов больше одного. */
   store?: string;
 }
@@ -54,13 +81,12 @@ export function NotifyBell({ count, open, onClick }: { count: number; open: bool
   );
 }
 
-/** Строка уведомления: нажимается целиком, справа «›»; кнопок действий нет. */
+/** Строка уведомления: нажимается целиком; «›» — если есть что открыть; кнопок действий нет. */
 export function NotifyRow({ item, onOpen }: { item: NotifyItem; onOpen: (item: NotifyItem) => void }) {
-  const error = item.level === "error";
   const section = NOTIFY_SECTIONS.find(([k]) => k === item.section)?.[1] ?? "";
   return (
     <button type="button" className="uk-nt-row" data-unread={item.unread ? "true" : undefined} onClick={() => onOpen(item)}>
-      <span className="uk-nt-row__ico" data-error={error ? "true" : undefined} aria-hidden="true">
+      <span className="uk-nt-row__ico" data-level={item.level} aria-hidden="true">
         {GLYPH[item.section] ?? "•"}
       </span>
       <span className="uk-nt-row__body">
@@ -71,13 +97,15 @@ export function NotifyRow({ item, onOpen }: { item: NotifyItem; onOpen: (item: N
         {item.sub && <span className="uk-nt-row__sub">{item.sub}</span>}
         <span className="uk-nt-row__meta">
           <span>{item.store ? `${section} · ${item.store}` : section}</span>
-          {error && <span className="uk-nt-row__err">{tr("kit.error")}</span>}
+          {item.level !== "info" && <NotifyLevel level={item.level} />}
         </span>
       </span>
       {item.unread && <span className="uk-nt-row__dot" aria-label={tr("kit.unread")} />}
-      <span className="uk-nt-row__chev" aria-hidden="true">
-        ›
-      </span>
+      {item.opens && (
+        <span className="uk-nt-row__chev" aria-hidden="true">
+          ›
+        </span>
+      )}
     </button>
   );
 }
@@ -211,7 +239,8 @@ export function NotifyCenter({
 
 /**
  * Строка нового уведомления (ADR-0046 п. 4; макет TopBar, banner): на всю ширину окна под верхней полосой, 7 с; при
- * наведении не гаснет; нажатие открывает объект, «ещё N» — центр уведомлений, × закрывает.
+ * наведении не гаснет; нажатие открывает объект, «ещё N» — центр уведомлений, × закрывает. Время — самого события
+ * (замечание 400).
  */
 export function NotifyBanner({
   item,
@@ -244,7 +273,7 @@ export function NotifyBanner({
         {GLYPH[item.section] ?? "•"}
       </span>
       <button type="button" className="uk-nt-banner__text" onClick={onOpen}>
-        <b>{item.title}</b> · {section} {tr("kit.just_now")}
+        <b>{item.title}</b> · {section} · {item.time}
       </button>
       {more > 0 && (
         <button type="button" className="uk-nt-banner__more" onClick={onMore}>

@@ -21,6 +21,7 @@ import {
 } from "@retail/ui-kit";
 import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { replaceHash } from "../../../app/nav";
 import { useDropEmptyDraft } from "../drafts";
 import { errorText, type StockEnv } from "../env";
 import { GENDERS, KINDS, SEASONS, docTitle, numSuffix, stockHref } from "../kinds";
@@ -343,7 +344,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         <h1 className="uk-imp-title">{doc.number === null ? tr("common.new_from_excel") : tr("receipt.excel_to_receipt", { doc: numSuffix(doc.number) })}</h1>
         {fresh ? (
           // Загруженные строки не выбрасываются молча (замечание 219).
-          <Button variant="secondary" onClick={() => (file ? setAskCancel(true) : location.replace(stockHref("receipts")))}>
+          <Button variant="secondary" onClick={() => (file ? setAskCancel(true) : replaceHash(stockHref("receipts")))}>
             {tr("kit.cancel")}
           </Button>
         ) : (
@@ -469,7 +470,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           text={tr("receipt.cancel_import_text", { fileName: file.file_name, rows: file.rows.length, LINES: plural(file.rows.length, LINES) })}
           okLabel={tr("receipt.cancel_import")}
           pin={false}
-          onConfirm={async () => location.replace(stockHref("receipts"))}
+          onConfirm={async () => replaceHash(stockHref("receipts"))}
           onClose={() => setAskCancel(false)}
         />
       )}

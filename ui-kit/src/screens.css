@@ -27,6 +27,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-tsearch__field[data-disabled="true"] input { cursor: default; }
 .uk-tsearch__field:focus-within { border-color: var(--accent-ink); background: var(--surface); }
 .uk-tsearch__kbd { flex: 0 0 auto; font-family: inherit; font-size: var(--text-12); color: var(--muted); padding: 4px var(--space-1); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.uk-topbar__right { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; margin-left: auto; }
 .uk-store { position: relative; flex: 0 0 auto; }
 .uk-store__btn { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2) 0 var(--space-1); border-radius: var(--radius); border: 0; background: transparent; font: inherit; font-size: var(--text-14); color: var(--ink); cursor: pointer; }
 .uk-store__btn:hover, .uk-store__btn[aria-expanded="true"] { background: var(--hover); }
@@ -62,6 +63,8 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-sb[data-mode="icons"] .uk-sb__item, .uk-sb[data-mode="icons"] .uk-sb__rmk { justify-content: center; padding: 0; }
 .uk-sb[data-mode="hidden"] { width: 0; }
 .uk-sb[data-mode="hidden"] > .uk-sb__nav { position: absolute; left: 0; top: 0; bottom: 0; z-index: 24; transform: translateX(-100%); transition: transform 0.18s ease, box-shadow 0.18s ease; }
+/* Окно сузили — меню пропадает сразу, а не уезжает по экрану (замечание 384). */
+.uk-shell[data-no-slide] .uk-sb__nav { transition: none; }
 /* Спрятанное меню мышь не ловит — ни у края окна, ни под курсором, пока уезжает (замечание 37 к b1.6). */
 .uk-sb[data-mode="hidden"]:not([data-drawer]):not([data-peek="true"]) > .uk-sb__nav, .uk-sb[data-drawer="closed"] > .uk-sb__nav { pointer-events: none; }
 /* Выезжает только по наведению на значок меню (data-peek) или с клавиатуры — не от края окна (замечание 37 к b1.6). */
@@ -165,6 +168,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
   .uk-found__sel { flex: 1 0 100%; min-height: var(--control-h); }
   /* Ничего не выбрано — без пустой полосы (замечание 385). */
   .uk-found__sel:empty { display: none; }
+  .uk-found:has(.uk-found__sel:empty) { align-content: center; }
   /* Выбрали строки — «Выбрано» на месте итогов: таблица не сдвигается (замечание 262). */
   .uk-found:has(.uk-found__sel:not(:empty)) > [role="status"] { display: none; }
 }
@@ -181,6 +185,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-pill--ok { background: var(--ok-soft); color: var(--ok); }
 .uk-pill--warn { background: var(--warn-soft); color: var(--warn); }
 .uk-pill--mute { background: var(--draft-soft); color: var(--draft); }
+.uk-pill--danger { background: var(--danger-soft); color: var(--danger); }
 .uk-pill--info { background: var(--info-soft); color: var(--info); }
 
 /* ── Таблица (макеты: шапка 13 px на #FAFAF7, строки 14 px, наведение #F2F8F7) ── */
@@ -712,7 +717,10 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 /* Нажали — подсказка гаснет до ухода мыши (замечание 178); меню выехало — подсказки значка меню нет (замечание 163). */
 [data-tip][data-tip-off]::after, body:has(.uk-sb[data-peek="true"], .uk-sb[data-drawer="open"]) [data-menu-toggle]::after { display: none; }
 /* Меню «Значки»: та же подсказка, справа от значка, поверх соседних (замечание 177); в полном меню подпись видна. */
-.uk-sb__item[data-tip]:hover::after, .uk-sb__item[data-tip]:focus-visible::after, .uk-sb__rmk[data-tip]:hover::after, .uk-sb__rmk[data-tip]:focus-visible::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); z-index: 95; }
+.uk-sb__item[data-tip]:hover::after, .uk-sb__item[data-tip]:focus-visible::after, .uk-sb__rmk[data-tip]:hover::after, .uk-sb__rmk[data-tip]:focus-visible::after { z-index: 95; }
+/* Список меню прокручивается и обрезал подсказку (замечание 419): `fixed` без координат остаётся посередине значка и не
+   обрезается, сдвиг — половина своей ширины, половина кнопки (26 px) и зазор 8 px. */
+.uk-sb[data-mode="icons"] .uk-sb__item[data-tip]::after, .uk-sb[data-mode="icons"] .uk-sb__rmk[data-tip]::after { position: fixed; inset: auto; transform: translateX(calc(50% + 34px)); }
 .uk-sb:not([data-mode="icons"]) .uk-sb__item[data-tip]::after, .uk-sb:not([data-mode="icons"]) .uk-sb__rmk[data-tip]::after { display: none; }
 .uk-sp__slot { display: block; min-height: 18px; }
 /* Подписи полей не рвутся («за / ед.»; замечание 46 к b1.6): в одну строку, ширина — по самой длинной. */
@@ -733,7 +741,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-stepper .uk-numf__err, .stepper .uk-numf__err { top: 50%; right: calc(100% + 6px); margin-top: 0; transform: translateY(-50%); box-shadow: 0 0 0 4px var(--surface); }
 .uk-cal__day:disabled { color: var(--faint); background: transparent; cursor: not-allowed; text-decoration: line-through; opacity: 0.6; }
 /* Узкое окно: кнопка магазина — кружок с буквой, без стрелки, на одном месте справа (замечание 62 к b1.6). */
-@media (max-width: 1150px) { .uk-store__btn > svg { display: none; } .uk-store__btn { padding: 0 var(--space-1); } .uk-store { margin-left: auto; } }
+@media (max-width: 1150px) { .uk-store__btn > svg { display: none; } .uk-store__btn { padding: 0 var(--space-1); } }
 
 /* Вспомогательные детали вместо оформления в разметке экранов (решение заказчика к b1.7). */
 .uk-text-soft { color: var(--ink-2); }
@@ -991,7 +999,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 
 /* Выбор цветовой темы (ADR-0045): плитки с образцом в цветах своей темы. */
 /* Девять тем — три полных ряда по три (решение владельца 23.12.2026). */
-.uk-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 640px; }
+.uk-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .uk-themes__tile { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-13); text-align: left; cursor: pointer; }
 .uk-themes__tile[aria-checked="true"] { border: 2px solid var(--accent-ink); padding: 4px; }
 .uk-themes__tile:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
@@ -1037,7 +1045,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-row[data-unread] { background: var(--surface-2); }
 .uk-nt-row:hover { background: var(--row-hover); }
 .uk-nt-row__ico { flex: 0 0 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); background: var(--neutral-soft); color: var(--ink-2); font-size: var(--text-14); font-weight: 700; }
-.uk-nt-row__ico[data-error] { background: var(--danger-soft); color: var(--danger); }
+.uk-nt-row__ico[data-level="error"] { background: var(--danger-soft); color: var(--danger); }
+.uk-nt-row__ico[data-level="warning"] { background: var(--warn-soft); color: var(--warn); }
 .uk-nt-row__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .uk-nt-row__top { display: flex; align-items: baseline; gap: 8px; }
 .uk-nt-row__title { flex: 1 1 auto; min-width: 0; font-size: var(--text-14); font-weight: 500; line-height: 1.35; }
@@ -1045,18 +1054,25 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-row__time { flex: 0 0 auto; font-size: var(--text-12); color: var(--muted); white-space: nowrap; }
 .uk-nt-row__sub { font-size: var(--text-13); color: var(--muted); line-height: 1.35; }
 .uk-nt-row__meta { display: flex; align-items: center; gap: 8px; font-size: var(--text-12); color: var(--muted); }
-.uk-nt-row__err { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--danger-soft); color: var(--danger); font-weight: 700; }
 .uk-nt-row__dot { flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: var(--radius-pill); background: var(--accent); }
 .uk-nt-row__chev { flex: 0 0 auto; align-self: center; color: var(--muted); font-size: var(--text-22); line-height: 1; }
-.uk-nt-banner { position: fixed; left: 0; right: 0; top: var(--topbar-h); z-index: 55; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 4px 12px 4px 16px; background: var(--neutral-soft); border-bottom: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-low); }
+/* Плашка — в потоке под верхней полосой: сдвигает меню и страницу; меню сотрудника открывается поверх неё (замечание 380). */
+.uk-nt-banner { flex: 0 0 auto; box-sizing: border-box; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 4px 12px 4px 16px; background: var(--neutral-soft); border-bottom: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-low); }
 .uk-nt-banner[data-level="error"] { background: var(--danger-soft); }
 .uk-nt-banner[data-level="warning"] { background: var(--warn-soft); }
 .uk-nt-banner__ico { flex: 0 0 auto; font-weight: 700; color: var(--ink-2); }
 .uk-nt-banner[data-level="error"] .uk-nt-banner__ico { color: var(--danger); }
+.uk-nt-banner[data-level="warning"] .uk-nt-banner__ico { color: var(--warn); }
 .uk-nt-banner__text { flex: 1 1 auto; min-width: 0; overflow: hidden; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .uk-nt-banner__more { flex: 0 0 auto; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
 .uk-nt-cell { display: flex; flex-direction: column; gap: 4px; }
 .uk-nt-cell small { font-size: var(--text-13); color: var(--muted); }
+/* Журнал уведомлений: заголовок и пояснение ограничены каждый сам, не накладываются (замечание 402). */
+.uk-nt-text { display: block; }
+.uk-nt-text__title, .uk-nt-text__sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.uk-nt-text[data-unread] .uk-nt-text__title { font-weight: 700; }
+.uk-nt-text__sub { margin-top: 4px; font-size: var(--text-13); color: var(--muted); }
+@container (max-width: 760px) { .uk-nt-text__sub { -webkit-line-clamp: 1; line-clamp: 1; } }
 
 /* Блок «Уведомления» на Главной (макет Main). */
 .uk-nt-home { padding: 0; overflow: hidden; margin-bottom: 16px; }
@@ -1073,11 +1089,15 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-group__sum { margin-left: auto; color: var(--muted); font-size: var(--text-13); white-space: nowrap; }
 .uk-nset-scroll { overflow-x: auto; }
 /* Одна сетка во всех разделах: ширины столбцов заданы, «Событие» забирает остальное (замечание 331). */
-.uk-nset-table { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; }
-.uk-nset-table thead th:nth-child(2) { width: 190px; }
-.uk-nset-table thead th:nth-child(3) { width: 130px; }
-.uk-nset-table thead th:nth-child(4) { width: 170px; }
-.uk-nset-table thead th:nth-child(n + 5) { width: 120px; }
+.uk-nset-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.uk-nset-table thead th { box-sizing: border-box; }
+.uk-nset-table thead th:nth-child(2) { width: 170px; }
+.uk-nset-table thead th:nth-child(3) { width: 185px; }
+.uk-nset-table thead th:nth-child(4) { width: 100px; }
+.uk-nset-table thead th:nth-child(5) { width: 110px; }
+.uk-nset-table thead th:nth-child(6) { width: 120px; }
+.uk-nset-table thead th:nth-child(7) { width: 105px; }
+.uk-nset-label { display: none; }
 .uk-nset-table th, .uk-nset-table td { padding: 8px 12px; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; white-space: nowrap; }
 .uk-nset-table thead th { color: var(--muted); font-weight: 600; font-size: var(--text-13); border-top: 0; }
 .uk-nset-table tbody th { font-weight: 500; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
@@ -1088,6 +1108,17 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-th__input { width: 96px; min-height: 40px; text-align: right; }
 .uk-nset-th__unit { color: var(--muted); white-space: nowrap; }
 .uk-nset-th__err { grid-column: 1 / -1; color: var(--danger); font-size: var(--text-12); white-space: normal; }
+/* Для таблицы мало места — событие карточкой: название во всю ширину, под ним поля с подписями (замечание 416). */
+@container (max-width: 960px) {
+  .uk-nset-table, .uk-nset-table tbody { display: block; }
+  .uk-nset-table thead { display: none; }
+  .uk-nset-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--line-soft); }
+  .uk-nset-table th, .uk-nset-table td { padding: 0; border: 0; }
+  .uk-nset-table tbody th { grid-column: 1 / -1; font-weight: 600; }
+  .uk-nset-table td { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+  .uk-nset-table td[data-check] { flex-direction: row; align-items: center; justify-content: space-between; min-height: 32px; text-align: left; }
+  .uk-nset-label { display: block; color: var(--muted); font-size: var(--text-13); }
+}
 .uk-nset-time { display: inline-flex; align-items: center; gap: 8px; }
 .uk-nset-time .uk-fp__input { width: 84px; text-align: center; }
 .uk-nset-tg { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }

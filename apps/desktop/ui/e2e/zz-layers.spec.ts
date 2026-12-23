@@ -168,6 +168,48 @@ test.describe.serial("слои и нажатия", () => {
     await expect(crumbs()).toHaveText(/^Склад/);
   });
 
+  test("377: «›» листает вкладки до конца и не возвращается к открытой вкладке (Chromium и WebKit)", async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/settings/company";
+    });
+    await page.setViewportSize({ width: 640, height: 800 });
+    const tabs = page.getByRole("navigation", { name: "Разделы настроек" });
+    const strip = tabs.locator(".uk-stabs__strip");
+    const left = () => strip.evaluate((el) => el.scrollLeft);
+    const more = tabs.getByRole("button", { name: "Вкладки правее" });
+    await expect(more).toBeVisible();
+    for (let i = 0; i < 8 && (await more.count()) > 0; i++) {
+      const before = await left();
+      await more.click();
+      await expect.poll(left).toBeGreaterThan(before);
+      // Прокрутка плавная: дождаться конца — лента осталась там, куда пролистали.
+      await page.waitForTimeout(700);
+      expect(await left()).toBeGreaterThan(before);
+    }
+    await expect(more).toHaveCount(0);
+    await expect(tabs.getByRole("link", { name: "Внешний вид" })).toBeInViewport();
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test("419: меню «Значки» — подсказка раздела видна целиком справа от меню (Chromium и WebKit)", async () => {
+    // На 900 px меню — «Значки». Подсказка мышь не ловит — для проверки слоя включаем.
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
+    const css = await page.addStyleTag({ content: "[data-tip]:hover::after { pointer-events: auto !important; }" });
+    const link = page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Продажи" });
+    await link.hover();
+    const box = await link.boundingBox();
+    if (!box) throw new Error("нет пункта меню");
+    const hit = (dx: number) =>
+      page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("aria-label") ?? null, [box.x + box.width + dx, box.y + box.height / 2]);
+    // От края кнопки 8 px, меню кончается через 12: точки — уже поверх страницы.
+    await expect.poll(() => hit(20)).toBe("Продажи");
+    expect(await hit(45)).toBe("Продажи");
+    await css.evaluate((el) => (el as Element).remove());
+    await page.mouse.move(600, 600);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
   test.afterAll(async ({ browserName }) => {
     const video = page.video();
     await page.close();

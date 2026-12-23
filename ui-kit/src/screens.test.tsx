@@ -4,6 +4,7 @@ import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButt
 import { DataTable, flexTableMin, type Column } from "./table";
 import { ExcelSheet, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice } from "./share";
 import { TopBar } from "./frame";
+import { NotifyBanner, NotifyLevel, NotifyRow, type NotifyItem } from "./notify";
 import { buildXlsx, buildXlsxBook, cellText, tableSheet } from "./xlsx";
 import { formatPhone, phoneError, phoneText } from "./format";
 import { code128Modules } from "./barcode";
@@ -371,6 +372,30 @@ describe("верхняя полоса (макет TopBar)", () => {
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Сменить пользователя"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("уведомления (замечания 398, 400, 401)", () => {
+  const item: NotifyItem = { id: "1", section: "pos", level: "warning", title: "Возврат", sub: "", time: "18.12, 16:00", group: "Ранее", unread: true, opens: true };
+  it("«›» — только когда есть что открыть; нажимается любая строка", () => {
+    const open = vi.fn();
+    const { rerender } = render(<NotifyRow item={item} onOpen={open} />);
+    expect(screen.getByRole("button").textContent).toContain("›");
+    rerender(<NotifyRow item={{ ...item, opens: false }} onOpen={open} />);
+    expect(screen.getByRole("button").textContent).not.toContain("›");
+    fireEvent.click(screen.getByRole("button"));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+  it("плашка показывает время события", () => {
+    render(<NotifyBanner item={item} more={0} onOpen={() => {}} onMore={() => {}} onClose={() => {}} />);
+    expect(screen.getByRole("status").textContent).toContain("18.12, 16:00");
+  });
+  it("метка уровня одна: «Ошибка» — красная, «Предупреждение» — жёлтая, «Информация» — серая", () => {
+    for (const [level, text, kind] of [["error", "Ошибка", "danger"], ["warning", "Предупреждение", "warn"], ["info", "Информация", "mute"]]) {
+      const { unmount } = render(<NotifyLevel level={level} />);
+      expect(screen.getByText(text).className).toBe(`uk-pill uk-pill--${kind}`);
+      unmount();
+    }
   });
 });
 

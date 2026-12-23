@@ -297,11 +297,12 @@ function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boo
     }
   };
   return (
-    <SettingsCard title={tr("kit.check")}>
+    // Рядом образец чека: карточка — на всю ширину, «Текст внизу чека» — под подписью (замечание 413).
+    <SettingsCard title={tr("kit.check")} wide>
       <SettingsNote>{tr("settings.check_look_hint")}</SettingsNote>
       <div className="uk-set-rcpt">
         <div className="uk-set-rcpt__form">
-          <SettingsRow label={tr("settings.check_footer")} htmlFor="rcpt-footer" error={footerErr} reserve>
+          <SettingsRow label={tr("settings.check_footer")} htmlFor="rcpt-footer" error={footerErr} reserve stack>
             <input id="rcpt-footer" className="uk-fp__input" maxLength={240} readOnly={!canEdit} value={draft.footer} aria-invalid={footerErr ? true : undefined} onChange={(e) => edit({ footer: e.target.value })} />
           </SettingsRow>
           <SettingsRow label={tr("settings.text_size")}>

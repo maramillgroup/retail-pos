@@ -29,6 +29,7 @@ import {
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
@@ -185,7 +186,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       setUnpostReasons(refs.reasons.filter((r) => r.operation === "unpost").map((r) => r.name));
     } catch (e) {
       // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
-      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("revaluations"));
+      if (e instanceof RequestError && e.status === 404) replaceHash(stockHref("revaluations"));
       else {
         const t = errorText(envRef.current, e, tr("revalue.load_failed"));
         if (t) setLoadError(t);
@@ -422,7 +423,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const remove = async () => {
     await api.deleteDocument(session, "revaluations", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
-    window.location.replace(stockHref("revaluations"));
+    replaceHash(stockHref("revaluations"));
     showNotice(tr("revalue.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));
   };
 
@@ -643,7 +644,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
                 .finally(() => {
                   // Удалённого черновика нет и в истории переходов: «Назад» не приведёт на «Переоценка не найдена»
                   // (замечание 21 к b1.5).
-                  window.location.replace(stockHref("products", pid));
+                  replaceHash(stockHref("products", pid));
                 });
             }
           }}

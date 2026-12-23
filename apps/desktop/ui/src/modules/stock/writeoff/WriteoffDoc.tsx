@@ -28,6 +28,7 @@ import {
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
@@ -190,7 +191,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       setUnpostReasons(refs.reasons.filter((r) => r.operation === "unpost").map((r) => r.name));
     } catch (e) {
       // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
-      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("writeoffs"));
+      if (e instanceof RequestError && e.status === 404) replaceHash(stockHref("writeoffs"));
       else {
         const t = errorText(envRef.current, e, tr("writeoff.load_failed"));
         if (t) setLoadError(t);
@@ -431,7 +432,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const remove = async () => {
     await api.deleteDocument(session, "writeoffs", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
-    window.location.replace(stockHref("writeoffs"));
+    replaceHash(stockHref("writeoffs"));
     showNotice(tr("writeoff.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));
   };
 

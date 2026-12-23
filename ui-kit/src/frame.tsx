@@ -121,47 +121,50 @@ export function TopBar({
         })}
       </nav>
       {search}
-      {link}
-      <div className="uk-store" ref={box}>
-        <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
-          <span className="uk-store__mark" aria-hidden="true">
-            {(userName.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
-          </span>
-          <span className="uk-store__name">{storeName}</span>
-          <Icon name="chevronDown" size={14} strokeWidth={2} />
-        </button>
-        {open && (
-          <div className="uk-store__menu" role="menu">
-            <div className="uk-store__who">
-              <span className="uk-store__user">{userName}</span>
-              <span className="uk-store__line">{userLine}</span>
+      {/* Связь, сотрудник и колокольчик — одна группа справа на любой ширине (замечание 383). */}
+      <div className="uk-topbar__right">
+        {link}
+        <div className="uk-store" ref={box}>
+          <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
+            <span className="uk-store__mark" aria-hidden="true">
+              {(userName.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
+            </span>
+            <span className="uk-store__name">{storeName}</span>
+            <Icon name="chevronDown" size={14} strokeWidth={2} />
+          </button>
+          {open && (
+            <div className="uk-store__menu" role="menu">
+              <div className="uk-store__who">
+                <span className="uk-store__user">{userName}</span>
+                <span className="uk-store__line">{userLine}</span>
+              </div>
+              {menu.map((m) =>
+                m.later ? (
+                  <span key={m.label} className="uk-store__item uk-store__item--later">
+                    {m.label}
+                  </span>
+                ) : (
+                  <button
+                    key={m.label}
+                    type="button"
+                    role="menuitem"
+                    className="uk-store__item"
+                    onClick={() => {
+                      setOpen(false);
+                      m.onClick?.();
+                    }}
+                  >
+                    {m.icon && <Icon name={m.icon} size={18} strokeWidth={2} />}
+                    {m.label}
+                  </button>
+                ),
+              )}
             </div>
-            {menu.map((m) =>
-              m.later ? (
-                <span key={m.label} className="uk-store__item uk-store__item--later">
-                  {m.label}
-                </span>
-              ) : (
-                <button
-                  key={m.label}
-                  type="button"
-                  role="menuitem"
-                  className="uk-store__item"
-                  onClick={() => {
-                    setOpen(false);
-                    m.onClick?.();
-                  }}
-                >
-                  {m.icon && <Icon name={m.icon} size={18} strokeWidth={2} />}
-                  {m.label}
-                </button>
-              ),
-            )}
-          </div>
-        )}
+          )}
+        </div>
+        {bell}
       </div>
-          {bell}
     </header>
   );
 }
@@ -305,6 +308,9 @@ export function SectionTabs({
   // Не помещаются в строку — лента прокручивается (тачпад, колесо мыши, стрелки ‹ › по краям), у скрытого края —
   // затухание и стрелка; открытая вкладка сама встаёт в видимую часть (поправка к замечанию 165, ADR-0036 п. 8).
   const strip = useRef<HTMLDivElement>(null);
+  // Лента держится открытой вкладки, пока её не прокрутили: стрелки ‹ › меняют ширину ленты, и возврат к открытой
+  // вкладке на каждое изменение ширины не давал листать (замечание 377). Снова — после смены вкладки и ширины окна.
+  const follow = useRef(true);
   const [edges, setEdges] = useState({ left: false, right: false });
   const update = () => {
     const el = strip.current;
@@ -328,13 +334,20 @@ export function SectionTabs({
   useLayoutEffect(() => {
     const el = strip.current;
     if (!el) return;
-    reveal();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
+    const settle = () => (follow.current ? reveal() : update());
+    const onWindow = () => {
+      follow.current = true;
+      reveal();
+    };
+    onWindow();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(settle);
     ro?.observe(el);
+    window.addEventListener("resize", onWindow);
     // Шрифт мог догрузиться после первого замера — ширины вкладок другие.
-    void document.fonts?.ready.then(reveal);
+    void document.fonts?.ready.then(settle);
     // Колесо обычной мыши (Windows) листает ленту вбок; на тачпаде прокрутка вбок работает и так.
     const wheel = (e: WheelEvent) => {
+      follow.current = false;
       if (el.scrollWidth <= el.clientWidth + 1 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
       el.scrollLeft += e.deltaY;
@@ -342,6 +355,7 @@ export function SectionTabs({
     el.addEventListener("wheel", wheel, { passive: false });
     return () => {
       ro?.disconnect();
+      window.removeEventListener("resize", onWindow);
       el.removeEventListener("wheel", wheel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,6 +363,7 @@ export function SectionTabs({
   const page = (dir: 1 | -1) => {
     const el = strip.current;
     if (!el) return;
+    follow.current = false;
     el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: "smooth" });
   };
   return (
@@ -360,7 +375,7 @@ export function SectionTabs({
           </IconButton>
         </span>
       )}
-      <div ref={strip} className="uk-stabs__strip" onScroll={update}>
+      <div ref={strip} className="uk-stabs__strip" onScroll={update} onFocus={() => (follow.current = false)}>
         {tabs.map((t) =>
           t.href ? (
             <a key={t.key} className="uk-stabs__tab" href={t.href} aria-current={t.key === current ? "page" : undefined}>
@@ -389,11 +404,15 @@ export function SectionTabs({
   );
 }
 
-/** Окно приложения: верхняя полоса во всю ширину, меню слева, рабочая область (макеты страниц). */
-export function AppFrame({ topbar, sidebar, children }: { topbar: ReactNode; sidebar: ReactNode; children: ReactNode }) {
+/**
+ * Окно приложения: верхняя полоса во всю ширину, меню слева, рабочая область (макеты страниц). `notice` — плашка нового
+ * уведомления: стоит под полосой и сдвигает меню и страницу вниз, а не закрывает их (замечание 380).
+ */
+export function AppFrame({ topbar, notice, sidebar, children }: { topbar: ReactNode; notice?: ReactNode; sidebar: ReactNode; children: ReactNode }) {
   return (
     <div className="uk-frame">
       {topbar}
+      {notice}
       <div className="uk-frame__body">
         {sidebar}
         <main className="uk-frame__main">{children}</main>

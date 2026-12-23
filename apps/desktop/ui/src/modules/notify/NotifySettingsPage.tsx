@@ -5,9 +5,11 @@ import {
   ConfirmDialog,
   currencySign,
   ErrorBanner,
+  NOTIFY_LEVELS,
   NOTIFY_SECTIONS,
   NotifyEventGroup,
   NotifyEventRow,
+  NotifyLevel,
   NotifyThreshold,
   PickList,
   SettingsCard,
@@ -16,19 +18,12 @@ import {
   SettingsRow,
   SettingsScreen,
   Skeleton,
-  StatusPill,
   useLeaveGuard,
 } from "@retail/ui-kit";
 import { api, RequestError, type NotifyEventSetting, type NotifySettings, type TelegramCode } from "../../api/client";
 import { SettingsTabs } from "../settings/tabs";
 import { parseThreshold, parseTime, thresholdInput, thresholdText, thresholdUnit, timeText } from "./settings";
 import { tr } from "../../i18n";
-
-const LEVELS: [string, string][] = [
-  ["error", tr("kit.error")],
-  ["warning", tr("notify.warning")],
-  ["info", tr("notify.info")],
-];
 
 /** Правка события на экране: порог — текстом поля. */
 type Draft = NotifyEventSetting & { text: string };
@@ -201,9 +196,9 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
                             "—"
                           ),
                           e.pinned || !data.can_manage ? (
-                            <StatusPill kind={error ? "warn" : e.level === "info" ? "mute" : "info"}>{LEVELS.find(([k]) => k === e.level)?.[1] ?? e.level}</StatusPill>
+                            <NotifyLevel level={e.level} />
                           ) : (
-                            <PickList label={tr("notify.event_level", { e: e.label })} value={e.level} options={LEVELS} onChange={(v) => edit(e.code, { level: v })} />
+                            <PickList label={tr("notify.event_level", { e: e.label })} value={e.level} options={NOTIFY_LEVELS} onChange={(v) => edit(e.code, { level: v })} />
                           ),
                           <Checkbox
                             label={tr("notify.event_role_receives", { e: e.label })}

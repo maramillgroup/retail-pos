@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { objectHref, toItem } from "./notify";
+import { keepRead, objectHref, toItem } from "./notify";
 
 const base = {
   id: "1",
@@ -32,5 +32,17 @@ describe("строка уведомления (ADR-0046)", () => {
     expect(objectHref({ object_kind: "product", object_id: "0194" })).toBe("#/stock/products/0194");
     expect(objectHref({ object_kind: "", object_id: null })).toBeNull();
     expect(objectHref({ object_kind: "shift", object_id: null })).toBeNull();
+  });
+  it("398: без объекта — без «›»", () => {
+    const at = now.toISOString();
+    expect(toItem({ ...base, at }, false, now).opens).toBe(true);
+    expect(toItem({ ...base, at, object_kind: "", object_id: null }, false, now).opens).toBe(false);
+  });
+  it("398: нажатое остаётся в списке прочитанным на своём месте, остальное прочитанное уходит", () => {
+    const n = (id: string, at: string) => ({ ...base, id, at });
+    const shown = [n("4", "2026-12-20T10:00:00Z"), n("3", "2026-12-20T09:00:00Z"), n("2", "2026-12-20T09:00:00Z"), n("1", "2026-12-20T08:00:00Z")];
+    const fresh = [shown[0], shown[2]];
+    expect(keepRead(fresh, shown, new Set(["3"])).map((x) => [x.id, x.read])).toEqual([["4", false], ["3", true], ["2", false]]);
+    expect(keepRead(fresh, shown, new Set())).toBe(fresh);
   });
 });

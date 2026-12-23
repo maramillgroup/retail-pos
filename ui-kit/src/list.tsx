@@ -674,7 +674,7 @@ export function PageLead({ children }: { children: ReactNode }) {
 }
 
 /** Статус документа таблеткой (макеты): черновик — оранжевая, проведён — зелёная. */
-export function StatusPill({ kind, children }: { kind: "ok" | "warn" | "mute" | "info"; children: ReactNode }) {
+export function StatusPill({ kind, children }: { kind: "ok" | "warn" | "mute" | "info" | "danger"; children: ReactNode }) {
   return <span className={`uk-pill uk-pill--${kind}`}>{children}</span>;
 }
 
