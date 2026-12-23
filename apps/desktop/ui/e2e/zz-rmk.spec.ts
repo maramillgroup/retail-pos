@@ -405,7 +405,7 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   const row = found.getByRole("option").filter({ hasText: new RegExp(`^Чек № ${no} · `) }).first();
   await expect(row.locator(".uk-rmk__item-go")).toHaveText("›");
   // 365: дата — маска, ошибка у поля и календарь.
-  const date = find.getByLabel("Дата покупки, необязательно");
+  const date = find.getByRole("textbox", { name: "Дата покупки, необязательно" });
   await date.pressSequentially("32132026");
   await expect(date).toHaveValue("32.13.2026");
   await expect(find.getByRole("alert")).toBeVisible();

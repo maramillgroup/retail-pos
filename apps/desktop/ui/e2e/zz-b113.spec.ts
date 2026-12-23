@@ -133,8 +133,9 @@ test("366, 367: «Получено меньше» не сдвигает кноп
   const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
   await expect(done).toBeVisible();
   const wa = done.getByRole("button", { name: "Отправить в WhatsApp" });
-  const lines = await wa.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || "20")));
-  expect(lines).toBeLessThanOrEqual(2);
+  // Одна строка: высота кнопки — как у соседней «Готово».
+  const h = async (name: string) => (await done.getByRole("button", { name }).boundingBox())?.height ?? 0;
+  expect(Math.abs((await h("Отправить в WhatsApp")) - (await h("Готово")))).toBeLessThan(8);
   expect(await wa.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
   await expect(done.getByRole("button", { name: "Повторить" })).toHaveCount(0);
   await expect(done.getByRole("button", { name: "Печать" })).toBeVisible();
