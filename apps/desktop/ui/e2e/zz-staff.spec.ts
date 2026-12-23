@@ -41,7 +41,7 @@ async function printBadge(page: Page) {
   await ask.getByLabel("PIN-код").fill("4821");
   expect(issued).toBe(0);
   const answer = page.waitForResponse((r) => r.url().endsWith("/staff/badges"));
-  await ask.getByRole("button", { name: "Печать", exact: true }).click();
+  await ask.getByRole("button", { name: "Печатать", exact: true }).click();
   const [badge] = (await (await answer).json()) as { code: string }[];
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: string }).__printed)).not.toBe("");
