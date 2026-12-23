@@ -15,7 +15,9 @@ const input: CheckInput = {
 const create = vi.spyOn(api, "createCheck");
 const ok = {} as CheckView;
 
-beforeEach(() => create.mockReset());
+beforeEach(() => {
+  create.mockReset();
+});
 
 test("431: чек откладывает тот, кто набрал", async () => {
   create.mockResolvedValue(ok);
