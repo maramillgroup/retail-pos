@@ -1,6 +1,8 @@
 //! Список товаров магазина с остатками по размерам (макет Products, ADR-0026). Товары — таблицы `catalog`,
 //! остатки и даты — свои; фильтры по остатку и итоги считает сервис.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use platform::AppResult;
 use sqlx::PgConnection;
@@ -27,6 +29,22 @@ pub struct ProductListRow {
     pub places: Vec<String>,
     pub first_receipt: Option<NaiveDate>,
     pub last_sale: Option<DateTime<Utc>>,
+    pub brand: Option<String>,
+    pub supplier: Option<String>,
+}
+
+/// Продано за 30 дней по товарам магазина — за вычетом возвратов.
+pub async fn sold_30(conn: &mut PgConnection, store_id: Uuid) -> AppResult<HashMap<Uuid, i64>> {
+    let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT k.product_id, -sum(m.qty)::bigint
+         FROM stock_moves m JOIN skus k ON k.id = m.sku_id
+         WHERE m.store_id = $1 AND m.source_type IN ('pos_sale', 'pos_return') AND m.at > now() - interval '30 days'
+         GROUP BY k.product_id",
+    )
+    .bind(store_id)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// Действующие товары (не черновые, не архивные) по тексту: каждое слово — в названии, типе или артикуле
@@ -61,11 +79,13 @@ pub async fn list(
                    WHERE bt.store_id = $1 AND k.product_id = p.id) AS "first_receipt?",
                   (SELECT max(m.at) FROM stock_moves m JOIN skus k ON k.id = m.sku_id
                    WHERE m.store_id = $1 AND k.product_id = p.id AND m.source_type = 'pos_sale'
-                     AND NOT m.is_reversal) AS "last_sale?"
+                     AND NOT m.is_reversal) AS "last_sale?",
+                  p.brand, su.name AS "supplier?"
            FROM products p
            JOIN categories c ON c.id = p.category_id
            LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
+           LEFT JOIN suppliers su ON su.id = p.supplier_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND ($2::text IS NULL
                   OR app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $2)

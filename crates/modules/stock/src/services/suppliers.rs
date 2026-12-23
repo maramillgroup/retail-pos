@@ -19,6 +19,11 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
         .into_iter()
         .map(|s| (s.supplier_id, s))
         .collect();
+    let goods: HashMap<_, _> = r::supplier_goods(&mut tx, store)
+        .await?
+        .into_iter()
+        .map(|g| (g.supplier_id, g))
+        .collect();
     tx.commit().await?;
 
     let mut cities: Vec<String> = suppliers.iter().filter_map(|s| s.city.clone()).collect();
@@ -30,10 +35,13 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
         .into_iter()
         .map(|s| {
             let st = stats.get(&s.id);
+            let g = goods.get(&s.id);
             SupplierRow {
                 receipts: st.map_or(0, |x| i32::try_from(x.receipts).unwrap_or(i32::MAX)),
                 year_cost: see_cost.then(|| st.map_or(0, |x| x.year_cost)),
                 last_receipt: st.and_then(|x| x.last_date).map(|d| d.to_string()),
+                stock_qty: g.map_or(0, |x| i32::try_from(x.qty_left).unwrap_or(i32::MAX)),
+                sold_percent: g.and_then(|x| percent(x.sold, x.qty_in)),
                 supplier: s,
             }
         })
@@ -67,4 +75,26 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
         rows,
         cities,
     })
+}
+
+/// Доля в целых процентах с округлением половины вверх; целого нет — пусто.
+fn percent(part: i64, whole: i64) -> Option<i32> {
+    if whole <= 0 {
+        return None;
+    }
+    i32::try_from((part.max(0) * 200 + whole) / (whole * 2)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent;
+
+    #[test]
+    fn sold_percent_is_rounded_and_empty_without_receipts() {
+        assert_eq!(percent(1, 3), Some(33));
+        assert_eq!(percent(1, 8), Some(13));
+        assert_eq!(percent(10, 10), Some(100));
+        assert_eq!(percent(-1, 10), Some(0));
+        assert_eq!(percent(0, 0), None);
+    }
 }

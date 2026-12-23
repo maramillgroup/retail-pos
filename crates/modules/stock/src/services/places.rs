@@ -23,21 +23,26 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &PlaceFilter) -> AppResult<PlaceList> {
 
     let stock = &stock;
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+    let unused = f.goods.as_deref() == Some("unused");
     let stale = Utc::now().date_naive() - Duration::days(30);
     let rows: Vec<PlaceRow> = zones
         .into_iter()
         .flat_map(|z| {
-            z.locations.into_iter().filter(|l| !l.disabled).map(move |l| {
-                let st = stock.get(&l.id);
-                PlaceRow {
-                    products: st.map_or(0, |s| i32::try_from(s.products).unwrap_or(i32::MAX)),
-                    qty: st.map_or(0, |s| i32::try_from(s.qty).unwrap_or(i32::MAX)),
-                    zone_id: z.id,
-                    zone_letter: z.letter.clone(),
-                    zone_name: z.name.clone(),
-                    place: l,
-                }
-            })
+            z.locations
+                .into_iter()
+                .filter(move |l| l.disabled == unused)
+                .map(move |l| {
+                    let st = stock.get(&l.id);
+                    PlaceRow {
+                        products: st.map_or(0, |s| i32::try_from(s.products).unwrap_or(i32::MAX)),
+                        qty: st.map_or(0, |s| i32::try_from(s.qty).unwrap_or(i32::MAX)),
+                        amount: st.map_or(0, |s| s.amount),
+                        zone_id: z.id,
+                        zone_letter: z.letter.clone(),
+                        zone_name: z.name.clone(),
+                        place: l,
+                    }
+                })
         })
         .filter(|p| {
             let text_ok = q.is_none_or(|q| {

@@ -41,4 +41,16 @@ items: Array<string>,
 /**
  * Списание: фото дефектов.
  */
-photo_count: number, };
+photo_count: number, 
+/**
+ * Приход: номер накладной поставщика.
+ */
+supplier_doc_no: string | null, posted_at: string | null, comment: string | null, 
+/**
+ * Приход: наценка в сотых долях процента, если видна себестоимость.
+ */
+markup_bp: number | null, 
+/**
+ * Переоценка: изменение суммы в сотых долях процента.
+ */
+change_bp: number | null, };
