@@ -220,7 +220,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
   await disc.getByRole("radio", { name: "Процентом, %" }).click();
   await disc.getByLabel("Скидка на строку, %").fill("10");
-  await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toBeVisible();
+  await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
   await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
   await confirmPin(page, "Ручная скидка", "Применить");
   await expect(page.getByRole("table", { name: "Чек" }).locator('td[data-c="ds"]', { hasText: /^−/ }).first()).toBeVisible();
@@ -252,7 +252,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   // Сумма — с пробелами разрядов (замечание 318).
   await expect(pay.getByLabel("Получено от покупателя")).toHaveValue("1 000");
   await pay.getByLabel("Получено от покупателя").fill("2000");
-  await expect(pay.getByRole("status", { name: /^Сдача: / })).toBeVisible();
+  await expect(pay.getByRole("status", { name: /^Сдача: 1/ })).toBeVisible();
   await page.keyboard.press("Enter");
   const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
   await expect(done).toBeVisible();

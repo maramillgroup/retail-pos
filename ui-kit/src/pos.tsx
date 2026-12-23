@@ -546,7 +546,7 @@ export function PosModal({
 
 /**
  * Поле кассы: подпись над полем; `size` — 52 (суммы, 20 px жирный), `badge` (52 px, 17 px — бейдж или PIN), 48 или
- * 44 px; `strong` — подпись 14 px жирная (окна смены); ошибка — под полем.
+ * 44 px; `strong` — подпись 14 px жирная (окна смены); ошибка — под полем, место под неё есть всегда.
  */
 export function PosField({
   label,
@@ -556,7 +556,6 @@ export function PosField({
   strong,
   inputRef,
   money,
-  reserve,
   ...input
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label: string;
@@ -567,8 +566,6 @@ export function PosField({
   inputRef?: Ref<HTMLInputElement>;
   /** Сумма или число: разряды пробелами при наборе — «100 000» (замечание 318), как в общем числовом поле. */
   money?: boolean;
-  /** Место под ошибку есть заранее — ошибка не сдвигает кнопки (замечание 366, как 238). */
-  reserve?: boolean;
 }) {
   const id = useId();
   if (money) {
@@ -589,13 +586,7 @@ export function PosField({
         {label}
       </label>
       <input ref={inputRef} id={id} data-size={size} aria-invalid={error ? true : undefined} {...input} />
-      {error ? (
-        <span className="uk-rmk__err" role="alert">
-          {error}
-        </span>
-      ) : (
-        reserve && <span className="uk-rmk__err uk-rmk__err--slot" aria-hidden="true" />
-      )}
+      <PosError>{error}</PosError>
     </div>
   );
 }
@@ -607,11 +598,7 @@ export function PosDateField({ label, value, error, max, onChange }: { label: st
     <div className="uk-rmk__field">
       <label htmlFor={id}>{label}</label>
       <DateField id={id} label={label} value={value} invalid={Boolean(error)} max={max} onChange={onChange} />
-      {error && (
-        <span className="uk-rmk__err" role="alert">
-          {error}
-        </span>
-      )}
+      <PosError>{error}</PosError>
     </div>
   );
 }
@@ -630,12 +617,23 @@ export function PosNote({ children, small }: { children: ReactNode; small?: bool
   return <span className={small ? "uk-rmk__note uk-rmk__note--s" : "uk-rmk__note"}>{children}</span>;
 }
 
-/** Ошибка кассового окна — у поля или над кнопкой. */
-export function PosError({ children }: { children: ReactNode }) {
-  return (
+/** Ошибка кассового окна — у поля или над кнопкой. Без текста держит место: ошибка не сдвигает кнопки (замечания 366, 406). */
+export function PosError({ children }: { children?: ReactNode }) {
+  return children ? (
     <span className="uk-rmk__err" role="alert">
       {children}
     </span>
+  ) : (
+    <span className="uk-rmk__err" aria-hidden="true" />
+  );
+}
+
+/** Строки, которые появляются по ходу ввода: место под них есть заранее (замечание 406). */
+export function PosSlot({ show, children }: { show: boolean; children: ReactNode }) {
+  return (
+    <div className="uk-rmk__slot" data-off={show ? undefined : "true"}>
+      {children}
+    </div>
   );
 }
 

@@ -36,6 +36,7 @@ import {
   PosRow,
   PosScan,
   PosScreen,
+  PosSlot,
   PosSize,
   PosStaff,
   PosStat,
@@ -874,7 +875,6 @@ function Sale({
                   label={tr("common.in_cash")}
                   size={44}
                   money
-                  reserve
                   value={part}
                   error={partBad ? tr("pos.mixed_enter_cash") : null}
                   onChange={(e) => {
@@ -1171,7 +1171,6 @@ function PayDialog({
           <PosField
             label={tr("pos.received_from_customer")}
             money
-            reserve
             value={given}
             error={error}
             onChange={(e) => {
@@ -1186,10 +1185,10 @@ function PayDialog({
               setError(null);
             }}
           />
-          {givenT !== null && calc?.change != null && <PosTotal small label={tr("pos.change")} value={formatMoney(calc.change)} />}
+          <PosTotal small label={tr("pos.change")} value={givenT !== null && calc?.change != null ? formatMoney(calc.change) : "—"} />
         </>
       )}
-      {method === "card" && error && <PosError>{error}</PosError>}
+      {method === "card" && <PosError>{error}</PosError>}
       <div className="uk-rmk__actions">
         <PosButton kind="plain" onClick={onClose}>
           {tr("kit.cancel")}
@@ -1275,7 +1274,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
           }}
         />
       )}
-      {error && <PosError>{error}</PosError>}
+      <PosError>{error}</PosError>
       <div className="uk-rmk__actions">
         <PosButton kind={after === "print" ? "go" : "plain"} disabled={printing} onClick={() => void print()}>
           {/* После ошибки печати — та же «Печать», не «Повторить» (замечание 367). */}
@@ -1410,7 +1409,7 @@ function DiscountDialog({
           setErr(null);
         }}
       />
-      {amount !== null && amount > 0 && <PosRow label={tr("pos.line_discount")} value={formatMoney(amount)} strong />}
+      <PosRow label={tr("pos.line_discount")} value={amount !== null && amount > 0 ? formatMoney(amount) : "—"} strong />
       <div className="uk-rmk__actions">
         {applied > 0 && (
           <PosButton kind="plain" onClick={onRemove}>
@@ -1727,7 +1726,7 @@ function ReturnDialog({
           }
         />
       ))}
-      {errs.items && <PosError>{errs.items}</PosError>}
+      <PosError>{errs.items}</PosError>
       <PosLabel htmlFor="pos-ret-reason">{tr("common.return_reason")}</PosLabel>
       <PickList
         id="pos-ret-reason"
@@ -1741,7 +1740,7 @@ function ReturnDialog({
           setErrs((x) => ({ ...x, reason: undefined }));
         }}
       />
-      {errs.reason && <PosError>{errs.reason}</PosError>}
+      <PosError>{errs.reason}</PosError>
       {other && (
         <PosField
           label={tr("kit.own_words_reason")}
@@ -1755,7 +1754,11 @@ function ReturnDialog({
           }}
         />
       )}
-      {splitText && <PosNote>{splitText}</PosNote>}
+      {check.payments.length > 1 && (
+        <PosSlot show={split}>
+          <PosNote>{splitText || "—"}</PosNote>
+        </PosSlot>
+      )}
       <PosButton kind="return" disabled={open.length === 0 || !money} onClick={next}>
         {tr("pos.do_return")} {formatMoney(sum)} {how}
       </PosButton>
@@ -1852,7 +1855,7 @@ function CashDialog({
           clear("reason");
         }}
       />
-      {errs.reason && <PosError>{errs.reason}</PosError>}
+      <PosError>{errs.reason}</PosError>
       <PosField
         label={tr("pos.note")}
         size={44}
@@ -1994,15 +1997,13 @@ function CloseDialog({
           {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label={tr("pos.in_out_word")} value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
           <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
           <PosField label={tr("pos.count_till")} strong money placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
-          {diff !== null && <PosRow label={tr("common.difference")} value={diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />}
-          {diff !== null && diff !== 0 && (
-            <>
-              <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
-              <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
-              {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
-              {errs.reason && <PosError>{errs.reason}</PosError>}
-            </>
-          )}
+          <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
+          <PosSlot show={diff !== null && diff !== 0}>
+            <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
+            <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
+            {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
+            <PosError>{errs.reason}</PosError>
+          </PosSlot>
           <PosField
             label={tr("pos.leave_float")}
             strong
@@ -2014,9 +2015,9 @@ function CloseDialog({
             onChange={(e) => field("next", setNext)(e.target.value)}
           />
           <PosField label={tr("pos.ext_z_sum")} strong size={48} money value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
-          {zT !== null && rep.z_diff !== null && <PosRow label={tr("pos.z_vs_program")} value={diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z"))} />}
+          <PosRow label={tr("pos.z_vs_program")} value={zT !== null && rep.z_diff !== null ? diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z")) : "—"} />
           <PosField label={tr("pos.z_no")} strong size={44} maxLength={40} value={zNo} onChange={(e) => setZNo(e.target.value)} />
-          {errs.form && <PosError>{errs.form}</PosError>}
+          <PosError>{errs.form}</PosError>
           {ask === "z" && (
             <PosAsk
               text={tr("pos.close_without_z_question")}
@@ -2140,7 +2141,7 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
           }
         />
       )}
-      {err && <PosError>{err}</PosError>}
+      <PosError>{err}</PosError>
       <PosNote>{tr("pos.start_work_hint")}</PosNote>
       <BadgeField skip={pos.staff.map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
       <PosNote small>{tr("pos.timesheet_hint")}</PosNote>
