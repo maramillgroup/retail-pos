@@ -110,7 +110,8 @@ export function App() {
 
   useEffect(() => {
     if (phase.kind !== "lock") return;
-    window.history.replaceState(null, "", window.location.pathname);
+    // Заблокировали из кассы — после входа снова касса (замечание 433); с других экранов — «Главная».
+    window.history.replaceState(null, "", window.location.pathname + (window.location.hash === "#/pos" ? "#/pos" : ""));
   }, [phase.kind]);
 
   switch (phase.kind) {

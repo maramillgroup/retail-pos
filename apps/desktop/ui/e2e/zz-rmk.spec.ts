@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -7,12 +7,6 @@ import { readSeed } from "./seed";
  * по чеку с PIN → внесение с PIN → закрытие смены (должно быть в кассе = посчитано). Суммы считает сервер.
  */
 const seed = readSeed();
-
-
-/** «Закрыть смену» — значок на полосе кассы (ТЗ ревизии 255, замечание 326). */
-async function menuCloseShift(page: Page) {
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Закрыть смену" }).click();
-}
 
 async function enter(page: Page) {
   await page.goto("/");
@@ -104,10 +98,7 @@ test("Касса: смена → продажа → чек → возврат �
   await close.getByLabel("Оставить на размен на завтра").fill("5000");
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   // Z-отчёт не введён — вопрос в окне (ADR-0040 п. 1).
-  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
-  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
-  if (await held.isVisible().catch(() => false)) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
-  await expect(page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ })).toBeVisible();
+  await finishShift(page);
   await page.getByRole("button", { name: "Готово" }).click();
   await expect(page.getByRole("button", { name: "Открыть смену" })).toBeVisible();
   // Размен прошлой смены подставлен.
@@ -335,6 +326,10 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   expect(await page.evaluate(() => document.documentElement.dataset.nohover)).toBe("true");
   const tip = await page.locator("[data-menu-toggle]").evaluate((el) => getComputedStyle(el, "::after").content);
   expect(tip === "none" || tip === "normal").toBe(true);
+  await page.evaluate(() => {
+    window.location.hash = "#/pos";
+  });
+  await closeShift(page);
 });
 
 test("«Настройки › Печать»: после оплаты — «Печатать» / «Не печатать» / «Спрашивать», для этого компьютера", async ({ page }) => {
@@ -446,6 +441,8 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   await expect(close.getByRole("alert")).toContainText("выберите причину");
   await expect(close.getByRole("alertdialog")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await closeShift(page);
 });
 
 /** Текст экрана, подсказки и подписи для чтения с экрана — без «РМК» (решение владельца 20.12.2026: везде «Касса»). */

@@ -4,9 +4,10 @@ use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::pos::{
-    CartLineInput, CartLineView, CashMove, CashOpInput, CheckInput, CheckLineView, CheckSearch, CheckSummary,
-    CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView, PosState, QuoteInput, QuoteView,
-    ReturnInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
+    ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckInput, CheckLineView, CheckSearch,
+    CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView, PosState,
+    QuoteInput, QuoteView, ReturnInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift,
+    StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -139,6 +140,7 @@ fn summary(c: r::SummaryRow) -> CheckSummary {
         status: c.status,
         items: i32::try_from(c.items).unwrap_or(i32::MAX),
         total: c.total,
+        cashier: name(Some(c.cashier_first), c.cashier_last),
         seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
         pay: c.pay,
     }
@@ -473,6 +475,79 @@ async fn confirm_opt(
     module_auth::confirm_by_any(db, ctx, permission, c, now).await
 }
 
+const DISCOUNT: &str = "discount";
+const NO_STOCK: &str = "no_stock";
+
+/// Ручная скидка или продажа без остатка — подтверждение до применения (замечания 424, 434): бейдж или PIN-код и право
+/// проверяются здесь, а чек потом проходит без них. PIN-код не хранится.
+pub async fn approve(db: &Db, ctx: &Ctx, input: &ApproveInput) -> AppResult<()> {
+    let (kind, permission) = match input.kind.as_str() {
+        DISCOUNT => (DISCOUNT, Permission::PosDiscountManual),
+        NO_STOCK => (NO_STOCK, Permission::PosSellNoStock),
+        _ => return Err(AppError::Validation(i18n::tr("approval-kind").into())),
+    };
+    let now = Utc::now();
+    let who = confirm_opt(db, ctx, permission, Some(&input.confirmation), now).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    need_shift(&mut tx, ctx).await?;
+    let cur = currency(&mut tx, ctx.tenant_id).await?;
+    let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    for l in &q.lines {
+        r::approve(
+            &mut tx,
+            ctx.tenant_id,
+            &r::NewApproval {
+                check_id: input.check_id,
+                kind,
+                sku_id: l.sku_id,
+                qty: l.qty,
+                discount: l.discount,
+                approved_by: who.user_id,
+                confirmed_by: who.by.as_str(),
+                at: now,
+            },
+        )
+        .await?;
+    }
+    let lines: Vec<serde_json::Value> = q
+        .lines
+        .iter()
+        .map(|l| serde_json::json!({ "sku_id": l.sku_id, "qty": l.qty, "discount": l.discount }))
+        .collect();
+    record(
+        &mut tx,
+        ctx,
+        "pos_approvals",
+        input.check_id,
+        Action::Create,
+        who.by,
+        serde_json::json!({ "kind": kind, "approved_by": who.user_id, "lines": lines }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Кто подтвердил заранее, если подтверждены все товары (`matches` — подходит ли запись товару).
+fn approved_by<T>(
+    approvals: &[r::ApprovalRow],
+    items: &[T],
+    matches: impl Fn(&T, &r::ApprovalRow) -> bool,
+) -> Option<Confirmer> {
+    let found: Vec<&r::ApprovalRow> = items
+        .iter()
+        .map(|i| approvals.iter().find(|a| matches(i, a)))
+        .collect::<Option<_>>()?;
+    found.first().map(|a| Confirmer {
+        by: if a.confirmed_by == Confirmed::Badge.as_str() {
+            Confirmed::Badge
+        } else {
+            Confirmed::Pin
+        },
+        user_id: a.approved_by,
+    })
+}
+
 /// Чек продажи (ТЗ §9.1): оплата проверена сервером, товар списан по партиям, событие — в outbox. Повторная
 /// отправка того же `id` возвращает уже проведённый чек (ADR-0038 п. 2). `hold` — отложенный чек без оплаты.
 pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<CheckView> {
@@ -481,47 +556,26 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     let now = Utc::now();
     {
         let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-        if let Some(c) = r::check(&mut tx, input.id).await? {
-            if c.status != "held" {
-                tx.commit().await?;
-                return view(db, ctx, input.id).await;
-            }
-            // Отложенный чек — в работу: прежняя запись заменяется проведённой.
-            r::delete_held(&mut tx, input.id).await?;
-            tx.commit().await?;
+        let done = r::check(&mut tx, input.id).await?.is_some_and(|c| c.status != "held");
+        tx.commit().await?;
+        if done {
+            return view(db, ctx, input.id).await;
         }
     }
-    let discount = input
-        .lines
-        .iter()
-        .any(|l| l.discount > 0 || l.discount_bp.is_some_and(|b| b > 0));
-    let discounted_by = if discount && !input.hold {
-        Some(
-            confirm_opt(
-                db,
-                ctx,
-                Permission::PosDiscountManual,
-                input.discount_confirmation.as_ref(),
-                now,
-            )
-            .await?,
-        )
-    } else {
-        None
-    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
+    // Кто не отмечен на смене, не продаёт (замечание 429); отложить набранное можно и после «Окончания работы».
+    if !input.hold && r::staff_open(&mut tx, cashier).await? != Some(shift.id) {
+        return Err(AppError::Validation(i18n::tr("cashier-not-on-shift").into()));
+    }
     let cur = currency(&mut tx, ctx.tenant_id).await?;
     let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
-    if let Some(s) = input.seller_id
-        && r::staff_open(&mut tx, s).await? != Some(shift.id)
-    {
-        return Err(AppError::Validation(i18n::tr("seller-from-shift").into()));
-    }
-    // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317).
+    // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317). Отложенный чек
+    // не теряется, если продавец уже закончил работу: продавца выберут заново.
     let seller_id = match input.seller_id {
-        Some(s) => Some(s),
-        None if input.hold => None,
+        Some(s) if r::staff_open(&mut tx, s).await? == Some(shift.id) => Some(s),
+        _ if input.hold => None,
+        Some(_) => return Err(AppError::Validation(i18n::tr("seller-from-shift").into())),
         None => {
             let staff = r::staff(&mut tx, shift.id).await?;
             match staff.as_slice() {
@@ -537,37 +591,52 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     if fiscal.is_some_and(|f| f.chars().count() > 60) {
         return Err(AppError::Validation(i18n::tr("fiscal-no-length").into()));
     }
-    // Нехватка остатка — только с PIN сотрудника с правом «Продажа без остатка» (ADR-0038 п. 8).
+    // Ручная скидка и нехватка остатка — только с подтверждением сотрудника с правом (ADR-0038 п. 5 и 8): заранее в окне
+    // (ADR-0054) или вместе с чеком.
+    let mut discounted_by: Option<Confirmer> = None;
     let mut approved: Option<Confirmer> = None;
-    if !input.hold && !q.shortages.is_empty() {
+    let discounted: Vec<&CartLineView> = q.lines.iter().filter(|l| l.discount > 0).collect();
+    if !input.hold && !(discounted.is_empty() && q.shortages.is_empty()) {
+        let known = r::approvals(&mut tx, input.id).await?;
         tx.commit().await?;
-        let names: Vec<String> = q
-            .shortages
-            .iter()
-            .map(|s| {
-                i18n::t!(
-                    "name-with-size",
-                    name = s.name,
-                    size = s.size_label.as_deref().unwrap_or("—")
-                )
-            })
-            .collect();
-        approved = Some(
-            confirm_opt(
-                db,
-                ctx,
-                Permission::PosSellNoStock,
-                input.no_stock_confirmation.as_ref(),
-                now,
-            )
-            .await
-            .map_err(|e| match e {
-                AppError::ConfirmRequired => {
-                    AppError::Validation(i18n::t!("stock-missing-confirm", items = names.join("; ")))
-                }
-                other => other,
-            })?,
-        );
+        if !discounted.is_empty() {
+            discounted_by = approved_by(&known, &discounted, |l, a| {
+                a.kind == DISCOUNT && a.sku_id == l.sku_id && l.discount <= a.discount
+            });
+            if discounted_by.is_none() {
+                let by = input.discount_confirmation.as_ref();
+                discounted_by = Some(confirm_opt(db, ctx, Permission::PosDiscountManual, by, now).await?);
+            }
+        }
+        if !q.shortages.is_empty() {
+            approved = approved_by(&known, &q.shortages, |s, a| {
+                a.kind == NO_STOCK && a.sku_id == s.sku_id && a.qty == s.need
+            });
+            if approved.is_none() {
+                let names: Vec<String> = q
+                    .shortages
+                    .iter()
+                    .map(|s| {
+                        i18n::t!(
+                            "name-with-size",
+                            name = s.name,
+                            size = s.size_label.as_deref().unwrap_or("—")
+                        )
+                    })
+                    .collect();
+                let by = input.no_stock_confirmation.as_ref();
+                approved = Some(
+                    confirm_opt(db, ctx, Permission::PosSellNoStock, by, now)
+                        .await
+                        .map_err(|e| match e {
+                            AppError::ConfirmRequired => {
+                                AppError::Validation(i18n::t!("stock-missing-confirm", items = names.join("; ")))
+                            }
+                            other => other,
+                        })?,
+                );
+            }
+        }
         tx = db.tenant_tx(ctx.tenant_id).await?;
     }
     let settled = if input.hold {
@@ -596,6 +665,8 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     } else {
         Some(r::next_number(&mut tx, ctx.tenant_id, d.store_id, "check").await?)
     };
+    // Продолженный отложенный чек: прежняя запись заменяется в той же транзакции — при ошибке он остаётся отложенным.
+    r::delete_held(&mut tx, input.id).await?;
     r::insert_check(
         &mut tx,
         &r::NewCheck {
@@ -742,6 +813,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         shift_number: c.shift_number,
         cashier: name(Some(c.cashier_first), c.cashier_last),
         seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
+        seller_id: c.seller_id,
         lines: lines
             .into_iter()
             .map(|l| CheckLineView {

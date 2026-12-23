@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -7,12 +7,6 @@ import { readSeed } from "./seed";
  * «Деньги › Касса». Проверки действиями, без снимков (ADR-0030).
  */
 const seed = readSeed();
-
-
-/** «Закрыть смену» — значок на полосе кассы (ТЗ ревизии 255, замечание 326). */
-async function menuCloseShift(page: Page) {
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Закрыть смену" }).click();
-}
 
 async function enter(page: Page) {
   await page.goto("/");
@@ -118,19 +112,6 @@ test("набор 1: оплата, суммы с пробелами, отложе
   await closeShift(page);
 });
 
-async function closeShift(page: Page) {
-  await menuCloseShift(page);
-  const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
-  await expect(expected).toBeVisible();
-  await close.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
-  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
-  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
-  if (await held.isVisible().catch(() => false)) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
-  await page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
-}
-
 test("набор 1: закрытие смены, размен на завтра, «Наличные за смену», «Продажи › Чеки», «Деньги › Касса»", async ({ page }) => {
   await enter(page);
   await openShift(page);
@@ -153,10 +134,7 @@ test("набор 1: закрытие смены, размен на завтра,
   const btn = close.getByRole("button", { name: "Закрыть смену" });
   expect(await btn.evaluate((el) => el.className)).toContain("uk-rmk__btn--go");
   await btn.click();
-  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
-  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
-  if (await held.isVisible().catch(() => false)) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
-  await page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
+  await (await finishShift(page)).getByRole("button", { name: "Готово" }).click();
   // 354: новая смена — размен из посчитанного.
   const amount = sum.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   await expect(page.getByText(new RegExp(`Прошлую смену закрыли с разменом ${amount.replace(/ /g, "\\s")}\\s₸`))).toBeVisible();
@@ -204,8 +182,7 @@ test("326: «Заблокировать кассу» — экран блокир
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
-  await go(page, "#/pos");
-  // Смена не закрылась — сразу продажа, без «Открыть смену».
+  // Блокировали из кассы — снова касса (замечание 433); смена не закрылась — сразу продажа, без «Открыть смену».
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Открыть смену" })).toHaveCount(0);
   await closeShift(page);

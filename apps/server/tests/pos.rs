@@ -735,3 +735,155 @@ async fn unused_sizes_are_removed_by_migration() {
     );
     t.drop().await;
 }
+
+/// Замечания 424, 434 (ADR-0054): скидка и продажа без остатка подтверждаются заранее — неверный PIN-код и сотрудник без
+/// права ничего не применяют, верный пропускает чек без PIN-кода. 435: отложенный чек хранит скидку и продавца.
+/// 429: кто не на смене, чек не проведёт.
+#[tokio::test]
+async fn approvals_held_check_and_cashier_on_shift() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let sel = user(&s, RoleCode::Seller);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, sku38, _) = receipt(&app, &owner).await;
+    let badge = json!({ "by": "badge", "code": sel.badge });
+    let opened = post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 0, "staff": [badge] }),
+    )
+    .await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let approve = |check: Uuid, kind: &str, sku: Uuid, qty: i32, discount: i64, conf: Value| json!({ "check_id": check, "kind": kind, "lines": [{ "sku_id": sku, "qty": qty, "discount": discount }], "confirmation": conf });
+    let path = "/api/v1/pos/approvals";
+
+    // Неверный PIN-код и бейдж сотрудника без права — отказ, чек со скидкой не проходит.
+    let a = Uuid::now_v7();
+    let wrong = post(
+        &app,
+        &owner,
+        path,
+        approve(a, "discount", sku38, 1, 400_000, pin("0000")),
+    )
+    .await;
+    assert_eq!(
+        (wrong.status, wrong.body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("wrong_pin")),
+        "{:?}",
+        wrong.body
+    );
+    let no_right = post(
+        &app,
+        &owner,
+        path,
+        approve(a, "discount", sku38, 1, 400_000, badge.clone()),
+    )
+    .await;
+    assert_eq!(no_right.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", no_right.body);
+    let check = |id: Uuid, sku: Uuid, qty: i32, discount: i64, hold: bool| {
+        let pays = if hold {
+            json!([])
+        } else {
+            json!([{ "method": "card", "amount": 2_400_000 * i64::from(qty) - discount, "cash_given": null }])
+        };
+        json!({ "id": id, "seller_id": sel.user_id, "lines": [{ "sku_id": sku, "qty": qty, "discount": discount }],
+            "payments": pays, "hold": hold })
+    };
+    let refused = post(&app, &owner, "/api/v1/pos/checks", check(a, sku38, 1, 400_000, false)).await;
+    assert_eq!(refused.status, StatusCode::PRECONDITION_REQUIRED, "{:?}", refused.body);
+
+    // Верный PIN-код; чек отложен и продолжен: скидка и продавец те же, кассир — кто набрал.
+    let ok = post(&app, &owner, path, approve(a, "discount", sku38, 1, 400_000, pin(PIN))).await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    let held = post(&app, &owner, "/api/v1/pos/checks", check(a, sku38, 1, 400_000, true)).await;
+    assert_eq!(held.status, StatusCode::OK, "{:?}", held.body);
+    let st = get(&app, &owner, "/api/v1/pos/state").await;
+    assert_eq!(
+        st.body["held"][0]["cashier"], opened.body["shift"]["opened_by"],
+        "{:?}",
+        st.body
+    );
+    let view = get(&app, &owner, &format!("/api/v1/pos/checks/{a}")).await;
+    assert_eq!(
+        (
+            view.body["lines"][0]["discount"].as_i64(),
+            view.body["seller_id"].clone()
+        ),
+        (Some(400_000), json!(sel.user_id)),
+        "{:?}",
+        view.body
+    );
+    // Скидка больше подтверждённой — снова подтверждение; отложенный чек при отказе не пропадает.
+    let more = post(&app, &owner, "/api/v1/pos/checks", check(a, sku38, 1, 500_000, false)).await;
+    assert_eq!(more.status, StatusCode::PRECONDITION_REQUIRED, "{:?}", more.body);
+    let st = get(&app, &owner, "/api/v1/pos/state").await;
+    assert_eq!(st.body["held"].as_array().map(Vec::len), Some(1));
+    let paid = post(&app, &owner, "/api/v1/pos/checks", check(a, sku38, 1, 400_000, false)).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    let st = get(&app, &owner, "/api/v1/pos/state").await;
+    assert_eq!(st.body["held"].as_array().map(Vec::len), Some(0));
+
+    // Без остатка: 37 × 3 при остатке 2 — подтверждение действует только на показанное количество.
+    let b = Uuid::now_v7();
+    let ok = post(&app, &owner, path, approve(b, "no_stock", sku37, 3, 0, pin(PIN))).await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    let changed = post(&app, &owner, "/api/v1/pos/checks", check(b, sku37, 4, 0, false)).await;
+    assert_eq!(changed.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", changed.body);
+    // Чужой чек этим подтверждением не проходит.
+    let other = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        check(Uuid::now_v7(), sku37, 3, 0, false),
+    )
+    .await;
+    assert_eq!(other.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", other.body);
+    let sold = post(&app, &owner, "/api/v1/pos/checks", check(b, sku37, 3, 0, false)).await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    assert_eq!(balance(&t, &s, sku37).await, -1);
+
+    // 429: владелец закончил работу — чек не проводит, но набранное отложить может; отметился — продаёт.
+    let end = post(&app, &owner, &format!("/api/v1/pos/staff/{}/end", o.user_id), json!({})).await;
+    assert_eq!(end.status, StatusCode::OK, "{:?}", end.body);
+    let c = Uuid::now_v7();
+    let off = post(&app, &owner, "/api/v1/pos/checks", check(c, sku38, 1, 0, false)).await;
+    assert_eq!(off.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", off.body);
+    assert!(
+        off.body["message"].as_str().unwrap().starts_with("Отметьтесь на смене"),
+        "{:?}",
+        off.body
+    );
+    let hold = post(&app, &owner, "/api/v1/pos/checks", check(c, sku38, 1, 0, true)).await;
+    assert_eq!(hold.status, StatusCode::OK, "{:?}", hold.body);
+    let on = post(&app, &owner, "/api/v1/pos/staff", json!({ "confirmation": pin(PIN) })).await;
+    assert_eq!(on.status, StatusCode::OK, "{:?}", on.body);
+    let sold = post(&app, &owner, "/api/v1/pos/checks", check(c, sku38, 1, 0, false)).await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+
+    // 435: продавец закончил работу — чек откладывается, продавца выберут заново.
+    let end = post(
+        &app,
+        &owner,
+        &format!("/api/v1/pos/staff/{}/end", sel.user_id),
+        json!({}),
+    )
+    .await;
+    assert_eq!(end.status, StatusCode::OK, "{:?}", end.body);
+    let gone = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        check(Uuid::now_v7(), sku38, 1, 0, true),
+    )
+    .await;
+    assert_eq!(
+        (gone.status, gone.body["seller_id"].clone()),
+        (StatusCode::OK, Value::Null),
+        "{:?}",
+        gone.body
+    );
+    t.drop().await;
+}

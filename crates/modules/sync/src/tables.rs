@@ -43,6 +43,7 @@ pub const PUSHED: &[&str] = &[
     "pos_check_lines",
     "pos_check_payments",
     "pos_counters",
+    "pos_approvals",
     "cash_operations",
     "notifications",
     "notify_events",

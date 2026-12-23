@@ -5,9 +5,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
-    CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput,
-    PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ShiftDetail, ShiftList, ShiftQuery,
-    ShiftReport, StaffInput, StaffPerson, ZInput,
+    ApproveInput, CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput,
+    OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ShiftDetail, ShiftList,
+    ShiftQuery, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -27,6 +27,7 @@ pub fn routes() -> Routes {
         .post("/staff/identify", SELL, identify)
         .post("/staff/{user_id}/end", SELL, end_staff)
         .post("/quote", SELL, quote)
+        .post("/approvals", SELL, approve)
         .post("/checks", SELL, create_check)
         .get("/checks", SELL, shift_checks)
         .get("/checks/search", SELL, search)
@@ -91,6 +92,12 @@ async fn end_staff(State(st): State<AppState>, ctx: Ctx, Path(user): Path<Uuid>)
 
 async fn quote(State(st): State<AppState>, ctx: Ctx, Json(b): Json<QuoteInput>) -> AppResult<Json<QuoteView>> {
     Ok(Json(s::quote(&st.db, &ctx, &b).await?))
+}
+
+/// Подтверждение ручной скидки или продажи без остатка до оплаты (замечания 424, 434).
+async fn approve(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ApproveInput>) -> AppResult<StatusCode> {
+    s::approve(&st.db, &ctx, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CheckInput>) -> AppResult<Json<CheckView>> {
