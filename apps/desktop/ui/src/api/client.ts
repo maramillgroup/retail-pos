@@ -42,6 +42,7 @@ import type { CashOpInput } from "./generated/CashOpInput";
 import type { CloseShiftInput } from "./generated/CloseShiftInput";
 import type { ShiftReport } from "./generated/ShiftReport";
 import type { LocalStatus } from "./generated/LocalStatus";
+import type { OfflineTest } from "./generated/OfflineTest";
 import type { NotificationList } from "./generated/NotificationList";
 import type { NotificationView } from "./generated/NotificationView";
 import type { NotifyEventSetting } from "./generated/NotifyEventSetting";
@@ -171,6 +172,7 @@ export type {
   CloseShiftInput,
   ShiftReport,
   LocalStatus,
+  OfflineTest,
   NotificationList,
   NotificationView,
   NotifyEventSetting,
@@ -277,6 +279,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
   if (auth.session) headers["authorization"] = `Bearer ${auth.session}`;
   let resp: Response;
   try {
+    // Мимо сервера ПК — сразу на сервер учёта: выход в сеть закрыт — запрос не уходит, как при обрыве (задача 442).
+    if (at !== base && (await api.offlineTest()).on) throw new TypeError("offline");
     resp = await fetch(`${at}/api/v1${path}`, {
       method,
       headers,
@@ -324,6 +328,10 @@ export const api = {
   localBootstrap: (deviceToken: string) =>
     request<LocalStatus>("POST", "/sync/local/bootstrap", {}, { upstream: API_BASE, device_token: deviceToken }),
   localStatus: () => request<LocalStatus>("GET", "/sync/local/status", {}),
+  /** «Имитация отсутствия связи» (задача 442): хранит и исполняет сервер ПК; включает только владелец. */
+  offlineTest: () => request<OfflineTest>("GET", "/sync/local/offline-test", {}),
+  startOfflineTest: (session: string) => request<OfflineTest>("POST", "/sync/local/offline-test/start", { session }, {}),
+  stopOfflineTest: () => request<OfflineTest>("POST", "/sync/local/offline-test/stop", {}, {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
   notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
     const p = new URLSearchParams();

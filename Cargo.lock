@@ -1479,6 +1479,7 @@ dependencies = [
  "chrono",
  "contracts",
  "i18n",
+ "module-auth",
  "platform",
  "reqwest",
  "serde",

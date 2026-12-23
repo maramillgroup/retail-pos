@@ -2,7 +2,7 @@
 """Урезает архив PostgreSQL для сервера на ПК (ADR-0047 п. 5, ADR-0044 п. 1).
 
 Остаётся: сервер `postgres`, `initdb`, `pg_ctl`, `pg_dump`, `pg_restore`, библиотеки, от которых они зависят, модули
-plpgsql и словари поиска (их грузит initdb), ICU для ru / kk, данные `share` (часовые пояса, словари, шаблоны initdb),
+plpgsql и словари поиска (их грузит initdb), расширение pg_trgm (поиск товаров), ICU для ru / kk, данные `share` (часовые пояса, словари, шаблоны initdb),
 лицензии. Убирается: JIT (LLVM и биткод), Python, заголовки, pgxs, документация, переводы, прочие программы и
 расширения. После урезания проверяется, что каждая оставшаяся программа и библиотека ссылается только на то, что
 осталось (Mach-O и PE разбираются здесь же, без сторонних пакетов).
@@ -19,8 +19,10 @@ import sys
 import tarfile
 
 KEEP_BIN = {"postgres", "initdb", "pg_ctl", "pg_dump", "pg_restore"}
-# Модули, которые грузит сам сервер: язык plpgsql (initdb), словари полнотекстового поиска (initdb), кодировки.
-KEEP_MODULES = ("plpgsql", "dict_snowball", "utf8_and_", "euc_", "latin", "cyrillic_and_mic", "libpqwalreceiver")
+# Модули, которые грузит сам сервер: язык plpgsql (initdb), словари полнотекстового поиска (initdb), кодировки;
+# pg_trgm — поиск товаров (миграция 120001).
+KEEP_MODULES = ("plpgsql", "dict_snowball", "utf8_and_", "euc_", "latin", "cyrillic_and_mic", "libpqwalreceiver",
+                "pg_trgm")
 DROP_DIRS = ("include/", "lib/bitcode/", "lib/pgxs/", "lib/pkgconfig/", "lib/python", "bin/DLLs/", "bin/Lib/",
              "share/doc/", "share/man/", "share/locale/", "share/extension/")
 
@@ -43,7 +45,7 @@ def keep(path: str, top: str) -> bool:
     if rel.startswith("dependency-notices"):
         return True
     if rel.startswith("share/extension/"):
-        return basename(rel).startswith("plpgsql")
+        return basename(rel).startswith(("plpgsql", "pg_trgm"))
     if any(rel.startswith(d) for d in DROP_DIRS):
         return False
     name = basename(rel)
@@ -193,7 +195,12 @@ def main() -> int:
         items = src.getmembers()
         top = items[0].name.split("/", 1)[0]
         kept = [m for m in items if keep(m.name, top)]
-        files = {m.name: src.extractfile(m).read() for m in kept if m.isfile()}  # type: ignore[union-attr]
+        files = {m.name: src.extractfile(m).read() for m in kept if m.isfile() or m.islnk()}  # type: ignore[union-attr]
+    # Жёсткие ссылки (часовые пояса, в том числе UTC) — обычными файлами: распаковка внутри программы
+    # (postgresql_archive) их пропускает, и на macOS база отвечала «invalid value for parameter "TimeZone": "UTC"».
+    for m in kept:
+        if m.islnk():
+            m.type, m.linkname, m.size = tarfile.REGTYPE, "", len(files[m.name])
     files = reachable(files, top)
     kept = [m for m in kept if not m.isfile() or m.name in files]
     missing = check(files)
@@ -201,7 +208,6 @@ def main() -> int:
         print("Не хватает зависимостей после урезания:", *missing, sep="\n  ", file=sys.stderr)
         return 1
     buf = io.BytesIO()
-    # Порядок исходного архива: жёсткая ссылка (часовые пояса) идёт после файла, на который ссылается.
     with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=9) as dst:
         for m in kept:
             dst.addfile(m, io.BytesIO(files[m.name]) if m.isfile() else None)

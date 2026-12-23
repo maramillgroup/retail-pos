@@ -1194,6 +1194,8 @@ export const ru = {
   "settings.pin_pad": "Цифры в окне PIN-кода",
   "settings.pin_pad_hint": "Для сенсорного экрана: в окнах подтверждения под кружками — цифры. Только на этом компьютере",
   "settings.pin_pad_show": "Показывать цифры в окне PIN-кода",
+  "settings.offline_test": "Имитация отсутствия связи",
+  "settings.offline_test_hint": "Для проверки. Программа работает так, будто интернета нет. Только на этом компьютере",
   "settings.unlink_computer": "Отвязать этот компьютер",
   "settings.unlink_computer_question": "Отвязать этот компьютер?",
   "settings.unlink_computer_text": "Компьютер перестанет входить в магазин «{storeName}». Подтвердите PIN-кодом владельца.",

@@ -7,15 +7,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::State;
-use axum::routing::{get, post};
-use axum::{Json, Router};
-use contracts::sync::{BootstrapInput, LocalStatus, PushInput, PushResult, Snapshot, SyncRow};
+use axum::{Extension, Json, Router};
+use contracts::sync::{BootstrapInput, LocalStatus, OfflineTest, PushInput, PushResult, Snapshot, SyncRow};
 use platform::http::{BoxFuture, DEVICE_HEADER};
-use platform::{AppError, AppResult};
+use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
+use crate::net::Net;
 use crate::tables;
 
 /// Строк в одном пакете отправки.
@@ -36,10 +36,11 @@ pub struct HttpUpstream {
     base: String,
     token: String,
     client: reqwest::Client,
+    net: Net,
 }
 
 impl HttpUpstream {
-    pub fn new(base: &str, token: &str) -> AppResult<HttpUpstream> {
+    pub fn new(base: &str, token: &str, net: &Net) -> AppResult<HttpUpstream> {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(60))
             .connect_timeout(Duration::from_secs(10))
@@ -49,10 +50,15 @@ impl HttpUpstream {
             base: base.trim_end_matches('/').to_owned(),
             token: token.to_owned(),
             client,
+            net: net.clone(),
         })
     }
 
+    /// Единственный выход ПК к серверу учёта.
     async fn send(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
+        if self.net.blocks(&self.base) {
+            return Err(AppError::Internal("нет связи с сервером: выход в сеть закрыт".into()));
+        }
         let r = req
             .header(DEVICE_HEADER, &self.token)
             .send()
@@ -86,8 +92,15 @@ impl Upstream for HttpUpstream {
     }
     fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
         Box::pin(async move {
-            self.send(self.client.get(format!("{}/api/v1/core/health", self.base)))
+            let r = self
+                .send(self.client.get(format!("{}/api/v1/core/health", self.base)))
                 .await?;
+            // Прежний сервер о себе не сообщает — считается рабочим.
+            let health: Value = r.json().await.unwrap_or_default();
+            let dev = health.get("dev").and_then(Value::as_bool).unwrap_or(false);
+            if let Err(e) = self.net.learn(&self.base, dev) {
+                tracing::warn!(error = %e, "sync: вид сервера не записан");
+            }
             Ok(())
         })
     }
@@ -313,20 +326,28 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
 }
 
 /// Сервер учёта по сохранённой связи базы ПК.
-pub async fn upstream_of(owner: &PgPool) -> AppResult<Option<HttpUpstream>> {
+pub async fn upstream_of(owner: &PgPool, net: &Net) -> AppResult<Option<HttpUpstream>> {
     let row = sqlx::query("SELECT upstream, device_token FROM sync_state WHERE id = 1")
         .fetch_optional(owner)
         .await?;
-    row.map(|r| HttpUpstream::new(&r.get::<String, _>("upstream"), &r.get::<String, _>("device_token")))
-        .transpose()
+    row.map(|r| {
+        HttpUpstream::new(
+            &r.get::<String, _>("upstream"),
+            &r.get::<String, _>("device_token"),
+            net,
+        )
+    })
+    .transpose()
 }
 
-/// Отправка в фоне: сразу при изменениях, без связи — повтор с растущей паузой от 1 с до 5 мин (ТЗ §3.3).
-pub fn spawn_pusher(owner: PgPool) {
+/// Отправка в фоне: сразу при изменениях, без связи — повтор с растущей паузой от 1 с до 5 мин (ТЗ §3.3); выход в
+/// сеть закрыли или открыли — сразу.
+pub fn spawn_pusher(owner: PgPool, net: Net) {
     tokio::spawn(async move {
         let mut pause = Duration::from_secs(1);
+        let mut seen = net.seen();
         loop {
-            let up = match upstream_of(&owner).await {
+            let up = match upstream_of(&owner, &net).await {
                 Ok(Some(u)) => u,
                 Ok(None) => {
                     tokio::time::sleep(Duration::from_secs(3)).await;
@@ -341,12 +362,15 @@ pub fn spawn_pusher(owner: PgPool) {
             match push_all(&owner, &up).await {
                 Ok(_) => {
                     pause = Duration::from_secs(1);
-                    tokio::time::sleep(Duration::from_secs(3)).await;
+                    net.wait(&mut seen, Duration::from_secs(3)).await;
                 }
                 Err(e) => {
                     tracing::info!(error = %e, pause = pause.as_secs(), "sync: нет связи с сервером");
-                    tokio::time::sleep(pause).await;
-                    pause = (pause * 2).min(Duration::from_secs(300));
+                    pause = if net.wait(&mut seen, pause).await {
+                        Duration::from_secs(1)
+                    } else {
+                        (pause * 2).min(Duration::from_secs(300))
+                    };
                 }
             }
         }
@@ -356,24 +380,67 @@ pub fn spawn_pusher(owner: PgPool) {
 #[derive(Clone)]
 struct LocalState {
     owner: PgPool,
+    net: Net,
 }
 
-/// Маршруты сервера ПК (`/api/v1/sync/local`): связать базу с сервером учёта, состояние связи. Только на ПК.
-pub fn local_router(owner: PgPool) -> Router {
-    Router::new()
-        .route("/api/v1/sync/local/bootstrap", post(bootstrap_route))
-        .route("/api/v1/sync/local/status", get(status_route))
-        .with_state(Arc::new(LocalState { owner }))
+/// Маршруты сервера ПК (`/api/v1/sync/local`): связать базу с сервером учёта, состояние связи, имитация отсутствия
+/// связи. Только на ПК.
+pub fn routes() -> Routes {
+    Routes::new()
+        .post("/bootstrap", Access::Public, bootstrap_route)
+        .get("/status", Access::Public, status_route)
+        .get("/offline-test", Access::Public, offline_test)
+        .post("/offline-test/start", Access::Session, offline_test_start)
+        // Выключить можно и без входа: компьютер отвязали — войти некому, а регистрации нужна связь.
+        .post("/offline-test/stop", Access::Public, offline_test_stop)
+}
+
+/// Маршруты сервера ПК поверх маршрутов сервера учёта.
+pub fn nest_into(app: Router<AppState>, owner: PgPool, net: Net) -> Router<AppState> {
+    routes()
+        .nest_into(app, "sync/local")
+        .layer(Extension(Arc::new(LocalState { owner, net })))
 }
 
 async fn bootstrap_route(
-    State(st): State<Arc<LocalState>>,
+    Extension(st): Extension<Arc<LocalState>>,
     Json(b): Json<BootstrapInput>,
 ) -> AppResult<Json<LocalStatus>> {
-    let up = HttpUpstream::new(&b.upstream, &b.device_token)?;
+    let up = HttpUpstream::new(&b.upstream, &b.device_token, &st.net)?;
     Ok(Json(bootstrap(&st.owner, &up, &b).await?))
 }
 
-async fn status_route(State(st): State<Arc<LocalState>>) -> AppResult<Json<LocalStatus>> {
+async fn status_route(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<LocalStatus>> {
     Ok(Json(status(&st.owner).await?))
+}
+
+fn offline_test_of(net: &Net) -> Json<OfflineTest> {
+    Json(OfflineTest {
+        available: net.is_dev(),
+        on: net.is_closed(),
+    })
+}
+
+async fn offline_test(Extension(st): Extension<Arc<LocalState>>) -> Json<OfflineTest> {
+    offline_test_of(&st.net)
+}
+
+/// Включает только владелец (задача 442).
+async fn offline_test_start(
+    State(s): State<AppState>,
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+) -> AppResult<Json<OfflineTest>> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    if !module_auth::is_owner(&mut tx, ctx.user()?).await? {
+        return Err(AppError::Forbidden);
+    }
+    tx.commit().await?;
+    st.net.set_closed(true)?;
+    Ok(offline_test_of(&st.net))
+}
+
+async fn offline_test_stop(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<OfflineTest>> {
+    st.net.set_closed(false)?;
+    Ok(offline_test_of(&st.net))
 }

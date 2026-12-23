@@ -1,0 +1,199 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { pick, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/**
+ * «Имитация отсутствия связи» (задача 442, ADR-0053) — на настоящем сервере ПК со своей базой, как в установленной
+ * программе: окно открыто с её адреса (CORS и CSP — те же), сервер ПК запускается и останавливается вместе с окном.
+ */
+const seed = readSeed();
+const API_BASE = (process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "");
+const ORIGIN = "http://tauri.localhost";
+const TEST = "Имитация отсутствия связи";
+
+type Program = { page: Page; pc: string; close: () => Promise<void> };
+
+/** Запуск программы: сервер ПК (порт каждый раз новый), затем окно. Закрытие — окно, затем вход сервера ПК. */
+async function start(context: BrowserContext, data: string): Promise<Program> {
+  const child: ChildProcess = spawn(process.env.LOCAL_SERVER ?? "", ["local", "--data", data], { stdio: ["pipe", "pipe", "inherit"] });
+  const said: string[] = [];
+  const pc = await new Promise<string>((ok, fail) => {
+    if (!child.stdout) return fail(new Error("нет вывода сервера ПК"));
+    createInterface({ input: child.stdout }).on("line", (l) => {
+      said.push(l);
+      const port = /^RETAIL_LOCAL_LISTEN (\d+)$/.exec(l)?.[1];
+      if (port) ok(`http://127.0.0.1:${port}`);
+    });
+    child.on("error", fail);
+    child.on("exit", () => fail(new Error(`сервер ПК остановился:\n${said.slice(-10).join("\n")}`)));
+  });
+  const page = await context.newPage();
+  await page.addInitScript((url) => {
+    const token = "e2e.device_token";
+    const commands: Record<string, (a: Record<string, string | null>) => unknown> = {
+      local_api: () => url,
+      device_token_get: () => window.localStorage.getItem(token),
+      device_token_set: (a) => (a.token ? window.localStorage.setItem(token, a.token) : window.localStorage.removeItem(token)),
+      printers: () => [],
+      log_read: () => "",
+    };
+    (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
+      invoke: (cmd: string, args: Record<string, string | null> = {}) => Promise.resolve(commands[cmd]?.(args) ?? null),
+    };
+  }, pc);
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    await route.fulfill({ response: await route.fetch({ url: route.request().url().replace(ORIGIN, "http://127.0.0.1:4173") }) });
+  });
+  await page.goto(`${ORIGIN}/`);
+  const close = async () => {
+    await page.close();
+    const stopped = new Promise((ok) => child.on("exit", ok));
+    child.stdin?.end();
+    await stopped;
+  };
+  return { page, pc, close };
+}
+
+async function login(page: Page, who: string, pin: string) {
+  await pick(page, "Сотрудник", who);
+  await typePin(page, pin);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+const link = (page: Page, name: string | RegExp) => page.getByRole("img", { name });
+const openSync = (page: Page) =>
+  page.evaluate(() => {
+    window.location.hash = "#/settings/sync";
+  });
+
+/** Продажа картой и возврат по этому же чеку; ответ — номер чека. */
+async function sellAndReturn(page: Page) {
+  await page.evaluate(() => {
+    window.location.hash = "#/pos";
+  });
+  const open = page.getByRole("button", { name: "Открыть смену" });
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
+  await expect(open.or(sale)).toBeVisible();
+  if (await open.isVisible()) {
+    await page.getByLabel("Наличные в кассе на начало").fill("10000");
+    await open.click();
+  }
+  await expect(sale).toBeVisible();
+  await page.getByLabel("Сканер или поиск товара").fill("Сапоги");
+  await page.getByRole("button", { name: /, размер / }).first().click();
+  await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
+  await page.getByRole("button", { name: /^Оплатить / }).click();
+  const noStock = page.getByRole("dialog", { name: "Нет на складе" });
+  const pay = page.getByRole("dialog", { name: /^Оплата картой · / });
+  await expect(noStock.or(pay)).toBeVisible();
+  if (await noStock.isVisible()) {
+    await noStock.getByLabel("PIN-код").fill("4821");
+    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+  }
+  await pay.getByRole("button", { name: "Провести оплату" }).click();
+  const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
+  await expect(done).toBeVisible();
+  const no = Number((/№ (\d+)/.exec(await done.getByRole("heading").innerText()) ?? [])[1]);
+  await done.getByRole("button", { name: "Готово" }).click();
+
+  await page.getByRole("button", { name: /^История F7$/ }).click();
+  const name = `Чек № ${no}`;
+  await page.getByRole("dialog", { name: "История чеков смены" }).getByRole("link", { name, exact: true }).or(page.getByRole("button", { name, exact: true })).first().click();
+  await page.getByRole("dialog", { name }).getByRole("button", { name: "Оформить возврат" }).click();
+  const ret = page.getByRole("dialog", { name: `Возврат по чеку № ${no}` });
+  await pick(ret, "Причина возврата", "Не подошёл размер");
+  await ret.getByRole("button", { name: /^Вернуть / }).click();
+  const confirm = page.getByRole("dialog", { name: /^Вернуть / });
+  await confirm.getByLabel("PIN-код").fill("4821");
+  await confirm.getByRole("button", { name: "Вернуть", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: /^Возврат № \d+‑В проведён$/ })).toBeVisible();
+  await page.getByRole("button", { name: "Готово" }).click();
+  return no;
+}
+
+/** Чеки за день и остатки — как их отдаёт сервер `base`. */
+async function books(page: Page, base: string) {
+  const device = (await page.evaluate(() => window.localStorage.getItem("e2e.device_token"))) ?? "";
+  const r = await page.request.post(`${base}/api/v1/auth/login/badge`, { headers: { "x-device-token": device }, data: { code: seed.users["Дарья"].badge } });
+  expect(r.ok(), await r.text()).toBe(true);
+  const headers = { authorization: `Bearer ${((await r.json()) as { session_token: string }).session_token}` };
+  const checks = await page.request.get(`${base}/api/v1/pos/receipts?days=1`, { headers });
+  const goods = await page.request.get(`${base}/api/v1/stock/products?q=${encodeURIComponent("Сапоги")}`, { headers });
+  expect(checks.ok() && goods.ok()).toBe(true);
+  return {
+    checks: (await checks.json()) as { rows: { kind: string; number: number | null }[]; sales_total: number; returns_total: number },
+    goods: (await goods.json()) as unknown,
+  };
+}
+
+test("442: имитация — продажа и возврат без связи, перезапуск, выключение: чеки на сервере без дублей, остатки и деньги сошлись", async ({ context }) => {
+  test.setTimeout(420_000);
+  const data = mkdtempSync(join(tmpdir(), "retail-pc-"));
+  let program = await start(context, data);
+  let { page } = program;
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  // Начальная копия магазина — в базу ПК.
+  await expect(page.getByLabel("Сотрудник")).toBeVisible({ timeout: 60_000 });
+
+  // Управляющий: раздел есть, переключателя нет.
+  await login(page, "Марина — Управляющий", "7395");
+  await expect(link(page, "На связи")).toBeVisible();
+  await openSync(page);
+  await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
+  await expect(page.getByLabel(TEST)).toHaveCount(0);
+  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+
+  // Сервер назвал себя сервером разработки при первой проверке связи.
+  const known = async () => ((await (await page.request.get(`${program.pc}/api/v1/sync/local/offline-test`)).json()) as { available: boolean }).available;
+  await expect.poll(known, { timeout: 20_000 }).toBe(true);
+  await login(page, "Дарья С. — Владелец", "4821");
+  await openSync(page);
+  await expect(page.getByText("Для проверки. Программа работает так, будто интернета нет. Только на этом компьютере")).toBeVisible();
+  const direct: string[] = [];
+  const watch = (p: Page) => p.on("request", (r) => r.url().startsWith(API_BASE) && direct.push(r.url()));
+  watch(page);
+  await page.getByRole("checkbox", { name: TEST }).click();
+  await expect(page.getByRole("checkbox", { name: TEST })).toBeChecked();
+  const lost = /^Нет связи · с \d\d:\d\d$/;
+  await expect(link(page, lost)).toBeVisible();
+  const before = await books(page, API_BASE);
+  const no = await sellAndReturn(page);
+
+  // Закрыли и открыли программу: связи по-прежнему нет, вход и переключатель работают.
+  await program.close();
+  program = await start(context, data);
+  page = program.page;
+  watch(page);
+  await login(page, "Дарья С. — Владелец", "4821");
+  await expect(link(page, lost)).toBeVisible();
+  expect(direct, "окно обратилось к серверу").toEqual([]);
+  expect(await books(page, API_BASE)).toEqual(before);
+
+  await openSync(page);
+  await expect(page.getByRole("checkbox", { name: TEST })).toBeChecked();
+  await page.getByRole("checkbox", { name: TEST }).click();
+  await expect(link(page, "На связи")).toBeVisible({ timeout: 20_000 });
+  await expect
+    .poll(async () => ((await (await page.request.get(`${program.pc}/api/v1/sync/local/status`)).json()) as { pending: number }).pending, { timeout: 30_000 })
+    .toBe(0);
+
+  const server = await books(page, API_BASE);
+  expect(server).toEqual(await books(page, program.pc));
+  expect(server.checks.rows.filter((r) => r.kind === "sale" && r.number === no)).toHaveLength(1);
+  expect(server.checks.rows).toHaveLength(before.checks.rows.length + 2);
+  // Продали и вернули один и тот же товар: остатки прежние, продажи и возвраты выросли на одну сумму.
+  expect(server.goods).toEqual(before.goods);
+  const sold = server.checks.sales_total - before.checks.sales_total;
+  expect(sold).toBeGreaterThan(0);
+  expect(Math.abs(server.checks.returns_total - before.checks.returns_total)).toBe(sold);
+  await program.close();
+});
