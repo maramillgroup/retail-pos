@@ -60,6 +60,9 @@ test("100, 101: у «Выбрано» — «Печать этикеток» и �
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
+  // Поиск остаётся от прошлых тестов, а у товара без остатка печатать нечего.
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
+  await expect(table.locator("tbody .uk-rowlink").nth(1)).toBeVisible();
   await table.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
   const sel = page.locator(".uk-found__sel");
   await expect(sel).toContainText("Выбрано: 1");

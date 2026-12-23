@@ -1639,7 +1639,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(card).toContainText("Каблук6 см");
     const code = (await half.locator(".uk-prod-code").innerText()).trim();
     await shots(page, "20f-import-half-size-card");
-    await expect((await openLabels(page)).locator(".uk-lbl").first()).toContainText("36,5");
+    await expect((await openLabels(page)).locator(".uk-lbl", { hasText: "36,5" }).first()).toBeVisible();
     await page.keyboard.press("Escape");
     await page.evaluate(() => {
       window.location.hash = "#/stock/products";

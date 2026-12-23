@@ -479,7 +479,7 @@ export function Products({ env }: { env: StockEnv }) {
             chosen.length > 0 && (
               <>
                 {can(env, "stock.labels.print") && (
-                  <Button variant="text" onClick={() => setShare("labels")}>
+                  <Button variant="text" disabled={!labelSkus.length} title={labelSkus.length ? undefined : tr("print.nothing_in_stock")} onClick={() => setShare("labels")}>
                     {tr("common.print_labels")}
                   </Button>
                 )}
