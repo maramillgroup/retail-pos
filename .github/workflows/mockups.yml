@@ -6,7 +6,7 @@ on:
   # Снимки — только вручную (Actions › Run workflow) или по метке на PR «полная-проверка»: решение заказчика
   # 17.12.2026 — внешний вид он проверяет сам, снимки на каждый коммит не нужны.
   pull_request:
-    types: [labeled, synchronize]
+    types: [labeled]
   workflow_dispatch:
 
 concurrency:
