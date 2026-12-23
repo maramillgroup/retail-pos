@@ -29,7 +29,6 @@ export function ConfirmDialog({
   blocked,
   danger = true,
   pin = true,
-  top,
   other,
   onConfirm,
   onClose,
@@ -47,8 +46,6 @@ export function ConfirmDialog({
   danger?: boolean;
   /** Без PIN — простое «Отмена / действие» (удаление черновика). */
   pin?: boolean;
-  /** Поверх окон кассы (PIN в кассе — тот же компонент, замечание 352). */
-  top?: boolean;
   /** Третья кнопка между «Отменой» и действием: «Не сохранять» в «Сохранить изменения?» (замечание 335). */
   other?: { label: string; onClick: () => void };
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
@@ -128,7 +125,7 @@ export function ConfirmDialog({
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
   const backdrop = useBackdropClose(onClose);
   return (
-    <div className="uk-cf-bg" data-top={top ? "true" : undefined} {...backdrop}>
+    <div className="uk-cf-bg" {...backdrop}>
       <form
         className={`uk-cf uk-cf--pin uk-cf--${variant}`}
         role="dialog"

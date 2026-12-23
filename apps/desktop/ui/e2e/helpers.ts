@@ -146,6 +146,8 @@ export async function printHtml(page: Page): Promise<string> {
   await dialog.getByRole("button", { name: "Печать", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: string }).__printed)).not.toBe("");
+  // Блок печати убирается, когда сервер отметил печать: до этого на странице он был бы вторым рядом с копией из теста.
+  await expect(page.locator(".uk-print-area")).toHaveCount(0);
   return page.evaluate(() => (window as unknown as { __printed: string }).__printed);
 }
 

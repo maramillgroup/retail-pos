@@ -169,7 +169,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       // Дата — одним начертанием у строк с документом и без (замечание 263).
       { key: "at", title: tr("common.date_time"), width: 160, plain: true, render: (e) => dateTime(e.at) },
       // Все строки истории — одинаковым начертанием (замечание 49 к b1.6).
-      { key: "event", title: tr("kit.event"), render: (e) => e.title },
+      { key: "event", title: tr("kit.event"), wrap: true, render: (e) => e.title },
       { key: "doc", title: tr("products.document"), render: (e) => e.document ?? "—" },
       { key: "size", title: tr("kit.size"), render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: tr("kit.quantity"), render: (e) => <span className={e.qty !== null && e.qty > 0 ? "uk-prod-plus" : e.qty !== null && e.qty < 0 ? "uk-prod-minus" : undefined}>{qtySigned(e.qty)}</span> },

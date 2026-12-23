@@ -1,7 +1,7 @@
 import { Code128, Ean13, PaperBox, formatMoney } from "@retail/ui-kit";
-import type { LabelItem, LocationView } from "../../../api/client";
+import type { Badge, LabelItem, LocationView } from "../../../api/client";
 import { SEASONS } from "../kinds";
-import type { LabelField, LabelKind, PlaceKind, PriceMode } from "./kinds";
+import { PLACE_KINDS, type LabelField, type LabelKind, type PlaceKind, type PriceMode } from "./kinds";
 import { tr } from "../../../i18n";
 
 /**
@@ -82,6 +82,19 @@ export function PlaceLabelView({ place, kind, desc, barcode, frame = false }: { 
       <span className="uk-place-lbl__code">{place.code}</span>
       {desc && place.description && <span className="uk-place-lbl__desc">{place.description}</span>}
       {barcode && <Code128 value={place.label_code} width={kind.key === "100x70" ? 340 : 180} height={kind.key === "100x70" ? 98 : 50} caption={false} />}
+    </PaperBox>
+  );
+}
+
+/** Бейдж сотрудника 58 × 40: магазин, имя, должность (нет — роль) и штрихкод (ADR-0050). */
+export function BadgeView({ badge, frame = false }: { badge: Omit<Badge, "user_id">; frame?: boolean }) {
+  const { w, h, key } = PLACE_KINDS[0];
+  return (
+    <PaperBox className={frame ? "uk-badge-lbl uk-badge-lbl--frame" : "uk-badge-lbl"} w={w} h={h} kind={key}>
+      <span className="uk-badge-lbl__line">{badge.shop}</span>
+      <span className="uk-badge-lbl__name">{badge.name}</span>
+      <span className="uk-badge-lbl__line">{badge.position}</span>
+      <Code128 value={badge.code} width={180} height={50} caption={false} />
     </PaperBox>
   );
 }

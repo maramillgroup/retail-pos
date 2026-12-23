@@ -215,7 +215,7 @@ export const ru = {
   "kit.close_unsaved": "Закрыть без сохранения",
   "kit.product_card_link": "Карточка товара ›",
   "kit.total_label": "Итого:",
-  "kit.year_range": "Год вне диапазона: от 2000 до 2100",
+  "kit.year_range": "Год вне диапазона: от {from} до 2100",
   "kit.no_such_date": "Такой даты нет",
   "kit.enter_date_example": "Введите дату в формате дд.мм.гггг, например 05.12.2026",
   "kit.week": "Неделя",

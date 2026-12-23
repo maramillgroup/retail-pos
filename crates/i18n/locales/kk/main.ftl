@@ -145,6 +145,7 @@ perm-staff-view = қызметкерлер тізімі
 perm-staff-edit = қызметкерлерді, төлем схемаларын қосу және өзгерту
 perm-staff-badges = бейдж басып шығару, PIN қалпына келтіру
 perm-staff-access-close = қызметкердің кіруін жабу
+perm-staff-personal-view = қызметкерлердің жеке деректерін көру: туған күні және ЖСН
 perm-staff-timesheet-view = табель және есептелген төлемдер
 perm-staff-payroll-pay = төлеу, айды жабу
 perm-ai-chat = чатты пайдалану, нобайларды тапсыру
@@ -255,6 +256,25 @@ staff-name-length = Аты — 1-ден 60 таңбаға дейін
 staff-email-with-password = E-mail мен құпиясөз бірге беріледі
 staff-email-owner-only = E-mail және құпиясөзбен кіру — тек иесінде
 staff-password-length = Иесінің құпиясөзі — кемінде 10 таңба
+staff-phone-taken = Мұндай телефоны бар қызметкер бұрыннан бар. Оның рұқсаты жабық болса, карточкасынан ашыңыз
+staff-last-name-length = Тегі — 60 таңбаға дейін
+staff-position-length = Лауазымы — 60 таңбаға дейін
+staff-note-length = Түсініктеме — 500 таңбаға дейін
+staff-date-format = Күні — КК.АА.ЖЖЖЖ пішімінде
+staff-birth-future = Туған күні болашақта бола алмайды
+staff-role-choose = Рөлді таңдаңыз
+staff-owner-by-owner = Иесінің карточкасын және «Иесі» рөлін тек иесі өзгертеді
+staff-own-role = Өз рөліңізді өзгертуге болмайды
+staff-owner-secret = Иесінің PIN-коды мен бейджін тек иесінің өзі өзгертеді
+staff-access-by-owner = Рұқсатты тек иесі жабады және ашады
+staff-own-access = Өз рұқсатыңызды жабуға болмайды
+staff-close-reason = Себебін таңдаңыз
+staff-closed = Қызметкердің рұқсаты жабық. Алдымен рұқсатты ашыңыз
+staff-already-closed = Қызметкердің рұқсаты бұрыннан жабық
+staff-already-open = Қызметкердің рұқсаты бұрыннан ашық
+staff-badges-empty = Бейдж басып шығару үшін қызметкерлерді таңдаңыз
+staff-field-phone = Телефон
+staff-field-whatsapp = WhatsApp
 
 ## catalog/locations.rs
 

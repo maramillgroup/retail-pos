@@ -124,6 +124,11 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 
 /* Метка места (ADR-0016, ADR-0049): крупный код места, описание и Code128; в мм, как этикетка. */
 .uk-place-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6mm; padding: 2mm 3mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
+.uk-badge-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8mm; padding: 2mm 3mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
+.uk-badge-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
+.uk-badge-lbl__line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--label-text-m); line-height: 1.2; }
+/* Имя с фамилией — до двух строк: обрезанное имя на бейдже бесполезно. */
+.uk-badge-lbl__name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-family: var(--font); font-weight: 800; line-height: 1.1; font-size: var(--label-text-price-big); }
 .uk-place-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
 .uk-place-lbl__code { font-family: var(--font); font-variant-numeric: var(--print-digits); font-weight: 800; letter-spacing: 0.03em; line-height: 1; font-size: var(--print-place-s); }
 .uk-place-lbl--100x70 .uk-place-lbl__code { font-size: var(--print-place-l); }
@@ -131,6 +136,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-place-lbl--100x70 .uk-place-lbl__desc { font-size: var(--label-text-l); }
 @media print {
   /* Как у этикеток: метка на 0,15 мм ниже страницы, иначе после каждой — пустая страница. */
+  .uk-print-area--thermal .uk-badge-lbl { height: calc(var(--lbl-h) - 0.15mm) !important; break-after: page; }
+  .uk-print-area--thermal .uk-badge-lbl:last-child { break-after: auto; }
   .uk-print-area--thermal .uk-place-lbl { height: calc(var(--lbl-h) - 0.15mm) !important; break-after: page; }
   .uk-print-area--thermal .uk-place-lbl:last-child { break-after: auto; }
 }
@@ -216,6 +223,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
    фото 180 px над данными (§8.5, замечание 102 к b1.6). */
 @media (max-width: 899px) { .uk-card-scr { grid-template-columns: 180px minmax(0, 1fr); } .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .uk-card-scr__thumbs { flex-wrap: wrap; } .uk-card-scr__thumb { width: 52px; height: 52px; } }
 @media (max-width: 759px) { .uk-card-scr { grid-template-columns: minmax(0, 1fr); } .uk-card-scr__main { max-width: 180px; } .uk-card-scr__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.uk-card-flds { container-type: inline-size; padding: var(--space-4) var(--space-5) var(--space-5); }
+.uk-card-flds__note { margin: var(--space-4) 0 0; font-size: var(--text-13); color: var(--muted); }
 .uk-card-scr.uk-card-scr--nophoto { grid-template-columns: minmax(0, 1fr); }
 .uk-prod-code { font-family: var(--font-mono); font-size: var(--text-13); }
 .uk-prod-none { color: var(--warn); font-weight: 600; }

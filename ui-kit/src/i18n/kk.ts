@@ -214,7 +214,7 @@ export const kk: Record<KitKey, string> = {
   "kit.close_unsaved": "Сақтамай жабу",
   "kit.product_card_link": "Тауар карточкасы ›",
   "kit.total_label": "Барлығы:",
-  "kit.year_range": "Жыл ауқымнан тыс: 2000-нан 2100-ге дейін",
+  "kit.year_range": "Жыл ауқымнан тыс: {from} — 2100",
   "kit.no_such_date": "Мұндай күн жоқ",
   "kit.enter_date_example": "Күнді кк.аа.жжжж форматында енгізіңіз, мысалы 05.12.2026",
   "kit.week": "Апта",

@@ -786,7 +786,7 @@ export function PosConfirm({
   onClose: () => void;
 }) {
   // PIN-код — одно окно ui-kit везде: касса, документы, цена, настройки (ADR-0036 п. 2, замечание 352).
-  return <ConfirmDialog variant="pin" top title={title} text={text} okLabel={okLabel} danger={tone !== "go"} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
+  return <ConfirmDialog variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
 }
 
 /** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */

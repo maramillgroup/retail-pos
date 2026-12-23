@@ -72,7 +72,7 @@ const PARTS: Record<string, [string, string[]][]> = {
     ],
   ],
   staff: [
-    [tr("settings.employees"), ["staff.view", "staff.edit", "staff.badges", "staff.access.close"]],
+    [tr("settings.employees"), ["staff.view", "staff.edit", "staff.badges", "staff.access.close", "staff.personal.view"]],
     [tr("settings.timesheet_and_pay"), ["staff.timesheet.view", "staff.payroll.pay"]],
   ],
   ai: [

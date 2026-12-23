@@ -273,8 +273,8 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-sp__h3 { margin: var(--space-2) 0 0; font-size: var(--text-14); font-weight: 700; }
 
 /* ── Окно подтверждения ─────────────────────────────────────────────── */
-.uk-cf-bg[data-top] { z-index: 45; }
-.uk-cf-bg { position: fixed; inset: 0; z-index: 35; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
+/* Подтверждение открывают из любого окна, и из «Печать и экспорт» (70), и из кассы: оно выше их всех. */
+.uk-cf-bg { position: fixed; inset: 0; z-index: 75; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
 .uk-cf { width: 480px; max-width: 100%; background: var(--surface); color: var(--ink); border-radius: var(--radius-lg); padding: var(--space-6); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-3); }
 .uk-cf--pin { width: 460px; padding: var(--space-7); align-items: center; text-align: center; }
 .uk-cf__icon { color: var(--accent-ink); }

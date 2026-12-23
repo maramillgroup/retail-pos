@@ -26,12 +26,12 @@ import {
   type SheetSettings,
   type XlsxSheet,
 } from "@retail/ui-kit";
-import { api, type CompanyView, type LabelItem, type LocationView, type PrintSettings } from "../../api/client";
+import { api, type Badge, type CompanyView, type LabelItem, type LocationView, type PrintSettings } from "../../api/client";
 import { PrintArea } from "../../app/PrintArea";
 import { prefs } from "../../app/prefs";
 import { tr, trForms } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
-import { LabelView, PlaceLabelView } from "../stock/labels/LabelView";
+import { BadgeView, LabelView, PlaceLabelView } from "../stock/labels/LabelView";
 import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, sheetFor, type LabelKindKey, type PlaceKindKey } from "../stock/labels/kinds";
 import { DEFAULT_PRINT, labelCount, labelRows, safeFileName, type LabelDoc } from "./model";
 
@@ -99,7 +99,9 @@ export interface PrintPart {
 
 export type LabelSource =
   | { kind: "goods"; load: () => Promise<LabelDoc[]>; /** Из документа: количество — по документу. */ byDoc: boolean; /** Почему печатать нечего. */ disabled?: string }
-  | { kind: "places"; places: LocationView[]; onPrinted?: () => void };
+  | { kind: "places"; places: LocationView[]; onPrinted?: () => void }
+  /** Бейджи: каждая печать выпускает новые коды, прежние сразу отключаются (ADR-0050). */
+  | { kind: "badges"; people: { id: string; name: string; position: string }[]; onIssued?: () => void };
 
 type Form = PrintForm | TapeForm;
 const isTape = (f: Form): f is TapeForm => "tape" in f;
@@ -108,6 +110,8 @@ const LABELS = "labels";
 const NO_PARTS: PrintPart[] = [];
 const PREVIEW_MAX = 12;
 const CONFIRM_FROM = 200;
+/** На образце до подтверждения — штрихкод-заглушка: настоящий код ещё не создан. */
+const SAMPLE_CODE = "0000000000";
 const FORMS: [string, string, string] = trForms("labels.label_forms");
 const COLUMNS: [string, string, string] = trForms("print.column_forms");
 const PAGE_MARGIN: Record<string, string> = { normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" };
@@ -169,6 +173,7 @@ export function PrintExport({
   const [each, setEach] = useState(false);
   const [asking, setAsking] = useState<PrintChoice | null>(null);
   const [job, setJob] = useState<PrintChoice | null>(null);
+  const [issued, setIssued] = useState<Badge[] | null>(null);
   const [silent, setSilent] = useState(auto);
   const cb = useRef({ onError, onPrinted, onClose, labels });
   cb.current = { onError, onPrinted, onClose, labels };
@@ -207,14 +212,19 @@ export function PrintExport({
   const kind = fitsPaper(wanted, paper) ? wanted : (LABEL_KINDS.find((k) => fitsPaper(k, paper)) ?? wanted);
   const wantedPlace = PLACE_KINDS.find((k) => k.key === (placeKey ?? set.place_kind)) ?? PLACE_KINDS[0];
   const placeKind = fitsPaper(wantedPlace, paper) ? wantedPlace : (PLACE_KINDS.find((k) => fitsPaper(k, paper)) ?? wantedPlace);
-  const size = labels?.kind === "places" ? placeKind : kind;
+  const badges = labels?.kind === "badges";
+  const size = badges ? PLACE_KINDS[0] : labels?.kind === "places" ? placeKind : kind;
   const sizeFits = fitsPaper(size, paper);
   const sheet = paper.startsWith("a4") ? sheetFor(size) : null;
   const fields = fieldsOf(kind, saved, set.label_shop);
   const mode = priceMode(kind, fields, set.label_price);
-  const total = labels?.kind === "places" ? labels.places.length : labelCount(docs ?? [], each);
+  const total = labels?.kind === "badges" ? labels.people.length : labels?.kind === "places" ? labels.places.length : labelCount(docs ?? [], each);
 
   const labelNodes = (frame: boolean, max?: number): ReactNode[] => {
+    if (labels?.kind === "badges") {
+      if (issued) return issued.map((b) => <BadgeView key={b.user_id} badge={b} frame={frame} />);
+      return labels.people.slice(0, max).map((p) => <BadgeView key={p.id} badge={{ shop: storeName, name: p.name, position: p.position, code: SAMPLE_CODE }} frame={frame} />);
+    }
     if (labels?.kind === "places") {
       return (max ? labels.places.slice(0, max) : labels.places).map((p) => <PlaceLabelView key={p.id} place={p} kind={placeKind} desc={set.place_desc} barcode={set.place_barcode} frame={frame} />);
     }
@@ -225,7 +235,9 @@ export function PrintExport({
   const options: PrintFormOption[] = forms.map((f) => ({ key: f.key, title: f.title, desc: f.desc, kind: isTape(f) ? "tape" : "sheet" }));
   if (labels) {
     options.push(
-      labels.kind === "places"
+      labels.kind === "badges"
+        ? { key: LABELS, title: tr("print.badges"), desc: tr("print.badges_hint"), kind: "labels", printOnly: true }
+        : labels.kind === "places"
         ? { key: LABELS, title: tr("print.place_labels"), desc: tr("print.place_labels_hint"), kind: "labels" }
         : { key: LABELS, title: tr("print.goods_labels"), desc: tr("print.goods_labels_hint"), kind: "labels", disabled: labels.disabled },
     );
@@ -453,7 +465,7 @@ export function PrintExport({
         partsLabel={card ? tr("print.parts") : undefined}
         initialForm={initial}
         options={(c) =>
-          c.form !== LABELS || !labels ? null : (
+          c.form !== LABELS || !labels || labels.kind === "badges" ? null : (
             <>
               <div className="uk-sh__field">
                 <span className="uk-sh__lbl">{tr("labels.kind")}</span>
@@ -483,6 +495,7 @@ export function PrintExport({
         }
         hint={(c) => {
           if (c.form === LABELS) {
+            if (badges) return null;
             return tr("print.labels_total_hint", { total, forms: plural(total, FORMS), paper: paperTitle(paper), printer: printer ?? tr("print.printer_not_set") });
           }
           const f = formOf(c);
@@ -495,7 +508,7 @@ export function PrintExport({
             forms: plural(f.table.head.length, COLUMNS),
           });
         }}
-        warning={(c) => (c.form === LABELS && !sizeFits ? tr("print.kind_no_paper", { paper: paperTitle(paper) }) : null)}
+        warning={(c) => (c.form !== LABELS ? null : !sizeFits ? tr("print.kind_no_paper", { paper: paperTitle(paper) }) : badges ? tr("print.badges_warning", { total }) : null)}
         disabled={(c) => settings === null || (c.form === LABELS ? total === 0 || !sizeFits : photosPending(c))}
         preview={(c) => {
           if (c.form === LABELS) {
@@ -510,10 +523,24 @@ export function PrintExport({
           if (isTape(f)) return f.tape;
           return c.output !== "print" && c.file === "xlsx" ? <ExcelSheet sheets={book(f, c)} /> : sheets(f, c, PREVIEW_MAX);
         }}
-        onDone={(c) => (c.form === LABELS && total > CONFIRM_FROM ? setAsking(c) : start(c))}
+        onDone={(c) => (c.form === LABELS && (badges || total > CONFIRM_FROM) ? setAsking(c) : start(c))}
         onClose={onClose}
       />
-      {asking && (
+      {asking && labels?.kind === "badges" && (
+        <ConfirmDialog
+          title={tr("print.badges_question")}
+          text={tr("print.badges_question_text", { total })}
+          okLabel={tr("common.do_print")}
+          danger={false}
+          onConfirm={async (confirmation) => {
+            setIssued(await api.issueBadges(session, { user_ids: labels.people.map((p) => p.id), confirmation }));
+            labels.onIssued?.();
+            start(asking);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {asking && !badges && (
         <ConfirmDialog
           title={tr("labels.print_question", { total, total2: plural(total, FORMS) })}
           text={tr("labels.print_over_200")}

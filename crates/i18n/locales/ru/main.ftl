@@ -145,6 +145,7 @@ perm-staff-view = список сотрудников
 perm-staff-edit = добавлять и изменять сотрудников, схемы оплаты
 perm-staff-badges = печатать бейджи, сбрасывать PIN
 perm-staff-access-close = закрывать доступ сотруднику
+perm-staff-personal-view = видеть личные данные сотрудников: дату рождения и ИИН
 perm-staff-timesheet-view = табель и начисления
 perm-staff-payroll-pay = выплатить, закрыть месяц
 perm-ai-chat = пользоваться чатом, поручать черновики
@@ -255,6 +256,25 @@ staff-name-length = Имя — от 1 до 60 символов
 staff-email-with-password = E-mail и пароль задаются вместе
 staff-email-owner-only = Вход по e-mail и паролю — только у владельца
 staff-password-length = Пароль владельца — не короче 10 символов
+staff-phone-taken = Сотрудник с таким телефоном уже есть. Если его доступ закрыт, откройте доступ в его карточке
+staff-last-name-length = Фамилия — до 60 символов
+staff-position-length = Должность — до 60 символов
+staff-note-length = Комментарий — до 500 символов
+staff-date-format = Дата — в формате ДД.ММ.ГГГГ
+staff-birth-future = Дата рождения не может быть в будущем
+staff-role-choose = Выберите роль
+staff-owner-by-owner = Карточку владельца и роль «Владелец» меняет только владелец
+staff-own-role = Свою роль изменить нельзя
+staff-owner-secret = PIN-код и бейдж владельца меняет только сам владелец
+staff-access-by-owner = Доступ закрывает и открывает только владелец
+staff-own-access = Закрыть доступ самому себе нельзя
+staff-close-reason = Выберите причину
+staff-closed = Доступ сотрудника закрыт. Сначала откройте доступ
+staff-already-closed = Доступ сотрудника уже закрыт
+staff-already-open = Доступ сотрудника уже открыт
+staff-badges-empty = Выберите сотрудников для печати бейджей
+staff-field-phone = Телефон
+staff-field-whatsapp = WhatsApp
 
 ## catalog/locations.rs
 
