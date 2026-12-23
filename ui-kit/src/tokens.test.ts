@@ -161,6 +161,9 @@ describe("шрифты экрана и печати — только из ток
       expect(text.match(/font-size:\s*[\d.]+(px|pt|mm|rem)/g) ?? []).toEqual([]);
       expect(text.match(/font-family:(?!\s*(var\(--font|inherit))[^;]+/g) ?? []).toEqual([]);
     });
+    it(`${file}: красный текст — --danger, а --danger-strong — только фон (замечание 393)`, () => {
+      expect(text.match(/(?<![a-z-])color:\s*var\(--danger-strong\)/g) ?? []).toEqual([]);
+    });
     it(`${file}: цвета, тени и затемнения — токены тем`, () => {
       const code = text.replace(/\/\*[\s\S]*?\*\//g, "");
       expect(code.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).toEqual([]);

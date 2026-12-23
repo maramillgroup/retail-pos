@@ -28,6 +28,7 @@ import { api, RequestError, type CashMove, type CheckSummary, type ShiftDetail }
 import { useCrumbs } from "../../app/crumbs";
 import { prefs } from "../../app/prefs";
 import { useReceiptLook } from "../pos/receiptLook";
+import { hhmm } from "../pos/time";
 import { PrintExport } from "../print/PrintExport";
 import { tr, trForms } from "../../i18n";
 
@@ -62,7 +63,8 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
   if (!d || !r) return <Skeleton />;
   const s = r.shift;
   const day = formatDateTime(s.opened_at).split(",")[0];
-  const hm = (iso: string | null) => (iso ? formatDateTime(iso).split(", ")[1] : "");
+  // Не в день открытия смены — с датой (замечание 418).
+  const hm = (iso: string | null) => (iso ? hhmm(iso, new Date(s.opened_at)) : "");
   const cashCols: Column<CashMove>[] = [
     { key: "at", title: tr("common.time"), render: (m) => (m.to ? `${hm(m.at)}–${hm(m.to)}` : hm(m.at)) },
     { key: "what", title: tr("money.what"), render: (m) => m.what },
@@ -94,11 +96,20 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
   const tape = (heading: string, rows: [string, string][]) => (
     <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={storeName} title={heading} meta={[title, times]} lines={[]} totals={rows} />
   );
+  // Сколько осталось в кассе и сколько забрали; вместе — посчитанная сумма (замечание 427).
+  const left: [string, string][] =
+    d.cash_next === null || d.cash_taken === null
+      ? []
+      : [
+          [tr("money.left_for_change"), formatMoney(d.cash_next)],
+          [tr("money.taken_at_close"), `${formatMoney(d.cash_taken)}${d.closed_by ? ` · ${d.closed_by}` : ""}`],
+        ];
   const zRows: [string, string][] = [
     ...totals.map((t): [string, string] => [t.label, t.value]),
     [tr("money.cash_at_start"), formatMoney(s.cash_start)],
     [tr("money.cash_at_end_program"), formatMoney(r.cash_expected)],
     [tr("money.counted_at_close"), r.cash_counted === null ? "—" : formatMoney(r.cash_counted)],
+    ...left,
     [tr("money.z_sum"), r.z_sum === null ? tr("money.not_entered") : formatMoney(r.z_sum)],
     ...(d.z_number ? [[tr("money.z_number"), d.z_number] as [string, string]] : []),
   ];
@@ -131,6 +142,7 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
         [tr("money.cash_at_start"), formatMoney(s.cash_start)],
         [tr("money.cash_at_end_program"), formatMoney(r.cash_expected)],
         [tr("money.counted_at_close"), r.cash_counted === null ? "—" : formatMoney(r.cash_counted)],
+        ...left,
         [tr("common.difference_reason"), d.diff_reason ?? "—"],
         [tr("money.z_report"), r.z_sum === null ? tr("money.not_entered") : `${formatMoney(r.z_sum)}${d.z_number ? ` · ${d.z_number}` : ""}`],
       ]}

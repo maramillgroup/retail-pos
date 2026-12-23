@@ -1,5 +1,5 @@
 //! Запросы к таблицам модуля pos: shifts, shift_staff, pos_counters, pos_checks, pos_check_lines,
-//! pos_check_payments, cash_operations. Имена сотрудников и товаров — только для показа (чтение, как в stock).
+//! pos_check_payments, pos_approvals, cash_operations. Имена сотрудников и товаров — только для показа (чтение, как в stock).
 
 use chrono::{DateTime, Utc};
 use platform::AppResult;
@@ -182,6 +182,7 @@ pub struct CheckHead {
     pub status: String,
     pub cashier_first: String,
     pub cashier_last: Option<String>,
+    pub seller_id: Option<Uuid>,
     pub seller_first: Option<String>,
     pub seller_last: Option<String>,
     pub original_check_id: Option<Uuid>,
@@ -198,7 +199,7 @@ pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckH
         CheckHead,
         r#"SELECT c.id, c.store_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
                   cu.first_name AS cashier_first, cu.last_name AS cashier_last,
-                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.seller_id, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   c.original_check_id, o.number AS "original_number?",
                   COALESCE(c.return_reason_text, rr.name) AS return_reason,
                   c.subtotal, c.discount_total, c.total, c.fiscal_number
@@ -433,6 +434,58 @@ pub async fn delete_held_of_shift(conn: &mut PgConnection, shift_id: Uuid) -> Ap
     .rows_affected())
 }
 
+pub struct NewApproval<'a> {
+    pub check_id: Uuid,
+    pub kind: &'a str,
+    pub sku_id: Uuid,
+    pub qty: i32,
+    pub discount: i64,
+    pub approved_by: Uuid,
+    pub confirmed_by: &'a str,
+    pub at: DateTime<Utc>,
+}
+
+/// Подтверждение товара чека; новое заменяет прежнее.
+pub async fn approve(conn: &mut PgConnection, tenant_id: Uuid, a: &NewApproval<'_>) -> AppResult<()> {
+    sqlx::query!(
+        r#"INSERT INTO pos_approvals (tenant_id, check_id, kind, sku_id, qty, discount, approved_by, confirmed_by, at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (check_id, kind, sku_id) DO UPDATE
+           SET qty = $5, discount = $6, approved_by = $7, confirmed_by = $8, at = $9"#,
+        tenant_id,
+        a.check_id,
+        a.kind,
+        a.sku_id,
+        a.qty,
+        a.discount,
+        a.approved_by,
+        a.confirmed_by,
+        a.at
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub struct ApprovalRow {
+    pub kind: String,
+    pub sku_id: Uuid,
+    pub qty: i32,
+    pub discount: i64,
+    pub approved_by: Uuid,
+    pub confirmed_by: String,
+}
+
+pub async fn approvals(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<ApprovalRow>> {
+    Ok(sqlx::query_as!(
+        ApprovalRow,
+        "SELECT kind, sku_id, qty, discount, approved_by, confirmed_by FROM pos_approvals WHERE check_id = $1",
+        check_id
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct SummaryRow {
     pub id: Uuid,
     pub kind: String,
@@ -441,6 +494,8 @@ pub struct SummaryRow {
     pub status: String,
     pub items: i64,
     pub total: i64,
+    pub cashier_first: String,
+    pub cashier_last: Option<String>,
     pub seller_first: Option<String>,
     pub seller_last: Option<String>,
     pub pay: String,
@@ -452,10 +507,11 @@ pub async fn shift_checks(conn: &mut PgConnection, shift_id: Uuid, held: bool) -
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
-                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
+                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
-           FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id
+           FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id
            WHERE c.shift_id = $1 AND (c.status = 'held') = $2
            ORDER BY c.at DESC"#,
         shift_id,
@@ -613,10 +669,11 @@ pub async fn search_sales(
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
-                  c.total, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
+                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
-           FROM pos_checks c LEFT JOIN users su ON su.id = c.seller_id
+           FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id
            JOIN tenants t ON t.id = c.tenant_id
            WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'
              AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')
@@ -665,6 +722,43 @@ pub async fn returns_of(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Ve
            ORDER BY at"#,
         check_id
     )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Сколько по чеку продажи уже вернули на карту.
+pub async fn returned_by_card(conn: &mut PgConnection, sale_id: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(sum(p.amount), 0)::bigint FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id
+         WHERE c.original_check_id = $1 AND c.kind = 'return' AND p.method = 'card'",
+    )
+    .bind(sale_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+#[derive(sqlx::FromRow)]
+pub struct EventRow {
+    pub at: DateTime<Utc>,
+    pub action: String,
+    pub confirmed_by: String,
+    pub kind: Option<String>,
+    pub fiscal_number: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+}
+
+/// «История» чека: проведение, № фискального чека, печать копий — из журнала действий.
+pub async fn history(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<EventRow>> {
+    Ok(sqlx::query_as(
+        "SELECT a.at, a.action, a.confirmed_by, a.diff->>'kind' AS kind, a.diff->>'fiscal_number' AS fiscal_number,
+                u.first_name, u.last_name
+         FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+         WHERE a.entity = 'pos_checks' AND a.entity_id = $1
+           AND (a.action IN ('create', 'print') OR a.diff ? 'fiscal_number')
+         ORDER BY a.at",
+    )
+    .bind(check_id)
     .fetch_all(conn)
     .await?)
 }

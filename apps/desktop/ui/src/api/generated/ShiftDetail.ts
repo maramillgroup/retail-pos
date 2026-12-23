@@ -3,4 +3,8 @@ import type { CashMove } from "./CashMove";
 import type { CheckSummary } from "./CheckSummary";
 import type { ShiftReport } from "./ShiftReport";
 
-export type ShiftDetail = { report: ShiftReport, closed_at: string | null, closed_by: string | null, diff_reason: string | null, z_number: string | null, cash: Array<CashMove>, checks: Array<CheckSummary>, };
+export type ShiftDetail = { report: ShiftReport, closed_at: string | null, closed_by: string | null, diff_reason: string | null, 
+/**
+ * «Оставлено на размен» и «Изъято при закрытии»: вместе — посчитанная сумма (замечание 427).
+ */
+cash_next: number | null, cash_taken: number | null, z_number: string | null, cash: Array<CashMove>, checks: Array<CheckSummary>, };

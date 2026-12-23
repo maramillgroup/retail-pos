@@ -170,6 +170,12 @@ pub async fn receipt(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CheckView> {
     super::view(db, ctx, id).await
 }
 
+/// «Печать копии» из карточки чека — с тем же правом, что сама карточка.
+pub async fn printed(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
+    receipt(db, ctx, id).await?;
+    super::printed(db, ctx, id).await
+}
+
 #[derive(FromRow)]
 struct ShiftDb {
     id: Uuid,

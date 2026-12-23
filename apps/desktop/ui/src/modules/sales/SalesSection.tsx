@@ -19,7 +19,7 @@ export function SalesSection({ session, storeName, hash, permissions, onLock }: 
   ];
   useCrumbs([{ label: tr("common.sales") }, { label: tr("sales.checks") }], !id);
   if (!permissions.includes("sales.receipts.view")) return <EmptyState text={tr("sales.no_right_receipts")} />;
-  if (id) return <ReceiptScreen key={id} session={session} storeName={storeName} id={id} onLock={onLock} />;
+  if (id) return <ReceiptScreen key={id} session={session} storeName={storeName} id={id} canReturn={permissions.includes("pos.sell") && permissions.includes("pos.return")} onLock={onLock} />;
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("sales.sales_sections")} tabs={tabs} current="checks" />

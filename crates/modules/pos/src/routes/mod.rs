@@ -5,9 +5,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
-    CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, OpenShiftInput,
-    PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ShiftDetail, ShiftList, ShiftQuery,
-    ShiftReport, StaffInput, StaffPerson, ZInput,
+    ApproveInput, CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput,
+    OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ReturnQuote,
+    ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -27,6 +27,7 @@ pub fn routes() -> Routes {
         .post("/staff/identify", SELL, identify)
         .post("/staff/{user_id}/end", SELL, end_staff)
         .post("/quote", SELL, quote)
+        .post("/approvals", SELL, approve)
         .post("/checks", SELL, create_check)
         .get("/checks", SELL, shift_checks)
         .get("/checks/search", SELL, search)
@@ -47,6 +48,17 @@ pub fn routes() -> Routes {
         .get("/shifts", Access::Permission(Permission::MoneyCashView), shifts)
         .post("/checks/{id}/delete-held", SELL, delete_held)
         .post("/checks/{id}/fiscal", SELL, set_fiscal)
+        .post("/checks/{id}/printed", SELL, printed)
+        .post(
+            "/receipts/{id}/printed",
+            Access::Permission(Permission::SalesReceiptsView),
+            receipt_printed,
+        )
+        .post(
+            "/returns/quote",
+            Access::Permission(Permission::PosReturn),
+            quote_return,
+        )
         .post("/returns", Access::Permission(Permission::PosReturn), return_check)
         .post("/cash-ops", Access::Permission(Permission::PosCashInOut), cash_op)
 }
@@ -91,6 +103,12 @@ async fn end_staff(State(st): State<AppState>, ctx: Ctx, Path(user): Path<Uuid>)
 
 async fn quote(State(st): State<AppState>, ctx: Ctx, Json(b): Json<QuoteInput>) -> AppResult<Json<QuoteView>> {
     Ok(Json(s::quote(&st.db, &ctx, &b).await?))
+}
+
+/// Подтверждение ручной скидки или продажи без остатка до оплаты (замечания 424, 434).
+async fn approve(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ApproveInput>) -> AppResult<StatusCode> {
+    s::approve(&st.db, &ctx, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CheckInput>) -> AppResult<Json<CheckView>> {
@@ -138,6 +156,24 @@ async fn set_z(
 async fn delete_held(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
     s::delete_held(&st.db, &ctx, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn printed(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    s::printed(&st.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn receipt_printed(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    s::lists::printed(&st.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn quote_return(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<ReturnQuoteInput>,
+) -> AppResult<Json<ReturnQuote>> {
+    Ok(Json(s::quote_return(&st.db, &ctx, &b).await?))
 }
 
 async fn return_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ReturnInput>) -> AppResult<Json<CheckView>> {

@@ -4,6 +4,7 @@ import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useListState } from "../../app/listState";
+import { hhmm } from "../pos/time";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { tr, trForms } from "../../i18n";
 
@@ -29,7 +30,9 @@ const diffMoney = (n: number) => `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n
 /** Ноль в столбце «Возвраты», «Скидки» — «—» (макет Shifts). */
 const orDash = (n: number) => (n ? formatMoney(n) : "—");
 const profitMoney = (n: number) => (n < 0 ? `−${formatMoney(-n)}` : formatMoney(n));
-const hm = (iso: string | null) => (iso ? (formatDateTime(iso).split(", ")[1] ?? "") : "");
+const hm = (iso: string) => formatDateTime(iso).split(", ")[1] ?? "";
+/** Закрыта в другой день, чем открыта, — с датой (замечание 418). */
+const closedAt = (s: ShiftRowView) => (s.closed_at ? hhmm(s.closed_at, new Date(s.opened_at)) : null);
 
 /**
  * «Деньги › Касса» (макет Shifts; замечания 274 / 324): плашки «Сейчас», «В кассе наличными», «Смен в месяце», поиск
@@ -86,7 +89,7 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
     { key: "no", title: "№", sortValue: (s) => s.number, text: (s) => `№ ${s.number}`, render: (s) => <b>{`№ ${s.number}`}</b> },
     { key: "date", title: tr("common.date"), sortValue: (s) => s.opened_at, text: (s) => formatDateTime(s.opened_at).split(",")[0], render: (s) => formatDateTime(s.opened_at).split(",")[0].slice(0, 5) },
     { key: "open", hideBelow: 640, title: tr("money.opened"), text: (s) => hm(s.opened_at) },
-    { key: "close", title: tr("money.closed"), text: (s) => (s.closed_at ? hm(s.closed_at) : tr("money.is_open")), render: (s) => (s.closed_at ? hm(s.closed_at) : <StatusPill kind="ok">{tr("money.is_open")}</StatusPill>) },
+    { key: "close", title: tr("money.closed"), text: (s) => closedAt(s) ?? tr("money.is_open"), render: (s) => (closedAt(s) ?? <StatusPill kind="ok">{tr("money.is_open")}</StatusPill>) },
     { key: "staff", hideBelow: 760, title: tr("money.sellers"), wrap: true, text: (s) => s.staff.join(", ") || "—" },
     { key: "rev", title: tr("common.revenue"), align: "right", sortValue: (s) => s.revenue, text: (s) => formatMoney(s.revenue) },
     { key: "cash", hideBelow: 640, title: tr("common.cash"), align: "right", sortValue: (s) => s.cash, text: (s) => formatMoney(s.cash) },
@@ -139,7 +142,7 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
               {
                 label: tr("common.now"),
                 value: now ? tr("money.shift_is_open") : tr("money.shift_is_closed"),
-                sub: now ? tr("money.since_opened", { openedAt: hm(now.opened_at), closedAt: now.staff.length ? ` · ${now.staff.join(", ")}` : "" }) : tr("money.opens_in_pos"),
+                sub: now ? tr("money.since_opened", { openedAt: hhmm(now.opened_at), closedAt: now.staff.length ? ` · ${now.staff.join(", ")}` : "" }) : tr("money.opens_in_pos"),
               },
               { label: tr("money.cash_in_till"), value: list.cash_now === null ? "—" : formatMoney(list.cash_now), sub: tr("money.by_program_data") },
               { label: month && mIdx >= 0 ? tr("money.shifts_in_month", { mIdx: MONTHS_IN[mIdx] }) : tr("money.shifts_total"), value: String(list.month_count), sub: tr("money.with_difference", { monthDiff: list.month_diff }) },

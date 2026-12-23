@@ -70,7 +70,7 @@ export function PosScreen({
 /** «Назад» на полосе — 40 px, полупрозрачная белая. */
 export function PosBack({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" className="uk-rmk__back" aria-label={label} title={label} onClick={onClick}>
+    <button type="button" className="uk-rmk__back" aria-label={label} data-tip={label} onClick={onClick}>
       ←
     </button>
   );
@@ -79,7 +79,7 @@ export function PosBack({ label, onClick }: { label: string; onClick: () => void
 /** Кнопка полосы: «+ Добавить» (36 px, полупрозрачная) или «Закрыть смену» (40 px, белый контур); текст прячется на узком окне. */
 export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "outline"; label: string; text: string; onClick: () => void }) {
   return (
-    <button type="button" className={`uk-rmk__barbtn uk-rmk__barbtn--${kind}`} aria-label={label} title={label} onClick={onClick}>
+    <button type="button" className={`uk-rmk__barbtn uk-rmk__barbtn--${kind}`} aria-label={label} data-tip={label} onClick={onClick}>
       <span aria-hidden="true">{kind === "soft" ? "+" : "⏻"}</span>
       <span className="uk-rmk__barbtn-text">{text}</span>
     </button>
@@ -90,7 +90,7 @@ export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "o
 export function PosLink({ online }: { online: boolean }) {
   const text = online ? tr("kit.online") : tr("kit.offline");
   return (
-    <span className="uk-rmk__net" data-online={online ? "true" : "false"} role="img" aria-label={text} title={text}>
+    <span className="uk-rmk__net" data-online={online ? "true" : "false"} role="img" aria-label={text} data-tip={text}>
       <span className="uk-rmk__dot" aria-hidden="true" />
       {/* Подпись — как у точки связи в верхней полосе (замечание 313); на узком окне — только точка. */}
       <span className="uk-rmk__net-text" aria-hidden="true">
@@ -103,7 +103,7 @@ export function PosLink({ online }: { online: boolean }) {
 /** Значок полосы кассы с подсказкой при наведении: «Состав смены», «Отчёт о смене», «Заблокировать кассу», «Закрыть смену». */
 export function PosBarIcon({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
-    <button type="button" className="uk-rmk__icon" aria-label={label} title={label} onClick={onClick}>
+    <button type="button" className="uk-rmk__icon" aria-label={label} data-tip={label} onClick={onClick}>
       <Icon name={icon} size={22} strokeWidth={2} />
     </button>
   );
@@ -145,7 +145,7 @@ export function PosMenu({ items }: { items: PosMenuItem[] }) {
   }, [open]);
   return (
     <span className="uk-rmk__menu uk-rmk__narrow-only" ref={box}>
-      <button type="button" className="uk-rmk__back" aria-label={tr("kit.till_menu")} aria-haspopup="menu" aria-expanded={open} title={tr("kit.till_menu")} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="uk-rmk__back" aria-label={tr("kit.till_menu")} aria-haspopup="menu" aria-expanded={open} data-tip={tr("kit.till_menu")} onClick={() => setOpen((o) => !o)}>
         ☰
       </button>
       {open && (
@@ -184,10 +184,13 @@ export function PosScan({
   onKeyDown,
   inputRef,
   results,
+  activeId,
 }: {
   value: string;
   onChange: (v: string) => void;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+  /** Размер, выбранный стрелками в списке под полем. */
+  activeId?: string;
   inputRef?: Ref<HTMLInputElement>;
   results?: ReactNode;
 }) {
@@ -206,6 +209,7 @@ export function PosScan({
           ref={inputRef}
           type="text"
           autoComplete="off"
+          aria-activedescendant={activeId}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
@@ -283,10 +287,14 @@ export function PosResult({ name, meta, sizes }: { name: string; meta: string; s
   );
 }
 
-/** Размер в результатах — 52×42 px; без остатка — серый зачёркнутый. */
-export function PosSize({ label, none, onClick, ariaLabel }: { label: string; none: boolean; onClick: () => void; ariaLabel: string }) {
+/** Размер в результатах — 52×42 px; без остатка — серый зачёркнутый; `active` — выбран стрелками (замечание 386). */
+export function PosSize({ id, label, none, active, onClick, ariaLabel }: { id?: string; label: string; none: boolean; active?: boolean; onClick: () => void; ariaLabel: string }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   return (
-    <button type="button" className="uk-rmk__size" data-none={none ? "true" : undefined} aria-label={ariaLabel} onClick={onClick}>
+    <button ref={ref} id={id} type="button" className="uk-rmk__size" data-none={none ? "true" : undefined} data-active={active ? "true" : undefined} aria-label={ariaLabel} onClick={onClick}>
       {label}
     </button>
   );
@@ -297,7 +305,12 @@ export interface PosLine {
   n: number;
   name: string;
   code: string;
+  /** Столбец «В магазине»: число или «последняя штука». */
   stock: ReactNode;
+  /** То же под названием на узком окне — со словами. */
+  stockText: ReactNode;
+  /** Не хватает: «В чеке 3, в наличии 2» — под названием, цветом (замечание 388). */
+  short?: string;
   qty: number;
   price: string;
   disc: string;
@@ -319,8 +332,17 @@ export function PosLines({
   onDec: (key: string) => void;
   onInc: (key: string) => void;
   onRemove: (key: string) => void;
+  /** Дать скидку, изменить или убрать применённую (замечание 425). */
   onDisc?: (key: string) => void;
 }) {
+  const disc = (l: PosLine) =>
+    onDisc ? (
+      <button type="button" className="uk-rmk__disc" data-on={l.disc ? "true" : undefined} aria-label={l.disc ? tr("kit.change_discount", { l: l.name, disc: l.disc }) : undefined} onClick={() => onDisc(l.key)}>
+        {l.disc || tr("kit.discount")}
+      </button>
+    ) : (
+      <em>{l.disc}</em>
+    );
   if (lines.length === 0)
     return (
       <div className="uk-rmk__lines uk-rmk__lines--empty">
@@ -353,9 +375,9 @@ export function PosLines({
                 <span className="uk-rmk__item">
                   <b>{l.name}</b>
                   <small>{l.code}</small>
-                  <span className="uk-rmk__narrow">
-                    {l.stock} <em>{l.disc}</em>
-                  </span>
+                  {l.short && <span className="uk-rmk__short">{l.short}</span>}
+                  {!l.short && <span className="uk-rmk__narrow">{l.stockText}</span>}
+                  <span className="uk-rmk__disc-n">{disc(l)}</span>
                 </span>
               </td>
               <td data-c="st">{l.stock}</td>
@@ -371,15 +393,7 @@ export function PosLines({
                 </span>
               </td>
               <td>{l.price}</td>
-              <td data-c="ds">
-                {onDisc && !l.disc ? (
-                  <button type="button" className="uk-rmk__disc" onClick={() => onDisc(l.key)}>
-                    {tr("kit.discount")}
-                  </button>
-                ) : (
-                  <em>{l.disc}</em>
-                )}
-              </td>
+              <td data-c="ds">{disc(l)}</td>
               <td className="uk-rmk__sum">{l.sum}</td>
               <td>
                 <button type="button" className="uk-rmk__x" aria-label={tr("kit.remove_from_check", { l: l.name })} onClick={() => onRemove(l.key)}>
@@ -448,10 +462,13 @@ export function PosPayMethods<T extends string>({
 /** «Оплатить 54 800 ₸» — 76 px, 22 px, на красном (возврат — на коричневом); клавиша F2. */
 export function PosPay({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="uk-rmk__pay" disabled={disabled} onClick={onClick}>
-      <span>{label}</span>
-      <small>F2</small>
-    </button>
+    // Кнопка с итогом закреплена внизу: видна при любой ширине окна и размере текста (замечание 379).
+    <div className="uk-rmk__paybar">
+      <button type="button" className="uk-rmk__pay" disabled={disabled} onClick={onClick}>
+        <span>{label}</span>
+        <small>F2</small>
+      </button>
+    </div>
   );
 }
 
@@ -466,8 +483,8 @@ export function PosKey({ label, keyName, tone, onClick }: { label: string; keyNa
 }
 
 /**
- * Окно кассы (макет RMK): затемнение, окно сверху, скругление 16 px, отступ 20×24, заголовок 20 px, «×» 44 px; Esc —
- * закрыть. `width` по макету — 520 / 560 / 640 / 900; `center` — по центру (открытие смены, 28 px отступ).
+ * Окно кассы (макет RMK): затемнение, окно по центру (замечание 390), скругление 16 px, отступ 20×24, заголовок 20 px, «×» 44 px; Esc —
+ * закрыть. `width` по макету — 520 / 560 / 640 / 900; `center` — крупнее (открытие смены, 28 px отступ).
  */
 export function PosModal({
   title,
@@ -509,7 +526,7 @@ export function PosModal({
   }, []);
   const backdrop = useBackdropClose(onClose);
   return (
-    <div className="uk-rmk__scrim" data-center={center ? "true" : undefined} {...backdrop}>
+    <div className="uk-rmk__scrim" {...backdrop}>
       <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
         <div className="uk-rmk__modal-head">
           {head}

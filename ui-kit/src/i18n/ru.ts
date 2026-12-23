@@ -260,6 +260,7 @@ export const ru = {
   "kit.less_of": "Меньше: {l}",
   "kit.more_of": "Больше: {l}",
   "kit.remove_from_check": "Убрать из чека: {l}",
+  "kit.change_discount": "Изменить скидку: {l}, {disc}",
   "kit.payment_method": "Способ оплаты",
   "kit.quick_sums": "Быстрые суммы",
   "kit.none": "Нет",
