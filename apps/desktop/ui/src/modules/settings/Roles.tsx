@@ -57,7 +57,7 @@ const PARTS: Record<string, [string, string[]][]> = {
   home: [[tr("settings.access"), ["home.view", "home.profit"]]],
   pos: [
     [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.return"]],
-    [tr("settings.discounts"), ["pos.discount.manual", "pos.discount.birthday"]],
+    [tr("settings.discounts"), ["pos.discount.birthday"]],
     [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.cash_in_out"]],
   ],
   sales: [

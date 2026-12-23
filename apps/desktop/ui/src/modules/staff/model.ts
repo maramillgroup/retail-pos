@@ -1,4 +1,4 @@
-import { dmy, formatDateTime, taxIdError } from "@retail/ui-kit";
+import { dmy, formatDateTime, numberField, taxIdError, type NumberRules, type NumberSettings } from "@retail/ui-kit";
 import type { Employee, EmployeeEvent, Me } from "../../api/client";
 import { tr } from "../../i18n";
 
@@ -58,6 +58,15 @@ export function findStaff(rows: Employee[], q: string, f: StaffFilters): Employe
 /** ИИН: 12 цифр и контрольная цифра; пусто — без ошибки. */
 export const iinError = (v: string) => (taxIdError(v) === null ? null : /^\d{12}$/.test(v.replace(/\s/g, "")) ? tr("staff.iin_wrong") : tr("staff.iin_length"));
 
+/** Наибольшая ручная скидка: больше 0 и до 100 %, знаков — по «Числам и округлению». */
+export const discountRules = (n: NumberSettings): NumberRules => ({ decimals: n.percent_decimals, min: 10 ** -n.percent_decimals, max: 100, unit: "%" });
+
+/** Сотые доли процента → текст поля: 1250 → «12,5». */
+export const discountField = (bp: number | null) => (bp === null ? "" : numberField(bp / 100));
+
+/** «до 10 %» или «выключена» (ADR-0055). */
+export const discountText = (bp: number | null) => (bp === null ? tr("staff.discount_off") : tr("staff.discount_up_to", { percent: discountField(bp) }));
+
 type Who = Pick<Me, "user_id" | "is_owner" | "permissions">;
 
 /** PIN-код и бейдж: с правом, доступ открыт; владельцу — только сам владелец (ADR-0050). */
@@ -79,6 +88,7 @@ const FIELDS: Record<string, [string, string]> = {
   whatsapp: ["WhatsApp", tr("staff.changed_whatsapp")],
   hired_at: [tr("staff.works_since"), tr("staff.changed_hired")],
   note: [tr("common.comment"), tr("staff.changed_note")],
+  discount: [tr("pos.manual_discount"), tr("staff.changed_discount")],
   personal: [tr("staff.personal"), tr("staff.changed_personal")],
 };
 
@@ -95,7 +105,8 @@ const CONFIRMED: Record<string, string> = { pin: tr("kit.pin"), badge: tr("recei
 
 /** Строка «Истории»: действие, подтверждение и комментарий; личные данные — без значений. */
 export function eventText(h: EmployeeEvent): { action: string; confirmed: string; note: string } {
-  const value = (field: string, v: string | null) => (v === null || v === "" ? "—" : field === "hired_at" ? dmy(v) : v);
+  const value = (field: string, v: string | null) =>
+    field === "discount" ? discountText(v ? Number(v) : null) : v === null || v === "" ? "—" : field === "hired_at" ? dmy(v) : v;
   const change = (c: EmployeeEvent["changes"][number]) => (c.field === "personal" ? "" : `${value(c.field, c.old)} → ${value(c.field, c.new)}`);
   const confirmed = CONFIRMED[h.confirmed_by] ?? "—";
   const [first] = h.changes;

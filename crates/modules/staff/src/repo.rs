@@ -20,6 +20,7 @@ pub struct EmployeeRow {
     pub note: Option<String>,
     pub birth_date: Option<NaiveDate>,
     pub personal_tax_id: Option<String>,
+    pub discount_max_bp: Option<i32>,
     pub on_shift: bool,
     pub login_at: Option<DateTime<Utc>>,
     pub login_device: Option<String>,
@@ -35,6 +36,7 @@ pub async fn employees(conn: &mut PgConnection, id: Option<Uuid>) -> AppResult<V
     Ok(sqlx::query_as::<_, EmployeeRow>(
         "SELECT u.id AS user_id, u.first_name, u.last_name, p.position, u.role_id, r.name AS role_name,
                 r.code AS role_code, u.phone, p.whatsapp, p.hired_at, p.note, p.birth_date, p.personal_tax_id,
+                u.discount_max_bp,
                 EXISTS (SELECT 1 FROM shift_staff ss WHERE ss.user_id = u.id AND ss.ended_at IS NULL) AS on_shift,
                 l.at AS login_at, d.name AS login_device, b.issued_at AS badge_at, u.pin_temporary,
                 u.access_closed_at AS closed_at, u.access_closed_reason AS closed_reason

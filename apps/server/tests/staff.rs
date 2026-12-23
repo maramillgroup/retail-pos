@@ -410,3 +410,128 @@ async fn other_shop_is_not_visible() {
     assert!(!text(&list).contains(&alien.to_string()));
     t.drop().await;
 }
+
+/// Вопросы 111, 115, 116 (ADR-0055): ручная скидка — в карточке сотрудника. Начальное значение — по роли, менять можно
+/// каждому отдельно; в «Ролях и правах» её нет.
+#[tokio::test]
+async fn discount_is_set_for_each_employee() {
+    let t = TestDb::new().await;
+    let s = shop(&t).await;
+    let list = s.get(&s.owner, "/employees").await.body;
+    let default = |code: &str| {
+        let roles = list["roles"].as_array().unwrap();
+        roles.iter().find(|r| r["code"] == code).unwrap()["discount_max_bp"].clone()
+    };
+    assert_eq!(
+        (default("owner"), default("manager"), default("seller")),
+        (json!(10_000), json!(1_000), Value::Null)
+    );
+    let of = |id: Uuid| {
+        let rows = list["rows"].as_array().unwrap();
+        rows.iter().find(|r| r["user_id"] == json!(id)).unwrap()["discount_max_bp"].clone()
+    };
+    assert_eq!(of(s.user(RoleCode::Manager)), json!(1_000));
+    assert_eq!(of(s.user(RoleCode::Seller)), Value::Null);
+
+    // Своя скидка у нового продавца; в истории — изменение, соседних сотрудников оно не касается.
+    let role = s.role("seller").await;
+    let mut body = person("Айгерим", &role, "+77015554433");
+    body["discount_max_bp"] = json!(550);
+    let id = s.post(&s.owner, "/employees", body.clone()).await.body["user_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/employees/{id}");
+    assert_eq!(
+        s.get(&s.owner, &path).await.body["employee"]["discount_max_bp"],
+        json!(550)
+    );
+    for bad in [0, 10_001, -100] {
+        body["discount_max_bp"] = json!(bad);
+        let r = s.post(&s.owner, &path, body.clone()).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {:?}", r.body);
+    }
+    body["discount_max_bp"] = Value::Null;
+    let r = s.post(&s.owner, &path, body).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let card = s.get(&s.owner, &path).await.body;
+    assert!(card["employee"]["discount_max_bp"].is_null());
+    assert_eq!(
+        card["history"][0]["changes"],
+        json!([{ "field": "discount", "old": "550", "new": null }])
+    );
+
+    // Право менять карточки не даёт поднять скидку себе.
+    sqlx::query(
+        "INSERT INTO role_permissions (tenant_id, role_id, permission, scope, require_pin)
+         SELECT tenant_id, id, 'staff.edit', 'all', false FROM roles WHERE code = 'manager'",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let manager = s.user(RoleCode::Manager);
+    let mut own = person("Марина", &s.role("manager").await, "+77010000003");
+    own["discount_max_bp"] = json!(5_000);
+    let r = s.post(&s.manager, &format!("/employees/{manager}"), own).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert!(text(&r).contains("Свою скидку"), "{:?}", r.body);
+
+    // В правах роли ручной скидки нет, а в правах вошедшего — по его карточке.
+    let auth = [("authorization", s.owner.as_str())];
+    let role = call(&s.app, "GET", &format!("/api/v1/auth/roles/{role}"), &auth, None).await;
+    assert!(!text(&role).contains("pos.discount.manual"));
+    let seller = login(&s.app, &s.seeded, RoleCode::Seller).await.1;
+    for (who, has) in [(&s.owner, true), (&s.manager, true), (&seller, false)] {
+        let me = call(
+            &s.app,
+            "GET",
+            "/api/v1/auth/me",
+            &[("authorization", who.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(text(&me).contains("pos.discount.manual"), has, "{:?}", me.body);
+    }
+    t.drop().await;
+}
+
+/// Миграция 110007 на заведённых сотрудниках: у кого роль разрешала скидку, тот её сохраняет — владелец без предела,
+/// остальные до 10 %; у продавца скидки нет. Перенос записан в журнал.
+#[tokio::test]
+async fn discount_migration_moves_right_from_role_to_employee() {
+    let t = TestDb::new().await;
+    let s = shop(&t).await;
+    let run = async |sql: &'static str| sqlx::raw_sql(sql).execute(&t.owner).await.unwrap();
+    run(include_str!(
+        "../../../crates/modules/auth/migrations/110007_user_discount.down.sql"
+    ))
+    .await;
+    run(include_str!(
+        "../../../crates/modules/auth/migrations/110007_user_discount.up.sql"
+    ))
+    .await;
+    for (role, max) in [
+        (RoleCode::Owner, Some(10_000)),
+        (RoleCode::Manager, Some(1_000)),
+        (RoleCode::Seller, None),
+    ] {
+        let got: Option<i32> = sqlx::query_scalar("SELECT discount_max_bp FROM users WHERE id = $1")
+            .bind(s.user(role))
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+        assert_eq!(got, max, "{role:?}");
+    }
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM role_permissions WHERE permission = 'pos.discount.manual'")
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE comment LIKE '%ADR-0055%'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(logged, 2);
+    t.drop().await;
+}

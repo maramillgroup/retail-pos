@@ -51,7 +51,7 @@ pub async fn create_builtin_roles(conn: &mut PgConnection, tenant_id: Uuid) -> A
 async fn create(conn: &mut PgConnection, tenant_id: Uuid, code: RoleCode, name: &str) -> AppResult<Uuid> {
     let role_id = Uuid::now_v7();
     repo::insert_role(conn, role_id, tenant_id, code.as_str(), name, &home_blocks(code)).await?;
-    for def in MATRIX {
+    for def in MATRIX.iter().filter(|d| !d.permission.by_employee()) {
         let grant = def.default_for(code);
         if grant.is_granted() {
             repo::insert_role_permission(
@@ -82,6 +82,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
         home_blocks: head.home_blocks,
         permissions: MATRIX
             .iter()
+            .filter(|d| !d.permission.by_employee())
             .map(|d| {
                 let g = grants.iter().find(|(c, _, _)| c == d.permission.code());
                 contracts::api::RolePermissionView {
@@ -207,6 +208,10 @@ pub async fn save_role(
             .iter()
             .find(|d| d.permission.code() == code)
             .ok_or_else(|| AppError::Validation(i18n::t!("role-unknown-permission", code = code)))?;
+        // Программа прежней версии ещё присылает ручную скидку — она в карточке сотрудника (ADR-0055).
+        if def.permission.by_employee() {
+            continue;
+        }
         if !wanted.iter().any(|w| w.permission == def.permission) {
             wanted.push(def);
         }

@@ -17,6 +17,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::repo;
+use crate::services::authz::requires_pin;
 use crate::services::login::pin_attempt;
 
 /// Кто и чем подтвердил действие — для аудита.
@@ -36,7 +37,7 @@ pub async fn confirm(
 ) -> AppResult<Confirmed> {
     let user_id = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let required = repo::permission_requires_pin(&mut tx, user_id, permission.code())
+    let required = requires_pin(&mut tx, user_id, permission)
         .await?
         .ok_or(AppError::Forbidden)?;
     if !required {
@@ -76,7 +77,7 @@ pub async fn confirm_by_any(
     tx.commit().await?;
     let who = who?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let has = repo::permission_requires_pin(&mut tx, who.user_id, permission.code()).await?;
+    let has = requires_pin(&mut tx, who.user_id, permission).await?;
     tx.commit().await?;
     if has.is_none() {
         return Err(AppError::Validation(i18n::tr("confirm-no-right").into()));

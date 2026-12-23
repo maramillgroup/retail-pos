@@ -3,4 +3,8 @@
 /**
  * Роль для выбора в карточке и в фильтре.
  */
-export type StaffRole = { id: string, code: string, name: string, };
+export type StaffRole = { id: string, code: string, name: string, 
+/**
+ * Ручная скидка нового сотрудника с этой ролью; пусто — выключена.
+ */
+discount_max_bp: number | null, };

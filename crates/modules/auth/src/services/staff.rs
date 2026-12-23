@@ -46,7 +46,7 @@ pub async fn create_user(conn: &mut PgConnection, u: NewUser<'_>) -> AppResult<C
     let password_hash = u.password.map(secret::hash).transpose()?;
     let user_id = Uuid::now_v7();
     repo::insert_user(
-        conn,
+        &mut *conn,
         user_id,
         u.tenant_id,
         first,
@@ -58,15 +58,32 @@ pub async fn create_user(conn: &mut PgConnection, u: NewUser<'_>) -> AppResult<C
         password_hash.as_deref(),
     )
     .await?;
+    sqlx::query("UPDATE users SET discount_max_bp = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(default_discount(u.role.as_str()))
+        .execute(conn)
+        .await?;
     Ok(CreatedUser { user_id, temporary_pin })
 }
 
-/// Имя, телефон и роль сотрудника — учётная часть карточки (ТЗ 9.7). Значения проверяет модуль staff.
+/// Ручная скидка нового сотрудника по коду роли (вопрос 116): владелец — без предела, управляющий — до 10 %,
+/// продавец и роли, созданные магазином, — выключена.
+pub fn default_discount(role_code: &str) -> Option<i32> {
+    match role_code {
+        "owner" => Some(10_000),
+        "manager" => Some(1_000),
+        _ => None,
+    }
+}
+
+/// Имя, телефон, роль и ручная скидка сотрудника — учётная часть карточки (ТЗ 9.7). Значения проверяет модуль staff.
 pub struct Account<'a> {
     pub first_name: &'a str,
     pub last_name: Option<&'a str>,
     pub phone: Option<&'a str>,
     pub role_id: Uuid,
+    /// Наибольшая ручная скидка, сотые доли процента; `None` — выключена (ADR-0055).
+    pub discount_max_bp: Option<i32>,
 }
 
 /// Телефон у сотрудников магазина не повторяется: понятный отказ вместо ошибки базы.
@@ -87,8 +104,9 @@ pub async fn create_employee(
     let temporary_pin = pin::temporary();
     let user_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO users (id, tenant_id, first_name, last_name, phone, role_id, pin_hash, pin_temporary, created_by, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $8)",
+        "INSERT INTO users (id, tenant_id, first_name, last_name, phone, role_id, pin_hash, pin_temporary, created_by, updated_by,
+                            discount_max_bp)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $8, $9)",
     )
     .bind(user_id)
     .bind(tenant_id)
@@ -98,6 +116,7 @@ pub async fn create_employee(
     .bind(a.role_id)
     .bind(secret::hash(&temporary_pin)?)
     .bind(by)
+    .bind(a.discount_max_bp)
     .execute(conn)
     .await
     .map_err(phone_taken)?;
@@ -106,7 +125,7 @@ pub async fn create_employee(
 
 pub async fn update_employee(conn: &mut PgConnection, user_id: Uuid, a: &Account<'_>, by: Uuid) -> AppResult<()> {
     sqlx::query(
-        "UPDATE users SET first_name = $2, last_name = $3, phone = $4, role_id = $5,
+        "UPDATE users SET first_name = $2, last_name = $3, phone = $4, role_id = $5, discount_max_bp = $7,
                           updated_at = now(), updated_by = $6, version = version + 1
          WHERE id = $1",
     )
@@ -116,6 +135,7 @@ pub async fn update_employee(conn: &mut PgConnection, user_id: Uuid, a: &Account
     .bind(a.phone)
     .bind(a.role_id)
     .bind(by)
+    .bind(a.discount_max_bp)
     .execute(conn)
     .await
     .map_err(phone_taken)?;

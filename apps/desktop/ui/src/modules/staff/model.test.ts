@@ -1,5 +1,6 @@
+import { DEFAULT_NUMBERS, numberError } from "@retail/ui-kit";
 import type { Employee, EmployeeEvent } from "../../api/client";
-import { NO_FILTERS, canClose, canEdit, canIssue, eventText, findStaff, hoursText, loginText, loginTime, nowText } from "./model";
+import { NO_FILTERS, canClose, canEdit, canIssue, discountRules, discountText, eventText, findStaff, hoursText, loginText, loginTime, nowText } from "./model";
 
 const person = (p: Partial<Employee>): Employee => ({
   user_id: "u1",
@@ -14,6 +15,7 @@ const person = (p: Partial<Employee>): Employee => ({
   hired_at: null,
   note: null,
   birth_date: null,
+  discount_max_bp: null,
   on_shift: false,
   login_at: null,
   login_device: null,
@@ -80,5 +82,13 @@ describe("Сотрудники (ADR-0050)", () => {
     expect(eventText(event({ event: "close", confirmed_by: "pin", reason: "leave" }))).toEqual({ action: "Доступ закрыт", confirmed: "PIN-код", note: "Длительный отпуск" });
     expect(eventText(event({ event: "close", reason: "Переехал в другой город" })).note).toBe("Переехал в другой город");
     expect(eventText(event({ event: "badge", confirmed_by: "badge" }))).toEqual({ action: "Выпущен новый бейдж", confirmed: "Бейдж", note: "—" });
+  });
+
+  it("ручная скидка: предел, выключена и запись в истории (ADR-0055)", () => {
+    expect([discountText(1000), discountText(1250), discountText(null)]).toEqual(["до 10 %", "до 12,5 %", "выключена"]);
+    const rules = discountRules(DEFAULT_NUMBERS);
+    expect([numberError("10", rules), numberError("12,5", rules), numberError("100", rules)]).toEqual([null, null, null]);
+    expect(["0", "101", "-5", "abc"].map((v) => numberError(v, rules) === null)).toEqual([false, false, false, false]);
+    expect(eventText(event({ changes: [{ field: "discount", old: null, new: "1000" }] }))).toEqual({ action: "Изменена ручная скидка", confirmed: "—", note: "выключена → до 10 %" });
   });
 });

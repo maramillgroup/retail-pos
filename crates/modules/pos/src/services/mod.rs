@@ -478,6 +478,51 @@ async fn confirm_opt(
     module_auth::confirm_by_any(db, ctx, permission, c, now).await
 }
 
+/// Наибольшая скидка на строку, которую может подтвердить сотрудник: предел из его карточки (ADR-0055) с тем же
+/// округлением, что у скидки процентом. 0 — скидка выключена.
+async fn discount_limits(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    lines: &[&CartLineView],
+    cur: Currency,
+) -> AppResult<Vec<i64>> {
+    let bp = module_auth::discount_max_bp(&mut *conn, user_id).await?.unwrap_or(0);
+    let step = module_core::settings::numbers(&mut *conn).await?.price_step();
+    lines
+        .iter()
+        .map(|l| {
+            let price = Money::new(l.price, cur);
+            let max = pricing::percent_discount(price, i64::from(l.qty), i64::from(bp), step)
+                .map_err(|_| AppError::Validation(i18n::tr("discount-percent-range").into()))?;
+            // Округление не поднимает предел выше суммы строки.
+            Ok(max.amount().min(l.price * i64::from(l.qty)))
+        })
+        .collect()
+}
+
+/// Скидка больше предела подтвердившего — отказ с его пределом.
+async fn check_discount_limit(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    lines: &[&CartLineView],
+    cur: Currency,
+) -> AppResult<()> {
+    let limits = discount_limits(&mut *conn, user_id, lines, cur).await?;
+    if lines.iter().zip(&limits).all(|(l, max)| l.discount <= *max) {
+        return Ok(());
+    }
+    let bp = module_auth::discount_max_bp(conn, user_id).await?.unwrap_or(0);
+    let percent = if bp % 100 == 0 {
+        (bp / 100).to_string()
+    } else {
+        format!("{},{:02}", bp / 100, bp % 100).trim_end_matches('0').to_owned()
+    };
+    Err(AppError::Validation(i18n::t!(
+        "discount-above-limit",
+        percent = percent
+    )))
+}
+
 const DISCOUNT: &str = "discount";
 const NO_STOCK: &str = "no_stock";
 
@@ -495,6 +540,9 @@ pub async fn approve(db: &Db, ctx: &Ctx, input: &ApproveInput) -> AppResult<()> 
     need_shift(&mut tx, ctx).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
     let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    if kind == DISCOUNT {
+        check_discount_limit(&mut tx, who.user_id, &q.lines.iter().collect::<Vec<_>>(), cur).await?;
+    }
     for l in &q.lines {
         r::approve(
             &mut tx,
@@ -612,14 +660,40 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     let discounted: Vec<&CartLineView> = q.lines.iter().filter(|l| l.discount > 0).collect();
     if !input.hold && !(discounted.is_empty() && q.shortages.is_empty()) {
         let known = r::approvals(&mut tx, input.id).await?;
+        // Пар стало меньше — та же сумма может превысить предел подтвердившего: тогда скидку задают ещё раз.
+        let mut allowed: Vec<(Uuid, Uuid)> = Vec::new();
+        for a in known.iter().filter(|a| a.kind == DISCOUNT) {
+            let line: Vec<&CartLineView> = discounted.iter().copied().filter(|l| l.sku_id == a.sku_id).collect();
+            let limits = discount_limits(&mut tx, a.approved_by, &line, cur).await?;
+            if line.iter().zip(&limits).all(|(l, max)| l.discount <= *max) {
+                allowed.push((a.approved_by, a.sku_id));
+            }
+        }
         tx.commit().await?;
         if !discounted.is_empty() {
             discounted_by = approved_by(&known, &discounted, |l, a| {
-                a.kind == DISCOUNT && a.sku_id == l.sku_id && l.discount <= a.discount
+                a.kind == DISCOUNT
+                    && a.sku_id == l.sku_id
+                    && l.discount <= a.discount
+                    && allowed.contains(&(a.approved_by, a.sku_id))
             });
             if discounted_by.is_none() {
                 let by = input.discount_confirmation.as_ref();
-                discounted_by = Some(confirm_opt(db, ctx, Permission::PosDiscountManual, by, now).await?);
+                let over = known.iter().any(|a| {
+                    a.kind == DISCOUNT
+                        && discounted.iter().any(|l| l.sku_id == a.sku_id)
+                        && !allowed.contains(&(a.approved_by, a.sku_id))
+                });
+                let who = confirm_opt(db, ctx, Permission::PosDiscountManual, by, now)
+                    .await
+                    .map_err(|e| match e {
+                        AppError::ConfirmRequired if over => AppError::Validation(i18n::tr("discount-again").into()),
+                        other => other,
+                    })?;
+                let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+                check_discount_limit(&mut tx, who.user_id, &discounted, cur).await?;
+                tx.commit().await?;
+                discounted_by = Some(who);
             }
         }
         if !q.shortages.is_empty() {
