@@ -1,3 +1,6 @@
+import { tr } from "./i18n";
+import { LOOKALIKE } from "./i18n/data";
+
 // Вывод сумм, количеств и дат по пакету страны KZ (ТЗ 7.7): целые тенге, неразрывный пробел, знак после.
 // Только форматирование: суммы считает сервер.
 
@@ -105,14 +108,13 @@ export function phoneError(v: string | null | undefined): string | null {
   const n = phoneText(v).replace(/\s/g, "");
   if (n.startsWith("+7")) {
     const len = n.length - 2;
-    if (len < 10) return "Номер неполный: +7 и 10 цифр";
-    if (len > 10) return "Лишние цифры: +7 и 10 цифр";
+    if (len < 10) return tr("kit.phone_incomplete");
+    if (len > 10) return tr("kit.phone_extra");
     return null;
   }
-  return /^\+[1-9]\d{6,14}$/.test(n) ? null : "Номер в виде +7 701 123 45 67";
+  return /^\+[1-9]\d{6,14}$/.test(n) ? null : tr("kit.phone_format");
 }
 
-const LOOKALIKE: Record<string, string> = { a: "а", c: "с", e: "е", o: "о", p: "р", k: "к", m: "м", t: "т", x: "х", b: "в", h: "н" };
 
 /** Строка для сравнения при поиске: нижний регистр, похожие латинские буквы — русскими (замечание 25 к b1.2; как на сервере). */
 export function fold(text: string): string {

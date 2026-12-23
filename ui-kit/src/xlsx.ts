@@ -1,4 +1,6 @@
 import { saveBytes } from "./native";
+import { tr } from "./i18n";
+import { MONEY_TITLE } from "./i18n/data";
 // Выгрузка таблицы в Excel (.xlsx, ТЗ 10.5) без сторонних библиотек: книга из одного или нескольких листов,
 // ZIP без сжатия. Числа — числами (суммы — в тенге), остальное — строками.
 
@@ -93,10 +95,10 @@ export function buildXlsx(sheet: string, header: string[], rows: Cell[][], title
  */
 export function sheetRows(header: string[], rows: Cell[][]): Cell[][] {
   const data: Cell[][] = rows.map((row) => row.map((v) => (typeof v === "string" ? (moneyCell(v) ?? v) : v)));
-  const moneyCols = header.map((h, i) => /сумм|в ценах/i.test(h) && data.some((r) => r[i] instanceof MoneyValue));
-  const hasTotal = data.some((r) => typeof r[0] === "string" && r[0].startsWith("Итого"));
+  const moneyCols = header.map((h, i) => MONEY_TITLE.test(h) && data.some((r) => r[i] instanceof MoneyValue));
+  const hasTotal = data.some((r) => typeof r[0] === "string" && r[0].startsWith(tr("kit.total")));
   if (moneyCols.some(Boolean) && !hasTotal && data.length > 0) {
-    data.push(header.map((_, i) => (i === 0 ? "Итого" : moneyCols[i] ? new MoneyValue(data.reduce((a, r) => a + (r[i] instanceof MoneyValue ? (r[i] as MoneyValue).tenge : 0), 0)) : null)));
+    data.push(header.map((_, i) => (i === 0 ? tr("kit.total") : moneyCols[i] ? new MoneyValue(data.reduce((a, r) => a + (r[i] instanceof MoneyValue ? (r[i] as MoneyValue).tenge : 0), 0)) : null)));
   }
   return data;
 }

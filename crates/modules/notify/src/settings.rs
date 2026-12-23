@@ -126,7 +126,7 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
             NotifyEventSetting {
                 code: def.code.into(),
                 section: def.section.code().into(),
-                label: def.label.into(),
+                label: def.label().into(),
                 unit: def.threshold_unit.into(),
                 threshold: def.threshold.map(|d| sh.and_then(|x| x.threshold).unwrap_or(d)),
                 level: level.into(),
@@ -164,25 +164,28 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
     let can_manage = ctx.granted.has(Permission::SettingsNotify);
     let quiet = 0..24 * 60;
     if !quiet.contains(&req.mine.quiet_from) || !quiet.contains(&req.mine.quiet_to) {
-        return Err(AppError::Validation("Тихие часы: время от 00:00 до 23:59".into()));
+        return Err(AppError::Validation(i18n::tr("quiet-hours-format").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let (role_id, _) = role_for(&mut tx, ctx, user, Some(req.role_id)).await?;
     for e in &req.events {
-        let def = reg::event(&e.code).ok_or_else(|| AppError::Validation(format!("Нет такого события: {}", e.code)))?;
+        let def = reg::event(&e.code).ok_or_else(|| AppError::Validation(i18n::t!("event-unknown", code = e.code)))?;
         let mut level: &str = def.level.code();
         if can_manage {
             if let Some(t) = e.threshold
                 && (def.threshold.is_none() || t < 0 || (def.threshold_unit == "minute_of_day" && t >= 24 * 60))
             {
-                return Err(AppError::Validation(format!("{}: неверный порог", def.label)));
+                return Err(AppError::Validation(i18n::t!(
+                    "event-bad-threshold",
+                    event = def.label()
+                )));
             }
             let lvl = if def.pinned {
                 None
             } else {
                 Some(
                     level_of(&e.level)
-                        .ok_or_else(|| AppError::Validation(format!("{}: неверный уровень", def.label)))?,
+                        .ok_or_else(|| AppError::Validation(i18n::t!("event-bad-level", event = def.label())))?,
                 )
             };
             if let Some(l) = lvl {

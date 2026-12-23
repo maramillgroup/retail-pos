@@ -13,8 +13,10 @@ pub(crate) fn opt(s: Option<&str>) -> Option<String> {
 pub(crate) fn required(value: &str, max: usize, what: &str) -> Result<String, platform::AppError> {
     let v = value.trim();
     if v.is_empty() || v.chars().count() > max {
-        return Err(platform::AppError::Validation(format!(
-            "{what} — от 1 до {max} символов"
+        return Err(platform::AppError::Validation(i18n::t!(
+            "text-length-range",
+            what = what,
+            max = max
         )));
     }
     Ok(v.to_owned())
@@ -43,9 +45,7 @@ pub(crate) fn phone(value: Option<&str>, what: &str) -> Result<Option<String>, p
             if ok {
                 Ok(Some(digits))
             } else {
-                Err(platform::AppError::Validation(format!(
-                    "{what}: номер в формате +7 701 123 45 67"
-                )))
+                Err(platform::AppError::Validation(i18n::t!("phone-format", what = what)))
             }
         }
     }

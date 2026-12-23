@@ -1,5 +1,6 @@
 import type { NotifyItem } from "@retail/ui-kit";
 import type { NotificationView } from "../../api/client";
+import { tr } from "../../i18n";
 
 /** Журнал уведомлений — открывается из центра уведомлений и с Главной; в боковом меню его нет (ADR-0046 п. 6). */
 export const NOTIFY_LOG_HASH = "#/notifications";
@@ -37,7 +38,7 @@ export function toItem(n: NotificationView, manyStores: boolean, now = new Date(
     title: n.title,
     sub: n.sub,
     time: days <= 0 ? hm : `${pad(at.getDate())}.${pad(at.getMonth() + 1)}, ${hm}`,
-    group: days <= 0 ? "Сегодня" : days === 1 ? "Вчера" : "Ранее",
+    group: days <= 0 ? tr("kit.today") : days === 1 ? tr("kit.yesterday") : tr("notify.earlier"),
     unread: !n.read,
     store: manyStores ? n.store : undefined,
   };

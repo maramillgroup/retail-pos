@@ -26,19 +26,23 @@ use crate::repo::{documents as docs, import as r};
 /// Строк данных в файле — не больше (ТЗ 10.5).
 pub const MAX_ROWS: usize = 5_000;
 
-/// Поля программы и заголовки, по которым они узнаются (без учёта регистра, пробелов и «ё»).
+/// Поля программы и заголовки, по которым они узнаются (без учёта регистра, пробелов и «ё»); казахские — как в
+/// шаблоне на казахском.
 const FIELDS: [(&str, &[&str]); 14] = [
-    ("article", &["артикул", "арт", "код товара"]),
-    ("name", &["название", "наименование", "товар", "модель"]),
-    ("category", &["категория"]),
-    ("type", &["тип", "тип товара", "вид"]),
-    ("gender", &["пол"]),
-    ("season", &["сезон"]),
-    ("color", &["цвет"]),
+    ("article", &["артикул", "арт", "код товара", "тауар коды"]),
+    (
+        "name",
+        &["название", "наименование", "товар", "модель", "атауы", "тауар"],
+    ),
+    ("category", &["категория", "санаты", "санат"]),
+    ("type", &["тип", "тип товара", "вид", "түрі"]),
+    ("gender", &["пол", "жынысы"]),
+    ("season", &["сезон", "маусымы", "маусым"]),
+    ("color", &["цвет", "түсі"]),
     ("brand", &["бренд", "производитель", "марка"]),
-    ("material", &["материал", "материал верха"]),
-    ("country", &["страна", "страна производства"]),
-    ("sizes", &["размеры", "размер", "размерный ряд"]),
+    ("material", &["материал", "материал верха", "материалы"]),
+    ("country", &["страна", "страна производства", "елі"]),
+    ("sizes", &["размеры", "размер", "размерный ряд", "өлшемдер", "өлшем"]),
     (
         "cost",
         &[
@@ -47,9 +51,20 @@ const FIELDS: [(&str, &[&str]); 14] = [
             "цена закупки",
             "закупочная",
             "себестоимость",
+            "сатып алу бағасы",
         ],
     ),
-    ("price", &["цена продажи", "цена", "розничная цена", "продажная цена"]),
+    (
+        "price",
+        &[
+            "цена продажи",
+            "цена",
+            "розничная цена",
+            "продажная цена",
+            "сату бағасы",
+            "бағасы",
+        ],
+    ),
     ("barcode", &["штрихкод", "штрих-код", "штрих код", "ean", "баркод"]),
 ];
 
@@ -133,17 +148,17 @@ pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
     // Только .xlsx и .csv: старые форматы (.xls, .xlsb, .ods) не читаем — их разбор небезопасен (ADR-0028 п. 9).
     let old = [0xD0, 0xCF, 0x11, 0xE0];
     if !(lower.ends_with(".xlsx") || lower.ends_with(".csv")) || bytes.starts_with(&old) {
-        return Err(AppError::Validation("Сохраните файл в формате .xlsx".into()));
+        return Err(AppError::Validation(i18n::tr("import-save-xlsx").into()));
     }
     let table = if lower.ends_with(".csv") {
         csv(&String::from_utf8_lossy(bytes))
     } else {
         let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes.to_vec()))
-            .map_err(|_| AppError::Validation("Файл не похож на .xlsx или .csv — сохраните его как .xlsx".into()))?;
+            .map_err(|_| AppError::Validation(i18n::tr("import-not-xlsx").into()))?;
         let range = wb
             .worksheet_range_at(0)
-            .ok_or_else(|| AppError::Validation("В файле нет листов".into()))?
-            .map_err(|_| AppError::Validation("Не удалось прочитать первый лист файла".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("import-no-sheets").into()))?
+            .map_err(|_| AppError::Validation(i18n::tr("import-sheet-unreadable").into()))?;
         range
             .rows()
             .map(|row| row.iter().map(|c| c.to_string().trim().to_owned()).collect::<Vec<_>>())
@@ -154,7 +169,7 @@ pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
         .enumerate()
         .filter(|(_, r)| r.iter().any(|c| !c.is_empty()));
     let Some((_, headers)) = rows.next() else {
-        return Err(AppError::Validation("Файл пустой — в нём нет строк".into()));
+        return Err(AppError::Validation(i18n::tr("import-empty").into()));
     };
     let mut data = Vec::new();
     let mut first_line = 0;
@@ -165,14 +180,13 @@ pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
         data.push(r);
     }
     if data.is_empty() {
-        return Err(AppError::Validation(
-            "В файле только заголовки — нет ни одного товара".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("import-headers-only").into()));
     }
     if data.len() > MAX_ROWS {
-        return Err(AppError::Validation(format!(
-            "В файле {} строк — можно не больше {MAX_ROWS}. Разделите файл на части",
-            data.len()
+        return Err(AppError::Validation(i18n::t!(
+            "import-too-many",
+            rows = data.len(),
+            max = MAX_ROWS
         )));
     }
     let width = headers.len().max(data.iter().map(Vec::len).max().unwrap_or(0));
@@ -294,10 +308,14 @@ fn money(s: &str) -> Result<Option<i64>, ()> {
 fn gender(s: &str) -> Option<Option<&'static str>> {
     match norm(s).as_str() {
         "" => Some(None),
-        "женское" | "женский" | "жен" | "ж" | "женская" => Some(Some("female")),
-        "мужское" | "мужской" | "муж" | "м" | "мужская" => Some(Some("male")),
+        "женское" | "женский" | "жен" | "әйелдерге" | "ж" | "женская" => {
+            Some(Some("female"))
+        }
+        "мужское" | "мужской" | "муж" | "ерлерге" | "м" | "мужская" => {
+            Some(Some("male"))
+        }
         "унисекс" => Some(Some("unisex")),
-        "детское" | "детский" | "дет" | "детская" => Some(Some("kids")),
+        "детское" | "детский" | "дет" | "балаларға" | "детская" => Some(Some("kids")),
         _ => None,
     }
 }
@@ -305,12 +323,19 @@ fn gender(s: &str) -> Option<Option<&'static str>> {
 fn season(s: &str) -> Option<Option<&'static str>> {
     match norm(s).as_str() {
         "" => Some(None),
-        "зима" | "зимний" | "зимняя" | "зимние" => Some(Some("winter")),
-        "осень-весна" | "осень/весна" | "весна-осень" | "демисезон" | "демисезонный" | "деми" | "о/в" => {
-            Some(Some("demi"))
+        "зима" | "қыс" | "зимний" | "зимняя" | "зимние" => Some(Some("winter")),
+        "осень-весна"
+        | "осень/весна"
+        | "весна-осень"
+        | "демисезон"
+        | "демисезонный"
+        | "деми"
+        | "күз-көктем"
+        | "о/в" => Some(Some("demi")),
+        "лето" | "жаз" | "летний" | "летняя" | "летние" => Some(Some("summer")),
+        "всесезон" | "всесезонный" | "барлық маусым" | "круглый год" => {
+            Some(Some("all"))
         }
-        "лето" | "летний" | "летняя" | "летние" => Some(Some("summer")),
-        "всесезон" | "всесезонный" | "круглый год" => Some(Some("all")),
         _ => None,
     }
 }
@@ -373,7 +398,7 @@ impl Fill {
 /// При проведении прихода: дописать в карточки найденных товаров заполненные ячейки файла (ADR-0028 п. 12).
 pub(crate) async fn fill_cards(conn: &mut PgConnection, ctx: &Ctx, doc: Uuid, number: Option<i32>) -> AppResult<()> {
     let no = number.map(|n| format!(" № {n}")).unwrap_or_default();
-    let comment = format!("Дополнено из Excel при проведении прихода{no}");
+    let comment = i18n::t!("audit-import-filled", no = no);
     for f in r::take_fills(conn, doc).await? {
         let Ok(fill) = serde_json::from_value::<Fill>(f.fields) else {
             continue;
@@ -421,7 +446,7 @@ struct Checked {
 /// Проверка строк (ADR-0028): ничего не записывает.
 pub async fn check(db: &Db, ctx: &Ctx, rows: &[ImportRowInput]) -> AppResult<ImportCheck> {
     if rows.len() > MAX_ROWS {
-        return Err(AppError::Validation(format!("Не больше {MAX_ROWS} строк")));
+        return Err(AppError::Validation(i18n::t!("rows-max", max = MAX_ROWS)));
     }
     let rows = without_cost(ctx, rows);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -496,10 +521,10 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         };
         let art = norm(&row.article);
         if art.is_empty() {
-            fail(&mut v, "article", "Нет артикула".into());
+            fail(&mut v, "article", i18n::tr("import-no-article").into());
         } else if let Some(first) = seen.get(&art) {
             v.duplicate_of = Some(*first);
-            fail(&mut v, "article", format!("Дубль строки {first} — объединить?"));
+            fail(&mut v, "article", i18n::t!("import-duplicate", first = first));
         } else {
             seen.insert(art.clone(), row.line);
         }
@@ -508,11 +533,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             && p.draft_doc_id.is_some()
             && p.draft_doc_id != doc
         {
-            fail(
-                &mut v,
-                "article",
-                "Артикул уже заведён в черновике другого прихода".into(),
-            );
+            fail(&mut v, "article", i18n::tr("import-article-in-draft").into());
         }
         let category = categories.iter().find(|c| norm(&c.name) == norm(&row.category));
         // Найденный по артикулу товар остаётся в своей категории (карточка не меняется, ADR-0028 п. 8).
@@ -522,24 +543,24 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         };
         if product.is_none() {
             if row.name.trim().is_empty() {
-                fail(&mut v, "name", "Нет названия".into());
+                fail(&mut v, "name", i18n::tr("import-no-name").into());
             } else if row.name.trim().chars().count() > 120 {
-                fail(&mut v, "name", "Название — до 120 символов".into());
+                fail(&mut v, "name", i18n::tr("import-name-length").into());
             }
             if row.category.trim().is_empty() {
-                fail(&mut v, "category", "Нет категории".into());
+                fail(&mut v, "category", i18n::tr("import-no-category").into());
             } else if category.is_none() {
                 fail(
                     &mut v,
                     "category",
-                    format!("Нет такой категории: «{}»", row.category.trim()),
+                    i18n::t!("import-category-unknown", name = row.category.trim()),
                 );
             }
         } else if let Some(p) = product
             && !row.name.trim().is_empty()
             && norm(&row.name) != norm(&p.name)
         {
-            v.warning = Some(format!("В каталоге — «{}»: товар берётся из каталога", p.name));
+            v.warning = Some(i18n::t!("import-from-catalog", name = p.name));
         }
         // Пол и сезон проверяются и у найденного товара: заполненная ячейка дописывается в карточку (п. 12).
         let g = gender(&row.gender);
@@ -548,25 +569,25 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             fail(
                 &mut v,
                 "gender",
-                format!("Пол «{}» — женское, мужское, унисекс или детское", row.gender.trim()),
+                i18n::t!("import-gender-values", value = row.gender.trim()),
             );
         }
         if s.is_none() {
             fail(
                 &mut v,
                 "season",
-                format!("Сезон «{}» — зима, осень-весна, лето или всесезон", row.season.trim()),
+                i18n::t!("import-season-values", value = row.season.trim()),
             );
         }
 
         for (field, title, value) in [
-            ("color", "Цвет", &row.color),
-            ("brand", "Бренд", &row.brand),
-            ("material", "Материал", &row.material),
-            ("country", "Страна", &row.country),
+            ("color", i18n::tr("color"), &row.color),
+            ("brand", i18n::tr("brand"), &row.brand),
+            ("material", i18n::tr("material"), &row.material),
+            ("country", i18n::tr("country"), &row.country),
         ] {
             if value.trim().chars().count() > 60 {
-                fail(&mut v, field, format!("{title} — не длиннее 60 знаков"));
+                fail(&mut v, field, i18n::t!("import-field-length", title = title));
             }
         }
         if let Some(a) = row
@@ -577,17 +598,14 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             fail(
                 &mut v,
                 "attr",
-                format!(
-                    "Характеристика «{}» — название до 60 знаков, значение до 200",
-                    a.name.trim()
-                ),
+                i18n::t!("import-attribute-length", name = a.name.trim()),
             );
         }
 
         // Размеры: по сетке категории; у категории без сетки — количество («3»).
         let mut parsed: Vec<(Option<Uuid>, i32)> = Vec::new();
         if row.sizes.trim().is_empty() {
-            fail(&mut v, "sizes", "Нет размеров".into());
+            fail(&mut v, "sizes", i18n::tr("sizes-none").into());
         } else if let Some(cat) = category {
             match cat.size_scale_id {
                 None => match row
@@ -599,13 +617,9 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 {
                     Ok(n) if n > 0 => {
                         parsed.push((None, n));
-                        v.sizes_text = format!("без размера ×{n}");
+                        v.sizes_text = i18n::t!("import-no-size", n = n);
                     }
-                    _ => fail(
-                        &mut v,
-                        "sizes",
-                        "У этой категории нет размеров — укажите количество: «3»".into(),
-                    ),
+                    _ => fail(&mut v, "sizes", i18n::tr("import-category-no-sizes").into()),
                 },
                 Some(scale) => match sizes::parse(&row.sizes) {
                     Err(e) => fail(&mut v, "sizes", e.to_string()),
@@ -614,7 +628,11 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                         // «37×0», «38×1000» — количество от 1 до 999 (замечание 216).
                         for SizeQty { label, qty } in &list {
                             if *qty == 0 || *qty > MAX_QTY {
-                                fail(&mut v, "sizes", format!("Размер {label}: количество от 1 до {MAX_QTY}"));
+                                fail(
+                                    &mut v,
+                                    "sizes",
+                                    i18n::t!("import-size-qty-range", label = label, max = MAX_QTY),
+                                );
                             }
                         }
                         for SizeQty { label, qty } in &list {
@@ -622,7 +640,11 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                                 Some(x) => parsed.push((Some(x.id), i32::try_from(*qty).unwrap_or(i32::MAX))),
                                 None => {
                                     let scale_name = cat.scale_name.clone().unwrap_or_default();
-                                    fail(&mut v, "sizes", format!("Размера «{label}» нет в сетке «{scale_name}»"));
+                                    fail(
+                                        &mut v,
+                                        "sizes",
+                                        i18n::t!("import-size-unknown", label = label, scale_name = scale_name),
+                                    );
                                 }
                             }
                         }
@@ -638,52 +660,56 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             Err(()) => fail(
                 &mut v,
                 "cost",
-                format!("Закупочная цена «{}» — не число", row.cost.trim()),
+                i18n::t!("import-cost-not-number", value = row.cost.trim()),
             ),
-            Ok(Some(0)) => fail(
-                &mut v,
-                "cost",
-                "Закупочная цена должна быть больше нуля — или оставьте поле пустым".into(),
-            ),
-            Ok(Some(c)) if c > MAX_PRICE => fail(&mut v, "cost", "Закупочная цена — не больше 100 000 000 ₸".into()),
+            Ok(Some(0)) => fail(&mut v, "cost", i18n::tr("import-cost-above-zero").into()),
+            Ok(Some(c)) if c > MAX_PRICE => fail(&mut v, "cost", i18n::tr("import-cost-max").into()),
             Ok(c) => v.cost = c,
         }
         match price {
             Err(()) => fail(
                 &mut v,
                 "price",
-                format!("Цена продажи «{}» — не число", row.price.trim()),
+                i18n::t!("import-price-not-number", value = row.price.trim()),
             ),
-            Ok(None) => fail(&mut v, "price", "Нет цены продажи".into()),
+            Ok(None) => fail(&mut v, "price", i18n::tr("import-no-price").into()),
             // Цена 0 и больше 100 млн — ошибка, а не «готово» (замечания 214, 215).
-            Ok(Some(0)) => fail(&mut v, "price", "Цена продажи должна быть больше нуля".into()),
-            Ok(Some(p)) if p > MAX_PRICE => fail(&mut v, "price", "Цена продажи — не больше 100 000 000 ₸".into()),
+            Ok(Some(0)) => fail(&mut v, "price", i18n::tr("import-price-above-zero").into()),
+            Ok(Some(p)) if p > MAX_PRICE => fail(&mut v, "price", i18n::tr("import-price-max").into()),
             Ok(p) => v.price = p,
         }
         if let (Some(c), Some(p)) = (v.cost, v.price)
             && p < c
             && v.warning.is_none()
         {
-            v.warning = Some("Цена продажи ниже закупочной".into());
+            v.warning = Some(i18n::tr("import-price-below-cost").into());
         }
 
         let code = row.barcode.trim();
         if !code.is_empty() {
             if parsed.len() > 1 {
+                fail(&mut v, "barcode", i18n::tr("import-barcode-one-size").into());
+            } else if let Err(e) = domain::barcode::factory_code(code) {
                 fail(
                     &mut v,
                     "barcode",
-                    "Штрихкод — только для одного размера: остальные получат свой".into(),
+                    i18n::t!("import-barcode-bad", code = code, error = e.to_lowercase()),
                 );
-            } else if let Err(e) = domain::barcode::factory_code(code) {
-                fail(&mut v, "barcode", format!("Штрихкод «{code}»: {}", e.to_lowercase()));
             } else if let Some(o) = owners
                 .iter()
                 .find(|o| o.code == code && Some(o.product_id) != product.map(|p| p.id))
             {
-                fail(&mut v, "barcode", format!("Штрихкод {code} уже у товара «{}»", o.name));
+                fail(
+                    &mut v,
+                    "barcode",
+                    i18n::t!("import-barcode-taken", code = code, name = o.name),
+                );
             } else if let Some(first) = seen_codes.get(code) {
-                fail(&mut v, "barcode", format!("Штрихкод {code} уже в строке {first}"));
+                fail(
+                    &mut v,
+                    "barcode",
+                    i18n::t!("import-barcode-repeated", code = code, first = first),
+                );
             } else {
                 seen_codes.insert(code.to_owned(), row.line);
             }
@@ -729,16 +755,14 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let by = ctx.user()?;
     if input.rows.len() > MAX_ROWS {
-        return Err(AppError::Validation(format!("Не больше {MAX_ROWS} строк")));
+        return Err(AppError::Validation(i18n::t!("rows-max", max = MAX_ROWS)));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(input.version)).await?;
     let rows = without_cost(ctx, &input.rows);
     let checked = check_in(&mut tx, Some(id), &rows).await?;
     if checked.ready.is_empty() {
-        return Err(AppError::Validation(
-            "Нет готовых строк — исправьте ошибки или загрузите другой файл".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("import-nothing-ready").into()));
     }
     let currency = Currency::new(&h.currency).map_err(|e| AppError::Internal(e.to_string()))?;
     let found_ids: Vec<Uuid> = checked.ready.iter().filter_map(|r| r.found).collect();
@@ -835,7 +859,7 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
         for (sku, qty) in skus {
             line_no = line_no
                 .checked_add(1)
-                .ok_or_else(|| AppError::Validation("В приходе слишком много строк".into()))?;
+                .ok_or_else(|| AppError::Validation(i18n::tr("import-receipt-too-many").into()))?;
             pairs += qty;
             docs::insert_line(
                 &mut tx,
@@ -872,7 +896,7 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
         Action::Update,
         Confirmed::None,
         serde_json::json!({ "excel": input.file_name, "rows": rows, "skipped": checked.view.errors, "qty": pairs }),
-        Some(&format!("Загружено из Excel: {rows} {}", plural(rows))),
+        Some(&i18n::t!("import-loaded", rows = rows)),
     )
     .await?;
     let v = view_in(&mut tx, ctx, id).await?;
@@ -882,21 +906,8 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
 
 fn row_error(line: i32, e: AppError) -> AppError {
     match e {
-        AppError::Validation(m) => AppError::Validation(format!("Строка {line}: {m}")),
+        AppError::Validation(m) => AppError::Validation(i18n::t!("import-line-message", line = line, m = m)),
         other => other,
-    }
-}
-
-fn plural(n: usize) -> &'static str {
-    let (a, b) = (n % 100, n % 10);
-    if (11..=14).contains(&a) {
-        "строк"
-    } else if b == 1 {
-        "строка"
-    } else if (2..=4).contains(&b) {
-        "строки"
-    } else {
-        "строк"
     }
 }
 
@@ -975,5 +986,28 @@ mod tests {
         assert_eq!(season("Осень/весна"), Some(Some("demi")));
         assert_eq!(season("о/в"), Some(Some("demi")));
         assert_eq!(season(""), Some(None));
+    }
+
+    #[test]
+    fn kazakh_template_is_recognized() {
+        for (header, field) in [
+            ("Артикул", "article"),
+            ("Атауы", "name"),
+            ("Санаты", "category"),
+            ("Түрі", "type"),
+            ("Жынысы", "gender"),
+            ("Маусымы", "season"),
+            ("Түсі", "color"),
+            ("Материалы", "material"),
+            ("Елі", "country"),
+            ("Өлшемдер", "sizes"),
+            ("Сатып алу бағасы", "cost"),
+            ("Сату бағасы", "price"),
+            ("Штрихкод", "barcode"),
+        ] {
+            assert_eq!(field_of(header), Some(field), "{header}");
+        }
+        assert_eq!(gender("Әйелдерге"), Some(Some("female")));
+        assert_eq!(season("Күз-көктем"), Some(Some("demi")));
     }
 }

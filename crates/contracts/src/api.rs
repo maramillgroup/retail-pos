@@ -185,7 +185,7 @@ fn medium() -> String {
 impl Default for ReceiptSettings {
     fn default() -> Self {
         ReceiptSettings {
-            footer: "Спасибо за покупку!".into(),
+            footer: i18n::tr("receipt-thanks").into(),
             text_size: medium(),
             logo_file_id: None,
         }

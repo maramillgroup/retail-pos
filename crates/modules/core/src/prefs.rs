@@ -27,15 +27,13 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &UserPrefInput) -> AppResult<()> {
     let user = ctx.user()?;
     let key = input.key.trim();
     if key.is_empty() || key.chars().count() > MAX_KEY {
-        return Err(AppError::Validation(format!(
-            "Ключ настройки — от 1 до {MAX_KEY} символов"
-        )));
+        return Err(AppError::Validation(i18n::t!("pref-key-length", max = MAX_KEY)));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     match &input.value {
         Some(v) => {
             if v.to_string().len() > MAX_VALUE {
-                return Err(AppError::Validation("Настройка слишком большая".into()));
+                return Err(AppError::Validation(i18n::tr("pref-too-big").into()));
             }
             sqlx::query!(
                 r#"INSERT INTO user_prefs (tenant_id, user_id, key, value, created_by, updated_by)

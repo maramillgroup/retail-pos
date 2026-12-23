@@ -9,19 +9,19 @@ pub type AppResult<T> = Result<T, AppError>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("требуется вход")]
+    #[error("{}", i18n::tr("error-unauthorized"))]
     Unauthorized,
-    #[error("компьютер не зарегистрирован")]
+    #[error("{}", i18n::tr("error-device-unknown"))]
     DeviceUnknown,
-    #[error("Недостаточно прав. Обратитесь к владельцу")]
+    #[error("{}", i18n::tr("error-forbidden"))]
     Forbidden,
-    #[error("не найдено")]
+    #[error("{}", i18n::tr("error-not-found"))]
     NotFound,
     #[error("{0}")]
     Validation(String),
-    #[error("Неверный PIN-код")]
+    #[error("{}", i18n::tr("error-wrong-pin"))]
     WrongPin,
-    #[error("Вход приостановлен после 5 неверных PIN-кодов. Повторите через {0} мин")]
+    #[error("{}", i18n::t!("error-locked", minutes = .0))]
     Locked(i64),
     /// Слишком много попыток (регистрация компьютера, замечание 223): текст — с тем, сколько ждать.
     #[error("{0}")]
@@ -29,10 +29,10 @@ pub enum AppError {
     /// Запись изменили на другом компьютере (§8.6 «конфликт версий»).
     #[error("{0}")]
     Conflict(String),
-    #[error("Подтвердите действие бейджем или PIN-кодом")]
+    #[error("{}", i18n::tr("error-confirm-required"))]
     ConfirmRequired,
     /// Неверный PIN в окне подтверждения: не 401, чтобы приложение не завершало сессию.
-    #[error("Неверный PIN-код")]
+    #[error("{}", i18n::tr("error-wrong-pin"))]
     ConfirmWrongPin,
     #[error("ошибка настройки: {0}")]
     Config(String),
@@ -72,7 +72,7 @@ impl IntoResponse for AppError {
             tracing::error!(error = ?self, "request failed");
         }
         let message = if status.is_server_error() {
-            "Внутренняя ошибка сервера. Повторите позже".to_owned()
+            i18n::tr("error-internal").to_owned()
         } else {
             self.to_string()
         };

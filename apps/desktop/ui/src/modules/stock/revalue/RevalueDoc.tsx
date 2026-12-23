@@ -43,6 +43,7 @@ import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Черновик переоценки (макет RevalueDoc; ТЗ 9.4; ADR-0021, ADR-0022): товары целиком — все размеры с остатком,
@@ -53,7 +54,7 @@ import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "
  */
 
 const INFO = KINDS.revaluations;
-const FORMS: [string, string, string] = ["пара", "пары", "пар"];
+const FORMS: [string, string, string] = trForms("common.pair_forms");
 
 interface Line {
   key: string;
@@ -177,7 +178,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     try {
       const d = await api.document(session, id);
       if (d.doc_type !== INFO.docType) {
-        setLoadError("Переоценка не найдена");
+        setLoadError(tr("revalue.not_found"));
         return;
       }
       adopt(d);
@@ -190,7 +191,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
       if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("revaluations"));
       else {
-        const t = errorText(envRef.current, e, "Не удалось загрузить переоценку");
+        const t = errorText(envRef.current, e, tr("revalue.load_failed"));
         if (t) setLoadError(t);
       }
     }
@@ -226,7 +227,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         setSaveError(e.message);
       } else {
         setSaveState("error");
-        setSaveError(errorText(envRef.current, e, "Не удалось сохранить"));
+        setSaveError(errorText(envRef.current, e, tr("common.save_failed")));
       }
     }
   }, [session, id, loadHistory]);
@@ -303,10 +304,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       try {
         const c = await api.product(session, pid);
         const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === pid);
-        if (!p || p.skus.every((s) => s.qty === 0)) return setNote(`«${c.name}»: на складе 0 — переоценивать нечего`);
+        if (!p || p.skus.every((s) => s.qty === 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
         setPanel({ kind: "add", scan: { product: p } });
       } catch {
-        setNote("Не удалось открыть товар — добавьте его поиском");
+        setNote(tr("revalue.open_product_failed"));
       }
     })();
   }, [doc, session]);
@@ -325,7 +326,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         try {
           b = await api.barcode(session, code);
         } catch {
-          setNote(`Штрихкод ${code} не найден — проверьте этикетку или найдите товар поиском`);
+          setNote(tr("common.barcode_not_found_search", { q: code }));
           return;
         }
         try {
@@ -333,10 +334,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           if (g) return setPanel({ kind: "edit", group: g });
           const c = await api.product(session, b.product_id);
           const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
-          if (!p || p.skus.every((s) => s.qty === 0)) return setNote(`«${c.name}»: на складе 0 — переоценивать нечего`);
+          if (!p || p.skus.every((s) => s.qty === 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
           setPanel({ kind: "add", scan: { product: p } });
         } catch {
-          setNote("Не удалось найти товар — попробуйте ещё раз");
+          setNote(tr("common.find_product_retry"));
         }
       })();
     },
@@ -344,7 +345,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   );
 
   const title = doc ? docTitle(INFO, doc.number) : INFO.title;
-  useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("revaluations") }, { label: title }]);
+  useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: INFO.tab, href: stockHref("revaluations") }, { label: title }]);
 
   const setGroup = (old: RevalueGroup | null, next: RevalueGroup) => {
     setLines((ls) => {
@@ -405,7 +406,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const askUnpost = async () => {
     try {
       const c = await api.unpostCheck(session, id);
-      setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+      setUnpostBlocked(c.allowed ? null : (c.reason ?? tr("common.cannot_unpost")));
       setUnpostNotes(c.notes ?? []);
     } catch {
       // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
@@ -426,7 +427,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteDocument(session, "revaluations", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     window.location.replace(stockHref("revaluations"));
-    showNotice(`Черновик переоценки${numSuffix(doc?.number ?? null)} удалён`);
+    showNotice(tr("revalue.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));
   };
 
   // Причина — с заглавной, как в списке переоценок (ADR-0018 п. 2; замечание 22 к b1.5).
@@ -435,51 +436,51 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const money = (v: number | null, sign = false) => (v === null ? (pending ? "…" : "—") : formatMoney(v, sign));
 
   const lineColumns: Column<Line>[] = [
-    { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={session} line={l} /> },
-    { key: "size", width: 80, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
-    { key: "qty", width: 90, title: "Количество", render: (l) => <b>{l.qty}</b> },
-    { key: "place", width: 80, hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "old", width: 110, title: "Было", render: (l) => <span className="uk-rv-money">{formatMoney(l.sale_price)}</span> },
-    { key: "new", width: 110, title: "Стало", render: (l) => <b className="uk-rv-money">{formatMoney(l.new_price)}</b> },
+    { key: "product", title: tr("kit.product"), flex: true, render: (l) => <LineProduct session={session} line={l} /> },
+    { key: "size", width: 80, title: tr("kit.size"), render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
+    { key: "qty", width: 90, title: tr("kit.quantity"), render: (l) => <b>{l.qty}</b> },
+    { key: "place", width: 80, hideBelow: 1000, title: tr("common.place"), render: (l) => l.location_code ?? "—" },
+    { key: "old", width: 110, title: tr("revalue.was"), render: (l) => <span className="uk-rv-money">{formatMoney(l.sale_price)}</span> },
+    { key: "new", width: 110, title: tr("revalue.became"), render: (l) => <b className="uk-rv-money">{formatMoney(l.new_price)}</b> },
     // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
-    { key: "reason", width: 130, hideBelow: 900, title: "Причина", wrap: true, render: (l) => reasonOf(l) || "—" },
+    { key: "reason", width: 130, hideBelow: 900, title: tr("kit.reason"), wrap: true, render: (l) => reasonOf(l) || "—" },
     // Плашка «−58,3 %» не обрезается: столбец не уже её (замечание 11).
-    { key: "pct", width: 90, hideBelow: 760, title: "Изменение", minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
-    { key: "sum", width: 130, title: "Сумма изменения", align: "right", render: (l) => <b className="uk-rv-money">{money(l.amount, true)}</b> },
+    { key: "pct", width: 90, hideBelow: 760, title: tr("common.change_col"), minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
+    { key: "sum", width: 130, title: tr("revalue.change_sum"), align: "right", render: (l) => <b className="uk-rv-money">{money(l.amount, true)}</b> },
     {
       key: "x",
       title: "",
       width: 52,
       render: (l) =>
         editable ? (
-          <IconButton label={`Убрать из документа: ${l.name}`} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
+          <IconButton label={tr("revalue.remove_line", { l: l.name })} onClick={() => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name)}>
             <Icon name="close" size={18} strokeWidth={2} />
           </IconButton>
         ) : null,
     },
   ];
   const histColumns: Column<HistoryEntry>[] = [
-    { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
-    { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
-    { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
-    { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", hideBelow: 600, title: "Комментарий", wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
+    { key: "at", title: tr("common.date_time"), width: 160, render: (h) => shortDateTime(h.at) },
+    { key: "what", title: tr("common.action"), render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
+    { key: "who", title: tr("common.employee"), render: (h) => h.author || "—" },
+    { key: "conf", hideBelow: 760, title: tr("common.confirmation"), render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", hideBelow: 600, title: tr("common.comment"), wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("revalue.lines", lineColumns);
   const [histView, setHistView] = useStoredView("revalue.history", histColumns);
 
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
-  if (!doc) return <ScreenLoading label="Загрузка переоценки" />;
+  if (!doc) return <ScreenLoading label={tr("revalue.loading")} />;
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
   const labelsHref = stockHref("labels", id);
-  const savedText = saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+  const savedText = saveState === "saved" && lines.length > 0 ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
   const noLines = lines.length === 0;
-  const postBlocked = noLines ? "Добавьте хотя бы один товар" : lines.some((l) => !l.reason_id) ? "Укажите причину у каждого товара" : null;
+  const postBlocked = noLines ? tr("common.add_one_product") : lines.some((l) => !l.reason_id) ? tr("revalue.reason_each") : null;
 
-  const sheetHead = ["Товар", "Размер", "Количество", "Место", "Было", "Стало", "Изменение", "Сумма изменения"];
+  const sheetHead = [tr("kit.product"), tr("kit.size"), tr("kit.quantity"), tr("common.place"), tr("revalue.was"), tr("revalue.became"), tr("common.change_col"), tr("revalue.change_sum")];
   const sheetLines = lines.map((l) => [
-    `${l.name} · арт. ${l.article}`,
+    tr("common.price_article", { salePrice: l.name, article: l.article }),
     l.size_label ?? "—",
     String(l.qty),
     l.location_code ?? "—",
@@ -489,13 +490,13 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     l.amount === null ? "—" : formatMoney(l.amount, true),
   ]);
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
-  const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
-  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
+  const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
+  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: tr("common.change_history"), head: histHead, rows: histRows }] : undefined);
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
-      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
-      outputFile(s, s.fileName, buildXlsx("Переоценка", sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
+      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], [tr("common.change_history")], histHead, ...histRows] : [])];
+      outputFile(s, s.fileName, buildXlsx(tr("common.revaluation"), sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (PDF файлом — веха В8).
@@ -514,11 +515,11 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
             <DocActions
-              primary={can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" text="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
-              items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : [])]}
+              primary={can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
+              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])]}
             />
           ) : (
-            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref) }] : []), { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: tr("common.print_labels"), text: tr("common.labels"), onClick: () => void (window.location.hash = labelsHref) }] : []), { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />
@@ -528,25 +529,25 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
           {draft && !editable && (
             <Banner kind="info">
-              Черновик сотрудника {doc.author} — только просмотр. {can(env, INFO.draft) ? "Менять можно только свои черновики" : "Менять черновики может сотрудник с правом на них"}
+              {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
           )}
 {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
       {!draft && doc.posted_at && (
-        <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>
-          Новые цены действуют в кассе, количество товара не изменилось.{" "}
-          {doc.labels_printed_at ? `Этикетки напечатаны ${shortDateTime(doc.labels_printed_at).replace(",", " в")}: ` : "Не забудьте напечатать этикетки с новой ценой: "}
-          {can(env, "stock.labels.print") ? <a href={labelsHref}>Печать этикеток ›</a> : "Печать этикеток"}
+        <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
+          {tr("revalue.posted_note")}{" "}
+          {doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
+          {can(env, "stock.labels.print") ? <a href={labelsHref}>{tr("common.print_labels_link")}</a> : tr("common.print_labels")}
         </DoneBanner>
       )}
       {draft && doc.unposted_at && (
-        <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
+        <DoneBanner tone="warn" strong={tr("common.unposted_by", { replace: shortDateTime(doc.unposted_at).replace(",", tr("common.at_time")) })}>
           {doc.unpost_reason ?? ""}
         </DoneBanner>
       )}
       {saveError && (
         <ErrorBanner
-          message={saveState === "conflict" ? `${saveError}. Загрузите переоценку заново` : saveError}
+          message={saveState === "conflict" ? tr("revalue.reload", { saveError }) : saveError}
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
@@ -554,11 +555,11 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       lines={
 <DocSection
-        title={`Позиции · ${lines.length}`}
-        label="Позиции"
+        title={tr("common.positions_count", { lines: lines.length })}
+        label={tr("common.positions_title")}
         tools={
           <>
-            {editable && <ToolButton icon="plusBold" kind="primary" label="Добавить товар" onClick={() => setPanel({ kind: "add" })} />}
+            {editable && <ToolButton icon="plusBold" kind="primary" label={tr("common.add_product")} onClick={() => setPanel({ kind: "add" })} />}
             <ColumnsMenu
               columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
               order={lineView.order}
@@ -576,10 +577,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций нет. Отсканируйте товар или нажмите «+»</div>
+          <div className="uk-ds__empty">{tr("common.no_positions")}</div>
         ) : (
           <DataTable
-            caption="Позиции документа"
+            caption={tr("common.doc_positions")}
             columns={lineColumns}
             rows={lines}
             rowKey={(l) => l.key}
@@ -588,7 +589,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
               // Чужой черновик без права менять — только просмотр (замечание 184).
               if (g) setPanel({ kind: editable ? "edit" : "view", group: g });
             }}
-            rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonOf(l) || "без причины"}`}
+            rowLabel={(l) => tr("common.line_size_reason", { l: l.name, sizeLabel: l.size_label ?? "—", l2: reasonOf(l) || tr("revalue.no_reason") })}
             order={lineView.order}
             hidden={lineView.hidden}
             minWidth={520}
@@ -600,18 +601,18 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 <DocTotals
         empty={noLines}
         items={[
-          { label: "Количество", value: String(totalQty) },
+          { label: tr("kit.quantity"), value: String(totalQty) },
           // Итоги — расчёт сервера; пока черновик не сохранён — «…».
-          { label: "Было в ценах продажи", value: pending ? "…" : formatMoney(doc.total_sale) },
-          { label: "Стало", value: pending ? "…" : formatMoney(doc.total_sale_new ?? doc.total_sale) },
-          { label: "Изменение", value: pending ? "…" : formatMoney(doc.total_change ?? 0, true) },
+          { label: tr("revalue.was_in_sale_prices"), value: pending ? "…" : formatMoney(doc.total_sale) },
+          { label: tr("revalue.became"), value: pending ? "…" : formatMoney(doc.total_sale_new ?? doc.total_sale) },
+          { label: tr("common.change_col"), value: pending ? "…" : formatMoney(doc.total_change ?? 0, true) },
         ]}
       />
       }
       history={
 <DocSection
-        title="История"
-        label="История"
+        title={tr("common.history")}
+        label={tr("common.history")}
         tools={
           <ColumnsMenu
             columns={histColumns.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
@@ -627,9 +628,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             <Skeleton />
           </div>
         ) : history.length === 0 ? (
-          <div className="uk-ds__empty">Записей пока нет</div>
+          <div className="uk-ds__empty">{tr("common.no_records")}</div>
         ) : (
-          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
+          <DataTable caption={tr("common.doc_history")} columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
         )}
       </DocSection>
       }
@@ -666,10 +667,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
       {dialog === "unpost" && (
         <ConfirmDialog
-          title="Отменить проведение переоценки?"
-          text={["Документ станет черновиком. Этикетки с новой ценой нужно будет заменить.", ...unpostNotes].join(" ")}
-          okLabel="Отменить проведение"
-          reasonLabel="Причина отмены"
+          title={tr("revalue.unpost_question")}
+          text={[tr("revalue.unpost_text"), ...unpostNotes].join(" ")}
+          okLabel={tr("common.unpost")}
+          reasonLabel={tr("common.unpost_reason")}
           reasons={unpostReasons}
           blocked={unpostBlocked ?? undefined}
           onConfirm={unpost}
@@ -677,23 +678,23 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title="Провести переоценку" text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_change !== null ? ` · изменение ${doc.total_change > 0 ? "+" : ""}${formatMoney(doc.total_change)} в ценах продажи` : ""}`} okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ConfirmDialog variant="pin" title={tr("revalue.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_change !== null ? tr("revalue.change_line", { totalChange: doc.total_change > 0 ? "+" : "", totalChange2: formatMoney(doc.total_change) }) : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик переоценки${numSuffix(doc.number)}?`} text="Черновик будет удалён. Цены и остатки не изменятся." okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={tr("revalue.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("revalue.delete_draft_text")} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog
           title={title}
           subtitle={metaText}
-          defaultFileName={`Переоценка_${doc.number ?? "новая"}`}
+          defaultFileName={tr("common.revalue_file", { today: doc.number ?? tr("revalue.new_f") })}
           canExcel
           parts={[
-            { key: "form", label: "Акт переоценки", on: true, form: true },
-            { key: "hist", label: "История изменений" },
+            { key: "form", label: tr("revalue.act"), on: true, form: true },
+            { key: "hist", label: tr("common.change_history") },
           ]}
           signatures
-          excelHint="Каждая отмеченная часть — ниже, на том же листе."
+          excelHint={tr("common.parts_below")}
           preview={(s) => (
             <ShareSheet
               settings={s}
@@ -705,7 +706,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
               rows={sheetLines}
               extra={extra(s)}
               date={dmy(doc.doc_date)}
-              sheetName="Переоценка"
+              sheetName={tr("common.revaluation")}
             />
           )}
           onDone={done}

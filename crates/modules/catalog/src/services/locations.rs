@@ -59,7 +59,7 @@ pub async fn list_in(conn: &mut sqlx::PgConnection, store: Uuid) -> AppResult<Ve
 
 /// Новая зона: буква A–Z (или первая свободная) и название («Зал», «Склад»).
 pub async fn create_zone(db: &Db, ctx: &Ctx, z: &NewZone) -> AppResult<ZoneView> {
-    let name = required(&z.name, 40, "Название зоны")?;
+    let name = required(&z.name, 40, i18n::tr("zone-name"))?;
     let store = ctx.device()?.store_id;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -67,15 +67,15 @@ pub async fn create_zone(db: &Db, ctx: &Ctx, z: &NewZone) -> AppResult<ZoneView>
     let letter = match z.letter.as_deref().map(|l| l.trim().to_uppercase()) {
         Some(l) if l.len() == 1 && l.as_bytes()[0].is_ascii_uppercase() => {
             if used.contains(&l) {
-                return Err(AppError::Validation(format!("Зона {l} уже есть")));
+                return Err(AppError::Validation(i18n::t!("zone-exists", l = l)));
             }
             l
         }
-        Some(_) => return Err(AppError::Validation("Буква зоны — одна латинская буква A–Z".into())),
+        Some(_) => return Err(AppError::Validation(i18n::tr("zone-letter").into())),
         None => (b'A'..=b'Z')
             .map(|b| char::from(b).to_string())
             .find(|l| !used.contains(l))
-            .ok_or_else(|| AppError::Validation("Все буквы зон заняты".into()))?,
+            .ok_or_else(|| AppError::Validation(i18n::tr("zone-letters-taken").into()))?,
     };
     let id = Uuid::now_v7();
     r::insert_zone(&mut tx, id, ctx.tenant_id, store, &letter, &name, by).await?;
@@ -100,10 +100,10 @@ pub async fn create_zone(db: &Db, ctx: &Ctx, z: &NewZone) -> AppResult<ZoneView>
 /// «+ Стеллаж»: места по числу полок; без полок — одно место (ТЗ 9.4).
 pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<LocationView>> {
     if !(1..=999).contains(&n.rack) {
-        return Err(AppError::Validation("Номер стеллажа — от 1 до 999".into()));
+        return Err(AppError::Validation(i18n::tr("rack-number-range").into()));
     }
     if !(0..=99).contains(&n.shelves) {
-        return Err(AppError::Validation("Полок — от 0 до 99".into()));
+        return Err(AppError::Validation(i18n::tr("shelf-count-range").into()));
     }
     let description = n
         .description
@@ -112,7 +112,7 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
         .filter(|d| !d.is_empty())
         .map(str::to_owned);
     if description.as_deref().is_some_and(|d| d.chars().count() > 60) {
-        return Err(AppError::Validation("Описание места — до 60 символов".into()));
+        return Err(AppError::Validation(i18n::tr("location-note-length").into()));
     }
     let store = ctx.device()?.store_id;
     let by = ctx.user()?;
@@ -158,7 +158,7 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
         )
         .await
         .map_err(|e| match repo::unique_violation(&e) {
-            Some(_) => AppError::Validation(format!("Место {code} уже есть")),
+            Some(_) => AppError::Validation(i18n::t!("location-exists", code = code)),
             None => AppError::Db(e),
         })?;
         created.push(LocationView {
@@ -188,10 +188,10 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
 
 fn check_place(p: &LocationInput) -> AppResult<Option<String>> {
     if !(1..=999).contains(&p.rack) {
-        return Err(AppError::Validation("Номер стеллажа — от 1 до 999".into()));
+        return Err(AppError::Validation(i18n::tr("rack-number-range").into()));
     }
     if p.shelf.is_some_and(|s| !(1..=99).contains(&s)) {
-        return Err(AppError::Validation("Полка — от 1 до 99 или пусто".into()));
+        return Err(AppError::Validation(i18n::tr("shelf-range").into()));
     }
     let d = p
         .description
@@ -200,7 +200,7 @@ fn check_place(p: &LocationInput) -> AppResult<Option<String>> {
         .filter(|d| !d.is_empty())
         .map(str::to_owned);
     if d.as_deref().is_some_and(|d| d.chars().count() > 60) {
-        return Err(AppError::Validation("Описание места — до 60 символов".into()));
+        return Err(AppError::Validation(i18n::tr("location-note-length").into()));
     }
     Ok(d)
 }
@@ -254,7 +254,7 @@ pub async fn create_location(db: &Db, ctx: &Ctx, p: &LocationInput) -> AppResult
     )
     .await
     .map_err(|e| match repo::unique_violation(&e) {
-        Some(_) => AppError::Validation(format!("Место {code} уже есть")),
+        Some(_) => AppError::Validation(i18n::t!("location-exists", code = code)),
         None => AppError::Db(e),
     })?;
     record(
@@ -294,13 +294,11 @@ pub async fn update_location(db: &Db, ctx: &Ctx, id: Uuid, p: &LocationInput) ->
     let updated = r::update_location(&mut tx, id, zone.id, p.rack, p.shelf, &code, description.as_deref(), by)
         .await
         .map_err(|e| match repo::unique_violation(&e) {
-            Some(_) => AppError::Validation(format!("Место {code} уже есть")),
+            Some(_) => AppError::Validation(i18n::t!("location-exists", code = code)),
             None => AppError::Db(e),
         })?;
     if !updated {
-        return Err(AppError::Validation(
-            "Место не используется — его нельзя изменить".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("location-unused-edit").into()));
     }
     record(
         &mut tx,
@@ -333,12 +331,10 @@ pub async fn disable(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
         return Err(AppError::NotFound);
     }
     if r::products_on(&mut tx, id).await? > 0 {
-        return Err(AppError::Validation(
-            "На месте лежат товары — сначала переложите их".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("location-has-goods").into()));
     }
     if !r::disable(&mut tx, id, by).await? {
-        return Err(AppError::Validation("Место уже не используется".into()));
+        return Err(AppError::Validation(i18n::tr("location-already-unused").into()));
     }
     record(
         &mut tx,

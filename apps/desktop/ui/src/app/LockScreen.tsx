@@ -10,6 +10,7 @@ import {
   EntryScreen,
 } from "@retail/ui-kit";
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "../api/client";
+import { tr } from "../i18n";
 
 /**
  * Экран блокировки (макет LockScreen, ТЗ 8.8): бейдж сканируется и входит сразу, без выбора сотрудника;
@@ -52,7 +53,7 @@ export function LockScreen({
       else if (previous) setSelected((s) => s ?? list.find((u) => u.user_id === previous) ?? null);
     } catch (e) {
       if (e instanceof RequestError && e.code === "device_unknown") onDeviceRevoked();
-      else setLoadError(e instanceof RequestError ? e.message : "Не удалось загрузить сотрудников");
+      else setLoadError(e instanceof RequestError ? e.message : tr("app.staff_load_failed"));
     }
   }, [deviceToken, onDeviceRevoked, previous]);
 
@@ -63,7 +64,7 @@ export function LockScreen({
   const fail = (e: unknown) => {
     setPin("");
     if (e instanceof RequestError && e.code === "device_unknown") onDeviceRevoked();
-    else setError(e instanceof RequestError ? e.message : "Не удалось войти");
+    else setError(e instanceof RequestError ? e.message : tr("app.login_failed"));
   };
 
   const submitPin = async () => {
@@ -87,7 +88,7 @@ export function LockScreen({
     try {
       onLogin(await api.loginBadge(deviceToken, code), null);
     } catch (e) {
-      if (e instanceof RequestError && e.status === 401 && e.code === "unauthorized") setError("Бейдж не найден или не действует");
+      if (e instanceof RequestError && e.status === 401 && e.code === "unauthorized") setError(tr("app.badge_invalid"));
       else fail(e);
     } finally {
       setBusy(false);
@@ -95,10 +96,10 @@ export function LockScreen({
   });
 
   return (
-    <EntryScreen title="Вход в систему" lead={reason ?? storeName}>
-        <section className="uk-card uk-lock-card" aria-label="Вход">
-          <span className="uk-lock-card__title">Отсканируйте свой бейдж</span>
-          <span className="uk-lock-card__sub">или выберите себя и введите PIN-код</span>
+    <EntryScreen title={tr("app.login_title")} lead={reason ?? storeName}>
+        <section className="uk-card uk-lock-card" aria-label={tr("app.login")}>
+          <span className="uk-lock-card__title">{tr("app.scan_your_badge")}</span>
+          <span className="uk-lock-card__sub">{tr("app.or_pick_yourself")}</span>
           {loadError ? (
             <ErrorBanner message={loadError} onRetry={() => void load()} />
           ) : users === null ? (
@@ -108,7 +109,7 @@ export function LockScreen({
           ) : (
             <div className="uk-lock-card__user">
               <Select
-                label="Сотрудник"
+                label={tr("common.employee")}
                 value={selected?.user_id ?? ""}
                 onChange={(e) => {
                   setSelected(users.find((u) => u.user_id === e.target.value) ?? null);
@@ -116,7 +117,7 @@ export function LockScreen({
                   setError(null);
                 }}
               >
-                {users.length > 1 && <option value="">Выберите себя</option>}
+                {users.length > 1 && <option value="">{tr("app.pick_yourself")}</option>}
                 {users.map((u) => (
                   <option key={u.user_id} value={u.user_id}>
                     {u.display_name} — {u.role_name}
@@ -130,7 +131,7 @@ export function LockScreen({
           <PinEntry place="entry" value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
           {onCancel && (
             <Button variant="text" onClick={onCancel}>
-              Отмена
+              {tr("kit.cancel")}
             </Button>
           )}
         </section>

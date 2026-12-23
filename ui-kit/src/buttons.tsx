@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { tr } from "./i18n";
 
 /**
  * Сегменты (§8.3, ADR-0036 п. 1): выбор одного из 2–4 вариантов — тема, масштаб, меню, «С ошибками / Все»,
@@ -114,12 +115,12 @@ export function DisclosureHead({
 
 /** Все виды кнопок — для витрины и проверки стилей (ADR-0036 п. 1). */
 export const BUTTON_KINDS = [
-  ["Главная", "primary", "«Провести», «Сохранить», «Добавить в приход», «+»"],
-  ["Вторичная", "secondary", "«Отмена», «Закрыть», «Изменить», «Этикетки»"],
-  ["Опасная", "danger", "«Удалить», «Отменить проведение», «Убрать из документа», «Отвязать»"],
-  ["Текстовая", "text", "«Сбросить фильтры», «Снять выбор», «+ Добавить характеристику», «Отменить» в полосе «Удалено»"],
-  ["Значок", "icon", "⚙, «Поделиться», «⋯», «×» у строки, «Назад / Вперёд»"],
-  ["Сегменты", "segmented", "тема, масштаб, меню, «С ошибками / Все», цена на этикетке, «свои / все»"],
-  ["Таблетка", "pill", "размеры, причины списания и переоценки"],
-  ["Плитка выбора", "tile", "только «Вид этикетки»"],
+  [tr("kit.home"), "primary", tr("kit.b_primary_ex")],
+  [tr("kit.b_secondary"), "secondary", tr("kit.b_secondary_ex")],
+  [tr("kit.b_danger"), "danger", tr("kit.b_danger_ex")],
+  [tr("kit.b_text"), "text", tr("kit.b_text_ex")],
+  [tr("kit.b_icon"), "icon", tr("kit.b_icon_ex")],
+  [tr("kit.b_segments"), "segmented", tr("kit.b_segments_ex")],
+  [tr("kit.b_pill"), "pill", tr("kit.b_pill_ex")],
+  [tr("kit.b_tile"), "tile", tr("kit.b_tile_ex")],
 ] as const;

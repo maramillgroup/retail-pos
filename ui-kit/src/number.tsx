@@ -1,5 +1,6 @@
 import { currencySign } from "./format";
 import { createContext, useContext, type InputHTMLAttributes } from "react";
+import { tr } from "./i18n";
 
 /**
  * Общее числовое поле (замечание 1 к b1.3, ADR-0033): деньги, проценты, количество — одним правилом на всех экранах.
@@ -69,22 +70,22 @@ export function numberText(raw: string): string {
 export function numberError(text: string, rules: NumberRules): string | null {
   const t = text.replace(/[\s\u00a0]/g, "");
   if (!t) return null;
-  if (!ALLOWED.test(text)) return rules.decimals > 0 ? "Только цифры и одна запятая или точка" : "Только цифры";
+  if (!ALLOWED.test(text)) return rules.decimals > 0 ? tr("kit.num_one_sep") : tr("kit.num_digits");
   const norm = t.replace(/\./g, ",").replace(/-/g, "−");
   const minus = norm.startsWith("−");
   const body = minus ? norm.slice(1) : norm;
-  if (body.includes("−")) return "Минус — только в начале";
-  if (minus && !rules.signed) return "Без минуса";
+  if (body.includes("−")) return tr("kit.num_minus_start");
+  if (minus && !rules.signed) return tr("kit.num_no_minus");
   const parts = body.split(",");
-  if (parts.length > 2) return "Один разделитель: запятая или точка";
-  if (!/^\d+$/.test(parts[0] || "0") || (parts.length === 2 && !/^\d*$/.test(parts[1]))) return "Только цифры";
-  if (parts.length === 2 && rules.decimals === 0) return "Только целое число";
-  if (parts.length === 2 && parts[1].length > rules.decimals) return `Не больше ${rules.decimals} ${rules.decimals === 1 ? "знака" : "знаков"} после запятой`;
+  if (parts.length > 2) return tr("kit.num_single_sep");
+  if (!/^\d+$/.test(parts[0] || "0") || (parts.length === 2 && !/^\d*$/.test(parts[1]))) return tr("kit.num_digits");
+  if (parts.length === 2 && rules.decimals === 0) return tr("kit.num_integer");
+  if (parts.length === 2 && parts[1].length > rules.decimals) return tr("kit.num_max_decimals", { decimals: rules.decimals, decimals2: rules.decimals === 1 ? tr("kit.sign_few") : tr("kit.sign_many") });
   const v = (minus ? -1 : 1) * Number(`${parts[0] || "0"}.${parts[1] ?? ""}`);
   // Число с единицей не разрывается: «100 000 000 ₸» — одной строкой (замечание 77).
   const limit = (n: number) => `${show(n)}${rules.unit ? ` ${rules.unit}` : ""}`.replace(/ /g, "\u00a0");
-  if (rules.max !== undefined && v > rules.max) return `Не больше ${limit(rules.max)}`;
-  if (rules.min !== undefined && v < rules.min) return `Не меньше ${limit(rules.min)}`;
+  if (rules.max !== undefined && v > rules.max) return tr("kit.num_max", { max: limit(rules.max) });
+  if (rules.min !== undefined && v < rules.min) return tr("kit.num_min", { min: limit(rules.min) });
   return null;
 }
 

@@ -1,4 +1,4 @@
-import { validateNewPin } from "./ChangePin";
+import { pinField, validateNewPin } from "./ChangePin";
 import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode } from "./prefs";
 import { scanOpensCard } from "./scan";
 import { defaultSection, sectionFromHash } from "./sections";
@@ -34,6 +34,12 @@ describe("смена PIN", () => {
     expect(validateNewPin("5937", "4821", "4822")).toMatch(/не совпадают/);
     expect(validateNewPin("4821", "4821", "4821")).toMatch(/совпадает с текущим/);
     expect(validateNewPin("5937", "4821", "4821")).toBeNull();
+    expect([pinField("12", "4821", "4821"), pinField("5937", "482", "482"), pinField("5937", "4821", "4822"), pinField("4821", "4821", "4821")]).toEqual([
+      "current",
+      "next",
+      "repeat",
+      "next",
+    ]);
   });
 });
 

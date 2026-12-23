@@ -136,20 +136,20 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
             if let Some([added, removed, qty, header]) = acc {
                 let mut text: Vec<String> = Vec::new();
                 if !header.is_empty() {
-                    text.push(format!("шапка: {}", header.join(", ")));
+                    text.push(i18n::t!("audit-header", list = header.join(", ")));
                 }
                 if !added.is_empty() {
-                    text.push(format!("добавлено: {}", added.join(", ")));
+                    text.push(i18n::t!("audit-added", list = added.join(", ")));
                 }
                 if !removed.is_empty() {
-                    text.push(format!("убрано: {}", removed.join(", ")));
+                    text.push(i18n::t!("audit-removed", list = removed.join(", ")));
                 }
                 if !qty.is_empty() {
-                    text.push(format!("количество: {}", qty.join(", ")));
+                    text.push(i18n::t!("audit-qty", list = qty.join(", ")));
                 }
                 // Старые записи без подробностей — «изменён черновик», а не «позиций: 0» (замечание 295).
                 h.comment = Some(if text.is_empty() {
-                    "изменён черновик".to_owned()
+                    i18n::tr("audit-draft-changed").to_owned()
                 } else {
                     text.join("; ")
                 });
@@ -172,13 +172,11 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
         Some(DocType::Receipt) => false,
         Some(DocType::Revalue) => true,
         _ => {
-            return Err(AppError::Validation(
-                "Этикетки печатаются по приходу или переоценке".into(),
-            ));
+            return Err(AppError::Validation(i18n::tr("labels-by-document").into()));
         }
     };
     if d.status != "posted" {
-        return Err(AppError::Validation("Этикетки печатаются после проведения".into()));
+        return Err(AppError::Validation(i18n::tr("labels-after-posting").into()));
     }
     let lines = docs::lines(&mut tx, id).await?;
     // «Было» для этикетки «Акция» — только у уценки и не при «Ошибке в цене» (ADR-0023 п. 3).
@@ -222,7 +220,7 @@ pub async fn labels(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<LabelItem>> {
 /// `by_stock` — этикеток столько, сколько размера на складе (1–999), а не по одной (замечание 22 к b1.3).
 pub async fn labels_of(db: &Db, ctx: &Ctx, sku_ids: &[Uuid], by_stock: bool) -> AppResult<Vec<LabelItem>> {
     if sku_ids.len() > 500 {
-        return Err(AppError::Validation("Не больше 500 размеров за раз".into()));
+        return Err(AppError::Validation(i18n::tr("labels-max").into()));
     }
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -319,10 +317,10 @@ pub async fn label_fields(db: &Db, ctx: &Ctx) -> AppResult<Vec<LabelFields>> {
 /// Запомнить поля вида для магазина (ADR-0025 п. 5).
 pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult<Vec<LabelFields>> {
     if !LABEL_KINDS.contains(&f.kind.as_str()) {
-        return Err(AppError::Validation("Нет такого вида этикетки".into()));
+        return Err(AppError::Validation(i18n::tr("label-kind-unknown").into()));
     }
     if let Some(bad) = f.fields.iter().find(|x| !LABEL_FIELDS.contains(&x.as_str())) {
-        return Err(AppError::Validation(format!("Нет такого поля этикетки: {bad}")));
+        return Err(AppError::Validation(i18n::t!("label-field-unknown", bad = bad)));
     }
     let store = ctx.device()?.store_id;
     let by = ctx.user()?;
@@ -361,7 +359,7 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> Ap
         .ok_or(AppError::NotFound)?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
     if h.status != "posted" {
-        return Err(AppError::Validation("Этикетки печатаются после проведения".into()));
+        return Err(AppError::Validation(i18n::tr("labels-after-posting").into()));
     }
     docs::set_labels_printed(&mut tx, id, now_micros()).await?;
     record(

@@ -48,10 +48,10 @@ mod imp {
 #[cfg(not(any(target_os = "macos", windows)))]
 mod imp {
     pub fn get() -> Result<Option<String>, String> {
-        Err("нет хранилища ОС".into())
+        Err(i18n::tr("secret-no-store").into())
     }
 
     pub fn set(_: Option<String>) -> Result<(), String> {
-        Err("нет хранилища ОС".into())
+        Err(i18n::tr("secret-no-store").into())
     }
 }

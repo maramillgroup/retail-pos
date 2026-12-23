@@ -25,23 +25,23 @@ pub struct Source {
 pub enum StockError {
     #[error(transparent)]
     Money(#[from] MoneyError),
-    #[error("количество должно быть больше нуля")]
+    #[error("{}", i18n::tr("domain-qty-must-be-positive"))]
     QtyNotPositive,
-    #[error("закупочная цена не может быть отрицательной")]
+    #[error("{}", i18n::tr("domain-cost-negative"))]
     NegativeCost,
-    #[error("недостаточно остатка: есть {available}, нужно {requested}")]
+    #[error("{}", i18n::t!("domain-stock-short", available = .available, requested = .requested))]
     Insufficient { available: i64, requested: i64 },
-    #[error("партия не найдена")]
+    #[error("{}", i18n::tr("domain-batch-not-found"))]
     UnknownBatch,
-    #[error("партия прихода уже расходовалась — отмена проведения невозможна")]
+    #[error("{}", i18n::tr("domain-batch-spent"))]
     BatchConsumed,
-    #[error("нет партий для оценки себестоимости")]
+    #[error("{}", i18n::tr("domain-no-batches"))]
     NoCostBasis,
-    #[error("выдача по этому документу не найдена")]
+    #[error("{}", i18n::tr("domain-issue-not-found"))]
     UnknownIssue,
-    #[error("возвращается больше, чем было продано: продано {sold}, уже возвращено {returned}, возврат {requested}")]
+    #[error("{}", i18n::t!("domain-return-too-many", sold = .sold, returned = .returned, requested = .requested))]
     ReturnExceedsSold { sold: i64, returned: i64, requested: i64 },
-    #[error("доставку не к чему отнести")]
+    #[error("{}", i18n::tr("domain-delivery-no-lines"))]
     NothingToAllocate,
 }
 

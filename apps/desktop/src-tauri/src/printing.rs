@@ -181,7 +181,7 @@ mod platform {
             })
             .map_err(|e| e.to_string())?;
         rx.await
-            .map_err(|_| "Печать не ответила — попробуйте ещё раз".to_string())?
+            .map_err(|_| i18n::tr("print-no-answer").to_string())?
     }
 
     unsafe fn start(
@@ -214,7 +214,7 @@ mod platform {
             match NSPrinter::printerWithName(&NSString::from_str(name)) {
                 Some(p) => info.setPrinter(&p),
                 None => {
-                    let _ = tx.send(Err(format!("Принтер «{name}» не найден — выберите другой")));
+                    let _ = tx.send(Err(i18n::t!("print-printer-not-found", name = name)));
                     return;
                 }
             }
@@ -236,7 +236,7 @@ mod platform {
             op.setShowsProgressPanel(dialog);
             op.setCanSpawnSeparateThread(true);
             let Some(w) = view.window() else {
-                let _ = tx.send(Err("Окно программы не найдено".into()));
+                let _ = tx.send(Err(i18n::tr("print-window-not-found").into()));
                 return;
             };
             KEEP.with(|k| k.borrow_mut().retain(|d| d.ivars().borrow().is_some()));
@@ -402,10 +402,10 @@ mod platform {
                                     match (hr, status) {
                                         (Ok(()), COREWEBVIEW2_PRINT_STATUS_SUCCEEDED) => Ok(PrintOutcome::Printed),
                                         (Ok(()), COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE) => {
-                                            Err("Принтер недоступен — проверьте, что он включён и подключён".into())
+                                            Err(i18n::tr("print-printer-unavailable").into())
                                         }
-                                        (Ok(()), _) => Err("Принтер не принял задание".into()),
-                                        (Err(e), _) => Err(format!("Печать не удалась: {e}")),
+                                        (Ok(()), _) => Err(i18n::tr("print-job-rejected").into()),
+                                        (Err(e), _) => Err(i18n::t!("print-failed", e = e)),
                                     },
                                 );
                                 Ok(())
@@ -415,12 +415,12 @@ mod platform {
                     }
                 })();
                 if let Err(e) = r {
-                    send(&fail, Err(format!("Печать не удалась: {e}")));
+                    send(&fail, Err(i18n::t!("print-failed", e = e)));
                 }
             })
             .map_err(|e| e.to_string())?;
         rx.await
-            .map_err(|_| "Печать не ответила — попробуйте ещё раз".to_string())?
+            .map_err(|_| i18n::tr("print-no-answer").to_string())?
     }
 
     pub async fn pdf(window: &WebviewWindow, paper: Option<Paper>, path: String) -> Result<bool, String> {
@@ -442,7 +442,7 @@ mod platform {
                                     if hr.is_ok() && ok {
                                         Ok(true)
                                     } else {
-                                        Err("PDF не сохранился — попробуйте ещё раз".into())
+                                        Err(i18n::tr("pdf-not-saved").into())
                                     },
                                 );
                                 Ok(())
@@ -452,12 +452,12 @@ mod platform {
                     }
                 })();
                 if let Err(e) = r {
-                    send(&fail, Err(format!("PDF не сохранился: {e}")));
+                    send(&fail, Err(i18n::t!("pdf-not-saved-because", e = e)));
                 }
             })
             .map_err(|e| e.to_string())?;
         rx.await
-            .map_err(|_| "PDF не сохранился — попробуйте ещё раз".to_string())?
+            .map_err(|_| i18n::tr("pdf-not-saved").to_string())?
     }
 }
 
@@ -481,6 +481,6 @@ mod platform {
     }
 
     pub async fn pdf(_window: &WebviewWindow, _paper: Option<Paper>, _path: String) -> Result<bool, String> {
-        Err("Сохранение PDF в этой системе не поддерживается".into())
+        Err(i18n::tr("pdf-unsupported").into())
     }
 }

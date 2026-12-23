@@ -37,6 +37,8 @@ import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { useServerValue } from "../totals";
 import { compress, usePhotos } from "./photos";
+import { tr, trForms } from "../../../i18n";
+import { BARCODE_WORD } from "../../../i18n/data";
 
 /**
  * Панель «Добавить товар» / «Изменить товар» прихода (макет Receipt 02-add, 05-row-panel; ТЗ 9.4 «Форма товара»;
@@ -152,7 +154,7 @@ export function ProductPanel({
   const [place, setPlace] = useState("");
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [note, setNote] = useState("Если товар уже есть — найдите его, поля заполнятся сами. Иначе заполните карточку ниже.");
+  const [note, setNote] = useState(tr("receipt.panel_hint"));
   const [error, setError] = useState<string | null>(null);
   // Ошибки у полей — все сразу (замечание 2 к b1.2); `error` — ответ сервера.
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -242,7 +244,7 @@ export function ProductPanel({
           await showFound(c, stock, mode.kind === "add" ? mode.scan?.skuId : undefined, () => live);
         }
       } catch {
-        if (live) setError("Не удалось загрузить товар. Закройте панель и откройте снова");
+        if (live) setError(tr("common.product_load_failed_reopen"));
       } finally {
         if (live) setLoading(false);
       }
@@ -312,7 +314,7 @@ export function ProductPanel({
     const u = refs.units.find((x) => x.code === code);
     return u && u.plural_forms.length === 3 ? `${n} ${plural(n, u.plural_forms as [string, string, string])}` : `${n} ${u?.name_short ?? ""}`.trim();
   };
-  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
+  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : trForms("common.piece_forms")) as [string, string, string];
   // Неверное количество (100 000, 1,5) в итог не входит (замечание 170).
   const total = sizes.reduce((a, s) => a + (badQty.has(s.key) ? 0 : s.qty), 0);
   // Общее числовое поле: правила магазина (тиыны, до 100 000 000 ₸), ошибка у поля (замечание 1 к b1.3).
@@ -361,7 +363,7 @@ export function ProductPanel({
     setPrice(money(first?.sale_price ?? c.sale_price));
     setPlace(placeCode(first?.location_id ?? c.location_id) || c.location_code || "");
     const inDoc = lines.reduce((n, l) => n + l.qty, 0);
-    if (mode.kind === "add") setNote(inDoc ? `Уже в приходе: ${inDoc}. Количество ниже — вместе с ним` : "Укажите количество по размерам");
+    if (mode.kind === "add") setNote(inDoc ? tr("receipt.already_in_doc", { inDoc }) : tr("receipt.enter_qty_by_size"));
   };
 
   // Скан штрихкода в открытой панели — сразу этот товар и размер (+1), где бы ни был курсор (ТЗ 9.4).
@@ -373,7 +375,7 @@ export function ProductPanel({
       const stock = (await api.searchProducts(session, c.article)).find((p) => p.product_id === c.id) ?? null;
       await showFound(c, stock, b.sku_id);
     } catch {
-      setError(`Штрихкод ${code} не найден — найдите товар по названию или заведите новый`);
+      setError(tr("receipt.barcode_find_or_create", { code }));
     } finally {
       setLoading(false);
     }
@@ -385,7 +387,7 @@ export function ProductPanel({
     try {
       await showFound(await api.product(session, p.product_id), p);
     } catch {
-      setError("Не удалось загрузить товар");
+      setError(tr("common.load_one_failed"));
     } finally {
       setLoading(false);
     }
@@ -398,7 +400,7 @@ export function ProductPanel({
       const ref = await api.uploadFile(session, await compress(f));
       setPhotoIds((p) => [...p, ref.id]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Фото не загрузилось");
+      setError(e instanceof Error ? e.message : tr("common.photo_not_loaded"));
     } finally {
       setUploading(false);
     }
@@ -431,29 +433,29 @@ export function ProductPanel({
     const e: Record<string, string> = {};
     if (!found) {
       // Своя характеристика не повторяет поле карточки и другую свою — без учёта регистра (замечание 51 к b1.2).
-      const own = ["название", "артикул", "категория", "тип", "пол", "сезон", "цвет", "материал", "бренд", "страна", "описание"];
+      const own = [tr("receipt.f_name"), tr("receipt.f_article"), tr("receipt.f_category"), tr("receipt.f_type"), tr("receipt.f_gender"), tr("receipt.f_season"), tr("receipt.f_color"), tr("receipt.f_material"), tr("receipt.f_brand"), tr("receipt.f_country"), tr("receipt.f_description")];
       card.attributes.forEach((a, i) => {
         const n = a.name.trim().toLowerCase();
         if (!n) return;
-        if (own.includes(n)) e[`attr:${i}`] = `«${a.name.trim()}» уже есть в карточке — заполните это поле выше`;
-        else if (card.attributes.some((b, k) => k < i && b.name.trim().toLowerCase() === n)) e[`attr:${i}`] = `Характеристика «${a.name.trim()}» уже добавлена`;
+        if (own.includes(n)) e[`attr:${i}`] = tr("receipt.attr_is_field", { a: a.name.trim() });
+        else if (card.attributes.some((b, k) => k < i && b.name.trim().toLowerCase() === n)) e[`attr:${i}`] = tr("receipt.attr_twice", { a: a.name.trim() });
       });
-      if (!card.name.trim()) e.name = "Введите название";
-      if (!card.article.trim()) e.article = "Введите артикул";
+      if (!card.name.trim()) e.name = tr("common.enter_name");
+      if (!card.article.trim()) e.article = tr("common.enter_article");
       // «Тип» необязателен — одно правило с карточкой товара и загрузкой из Excel (ADR-0028 п. 2; замечание 18 к b1.5).
     }
-    if (badQty.size > 0) e.sizes = "Исправьте количество в размерах: целое число от 1 до 999";
-    else if (total === 0) e.sizes = "Укажите количество хотя бы по одному размеру";
+    if (badQty.size > 0) e.sizes = tr("receipt.fix_size_qty");
+    else if (total === 0) e.sizes = tr("receipt.qty_one_size");
     // Неверное число уже подсвечено у самого поля — здесь только «пусто» и «ноль».
     const numErr = Boolean(numberError(cost, mr) || numberError(price, mr));
-    if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = "Закупочная цена должна быть больше нуля — или оставьте поле пустым";
-    if (!numberError(price, mr) && priceT === null) e.price = "Введите цену продажи";
-    if (sizes.some((s) => s.qty > 999)) e.sizes = "Количество по размеру — не больше 999";
-    if (place.trim() && !loc) e.place = `Места «${place.trim()}» нет. Выберите из списка`;
+    if (!numberError(cost, mr) && cost.trim() && (costT === null || costT <= 0)) e.cost = tr("receipt.cost_positive");
+    if (!numberError(price, mr) && priceT === null) e.price = tr("common.enter_sale_price");
+    if (sizes.some((s) => s.qty > 999)) e.sizes = tr("receipt.size_qty_max");
+    if (place.trim() && !loc) e.place = tr("common.place_unknown", { place: place.trim() });
     for (const [k, m] of Object.entries(errs)) if (k.startsWith("code:")) e[k] = m;
     for (const z of sizes) {
       const bad = z.factory.trim() ? barcodeError(z.factory) : null;
-      if (bad && !e[`code:${z.key}`]) e[`code:${z.key}`] = `Размер ${z.label}: ${bad}`;
+      if (bad && !e[`code:${z.key}`]) e[`code:${z.key}`] = tr("receipt.size_error", { z: z.label, bad });
     }
     setErrs(e);
     if (Object.keys(e).length > 0 || numErr || hit) return scrollToFirstError();
@@ -463,11 +465,11 @@ export function ProductPanel({
     const warn: string[] = [];
     // Ответа о наценке ещё нет (нажали сразу после ввода) — спросить сервер сейчас.
     const m = markupArgs ? (markup ?? (await api.markup(session, costT ?? 0, priceT).catch(() => null))) : null;
-    if (m && m.bp !== null && m.bp > 50_000) warn.push(`Наценка ${Math.round(m.bp / 100)} % — больше 500 %.`);
-    if (m && m.sum < 0) warn.push(`Цена продажи ниже закупочной на ${formatMoney(-m.sum)}.`);
-    if (sizes.some((s) => s.qty > 100)) warn.push("По размеру больше 100 — проверьте количество.");
+    if (m && m.bp !== null && m.bp > 50_000) warn.push(tr("receipt.markup_over_500", { bp: Math.round(m.bp / 100) }));
+    if (m && m.sum < 0) warn.push(tr("receipt.below_cost", { sum: formatMoney(-m.sum) }));
+    if (sizes.some((s) => s.qty > 100)) warn.push(tr("receipt.size_over_100"));
     if (found && priceT !== found.card.sale_price)
-      warn.push(`Цена продажи изменится на весь остаток товара: было ${formatMoney(found.card.sale_price)}, станет ${formatMoney(priceT)}. Изменение вступит при проведении прихода с PIN-кодом.`);
+      warn.push(tr("receipt.price_change_all", { salePrice: formatMoney(found.card.sale_price), priceT: formatMoney(priceT) }));
     if (warn.length > 0 && !markupChecked.current) return setAskMarkup(warn);
     markupChecked.current = false;
     if (found) {
@@ -508,9 +510,9 @@ export function ProductPanel({
       if (mode.kind === "edit") await onSubmitReplace(mode.productId, body);
       else await onSubmitNew(body);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Не удалось сохранить товар";
+      const msg = e instanceof Error ? e.message : tr("common.product_save_failed");
       // Ошибка штрихкода от сервера — у таблицы размеров, панель не прыгает наверх (замечание 8 к b1.4).
-      if (/штрихкод/i.test(msg)) {
+      if (BARCODE_WORD.test(msg)) {
         setErrs((x) => ({ ...x, "code:server": msg }));
         scrollToFirstError();
       } else setError(msg);
@@ -549,7 +551,7 @@ export function ProductPanel({
         required={opts.required}
         error={opts.err ? errs[opts.err] : null}
         // Пустое обязательное поле — ошибка сразу при выходе (замечание 38 к b1.6).
-        check={opts.required ? () => (value.trim() ? null : `Введите ${label.toLowerCase()}`) : undefined}
+        check={opts.required ? () => (value.trim() ? null : tr("common.enter_field", { label: label.toLowerCase() })) : undefined}
       >
         {(id) =>
           opts.list ? (
@@ -569,7 +571,7 @@ export function ProductPanel({
       {(id) => (
         <SelectBox id={id} value={value} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
           {/* Пол и сезон необязательны (ADR-0028 п. 2). */}
-          {[["", "не указан"] as [string, string], ...options].map(([v, t]) => (
+          {[["", tr("common.not_specified_m")] as [string, string], ...options].map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
@@ -585,12 +587,12 @@ export function ProductPanel({
     if (!c) return;
     // Неверный код (контрольная цифра, кириллица, пробел) — у поля сразу при выходе (замечание 8 к b1.4).
     const bad = barcodeError(c);
-    if (bad) return setErrs((e) => ({ ...e, [`code:${key}`]: `Размер ${sizes.find((x) => x.key === key)?.label ?? ""}: ${bad}` }));
+    if (bad) return setErrs((e) => ({ ...e, [`code:${key}`]: tr("receipt.size_error", { z: sizes.find((x) => x.key === key)?.label ?? "", bad }) }));
     const twin = sizes.find((x) => x.key !== key && x.factory.trim() === c);
-    if (twin) return setErrs((e) => ({ ...e, [`code:${key}`]: `Штрихкод ${c} уже введён у размера ${twin.label}` }));
+    if (twin) return setErrs((e) => ({ ...e, [`code:${key}`]: tr("receipt.barcode_twin_size", { c, twin: twin.label }) }));
     try {
       const b = await api.barcode(session, c);
-      setErrs((e) => ({ ...e, [`code:${key}`]: `Штрихкод ${c} уже есть у товара «${b.name}»${b.size_label ? `, размер ${b.size_label}` : ""}` }));
+      setErrs((e) => ({ ...e, [`code:${key}`]: tr("receipt.barcode_twin_product", { c, b: b.name, sizeLabel: b.size_label ? tr("common.size_suffix", { sizeLabel: b.size_label }) : "" }) }));
     } catch {
       // Не найден — код свободен.
     }
@@ -611,8 +613,8 @@ export function ProductPanel({
     stock: `${s.stock ?? 0} ${plural(s.stock ?? 0, forms)}`,
     barcode: s.barcode ?? (
       <input
-        aria-label={`Заводской штрихкод, размер ${s.label}`}
-        placeholder="создастся сам"
+        aria-label={tr("receipt.factory_barcode_size", { s: s.label })}
+        placeholder={tr("common.auto_created")}
         value={s.factory}
         inputMode="numeric"
         aria-invalid={errs[`code:${s.key}`] ? true : undefined}
@@ -626,8 +628,8 @@ export function ProductPanel({
     ),
     ntin: editable ? (
       <input
-        aria-label={`Код НКТ, размер ${s.label}`}
-        placeholder="необязательно"
+        aria-label={tr("receipt.ntin_size", { s: s.label })}
+        placeholder={tr("common.optional")}
         value={s.ntin}
         inputMode="numeric"
         onChange={(e) => setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, ntin: e.target.value.replace(/\s/g, "") } : x)))}
@@ -643,17 +645,17 @@ export function ProductPanel({
     onInvalid: (bad) => setBadQty((b) => (bad === b.has(s.key) ? b : bad ? new Set([...b, s.key]) : new Set([...b].filter((k) => k !== s.key)))),
   }));
 
-  const title = mode.kind === "edit" ? "Изменить товар" : "Добавить товар";
+  const title = mode.kind === "edit" ? tr("common.edit_product") : tr("common.add_product");
   const subtitle =
     mode.kind === "edit"
       ? // Стёрли название — без «· в этом приходе» с точкой в начале (замечание 45 к b1.6).
-        [ro?.name ?? card.name.trim(), "в этом приходе"].filter(Boolean).join(" · ")
+        [ro?.name ?? card.name.trim(), tr("receipt.in_this_receipt")].filter(Boolean).join(" · ")
       : found
-        ? "Товар из базы: укажите размеры и количество"
-        : "Новый товар: заполните карточку, размеры и цены";
+        ? tr("receipt.known_product")
+        : tr("receipt.new_product_hint");
   // Неверное количество в каком-то размере — итог не показывается, он был бы неправдой (замечание 15 к b1.5).
   const okLabel =
-    badQty.size > 0 || total === 0 ? (mode.kind === "edit" ? "Сохранить" : "Добавить в приход") : mode.kind === "edit" ? `Сохранить · ${total} ${plural(total, forms)}` : `Добавить в приход · ${total}`;
+    badQty.size > 0 || total === 0 ? (mode.kind === "edit" ? tr("kit.save") : tr("receipt.add_to_receipt")) : mode.kind === "edit" ? tr("common.save_total", { total, forms: plural(total, forms) }) : tr("receipt.add_to_receipt_total", { total });
 
   return (
     <FormPanel
@@ -661,14 +663,14 @@ export function ProductPanel({
       subtitle={subtitle}
       onClose={onClose}
       // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
-      remove={mode.kind === "edit" ? { label: "Убрать из документа", onClick: () => onRemove(mode.productId) } : undefined}
+      remove={mode.kind === "edit" ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(mode.productId) } : undefined}
       total={`${total} ${plural(total, forms)}`}
       // Кнопка не гаснет: нажатие показывает все ошибки сразу, курсор — к первой сверху (замечание 168).
       primary={{ label: okLabel, disabled: busy || loading, checksAll: true, onClick: () => void submit() }}
     >
       {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
       {loading && (
-        <div className="uk-sp__loading" aria-busy="true" aria-label="Загрузка товара">
+        <div className="uk-sp__loading" aria-busy="true" aria-label={tr("common.loading_one")}>
           <Skeleton />
           <Skeleton />
           <Skeleton />
@@ -679,19 +681,19 @@ export function ProductPanel({
         <div className="uk-sp__find">
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе (ТЗ 9.4). */}
           <ProductSearch
-            label="Найти в базе"
-            placeholder="Уже есть в базе? Артикул, название или штрихкод"
+            label={tr("receipt.find_in_base")}
+            placeholder={tr("receipt.find_in_base_hint")}
             search={(q) => api.searchProducts(session, q)}
             exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
             keyOf={(p) => p.product_id}
             onPick={(p) => void pick(p)}
             onCode={(code) => void openByCode(code)}
-            empty="Не нашли — заполните карточку нового товара ниже"
+            empty={tr("receipt.not_found_fill")}
             renderRow={(p) => (
               <ProductResult
                 name={p.name}
                 // С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6).
-                meta={[`арт. ${p.article}`, p.product_type, `на складе ${stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code)}`].filter(Boolean).join(" · ")}
+                meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("receipt.on_stock_unit", { unitCode: stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code) })].filter(Boolean).join(" · ")}
               />
             )}
           />
@@ -703,19 +705,19 @@ export function ProductPanel({
           {error}
         </span>
       )}
-      <PanelSection title="Фото">
+      <PanelSection title={tr("common.photo")}>
         <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
       </PanelSection>
-      <PanelSection title="Товар">
-        {text("Название", ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: "например, Ботильоны замша", err: "name", max: 160 })}
-        <PanelRow label="Артикул" required error={errs.article}>
+      <PanelSection title={tr("kit.product")}>
+        {text(tr("common.name"), ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: tr("receipt.name_example"), err: "name", max: 160 })}
+        <PanelRow label={tr("common.article")} required error={errs.article}>
           {(id) => (
             <input
               id={id}
               ref={articleRef}
               type="text"
               value={ro?.article ?? card.article}
-              placeholder="как у поставщика"
+              placeholder={tr("receipt.as_supplier")}
               disabled={!editable}
               aria-invalid={articleHit ? true : undefined}
               aria-describedby={articleHit ? `${ids}-article-hit` : undefined}
@@ -732,7 +734,7 @@ export function ProductPanel({
         {articleHit && (
           <div className="uk-cf__error uk-sp__hit" id={`${ids}-article-hit`} role="alert">
             <span>
-              Артикул {articleHit.article} уже есть: «{articleHit.name}»
+              {tr("common.article")} {articleHit.article} {tr("receipt.already_have")}{articleHit.name}»
             </span>
             <Button
               variant="secondary" size="lg"
@@ -742,14 +744,14 @@ export function ProductPanel({
                 void pick(hit);
               }}
             >
-              Взять найденный товар
+              {tr("receipt.take_found")}
             </Button>
           </div>
         )}
         {!editable ? (
-          <PanelValue label="Категория" value={ro?.category ?? refs.categories.find((c) => c.id === card.category_id)?.name ?? ""} />
+          <PanelValue label={tr("common.category")} value={ro?.category ?? refs.categories.find((c) => c.id === card.category_id)?.name ?? ""} />
         ) : (
-        <PanelRow label="Категория" required>
+        <PanelRow label={tr("common.category")} required>
           {(id) => (
             <SelectBox
               id={id}
@@ -773,39 +775,39 @@ export function ProductPanel({
           )}
         </PanelRow>
         )}
-        {text("Тип", ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { placeholder: "начните вводить: ботильоны, платья…", list: `${ids}-types`, err: "type", max: 60 })}
+        {text(tr("common.type"), ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { placeholder: tr("receipt.type_example"), list: `${ids}-types`, err: "type", max: 60 })}
         {canChooseUnit && editable ? (
           <>
-            <PanelRow label="Единица">
-              {() => <PickList label="Единица" value={unit?.code ?? "pcs"} options={refs.units.map((u): [string, string] => [u.code, u.name_short])} onChange={setUnitChoice} />}
+            <PanelRow label={tr("common.unit")}>
+              {() => <PickList label={tr("common.unit")} value={unit?.code ?? "pcs"} options={refs.units.map((u): [string, string] => [u.code, u.name_short])} onChange={setUnitChoice} />}
             </PanelRow>
-            <span className="uk-sp__note uk-prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
+            <span className="uk-sp__note uk-prod-unit-hint">{tr("common.unit_hint")}</span>
           </>
         ) : (
           <div className="uk-sp__row">
-            <span className="uk-sp__label">Единица</span>
+            <span className="uk-sp__label">{tr("common.unit")}</span>
             <span className="uk-sp__value">
               <b>
-                {unit?.name_short ?? "шт"} — по {ro ? "товару" : `категории «${category?.name ?? ""}»`}
+                {unit?.name_short ?? tr("receipt.pcs")} {tr("receipt.by_dash")} {ro ? tr("receipt.of_product") : tr("receipt.of_category", { category: category?.name ?? "" })}
               </b>
-              <span>Подставляется по типу или категории. Менять может владелец</span>
+              <span>{tr("common.unit_hint")}</span>
             </span>
           </div>
         )}
-        {choice("Пол", ro?.gender ?? card.gender, GENDERS, (v) => set({ gender: v }))}
-        {choice("Сезон", ro?.season ?? card.season, SEASONS, (v) => set({ season: v }))}
+        {choice(tr("common.gender"), ro?.gender ?? card.gender, GENDERS, (v) => set({ gender: v }))}
+        {choice(tr("common.season"), ro?.season ?? card.season, SEASONS, (v) => set({ season: v }))}
       </PanelSection>
-      <PanelSection title="Характеристики">
-        {text("Цвет", ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: "например, чёрный", list: `${ids}-colors` })}
-        {text("Материал", ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: "например, натуральная кожа", list: `${ids}-materials` })}
-        {text("Бренд", ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { placeholder: "например, Ecco", list: `${ids}-brands` })}
-        {text("Страна", ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: "например, Турция", list: `${ids}-countries` })}
+      <PanelSection title={tr("common.attributes")}>
+        {text(tr("common.color"), ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: tr("receipt.color_example"), list: `${ids}-colors` })}
+        {text(tr("common.material"), ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: tr("receipt.material_example"), list: `${ids}-materials` })}
+        {text(tr("common.brand"), ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { placeholder: tr("receipt.brand_example"), list: `${ids}-brands` })}
+        {text(tr("common.country"), ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: tr("receipt.country_example"), list: `${ids}-countries` })}
         {(ro ? ro.attributes : card.attributes).map((a, i) => (
           <div key={i} className={errs[`attr:${i}`] ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}>
             <div className="uk-sp__charrow">
               <SuggestInput
-                aria-label="Название характеристики"
-                placeholder="название"
+                aria-label={tr("common.attribute_name")}
+                placeholder={tr("receipt.f_name")}
                 options={lists[`${ids}-attrs`]}
                 value={a.name}
                 disabled={!editable}
@@ -816,14 +818,14 @@ export function ProductPanel({
               />
               <input
                 type="text"
-                aria-label="Значение"
-                placeholder="значение"
+                aria-label={tr("common.value")}
+                placeholder={tr("receipt.value_word")}
                 value={a.value}
                 disabled={!editable}
                 onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })}
               />
               {editable && (
-                <IconButton label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+                <IconButton label={tr("common.remove_attribute")} onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
                   <Icon name="close" size={18} strokeWidth={2} />
                 </IconButton>
               )}
@@ -838,18 +840,18 @@ export function ProductPanel({
         {editable && (
           <>
             <Button variant="text" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
-              + Добавить характеристику
+              {tr("common.add_attribute")}
             </Button>
-            <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
+            <span className="uk-sp__note">{tr("common.attribute_hint")}</span>
           </>
         )}
       </PanelSection>
-      <PanelSection title="Описание">
+      <PanelSection title={tr("kit.description")}>
         <textarea
           className="uk-sp__textarea"
           rows={3}
-          aria-label="Описание"
-          placeholder="например, особенности размера и ухода"
+          aria-label={tr("kit.description")}
+          placeholder={tr("common.description_example")}
           maxLength={4000}
           disabled={!editable}
           value={ro ? (ro.description ?? "") : card.description}
@@ -857,15 +859,15 @@ export function ProductPanel({
         />
       </PanelSection>
       <PanelSection
-        title="Размеры и количество"
+        title={tr("kit.sizes_and_qty")}
         tools={
           <ColumnsMenu
             columns={[
-              { key: "size", title: "Размер", locked: true },
-              { key: "stock", title: "На складе" },
-              { key: "barcode", title: "Штрихкод" },
-              { key: "ntin", title: "Код НКТ" },
-              { key: "qty", title: "Количество", locked: true },
+              { key: "size", title: tr("kit.size"), locked: true },
+              { key: "stock", title: tr("kit.in_stock_col") },
+              { key: "barcode", title: tr("kit.barcode") },
+              { key: "ntin", title: tr("kit.ntin") },
+              { key: "qty", title: tr("kit.quantity"), locked: true },
             ]}
             order={sizeView.order}
             hidden={sizeView.hidden}
@@ -884,13 +886,13 @@ export function ProductPanel({
         {editable && scale && (
           <div className="uk-sp__row">
             <span className="uk-sp__label">
-              Размеры<span className="uk-sp__req" aria-hidden="true">*</span>
+              {tr("common.sizes")}<span className="uk-sp__req" aria-hidden="true">*</span>
             </span>
             <div className="uk-sp__range">
               <label>
-                от
+                {tr("common.from")}
                 <PickList
-                  label="Размеры от"
+                  label={tr("common.sizes_from")}
                   value={range.from}
                   options={scaleValues.map((v) => [v.id, v.label])}
                   // Список открывается на последнем «от» в категории или на 37 — но сам ничего не выбирает (замечание 18).
@@ -906,10 +908,10 @@ export function ProductPanel({
                 />
               </label>
               <label>
-                до
+                {tr("common.to_time")}
                 {/* «до» — не меньше «от»: список начинается с выбранного «от». */}
                 <PickList
-                  label="Размеры до"
+                  label={tr("common.sizes_to")}
                   value={range.to}
                   options={scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => [v.id, v.label])}
                   onChange={(to) => {
@@ -930,14 +932,14 @@ export function ProductPanel({
                       prefs.saveSizeRange(card.category_id, next);
                     }}
                   />
-                  полуразмеры
+                  {tr("common.half_sizes")}
                 </label>
               )}
             </div>
           </div>
         )}
         {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
-        {rows.length > 0 ? <SizeTable rows={rows} note={badQty.size > 0 || sizes.some((z) => z.qty > 999) ? null : errs.sizes} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">Выберите диапазон размеров «от — до»</span>}
+        {rows.length > 0 ? <SizeTable rows={rows} note={badQty.size > 0 || sizes.some((z) => z.qty > 999) ? null : errs.sizes} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
         {Object.entries(errs)
           .filter(([k]) => k.startsWith("code:"))
           .map(([k, m]) => (
@@ -948,14 +950,14 @@ export function ProductPanel({
             </div>
           ))}
       </PanelSection>
-      <PanelSection title="Цена и место">
+      <PanelSection title={tr("common.price_and_place")}>
         {seeCost && (
           <>
         {/* «Закупка не указана» — только когда поле оставили пустым или сохранили без закупки (замечание 79 к b1.6). */}
         <PanelRow
-          label="Закупочная цена, за ед."
+          label={tr("receipt.cost_per_unit")}
           error={errs.cost}
-          hint={costTouched && !cost.trim() ? "Закупка не указана — прибыль по товару не считается" : null}
+          hint={costTouched && !cost.trim() ? tr("receipt.no_cost_note") : null}
           check={() => {
             if (!cost.trim()) setCostTouched(true);
             return null;
@@ -974,7 +976,7 @@ export function ProductPanel({
         </PanelRow>
           </>
         )}
-        <PanelRow label="Цена продажи" required error={errs.price} check={() => (price.trim() ? null : "Введите цену продажи")}>
+        <PanelRow label={tr("common.sale_price")} required error={errs.price} check={() => (price.trim() ? null : tr("common.enter_sale_price"))}>
           {(id) => (
             <MoneyInput
               id={id}
@@ -986,18 +988,18 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
-        {seeCost && markup && markup.bp !== null && <span className="uk-sp__hint">{`Наценка: ${formatMoney(markup.sum)} · ${Math.round(markup.bp / 100)} %`}</span>}
+        {seeCost && markup && markup.bp !== null && <span className="uk-sp__hint">{tr("receipt.markup_line", { sum: formatMoney(markup.sum), bp: Math.round(markup.bp / 100) })}</span>}
         {markup && markup.sum < 0 && (
           <span className="uk-sp__warn" role="status">
-            Ниже закупочной на {formatMoney(-markup.sum)}
+            {tr("common.below_cost_by")} {formatMoney(-markup.sum)}
           </span>
         )}
-        <PanelRow label="Место" error={errs.place}>
+        <PanelRow label={tr("common.place")} error={errs.place}>
           {(id) => (
             <SuggestInput
               id={id}
               options={lists[`${ids}-places`]}
-              placeholder={`начните вводить: ${locations[0]?.code ?? "A1-1"}`}
+              placeholder={tr("common.start_typing", { code: locations[0]?.code ?? "A1-1" })}
               value={place}
               onChange={(v) => {
                 setPlace(v);
@@ -1009,9 +1011,9 @@ export function ProductPanel({
       </PanelSection>
       {askMarkup && (
         <ConfirmDialog
-          title="Точно?"
+          title={tr("common.are_you_sure")}
           text={askMarkup.join(" ")}
-          okLabel="Да, всё верно"
+          okLabel={tr("receipt.all_correct")}
           danger={false}
           pin={false}
           onConfirm={async () => {

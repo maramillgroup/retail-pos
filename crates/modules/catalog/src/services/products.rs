@@ -22,14 +22,10 @@ fn gender_season(gender: &str, season: &str) -> AppResult<(Option<String>, Optio
     let gender = opt(Some(gender));
     let season = opt(Some(season));
     if gender.as_deref().is_some_and(|g| !GENDERS.contains(&g)) {
-        return Err(AppError::Validation(
-            "Пол: женское, мужское, унисекс или детское".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("gender-values").into()));
     }
     if season.as_deref().is_some_and(|x| !SEASONS.contains(&x)) {
-        return Err(AppError::Validation(
-            "Сезон: зима, осень-весна, лето или всесезон".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("season-values").into()));
     }
     Ok((gender, season))
 }
@@ -44,7 +40,7 @@ async fn type_of(
 ) -> AppResult<Option<r::TypeInfo>> {
     let Some(name) = opt(Some(name)) else { return Ok(None) };
     if name.chars().count() > 60 {
-        return Err(AppError::Validation("Тип — до 60 символов".into()));
+        return Err(AppError::Validation(i18n::tr("type-length").into()));
     }
     Ok(Some(match r::find_type(conn, category_id, &name).await? {
         Some(t) => t,
@@ -111,30 +107,30 @@ pub struct CreatedProduct {
 pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -> AppResult<CreatedProduct> {
     let by = ctx.user()?;
     let tenant_id = ctx.tenant_id;
-    let name = required(&p.name, 120, "Название")?;
-    let article = required(&p.article, 40, "Артикул")?;
+    let name = required(&p.name, 120, i18n::tr("field-name"))?;
+    let article = required(&p.article, 40, i18n::tr("field-article"))?;
     let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
-        return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+        return Err(AppError::Validation(i18n::tr("sale-price-negative").into()));
     }
     if p.description.as_deref().is_some_and(|d| d.chars().count() > 4000) {
-        return Err(AppError::Validation("Описание — до 4000 символов".into()));
+        return Err(AppError::Validation(i18n::tr("description-length").into()));
     }
     if p.sizes.is_empty() {
-        return Err(AppError::Validation("Добавьте хотя бы один размер".into()));
+        return Err(AppError::Validation(i18n::tr("sizes-required").into()));
     }
     if p.photo_file_ids.len() > 4 {
-        return Err(AppError::Validation("Фото — не больше 4".into()));
+        return Err(AppError::Validation(i18n::tr("photo-max").into()));
     }
     for f in &p.photo_file_ids {
         if !module_core::files::exists(conn, *f).await? {
-            return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+            return Err(AppError::Validation(i18n::tr("photo-not-found").into()));
         }
     }
 
     let category = r::category(conn, p.category_id)
         .await?
-        .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+        .ok_or_else(|| AppError::Validation(i18n::tr("category-not-found").into()))?;
     let size_labels = check_sizes(conn, category.size_scale_id, &p.sizes).await?;
 
     let ptype = type_of(conn, tenant_id, p.category_id, &p.type_name, by).await?;
@@ -182,7 +178,7 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
     )
     .await
     .map_err(|e| match repo::unique_violation(&e) {
-        Some(_) => AppError::Validation(format!("Товар с артикулом «{article}» уже есть")),
+        Some(_) => AppError::Validation(i18n::t!("article-exists", article = article)),
         None => AppError::Db(e),
     })?;
 
@@ -212,7 +208,7 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
         r::insert_barcode(conn, tenant_id, &code, sku_id, kind, true, by)
             .await
             .map_err(|e| match repo::unique_violation(&e) {
-                Some(_) => AppError::Validation(format!("Штрихкод {code} уже привязан к другому товару")),
+                Some(_) => AppError::Validation(i18n::t!("barcode-taken", code = code)),
                 None => AppError::Db(e),
             })?;
         skus.push(CreatedSku {
@@ -248,10 +244,10 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
 fn sku_error(e: sqlx::Error) -> AppError {
     match &e {
         sqlx::Error::Database(d) if d.code().as_deref() == Some("23514") => {
-            AppError::Validation("Код НКТ: NTIN — 13–14 цифр, GTIN — 8, 13 или 14 цифр".into())
+            AppError::Validation(i18n::tr("nkt-format").into())
         }
         _ => match repo::unique_violation(&e) {
-            Some(_) => AppError::Validation("Размер повторяется".into()),
+            Some(_) => AppError::Validation(i18n::tr("size-repeated").into()),
             None => AppError::Db(e),
         },
     }
@@ -262,19 +258,17 @@ async fn check_sizes(conn: &mut PgConnection, scale: Option<Uuid>, sizes: &[NewS
     match scale {
         None => {
             if sizes.len() != 1 || sizes[0].size_value_id.is_some() {
-                return Err(AppError::Validation(
-                    "У товара этой категории нет размеров — один вариант без размера".into(),
-                ));
+                return Err(AppError::Validation(i18n::tr("category-no-sizes").into()));
             }
             Ok(vec![None])
         }
         Some(scale_id) => {
             let ids: Vec<Uuid> = sizes.iter().filter_map(|s| s.size_value_id).collect();
             if ids.len() != sizes.len() {
-                return Err(AppError::Validation("Укажите размер у каждой строки".into()));
+                return Err(AppError::Validation(i18n::tr("size-required-each").into()));
             }
             if ids.iter().collect::<HashSet<_>>().len() != ids.len() {
-                return Err(AppError::Validation("Размер повторяется".into()));
+                return Err(AppError::Validation(i18n::tr("size-repeated").into()));
             }
             let found = r::size_labels(conn, scale_id, &ids).await?;
             ids.iter()
@@ -283,7 +277,7 @@ async fn check_sizes(conn: &mut PgConnection, scale: Option<Uuid>, sizes: &[NewS
                         .iter()
                         .find(|(v, _)| v == id)
                         .map(|(_, l)| Some(l.clone()))
-                        .ok_or_else(|| AppError::Validation("Размер не из шкалы категории".into()))
+                        .ok_or_else(|| AppError::Validation(i18n::tr("size-not-in-scale").into()))
                 })
                 .collect()
         }
@@ -299,7 +293,7 @@ async fn next_internal_barcode(conn: &mut PgConnection, tenant_id: Uuid) -> AppR
         .first()
         .and_then(|c| internal_counter(c))
         .unwrap_or(0);
-    internal_ean13(last + 1).ok_or_else(|| AppError::Internal("закончились внутренние штрихкоды".into()))
+    internal_ean13(last + 1).ok_or_else(|| AppError::Internal(i18n::tr("barcode-pool-empty").into()))
 }
 
 /// Вариант по штрихкоду: сканер в документе, общий поиск (ТЗ 8.8, 9.10).
@@ -433,7 +427,7 @@ pub async fn set_sale_price(
     location_id: Option<Uuid>,
 ) -> AppResult<i64> {
     if sale_price.amount() < 0 {
-        return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+        return Err(AppError::Validation(i18n::tr("sale-price-negative").into()));
     }
     r::set_price_and_location(conn, product_id, sale_price.amount(), location_id, ctx.user()?)
         .await?
@@ -468,11 +462,11 @@ pub async fn set_size_location(
     let (label, was) = r::sku_place(&mut tx, sku_id).await?.unwrap_or((None, None));
     r::set_sku_location(&mut tx, sku_id, location_id, ctx.user()?).await?;
     let (_, now) = r::sku_place(&mut tx, sku_id).await?.unwrap_or((None, None));
-    let place = format!(
-        "Место размера {}: {} → {}",
-        label.as_deref().unwrap_or("—"),
-        was.as_deref().unwrap_or("нет"),
-        now.as_deref().unwrap_or("нет")
+    let place = i18n::t!(
+        "audit-size-place",
+        size = label.as_deref().unwrap_or("—"),
+        was = was.as_deref().unwrap_or(i18n::tr("none")),
+        now = now.as_deref().unwrap_or(i18n::tr("none"))
     );
     audit::record(
         &mut tx,
@@ -501,7 +495,7 @@ pub async fn set_products_location(
     location_id: Option<Uuid>,
 ) -> AppResult<usize> {
     if product_ids.is_empty() || product_ids.len() > 1000 {
-        return Err(AppError::Validation("Выберите от 1 до 1000 товаров".into()));
+        return Err(AppError::Validation(i18n::tr("products-choose-range").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if let Some(loc) = location_id {
@@ -519,7 +513,10 @@ pub async fn set_products_location(
                 .map(|(_, c)| c),
             None => None,
         };
-        let place = format!("Место всех размеров: {}", code.as_deref().unwrap_or("нет"));
+        let place = i18n::t!(
+            "audit-all-sizes-place",
+            place = code.as_deref().unwrap_or(i18n::tr("none"))
+        );
         audit::record(
             &mut tx,
             audit::Entry {
@@ -583,7 +580,7 @@ pub async fn drop_unused_draft_products(
                 action: Action::Delete,
                 confirmed_by: Confirmed::None,
                 diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
-                comment: Some("Черновой товар убран из прихода — строк не осталось"),
+                comment: Some(i18n::tr("draft-product-removed-empty")),
             },
         )
         .await?;
@@ -612,7 +609,7 @@ pub async fn delete_draft_products(conn: &mut PgConnection, ctx: &Ctx, doc_id: U
                 action: Action::Delete,
                 confirmed_by: Confirmed::None,
                 diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
-                comment: Some("Черновой товар удалён вместе с черновиком прихода"),
+                comment: Some(i18n::tr("draft-product-deleted")),
             },
         )
         .await?;
@@ -642,7 +639,7 @@ pub async fn delete_draft_product(
             action: Action::Delete,
             confirmed_by: Confirmed::None,
             diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
-            comment: Some("Черновой товар заменён исправленной карточкой"),
+            comment: Some(i18n::tr("draft-product-replaced")),
         },
     )
     .await?;
@@ -653,8 +650,8 @@ pub async fn delete_draft_product(
 pub async fn check_location(conn: &mut PgConnection, store_id: Uuid, id: Uuid) -> AppResult<()> {
     match r::location_store(conn, id).await? {
         Some((s, false)) if s == store_id => Ok(()),
-        Some((s, true)) if s == store_id => Err(AppError::Validation("Место не используется — выберите другое".into())),
-        _ => Err(AppError::Validation("Место не найдено".into())),
+        Some((s, true)) if s == store_id => Err(AppError::Validation(i18n::tr("location-unused-choose").into())),
+        _ => Err(AppError::Validation(i18n::tr("location-not-found").into())),
     }
 }
 
@@ -805,20 +802,20 @@ impl ProductBefore {
     /// Изменённые поля карточки словами: «название», «цвет», «фото»…
     fn changed(&self, a: &ProductBefore) -> Vec<&'static str> {
         let pairs: [(bool, &'static str); 14] = [
-            (self.name != a.name, "название"),
-            (self.article != a.article, "артикул"),
-            (self.category_id != a.category_id, "категория"),
-            (self.type_name != a.type_name, "тип"),
-            (self.gender != a.gender, "пол"),
-            (self.season != a.season, "сезон"),
-            (self.color != a.color, "цвет"),
-            (self.material != a.material, "материал"),
-            (self.brand != a.brand, "бренд"),
-            (self.country != a.country, "страна"),
-            (self.attributes != a.attributes, "характеристики"),
-            (self.description != a.description, "описание"),
-            (self.location_id != a.location_id, "место"),
-            (self.photos != a.photos, "фото"),
+            (self.name != a.name, i18n::tr("audit-field-name")),
+            (self.article != a.article, i18n::tr("audit-field-article")),
+            (self.category_id != a.category_id, i18n::tr("audit-field-category")),
+            (self.type_name != a.type_name, i18n::tr("audit-field-type")),
+            (self.gender != a.gender, i18n::tr("audit-field-gender")),
+            (self.season != a.season, i18n::tr("audit-field-season")),
+            (self.color != a.color, i18n::tr("audit-field-color")),
+            (self.material != a.material, i18n::tr("audit-field-material")),
+            (self.brand != a.brand, i18n::tr("audit-field-brand")),
+            (self.country != a.country, i18n::tr("audit-field-country")),
+            (self.attributes != a.attributes, i18n::tr("audit-field-attributes")),
+            (self.description != a.description, i18n::tr("audit-field-description")),
+            (self.location_id != a.location_id, i18n::tr("audit-field-place")),
+            (self.photos != a.photos, i18n::tr("photo")),
         ];
         pairs.into_iter().filter(|(c, _)| *c).map(|(_, n)| n).collect()
     }
@@ -840,37 +837,33 @@ pub async fn update_product(
     let tenant_id = ctx.tenant_id;
     let lock = r::lock_product(conn, id).await?.ok_or(AppError::NotFound)?;
     if lock.draft_doc_id.is_some() {
-        return Err(AppError::Validation(
-            "Товар ещё в черновике прихода — его меняют в приходе".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("product-in-draft-receipt").into()));
     }
     if lock.version != p.version {
-        return Err(AppError::Conflict(
-            "Товар уже изменили на другом компьютере — обновите карточку".into(),
-        ));
+        return Err(AppError::Conflict(i18n::tr("product-changed-elsewhere").into()));
     }
     // Карточка до правки — для истории: какие поля изменились (замечание 299).
     let before: ProductBefore = sqlx::query_as(PRODUCT_STATE).bind(id).fetch_one(&mut *conn).await?;
-    let name = required(&p.name, 120, "Название")?;
-    let article = required(&p.article, 40, "Артикул")?;
+    let name = required(&p.name, 120, i18n::tr("field-name"))?;
+    let article = required(&p.article, 40, i18n::tr("field-article"))?;
     let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
-        return Err(AppError::Validation("Цена продажи не может быть отрицательной".into()));
+        return Err(AppError::Validation(i18n::tr("sale-price-negative").into()));
     }
     if p.description.as_deref().is_some_and(|d| d.chars().count() > 4000) {
-        return Err(AppError::Validation("Описание — до 4000 символов".into()));
+        return Err(AppError::Validation(i18n::tr("description-length").into()));
     }
     if p.photo_file_ids.len() > 4 {
-        return Err(AppError::Validation("Фото — не больше 4".into()));
+        return Err(AppError::Validation(i18n::tr("photo-max").into()));
     }
     for f in &p.photo_file_ids {
         if !module_core::files::exists(conn, *f).await? {
-            return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+            return Err(AppError::Validation(i18n::tr("photo-not-found").into()));
         }
     }
     let category = r::category(conn, p.category_id)
         .await?
-        .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+        .ok_or_else(|| AppError::Validation(i18n::tr("category-not-found").into()))?;
     let ptype = type_of(conn, tenant_id, p.category_id, &p.type_name, by).await?;
     // Единица: по умолчанию прежняя; при смене категории — по типу или категории (ТЗ 6.3).
     let unit_code = match p.unit_code {
@@ -913,18 +906,16 @@ pub async fn update_product(
     )
     .await
     .map_err(|e| match repo::unique_violation(&e) {
-        Some(_) => AppError::Validation(format!("Товар с артикулом «{article}» уже есть")),
+        Some(_) => AppError::Validation(i18n::t!("article-exists", article = article)),
         None => match &e {
             sqlx::Error::Database(d) if d.code().as_deref() == Some("23503") => {
-                AppError::Validation("Такой единицы измерения нет".into())
+                AppError::Validation(i18n::tr("unit-unknown").into())
             }
             _ => AppError::Db(e),
         },
     })?;
     if version.is_none() {
-        return Err(AppError::Conflict(
-            "Товар уже изменили на другом компьютере — обновите карточку".into(),
-        ));
+        return Err(AppError::Conflict(i18n::tr("product-changed-elsewhere").into()));
     }
 
     // «Место» в форме товара — одно на все размеры: поменяли — у всех размеров (ADR-0036 п. 7); не трогали — у
@@ -940,12 +931,12 @@ pub async fn update_product(
 
     for sku in &p.remove_skus {
         if !r::delete_sku(conn, id, *sku).await? {
-            return Err(AppError::Validation("Размер не найден у этого товара".into()));
+            return Err(AppError::Validation(i18n::tr("product-size-not-found").into()));
         }
     }
     let existing = r::skus(conn, id).await?;
     if existing.is_empty() && p.add_sizes.is_empty() {
-        return Err(AppError::Validation("Добавьте хотя бы один размер".into()));
+        return Err(AppError::Validation(i18n::tr("sizes-required").into()));
     }
     let new_sizes: Vec<NewSku> = p
         .add_sizes
@@ -959,7 +950,7 @@ pub async fn update_product(
         .iter()
         .any(|n| existing.iter().any(|e| e.size_value_id == n.size_value_id))
     {
-        return Err(AppError::Validation("Такой размер у товара уже есть".into()));
+        return Err(AppError::Validation(i18n::tr("product-size-exists").into()));
     }
     // Все размеры товара — из шкалы его категории (при смене категории — тоже).
     let all: Vec<NewSku> = existing
@@ -1153,7 +1144,7 @@ pub async fn add_sizes(
     let c = r::card(conn, product_id).await?.ok_or(AppError::NotFound)?;
     let category = r::category(conn, c.category_id)
         .await?
-        .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+        .ok_or_else(|| AppError::Validation(i18n::tr("category-not-found").into()))?;
     let sizes: Vec<NewSku> = size_value_ids
         .iter()
         .map(|v| NewSku {
@@ -1204,7 +1195,7 @@ pub async fn settle_draft_skus(conn: &mut PgConnection, ctx: &Ctx, doc_id: Uuid,
                 action: Action::Update,
                 confirmed_by: Confirmed::None,
                 diff: Some(serde_json::json!({ "removed_sku_id": sku, "draft_doc_id": doc_id })),
-                comment: Some("Размер, добавленный черновиком, убран вместе с черновиком"),
+                comment: Some(i18n::tr("draft-size-removed")),
             },
         )
         .await?;

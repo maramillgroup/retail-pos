@@ -22,7 +22,7 @@ pub fn info() -> SupportInfo {
 /// Принять журнал: ещё раз убрать то, что похоже на ПДн и секреты (ADR-0002), и удалить журналы старше 30 дней.
 pub async fn save_log(db: &Db, ctx: &Ctx, input: &SupportLogInput) -> AppResult<Uuid> {
     if input.body.len() > MAX_LOG {
-        return Err(AppError::Validation("Журнал больше 512 КБ".into()));
+        return Err(AppError::Validation(i18n::tr("journal-too-big").into()));
     }
     let short = |v: &str| v.chars().take(40).collect::<String>();
     let id = Uuid::now_v7();

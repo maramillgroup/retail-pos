@@ -15,12 +15,10 @@ pub async fn upload(db: &Db, store: &FileStore, ctx: &Ctx, mime: &str, bytes: By
     let by = ctx.user()?;
     let mime = mime.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
     if !IMAGE_TYPES.contains(&mime.as_str()) {
-        return Err(AppError::Validation(
-            "Загрузите фото в формате JPEG, PNG или WebP".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("photo-format").into()));
     }
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
-        return Err(AppError::Validation("Фото — до 2 МБ".into()));
+        return Err(AppError::Validation(i18n::tr("photo-size").into()));
     }
     let id = Uuid::now_v7();
     let key = format!("{}/{}", ctx.tenant_id.simple(), id.simple());

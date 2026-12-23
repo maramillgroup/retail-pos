@@ -26,7 +26,7 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
     if h.status != "draft" {
-        return Err(AppError::Validation("Документ уже проведён".into()));
+        return Err(AppError::Validation(i18n::tr("document-already-posted").into()));
     }
     // Переоценка: количество и суммы — по остатку на момент проведения (ADR-0022 п. 2).
     if t == DocType::Revalue {
@@ -34,7 +34,7 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     }
     let lines = docs::lines(&mut tx, id).await?;
     if lines.is_empty() {
-        return Err(AppError::Validation("В документе нет строк".into()));
+        return Err(AppError::Validation(i18n::tr("document-no-lines").into()));
     }
     let currency = currency(&h.currency)?;
     let p = Posting {
@@ -61,7 +61,7 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
                     .next()
                     .map(|i| format!("«{}»: ", i.name))
                     .unwrap_or_default();
-                return Err(AppError::Validation(format!("{name}укажите причину переоценки")));
+                return Err(AppError::Validation(i18n::t!("line-revaluation-reason", name = name)));
             }
             p.prices(&mut tx, &lines, "revalue", |l| l.new_price).await?
         }
@@ -135,9 +135,9 @@ async fn price_plan(conn: &mut PgConnection, t: DocType, id: Uuid) -> AppResult<
         return Ok(Vec::new());
     };
     let what = if t == DocType::Revalue {
-        "этой переоценки"
+        i18n::tr("unpost-this-revaluation")
     } else {
-        "этого прихода"
+        i18n::tr("unpost-this-receipt")
     };
     let mut plan = Vec::new();
     for d in reg::doc_prices(conn, id).await? {
@@ -147,21 +147,28 @@ async fn price_plan(conn: &mut PgConnection, t: DocType, id: Uuid) -> AppResult<
             None if d.old_price != d.current => plan.push(PricePlan {
                 product_id: d.product_id,
                 back: Some(d.old_price),
-                note: format!("Цена «{}» вернётся: {} → {}", d.name, rub(d.current), rub(d.old_price)),
+                note: i18n::t!(
+                    "unpost-price-back",
+                    name = d.name,
+                    now = rub(d.current),
+                    old = rub(d.old_price)
+                ),
             }),
             None => {}
             Some(l) => {
                 let by = match (l.doc_type.as_deref().and_then(DocType::from_code), l.number) {
                     (Some(t), Some(n)) => t.title(Some(n)),
-                    _ => "правка цены в карточке".to_owned(),
+                    _ => i18n::tr("price-edited-in-card").to_owned(),
                 };
                 plan.push(PricePlan {
                     product_id: d.product_id,
                     back: None,
-                    note: format!(
-                        "Цену «{}» после {what} меняли ({by}) — останется {}",
-                        l.name,
-                        rub(d.current)
+                    note: i18n::t!(
+                        "unpost-price-stays",
+                        name = l.name,
+                        what = what,
+                        by = by,
+                        price = rub(d.current)
                     ),
                 });
             }
@@ -189,8 +196,6 @@ fn money_text(v: i64) -> String {
     }
 }
 
-const CONSUMED: &str = "Товар из этого прихода уже продан или списан — отменить проведение нельзя";
-
 /// Можно ли отменить проведение — без изменений в базе. Окно отмены спрашивает это при открытии
 /// и, если нельзя, показывает причину без поля PIN (ADR-0017).
 pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck> {
@@ -198,14 +203,14 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
     let t = doc_type(&mut tx, id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
     let reason = if h.status != "posted" {
-        Some("Документ не проведён".to_owned())
+        Some(i18n::tr("document-not-posted").to_owned())
     } else if t == DocType::Receipt
         && reg::batches_of_receipt(&mut tx, id)
             .await?
             .iter()
             .any(|b| b.qty_left != b.qty_in)
     {
-        Some(CONSUMED.to_owned())
+        Some(i18n::tr("unpost-receipt-spent").to_owned())
     } else {
         None
     };
@@ -226,9 +231,7 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
 pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppResult<DocumentView> {
     let reason = req.reason.trim();
     if reason.is_empty() || reason.chars().count() > 500 {
-        return Err(AppError::Validation(
-            "Укажите причину отмены проведения (до 500 символов)".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("unpost-reason-required").into()));
     }
     let at = now_micros();
     let confirmed = module_auth::confirm(db, ctx, Permission::StockUnpost, req.confirmation.as_ref(), at).await?;
@@ -237,7 +240,7 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
     let t = doc_type(&mut tx, id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
     if h.status != "posted" {
-        return Err(AppError::Validation("Документ не проведён".into()));
+        return Err(AppError::Validation(i18n::tr("document-not-posted").into()));
     }
     let posted_at = docs::posted_at(&mut tx, id).await?.ok_or(AppError::NotFound)?;
     let lines = docs::lines(&mut tx, id).await?;
@@ -314,7 +317,7 @@ pub(super) fn domain_err(e: StockError) -> AppError {
 }
 
 fn qty32(q: i64) -> AppResult<i32> {
-    i32::try_from(q).map_err(|_| AppError::Validation("Слишком большое количество".into()))
+    i32::try_from(q).map_err(|_| AppError::Validation(i18n::tr("qty-too-big").into()))
 }
 
 pub(super) struct Posting<'a> {
@@ -483,7 +486,7 @@ impl Posting<'_> {
         let rows = reg::batches_of_receipt(conn, self.doc).await?;
         let (mut ledger, _) = self.ledger_from(rows);
         ledger.unpost_receipt(self.doc.as_u128()).map_err(|e| match e {
-            StockError::BatchConsumed => AppError::Validation(CONSUMED.into()),
+            StockError::BatchConsumed => AppError::Validation(i18n::tr("unpost-receipt-spent").into()),
             other => domain_err(other),
         })?;
         let locations = lines.iter().map(|l| (l.id, l.location_id)).collect();
@@ -517,13 +520,15 @@ impl Posting<'_> {
                             let size = i
                                 .size_label
                                 .as_deref()
-                                .map(|s| format!(", размер {s}"))
+                                .map(|s| i18n::t!("size-suffix", s = s))
                                 .unwrap_or_default();
                             format!("«{}»{size}", i.name)
                         });
-                        AppError::Validation(format!(
-                            "Не хватает остатка: {} — есть {available}, списывается {requested}",
-                            name.unwrap_or_default()
+                        AppError::Validation(i18n::t!(
+                            "writeoff-short",
+                            name = name.unwrap_or_default(),
+                            available = available,
+                            requested = requested
                         ))
                     }
                     other => domain_err(other),

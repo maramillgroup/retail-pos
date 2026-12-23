@@ -1,3 +1,5 @@
+import { tr } from "./i18n";
+
 /**
  * Печать и сохранение файлов: в окне программы (Tauri) — средствами системы, в браузере — как раньше.
  * В WKWebView (macOS) `window.print()` из страницы окно печати не открывает, а ссылка `blob:` с `download`
@@ -77,7 +79,7 @@ export async function printPage(done?: () => void, paper?: PrintPaper, printer?:
   try {
     return (await t.invoke("print_page", { paper: paper ?? null, printer: printer ?? null })) as PrintResult;
   } catch (e) {
-    const message = typeof e === "string" ? e : "Печать не удалась — попробуйте ещё раз";
+    const message = typeof e === "string" ? e : tr("kit.print_failed");
     printFailed?.(printer ?? null, message);
     throw new Error(message);
   } finally {
@@ -98,7 +100,7 @@ export async function savePdf(name: string, paper?: PrintPaper): Promise<boolean
   try {
     return (await t.invoke("save_pdf", { name, paper: paper ?? null })) as boolean;
   } catch (e) {
-    throw new Error(typeof e === "string" ? e : "PDF не сохранился — попробуйте ещё раз");
+    throw new Error(typeof e === "string" ? e : tr("kit.pdf_failed"));
   }
 }
 
@@ -122,7 +124,7 @@ export async function sharePdf(name: string, paper?: PrintPaper): Promise<boolea
   try {
     return (await t.invoke("share_pdf", { name, paper: paper ?? null, at: shareAnchor })) as boolean;
   } catch (e) {
-    throw new Error(typeof e === "string" ? e : "Не удалось поделиться — попробуйте ещё раз");
+    throw new Error(typeof e === "string" ? e : tr("kit.share_failed"));
   }
 }
 
@@ -136,7 +138,7 @@ export async function shareBytes(name: string, bytes: Uint8Array, mime: string):
   try {
     return (await t.invoke("share_file", { name, data: Array.from(bytes), at: shareAnchor })) as boolean;
   } catch (e) {
-    throw new Error(typeof e === "string" ? e : "Не удалось поделиться — попробуйте ещё раз");
+    throw new Error(typeof e === "string" ? e : tr("kit.share_failed"));
   }
 }
 

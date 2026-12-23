@@ -25,6 +25,7 @@ import { useDropEmptyDraft } from "../drafts";
 import { errorText, type StockEnv } from "../env";
 import { GENDERS, KINDS, SEASONS, docTitle, numSuffix, stockHref } from "../kinds";
 import { useStoredView } from "./ReceiptDoc";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * «Из Excel в приход № N» (макет ImportExcel, ТЗ 9.4 и 10.5, ADR-0028): шаг 1 — шаблон, шаг 2 — файл (.xlsx, .csv),
@@ -33,23 +34,23 @@ import { useStoredView } from "./ReceiptDoc";
  */
 
 const FIELDS: ColumnMapField[] = [
-  { key: "article", title: "Артикул", required: true },
-  { key: "name", title: "Название", required: true },
-  { key: "category", title: "Категория", required: true },
-  { key: "type", title: "Тип" },
-  { key: "gender", title: "Пол" },
-  { key: "season", title: "Сезон" },
-  { key: "color", title: "Цвет" },
-  { key: "brand", title: "Бренд" },
-  { key: "material", title: "Материал" },
-  { key: "country", title: "Страна" },
-  { key: "sizes", title: "Размеры", required: true },
-  { key: "cost", title: "Закупочная цена" },
-  { key: "price", title: "Цена продажи", required: true },
-  { key: "barcode", title: "Штрихкод" },
+  { key: "article", title: tr("common.article"), required: true },
+  { key: "name", title: tr("common.name"), required: true },
+  { key: "category", title: tr("common.category"), required: true },
+  { key: "type", title: tr("common.type") },
+  { key: "gender", title: tr("common.gender") },
+  { key: "season", title: tr("common.season") },
+  { key: "color", title: tr("common.color") },
+  { key: "brand", title: tr("common.brand") },
+  { key: "material", title: tr("common.material") },
+  { key: "country", title: tr("common.country") },
+  { key: "sizes", title: tr("common.sizes"), required: true },
+  { key: "cost", title: tr("receipt.cost_price") },
+  { key: "price", title: tr("common.sale_price"), required: true },
+  { key: "barcode", title: tr("kit.barcode") },
 ];
 /** Своя характеристика: заголовок столбца — название, ячейка — значение (ADR-0028 п. 10). */
-const ATTR: ColumnMapField = { key: "attr", title: "Своя характеристика" };
+const ATTR: ColumnMapField = { key: "attr", title: tr("receipt.own_attribute") };
 /** Поле программы → поле строки запроса. */
 const ROW_KEY: Record<string, keyof ImportRowInput> = {
   article: "article",
@@ -67,10 +68,10 @@ const ROW_KEY: Record<string, keyof ImportRowInput> = {
   price: "price",
   barcode: "barcode",
 };
-const TEMPLATE = "шаблон_прихода.xlsx";
-const LINES: [string, string, string] = ["строка", "строки", "строк"];
+const TEMPLATE = tr("receipt.template_file");
+const LINES: [string, string, string] = trForms("receipt.line_forms");
 /** «Добавить 1 строку в приход» — винительный падеж. */
-const LINES_ACC: [string, string, string] = ["строку", "строки", "строк"];
+const LINES_ACC: [string, string, string] = trForms("receipt.line_acc_forms");
 
 function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
   return file.rows.map((cells, i) => {
@@ -87,29 +88,29 @@ function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
 function template(refs: References): Uint8Array {
   const shoes = refs.categories.find((c) => c.size_scale_id) ?? refs.categories[0];
   const scale = refs.size_scales.find((s) => s.id === shoes?.size_scale_id);
-  const head = ["Артикул", "Название", "Категория", "Тип", "Пол", "Сезон", "Цвет", "Бренд", "Материал", "Страна", "Размеры", "Закупочная цена", "Цена продажи", "Штрихкод"];
+  const head = [tr("common.article"), tr("common.name"), tr("common.category"), tr("common.type"), tr("common.gender"), tr("common.season"), tr("common.color"), tr("common.brand"), tr("common.material"), tr("common.country"), tr("common.sizes"), tr("receipt.cost_price"), tr("common.sale_price"), tr("kit.barcode")];
   const rows = [
-    ["А-101", "Ботильоны замша", shoes?.name ?? "Обувь", "Ботильоны", "Женское", "Осень-весна", "чёрный", "", "замша", "Турция", "36, 36,5, 37×2, 38", 12500, 24000, ""],
-    ["А-102", "Кеды текстиль", shoes?.name ?? "Обувь", "", "", "", "", "", "", "", "37; 38; 38; 39", "", 15000, ""],
+    [tr("receipt.sample_article_1"), tr("receipt.sample_name_1"), shoes?.name ?? tr("receipt.sample_category"), tr("receipt.sample_type"), tr("common.gender_female"), tr("common.season_demi"), tr("common.sample_color"), "", tr("receipt.sample_material"), tr("receipt.sample_country"), "36, 36,5, 37×2, 38", 12500, 24000, ""],
+    [tr("receipt.sample_article_2"), tr("receipt.sample_name_2"), shoes?.name ?? tr("receipt.sample_category"), "", "", "", "", "", "", "", "37; 38; 38; 39", "", 15000, ""],
   ];
   const hints = [
-    ["Артикул", "обязательно", "как у поставщика; уже есть в каталоге — товар берётся оттуда"],
-    ["Название", "обязательно", "модель и цвет: «Ботильоны замша, чёрные»"],
-    ["Категория", "обязательно", refs.categories.map((c) => c.name).join(", ")],
-    ["Тип", "можно пусто", "новый тип заведётся сам"],
-    ["Пол", "можно пусто", GENDERS.map(([, t]) => t).join(", ")],
-    ["Сезон", "можно пусто", SEASONS.map(([, t]) => t).join(", ")],
-    ["Цвет, Бренд, Материал, Страна", "можно пусто", "дописываются потом в карточке товара"],
-    ["Размеры", "обязательно", "через запятую с пробелом или «;»: «36, 36,5, 37×2» — 36, 36,5 и две пары 37; половинный — «36,5» или «36.5»; ряд — «36-38» = 36, 37, 38"],
-    ["", "", `размеры «${scale?.name ?? ""}»: ${scale?.values.map((v) => v.label).join(", ") ?? ""}`],
-    ["Закупочная цена", "можно пусто", "в тенге за пару; пусто — «закупка не указана»"],
-    ["Цена продажи", "обязательно", "в тенге"],
-    ["Штрихкод", "можно пусто", "заводской, только если размер один; иначе программа выдаст свои"],
-    ["Свои столбцы", "можно добавить", "«Подошва», «Подкладка», «Каблук»…: при загрузке выберите «Своя характеристика» — заголовок станет названием, ячейка значением; пустая ячейка — без характеристики"],
+    [tr("common.article"), tr("receipt.required"), tr("receipt.hint_article")],
+    [tr("common.name"), tr("receipt.required"), tr("receipt.hint_name")],
+    [tr("common.category"), tr("receipt.required"), refs.categories.map((c) => c.name).join(", ")],
+    [tr("common.type"), tr("receipt.may_be_empty"), tr("receipt.hint_type")],
+    [tr("common.gender"), tr("receipt.may_be_empty"), GENDERS.map(([, t]) => t).join(", ")],
+    [tr("common.season"), tr("receipt.may_be_empty"), SEASONS.map(([, t]) => t).join(", ")],
+    [tr("receipt.hint_group"), tr("receipt.may_be_empty"), tr("receipt.hint_group_text")],
+    [tr("common.sizes"), tr("receipt.required"), tr("receipt.hint_sizes")],
+    ["", "", tr("receipt.hint_scale", { scale: scale?.name ?? "", v: scale?.values.map((v) => v.label).join(", ") ?? "" })],
+    [tr("receipt.cost_price"), tr("receipt.may_be_empty"), tr("receipt.hint_cost")],
+    [tr("common.sale_price"), tr("receipt.required"), tr("receipt.in_tenge")],
+    [tr("kit.barcode"), tr("receipt.may_be_empty"), tr("receipt.hint_barcode")],
+    [tr("receipt.own_columns"), tr("receipt.may_add"), tr("receipt.hint_own")],
   ];
   return buildXlsxBook([
-    { name: "Приход", header: head, rows },
-    { name: "Подсказки", header: ["Столбец", "Заполнять", "Как"], rows: hints },
+    { name: tr("common.receipt"), header: head, rows },
+    { name: tr("receipt.hints"), header: [tr("receipt.column"), tr("receipt.fill"), tr("receipt.how")], rows: hints },
   ]);
 }
 
@@ -138,10 +139,10 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   useDropEmptyDraft(session, "receipts", id, () => fresh && !imported.current);
 
   useCrumbs([
-    { label: "Склад", href: "#/stock" },
-    { label: "Приход", href: stockHref("receipts") },
-    { label: doc ? docTitle(KINDS.receipts, doc.number) : "Приход", href: stockHref("receipts", id) },
-    { label: "Из Excel" },
+    { label: tr("kit.stock"), href: "#/stock" },
+    { label: tr("common.receipt"), href: stockHref("receipts") },
+    { label: doc ? docTitle(KINDS.receipts, doc.number) : tr("common.receipt"), href: stockHref("receipts", id) },
+    { label: tr("common.from_excel") },
   ]);
 
   useEffect(() => {
@@ -153,7 +154,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         setRefs(r);
       })
       .catch((e: unknown) => {
-        const t = errorText(envRef.current, e, "Не удалось открыть приход");
+        const t = errorText(envRef.current, e, tr("common.receipt_open_failed"));
         if (t && live) setError(t);
       });
     return () => {
@@ -163,14 +164,14 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
 
   const runCheck = useCallback(
     async (list: ImportRowInput[]) => {
-      setBusy("Проверяем строки…");
+      setBusy(tr("receipt.checking_rows"));
       setError(null);
       try {
         const c = await api.importCheck(session, id, list);
         setCheck(c);
         setTab((t) => (c.errors === 0 ? "all" : t));
       } catch (e) {
-        const t = errorText(envRef.current, e, "Не удалось проверить строки");
+        const t = errorText(envRef.current, e, tr("receipt.check_rows_failed"));
         if (t) setError(t);
       } finally {
         setBusy(null);
@@ -180,7 +181,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   );
 
   const pick = async (f: File) => {
-    setBusy("Читаем файл…");
+    setBusy(tr("receipt.reading_file"));
     setError(null);
     setCheck(null);
     try {
@@ -203,8 +204,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       setFile(null);
       setRows([]);
       setMapOpen(false);
-      const t = errorText(env, e, "Не удалось прочитать файл");
-      if (t) setError(`Файл «${f.name}» не читается: ${t}`);
+      const t = errorText(env, e, tr("receipt.read_failed"));
+      if (t) setError(tr("receipt.file_unreadable", { f: f.name, t }));
       setBusy(null);
     }
   };
@@ -225,7 +226,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
 
   const apply = async () => {
     if (!doc || !file) return;
-    setBusy("Добавляем строки в приход…");
+    setBusy(tr("receipt.adding_rows"));
     setError(null);
     try {
       // Выбор в окне сопоставления запоминается для магазина (ADR-0028 п. 11).
@@ -234,7 +235,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       imported.current = true;
       window.location.hash = stockHref("receipts", id);
     } catch (e) {
-      const t = errorText(env, e, "Не удалось добавить строки");
+      const t = errorText(env, e, tr("receipt.add_rows_failed"));
       if (t) setError(t);
       setBusy(null);
     }
@@ -244,9 +245,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
     <input
       key={`${r.line}-${field}-${value}`}
       className="uk-imp-input"
-      aria-label={`${label}, строка ${r.line}`}
+      aria-label={tr("receipt.field_line", { label, line: r.line })}
       // Что вводить — по столбцу (замечание 218).
-      placeholder={`введите ${label.toLowerCase()}`}
+      placeholder={tr("receipt.enter_field_lower", { label: label.toLowerCase() })}
       defaultValue={value}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -260,17 +261,17 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const raw = (line: number) => rows.find((x) => x.line === line);
   const columns: Column<ImportRowView>[] = useMemo(
     () => [
-      { key: "line", title: "Строка", width: 80, render: (r) => r.line },
+      { key: "line", title: tr("receipt.row"), width: 80, render: (r) => r.line },
       {
         key: "name",
-        title: "Товар",
+        title: tr("kit.product"),
         wrap: true,
         minWidth: 200,
         render: (r) =>
           r.error_field === "name" ? (
-            fix(r, "name", "Название", raw(r.line)?.name ?? "")
+            fix(r, "name", tr("common.name"), raw(r.line)?.name ?? "")
           ) : r.error_field === "article" && !r.duplicate_of ? (
-            fix(r, "article", "Артикул", raw(r.line)?.article ?? "")
+            fix(r, "article", tr("common.article"), raw(r.line)?.article ?? "")
           ) : (
             <strong>{r.name || "—"}</strong>
           ),
@@ -279,7 +280,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         key: "error",
         // Новый товар, найден по артикулу или ошибки — «Что будет» со строкой (замечание 220); сразу после товара —
         // видно и на узком окне, без прокрутки вбок (замечание 301).
-        title: "Что будет",
+        title: tr("receipt.what_happens"),
         wrap: true,
         clamp: false,
         minWidth: 220,
@@ -302,13 +303,13 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           ) : r.warning ? (
             <span className="uk-imp-warn">{r.warning}</span>
           ) : (
-            <span className="uk-imp-muted">{r.status === "found" ? "найден по артикулу" : "новый товар"}</span>
+            <span className="uk-imp-muted">{r.status === "found" ? tr("receipt.found_by_article") : tr("receipt.new_product")}</span>
           ),
       },
-      { key: "sizes", title: "Размер", wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", "Размер", raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
-      { key: "qty", title: "Количество", render: (r) => (r.qty || "—") },
-      { key: "cost", title: "Закупочная цена", render: (r) => (r.error_field === "cost" ? fix(r, "cost", "Закупочная цена", raw(r.line)?.cost ?? "") : r.cost === null ? <span className="uk-imp-muted">не указана</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
-      { key: "price", title: "Цена продажи", render: (r) => (r.error_field === "price" ? fix(r, "price", "Цена", raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
+      { key: "sizes", title: tr("kit.size"), wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", tr("kit.size"), raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
+      { key: "qty", title: tr("kit.quantity"), render: (r) => (r.qty || "—") },
+      { key: "cost", title: tr("receipt.cost_price"), render: (r) => (r.error_field === "cost" ? fix(r, "cost", tr("receipt.cost_price"), raw(r.line)?.cost ?? "") : r.cost === null ? <span className="uk-imp-muted">{tr("common.not_specified_f")}</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
+      { key: "price", title: tr("common.sale_price"), render: (r) => (r.error_field === "price" ? fix(r, "price", tr("kit.price"), raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
     ],
     // Строки и исправления меняются вместе с проверкой.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -319,14 +320,14 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   if (error && !doc) return <ErrorBanner message={error} />;
   if (!doc || !refs) {
     return (
-      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label="Загрузка">
+      <div className="uk-table-wrap uk-list-skeleton" aria-busy="true" aria-label={tr("common.loading")}>
         <Skeleton />
         <Skeleton />
       </div>
     );
   }
   if (doc.status !== "draft") {
-    return <ErrorBanner message={`Приход${numSuffix(doc.number)} уже проведён — загрузить строки можно только в черновик`} />;
+    return <ErrorBanner message={tr("receipt.already_posted", { doc: numSuffix(doc.number) })} />;
   }
 
   const shown = check ? (tab === "errors" ? check.rows.filter((r) => r.status === "error") : check.rows) : [];
@@ -339,15 +340,15 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       {/* Номер прихода и выход: новый пустой приход — «Отмена» (черновик удаляется), открытый — «Назад к приходу»
           (замечания 67, 68 к b1.6). */}
       <div className="uk-imp-head">
-        <h1 className="uk-imp-title">{doc.number === null ? "Новый приход из Excel" : `Из Excel в приход${numSuffix(doc.number)}`}</h1>
+        <h1 className="uk-imp-title">{doc.number === null ? tr("common.new_from_excel") : tr("receipt.excel_to_receipt", { doc: numSuffix(doc.number) })}</h1>
         {fresh ? (
           // Загруженные строки не выбрасываются молча (замечание 219).
           <Button variant="secondary" onClick={() => (file ? setAskCancel(true) : location.replace(stockHref("receipts")))}>
-            Отмена
+            {tr("kit.cancel")}
           </Button>
         ) : (
           <a className="uk-btn uk-btn--secondary" href={stockHref("receipts", id)}>
-            Назад к приходу
+            {tr("receipt.back_to_receipt")}
           </a>
         )}
       </div>
@@ -355,8 +356,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         {/* Шаг — блок, действие — кнопка внутри (ADR-0036 п. 1; замечание 213). */}
         {/* ✓ у шага 1 — только когда образец скачали; свой файл без образца ✓ не ставит (замечание 302). */}
         <div className="uk-imp-step" data-done={downloaded ? "true" : undefined}>
-          <span className="uk-imp-step__no">Шаг 1{downloaded ? " ✓" : ""}</span>
-          <b>Скачайте шаблон</b>
+          <span className="uk-imp-step__no">{tr("receipt.step_1")}{downloaded ? " ✓" : ""}</span>
+          <b>{tr("receipt.download_template_step")}</b>
           <span>{TEMPLATE}</span>
           <Button
             variant="secondary"
@@ -365,31 +366,31 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
               void saveFile(TEMPLATE, template(refs), XLSX_MIME).then((saved) => saved && setDownloaded(true));
             }}
           >
-            Скачать шаблон
+            {tr("receipt.download_template")}
           </Button>
         </div>
         <div className="uk-imp-step" data-done={file ? "true" : undefined}>
-          <span className="uk-imp-step__no">Шаг 2{file ? " ✓" : ""}</span>
-          <b>Загрузите файл</b>
-          <span>{file ? `${file.file_name} · ${file.rows.length} ${plural(file.rows.length, LINES)}` : ".xlsx или .csv, до 5 000 строк"}</span>
+          <span className="uk-imp-step__no">{tr("receipt.step_2")}{file ? " ✓" : ""}</span>
+          <b>{tr("receipt.upload_file")}</b>
+          <span>{file ? `${file.file_name} · ${file.rows.length} ${plural(file.rows.length, LINES)}` : tr("receipt.file_limits")}</span>
           <Button variant="secondary" disabled={Boolean(busy)} onClick={() => input.current?.click()}>
-            {file ? "Выбрать другой файл" : "Выбрать файл"}
+            {file ? tr("receipt.choose_other_file") : tr("receipt.choose_file")}
           </Button>
         </div>
         <div className="uk-imp-step" data-active={check ? "true" : undefined} aria-disabled={check ? undefined : "true"}>
-          <span className="uk-imp-step__no">Шаг 3</span>
-          <b>Проверьте и добавьте</b>
+          <span className="uk-imp-step__no">{tr("receipt.step_3")}</span>
+          <b>{tr("receipt.check_and_add")}</b>
           <span>
             {check
-              ? `${check.ready} ${plural(check.ready, ["готова", "готовы", "готовы"])} · ${check.errors} с ${check.errors === 1 ? "ошибкой" : "ошибками"}`
-              : "после загрузки файла"}
+              ? tr("receipt.ready_and_errors", { ready: check.ready, ready2: plural(check.ready, trForms("receipt.ready_forms")), errors: check.errors, errors2: check.errors === 1 ? tr("receipt.with_error") : tr("receipt.with_errors") })
+              : tr("receipt.after_upload")}
           </span>
         </div>
         <input
           ref={input}
           type="file"
           hidden
-          aria-label="Файл прихода"
+          aria-label={tr("receipt.receipt_file")}
           accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -406,17 +407,17 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       )}
       {!check ? (
         <div className="uk-table-wrap">
-          <EmptyState text={file ? "Сопоставьте столбцы — и здесь появятся строки" : "Загрузите файл — здесь появятся строки"} />
+          <EmptyState text={file ? tr("receipt.match_columns_hint") : tr("receipt.upload_hint")} />
         </div>
       ) : (
         <>
           <div className="uk-imp-tabs">
             <Segmented
-              label="Строки"
+              label={tr("receipt.rows")}
               value={tab}
               options={[
-                ["errors", `С ошибками · ${check.errors}`],
-                ["all", `Все · ${check.rows.length}`],
+                ["errors", tr("receipt.rows_with_errors", { errors: check.errors })],
+                ["all", tr("receipt.rows_all", { rows: check.rows.length })],
               ] as const}
               onChange={(t) => {
                 setTab(t);
@@ -425,7 +426,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             />
             <div className="uk-imp-tabs__tools">
               <Button variant="text" disabled={Boolean(busy)} onClick={() => setMapOpen(true)}>
-                Сопоставление столбцов
+                {tr("receipt.column_matching")}
               </Button>
               <ColumnsMenu
                 columns={view.order.map((k) => ({ key: k, title: columns.find((c) => c.key === k)?.title ?? k, locked: k === "line" }))}
@@ -439,11 +440,11 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           </div>
           {shown.length === 0 ? (
             <div className="uk-table-wrap">
-              <EmptyState text="Ошибок нет — все строки готовы" />
+              <EmptyState text={tr("receipt.no_errors")} />
             </div>
           ) : (
             <DataTable
-              caption="Строки файла"
+              caption={tr("receipt.file_rows")}
               columns={columns}
               rows={pageRows}
               rowKey={(r) => String(r.line)}
@@ -455,18 +456,18 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             />
           )}
           <div className="uk-imp-foot">
-            <span>{check.errors ? "Строки с ошибками можно исправить здесь или пропустить" : `Готово: ${check.qty} ${plural(check.qty, ["пара", "пары", "пар"])}`}</span>
+            <span>{check.errors ? tr("receipt.errors_hint") : tr("receipt.ready_qty", { qty: check.qty, qty2: plural(check.qty, trForms("common.pair_forms")) })}</span>
             <Button variant="primary" size="lg" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
-              Добавить {ready} {plural(ready, LINES_ACC)} в приход
+              {tr("receipt.add")} {ready} {plural(ready, LINES_ACC)} {tr("receipt.to_receipt")}
             </Button>
           </div>
         </>
       )}
       {askCancel && file && (
         <ConfirmDialog
-          title="Отменить загрузку?"
-          text={`Строки из файла «${file.file_name}» (${file.rows.length} ${plural(file.rows.length, LINES)}) не попадут в приход.`}
-          okLabel="Отменить загрузку"
+          title={tr("receipt.cancel_import_question")}
+          text={tr("receipt.cancel_import_text", { fileName: file.file_name, rows: file.rows.length, LINES: plural(file.rows.length, LINES) })}
+          okLabel={tr("receipt.cancel_import")}
           pin={false}
           onConfirm={async () => location.replace(stockHref("receipts"))}
           onClose={() => setAskCancel(false)}

@@ -122,19 +122,19 @@ impl HeadRow {
     fn changed(&self, after: &HeadRow) -> Vec<&'static str> {
         let mut out = Vec::new();
         if self.doc_date != after.doc_date {
-            out.push("дата документа");
+            out.push(i18n::tr("audit-doc-date"));
         }
         if self.supplier_id != after.supplier_id {
-            out.push("поставщик");
+            out.push(i18n::tr("audit-supplier"));
         }
         if self.supplier_doc_no != after.supplier_doc_no {
-            out.push("№ накладной");
+            out.push(i18n::tr("audit-supplier-doc-no"));
         }
         if self.supplier_doc_date != after.supplier_doc_date {
-            out.push("дата накладной");
+            out.push(i18n::tr("audit-supplier-doc-date"));
         }
         if self.comment != after.comment {
-            out.push("комментарий");
+            out.push(i18n::tr("audit-comment"));
         }
         out
     }
@@ -179,7 +179,7 @@ async fn line_changes(conn: &mut PgConnection, before: &[r::LineRow], input: &Do
     for (sku, q) in &new {
         match old.iter().find(|(s, _)| s == sku) {
             None => c.added.push(label(*sku, *q)),
-            Some((_, was)) if was != q => c.qty.push(format!("{} (было {was})", label(*sku, *q))),
+            Some((_, was)) if was != q => c.qty.push(i18n::t!("audit-was", line = label(*sku, *q), was = was)),
             Some(_) => {}
         }
     }
@@ -209,7 +209,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
         id,
         Action::Update,
         Confirmed::None,
-        serde_json::json!({ "new_product": created.product_id, "sizes": created.skus.len(), "added": [format!("{} (новый товар)", p.name.trim())] }),
+        serde_json::json!({ "new_product": created.product_id, "sizes": created.skus.len(), "added": [i18n::t!("audit-new-product", name = p.name.trim())] }),
         None,
     )
     .await?;
@@ -248,9 +248,7 @@ pub async fn replace_new_product(
     let p = &p;
     r::delete_product_lines(&mut tx, id, product_id).await?;
     if !module_catalog::delete_draft_product(&mut tx, ctx, id, product_id).await? {
-        return Err(AppError::Validation(
-            "Карточку товара из базы в приходе не меняют — только размеры, количество и цены".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("receipt-catalog-product-locked").into()));
     }
     let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
     r::recalc_totals(&mut tx, id).await?;
@@ -273,9 +271,7 @@ pub async fn replace_new_product(
 /// Единицу нового товара выбирает только владелец (как в «Изменить товар»); без выбора — по типу или категории.
 async fn check_unit_owner(tx: &mut PgConnection, by: Uuid, p: &NewProductInput) -> AppResult<()> {
     if p.unit_code.is_some() && !module_auth::is_owner(&mut *tx, by).await? {
-        return Err(AppError::Validation(
-            "Единицу измерения выбирает только владелец".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("unit-owner-chooses").into()));
     }
     Ok(())
 }
@@ -283,9 +279,7 @@ async fn check_unit_owner(tx: &mut PgConnection, by: Uuid, p: &NewProductInput) 
 /// Закупочную цену нового товара указывает только тот, кто её видит (замечание 132 к b1.6).
 fn check_cost_right(ctx: &Ctx, p: &NewProductInput) -> AppResult<()> {
     if p.unit_cost.is_some() && !ctx.granted.has(Permission::StockProductsViewCost) {
-        return Err(AppError::Validation(
-            "Закупочную цену указывает владелец или управляющий".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("cost-who-sets").into()));
     }
     Ok(())
 }
@@ -293,23 +287,23 @@ fn check_cost_right(ctx: &Ctx, p: &NewProductInput) -> AppResult<()> {
 async fn check_new_product_tiyn(conn: &mut PgConnection, p: &NewProductInput) -> AppResult<()> {
     let tiyn = module_core::settings::numbers(conn).await?.price_step();
     if let Some(c) = p.unit_cost {
-        check_tiyn(c, tiyn, "Закупочная цена")?;
+        check_tiyn(c, tiyn, i18n::tr("cost-price"))?;
     }
-    check_tiyn(p.sale_price, tiyn, "Цена продажи")
+    check_tiyn(p.sale_price, tiyn, i18n::tr("sale-price"))
 }
 
 fn check_new_product(p: &NewProductInput) -> AppResult<()> {
     if p.sizes.iter().any(|s| s.qty <= 0) {
-        return Err(AppError::Validation("Количество — больше нуля".into()));
+        return Err(AppError::Validation(i18n::tr("qty-above-zero").into()));
     }
     // Закупочная необязательна — «закупка не указана» (ADR-0028, решение к b1.2 п. 24); указана — больше нуля.
     if let Some(c) = p.unit_cost {
         if c <= 0 {
-            return Err(AppError::Validation("Закупочная цена — больше нуля".into()));
+            return Err(AppError::Validation(i18n::tr("cost-above-zero").into()));
         }
-        check_price(c, "Закупочная цена")?;
+        check_price(c, i18n::tr("cost-price"))?;
     }
-    check_price(p.sale_price, "Цена продажи")?;
+    check_price(p.sale_price, i18n::tr("sale-price"))?;
     Ok(())
 }
 
@@ -440,8 +434,8 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
     let filter = r::ListFilter {
         store_id: store,
         doc_type: t.code(),
-        from: date(&f.from, "Период с")?,
-        to: date(&f.to, "Период по")?,
+        from: date(&f.from, i18n::tr("period-from"))?,
+        to: date(&f.to, i18n::tr("period-to"))?,
         status: status.as_deref(),
         supplier_id: f.supplier_id,
         labels: match f.labels.as_deref() {
@@ -533,7 +527,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
 /// себестоимость» сумм закупа нет.
 pub async fn selection_totals(db: &Db, ctx: &Ctx, t: DocType, input: &SelectionInput) -> AppResult<DocumentTotals> {
     if input.ids.len() > 1000 {
-        return Err(AppError::Validation("Выберите не больше 1000 документов".into()));
+        return Err(AppError::Validation(i18n::tr("documents-max").into()));
     }
     let store = ctx.device()?.store_id;
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
@@ -601,14 +595,10 @@ pub(crate) async fn lock_draft(
         return Err(AppError::Forbidden);
     }
     if h.status != "draft" {
-        return Err(AppError::Validation(
-            "Проведённый документ не изменяется — сначала отмените проведение".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("document-posted-locked").into()));
     }
     if version.is_some_and(|v| v != h.version) {
-        return Err(AppError::Conflict(
-            "Документ изменили на другом компьютере. Откройте его заново".into(),
-        ));
+        return Err(AppError::Conflict(i18n::tr("document-changed-elsewhere").into()));
     }
     Ok(h)
 }
@@ -632,26 +622,22 @@ async fn write_draft(
 ) -> AppResult<()> {
     let by = ctx.user()?;
     let comment = opt(input.comment.as_deref());
-    max_len(&comment, 1000, "Комментарий")?;
+    max_len(&comment, 1000, i18n::tr("comment"))?;
     let supplier_doc_no = opt(input.supplier_doc_no.as_deref());
-    max_len(&supplier_doc_no, 40, "№ накладной поставщика")?;
+    max_len(&supplier_doc_no, 40, i18n::tr("supplier-doc-no"))?;
     let supplier_doc_date = match opt(input.supplier_doc_date.as_deref()) {
         Some(d) => {
-            let d = parse_date(&d, "Дата накладной")?;
+            let d = parse_date(&d, i18n::tr("supplier-doc-date"))?;
             // Накладная из будущего — ошибка, как и дата прихода (замечание 235). Запас в день — часовые пояса.
             if d > chrono::Utc::now().date_naive() + chrono::Days::new(1) {
-                return Err(AppError::Validation(
-                    "Дата накладной не может быть позже сегодняшней".into(),
-                ));
+                return Err(AppError::Validation(i18n::tr("supplier-doc-date-future").into()));
             }
             Some(d)
         }
         None => None,
     };
     if input.lines.len() > MAX_LINES {
-        return Err(AppError::Validation(format!(
-            "В документе — не больше {MAX_LINES} строк"
-        )));
+        return Err(AppError::Validation(i18n::t!("document-lines-max", max = MAX_LINES)));
     }
     let (supplier_id, supplier_doc_no, supplier_doc_date) = match t {
         DocType::Receipt => (input.supplier_id, supplier_doc_no, supplier_doc_date),
@@ -709,11 +695,11 @@ async fn write_draft(
     for l in &input.lines {
         let info = infos
             .get(&l.sku_id)
-            .ok_or_else(|| AppError::Validation("Товар не найден".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("product-not-found").into()))?;
         if info.draft_doc_id.is_some_and(|d| d != id) {
-            return Err(AppError::Validation(format!(
-                "«{}» заведён в другом приходе, который ещё не проведён",
-                info.name
+            return Err(AppError::Validation(i18n::t!(
+                "product-in-other-receipt",
+                name = info.name
             )));
         }
         // Списание: тот же размер может идти с другой причиной — отдельной строкой (ADR-0019 п. 3).
@@ -723,10 +709,10 @@ async fn write_draft(
             opt(l.reason_text.as_deref()).filter(|_| t == DocType::Writeoff),
         );
         if !seen.insert(key) {
-            return Err(AppError::Validation(format!(
-                "«{}»{} уже есть в документе — измените количество в строке",
-                info.name,
-                size_suffix(info)
+            return Err(AppError::Validation(i18n::t!(
+                "document-line-duplicate",
+                name = info.name,
+                size = size_suffix(info)
             )));
         }
         if let Some(loc) = l.location_id {
@@ -754,9 +740,9 @@ async fn write_draft(
         if let Some(p) = price
             && *product_price.entry(info.product_id).or_insert(p) != p
         {
-            return Err(AppError::Validation(format!(
-                "У «{}» разные цены продажи по размерам — цена одна на товар",
-                info.name
+            return Err(AppError::Validation(i18n::t!(
+                "document-price-by-size",
+                name = info.name
             )));
         }
         rows.push(row);
@@ -770,7 +756,7 @@ async fn write_draft(
                 id: Uuid::now_v7(),
                 tenant_id: ctx.tenant_id,
                 document_id: id,
-                line_no: i16::try_from(i + 1).map_err(|_| AppError::Internal("номер строки".into()))?,
+                line_no: i16::try_from(i + 1).map_err(|_| AppError::Internal(i18n::tr("line-number").into()))?,
                 sku_id: row.sku_id,
                 qty: row.qty,
                 unit_cost: row.unit_cost,
@@ -817,33 +803,30 @@ async fn line_for(
     tiyn: i64,
 ) -> AppResult<LineData> {
     let comment = opt(l.comment.as_deref());
-    max_len(&comment, 500, "Комментарий строки")?;
+    max_len(&comment, 500, i18n::tr("line-comment"))?;
     let positive_qty = || match l.qty {
         Some(q) if q > 0 => Ok(q),
-        _ => Err(AppError::Validation(format!(
-            "«{}»{}: количество — больше нуля",
-            info.name,
-            size_suffix(info)
+        _ => Err(AppError::Validation(i18n::t!(
+            "line-qty-above-zero",
+            name = info.name,
+            size = size_suffix(info)
         ))),
     };
     match t {
         DocType::Receipt => {
             // Без закупочной цены — «закупка не указана» (приход из Excel, ADR-0028 п. 4); указана — больше нуля.
             if l.unit_cost.is_some_and(|c| c <= 0) {
-                return Err(AppError::Validation(format!(
-                    "«{}»: закупочная цена — больше нуля",
-                    info.name
-                )));
+                return Err(AppError::Validation(i18n::t!("line-cost-above-zero", name = info.name)));
             }
             let unit_cost = l.unit_cost;
             if let Some(c) = unit_cost {
-                check_price(c, "Закупочная цена")?;
-                check_tiyn(c, tiyn, "Закупочная цена")?;
+                check_price(c, i18n::tr("cost-price"))?;
+                check_tiyn(c, tiyn, i18n::tr("cost-price"))?;
             }
             let sale_price = l.sale_price.unwrap_or(info.sale_price);
-            check_price(sale_price, "Цена продажи")?;
+            check_price(sale_price, i18n::tr("sale-price"))?;
             if l.sale_price.is_some() {
-                check_tiyn(sale_price, tiyn, "Цена продажи")?;
+                check_tiyn(sale_price, tiyn, i18n::tr("sale-price"))?;
             }
             Ok(LineData {
                 sku_id: l.sku_id,
@@ -861,22 +844,19 @@ async fn line_for(
         DocType::Writeoff => {
             let reason_id = l
                 .reason_id
-                .ok_or_else(|| AppError::Validation(format!("«{}»: укажите причину списания", info.name)))?;
+                .ok_or_else(|| AppError::Validation(i18n::t!("line-writeoff-reason", name = info.name)))?;
             let is_other = module_catalog::reason_info(conn, reason_id)
                 .await?
                 .filter(|r| r.operation == "writeoff")
-                .ok_or_else(|| AppError::Validation("Причина не подходит для этого документа".into()))?
+                .ok_or_else(|| AppError::Validation(i18n::tr("reason-wrong-document").into()))?
                 .is_other;
-            check_photos(conn, info, &l.photo_file_ids, "фото брака").await?;
+            check_photos(conn, info, &l.photo_file_ids, i18n::tr("defect-photo")).await?;
             // «Другое» — причина своими словами, обязательно (ТЗ 7.6, ADR-0019 п. 2).
             let reason_text = if is_other { opt(l.reason_text.as_deref()) } else { None };
             if is_other && reason_text.is_none() {
-                return Err(AppError::Validation(format!(
-                    "«{}»: напишите причину своими словами",
-                    info.name
-                )));
+                return Err(AppError::Validation(i18n::t!("line-reason-words", name = info.name)));
             }
-            max_len(&reason_text, 200, "Причина")?;
+            max_len(&reason_text, 200, i18n::tr("reason"))?;
             Ok(LineData {
                 sku_id: l.sku_id,
                 qty: positive_qty()?,
@@ -893,22 +873,22 @@ async fn line_for(
         DocType::Revalue => {
             let new_price = l
                 .new_price
-                .ok_or_else(|| AppError::Validation(format!("«{}»: укажите новую цену", info.name)))?;
+                .ok_or_else(|| AppError::Validation(i18n::t!("line-new-price", name = info.name)))?;
             if new_price <= 0 {
-                return Err(AppError::Validation(format!(
-                    "«{}»: новая цена — больше нуля",
-                    info.name
+                return Err(AppError::Validation(i18n::t!(
+                    "line-new-price-above-zero",
+                    name = info.name
                 )));
             }
-            check_price(new_price, "Новая цена")?;
-            check_tiyn(new_price, tiyn, "Новая цена")?;
+            check_price(new_price, i18n::tr("new-price"))?;
+            check_tiyn(new_price, tiyn, i18n::tr("new-price"))?;
             // Причина — у каждой строки, как в макете RevalueDoc (ADR-0021 п. 1).
             let reason_id = l.reason_id.or(doc_reason);
             if let Some(rid) = reason_id {
                 check_reason(conn, rid, "revalue").await?;
             }
             // Фото, если уценка из-за дефекта (макет RevalueDoc, ADR-0022 п. 4).
-            check_photos(conn, info, &l.photo_file_ids, "фото").await?;
+            check_photos(conn, info, &l.photo_file_ids, i18n::tr("photo")).await?;
             Ok(LineData {
                 sku_id: l.sku_id,
                 // Переоценка показывает изменение в ценах продажи по текущему остатку.
@@ -929,11 +909,15 @@ async fn line_for(
 /// До 4 фото на строку; каждое — загруженный файл (ADR-0019 п. 5).
 async fn check_photos(conn: &mut PgConnection, info: &SkuInfo, ids: &[Uuid], what: &str) -> AppResult<()> {
     if ids.len() > 4 {
-        return Err(AppError::Validation(format!("«{}»: {what} — не больше 4", info.name)));
+        return Err(AppError::Validation(i18n::t!(
+            "line-photo-max",
+            name = info.name,
+            what = what
+        )));
     }
     for f in ids {
         if !module_core::files::exists(conn, *f).await? {
-            return Err(AppError::Validation("Фото не найдено — загрузите его снова".into()));
+            return Err(AppError::Validation(i18n::tr("photo-not-found").into()));
         }
     }
     Ok(())
@@ -950,34 +934,34 @@ pub async fn revalue_price(db: &Db, ctx: &Ctx, p: &RevaluePriceInput) -> AppResu
 /// Цена по проценту — с шагом округления магазина (1, 10 или 100 ₸; ADR-0033).
 pub fn revalue_price_by(p: &RevaluePriceInput, step: i64) -> AppResult<RevaluePrice> {
     if p.sale_price < 0 {
-        return Err(AppError::Validation("Цена не может быть отрицательной".into()));
+        return Err(AppError::Validation(i18n::tr("price-negative").into()));
     }
     match (p.change_bp, p.new_price) {
         (Some(bp), _) => {
             // Цену в 0 ₸ и ниже не ставят (решение к b1.2, п. 5): снижение — меньше 100 %.
             if bp <= -10_000 {
-                return Err(AppError::Validation("Снижение должно быть меньше 100 %".into()));
+                return Err(AppError::Validation(i18n::tr("reduction-below-100").into()));
             }
             let new = pricing::price_by_percent(Money::new(p.sale_price, Currency::KZT), bp, step)
                 .map_err(|e| AppError::Validation(e.to_string()))?;
             if new.amount() <= 0 {
-                return Err(AppError::Validation("Новая цена должна быть больше нуля".into()));
+                return Err(AppError::Validation(i18n::tr("new-price-above-zero").into()));
             }
-            check_price(new.amount(), "Новая цена")?;
+            check_price(new.amount(), i18n::tr("new-price"))?;
             Ok(RevaluePrice {
                 new_price: new.amount(),
                 change_bp: Some(bp),
             })
         }
         (None, Some(new)) if new > 0 => {
-            check_price(new, "Новая цена")?;
+            check_price(new, i18n::tr("new-price"))?;
             Ok(RevaluePrice {
                 new_price: new,
                 change_bp: pricing::price_change_bp(p.sale_price, new),
             })
         }
-        (None, Some(_)) => Err(AppError::Validation("Новая цена должна быть больше нуля".into())),
-        (None, None) => Err(AppError::Validation("Укажите новую цену или процент".into())),
+        (None, Some(_)) => Err(AppError::Validation(i18n::tr("new-price-above-zero").into())),
+        (None, None) => Err(AppError::Validation(i18n::tr("new-price-or-percent").into())),
     }
 }
 
@@ -988,7 +972,7 @@ async fn check_reason(conn: &mut PgConnection, id: Uuid, operation: &str) -> App
         .as_deref()
         != Some(operation)
     {
-        return Err(AppError::Validation("Причина не подходит для этого документа".into()));
+        return Err(AppError::Validation(i18n::tr("reason-wrong-document").into()));
     }
     Ok(())
 }
@@ -996,7 +980,7 @@ async fn check_reason(conn: &mut PgConnection, id: Uuid, operation: &str) -> App
 fn size_suffix(info: &SkuInfo) -> String {
     info.size_label
         .as_deref()
-        .map(|s| format!(", размер {s}"))
+        .map(|s| i18n::t!("size-suffix", s = s))
         .unwrap_or_default()
 }
 
@@ -1127,7 +1111,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                         .and_then(|p| places.get(&p).cloned()),
                     // Несколько поставщиков у партий строки — «Разные» (ADR-0019 п. 4).
                     supplier_name: match est {
-                        Some(e) if e.suppliers > 1 => Some("Разные".to_owned()),
+                        Some(e) if e.suppliers > 1 => Some(i18n::tr("mixed").to_owned()),
                         Some(e) => e.supplier_name.clone(),
                         None => suppliers.get(&l.id).cloned(),
                     },

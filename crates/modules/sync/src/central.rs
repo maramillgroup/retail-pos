@@ -22,7 +22,7 @@ fn same_tenant(t: &str, row: &Value, tenant: &str) -> bool {
 pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult> {
     let d = ctx.device()?;
     if input.rows.len() > MAX_ROWS {
-        return Err(AppError::Validation(format!("В пакете — не больше {MAX_ROWS} строк")));
+        return Err(AppError::Validation(i18n::t!("sync-rows-max", max = MAX_ROWS)));
     }
     let tenant = d.tenant_id.to_string();
     let mut tx = db.tenant_tx(d.tenant_id).await?;
@@ -40,7 +40,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
     let mut shapes: HashMap<String, Shape> = HashMap::new();
     for r in &input.rows {
         if !tables::PUSHED.contains(&r.tbl.as_str()) {
-            return Err(AppError::Validation(format!("Таблица {} не принимается с ПК", r.tbl)));
+            return Err(AppError::Validation(i18n::t!("sync-table-rejected", table = r.tbl)));
         }
         if !shapes.contains_key(&r.tbl) {
             shapes.insert(r.tbl.clone(), tables::shape(&mut tx, &r.tbl).await?);
@@ -56,7 +56,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
                 tables::upsert(&mut tx, &r.tbl, s, row).await?;
             }
             ("delete", _) => tables::delete(&mut tx, &r.tbl, s, &r.pk).await?,
-            _ => return Err(AppError::Validation("Неверная строка пакета".into())),
+            _ => return Err(AppError::Validation(i18n::tr("sync-bad-row").into())),
         }
     }
     let n = i32::try_from(input.rows.len()).unwrap_or(i32::MAX);

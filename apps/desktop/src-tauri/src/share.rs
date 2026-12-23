@@ -154,6 +154,6 @@ mod platform {
     use tauri::WebviewWindow;
 
     pub async fn share(_window: &WebviewWindow, _path: PathBuf, _at: Option<[f64; 4]>) -> Result<(), String> {
-        Err("«Поделиться» есть в программе для Mac и Windows".into())
+        Err(i18n::tr("share-unsupported").into())
     }
 }

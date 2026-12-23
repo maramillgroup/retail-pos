@@ -1,5 +1,6 @@
 import { plural } from "@retail/ui-kit";
 import type { DocKind, UnitView } from "../../api/client";
+import { tr, trForms } from "../../i18n";
 
 /** Вкладки раздела «Склад» в вехе В1 (ТЗ 9.4); инвентаризация — веха В4. */
 export type StockTab = DocKind | "products" | "labels" | "suppliers" | "places";
@@ -22,35 +23,35 @@ export const KINDS: Record<DocKind, KindInfo> = {
   receipts: {
     kind: "receipts",
     docType: "receipt",
-    tab: "Приход",
-    title: "Приход",
-    newLabel: "Новый приход",
-    lead: "Поступление товара от поставщиков. Проведённый приход увеличивает остатки и формирует себестоимость товара",
+    tab: tr("common.receipt"),
+    title: tr("common.receipt"),
+    newLabel: tr("stock.new_receipt"),
+    lead: tr("stock.receipt_lead"),
     draft: "stock.receipt.draft",
     post: "stock.receipt.post",
-    forms: ["приход", "прихода", "приходов"],
+    forms: trForms("stock.receipt_forms"),
   },
   writeoffs: {
     kind: "writeoffs",
     docType: "writeoff",
-    tab: "Списание",
-    title: "Списание",
-    newLabel: "Новое списание",
-    lead: "Списание товара: брак, порча, недостача, использование для нужд магазина. Себестоимость списанного относится на расходы",
+    tab: tr("common.writeoff"),
+    title: tr("common.writeoff"),
+    newLabel: tr("stock.new_writeoff"),
+    lead: tr("stock.writeoff_lead"),
     draft: "stock.writeoff.draft",
     post: "stock.writeoff.post",
-    forms: ["списание", "списания", "списаний"],
+    forms: trForms("stock.writeoff_forms"),
   },
   revaluations: {
     kind: "revaluations",
     docType: "revalue",
-    tab: "Переоценка",
-    title: "Переоценка",
-    newLabel: "Новая переоценка",
-    lead: "Изменение цены продажи товара в наличии: уценка, конец сезона, новая закупочная цена. Количество товара не меняется",
+    tab: tr("common.revaluation"),
+    title: tr("common.revaluation"),
+    newLabel: tr("stock.new_revaluation"),
+    lead: tr("stock.revalue_lead"),
     draft: "stock.revalue.draft",
     post: "stock.revalue.post",
-    forms: ["переоценка", "переоценки", "переоценок"],
+    forms: trForms("stock.revalue_forms"),
   },
 };
 
@@ -66,7 +67,7 @@ export function docTitle(info: KindInfo, number: number | null): string {
 
 /** «№ 13» в строке списка; без номера — «без номера». */
 export function docNo(number: number | null): string {
-  return number === null ? "без номера" : `№ ${number}`;
+  return number === null ? tr("stock.no_number") : `№ ${number}`;
 }
 
 export const KIND_BY_TYPE: Record<string, DocKind> = { receipt: "receipts", writeoff: "writeoffs", revalue: "revaluations" };
@@ -92,20 +93,20 @@ export function stockHref(tab: StockTab, id?: string): string {
   return id ? `#/stock/${tab}/${id}` : `#/stock/${tab}`;
 }
 
-export const STATUS_TEXT: Record<string, string> = { draft: "Черновик", posted: "Проведён", counting: "Идёт счёт" };
+export const STATUS_TEXT: Record<string, string> = { draft: tr("kit.draft"), posted: tr("kit.posted"), counting: tr("stock.counting") };
 
 export const GENDERS: [string, string][] = [
-  ["female", "Женское"],
-  ["male", "Мужское"],
-  ["unisex", "Унисекс"],
-  ["kids", "Детское"],
+  ["female", tr("common.gender_female")],
+  ["male", tr("stock.gender_male")],
+  ["unisex", tr("stock.gender_unisex")],
+  ["kids", tr("stock.gender_kids")],
 ];
 
 export const SEASONS: [string, string][] = [
-  ["winter", "Зима"],
-  ["demi", "Осень-весна"],
-  ["summer", "Лето"],
-  ["all", "Всесезон"],
+  ["winter", tr("stock.season_winter")],
+  ["demi", tr("common.season_demi")],
+  ["summer", tr("stock.season_summer")],
+  ["all", tr("stock.season_all")],
 ];
 
 /** Параметр из адреса раздела: `#/stock/receipts?supplier=<id>` → id поставщика. */
@@ -115,9 +116,9 @@ export function hashParam(hash: string, name: string): string | null {
 }
 
 const DOC_CASES: Record<DocKind, [string, string, string]> = {
-  receipts: ["в приход", "в приходе", "из прихода"],
-  writeoffs: ["в списание", "в списании", "из списания"],
-  revaluations: ["в переоценку", "в переоценке", "из переоценки"],
+  receipts: trForms("stock.receipt_cases"),
+  writeoffs: trForms("stock.writeoff_cases"),
+  revaluations: trForms("stock.revalue_cases"),
 };
 
 /**
@@ -128,9 +129,9 @@ export function lineNote(kind: DocKind, action: "added" | "changed" | "removed",
   const [to, at, from] = DOC_CASES[kind];
   // «4 пары» не разрывается на узком окне: между числом и словом — неразрывный пробел (замечание 253).
   const tail = qty ? ` · ${qty.replace(/(\d) /g, "$1\u00a0")}` : "";
-  if (action === "added") return `Добавлено ${to}: ${name}${tail}`;
-  if (action === "changed") return `Изменено ${at}: ${name}${tail}`;
-  return `Убрано ${from}: ${name}`;
+  if (action === "added") return tr("stock.toast_added", { to, name, tail });
+  if (action === "changed") return tr("stock.toast_changed", { at, name, tail });
+  return tr("stock.toast_removed", { from, name });
 }
 
 /** Единицы магазина по коду. */
@@ -149,7 +150,7 @@ export function unitsText(units: Units, list: { unit_code: string; qty: number }
 
 /** «Кол-во» в списках документов — одинаково у прихода, списания и переоценки: «3 товара · 8 пар» (замечание 34 к b1.3). */
 export function docQtyText(units: Units, d: { product_count: number; qty_units: { unit_code: string; qty: number }[] }): string {
-  return [`${d.product_count} ${plural(d.product_count, ["товар", "товара", "товаров"])}`, unitsText(units, d.qty_units)].filter(Boolean).join(" · ");
+  return [`${d.product_count} ${plural(d.product_count, trForms("common.product_forms"))}`, unitsText(units, d.qty_units)].filter(Boolean).join(" · ");
 }
 
 /**
@@ -162,10 +163,10 @@ export function docListTotals(
   d: { count: number; draft_count: number; qty: { unit_code: string; qty: number }[] },
   money: string | null,
 ): { count: string; rest: string[] } {
-  const drafts = d.draft_count > 0 ? ` (${d.draft_count} ${plural(d.draft_count, ["черновик", "черновика", "черновиков"])})` : "";
+  const drafts = d.draft_count > 0 ? ` (${d.draft_count} ${plural(d.draft_count, trForms("stock.draft_forms"))})` : "";
   const qty = unitsText(units, d.qty);
   return {
     count: `${d.count} ${plural(d.count, forms)}${drafts}`,
-    rest: qty ? [`проведено ${qty}${money ? (money.startsWith(",") ? money : ` ${money}`) : ""}`] : [],
+    rest: qty ? [tr("stock.posted_count", { qty, money: money ? (money.startsWith(",") ? money : ` ${money}`) : "" })] : [],
   };
 }

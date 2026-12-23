@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type Keyb
 import { Code128 } from "./barcode";
 import { ConfirmDialog, type ConfirmBy } from "./confirm";
 import { DateField } from "./period";
+import { tr } from "./i18n";
 
 /**
  * Касса — кассовый размер (ADR-0041; макет RMK, `project/RMK.dc.html`): касса — особый экран для быстрой работы и
@@ -52,14 +53,14 @@ export function PosScreen({
     <div className="uk-rmk" data-mode={mode} data-embedded={embedded ? "true" : undefined}>
       <header className="uk-rmk__bar">{bar}</header>
       <div className="uk-rmk__grid">
-        <section className="uk-rmk__check" aria-label="Чек">
+        <section className="uk-rmk__check" aria-label={tr("kit.check")}>
           {main}
         </section>
-        <aside className="uk-rmk__side" aria-label="Итог и оплата">
+        <aside className="uk-rmk__side" aria-label={tr("kit.total_and_payment")}>
           {side}
         </aside>
       </div>
-      <nav className="uk-rmk__keys" aria-label="Операции">
+      <nav className="uk-rmk__keys" aria-label={tr("kit.operations")}>
         {keys}
       </nav>
     </div>
@@ -87,7 +88,7 @@ export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "o
 
 /** Точка связи на полосе (ТЗ ревизии 255): зелёная мигает — «На связи», красная — «Нет связи»; текст — подсказкой. */
 export function PosLink({ online }: { online: boolean }) {
-  const text = online ? "На связи" : "Нет связи";
+  const text = online ? tr("kit.online") : tr("kit.offline");
   return (
     <span className="uk-rmk__net" data-online={online ? "true" : "false"} role="img" aria-label={text} title={text}>
       <span className="uk-rmk__dot" aria-hidden="true" />
@@ -144,11 +145,11 @@ export function PosMenu({ items }: { items: PosMenuItem[] }) {
   }, [open]);
   return (
     <span className="uk-rmk__menu uk-rmk__narrow-only" ref={box}>
-      <button type="button" className="uk-rmk__back" aria-label="Меню кассы" aria-haspopup="menu" aria-expanded={open} title="Меню кассы" onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="uk-rmk__back" aria-label={tr("kit.till_menu")} aria-haspopup="menu" aria-expanded={open} title={tr("kit.till_menu")} onClick={() => setOpen((o) => !o)}>
         ☰
       </button>
       {open && (
-        <span className="uk-rmk__menu-pop" role="menu" aria-label="Меню кассы">
+        <span className="uk-rmk__menu-pop" role="menu" aria-label={tr("kit.till_menu")}>
           {items.map((it) =>
             it.info ? (
               <span key={it.text} className="uk-rmk__menu-info">
@@ -198,7 +199,7 @@ export function PosScan({
           ▥
         </span>
         <label htmlFor={id} className="uk-visually-hidden">
-          Сканер или поиск товара
+          {tr("kit.scan_or_search_product")}
         </label>
         <input
           id={id}
@@ -208,7 +209,7 @@ export function PosScan({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Отсканируйте товар или начните вводить название или артикул"
+          placeholder={tr("kit.scan_or_type")}
         />
       </div>
       {results}
@@ -226,7 +227,7 @@ export function PosLoading() {
       mode="sale"
       bar={<Skeleton width="30%" />}
       main={
-        <div className="uk-rmk__loading" aria-busy="true" aria-label="Загрузка кассы">
+        <div className="uk-rmk__loading" aria-busy="true" aria-label={tr("kit.till_loading")}>
           <Skeleton />
           <Skeleton width="80%" />
           <Skeleton width="80%" />
@@ -263,9 +264,9 @@ export function PosSearchState({ busy, text }: { busy: boolean; text: string }) 
 /** Найденные товары под полем скана; внизу — подсказка про остаток. */
 export function PosResults({ children }: { children: ReactNode }) {
   return (
-    <div className="uk-rmk__results" role="listbox" aria-label="Найденные товары">
+    <div className="uk-rmk__results" role="listbox" aria-label={tr("kit.found_goods")}>
       {children}
-      <div className="uk-rmk__hint">Нажмите размер, чтобы добавить его в чек. Цифра после точки — остаток в магазине.</div>
+      <div className="uk-rmk__hint">{tr("kit.found_goods_hint")}</div>
     </div>
   );
 }
@@ -323,24 +324,24 @@ export function PosLines({
   if (lines.length === 0)
     return (
       <div className="uk-rmk__lines uk-rmk__lines--empty">
-        <b>Чек пуст</b>
-        <span>Отсканируйте первый товар</span>
+        <b>{tr("kit.check_empty")}</b>
+        <span>{tr("kit.scan_first")}</span>
       </div>
     );
   return (
     <div className="uk-rmk__lines">
-      <table className="uk-rmk__table" aria-label="Чек">
+      <table className="uk-rmk__table" aria-label={tr("kit.check")}>
         <thead>
           <tr>
             <th data-c="n">№</th>
-            <th>Товар</th>
-            <th data-c="st">В магазине</th>
-            <th>Кол-во</th>
-            <th>Цена</th>
-            <th data-c="ds">Скидка</th>
-            <th>Сумма</th>
+            <th>{tr("kit.product")}</th>
+            <th data-c="st">{tr("kit.in_store_col")}</th>
+            <th>{tr("kit.qty")}</th>
+            <th>{tr("kit.price")}</th>
+            <th data-c="ds">{tr("kit.discount")}</th>
+            <th>{tr("kit.sum")}</th>
             <th>
-              <span className="uk-visually-hidden">Убрать</span>
+              <span className="uk-visually-hidden">{tr("kit.remove")}</span>
             </th>
           </tr>
         </thead>
@@ -360,11 +361,11 @@ export function PosLines({
               <td data-c="st">{l.stock}</td>
               <td>
                 <span className="uk-rmk__qty">
-                  <button type="button" aria-label={`Меньше: ${l.name}`} onClick={() => onDec(l.key)}>
+                  <button type="button" aria-label={tr("kit.less_of", { l: l.name })} onClick={() => onDec(l.key)}>
                     −
                   </button>
                   <b>{l.qty}</b>
-                  <button type="button" aria-label={`Больше: ${l.name}`} onClick={() => onInc(l.key)}>
+                  <button type="button" aria-label={tr("kit.more_of", { l: l.name })} onClick={() => onInc(l.key)}>
                     +
                   </button>
                 </span>
@@ -373,7 +374,7 @@ export function PosLines({
               <td data-c="ds">
                 {onDisc && !l.disc ? (
                   <button type="button" className="uk-rmk__disc" onClick={() => onDisc(l.key)}>
-                    Скидка
+                    {tr("kit.discount")}
                   </button>
                 ) : (
                   <em>{l.disc}</em>
@@ -381,7 +382,7 @@ export function PosLines({
               </td>
               <td className="uk-rmk__sum">{l.sum}</td>
               <td>
-                <button type="button" className="uk-rmk__x" aria-label={`Убрать из чека: ${l.name}`} onClick={() => onRemove(l.key)}>
+                <button type="button" className="uk-rmk__x" aria-label={tr("kit.remove_from_check", { l: l.name })} onClick={() => onRemove(l.key)}>
                   ×
                 </button>
               </td>
@@ -433,7 +434,7 @@ export function PosPayMethods<T extends string>({
   options: readonly (readonly [T, string, string])[];
 }) {
   return (
-    <div className="uk-rmk__paym" role="radiogroup" aria-label="Способ оплаты">
+    <div className="uk-rmk__paym" role="radiogroup" aria-label={tr("kit.payment_method")}>
       {options.map(([v, label, key]) => (
         <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onChange(v)}>
           <span>{label}</span>
@@ -515,7 +516,7 @@ export function PosModal({
           <h2 id={id}>{title}</h2>
           {aside}
           {onClose && !aside && (
-            <button type="button" className="uk-rmk__close" aria-label="Закрыть" onClick={onClose}>
+            <button type="button" className="uk-rmk__close" aria-label={tr("kit.close")} onClick={onClose}>
               ×
             </button>
           )}
@@ -722,11 +723,11 @@ export function PosItem({ title, sub, action, onOpen }: { title: ReactNode; sub?
 export function PosQty({ label, value, min = 0, max, onChange }: { label: string; value: number; min?: number; max: number; onChange: (v: number) => void }) {
   return (
     <span className="uk-rmk__qty" role="group" aria-label={label}>
-      <button type="button" aria-label={`Меньше: ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>
+      <button type="button" aria-label={tr("kit.less_of", { l: label })} disabled={value <= min} onClick={() => onChange(value - 1)}>
         −
       </button>
       <b aria-live="polite">{value}</b>
-      <button type="button" aria-label={`Больше: ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
+      <button type="button" aria-label={tr("kit.more_of", { l: label })} disabled={value >= max} onClick={() => onChange(value + 1)}>
         +
       </button>
     </span>
@@ -736,7 +737,7 @@ export function PosQty({ label, value, min = 0, max, onChange }: { label: string
 /** Быстрые суммы в окне оплаты (замечание 268): «Без сдачи», ближайшие купюры — кнопки 48 px. */
 export function PosBills({ options, onPick }: { options: readonly (readonly [string, string])[]; onPick: (v: string) => void }) {
   return (
-    <div className="uk-rmk__bills" role="group" aria-label="Быстрые суммы">
+    <div className="uk-rmk__bills" role="group" aria-label={tr("kit.quick_sums")}>
       {options.map(([v, text]) => (
         <button key={text} type="button" onClick={() => onPick(v)}>
           {text}
@@ -747,7 +748,7 @@ export function PosBills({ options, onPick }: { options: readonly (readonly [str
 }
 
 /** Вопрос внутри окна (макет RMK, «Окончание работы»): рамка 2 px, текст 17 px, «Нет» / действие 48 px. */
-export function PosAsk({ text, okLabel = "Подтвердить", noLabel = "Нет", onYes, onNo }: { text: ReactNode; okLabel?: string; noLabel?: string; onYes: () => void; onNo: () => void }) {
+export function PosAsk({ text, okLabel = tr("kit.confirm"), noLabel = tr("kit.none"), onYes, onNo }: { text: ReactNode; okLabel?: string; noLabel?: string; onYes: () => void; onNo: () => void }) {
   const ok = useRef<HTMLButtonElement>(null);
   useEffect(() => ok.current?.focus(), []);
   return (
@@ -820,7 +821,7 @@ export function PosShiftText({ children }: { children: ReactNode }) {
 export function PosCrew({ names, children }: { names: string; children?: ReactNode }) {
   return (
     <span className="uk-rmk__crew">
-      <span className="uk-rmk__crew-label">На смене:</span>
+      <span className="uk-rmk__crew-label">{tr("kit.on_shift_label")}</span>
       <strong title={names}>{names}</strong>
       {children}
     </span>

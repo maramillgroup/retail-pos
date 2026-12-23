@@ -99,7 +99,7 @@ pub async fn issue_sale(
             .issue(source, sku(l.sku_id), i64::from(l.qty), l.allow_negative)
             .map_err(|e| match e {
                 StockError::Insufficient { available, requested } => {
-                    AppError::Validation(format!("Нет на складе: есть {available}, продаётся {requested}"))
+                    AppError::Validation(i18n::t!("sale-short", available = available, requested = requested))
                 }
                 other => domain_err(other),
             })?;

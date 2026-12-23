@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackdropClose } from "./backdrop";
 import { Icon } from "./icons";
+import { tr } from "./i18n";
 
 /**
  * Уведомления (ТЗ §8.1 «Решение владельца 20.12.2026 (уведомления)»; ADR-0046; макеты TopBar, Notifications):
@@ -11,10 +12,10 @@ import { Icon } from "./icons";
 export type NotifySection = "pos" | "stock" | "staff" | "system";
 
 export const NOTIFY_SECTIONS: [NotifySection, string][] = [
-  ["pos", "Касса"],
-  ["stock", "Склад"],
-  ["staff", "Персонал"],
-  ["system", "Система"],
+  ["pos", tr("kit.till")],
+  ["stock", tr("kit.stock")],
+  ["staff", tr("kit.staff")],
+  ["system", tr("kit.system")],
 ];
 
 const GLYPH: Record<string, string> = { pos: "₸", stock: "▦", staff: "◉", system: "⚙" };
@@ -43,8 +44,8 @@ export function NotifyBell({ count, open, onClick }: { count: number; open: bool
       className="uk-topbar__ic uk-bell"
       aria-haspopup="dialog"
       aria-expanded={open}
-      aria-label={`Уведомления: непрочитанных ${count}`}
-      data-tip="Уведомления"
+      aria-label={tr("kit.unread_named", { count })}
+      data-tip={tr("kit.notifications")}
       onClick={onClick}
     >
       <Icon name="bell" size={20} strokeWidth={2} />
@@ -70,10 +71,10 @@ export function NotifyRow({ item, onOpen }: { item: NotifyItem; onOpen: (item: N
         {item.sub && <span className="uk-nt-row__sub">{item.sub}</span>}
         <span className="uk-nt-row__meta">
           <span>{item.store ? `${section} · ${item.store}` : section}</span>
-          {error && <span className="uk-nt-row__err">Ошибка</span>}
+          {error && <span className="uk-nt-row__err">{tr("kit.error")}</span>}
         </span>
       </span>
-      {item.unread && <span className="uk-nt-row__dot" aria-label="Не прочитано" />}
+      {item.unread && <span className="uk-nt-row__dot" aria-label={tr("kit.unread")} />}
       <span className="uk-nt-row__chev" aria-hidden="true">
         ›
       </span>
@@ -149,12 +150,12 @@ export function NotifyCenter({
       <div className="uk-nt__empty">
         <b>
           {where
-            ? `В разделе «${where}» ${tab === "unread" ? "непрочитанных" : "уведомлений"} нет`
+            ? tr("kit.none_in_section", { where, tab: tab === "unread" ? tr("kit.unread_word") : tr("kit.notifications_word") })
             : tab === "unread"
-              ? "Новых уведомлений нет"
-              : "Уведомлений нет"}
+              ? tr("kit.no_new")
+              : tr("kit.no_notifications")}
         </b>
-        {tab === "unread" && <span>Прочитанные — на вкладке «Все»</span>}
+        {tab === "unread" && <span>{tr("kit.read_on_all_tab")}</span>}
       </div>
     );
   }
@@ -171,28 +172,28 @@ export function NotifyCenter({
   return (
     <>
     <div className="uk-nt-dim" aria-hidden="true" {...dim} />
-    <section ref={box} className="uk-nt" role="dialog" aria-label="Центр уведомлений">
+    <section ref={box} className="uk-nt" role="dialog" aria-label={tr("kit.center")}>
       <div className="uk-nt__head">
-        <h2>Уведомления</h2>
+        <h2>{tr("kit.notifications")}</h2>
         {/* ✓✓ — «Отметить все прочитанными» (замечание 346). */}
-        <button type="button" className="uk-topbar__ic" aria-label="Отметить все прочитанными" data-tip="Отметить все прочитанными" onClick={onReadAll}>
+        <button type="button" className="uk-topbar__ic" aria-label={tr("kit.mark_all_read")} data-tip={tr("kit.mark_all_read")} onClick={onReadAll}>
           <Icon name="readAll" size={20} strokeWidth={2} />
         </button>
         {settingsHref && (
-          <a className="uk-topbar__ic" href={settingsHref} aria-label="Настройки уведомлений" data-tip="Настройки › Уведомления" onClick={onClose}>
+          <a className="uk-topbar__ic" href={settingsHref} aria-label={tr("kit.notify_settings")} data-tip={tr("kit.settings_path")} onClick={onClose}>
             <Icon name="gear" size={18} strokeWidth={2} />
           </a>
         )}
       </div>
-      <div className="uk-nt__tabs" role="tablist" aria-label="Отбор">
+      <div className="uk-nt__tabs" role="tablist" aria-label={tr("kit.selection")}>
         <button type="button" role="tab" aria-selected={tab === "unread"} onClick={() => onTab("unread")}>
-          Непрочитанные · {unread}
+          {tr("kit.unread_dot")} {unread}
         </button>
         <button type="button" role="tab" aria-selected={tab === "all"} onClick={() => onTab("all")}>
-          Все
+          {tr("kit.all")}
         </button>
       </div>
-      <div className="uk-nt__pills" role="group" aria-label="Разделы">
+      <div className="uk-nt__pills" role="group" aria-label={tr("kit.sections")}>
         {NOTIFY_SECTIONS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={section === k} onClick={() => onSection(section === k ? null : k)}>
             {label}
@@ -201,7 +202,7 @@ export function NotifyCenter({
       </div>
       <div className="uk-nt__list">{body}</div>
       <a className="uk-nt__foot" href={logHref} onClick={onClose}>
-        Все уведомления ›
+        {tr("kit.all_link")}
       </a>
     </section>
     </>
@@ -243,14 +244,14 @@ export function NotifyBanner({
         {GLYPH[item.section] ?? "•"}
       </span>
       <button type="button" className="uk-nt-banner__text" onClick={onOpen}>
-        <b>{item.title}</b> · {section} · только что
+        <b>{item.title}</b> · {section} {tr("kit.just_now")}
       </button>
       {more > 0 && (
         <button type="button" className="uk-nt-banner__more" onClick={onMore}>
-          ещё {more}
+          {tr("kit.more_word")} {more}
         </button>
       )}
-      <button type="button" className="uk-topbar__ic" aria-label="Закрыть уведомление" onClick={onClose}>
+      <button type="button" className="uk-topbar__ic" aria-label={tr("kit.close_notification")} onClick={onClose}>
         ×
       </button>
     </div>
@@ -275,18 +276,18 @@ export function NotifyHomeBlock({
   onOpen: (item: NotifyItem) => void;
 }) {
   return (
-    <section className="uk-card uk-nt-home" aria-label="Уведомления">
+    <section className="uk-card uk-nt-home" aria-label={tr("kit.notifications")}>
       <header className="uk-nt-home__head">
-        <h2 className="uk-nt-home__title">Уведомления</h2>
+        <h2 className="uk-nt-home__title">{tr("kit.notifications")}</h2>
         {unread > 0 && <span className="uk-nt-home__count">{unread}</span>}
         <a className="uk-nt-home__all" href={logHref}>
-          Все уведомления ›
+          {tr("kit.all_link")}
         </a>
       </header>
       {loading ? (
-        <div className="uk-nt-home__empty" aria-busy="true" aria-label="Загрузка уведомлений" />
+        <div className="uk-nt-home__empty" aria-busy="true" aria-label={tr("kit.notifications_loading")} />
       ) : items.length === 0 ? (
-        <p className="uk-nt-home__empty">Новых уведомлений нет</p>
+        <p className="uk-nt-home__empty">{tr("kit.no_new")}</p>
       ) : (
         items.map((item) => <NotifyRow key={item.id} item={item} onOpen={onOpen} />)
       )}

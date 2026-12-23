@@ -11,13 +11,13 @@ pub const PERCENT_100: i64 = 10_000;
 pub enum PricingError {
     #[error(transparent)]
     Money(#[from] MoneyError),
-    #[error("процент скидки должен быть от 0 до 100")]
+    #[error("{}", i18n::tr("domain-discount-percent"))]
     PercentOutOfRange,
-    #[error("скидка больше суммы строки")]
+    #[error("{}", i18n::tr("domain-discount-above-line"))]
     DiscountExceedsAmount,
-    #[error("количество должно быть больше нуля")]
+    #[error("{}", i18n::tr("domain-qty-must-be-positive"))]
     QtyNotPositive,
-    #[error("цену можно снизить не больше чем на 100 % и поднять не больше чем на 1000 %")]
+    #[error("{}", i18n::tr("domain-price-change-range"))]
     ChangeOutOfRange,
 }
 

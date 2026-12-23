@@ -27,18 +27,16 @@ pub struct CreatedUser {
 pub async fn create_user(conn: &mut PgConnection, u: NewUser<'_>) -> AppResult<CreatedUser> {
     let first = u.first_name.trim();
     if first.is_empty() || first.chars().count() > 60 {
-        return Err(AppError::Validation("Имя — от 1 до 60 символов".into()));
+        return Err(AppError::Validation(i18n::tr("staff-name-length").into()));
     }
     if u.email.is_some() != u.password.is_some() {
-        return Err(AppError::Validation("E-mail и пароль задаются вместе".into()));
+        return Err(AppError::Validation(i18n::tr("staff-email-with-password").into()));
     }
     if u.email.is_some() && u.role != RoleCode::Owner {
-        return Err(AppError::Validation(
-            "Вход по e-mail и паролю — только у владельца".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("staff-email-owner-only").into()));
     }
     if u.password.is_some_and(|p| p.chars().count() < 10) {
-        return Err(AppError::Validation("Пароль владельца — не короче 10 символов".into()));
+        return Err(AppError::Validation(i18n::tr("staff-password-length").into()));
     }
     let role_id = repo::role_id_by_code(conn, u.role.as_str())
         .await?

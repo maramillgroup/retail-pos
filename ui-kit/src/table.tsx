@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useReorder } from "./reorder";
+import { tr } from "./i18n";
+import { NUMERIC_TITLE } from "./i18n/data";
 
 export type Align = "left" | "right" | "center";
 
@@ -40,11 +42,9 @@ export interface Column<T> {
  * Выравнивание по §8.4 (замечание 3 к b1.4): цены, суммы, количества — вправо, статус — по центру; одинаково во всех
  * списках, документах и печати. Столбец может задать своё `align`.
  */
-const NUMERIC = /^(Кол-во|Количество|Остаток|На складе|Списать|Сколько этикеток|Цена|Закупочная цена|Цена продажи|Сумма|В ценах продажи|Было|Стало|Изменение|Продано|Приходов|Товаров|Наценка|Закуп|Мест$|Мест:)/;
-
 export function alignOfTitle(title: string): Align {
-  if (title === "Статус") return "center";
-  return NUMERIC.test(title) ? "right" : "left";
+  if (title === tr("kit.status")) return "center";
+  return NUMERIC_TITLE.test(title) ? "right" : "left";
 }
 
 function alignOf<T>(c: Column<T>): Align {
@@ -233,7 +233,7 @@ export function DataTable<T>({
               <th scope="col" className="uk-table__sel">
                 <input
                   type="checkbox"
-                  aria-label="Выбрать все строки на странице"
+                  aria-label={tr("kit.select_page")}
                   checked={all}
                   ref={(el) => {
                     if (el) el.indeterminate = some && !all;
@@ -277,7 +277,7 @@ export function DataTable<T>({
                 </th>
               );
             })}
-            {clickable && <th scope="col" className="uk-table__chev" aria-label="Открыть" />}
+            {clickable && <th scope="col" className="uk-table__chev" aria-label={tr("kit.open")} />}
           </tr>
         </thead>
         <tbody
@@ -321,7 +321,7 @@ export function DataTable<T>({
               >
                 {selected && (
                   <td className="uk-table__sel">
-                    <input type="checkbox" aria-label="Выбрать строку" checked={on} onChange={() => toggle(k)} />
+                    <input type="checkbox" aria-label={tr("kit.select_row")} checked={on} onChange={() => toggle(k)} />
                   </td>
                 )}
                 {cols.map((c, i) => (
@@ -356,7 +356,7 @@ export function DataTable<T>({
       <button
         type="button"
         className="uk-table-more"
-        aria-label="Прокрутить таблицу вправо"
+        aria-label={tr("kit.scroll_right")}
         tabIndex={-1}
         onClick={() => wrap.current?.scrollBy({ left: Math.max(120, (wrap.current?.clientWidth ?? 0) * 0.7), behavior: "smooth" })}
       >
@@ -387,16 +387,16 @@ export function Pager({
   const to = Math.min(total, (page + 1) * pageSize);
   const last = Math.ceil(total / pageSize) - 1;
   return (
-    <nav className="uk-pager" aria-label="Страницы">
+    <nav className="uk-pager" aria-label={tr("kit.pages")}>
       <span>
-        {from}–{to} из {total.toLocaleString("ru-RU")}
+        {from}–{to} {tr("kit.of")} {total.toLocaleString("ru-RU")}
         {unit ? ` ${unit}` : ""}
       </span>
       <span className="uk-pager__btns">
-        <button type="button" className="uk-pager__btn" aria-label="Предыдущие" disabled={page === 0} onClick={() => onPage(page - 1)}>
+        <button type="button" className="uk-pager__btn" aria-label={tr("kit.prev")} disabled={page === 0} onClick={() => onPage(page - 1)}>
           ‹
         </button>
-        <button type="button" className="uk-pager__btn" aria-label="Следующие" disabled={page >= last} onClick={() => onPage(page + 1)}>
+        <button type="button" className="uk-pager__btn" aria-label={tr("kit.next")} disabled={page >= last} onClick={() => onPage(page + 1)}>
           ›
         </button>
       </span>

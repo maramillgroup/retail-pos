@@ -27,14 +27,13 @@ const PLATFORMS: [&str; 4] = ["windows", "macos", "android", "ios"];
 pub async fn register(conn: &mut PgConnection, d: NewDevice<'_>) -> AppResult<RegisteredDevice> {
     let name = d.name.trim();
     if name.is_empty() || name.chars().count() > 60 {
-        return Err(AppError::Validation("Название компьютера — от 1 до 60 символов".into()));
+        return Err(AppError::Validation(i18n::tr("device-name-length").into()));
     }
     if !PLATFORMS.contains(&d.platform) {
-        return Err(AppError::Validation("Неизвестная платформа устройства".into()));
+        return Err(AppError::Validation(i18n::tr("device-platform-unknown").into()));
     }
     let used = repo::used_series(conn, d.store_id).await?;
-    let series =
-        next_series(&used).ok_or_else(|| AppError::Validation("Закончились серии чеков для касс магазина".into()))?;
+    let series = next_series(&used).ok_or_else(|| AppError::Validation(i18n::tr("device-series-exhausted").into()))?;
     let device_id = Uuid::now_v7();
     let token_secret = secret::random_token();
     let token_hash = secret::hash(&token_secret)?;
@@ -94,7 +93,7 @@ pub async fn unlink(db: &Db, device: DeviceCtx) -> AppResult<()> {
             action: crate::audit::Action::Update,
             confirmed_by: crate::audit::Confirmed::None,
             diff: Some(serde_json::json!({ "revoked": true })),
-            comment: Some("Компьютер отвязан от магазина"),
+            comment: Some(i18n::tr("device-unlinked")),
         },
     )
     .await?;

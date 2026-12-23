@@ -5,8 +5,9 @@ import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import type { ExistingLine } from "./ProductPanel";
 import { usePhotos } from "./photos";
+import { tr, trForms } from "../../../i18n";
 
-const FORMS: [string, string, string] = ["пара", "пары", "пар"];
+const FORMS: [string, string, string] = trForms("common.pair_forms");
 // Те же столбцы и тот же сохранённый вид ⚙, что у таблицы размеров в черновике (ADR-0015 п. 5).
 const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
 
@@ -46,7 +47,7 @@ export function ProductView({
         setCard(c);
         setStock(s);
       } catch {
-        if (live) setError("Не удалось загрузить товар. Закройте панель и откройте снова");
+        if (live) setError(tr("common.product_load_failed_reopen"));
       }
     })();
     return () => {
@@ -73,21 +74,21 @@ export function ProductView({
   const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const traits: [string, string | null][] = card
     ? [
-        ["Категория", card.category],
-        ["Тип", card.product_type],
-        ["Пол", label(GENDERS, card.gender)],
-        ["Сезон", label(SEASONS, card.season)],
-        ["Цвет", card.color],
-        ["Материал", card.material],
-        ["Бренд", card.brand],
-        ["Страна", card.country],
+        [tr("common.category"), card.category],
+        [tr("common.type"), card.product_type],
+        [tr("common.gender"), label(GENDERS, card.gender)],
+        [tr("common.season"), label(SEASONS, card.season)],
+        [tr("common.color"), card.color],
+        [tr("common.material"), card.material],
+        [tr("common.brand"), card.brand],
+        [tr("common.country"), card.country],
         ...card.attributes.map((a): [string, string] => [a.name, a.value]),
-        ["Описание", card.description],
+        [tr("kit.description"), card.description],
       ]
     : [];
 
   return (
-    <FormPanel readOnly title="Товар" subtitle={card ? `${card.name} · в этом приходе` : undefined} onClose={onClose}>
+    <FormPanel readOnly title={tr("kit.product")} subtitle={card ? tr("receipt.card_in_receipt", { card: card.name }) : undefined} onClose={onClose}>
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}
@@ -97,12 +98,12 @@ export function ProductView({
         <>
           <ProductSummary
             name={card.name}
-            meta={[`арт. ${card.article}`, card.product_type, card.supplier].filter(Boolean).join(" · ")}
+            meta={[tr("common.article_short", { article: card.article }), card.product_type, card.supplier].filter(Boolean).join(" · ")}
             photo={photo}
             href={card.is_draft ? undefined : `#/stock/products/${card.id}`}
-                hint={card.is_draft ? "Карточка появится после проведения прихода" : undefined}
+                hint={card.is_draft ? tr("common.card_after_post") : undefined}
           />
-          <DisclosureRow title="Характеристики и описание">
+          <DisclosureRow title={tr("common.attributes_and_description")}>
             {traits
               .filter(([, v]) => v)
               .map(([k, v]) => (
@@ -113,15 +114,15 @@ export function ProductView({
               ))}
           </DisclosureRow>
           <PanelSection
-            title="Размеры и количество"
+            title={tr("kit.sizes_and_qty")}
             tools={
               <ColumnsMenu
                 columns={[
-                  { key: "size", title: "Размер", locked: true },
-                  { key: "stock", title: "На складе" },
-                  { key: "barcode", title: "Штрихкод" },
-                  { key: "ntin", title: "Код НКТ" },
-                  { key: "qty", title: "Количество", locked: true },
+                  { key: "size", title: tr("kit.size"), locked: true },
+                  { key: "stock", title: tr("kit.in_stock_col") },
+                  { key: "barcode", title: tr("kit.barcode") },
+                  { key: "ntin", title: tr("kit.ntin") },
+                  { key: "qty", title: tr("kit.quantity"), locked: true },
                 ]}
                 order={sizeView.order}
                 hidden={sizeView.hidden}
@@ -139,11 +140,11 @@ export function ProductView({
           >
             <SizeTable rows={rows} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
-          <PanelSection title="Цена и место">
+          <PanelSection title={tr("common.price_and_place")}>
             {/* Только просмотр — «подпись — значение»; без права «видеть себестоимость» строки закупки нет (замечания 135, 136). */}
-            {seeCost && <PanelValue label="Закупочная цена, за ед." value={first?.unit_cost === null || !first ? "—" : formatMoney(first.unit_cost)} />}
-            <PanelValue label="Цена продажи" value={first ? formatMoney(first.sale_price) : "—"} />
-            <PanelValue label="Место" value={placeCode(first?.location_id ?? null) || "—"} />
+            {seeCost && <PanelValue label={tr("receipt.cost_per_unit")} value={first?.unit_cost === null || !first ? "—" : formatMoney(first.unit_cost)} />}
+            <PanelValue label={tr("common.sale_price")} value={first ? formatMoney(first.sale_price) : "—"} />
+            <PanelValue label={tr("common.place")} value={placeCode(first?.location_id ?? null) || "—"} />
           </PanelSection>
         </>
       )}

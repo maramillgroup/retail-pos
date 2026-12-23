@@ -3,10 +3,11 @@ import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, Icon
 import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
+import { tr, trForms } from "../../i18n";
 
-const SHIFTS: [string, string, string] = ["смена", "смены", "смен"];
-const MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
-const MONTHS_IN = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"];
+const SHIFTS: [string, string, string] = trForms("money.shift_forms");
+const MONTHS = [tr("money.month_1"), tr("money.month_2"), tr("money.month_3"), tr("money.month_4"), tr("money.month_5"), tr("money.month_6"), tr("money.month_7"), tr("money.month_8"), tr("money.month_9"), tr("money.month_10"), tr("money.month_11"), tr("money.month_12")];
+const MONTHS_IN = [tr("money.in_month_1"), tr("money.in_month_2"), tr("money.in_month_3"), tr("money.in_month_4"), tr("money.in_month_5"), tr("money.in_month_6"), tr("money.in_month_7"), tr("money.in_month_8"), tr("money.in_month_9"), tr("money.in_month_10"), tr("money.in_month_11"), tr("money.in_month_12")];
 
 /** Последние 12 месяцев: «2026-12» → «Декабрь 2026». */
 function monthOptions(now = new Date()): [string, string][] {
@@ -53,7 +54,7 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
         .catch((e: unknown) => {
           if (!live) return;
           if (e instanceof RequestError && e.status === 401) return onLock(null);
-          setError(e instanceof RequestError ? e.message : "Не удалось загрузить смены");
+          setError(e instanceof RequestError ? e.message : tr("money.shifts_load_failed"));
         });
     }, 200);
     return () => {
@@ -67,17 +68,17 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
   const chips = month ? [{ key: "month", label: monthName, onRemove: () => setMonth("") }] : [];
   // «№ смены» — первым столбцом; пустое значение везде «—» (замечание 369).
   const columns: Column<ShiftRowView>[] = [
-    { key: "no", title: "№ смены", sortValue: (s) => s.number, render: (s) => <b>{`№ ${s.number}`}</b> },
-    { key: "date", title: "Дата", sortValue: (s) => s.opened_at, render: (s) => formatDateTime(s.opened_at).split(",")[0].slice(0, 5) },
-    { key: "open", title: "Открыта", render: (s) => hm(s.opened_at) },
-    { key: "close", title: "Закрыта", render: (s) => (s.closed_at ? hm(s.closed_at) : <StatusPill kind="ok">открыта</StatusPill>) },
-    { key: "staff", title: "Продавцы", wrap: true, render: (s) => s.staff.join(", ") || "—" },
-    { key: "rev", title: "Выручка", align: "right", sortValue: (s) => s.revenue, render: (s) => formatMoney(s.revenue) },
-    { key: "cash", title: "Наличные", align: "right", sortValue: (s) => s.cash, render: (s) => formatMoney(s.cash) },
-    { key: "z", title: "Z-отчёт", align: "right", render: (s) => (s.z_sum === null ? "—" : formatMoney(s.z_sum)) },
+    { key: "no", title: tr("money.shift_number"), sortValue: (s) => s.number, render: (s) => <b>{`№ ${s.number}`}</b> },
+    { key: "date", title: tr("common.date"), sortValue: (s) => s.opened_at, render: (s) => formatDateTime(s.opened_at).split(",")[0].slice(0, 5) },
+    { key: "open", title: tr("money.opened"), render: (s) => hm(s.opened_at) },
+    { key: "close", title: tr("money.closed"), render: (s) => (s.closed_at ? hm(s.closed_at) : <StatusPill kind="ok">{tr("money.is_open")}</StatusPill>) },
+    { key: "staff", title: tr("money.sellers"), wrap: true, render: (s) => s.staff.join(", ") || "—" },
+    { key: "rev", title: tr("common.revenue"), align: "right", sortValue: (s) => s.revenue, render: (s) => formatMoney(s.revenue) },
+    { key: "cash", title: tr("common.cash"), align: "right", sortValue: (s) => s.cash, render: (s) => formatMoney(s.cash) },
+    { key: "z", title: tr("money.z_report"), align: "right", render: (s) => (s.z_sum === null ? "—" : formatMoney(s.z_sum)) },
     {
       key: "diff",
-      title: "Расхождение",
+      title: tr("common.difference"),
       render: (s) =>
         s.cash_diff === null || s.cash_diff === 0 ? (
           "—"
@@ -93,19 +94,19 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
   return (
     <ListScreen
       offline={link.offline}
-      lead="Кассовые смены: открытие и закрытие, Z-отчёт, внесение и изъятие наличных, расхождения. Действия с кассой выполняются в «Кассе»"
+      lead={tr("money.shifts_lead")}
       notice={
         list && (
           <KpiCards
-            label="Касса сейчас"
+            label={tr("money.till_now")}
             items={[
               {
-                label: "Сейчас",
-                value: now ? "Смена открыта" : "Смена закрыта",
-                sub: now ? `с ${hm(now.opened_at)}${now.staff.length ? ` · ${now.staff.join(", ")}` : ""}` : "откроется в «Кассе»",
+                label: tr("common.now"),
+                value: now ? tr("money.shift_is_open") : tr("money.shift_is_closed"),
+                sub: now ? tr("money.since_opened", { openedAt: hm(now.opened_at), closedAt: now.staff.length ? ` · ${now.staff.join(", ")}` : "" }) : tr("money.opens_in_pos"),
               },
-              { label: "В кассе наличными", value: list.cash_now === null ? "—" : formatMoney(list.cash_now), sub: "по данным программы" },
-              { label: month && mIdx >= 0 ? `Смен в ${MONTHS_IN[mIdx]}` : "Смен всего", value: String(list.month_count), sub: `${list.month_diff} с расхождением` },
+              { label: tr("money.cash_in_till"), value: list.cash_now === null ? "—" : formatMoney(list.cash_now), sub: tr("money.by_program_data") },
+              { label: month && mIdx >= 0 ? tr("money.shifts_in_month", { mIdx: MONTHS_IN[mIdx] }) : tr("money.shifts_total"), value: String(list.month_count), sub: tr("money.with_difference", { monthDiff: list.month_diff }) },
             ]}
           />
         )
@@ -113,7 +114,7 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
       toolbar={{
         search,
         onSearch: setSearch,
-        placeholder: "Поиск смены: дата или продавец",
+        placeholder: tr("money.shift_search"),
         filterCount: chips.length,
         filtersOpen: open,
         onToggleFilters: () => {
@@ -144,9 +145,9 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
               setOpen(false);
             }}
             onClose={() => setOpen(false)}
-            showLabel="Показать"
+            showLabel={tr("common.show")}
           >
-            <FilterField label="Месяц">{(id) => <PickList id={id} label="Месяц" value={draft} options={[["", "Все месяцы"], ...months]} onChange={setDraft} />}</FilterField>
+            <FilterField label={tr("kit.month")}>{(id) => <PickList id={id} label={tr("kit.month")} value={draft} options={[["", tr("money.all_months")], ...months]} onChange={setDraft} />}</FilterField>
           </FilterPanel>
         )
       }
@@ -156,10 +157,10 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
           <FoundLine
             filtered
             count={`${rows.length} ${plural(rows.length, SHIFTS)}`}
-            rest={[`выручка ${formatMoney(list.revenue)}`]}
-            selected={chosen.length ? [String(chosen.length), `выручка ${formatMoney(chosen.reduce((n, r) => n + r.revenue, 0))}`] : null}
+            rest={[tr("money.revenue_sum", { revenue: formatMoney(list.revenue) })]}
+            selected={chosen.length ? [String(chosen.length), tr("money.revenue_sum", { revenue: formatMoney(chosen.reduce((n, r) => n + r.revenue, 0)) })] : null}
             actions={
-              <IconButton label="Снять выбор" onClick={() => setSelected(new Set())}>
+              <IconButton label={tr("common.clear_selection")} onClick={() => setSelected(new Set())}>
                 <Icon name="close" size={16} strokeWidth={2} />
               </IconButton>
             }
@@ -169,21 +170,21 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={list === null}
-      loadingLabel="Загрузка смен"
+      loadingLabel={tr("money.shifts_loading")}
       empty={rows.length === 0}
       filtered={Boolean(search.trim()) || chips.length > 0}
-      emptyText="Смен пока нет — смена открывается в «Кассе»"
+      emptyText={tr("money.no_shifts_yet")}
       onClear={() => {
         setSearch("");
         setMonth("");
       }}
     >
       <DataTable
-        caption="Смены"
+        caption={tr("money.shifts")}
         columns={columns}
         rows={rows}
         rowKey={(s) => s.id}
-        rowLabel={(s) => `Смена № ${s.number}`}
+        rowLabel={(s) => tr("common.shift_no", { shift: s.number })}
         order={view.order}
         hidden={view.hidden}
         sort={sort}

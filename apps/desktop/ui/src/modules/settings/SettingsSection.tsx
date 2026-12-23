@@ -29,6 +29,7 @@ import { PrintArea } from "../../app/PrintArea";
 import { printReceipt } from "../pos/receiptPrint";
 import { RolesPage } from "./Roles";
 import { SettingsAccess, SettingsTabs } from "./tabs";
+import { tr } from "../../i18n";
 
 /** «Настройки»: «#/settings/company» — компания (числа и округление), иначе — роли и права. */
 export function SettingsSection({
@@ -72,7 +73,7 @@ export function SettingsSection({
   return <SettingsAccess.Provider value={permissions}>{page}</SettingsAccess.Provider>;
 }
 
-const UNIT_WORDS: Record<string, string> = { pair: "пары", pcs: "штуки", set: "комплекты" };
+const UNIT_WORDS: Record<string, string> = { pair: tr("settings.unit_pairs"), pcs: tr("settings.unit_pieces"), set: tr("settings.unit_sets") };
 
 const STEPS = (): [string, string][] => [
   ["100", `1 ${currencySign()}`],
@@ -104,7 +105,7 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
         setN(x);
         setUnits(refs.units);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Не удалось загрузить настройки"));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : tr("settings.load_failed")));
   };
   useEffect(load, [session]);
   const changed = Boolean(n && saved && JSON.stringify(n) !== JSON.stringify(saved));
@@ -125,17 +126,17 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
       onNumbers(x);
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось сохранить");
+      setError(e instanceof Error ? e.message : tr("common.save_failed"));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <SettingsScreen tabs={<SettingsTabs current="company" company roles={canRoles} />} lead="Настройки магазина, общие для всех сотрудников и компьютеров">
+    <SettingsScreen tabs={<SettingsTabs current="company" company roles={canRoles} />} lead={tr("settings.lead")}>
       {error && <ErrorBanner message={error} onRetry={load} />}
       <RegionCard session={session} />
-      <SettingsCard title="Числа и округление">
+      <SettingsCard title={tr("settings.numbers_rounding")}>
         {!n ? (
           <Skeleton />
         ) : (
@@ -143,11 +144,11 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
               {/* Без «тиын» в тексте: знаки после запятой, знак валюты — из настроек (замечание 35 к b1.6). */}
             {/* Знаки — выбором 0 / 1 / 2, пример — строкой под полем (ADR-0044 п. 2, замечание 310). */}
             <SettingsRow
-              label="Цены: знаков после запятой"
-              hint={`Пример: ${PRICE_EXAMPLE[priceDecimals(n)]} ${currencySign()}. Закупочная цена, цена продажи и новая цена в переоценке. Уже введённые цены не меняются`}
+              label={tr("settings.price_decimals")}
+              hint={tr("settings.price_decimals_hint", { n: PRICE_EXAMPLE[priceDecimals(n)], currencySign: currencySign() })}
             >
               <PickList
-                label="Цены: знаков после запятой"
+                label={tr("settings.price_decimals")}
                 value={String(priceDecimals(n))}
                 options={[
                   ["0", "0"],
@@ -157,9 +158,9 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
                 onChange={(v) => set({ tiyn: v !== "0", price_decimals: Number(v) })}
               />
             </SettingsRow>
-            <SettingsRow label="Проценты: знаков после запятой" hint={`Пример: ${PERCENT_EXAMPLE[n.percent_decimals] ?? ""} %. Наценка, переоценка, скидка`}>
+            <SettingsRow label={tr("settings.percent_decimals")} hint={tr("settings.percent_decimals_hint", { percentDecimals: PERCENT_EXAMPLE[n.percent_decimals] ?? "" })}>
               <PickList
-                label="Проценты: знаков после запятой"
+                label={tr("settings.percent_decimals")}
                 value={String(n.percent_decimals)}
                 options={[
                   ["0", "0"],
@@ -169,12 +170,12 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
                 onChange={(v) => set({ percent_decimals: Number(v) })}
               />
             </SettingsRow>
-            <SettingsRow label="Цена по проценту округляется до" hint="Только цена, посчитанная из процента в переоценке. Цена, введённая вручную, сохраняется как введена — с дробной частью тоже">
-              <PickList label="Цена по проценту округляется до" value={String(n.revalue_step)} options={STEPS()} onChange={(v) => set({ revalue_step: Number(v) })} />
+            <SettingsRow label={tr("settings.price_rounding")} hint={tr("settings.price_rounding_hint")}>
+              <PickList label={tr("settings.price_rounding")} value={String(n.revalue_step)} options={STEPS()} onChange={(v) => set({ revalue_step: Number(v) })} />
               {/* Шаг округления не спорит с «знаками после запятой» (замечание 106 к b1.6). */}
             </SettingsRow>
-            <SettingsRow label="Количество: знаков после запятой" hint="У пары, штуки и комплекта — только целые, не меняется">
-              <span className="uk-set-units" aria-label="Знаки количества по единицам">
+            <SettingsRow label={tr("settings.qty_decimals")} hint={tr("settings.qty_decimals_hint")}>
+              <span className="uk-set-units" aria-label={tr("settings.qty_decimals_by_unit")}>
                 {units.map((u) => (
                   <span key={u.code}>
                     {/* Полными словами: «штуки», «комплекты» (замечание 106 к b1.6). */}
@@ -184,9 +185,9 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
               </span>
             </SettingsRow>
             <SettingsFoot>
-              {done && !changed && <span aria-live="polite">Сохранено</span>}
+              {done && !changed && <span aria-live="polite">{tr("settings.saved")}</span>}
               <Button variant="primary" disabled={!changed || busy} onClick={() => void save()}>
-                Сохранить
+                {tr("kit.save")}
               </Button>
             </SettingsFoot>
           </>
@@ -201,14 +202,14 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
   const [ask, setAsk] = useState(false);
   const [pinPad, setPinPad] = useState(() => prefs.pinPad());
   return (
-    <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead="Подключение этого компьютера к магазину">
-      <SettingsCard title="Этот компьютер">
-        <SettingsNote>Компьютер подключён к магазину «{storeName}». Отвязать может только владелец своим PIN-кодом; подключить снова — e-mail и паролем владельца.</SettingsNote>
+    <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead={tr("settings.this_computer_lead")}>
+      <SettingsCard title={tr("settings.this_computer")}>
+        <SettingsNote>{tr("settings.computer_linked_before")}{storeName}{tr("settings.computer_linked_after")}</SettingsNote>
         {/* Для сенсорного экрана; хранится для компьютера, а не для сотрудника (ADR-0036 п. 2). */}
-        <SettingsRow label="Цифры в окне PIN-кода" htmlFor="pin-pad" hint="Для сенсорного экрана: в окнах подтверждения под кружками — цифры. Только на этом компьютере">
+        <SettingsRow label={tr("settings.pin_pad")} htmlFor="pin-pad" hint={tr("settings.pin_pad_hint")}>
           <Checkbox
             id="pin-pad"
-            label="Показывать цифры в окне PIN-кода"
+            label={tr("settings.pin_pad_show")}
             checked={pinPad}
             onChange={() => {
               prefs.savePinPad(!pinPad);
@@ -218,16 +219,16 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
         </SettingsRow>
         <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>
-            Отвязать этот компьютер
+            {tr("settings.unlink_computer")}
           </Button>
         </SettingsFoot>
       </SettingsCard>
       {ask && (
         <ConfirmDialog
           variant="pin"
-          title="Отвязать этот компьютер?"
-          text={`Компьютер перестанет входить в магазин «${storeName}». Подтвердите PIN-кодом владельца.`}
-          okLabel="Отвязать"
+          title={tr("settings.unlink_computer_question")}
+          text={tr("settings.unlink_computer_text", { storeName })}
+          okLabel={tr("common.unlink")}
           onConfirm={async (by) => {
             await api.unlinkDeviceByOwner(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
             await onUnlink(true);
@@ -240,9 +241,9 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
 }
 
 const SIZES: [string, string][] = [
-  ["s", "Мелкий"],
-  ["m", "Обычный"],
-  ["l", "Крупный"],
+  ["s", tr("settings.size_small")],
+  ["m", tr("settings.size_normal")],
+  ["l", tr("settings.size_large")],
 ];
 
 /**
@@ -259,24 +260,24 @@ function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boo
   useEffect(() => {
     if (look && !draft) setDraft(look.settings);
   }, [look, draft]);
-  if (!look || !draft) return <SettingsCard title="Чек"><Skeleton /></SettingsCard>;
+  if (!look || !draft) return <SettingsCard title={tr("kit.check")}><Skeleton /></SettingsCard>;
   const edit = (p: Partial<ReceiptSettings>) => {
     setDraft({ ...draft, ...p });
     setDone(false);
   };
   const changed = JSON.stringify(draft) !== JSON.stringify(look.settings);
-  const footerErr = draft.footer.trim().length > 200 ? "Текст внизу чека — до 200 знаков" : null;
+  const footerErr = draft.footer.trim().length > 200 ? tr("settings.check_footer_max") : null;
   const shownLogo = logoUrl === undefined ? look.logo : logoUrl;
   const upload = async (f: File | undefined) => {
     if (!f) return;
-    if (!f.type.startsWith("image/")) return setError("Логотип — картинка PNG или JPG");
+    if (!f.type.startsWith("image/")) return setError(tr("settings.logo_type"));
     setError(null);
     try {
       const ref = await api.uploadFile(session, f);
       edit({ logo_file_id: ref.id });
       setLogoUrl(URL.createObjectURL(f));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Логотип не загрузился");
+      setError(e instanceof Error ? e.message : tr("settings.logo_failed"));
     }
   };
   const save = async () => {
@@ -289,27 +290,27 @@ function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boo
       setDraft(r);
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось сохранить");
+      setError(e instanceof Error ? e.message : tr("common.save_failed"));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <SettingsCard title="Чек">
-      <SettingsNote>Общие для магазина — на всех кассах. Образец справа меняется сразу.</SettingsNote>
+    <SettingsCard title={tr("kit.check")}>
+      <SettingsNote>{tr("settings.check_look_hint")}</SettingsNote>
       <div className="uk-set-rcpt">
         <div className="uk-set-rcpt__form">
-          <SettingsRow label="Текст внизу чека" htmlFor="rcpt-footer" error={footerErr} reserve>
+          <SettingsRow label={tr("settings.check_footer")} htmlFor="rcpt-footer" error={footerErr} reserve>
             <input id="rcpt-footer" className="uk-fp__input" maxLength={240} readOnly={!canEdit} value={draft.footer} aria-invalid={footerErr ? true : undefined} onChange={(e) => edit({ footer: e.target.value })} />
           </SettingsRow>
-          <SettingsRow label="Размер текста">
-            <Segmented label="Размер текста чека" value={draft.text_size} options={SIZES} onChange={(v) => edit({ text_size: v })} />
+          <SettingsRow label={tr("settings.text_size")}>
+            <Segmented label={tr("settings.check_text_size")} value={draft.text_size} options={SIZES} onChange={(v) => edit({ text_size: v })} />
           </SettingsRow>
-          <SettingsRow label="Логотип" hint="Печатается над названием магазина, чёрно-белым">
+          <SettingsRow label={tr("settings.logo")} hint={tr("settings.logo_hint")}>
             <span className="uk-set-rcpt__logo">
               {canEdit && (
                 <label className="uk-btn uk-btn--secondary">
-                  {draft.logo_file_id ? "Заменить логотип" : "Загрузить логотип"}
+                  {draft.logo_file_id ? tr("settings.replace_logo") : tr("settings.upload_logo")}
                   <input type="file" accept="image/png,image/jpeg" className="uk-visually-hidden" onChange={(e) => void upload(e.target.files?.[0])} />
                 </label>
               )}
@@ -321,30 +322,30 @@ function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boo
                     setLogoUrl(null);
                   }}
                 >
-                  Убрать
+                  {tr("kit.remove")}
                 </Button>
               )}
-              {!draft.logo_file_id && !canEdit && "без логотипа"}
+              {!draft.logo_file_id && !canEdit && tr("settings.no_logo")}
             </span>
           </SettingsRow>
           {error && <span className="uk-sp__err" role="alert">{error}</span>}
           {canEdit && (
             <SettingsFoot>
-              {done && !changed && <span aria-live="polite">Сохранено</span>}
+              {done && !changed && <span aria-live="polite">{tr("settings.saved")}</span>}
               <Button variant="primary" disabled={!changed || busy || Boolean(footerErr)} onClick={() => void save()}>
-                Сохранить
+                {tr("kit.save")}
               </Button>
             </SettingsFoot>
           )}
         </div>
-        <div className="uk-set-rcpt__sample" aria-label="Образец чека">
+        <div className="uk-set-rcpt__sample" aria-label={tr("settings.check_sample")}>
           <CheckReceipt
             tape={tape}
-            store="Демо-магазин"
-            title="Товарный чек № 12"
-            meta={["21.12.2026, 14:05", "Кассир: Дарья С."]}
-            lines={[{ name: "Ботильоны замша · 38", qty: 1, price: "24 000 ₸", amount: "24 000 ₸" }]}
-            totals={[["Итого", "24 000 ₸"], ["Наличными", "24 000 ₸"]]}
+            store={tr("settings.demo_store")}
+            title={tr("settings.sample_check_no")}
+            meta={["21.12.2026, 14:05", tr("settings.sample_cashier")]}
+            lines={[{ name: tr("settings.sample_product"), qty: 1, price: "24 000 ₸", amount: "24 000 ₸" }]}
+            totals={[[tr("kit.total"), "24 000 ₸"], [tr("common.in_cash"), "24 000 ₸"]]}
             footer={draft.footer.trim() || undefined}
             logo={draft.logo_file_id ? shownLogo : null}
             size={sizeOf(draft.text_size)}
@@ -356,13 +357,13 @@ function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boo
 }
 
 const TZ_NAMES: Record<string, string> = {
-  "Asia/Almaty": "Алматы, Астана (UTC+5)",
-  "Asia/Aqtobe": "Актобе (UTC+5)",
-  "Asia/Aqtau": "Актау (UTC+5)",
-  "Asia/Atyrau": "Атырау (UTC+5)",
-  "Asia/Oral": "Уральск (UTC+5)",
-  "Asia/Qostanay": "Костанай (UTC+5)",
-  "Asia/Qyzylorda": "Кызылорда (UTC+5)",
+  "Asia/Almaty": tr("settings.tz_almaty"),
+  "Asia/Aqtobe": tr("settings.tz_aktobe"),
+  "Asia/Aqtau": tr("settings.tz_aktau"),
+  "Asia/Atyrau": tr("settings.tz_atyrau"),
+  "Asia/Oral": tr("settings.tz_oral"),
+  "Asia/Qostanay": tr("settings.tz_kostanay"),
+  "Asia/Qyzylorda": tr("settings.tz_kyzylorda"),
 };
 
 /**
@@ -387,11 +388,11 @@ function RegionCard({ session }: { session: string }) {
     void api
       .company(session)
       .then(adopt)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Не удалось загрузить данные магазина"));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : tr("settings.store_load_failed")));
   }, [session]);
   const changed = Boolean(c && (f.name !== c.name || f.tax_id !== c.tax_id || f.address !== (c.address ?? "") || f.timezone !== c.timezone));
   useLeaveGuard(changed);
-  const check = (k: string): string | null => (k === "name" ? (f.name.trim() ? null : "Введите название магазина") : k === "tax_id" ? taxIdError(f.tax_id) ?? (f.tax_id.trim() ? null : "Введите БИН или ИИН") : null);
+  const check = (k: string): string | null => (k === "name" ? (f.name.trim() ? null : tr("settings.enter_store_name")) : k === "tax_id" ? taxIdError(f.tax_id) ?? (f.tax_id.trim() ? null : tr("settings.enter_bin")) : null);
   const set = (k: keyof typeof f, v: string) => {
     setDone(false);
     setF((x) => ({ ...x, [k]: v }));
@@ -413,7 +414,7 @@ function RegionCard({ session }: { session: string }) {
       adopt(await api.saveCompany(session, { name: f.name.trim(), tax_id: f.tax_id.trim(), address: f.address.trim() || null, timezone: f.timezone, new_product_gender: null }));
       setDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось сохранить");
+      setError(err instanceof Error ? err.message : tr("common.save_failed"));
     } finally {
       setBusy(false);
     }
@@ -432,48 +433,48 @@ function RegionCard({ session }: { session: string }) {
     </SettingsRow>
   );
   return (
-    <SettingsCard title="Магазин и регион">
+    <SettingsCard title={tr("settings.store_region")}>
       {error && <span className="uk-sp__err" role="alert">{error}</span>}
       {!c ? (
         <Skeleton />
       ) : (
         <>
-          {field("name", "Название магазина", 120)}
-          {field("tax_id", "БИН / ИИН", 12)}
-          {field("address", "Адрес", 200)}
+          {field("name", tr("common.store_name"), 120)}
+          {field("tax_id", tr("common.bin_iin"), 12)}
+          {field("address", tr("common.address"), 200)}
           {/* Выбором, а не текстом: доступный вариант и серые «скоро» (замечание 160). */}
-          <SettingsRow label="Страна" hint="Другие страны — во втором этапе (пакеты стран)">
-            <PickList label="Страна" value="country" options={[["country", c.region.country]]} onChange={() => undefined} />
+          <SettingsRow label={tr("common.country")} hint={tr("settings.other_countries_later")}>
+            <PickList label={tr("common.country")} value="country" options={[["country", c.region.country]]} onChange={() => undefined} />
           </SettingsRow>
-          <SettingsRow label="Валюта" hint="Несколько валют — во втором этапе">
+          <SettingsRow label={tr("settings.currency")} hint={tr("settings.currencies_later")}>
             <PickList
-              label="Валюта"
+              label={tr("settings.currency")}
               value={c.region.currency_code}
               options={[[c.region.currency_code, `${c.region.currency_name} (${c.region.currency_code})`]]}
               onChange={() => undefined}
             />
           </SettingsRow>
-          <SettingsRow label="Часовой пояс" reserve>
-            <PickList label="Часовой пояс" value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
+          <SettingsRow label={tr("settings.time_zone")} reserve>
+            <PickList label={tr("settings.time_zone")} value={f.timezone} options={c.region.timezones.map((z): [string, string] => [z, TZ_NAMES[z] ?? z])} onChange={(v) => set("timezone", v)} />
           </SettingsRow>
           {/* «Пол новых товаров» убран: пол — свойство каждого товара, выбирается при создании (замечание 309). */}
-          <SettingsRow label="Язык программы и чека" hint="Язык по умолчанию для магазина">
+          <SettingsRow label={tr("settings.app_language")} hint={tr("settings.default_language")}>
             <PickList
-              label="Язык программы и чека"
+              label={tr("settings.app_language")}
               value="ru"
               options={[
-                ["ru", "Русский"],
-                ["kk", "Казахский"],
-                ["en", "Английский"],
+                ["ru", tr("settings.lang_ru")],
+                ["kk", tr("settings.lang_kk")],
+                ["en", tr("settings.lang_en")],
               ]}
-              off={{ kk: "скоро", en: "скоро" }}
+              off={{ kk: tr("kit.soon"), en: tr("kit.soon") }}
               onChange={() => undefined}
             />
           </SettingsRow>
           <SettingsFoot>
-            {done && !changed && <span aria-live="polite">Сохранено</span>}
+            {done && !changed && <span aria-live="polite">{tr("settings.saved")}</span>}
             <Button variant="primary" disabled={!changed || busy} onClick={() => void save()}>
-              Сохранить
+              {tr("kit.save")}
             </Button>
           </SettingsFoot>
         </>
@@ -500,18 +501,18 @@ function PrintPage({ session, roles, company }: { session: string; roles: boolea
   const tryPrint = async () => {
     setTest(null);
     const err = await printReceipt(() => undefined);
-    setTest(err ? { ok: false, text: err } : { ok: true, text: "Пробный чек отправлен на принтер" });
+    setTest(err ? { ok: false, text: err } : { ok: true, text: tr("settings.test_check_sent") });
   };
   return (
-    <SettingsScreen tabs={<SettingsTabs current="print" company={company} roles={roles} />} lead="Печать на этом компьютере">
-      <SettingsCard title="Чековый принтер">
-        <SettingsNote>Чек и «Печать копии» уходят сразу на этот принтер, без окна печати. Выбирается один раз для этого компьютера кассы.</SettingsNote>
-        <SettingsRow label="Принтер" hint={printers === null ? "Список принтеров — в программе на компьютере" : undefined}>
+    <SettingsScreen tabs={<SettingsTabs current="print" company={company} roles={roles} />} lead={tr("settings.printing_here")}>
+      <SettingsCard title={tr("settings.check_printer")}>
+        <SettingsNote>{tr("settings.check_printer_hint")}</SettingsNote>
+        <SettingsRow label={tr("common.printer")} hint={printers === null ? tr("settings.printer_list_in_app") : undefined}>
           <PickList
-            label="Чековый принтер"
+            label={tr("settings.check_printer")}
             value={printer}
-            placeholder={printers === undefined ? "Загрузка…" : "не выбран"}
-            options={[["", "не выбран"], ...(printers ?? []).map((p): [string, string] => [p.name, p.isDefault ? `${p.name} (по умолчанию)` : p.name])]}
+            placeholder={printers === undefined ? tr("settings.loading_dots") : tr("common.not_selected")}
+            options={[["", tr("common.not_selected")], ...(printers ?? []).map((p): [string, string] => [p.name, p.isDefault ? tr("settings.default_suffix", { p: p.name }) : p.name])]}
             onChange={(v) => {
               setPrinter(v);
               prefs.saveReceiptPrinter(v || null);
@@ -519,9 +520,9 @@ function PrintPage({ session, roles, company }: { session: string; roles: boolea
             }}
           />
         </SettingsRow>
-        <SettingsRow label="Лента">
+        <SettingsRow label={tr("settings.tape")}>
           <Segmented
-            label="Лента"
+            label={tr("settings.tape")}
             value={String(tape)}
             onChange={(v) => {
               const mm = v === "58" ? 58 : 80;
@@ -529,8 +530,8 @@ function PrintPage({ session, roles, company }: { session: string; roles: boolea
               prefs.saveReceiptTape(mm);
             }}
             options={[
-              ["80", "80 мм"],
-              ["58", "58 мм"],
+              ["80", tr("settings.mm_80")],
+              ["58", tr("settings.mm_58")],
             ] as const}
           />
         </SettingsRow>
@@ -541,28 +542,28 @@ function PrintPage({ session, roles, company }: { session: string; roles: boolea
             </span>
           )}
           <Button variant="secondary" onClick={() => void tryPrint()}>
-            Пробная печать
+            {tr("settings.test_print")}
           </Button>
         </SettingsFoot>
         <PrintArea className="uk-print-area--receipt">
-          <CheckReceipt tape={tape} store="Пробная печать" title="Пробный чек" meta={[new Date().toLocaleString("ru-RU")]} lines={[]} totals={[["Итого", "0 ₸"]]} footer="Принтер работает" />
+          <CheckReceipt tape={tape} store={tr("settings.test_print")} title={tr("settings.test_check")} meta={[new Date().toLocaleString("ru-RU")]} lines={[]} totals={[[tr("kit.total"), "0 ₸"]]} footer={tr("settings.printer_works")} />
         </PrintArea>
       </SettingsCard>
       <ReceiptCard session={session} canEdit={company} tape={tape} />
-      <SettingsCard title="Товарный чек">
-        <SettingsNote>В окне «Чек проведён» всегда есть «Печать», «Отправить в WhatsApp» и «Готово»; здесь — что выбрано по умолчанию.</SettingsNote>
-        <SettingsRow label="После оплаты">
+      <SettingsCard title={tr("common.sales_check")}>
+        <SettingsNote>{tr("settings.after_payment_hint")}</SettingsNote>
+        <SettingsRow label={tr("settings.after_payment")}>
           <Segmented
-            label="После оплаты"
+            label={tr("settings.after_payment")}
             value={after}
             onChange={(v) => {
               setAfter(v);
               prefs.saveAfterPay(v);
             }}
             options={[
-              ["print", "Печатать"],
-              ["none", "Не печатать"],
-              ["ask", "Спрашивать"],
+              ["print", tr("common.do_print")],
+              ["none", tr("settings.do_not_print")],
+              ["ask", tr("settings.ask")],
             ] as const}
           />
         </SettingsRow>

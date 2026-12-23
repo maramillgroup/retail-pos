@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "./confirm";
+import { tr } from "./i18n";
 
 /**
  * Уход со страницы с несохранёнными изменениями (замечание 6 к b1.4): переход по ссылке — вкладка, раздел меню,
@@ -37,9 +38,9 @@ export function LeaveGuardHost() {
   if (to === null) return null;
   return (
     <ConfirmDialog
-      title="Изменения не сохранены"
-      text="Уйти со страницы? Несохранённые изменения пропадут."
-      okLabel="Уйти без сохранения"
+      title={tr("kit.changes_unsaved")}
+      text={tr("kit.leave_question")}
+      okLabel={tr("kit.leave")}
       pin={false}
       onConfirm={async () => {
         guards.clear();

@@ -8,6 +8,7 @@ publish.workspace = true
 description = "Чистая логика учёта: деньги, проведение, FIFO, скидки, формулы 7.4. Без БД и сети."
 
 [dependencies]
+i18n = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 

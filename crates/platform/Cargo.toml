@@ -8,6 +8,7 @@ publish.workspace = true
 description = "HTTP (axum), БД (sqlx), транзакции с RLS, подпись сессий, маршруты с обязательным правом, tracing."
 
 [dependencies]
+i18n = { workspace = true }
 contracts = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }

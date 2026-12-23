@@ -8,6 +8,7 @@ publish.workspace = true
 description = "Модуль core: тенанты, магазины, устройства, настройки, файлы, аудит, шина событий, реестр модулей."
 
 [dependencies]
+i18n = { workspace = true }
 contracts = { workspace = true }
 platform = { workspace = true }
 axum = { workspace = true }

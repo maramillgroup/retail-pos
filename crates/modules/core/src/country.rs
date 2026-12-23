@@ -19,10 +19,10 @@ impl CountryPack for Kz {
     fn tax_id_error(&self, value: &str) -> Option<String> {
         let d: Vec<u32> = value.chars().filter_map(|c| c.to_digit(10)).collect();
         if d.len() != 12 || value.chars().count() != 12 {
-            return Some("БИН или ИИН — 12 цифр".into());
+            return Some(i18n::tr("bin-length").into());
         }
         if d.iter().all(|x| *x == 0) {
-            return Some("БИН из одних нулей не бывает — проверьте по документам".into());
+            return Some(i18n::tr("bin-zeros").into());
         }
         let sum = |w: &dyn Fn(usize) -> u32| (0..11).map(|i| d[i] * w(i)).sum::<u32>() % 11;
         let mut check = sum(&|i| i as u32 + 1);
@@ -30,18 +30,18 @@ impl CountryPack for Kz {
             check = sum(&|i| ((i as u32 + 2) % 11) + 1);
         }
         if check == 10 || check != d[11] {
-            return Some("БИН с ошибкой: не сходится контрольная цифра — проверьте по документам".into());
+            return Some(i18n::tr("bin-check-digit").into());
         }
         None
     }
 
     fn region(&self) -> contracts::api::RegionInfo {
         contracts::api::RegionInfo {
-            country: "Казахстан".into(),
+            country: i18n::tr("country-kz").into(),
             currency_code: "KZT".into(),
-            currency_name: "тенге".into(),
+            currency_name: i18n::tr("currency-kzt").into(),
             currency_sign: "₸".into(),
-            minor_unit: "тиын".into(),
+            minor_unit: i18n::tr("currency-kzt-minor").into(),
             timezones: [
                 "Asia/Almaty",
                 "Asia/Aqtobe",

@@ -132,9 +132,7 @@ pub fn start(db: Db, tg: Telegram) {
 /// «Подключить»: одноразовый код на 10 минут для вошедшего сотрудника.
 pub async fn new_code(db: &Db, ctx: &Ctx) -> AppResult<TelegramCode> {
     let user = ctx.user()?;
-    let bot = bot_name().ok_or_else(|| {
-        AppError::Validation("Telegram на сервере не настроен — подключить можно, когда владелец добавит бота".into())
-    })?;
+    let bot = bot_name().ok_or_else(|| AppError::Validation(i18n::tr("telegram-not-configured").into()))?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     sqlx::query("DELETE FROM notify_telegram_codes WHERE user_id = $1 OR expires_at < now()")
         .bind(user)
@@ -224,11 +222,11 @@ pub async fn poll_once(db: &Db, tg: &Telegram, offset: &mut i64, wait: u64) -> A
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             match bind(db, &code, chat, name).await? {
-                Some(who) => format!("Готово: уведомления магазина будут приходить сюда ({who}). Отвязать — в программе: Настройки › Уведомления"),
-                None => "Код не найден или устарел. Получите новый в программе: Настройки › Уведомления › Telegram › Подключить".into(),
+                Some(who) => i18n::t!("telegram-linked", who = who),
+                None => i18n::tr("telegram-code-invalid").into(),
             }
         } else {
-            "Пришлите код привязки из программы: Настройки › Уведомления › Telegram › Подключить".into()
+            i18n::tr("telegram-send-code").into()
         };
         if let Err(e) = tg.send(chat, &reply).await {
             tracing::warn!(error = ?e, "telegram: ответ боту не отправлен");
@@ -299,13 +297,14 @@ pub fn message(items: &[(&str, &str)]) -> String {
     match items {
         [single] => one(single),
         _ => {
-            let mut out = format!("Уведомлений: {}", items.len());
+            let mut out = i18n::t!("telegram-digest", count = items.len());
             for it in items.iter().take(PER_MESSAGE) {
                 out.push_str("\n\n• ");
                 out.push_str(&one(it));
             }
             if items.len() > PER_MESSAGE {
-                out.push_str(&format!("\n\nи ещё {} — в программе", items.len() - PER_MESSAGE));
+                out.push_str("\n\n");
+                out.push_str(&i18n::t!("telegram-more", count = items.len() - PER_MESSAGE));
             }
             out
         }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type InputHTMLAttributes } from "react";
 import { NumberField, QTY_RULES, moneyRules, numberError, parseNumber, percentRules, useNumbers, type NumberRules } from "./number";
+import { tr } from "./i18n";
 
 /**
  * Поля ввода с правилами (замечания 2, 3, 10, 16, 17 к сборке b1.2): деньги — только цифры с разрядами «24 000»,
@@ -69,7 +70,7 @@ export function QtyStepper({
   const [bad, setBad] = useState(false);
   return (
     <span className="stepper" role="group" aria-label={label}>
-      <button type="button" className="stepper__btn" aria-label="Меньше" disabled={disabled || bad || value <= (rules.min ?? 0)} onClick={() => onChange(value - 1)}>
+      <button type="button" className="stepper__btn" aria-label={tr("kit.less")} disabled={disabled || bad || value <= (rules.min ?? 0)} onClick={() => onChange(value - 1)}>
         −
       </button>
       <QtyInput className="stepper__value stepper__input uk-num" label={label} value={value} rules={rules} disabled={disabled}
@@ -79,7 +80,7 @@ export function QtyStepper({
           onInvalid?.(b);
         }}
       />
-      <button type="button" className="stepper__btn" aria-label="Больше" disabled={disabled || bad || (rules.max !== undefined && value >= rules.max)} onClick={() => onChange(value + 1)}>
+      <button type="button" className="stepper__btn" aria-label={tr("kit.more")} disabled={disabled || bad || (rules.max !== undefined && value >= rules.max)} onClick={() => onChange(value + 1)}>
         +
       </button>
     </span>
@@ -121,7 +122,7 @@ export function QtyInput({
   return (
     <NumberField
       className={className}
-      aria-label={`${label}: количество`}
+      aria-label={tr("kit.qty_of", { label })}
       rules={rules}
       disabled={disabled}
       value={text}

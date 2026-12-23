@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { IconButton } from "./components";
 import { Icon, type IconName } from "./icons";
+import { tr } from "./i18n";
 
 // Каркас окна по макетам холста: TopBar, Sidebar, SectionTabs (ТЗ 8.1, 14.1).
 
@@ -75,28 +76,28 @@ export function TopBar({
     };
   }, [open]);
   return (
-    <header className="uk-topbar" aria-label="Верхняя полоса">
+    <header className="uk-topbar" aria-label={tr("kit.top_bar")}>
       <div className="uk-topbar__nav">
         <button
           type="button"
           className="uk-topbar__ic"
-          aria-label="Меню: полное, иконки или скрытое"
+          aria-label={tr("kit.menu_modes")}
           data-menu-toggle=""
-          data-tip="Меню: полное → значки → скрытое. Скрытое открывается при наведении на этот значок"
+          data-tip={tr("kit.menu_modes_hint")}
           onClick={onToggleMenu}
           onMouseEnter={() => !document.documentElement.dataset.nohover && onPeek?.(true)}
           onMouseLeave={() => onPeek?.(false)}
         >
           <Icon name="menu" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic" aria-label="Назад" data-tip="Назад" disabled={!canBack} onClick={onBack}>
+        <button type="button" className="uk-topbar__ic" aria-label={tr("kit.back")} data-tip={tr("kit.back")} disabled={!canBack} onClick={onBack}>
           <Icon name="back" size={18} strokeWidth={2} />
         </button>
-        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label="Вперёд" data-tip="Вперёд" disabled={!canForward} onClick={onForward}>
+        <button type="button" className="uk-topbar__ic uk-topbar__fwd" aria-label={tr("kit.forward")} data-tip={tr("kit.forward")} disabled={!canForward} onClick={onForward}>
           <Icon name="forward" size={18} strokeWidth={2} />
         </button>
       </div>
-      <nav className="uk-crumbs" aria-label="Где вы">
+      <nav className="uk-crumbs" aria-label={tr("kit.where_you_are")}>
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           return (
@@ -125,7 +126,7 @@ export function TopBar({
         <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
           {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
           <span className="uk-store__mark" aria-hidden="true">
-            {(userName.trim()[0] ?? "У").toUpperCase()}
+            {(userName.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
           </span>
           <span className="uk-store__name">{storeName}</span>
           <Icon name="chevronDown" size={14} strokeWidth={2} />
@@ -192,8 +193,8 @@ export function TopBarSearch({
         <input
           ref={inputRef}
           type="search"
-          aria-label="Поиск по всему приложению"
-          placeholder={disabled ? "Поиск по всему приложению" : "Товар, чек, клиент, документ"}
+          aria-label={tr("kit.search_all")}
+          placeholder={disabled ? tr("kit.search_all") : tr("kit.search_all_hint")}
           value={value}
           disabled={disabled}
           onFocus={onFocus}
@@ -223,8 +224,8 @@ export function Sidebar({
   onPeek,
   rmkHref,
   rmkActive,
-  posName = "Касса",
-  posLabel = "КАССА",
+  posName = tr("kit.till"),
+  posLabel = tr("kit.pos_button"),
   items,
   active,
   drawer,
@@ -253,7 +254,7 @@ export function Sidebar({
     <div className="uk-sb" data-mode={mode} data-peek={peek ? "true" : "false"} data-drawer={drawer === undefined ? undefined : drawer ? "open" : "closed"}>
       {drawer && <div className="uk-sb__dim" aria-hidden="true" onClick={onCloseDrawer} />}
       <nav
-        aria-label="Главное меню"
+        aria-label={tr("kit.main_menu")}
         className="uk-sb__nav"
         onMouseEnter={() => onPeek(true)}
         onMouseLeave={() => onPeek(false)}
@@ -354,7 +355,7 @@ export function SectionTabs({
     <nav className="uk-stabs" aria-label={label} data-left={edges.left || undefined} data-right={edges.right || undefined}>
       {edges.left && (
         <span className="uk-stabs__arrow uk-stabs__arrow--left">
-          <IconButton label="Вкладки левее" tabIndex={-1} onClick={() => page(-1)}>
+          <IconButton label={tr("kit.tabs_left")} tabIndex={-1} onClick={() => page(-1)}>
             <Icon name="back" />
           </IconButton>
         </span>
@@ -372,14 +373,14 @@ export function SectionTabs({
           ) : (
             <span key={t.key} className="uk-stabs__tab uk-stabs__tab--soon" aria-disabled="true">
               {t.label}
-              <span className="uk-stabs__soon">скоро</span>
+              <span className="uk-stabs__soon">{tr("kit.soon")}</span>
             </span>
           ),
         )}
       </div>
       {edges.right && (
         <span className="uk-stabs__arrow uk-stabs__arrow--right">
-          <IconButton label="Вкладки правее" tabIndex={-1} onClick={() => page(1)}>
+          <IconButton label={tr("kit.tabs_right")} tabIndex={-1} onClick={() => page(1)}>
             <Icon name="forward" />
           </IconButton>
         </span>
@@ -407,9 +408,9 @@ export function AppFrame({ topbar, sidebar, children }: { topbar: ReactNode; sid
  */
 export function LinkDot({ offline, since }: { offline: boolean; since: Date | null }) {
   const at = since ? `${String(since.getHours()).padStart(2, "0")}:${String(since.getMinutes()).padStart(2, "0")}` : "";
-  const text = offline ? `Нет связи${at ? ` · с ${at}` : ""}` : "На связи";
+  const text = offline ? tr("kit.offline_since", { at: at ? tr("kit.since_suffix", { at }) : "" }) : tr("kit.online");
   return (
-    <span className="uk-link" data-offline={offline ? "true" : undefined} role="img" aria-label={text} data-tip={offline ? "Работа продолжается — данные отправятся, когда связь вернётся" : "Связь с сервером учёта есть"}>
+    <span className="uk-link" data-offline={offline ? "true" : undefined} role="img" aria-label={text} data-tip={offline ? tr("kit.offline_hint") : tr("kit.online_hint")}>
       <span className="uk-link__dot" aria-hidden="true" />
       {/* Подпись в обоих состояниях — как в кассе (замечание 313); на узком окне — только точка. */}
       <span className="uk-link__text">{text}</span>

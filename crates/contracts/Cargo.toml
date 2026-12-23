@@ -8,6 +8,7 @@ publish.workspace = true
 description = "Типы запросов и ответов API, коды прав (ТЗ 5.2), разделы меню, имена событий."
 
 [dependencies]
+i18n = { workspace = true }
 serde = { workspace = true }
 uuid = { workspace = true }
 ts-rs = { workspace = true }

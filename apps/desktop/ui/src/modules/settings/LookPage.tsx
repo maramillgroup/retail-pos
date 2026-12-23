@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, ConfirmDialog, Segmented, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen, ThemePicker } from "@retail/ui-kit";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "../../app/prefs";
 import { SettingsTabs } from "./tabs";
+import { tr } from "../../i18n";
 
 export const LOOK_HASH = "#/settings/look";
 
@@ -12,9 +13,9 @@ const SCALES: [Scale, string][] = [
 ];
 
 const MODES: [MenuMode, string][] = [
-  ["full", "Полное"],
-  ["icons", "Значки"],
-  ["hidden", "Скрытое"],
+  ["full", tr("settings.menu_full")],
+  ["icons", tr("settings.menu_icons")],
+  ["hidden", tr("settings.menu_hidden")],
 ];
 
 /**
@@ -47,36 +48,36 @@ export function LookPage({
     applyLook(t, n);
   };
   return (
-    <SettingsScreen tabs={<SettingsTabs current="look" company={company} roles={roles} />} lead="Личные настройки оформления: тема, размер текста, вид таблиц и меню">
+    <SettingsScreen tabs={<SettingsTabs current="look" company={company} roles={roles} />} lead={tr("settings.look_lead")}>
       {/* Карточки — на всю ширину (замечание 371). */}
-      <SettingsCard title="Оформление" wide>
-        <SettingsNote>Действует только для вас, на любом компьютере. Применяется сразу; печать и PDF — всегда чёрным на белом</SettingsNote>
-        <SettingsRow label="Тема">
+      <SettingsCard title={tr("settings.look")} wide>
+        <SettingsNote>{tr("settings.look_hint")}</SettingsNote>
+        <SettingsRow label={tr("kit.theme")}>
           <ThemePicker value={theme} onChange={(v) => look(v, scale)} />
         </SettingsRow>
-        <SettingsRow label="Размер текста">
-          <Segmented label="Масштаб" value={scale} options={SCALES} onChange={(v) => look(theme, v)} noDirty />
+        <SettingsRow label={tr("settings.text_size")}>
+          <Segmented label={tr("settings.scale")} value={scale} options={SCALES} onChange={(v) => look(theme, v)} noDirty />
         </SettingsRow>
       </SettingsCard>
-      <SettingsCard title="Мои настройки таблиц" wide>
-        <SettingsNote>Столбцы, их порядок, фильтры и сортировка сохраняются у каждого сотрудника отдельно</SettingsNote>
+      <SettingsCard title={tr("settings.my_tables")} wide>
+        <SettingsNote>{tr("settings.my_tables_hint")}</SettingsNote>
         <SettingsFoot>
-          {resetDone && <span aria-live="polite">Настройки таблиц сброшены</span>}
+          {resetDone && <span aria-live="polite">{tr("settings.tables_reset")}</span>}
           <Button variant="secondary" data-no-dirty onClick={() => setAskReset(true)}>
-            Вернуть все таблицы к виду по умолчанию
+            {tr("settings.reset_tables")}
           </Button>
         </SettingsFoot>
       </SettingsCard>
-      <SettingsCard title="Меню" wide>
-        <SettingsRow label="Меню слева" hint="На узком окне меню сворачивается само">
-          <Segmented label="Меню слева" value={menuMode} options={MODES} onChange={onMenuMode} noDirty />
+      <SettingsCard title={tr("settings.menu")} wide>
+        <SettingsRow label={tr("settings.menu_left")} hint={tr("settings.menu_hint")}>
+          <Segmented label={tr("settings.menu_left")} value={menuMode} options={MODES} onChange={onMenuMode} noDirty />
         </SettingsRow>
       </SettingsCard>
       {askReset && (
         <ConfirmDialog
-          title="Сбросить мои настройки таблиц?"
-          text="Столбцы, фильтры и сортировка всех списков вернутся к виду по умолчанию. У других сотрудников ничего не изменится."
-          okLabel="Сбросить"
+          title={tr("settings.reset_tables_question")}
+          text={tr("settings.reset_tables_text")}
+          okLabel={tr("kit.reset")}
           pin={false}
           danger={false}
           onConfirm={async () => {

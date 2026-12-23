@@ -56,9 +56,9 @@ impl DocType {
     /// «Приход № 13» (ТЗ 7.7); без номера — «Приход» (номер выдаётся при первом сохранении с товаром).
     pub fn title(self, number: Option<i32>) -> String {
         let name = match self {
-            DocType::Receipt => "Приход",
-            DocType::Writeoff => "Списание",
-            DocType::Revalue => "Переоценка",
+            DocType::Receipt => i18n::tr("doc-receipt"),
+            DocType::Writeoff => i18n::tr("doc-writeoff"),
+            DocType::Revalue => i18n::tr("doc-revaluation"),
         };
         match number {
             Some(n) => format!("{name} № {n}"),
@@ -74,7 +74,7 @@ pub(crate) fn opt(s: Option<&str>) -> Option<String> {
 
 pub(crate) fn max_len(value: &Option<String>, max: usize, what: &str) -> AppResult<()> {
     if value.as_deref().is_some_and(|v| v.chars().count() > max) {
-        return Err(AppError::Validation(format!("{what} — до {max} символов")));
+        return Err(AppError::Validation(i18n::t!("text-max", what = what, max = max)));
     }
     Ok(())
 }
@@ -83,20 +83,18 @@ pub(crate) fn max_len(value: &Option<String>, max: usize, what: &str) -> AppResu
 pub(crate) fn parse_date(value: &str, what: &str) -> AppResult<NaiveDate> {
     use chrono::Datelike;
     let d = NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d")
-        .map_err(|_| AppError::Validation(format!("{what}: такой даты нет")))?;
+        .map_err(|_| AppError::Validation(i18n::t!("date-unknown", what = what)))?;
     if !(2000..=2100).contains(&d.year()) {
-        return Err(AppError::Validation(format!("{what}: год — от 2000 до 2100")));
+        return Err(AppError::Validation(i18n::t!("date-year-range", what = what)));
     }
     Ok(d)
 }
 
 /// Дата документа: не позже сегодняшней (решение к b1.2, п. 6). Запас в день — часовые пояса магазина и сервера.
 pub(crate) fn doc_date(value: &str) -> AppResult<NaiveDate> {
-    let d = parse_date(value, "Дата документа")?;
+    let d = parse_date(value, i18n::tr("doc-date"))?;
     if d > chrono::Utc::now().date_naive() + chrono::Days::new(1) {
-        return Err(AppError::Validation(
-            "Дата документа не может быть позже сегодняшней".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("doc-date-future").into()));
     }
     Ok(d)
 }
@@ -108,24 +106,20 @@ pub(crate) const MAX_PRICE: i64 = 10_000_000_000;
 /// Знаки цены по «Числам и округлению» (ADR-0033, ADR-0044 п. 2): шаг 100 — целые тенге, 10 — один знак.
 pub(crate) fn check_tiyn(value: i64, step: i64, what: &str) -> AppResult<()> {
     if step == 100 && value % 100 != 0 {
-        return Err(AppError::Validation(format!("{what} — в целых тенге, без тиынов")));
+        return Err(AppError::Validation(i18n::t!("money-whole-tenge", what = what)));
     }
     if step == 10 && value % 10 != 0 {
-        return Err(AppError::Validation(format!(
-            "{what} — не больше 1 знака после запятой"
-        )));
+        return Err(AppError::Validation(i18n::t!("money-one-decimal", what = what)));
     }
     Ok(())
 }
 
 pub(crate) fn check_price(value: i64, what: &str) -> AppResult<()> {
     if value < 0 {
-        return Err(AppError::Validation(format!("{what} не может быть отрицательной")));
+        return Err(AppError::Validation(i18n::t!("value-negative", what = what)));
     }
     if value > MAX_PRICE {
-        return Err(AppError::Validation(format!(
-            "{what} — не больше 100 000 000 ₸ за единицу"
-        )));
+        return Err(AppError::Validation(i18n::t!("unit-price-max", what = what)));
     }
     Ok(())
 }

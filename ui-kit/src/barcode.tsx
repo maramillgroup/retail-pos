@@ -1,3 +1,5 @@
+import { tr } from "./i18n";
+
 // Штрихкод EAN-13 в SVG для этикеток (ТЗ 10.4). Кодирование — по стандарту GS1.
 
 const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
@@ -39,7 +41,7 @@ export function Ean13({ code, height = 36, bare = false }: { code: string; heigh
   // (этикетки, ADR-0025). Растягивается по ширине и высоте блока.
   if (bare) {
     return (
-      <svg className="uk-barcode uk-barcode--bare" viewBox="0 0 113 50" role="img" aria-label={`Штрихкод ${code}`} preserveAspectRatio="none">
+      <svg className="uk-barcode uk-barcode--bare" viewBox="0 0 113 50" role="img" aria-label={tr("kit.barcode_named", { code })} preserveAspectRatio="none">
         {bars.map((b) => (
           <rect key={b.x} x={b.x + 11} y={0} width={b.w} height={50} fill="currentColor" />
         ))}
@@ -48,7 +50,7 @@ export function Ean13({ code, height = 36, bare = false }: { code: string; heigh
   }
   const w = 95 + 14;
   return (
-    <svg className="uk-barcode" viewBox={`0 0 ${w} ${height + 10}`} role="img" aria-label={`Штрихкод ${code}`} preserveAspectRatio="none">
+    <svg className="uk-barcode" viewBox={`0 0 ${w} ${height + 10}`} role="img" aria-label={tr("kit.barcode_named", { code })} preserveAspectRatio="none">
       {bars.map((b) => (
         <rect key={b.x} x={b.x + 9} y={0} width={b.w} height={height} fill="currentColor" />
       ))}
@@ -96,7 +98,7 @@ export function Code128({ value, width = 150, height = 44, caption = true }: { v
   if (!m) return <span className="uk-barcode-bad">{value}</span>;
   const k = width / (m.length + 20);
   return (
-    <span className="uk-code128" role="img" aria-label={`Штрихкод ${value}`}>
+    <span className="uk-code128" role="img" aria-label={tr("kit.barcode_named", { code: value })}>
       <svg aria-hidden="true" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         <g fill="currentColor">
           {m.map((on, i) => (on ? <rect key={i} x={(i + 10) * k} width={k} height={height} /> : null))}

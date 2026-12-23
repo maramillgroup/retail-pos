@@ -124,52 +124,52 @@ pub fn russian_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::W
         // (0.1.0-b1.7)»; пустая строка его прячет (без неё macOS взяла бы CFBundleVersion).
         short_version: Some(String::new()),
         copyright: Some("© Maramill, 2026".to_owned()),
-        credits: Some("Написать в поддержку — «Справка › Написать в поддержку»".to_owned()),
+        credits: Some(i18n::tr("app-help-support").to_owned()),
         ..Default::default()
     };
     let program = Submenu::with_items(
         app,
-        "Учёт магазина",
+        i18n::tr("app-name"),
         true,
         &[
-            &PredefinedMenuItem::about(app, Some("О программе «Учёт магазина»"), Some(about))?,
+            &PredefinedMenuItem::about(app, Some(i18n::tr("menu-about")), Some(about))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::hide(app, Some("Скрыть «Учёт магазина»"))?,
-            &PredefinedMenuItem::hide_others(app, Some("Скрыть остальные"))?,
-            &PredefinedMenuItem::show_all(app, Some("Показать все"))?,
+            &PredefinedMenuItem::hide(app, Some(i18n::tr("menu-hide")))?,
+            &PredefinedMenuItem::hide_others(app, Some(i18n::tr("menu-hide-others")))?,
+            &PredefinedMenuItem::show_all(app, Some(i18n::tr("menu-show-all")))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, Some("Завершить «Учёт магазина»"))?,
+            &PredefinedMenuItem::quit(app, Some(i18n::tr("menu-quit")))?,
         ],
     )?;
     let edit = Submenu::with_items(
         app,
-        "Правка",
+        i18n::tr("menu-edit"),
         true,
         &[
-            &PredefinedMenuItem::undo(app, Some("Отменить"))?,
-            &PredefinedMenuItem::redo(app, Some("Повторить"))?,
+            &PredefinedMenuItem::undo(app, Some(i18n::tr("menu-undo")))?,
+            &PredefinedMenuItem::redo(app, Some(i18n::tr("menu-redo")))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::cut(app, Some("Вырезать"))?,
-            &PredefinedMenuItem::copy(app, Some("Копировать"))?,
-            &PredefinedMenuItem::paste(app, Some("Вставить"))?,
-            &PredefinedMenuItem::select_all(app, Some("Выбрать всё"))?,
+            &PredefinedMenuItem::cut(app, Some(i18n::tr("menu-cut")))?,
+            &PredefinedMenuItem::copy(app, Some(i18n::tr("menu-copy")))?,
+            &PredefinedMenuItem::paste(app, Some(i18n::tr("menu-paste")))?,
+            &PredefinedMenuItem::select_all(app, Some(i18n::tr("menu-select-all")))?,
         ],
     )?;
     let view = Submenu::with_items(
         app,
-        "Вид",
+        i18n::tr("menu-view"),
         true,
-        &[&PredefinedMenuItem::fullscreen(app, Some("Во весь экран"))?],
+        &[&PredefinedMenuItem::fullscreen(app, Some(i18n::tr("menu-fullscreen")))?],
     )?;
     // «Окно» — меню окон системы: macOS сама добавляет «Заполнить», «По центру» и список окон (замечание 37 к b1.3).
     let window = Submenu::with_items(
         app,
-        "Окно",
+        i18n::tr("menu-window"),
         true,
         &[
-            &PredefinedMenuItem::minimize(app, Some("Свернуть"))?,
-            &PredefinedMenuItem::maximize(app, Some("Изменить масштаб"))?,
-            &PredefinedMenuItem::close_window(app, Some("Закрыть окно"))?,
+            &PredefinedMenuItem::minimize(app, Some(i18n::tr("menu-minimize")))?,
+            &PredefinedMenuItem::maximize(app, Some(i18n::tr("menu-zoom")))?,
+            &PredefinedMenuItem::close_window(app, Some(i18n::tr("menu-close-window")))?,
         ],
     )?;
     window.set_as_windows_menu_for_nsapp()?;
@@ -177,11 +177,11 @@ pub fn russian_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::W
     let help = Submenu::with_id_and_items(
         app,
         "help",
-        "Справка",
+        i18n::tr("menu-help"),
         true,
         &[
-            &MenuItem::with_id(app, "version", format!("Версия {version}"), false, None::<&str>)?,
-            &MenuItem::with_id(app, "send-log", "Отправить журнал в поддержку", true, None::<&str>)?,
+            &MenuItem::with_id(app, "version", i18n::t!("menu-version", version = version), false, None::<&str>)?,
+            &MenuItem::with_id(app, "send-log", i18n::tr("menu-send-journal"), true, None::<&str>)?,
         ],
     )?;
     help.set_as_help_menu_for_nsapp()?;
@@ -199,7 +199,7 @@ pub fn support_menu(app: AppHandle, show: bool) {
         };
         match (show, help.get("support")) {
             (true, None) => {
-                if let Ok(item) = MenuItem::with_id(&app, "support", "Написать в поддержку", true, None::<&str>)
+                if let Ok(item) = MenuItem::with_id(&app, "support", i18n::tr("menu-write-support"), true, None::<&str>)
                 {
                     let _ = help.append(&item);
                 }

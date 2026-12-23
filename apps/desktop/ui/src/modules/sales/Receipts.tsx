@@ -3,6 +3,7 @@ import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, Icon
 import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
+import { tr, trForms } from "../../i18n";
 
 interface Filters {
   days: string;
@@ -13,30 +14,30 @@ interface Filters {
 
 const DEFAULTS: Filters = { days: "2", kind: "", seller: "", pay: "" };
 const PERIODS: [string, string][] = [
-  ["1", "Сегодня"],
-  ["2", "Последние 2 дня"],
-  ["7", "7 дней"],
-  ["30", "30 дней"],
-  ["90", "90 дней"],
-  ["0", "Всё время"],
+  ["1", tr("kit.today")],
+  ["2", tr("sales.last_2_days")],
+  ["7", tr("common.days_7")],
+  ["30", tr("common.days_30")],
+  ["90", tr("common.days_90")],
+  ["0", tr("sales.all_time")],
 ];
 const KINDS: [string, string][] = [
-  ["", "Продажи и возвраты"],
-  ["sale", "Продажи"],
-  ["return", "Возвраты"],
+  ["", tr("sales.sales_and_returns")],
+  ["sale", tr("common.sales")],
+  ["return", tr("common.returns")],
 ];
 const PAYS: [string, string][] = [
-  ["", "Любая"],
-  ["cash", "Наличные"],
-  ["card", "Карта"],
-  ["mixed", "Смешанная"],
+  ["", tr("common.any")],
+  ["cash", tr("common.cash")],
+  ["card", tr("common.card")],
+  ["mixed", tr("common.mixed")],
 ];
-const PAY_TEXT: Record<string, string> = { cash: "Наличные", card: "Карта", mixed: "Смешанная" };
-const CHECKS: [string, string, string] = ["чек", "чека", "чеков"];
+const PAY_TEXT: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") };
+const CHECKS: [string, string, string] = trForms("common.check_forms");
 const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
 
 /** «№ 418», возврат — своя серия «№ 412‑В» (замечание 276). */
-export const receiptNo = (kind: string, n: number | null) => `№ ${n ?? ""}${kind === "return" ? "‑В" : ""}`;
+export const receiptNo = (kind: string, n: number | null) => `№ ${n ?? ""}${kind === "return" ? tr("common.return_suffix") : ""}`;
 
 /** «12:40» сегодня, «вчера 18:44», раньше — «23.11, 17:05» (макет Trade). */
 export function receiptTime(iso: string, now = new Date()): string {
@@ -45,7 +46,7 @@ export function receiptTime(iso: string, now = new Date()): string {
   const hm = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(now) - day(at)) / 86_400_000);
-  return days <= 0 ? hm : days === 1 ? `вчера ${hm}` : `${pad(at.getDate())}.${pad(at.getMonth() + 1)}, ${hm}`;
+  return days <= 0 ? hm : days === 1 ? tr("sales.yesterday_at", { hm }) : `${pad(at.getDate())}.${pad(at.getMonth() + 1)}, ${hm}`;
 }
 
 /**
@@ -84,7 +85,7 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
         .catch((e: unknown) => {
           if (!live) return;
           if (e instanceof RequestError && e.status === 401) return onLock(null);
-          setError(e instanceof RequestError ? e.message : "Не удалось загрузить чеки");
+          setError(e instanceof RequestError ? e.message : tr("common.checks_load_failed"));
         });
     }, 200);
     return () => {
@@ -94,7 +95,7 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, filters, search, tick]);
 
-  const sellers: [string, string][] = [["", "Все"], ...(list?.sellers ?? []).map((s): [string, string] => [s.user_id, s.name])];
+  const sellers: [string, string][] = [["", tr("kit.all")], ...(list?.sellers ?? []).map((s): [string, string] => [s.user_id, s.name])];
   const chips = [
     ...(filters.days !== "0" ? [{ key: "days", label: label(PERIODS, filters.days), onRemove: () => setFilters({ ...filters, days: "0" }) }] : []),
     ...(filters.kind ? [{ key: "kind", label: label(KINDS, filters.kind), onRemove: () => setFilters({ ...filters, kind: "" }) }] : []),
@@ -103,37 +104,37 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
   ];
   const rows = list?.rows ?? [];
   const columns: Column<ReceiptRow>[] = [
-    { key: "no", title: "Чек", sortValue: (r) => r.number ?? 0, render: (r) => <b>{receiptNo(r.kind, r.number)}</b> },
-    { key: "at", title: "Время", sortValue: (r) => r.at, render: (r) => receiptTime(r.at) },
-    { key: "kind", title: "Тип", render: (r) => <StatusPill kind={r.kind === "return" ? "warn" : "ok"}>{r.kind === "return" ? "Возврат" : "Продажа"}</StatusPill> },
+    { key: "no", title: tr("kit.check"), sortValue: (r) => r.number ?? 0, render: (r) => <b>{receiptNo(r.kind, r.number)}</b> },
+    { key: "at", title: tr("common.time"), sortValue: (r) => r.at, render: (r) => receiptTime(r.at) },
+    { key: "kind", title: tr("common.type"), render: (r) => <StatusPill kind={r.kind === "return" ? "warn" : "ok"}>{r.kind === "return" ? tr("common.return") : tr("common.sale")}</StatusPill> },
     {
       key: "items",
-      title: "Товары",
+      title: tr("common.goods"),
       wrap: true,
       render: (r) => (
         <span className="uk-nt-cell">
           {r.items.map((i) => (
             <span key={i}>{i}</span>
           ))}
-          {r.more > 0 && <small>{`и ещё ${r.more}`}</small>}
+          {r.more > 0 && <small>{tr("common.and_more", { more: r.more })}</small>}
         </span>
       ),
     },
-    { key: "seller", title: "Продавец", sortValue: (r) => r.seller ?? "", render: (r) => r.seller ?? "—" },
-    { key: "pay", title: "Оплата", render: (r) => PAY_TEXT[r.pay] ?? "—" },
-    { key: "channel", title: "Канал", render: () => "Магазин" },
-    { key: "sum", title: "Сумма", align: "right", sortValue: (r) => (r.kind === "return" ? -r.total : r.total), render: (r) => <b>{r.kind === "return" ? `−${formatMoney(r.total)}` : formatMoney(r.total)}</b> },
+    { key: "seller", title: tr("common.seller"), sortValue: (r) => r.seller ?? "", render: (r) => r.seller ?? "—" },
+    { key: "pay", title: tr("common.payment"), render: (r) => PAY_TEXT[r.pay] ?? "—" },
+    { key: "channel", title: tr("sales.channel"), render: () => tr("sales.store") },
+    { key: "sum", title: tr("kit.sum"), align: "right", sortValue: (r) => (r.kind === "return" ? -r.total : r.total), render: (r) => <b>{r.kind === "return" ? `−${formatMoney(r.total)}` : formatMoney(r.total)}</b> },
   ];
   const [view, saveView] = useStoredView("sales.receipts", columns);
   const chosen = rows.filter((r) => selected.has(r.id));
   return (
     <ListScreen
       offline={link.offline}
-      lead="Чеки продаж и возвратов магазина. Пробитый чек не изменяется — ошибку исправляют возвратом"
+      lead={tr("sales.receipts_lead")}
       toolbar={{
         search,
         onSearch: setSearch,
-        placeholder: "Найти чек: номер, товар или скан штрихкода",
+        placeholder: tr("sales.receipts_search"),
         filterCount: chips.length,
         filtersOpen: open,
         onToggleFilters: () => {
@@ -164,12 +165,12 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
               setOpen(false);
             }}
             onClose={() => setOpen(false)}
-            showLabel="Показать"
+            showLabel={tr("common.show")}
           >
-            <FilterField label="Период">{(id) => <PickList id={id} label="Период" value={draft.days} options={PERIODS} onChange={(v) => setDraft({ ...draft, days: v })} />}</FilterField>
-            <FilterField label="Тип">{(id) => <PickList id={id} label="Тип" value={draft.kind} options={KINDS} onChange={(v) => setDraft({ ...draft, kind: v })} />}</FilterField>
-            <FilterField label="Продавец">{(id) => <PickList id={id} label="Продавец" value={draft.seller} options={sellers} onChange={(v) => setDraft({ ...draft, seller: v })} />}</FilterField>
-            <FilterField label="Оплата">{(id) => <PickList id={id} label="Оплата" value={draft.pay} options={PAYS} onChange={(v) => setDraft({ ...draft, pay: v })} />}</FilterField>
+            <FilterField label={tr("common.period")}>{(id) => <PickList id={id} label={tr("common.period")} value={draft.days} options={PERIODS} onChange={(v) => setDraft({ ...draft, days: v })} />}</FilterField>
+            <FilterField label={tr("common.type")}>{(id) => <PickList id={id} label={tr("common.type")} value={draft.kind} options={KINDS} onChange={(v) => setDraft({ ...draft, kind: v })} />}</FilterField>
+            <FilterField label={tr("common.seller")}>{(id) => <PickList id={id} label={tr("common.seller")} value={draft.seller} options={sellers} onChange={(v) => setDraft({ ...draft, seller: v })} />}</FilterField>
+            <FilterField label={tr("common.payment")}>{(id) => <PickList id={id} label={tr("common.payment")} value={draft.pay} options={PAYS} onChange={(v) => setDraft({ ...draft, pay: v })} />}</FilterField>
           </FilterPanel>
         )
       }
@@ -179,10 +180,10 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
           <FoundLine
             filtered
             count={`${rows.length} ${plural(rows.length, CHECKS)}`}
-            rest={[`продажи ${formatMoney(list.sales_total)}`, `возвраты ${formatMoney(list.returns_total)}`]}
+            rest={[tr("sales.sales_total", { salesTotal: formatMoney(list.sales_total) }), tr("sales.returns_total", { returnsTotal: formatMoney(list.returns_total) })]}
             selected={chosen.length ? [String(chosen.length)] : null}
             actions={
-              <IconButton label="Снять выбор" onClick={() => setSelected(new Set())}>
+              <IconButton label={tr("common.clear_selection")} onClick={() => setSelected(new Set())}>
                 <Icon name="close" size={16} strokeWidth={2} />
               </IconButton>
             }
@@ -192,21 +193,21 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={list === null}
-      loadingLabel="Загрузка чеков"
+      loadingLabel={tr("sales.checks_loading")}
       empty={rows.length === 0}
       filtered={Boolean(search.trim()) || chips.length > 0}
-      emptyText="Чеков пока нет"
+      emptyText={tr("sales.no_checks_yet")}
       onClear={() => {
         setSearch("");
         setFilters({ ...DEFAULTS, days: "0" });
       }}
     >
       <DataTable
-        caption="Чеки"
+        caption={tr("sales.checks")}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
-        rowLabel={(r) => `${r.kind === "return" ? "Возврат" : "Чек"} ${receiptNo(r.kind, r.number)}`}
+        rowLabel={(r) => `${r.kind === "return" ? tr("common.return") : tr("kit.check")} ${receiptNo(r.kind, r.number)}`}
         order={view.order}
         hidden={view.hidden}
         sort={sort}

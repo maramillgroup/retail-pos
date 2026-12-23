@@ -1,5 +1,6 @@
 import { SelectBox } from "./components";
 import { Button, Dialog } from "./components";
+import { tr } from "./i18n";
 
 /** Поле программы, в которое загружается столбец файла. */
 export interface ColumnMapField {
@@ -48,29 +49,29 @@ export function ColumnMapDialog({
 }) {
   const missing = fields.filter((f) => f.required && !value.includes(f.key));
   return (
-    <Dialog title="Сопоставьте столбцы" onClose={onClose}>
+    <Dialog title={tr("kit.match_columns")} onClose={onClose}>
       <p className="uk-cm__sub">
         {fileName} ·{" "}
         {unknown > 0
-          ? `программа не узнала ${unknown} ${unknown === 1 ? "столбец" : unknown < 5 ? "столбца" : "столбцов"}. Выберите, что в каждом из них, или пропустите лишние.`
-          : "все столбцы узнаны. Поменяйте, если программа поняла столбец неверно."}{" "}
-        Выбор запоминается для следующих файлов.
+          ? tr("kit.columns_unknown", { unknown, unknown2: unknown === 1 ? tr("kit.column_one") : unknown < 5 ? tr("kit.column_few") : tr("kit.column_many") })
+          : tr("kit.columns_known")}{" "}
+        {tr("kit.choice_remembered")}
       </p>
-      <div className="uk-cm__list" role="table" aria-label="Столбцы файла">
+      <div className="uk-cm__list" role="table" aria-label={tr("kit.file_columns")}>
         <div className="uk-cm__row uk-cm__row--head" role="row">
-          <span role="columnheader">Ваш столбец</span>
-          <span role="columnheader">Поле программы</span>
+          <span role="columnheader">{tr("kit.your_column")}</span>
+          <span role="columnheader">{tr("kit.program_field")}</span>
         </div>
         {headers.map((h, i) => (
           <div key={i} className="uk-cm__row" role="row" data-unknown={value[i] === null ? "true" : undefined}>
             <span role="cell" className="uk-cm__col">
-              <b>{h || `Столбец ${i + 1}`}</b>
-              {samples[i] && <small>например: {samples[i]}</small>}
+              <b>{h || tr("kit.column_no", { i: i + 1 })}</b>
+              {samples[i] && <small>{tr("kit.example_label")} {samples[i]}</small>}
             </span>
             <span role="cell">
               <SelectBox
                 className="uk-fp__input"
-                aria-label={`Поле для столбца «${h || i + 1}»`}
+                aria-label={tr("kit.field_for_column", { i: h || i + 1 })}
                 value={value[i] === COLUMN_SKIP ? "" : (value[i] ?? "")}
                 onChange={(e) => {
                   const f = e.target.value || COLUMN_SKIP;
@@ -78,7 +79,7 @@ export function ColumnMapDialog({
                   onChange(value.map((v, k) => (k === i ? f : v === f && f !== custom?.key && f !== COLUMN_SKIP ? null : v)));
                 }}
               >
-                <option value="">— пропустить —</option>
+                <option value="">{tr("kit.skip")}</option>
                 {custom && (customFor?.[i] ?? true) && <option value={custom.key}>{custom.title}</option>}
                 {fields.map((f) => (
                   <option key={f.key} value={f.key}>
@@ -93,15 +94,15 @@ export function ColumnMapDialog({
       </div>
       {missing.length > 0 && (
         <p className="uk-cm__warn" role="status">
-          Нет столбца для обязательных полей: {missing.map((f) => f.title).join(", ")}
+          {tr("kit.required_missing")} {missing.map((f) => f.title).join(", ")}
         </p>
       )}
       <div className="uk-dialog__actions">
         <Button variant="secondary" size="lg" onClick={onClose}>
-          Отмена
+          {tr("kit.cancel")}
         </Button>
         <Button variant="primary" size="lg" disabled={missing.length > 0} onClick={onApply}>
-          Проверить строки
+          {tr("kit.check_rows")}
         </Button>
       </div>
     </Dialog>

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Button } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useReorder } from "./reorder";
+import { tr } from "./i18n";
 
 // Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
 // таблетки фильтров, строка «Найдено · итоги», меню столбцов.
@@ -208,13 +209,13 @@ export function ColumnsMenu({
     <Popover
       open={open}
       onClose={() => setOpen(false)}
-      label="Столбцы"
+      label={tr("kit.columns")}
       className="uk-cols"
       left={-236}
       gap={7}
-      anchor={<ToolButton icon="gear" label="Столбцы: показать, скрыть, порядок" expanded={open} popup="dialog" onClick={() => setOpen(!open)} />}
+      anchor={<ToolButton icon="gear" label={tr("kit.columns_hint")} expanded={open} popup="dialog" onClick={() => setOpen(!open)} />}
     >
-      <span className="uk-pop__title">Столбцы</span>
+      <span className="uk-pop__title">{tr("kit.columns")}</span>
       {ordered.map((c) => (
         <div
           key={c.key}
@@ -238,15 +239,15 @@ export function ColumnsMenu({
             />
             <span>
               {c.title}
-              {c.locked && <span aria-label="всегда показан"> 🔒</span>}
+              {c.locked && <span aria-label={tr("kit.always_shown")}> 🔒</span>}
             </span>
           </label>
         </div>
       ))}
       {perPage !== undefined && (
         <>
-          <span className="uk-pop__title">Строк на странице</span>
-          <div className="uk-seg" role="radiogroup" aria-label="Строк на странице">
+          <span className="uk-pop__title">{tr("kit.rows_per_page")}</span>
+          <div className="uk-seg" role="radiogroup" aria-label={tr("kit.rows_per_page")}>
             {[25, 50, 100].map((n) => (
               <button key={n} type="button" role="radio" aria-checked={perPage === n} className="uk-seg__opt" onClick={() => onChange({ order, hidden, perPage: n })}>
                 {n}
@@ -256,7 +257,7 @@ export function ColumnsMenu({
         </>
       )}
       <Button variant="text" block onClick={onReset}>
-        По умолчанию
+        {tr("kit.by_default")}
       </Button>
     </Popover>
   );
@@ -340,7 +341,7 @@ export function ListToolbar({
   const searchBox = (
     <>
       <label htmlFor={id} className="uk-visually-hidden">
-        Поиск
+        {tr("kit.search")}
       </label>
       <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
     </>
@@ -350,12 +351,12 @@ export function ListToolbar({
       <div className="uk-ltb">
         {searchBox}
         <MoreMenu
-          label="Ещё: фильтры, столбцы, поделиться"
+          label={tr("kit.more_hint")}
           badge={filterCount || undefined}
           items={[
-            { icon: "filter", label: filterCount ? `Фильтры · ${filterCount}` : "Фильтры", onClick: onToggleFilters },
-            ...(columns ? [{ icon: "gear" as const, label: "Столбцы", onClick: () => ghost.current?.querySelector<HTMLButtonElement>("button")?.click() }] : []),
-            ...(onShare ? [{ icon: "share" as const, label: shareCount ? `Поделиться · ${shareCount}` : "Поделиться", onClick: onShare }] : []),
+            { icon: "filter", label: filterCount ? tr("kit.filters_count", { filterCount }) : tr("kit.filters"), onClick: onToggleFilters },
+            ...(columns ? [{ icon: "gear" as const, label: tr("kit.columns"), onClick: () => ghost.current?.querySelector<HTMLButtonElement>("button")?.click() }] : []),
+            ...(onShare ? [{ icon: "share" as const, label: shareCount ? tr("kit.share_count", { shareCount }) : tr("kit.share"), onClick: onShare }] : []),
           ]}
         >
           {/* ⚙ — невидимый, его меню открывается на месте «⋯». */}
@@ -370,10 +371,10 @@ export function ListToolbar({
   return (
     <div className="uk-ltb">
       {searchBox}
-      <ToolButton icon="filter" label="Фильтры" badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
+      <ToolButton icon="filter" label={tr("kit.filters")} badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
       {tools}
       {columns}
-      {onShare && <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" badge={shareCount} popup="dialog" onClick={onShare} />}
+      {onShare && <ToolButton icon="share" label={tr("kit.share_all")} badge={shareCount} popup="dialog" onClick={onShare} />}
       {plus}
     </div>
   );
@@ -396,7 +397,7 @@ export interface MoreItem {
  * «⋯» — второстепенные действия на узком окне (§8.5, замечание 61 к b1.6): пункты со значком и текстом. Одна деталь для
  * списков, документов и карточки товара.
  */
-export function MoreMenu({ label = "Ещё", items, badge, children }: { label?: string; items: MoreItem[]; badge?: number; children?: ReactNode }) {
+export function MoreMenu({ label = tr("kit.more_menu"), items, badge, children }: { label?: string; items: MoreItem[]; badge?: number; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -463,7 +464,7 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
     return (
       <>
         {primary}
-        {shown.length > 0 && <MoreMenu label="Ещё" items={shown} />}
+        {shown.length > 0 && <MoreMenu label={tr("kit.more_menu")} items={shown} />}
       </>
     );
   // Шаблон документа (§8.3; замечание 174): главная кнопка и кнопки с подписью · «Поделиться» · «⋯» — остальное, в
@@ -488,7 +489,7 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
     <>
       {primary}
       {visible.map(button)}
-      {rest.length > 0 && <MoreMenu label="Ещё" items={rest} />}
+      {rest.length > 0 && <MoreMenu label={tr("kit.more_menu")} items={rest} />}
     </>
   );
 }
@@ -569,10 +570,10 @@ export function FilterPanel({
       <div className="uk-fp__actions">
         {canReset && (
           <Button variant="text" onClick={onReset}>
-            Сбросить
+            {tr("kit.reset")}
           </Button>
         )}
-        <Button variant="primary" disabled={invalid} title={invalid ? "Исправьте поле с ошибкой" : undefined} onClick={onShow}>
+        <Button variant="primary" disabled={invalid} title={invalid ? tr("kit.fix_field") : undefined} onClick={onShow}>
           {showLabel}
         </Button>
       </div>
@@ -602,7 +603,7 @@ export function FilterChips({ chips }: { chips: { key: string; label: string; on
       {chips.map((c) => (
         <span key={c.key} className="uk-chip">
           {c.label}
-          <button type="button" className="uk-chip__x" aria-label={`Убрать фильтр «${c.label}»`} onClick={c.onRemove}>
+          <button type="button" className="uk-chip__x" aria-label={tr("kit.remove_filter", { c: c.label })} onClick={c.onRemove}>
             ×
           </button>
         </span>
@@ -620,7 +621,7 @@ export function FoundLine({
   rest,
   selected,
   filtered = true,
-  label = filtered ? "Найдено" : "Всего",
+  label = filtered ? tr("kit.found") : tr("kit.all_total"),
   actions,
 }: {
   count: string;
@@ -649,7 +650,7 @@ export function FoundLine({
         ))}
       </span>
       <div className="uk-found__sel">
-        {selected && selected.length > 0 ? `Выбрано: ${selected.join(" · ")}` : ""}
+        {selected && selected.length > 0 ? tr("kit.selected_count", { selected: selected.join(" · ") }) : ""}
         {selected && selected.length > 0 && actions}
       </div>
     </div>
@@ -667,7 +668,7 @@ export function StatusPill({ kind, children }: { kind: "ok" | "warn" | "mute" | 
 }
 
 /** Статус документа одним словом для всех документов (ТЗ §8.2; замечание 34 к b1.3): «Черновик» / «Проведён». */
-export const DOC_STATUS: Record<"draft" | "posted", string> = { draft: "Черновик", posted: "Проведён" };
+export const DOC_STATUS: Record<"draft" | "posted", string> = { draft: tr("kit.draft"), posted: tr("kit.posted") };
 
 /** Таблетка статуса документа: жёлтая — черновик, зелёная — проведён. Одна на списки, шапки и печать. */
 export function DocStatus({ status }: { status: string }) {

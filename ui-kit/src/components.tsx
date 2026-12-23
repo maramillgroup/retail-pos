@@ -15,6 +15,7 @@ import {
   type SelectHTMLAttributes,
 } from "react";
 import { PickList } from "./picklist";
+import { tr } from "./i18n";
 
 /**
  * Виды кнопок ui-kit (§8.3, ADR-0036 п. 1): главная, вторичная, опасная, текстовая. Ещё три вида — `IconButton`
@@ -207,7 +208,7 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
       action={
         onRetry ? (
           <Button variant="secondary" onClick={onRetry}>
-            Повторить
+            {tr("kit.retry")}
           </Button>
         ) : undefined
       }

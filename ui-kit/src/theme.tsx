@@ -1,15 +1,17 @@
+import { tr } from "./i18n";
+
 /** Девять цветовых тем (ТЗ §8.2, ревизия 247; ADR-0045; «Роза» и «Полночь» — решение владельца 23.12.2026): значения — в themes.css, выбор — атрибут `data-theme` корня. */
 // Сначала светлые, потом тёмные (замечание 371).
 export const THEMES = [
-  ["classic", "Классика"],
-  ["sea", "Морская"],
-  ["caramel", "Карамель"],
-  ["lilac", "Сирень"],
-  ["forest", "Лес"],
-  ["rose", "Роза"],
-  ["graphite", "Графит"],
-  ["dusk", "Сумерки"],
-  ["midnight", "Полночь"],
+  ["classic", tr("kit.kind_classic")],
+  ["sea", tr("kit.theme_marine")],
+  ["caramel", tr("kit.theme_caramel")],
+  ["lilac", tr("kit.theme_lilac")],
+  ["forest", tr("kit.theme_forest")],
+  ["rose", tr("kit.theme_rose")],
+  ["graphite", tr("kit.theme_graphite")],
+  ["dusk", tr("kit.theme_dusk")],
+  ["midnight", tr("kit.theme_midnight")],
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number][0];
@@ -28,7 +30,7 @@ export function themeOf(v: unknown): ThemeId {
  */
 export function ThemePicker({ value, onChange }: { value: ThemeId; onChange: (t: ThemeId) => void }) {
   return (
-    <div className="uk-themes" role="radiogroup" aria-label="Тема" data-no-dirty>
+    <div className="uk-themes" role="radiogroup" aria-label={tr("kit.theme")} data-no-dirty>
       {THEMES.map(([id, name]) => (
         <button key={id} type="button" role="radio" aria-checked={id === value} className="uk-themes__tile" onClick={() => onChange(id)}>
           <span className="uk-theme-sample" data-theme={id} aria-hidden="true">

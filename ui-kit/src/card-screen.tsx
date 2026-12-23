@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
+import { tr } from "./i18n";
 
 /** Фото карточки: главное крупно, под ним миниатюры и «+» (до `max`). */
 export type CardPhotos = {
@@ -38,7 +39,7 @@ export function CardScreen({
   return (
     <>
       <div className="uk-card-head">{header}</div>
-      <section className={photos ? "uk-card-scr" : "uk-card-scr uk-card-scr--nophoto"} aria-label={photos ? "Фото и данные" : "Данные"}>
+      <section className={photos ? "uk-card-scr" : "uk-card-scr uk-card-scr--nophoto"} aria-label={photos ? tr("kit.photo_and_data") : tr("kit.data")}>
         {photos && <CardPhotoBlock {...photos} />}
         <dl className="uk-card-scr__fields">
           {fields.map(([k, v]) => (
@@ -50,7 +51,7 @@ export function CardScreen({
         </dl>
         {description && (
           <div className="uk-card-scr__desc">
-            <span>Описание</span>
+            <span>{tr("kit.description")}</span>
             <p>{description}</p>
           </div>
         )}
@@ -65,18 +66,18 @@ function CardPhotoBlock({ urls, alt, current, onPick, onAdd, max = 4 }: CardPhot
   const src = urls[current];
   return (
     <div className="uk-card-scr__photos">
-      <div className="uk-card-scr__main" aria-label="Главное фото">
+      <div className="uk-card-scr__main" aria-label={tr("kit.main_photo")}>
         {src ? <img src={src} alt={alt} /> : <Icon name="photo" size={32} strokeWidth={1.5} />}
       </div>
       {(urls.length > 1 || onAdd) && (
         <div className="uk-card-scr__thumbs">
           {urls.map((u, i) => (
-            <button key={i} type="button" className={i === current ? "uk-card-scr__thumb uk-card-scr__thumb--on" : "uk-card-scr__thumb"} aria-label={`Фото ${i + 1}`} onClick={() => onPick(i)}>
+            <button key={i} type="button" className={i === current ? "uk-card-scr__thumb uk-card-scr__thumb--on" : "uk-card-scr__thumb"} aria-label={tr("kit.photo_no", { i: i + 1 })} onClick={() => onPick(i)}>
               {u && <img src={u} alt="" />}
             </button>
           ))}
           {onAdd && urls.length < max && (
-            <button type="button" className="uk-card-scr__thumb uk-card-scr__add" aria-label="Добавить фото" onClick={onAdd}>
+            <button type="button" className="uk-card-scr__thumb uk-card-scr__add" aria-label={tr("kit.add_photo")} onClick={onAdd}>
               +
             </button>
           )}

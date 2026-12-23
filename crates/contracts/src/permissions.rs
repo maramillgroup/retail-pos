@@ -50,14 +50,26 @@ impl Grant {
 #[derive(Clone, Copy, Debug)]
 pub struct PermissionDef {
     pub permission: Permission,
-    pub section: &'static str,
-    pub title: &'static str,
     pub owner: Grant,
     pub manager: Grant,
     pub seller: Grant,
 }
 
 impl PermissionDef {
+    /// Раздел меню на языке сотрудника — по префиксу кода.
+    pub fn section(&self) -> &'static str {
+        match self.permission.code().split('.').next().unwrap_or("") {
+            "ai" => i18n::tr("section-assistant"),
+            "self" => i18n::tr("section-personal"),
+            prefix => i18n::tr(&format!("section-{prefix}")),
+        }
+    }
+
+    /// Название права на языке сотрудника.
+    pub fn title(&self) -> &'static str {
+        i18n::tr(&format!("perm-{}", self.permission.code().replace(['.', '_'], "-")))
+    }
+
     /// У права есть область «свои / все» (ТЗ 5.1): хотя бы у одной роли по матрице — «свои».
     pub fn scoped(&self) -> bool {
         [self.owner, self.manager, self.seller]
@@ -76,7 +88,7 @@ impl PermissionDef {
 }
 
 macro_rules! permissions {
-    ($( $variant:ident = $code:literal, $section:literal, $title:literal, $o:ident, $m:ident, $s:ident; )*) => {
+    ($( $variant:ident = $code:literal, $o:ident, $m:ident, $s:ident; )*) => {
         /// Код права (ТЗ 5.2). Новый код добавляется только сюда, вместе со строкой матрицы.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Permission { $( $variant, )* }
@@ -94,8 +106,6 @@ macro_rules! permissions {
         pub const MATRIX: &[PermissionDef] = &[
             $( PermissionDef {
                 permission: Permission::$variant,
-                section: $section,
-                title: $title,
                 owner: Grant::$o,
                 manager: Grant::$m,
                 seller: Grant::$s,
@@ -105,62 +115,62 @@ macro_rules! permissions {
 }
 
 permissions! {
-    HomeView = "home.view", "Главная", "открыть Главную", Allow, Allow, Allow;
-    HomeProfit = "home.profit", "Главная", "видеть прибыль и маржу", Allow, Deny, Deny;
-    PosSell = "pos.sell", "Касса", "продавать", Allow, Allow, Allow;
-    PosShiftOpenClose = "pos.shift.open_close", "Касса", "открыть и закрыть смену, Z-отчёт", Allow, Allow, Allow;
-    PosReturn = "pos.return", "Касса", "оформить возврат", AllowPin, AllowPin, AllowPin;
-    PosCashInOut = "pos.cash_in_out", "Касса", "внесение и изъятие", AllowPin, AllowPin, Deny;
-    PosDiscountManual = "pos.discount.manual", "Касса", "ручная скидка", AllowPin, AllowPin, Deny;
-    PosSellNoStock = "pos.sell.no_stock", "Касса", "продажа без остатка", AllowPin, AllowPin, Deny;
-    PosDiscountBirthday = "pos.discount.birthday", "Касса", "скидка ко дню рождения", Allow, Allow, Allow;
-    PosCustomerFind = "pos.customer.find", "Касса", "найти покупателя по телефону и привязать к чеку", Allow, Allow, Allow;
-    SalesReceiptsView = "sales.receipts.view", "Продажи", "список и карточка чеков", Allow, Allow, Own;
-    SalesPromosManage = "sales.promos.manage", "Продажи", "создавать и менять акции", Allow, Allow, Deny;
-    SalesCustomersView = "sales.customers.view", "Продажи", "список и карточка покупателей", Allow, Allow, Deny;
-    SalesCustomersDelete = "sales.customers.delete", "Продажи", "удалить данные по просьбе покупателя", AllowPin, Deny, Deny;
-    SalesCustomersEditBirthdate = "sales.customers.edit_birthdate", "Продажи", "изменить дату рождения", AllowPin, Deny, Deny;
-    SalesOrdersManage = "sales.orders.manage", "Продажи", "заказы онлайн: создать, собрать, выдать", Allow, Allow, Allow;
-    StockProductsView = "stock.products.view", "Склад", "товары и остатки", Allow, Allow, Allow;
-    StockProductsViewCost = "stock.products.view_cost", "Склад", "видеть закупочную цену и себестоимость", Allow, Allow, Deny;
-    StockProductsEdit = "stock.products.edit", "Склад", "изменить карточку товара", Allow, Allow, Deny;
-    StockReceiptDraft = "stock.receipt.draft", "Склад", "создать и править черновик прихода", Allow, Allow, Own;
-    StockReceiptPost = "stock.receipt.post", "Склад", "провести приход", AllowPin, AllowPin, Deny;
-    StockWriteoffDraft = "stock.writeoff.draft", "Склад", "черновик списания", Allow, Allow, Own;
-    StockWriteoffPost = "stock.writeoff.post", "Склад", "провести списание", AllowPin, AllowPin, Deny;
-    StockInventoryCount = "stock.inventory.count", "Склад", "считать по местам", Allow, Allow, Allow;
-    StockInventoryPost = "stock.inventory.post", "Склад", "начать и провести инвентаризацию", AllowPin, AllowPin, Deny;
-    StockRevalueDraft = "stock.revalue.draft", "Склад", "создать и править черновик переоценки", Allow, Allow, Deny;
-    StockRevaluePost = "stock.revalue.post", "Склад", "провести переоценку", AllowPin, AllowPin, Deny;
-    StockUnpost = "stock.unpost", "Склад", "отменить проведение любого документа", AllowPin, Deny, Deny;
-    StockPlacesManage = "stock.places.manage", "Склад", "места хранения", Allow, Allow, Deny;
-    StockSuppliersManage = "stock.suppliers.manage", "Склад", "поставщики", Allow, Allow, Deny;
-    StockLabelsPrint = "stock.labels.print", "Склад", "печать этикеток", Allow, Allow, Allow;
-    MoneyCashView = "money.cash.view", "Деньги", "касса, смены", Allow, Allow, Deny;
-    MoneyExpensesManage = "money.expenses.manage", "Деньги", "расходы", Allow, Allow, Deny;
-    MoneyProfitView = "money.profit.view", "Деньги", "прибыль и убытки", Allow, Deny, Deny;
-    MoneyMonthClose = "money.month.close", "Деньги", "закрыть месяц", AllowPin, Deny, Deny;
-    AnalyticsView = "analytics.view", "Аналитика", "отчёты", Allow, Allow, Deny;
-    AnalyticsViewCost = "analytics.view_cost", "Аналитика", "отчёты с себестоимостью и маржой", Allow, Deny, Deny;
-    StaffView = "staff.view", "Персонал", "список сотрудников", Allow, Allow, Deny;
-    StaffEdit = "staff.edit", "Персонал", "добавлять и изменять сотрудников, схемы оплаты", Allow, Deny, Deny;
-    StaffBadges = "staff.badges", "Персонал", "печатать бейджи, сбрасывать PIN", AllowPin, AllowPin, Deny;
-    StaffAccessClose = "staff.access.close", "Персонал", "закрывать доступ сотруднику", AllowPin, Deny, Deny;
-    StaffTimesheetView = "staff.timesheet.view", "Персонал", "табель и начисления", Allow, Allow, Own;
-    StaffPayrollPay = "staff.payroll.pay", "Персонал", "выплатить, закрыть месяц", AllowPin, Deny, Deny;
-    AiChat = "ai.chat", "Помощник", "пользоваться чатом, поручать черновики", Allow, Allow, Allow;
-    AiDialogsAll = "ai.dialogs.all", "Помощник", "видеть диалоги сотрудников", Allow, Deny, Deny;
-    AiKbEdit = "ai.kb.edit", "Помощник", "добавлять и менять статьи базы знаний", Allow, Allow, Deny;
-    AiTicketsAll = "ai.tickets.all", "Помощник", "видеть обращения сотрудников", Allow, Allow, Own;
-    SettingsCompany = "settings.company", "Настройки", "Компания, Печать, Клиенты, Связь и копии", Allow, Allow, Deny;
-    SettingsRoles = "settings.roles", "Настройки", "Роли и права", Allow, Deny, Deny;
-    SettingsSecurity = "settings.security", "Настройки", "PIN и защита", Allow, Deny, Deny;
-    SettingsNotify = "settings.notify", "Настройки", "Настройки уведомлений", Allow, Deny, Deny;
-    SettingsAssistant = "settings.assistant", "Настройки", "Помощник: лимиты", Allow, Deny, Deny;
-    SettingsBackupRestore = "settings.backup.restore", "Настройки", "скачать копию, восстановить", AllowPin, Deny, Deny;
-    SettingsModules = "settings.modules", "Настройки", "включить и выключить модули магазина", AllowPin, Deny, Deny;
-    SelfPinChange = "self.pin.change", "Личное", "сменить свой PIN", Allow, Allow, Allow;
-    SelfLook = "self.look", "Личное", "Внешний вид (личные настройки)", Allow, Allow, Allow;
+    HomeView = "home.view", Allow, Allow, Allow;
+    HomeProfit = "home.profit", Allow, Deny, Deny;
+    PosSell = "pos.sell", Allow, Allow, Allow;
+    PosShiftOpenClose = "pos.shift.open_close", Allow, Allow, Allow;
+    PosReturn = "pos.return", AllowPin, AllowPin, AllowPin;
+    PosCashInOut = "pos.cash_in_out", AllowPin, AllowPin, Deny;
+    PosDiscountManual = "pos.discount.manual", AllowPin, AllowPin, Deny;
+    PosSellNoStock = "pos.sell.no_stock", AllowPin, AllowPin, Deny;
+    PosDiscountBirthday = "pos.discount.birthday", Allow, Allow, Allow;
+    PosCustomerFind = "pos.customer.find", Allow, Allow, Allow;
+    SalesReceiptsView = "sales.receipts.view", Allow, Allow, Own;
+    SalesPromosManage = "sales.promos.manage", Allow, Allow, Deny;
+    SalesCustomersView = "sales.customers.view", Allow, Allow, Deny;
+    SalesCustomersDelete = "sales.customers.delete", AllowPin, Deny, Deny;
+    SalesCustomersEditBirthdate = "sales.customers.edit_birthdate", AllowPin, Deny, Deny;
+    SalesOrdersManage = "sales.orders.manage", Allow, Allow, Allow;
+    StockProductsView = "stock.products.view", Allow, Allow, Allow;
+    StockProductsViewCost = "stock.products.view_cost", Allow, Allow, Deny;
+    StockProductsEdit = "stock.products.edit", Allow, Allow, Deny;
+    StockReceiptDraft = "stock.receipt.draft", Allow, Allow, Own;
+    StockReceiptPost = "stock.receipt.post", AllowPin, AllowPin, Deny;
+    StockWriteoffDraft = "stock.writeoff.draft", Allow, Allow, Own;
+    StockWriteoffPost = "stock.writeoff.post", AllowPin, AllowPin, Deny;
+    StockInventoryCount = "stock.inventory.count", Allow, Allow, Allow;
+    StockInventoryPost = "stock.inventory.post", AllowPin, AllowPin, Deny;
+    StockRevalueDraft = "stock.revalue.draft", Allow, Allow, Deny;
+    StockRevaluePost = "stock.revalue.post", AllowPin, AllowPin, Deny;
+    StockUnpost = "stock.unpost", AllowPin, Deny, Deny;
+    StockPlacesManage = "stock.places.manage", Allow, Allow, Deny;
+    StockSuppliersManage = "stock.suppliers.manage", Allow, Allow, Deny;
+    StockLabelsPrint = "stock.labels.print", Allow, Allow, Allow;
+    MoneyCashView = "money.cash.view", Allow, Allow, Deny;
+    MoneyExpensesManage = "money.expenses.manage", Allow, Allow, Deny;
+    MoneyProfitView = "money.profit.view", Allow, Deny, Deny;
+    MoneyMonthClose = "money.month.close", AllowPin, Deny, Deny;
+    AnalyticsView = "analytics.view", Allow, Allow, Deny;
+    AnalyticsViewCost = "analytics.view_cost", Allow, Deny, Deny;
+    StaffView = "staff.view", Allow, Allow, Deny;
+    StaffEdit = "staff.edit", Allow, Deny, Deny;
+    StaffBadges = "staff.badges", AllowPin, AllowPin, Deny;
+    StaffAccessClose = "staff.access.close", AllowPin, Deny, Deny;
+    StaffTimesheetView = "staff.timesheet.view", Allow, Allow, Own;
+    StaffPayrollPay = "staff.payroll.pay", AllowPin, Deny, Deny;
+    AiChat = "ai.chat", Allow, Allow, Allow;
+    AiDialogsAll = "ai.dialogs.all", Allow, Deny, Deny;
+    AiKbEdit = "ai.kb.edit", Allow, Allow, Deny;
+    AiTicketsAll = "ai.tickets.all", Allow, Allow, Own;
+    SettingsCompany = "settings.company", Allow, Allow, Deny;
+    SettingsRoles = "settings.roles", Allow, Deny, Deny;
+    SettingsSecurity = "settings.security", Allow, Deny, Deny;
+    SettingsNotify = "settings.notify", Allow, Deny, Deny;
+    SettingsAssistant = "settings.assistant", Allow, Deny, Deny;
+    SettingsBackupRestore = "settings.backup.restore", AllowPin, Deny, Deny;
+    SettingsModules = "settings.modules", AllowPin, Deny, Deny;
+    SelfPinChange = "self.pin.change", Allow, Allow, Allow;
+    SelfLook = "self.look", Allow, Allow, Allow;
 }
 
 impl Permission {
@@ -185,6 +195,14 @@ mod tests {
         assert_eq!(MATRIX.len(), 56);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
+    }
+
+    #[test]
+    fn every_permission_has_a_section_and_a_title() {
+        for d in MATRIX {
+            assert!(d.section() != "—" && d.title() != "—", "{}", d.permission.code());
+        }
+        assert_eq!(Permission::SelfPinChange.def().section(), "Личное");
     }
 
     #[test]

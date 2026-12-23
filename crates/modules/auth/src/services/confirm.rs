@@ -49,15 +49,13 @@ pub async fn confirm(
     } = c
         && *other != user_id
     {
-        return Err(AppError::Validation("Подтвердите своим PIN-кодом".into()));
+        return Err(AppError::Validation(i18n::tr("confirm-own-pin").into()));
     }
     let who = check(&mut tx, ctx, c, user_id, now).await;
     tx.commit().await?;
     let who = who?;
     if who.user_id != user_id {
-        return Err(AppError::Validation(
-            "Бейдж не найден или принадлежит другому сотруднику".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("confirm-badge-foreign").into()));
     }
     Ok(who.by)
 }
@@ -81,9 +79,7 @@ pub async fn confirm_by_any(
     let has = repo::permission_requires_pin(&mut tx, who.user_id, permission.code()).await?;
     tx.commit().await?;
     if has.is_none() {
-        return Err(AppError::Validation(
-            "У этого сотрудника нет права подтвердить действие".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("confirm-no-right").into()));
     }
     Ok(who)
 }
@@ -105,9 +101,7 @@ async fn check(
                 .await?
                 .filter(|u| u.access_closed_at.is_none() && !u.pin_temporary);
             let Some(user) = user else {
-                return Err(AppError::Validation(
-                    "Сотрудник не найден или ещё не сменил временный PIN".into(),
-                ));
+                return Err(AppError::Validation(i18n::tr("confirm-employee-not-found").into()));
             };
             if let Err(e) = pin_attempt(conn, ctx.tenant_id, ctx.device_id, &user, pin, now).await? {
                 return Err(match e {
@@ -123,12 +117,12 @@ async fn check(
         Confirmation::Badge { code } => {
             let id = repo::user_by_active_badge(conn, code.trim())
                 .await?
-                .ok_or_else(|| AppError::Validation("Бейдж не найден или не действует".into()))?;
+                .ok_or_else(|| AppError::Validation(i18n::tr("badge-invalid").into()))?;
             let active = repo::user_auth(conn, id)
                 .await?
                 .is_some_and(|u| u.access_closed_at.is_none());
             if !active {
-                return Err(AppError::Validation("Бейдж не найден или не действует".into()));
+                return Err(AppError::Validation(i18n::tr("badge-invalid").into()));
             }
             Ok(Confirmer {
                 by: Confirmed::Badge,

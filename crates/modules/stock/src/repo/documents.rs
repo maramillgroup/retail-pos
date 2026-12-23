@@ -434,7 +434,7 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
     Ok(sqlx::query_as!(
         SummaryRow,
         r#"SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS "supplier_name?",
-                  COALESCE((SELECT string_agg(DISTINCT COALESCE(t.name, 'Без типа'), ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                  COALESCE((SELECT string_agg(DISTINCT COALESCE(t.name, $14::text), ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
                             JOIN products p ON p.id = k.product_id LEFT JOIN product_types t ON t.id = p.type_id
                             WHERE l.document_id = d.id), '') AS "types!",
                   COALESCE((SELECT string_agg(DISTINCT p.name, ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
@@ -449,10 +449,10 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                    WHERE l.document_id = d.id) AS "product_count!",
                   COALESCE((SELECT jsonb_agg(jsonb_build_object('name', x.name, 'unit_code', x.unit_code, 'qty', x.qty)
                                              ORDER BY x.qty DESC, x.name)
-                            FROM (SELECT COALESCE(t.name, 'Без типа') AS name, p.unit_code, sum(l.qty)::int AS qty
+                            FROM (SELECT COALESCE(t.name, $14::text) AS name, p.unit_code, sum(l.qty)::int AS qty
                                   FROM document_lines l JOIN skus k ON k.id = l.sku_id
                                   JOIN products p ON p.id = k.product_id LEFT JOIN product_types t ON t.id = p.type_id
-                                  WHERE l.document_id = d.id GROUP BY COALESCE(t.name, 'Без типа'), p.unit_code) x), '[]'::jsonb) AS "type_qty!",
+                                  WHERE l.document_id = d.id GROUP BY COALESCE(t.name, $14::text), p.unit_code) x), '[]'::jsonb) AS "type_qty!",
                   COALESCE((SELECT jsonb_agg(jsonb_build_object('unit_code', x.unit_code, 'qty', x.qty) ORDER BY x.unit_code)
                             FROM (SELECT p.unit_code, sum(l.qty)::int AS qty
                                   FROM document_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
@@ -478,7 +478,7 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                    WHERE l.document_id = d.id) AS "photo_count!",
                   -- Списание: поставщики партий (проведённое — из движений, черновик — старейшая партия с остатком);
                   -- несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
-                  (SELECT CASE WHEN count(DISTINCT x.sid) > 1 THEN 'Разные' ELSE max(x.name) END FROM (
+                  (SELECT CASE WHEN count(DISTINCT x.sid) > 1 THEN $15::text ELSE max(x.name) END FROM (
                        SELECT r.supplier_id AS sid, s2.name FROM stock_moves m
                        JOIN batches b ON b.id = m.batch_id
                        JOIN documents r ON r.id = b.receipt_doc_id
@@ -511,7 +511,9 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
         f.reason_id,
         f.pattern.as_deref(),
         f.number,
-        f.photos
+        f.photos,
+        i18n::tr("type-none"),
+        i18n::tr("mixed")
     )
     .fetch_all(conn)
     .await?)
@@ -785,7 +787,7 @@ pub async fn writeoff_suppliers(conn: &mut PgConnection, document_id: Uuid) -> A
         .filter_map(|r| match r.suppliers {
             0 => None,
             1 => r.name.map(|n| (r.line_id, n)),
-            _ => Some((r.line_id, "Разные".to_owned())),
+            _ => Some((r.line_id, i18n::tr("mixed").to_owned())),
         })
         .collect())
 }

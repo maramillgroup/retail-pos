@@ -107,6 +107,7 @@ import type { SupplierRow } from "./generated/SupplierRow";
 import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
+import { lang, tr } from "../i18n";
 
 export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
@@ -239,7 +240,8 @@ export class RequestError extends Error {
 type Auth = { device?: string; session?: string };
 
 async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
-  const headers: Record<string, string> = {};
+  // Ошибки, уведомления и названия сервер отдаёт на языке программы (ADR-0048).
+  const headers: Record<string, string> = { "accept-language": lang() };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (auth.device) headers["x-device-token"] = auth.device;
   if (auth.session) headers["authorization"] = `Bearer ${auth.session}`;
@@ -251,14 +253,14 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    journal("api", `${method} ${pathOf(path)} — нет связи`);
+    journal("api", tr("app.offline_request", { method, path: pathOf(path) }));
     markOffline();
     // Нет связи — чтение отдаёт последний ответ сервера: список и карточка остаются на экране, плашка «Нет связи —
     // данные на 13:49» — в каркасе (замечание 142 к b1.6). Изменения не уходят.
     // Тот же список с другим поиском или фильтром, которого ещё не было, — последний ответ этого списка (замечание 192).
     const cached = method === "GET" ? (lastGet.get(cacheKey(path, auth)) ?? lastGet.get(cacheKey(basePath(path), auth))) : undefined;
     if (cached !== undefined) return cached as T;
-    throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
+    throw new RequestError(0, "offline", tr("app.offline_check_internet"));
   }
   markOnline();
   if (resp.status === 204) return undefined as T;
@@ -268,7 +270,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     const e = (data ?? {}) as Partial<ApiError>;
     // В журнал — адрес, код и текст ошибки, без тела запроса (ПДн, PIN).
     journal("api", `${method} ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
-    throw new RequestError(resp.status, e.code ?? "error", e.message ?? `Ошибка сервера (${resp.status})`);
+    throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
   }
   if (method === "GET") {
     const k = cacheKey(path, auth);
@@ -519,17 +521,17 @@ export const api = {
     try {
       resp = await fetch(`${base}/api/v1/core/files`, {
         method: "POST",
-        headers: { authorization: `Bearer ${session}`, "content-type": file.type || "application/octet-stream" },
+        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": file.type || "application/octet-stream" },
         body: file,
       });
     } catch {
-      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
+      throw new RequestError(0, "offline", tr("app.offline_check_internet"));
     }
     const text = await resp.text();
     const data: unknown = text ? JSON.parse(text) : null;
     if (!resp.ok) {
       const e = (data ?? {}) as Partial<ApiError>;
-      throw new RequestError(resp.status, e.code ?? "error", e.message ?? `Ошибка сервера (${resp.status})`);
+      throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
     }
     return data as FileRef;
   },
@@ -539,17 +541,17 @@ export const api = {
     try {
       resp = await fetch(`${base}/api/v1/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, {
         method: "POST",
-        headers: { authorization: `Bearer ${session}`, "content-type": "application/octet-stream" },
+        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": "application/octet-stream" },
         body: file,
       });
     } catch {
-      throw new RequestError(0, "offline", "Нет связи с сервером. Проверьте интернет");
+      throw new RequestError(0, "offline", tr("app.offline_check_internet"));
     }
     const text = await resp.text();
     const data: unknown = text ? JSON.parse(text) : null;
     if (!resp.ok) {
       const e = (data ?? {}) as Partial<ApiError>;
-      throw new RequestError(resp.status, e.code ?? "error", resp.status === 413 ? "Файл больше 2 МБ — разделите его на части" : (e.message ?? `Ошибка сервера (${resp.status})`));
+      throw new RequestError(resp.status, e.code ?? "error", resp.status === 413 ? tr("app.file_over_2mb") : (e.message ?? tr("app.server_error_status", { status: resp.status })));
     }
     return data as ImportFile;
   },
@@ -560,7 +562,7 @@ export const api = {
   /** Фото для показа: файл просят с токеном сессии, поэтому — через адрес Blob. */
   fileUrl: async (session: string, id: string): Promise<string> => {
     const resp = await fetch(`${base}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });
-    if (!resp.ok) throw new RequestError(resp.status, "error", "Фото не загрузилось");
+    if (!resp.ok) throw new RequestError(resp.status, "error", tr("common.photo_not_loaded"));
     return URL.createObjectURL(await resp.blob());
   },
 };

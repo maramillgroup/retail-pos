@@ -19,9 +19,9 @@ pub fn is_trivial(pin: &str) -> bool {
 /// Проверка нового PIN; `None` — подходит, иначе — текст для сотрудника.
 pub fn reject_reason(pin: &str) -> Option<&'static str> {
     if !is_well_formed(pin) {
-        Some("PIN-код — ровно 4 цифры")
+        Some(i18n::tr("pin-four-digits"))
     } else if is_trivial(pin) {
-        Some("Слишком простой PIN-код: не используйте одинаковые цифры или цифры подряд")
+        Some(i18n::tr("pin-too-simple"))
     } else {
         None
     }

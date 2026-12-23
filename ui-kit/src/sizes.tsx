@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackdropClose } from "./backdrop";
 import { QtyInput } from "./fields";
 import { useReorder } from "./reorder";
+import { tr } from "./i18n";
 
 // Панель товара по макету Receipt (02-add, 05-row-panel): таблица размеров со ступенькой «− N +», блок фото.
 
@@ -30,7 +31,7 @@ export function Stepper({
   return (
     <div className="uk-stepper" role="group" aria-label={label}>
       {onChange && (
-        <button type="button" className="uk-stepper__btn" aria-label="Меньше" disabled={bad || value <= min} onClick={() => onChange(value - 1)}>
+        <button type="button" className="uk-stepper__btn" aria-label={tr("kit.less")} disabled={bad || value <= min} onClick={() => onChange(value - 1)}>
           −
         </button>
       )}
@@ -47,7 +48,7 @@ export function Stepper({
         <span className="uk-stepper__value">{value}</span>
       )}
       {onChange && (
-        <button type="button" className="uk-stepper__btn" aria-label="Больше" disabled={bad || value >= (max ?? 999)} onClick={() => onChange(value + 1)}>
+        <button type="button" className="uk-stepper__btn" aria-label={tr("kit.more")} disabled={bad || value >= (max ?? 999)} onClick={() => onChange(value + 1)}>
           +
         </button>
       )}
@@ -78,7 +79,7 @@ export interface SizeRow {
 /** Таблица «Размер · На складе · Штрихкод · Количество» (макет Receipt). Строки с количеством подсвечены. */
 export function SizeTable({
   rows,
-  qtyHead = "Количество",
+  qtyHead = tr("kit.quantity"),
   showStock = true,
   showBarcode = true,
   showNtin = false,
@@ -106,13 +107,13 @@ export function SizeTable({
   return (
     <div className="uk-szt-wrap">
       <table className="uk-szt">
-        <caption className="uk-visually-hidden">Размеры и количество</caption>
+        <caption className="uk-visually-hidden">{tr("kit.sizes_and_qty")}</caption>
         <thead>
           <tr>
-            <th scope="col">Размер</th>
-            {showStock && <th scope="col">На складе</th>}
-            {showBarcode && <th scope="col">Штрихкод</th>}
-            {showNtin && <th scope="col">Код НКТ</th>}
+            <th scope="col">{tr("kit.size")}</th>
+            {showStock && <th scope="col">{tr("kit.in_stock_col")}</th>}
+            {showBarcode && <th scope="col">{tr("kit.barcode")}</th>}
+            {showNtin && <th scope="col">{tr("kit.ntin")}</th>}
             <th scope="col" className="uk-szt__qty">
               {qtyHead}
             </th>
@@ -128,7 +129,7 @@ export function SizeTable({
               {showBarcode && <td className="uk-szt__code">{r.barcode}</td>}
               {showNtin && <td className="uk-szt__code">{r.ntin}</td>}
               <td className="uk-szt__qty">
-                <Stepper value={r.qty} onChange={r.onQty} onInvalid={r.onInvalid} onError={(m) => setError(r.key, m)} max={r.max} label={`Количество, размер ${r.size}`} />
+                <Stepper value={r.qty} onChange={r.onQty} onInvalid={r.onInvalid} onError={(m) => setError(r.key, m)} max={r.max} label={tr("kit.qty_size", { r: r.size })} />
               </td>
             </tr>
           ))}
@@ -139,11 +140,11 @@ export function SizeTable({
           {notes.map((r) =>
             errors[r.key] ? (
               <span key={r.key} className="uk-szt__err" role="alert">
-                Размер {r.size}: {errors[r.key]}
+                {tr("kit.size")} {r.size}: {errors[r.key]}
               </span>
             ) : (
               <span key={r.key} className="uk-szt__warn" role="status">
-                Размер {r.size}: {r.warn}
+                {tr("kit.size")} {r.size}: {r.warn}
               </span>
             ),
           )}
@@ -187,7 +188,7 @@ export function PhotoPicker({
   const row = caption !== undefined;
   return (
     <div className={row ? "uk-photos uk-photos--row" : "uk-photos"}>
-      {!row && urls.length === 0 && <span role="img" aria-label="Фото товара" className="uk-photos__main" />}
+      {!row && urls.length === 0 && <span role="img" aria-label={tr("kit.product_photo")} className="uk-photos__main" />}
       {urls.map((u, i) => (
         <span
           key={i}
@@ -199,14 +200,14 @@ export function PhotoPicker({
           onPointerDown={onMove ? reorder.start(String(i)) : undefined}
         >
           {u && onOpen ? (
-            <button type="button" className="uk-photos__open" aria-label={`Открыть ${row ? caption : "фото"} ${i + 1} крупно`} onClick={() => onOpen(i)}>
-              <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? "Фото товара" : `Фото ${i + 1}`} />
+            <button type="button" className="uk-photos__open" aria-label={tr("kit.open_large", { caption: row ? caption : tr("kit.photo_word"), i: i + 1 })} onClick={() => onOpen(i)}>
+              <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? tr("kit.product_photo") : tr("kit.photo_no", { i: i + 1 })} />
             </button>
           ) : (
-            u && <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? "Фото товара" : `Фото ${i + 1}`} />
+            u && <img src={u} alt={row ? `${caption} ${i + 1}` : i === 0 ? tr("kit.product_photo") : tr("kit.photo_no", { i: i + 1 })} />
           )}
           {onRemove && (
-            <button type="button" className="uk-photos__x" aria-label={`Убрать фото ${i + 1}`} onClick={() => onRemove(i)}>
+            <button type="button" className="uk-photos__x" aria-label={tr("kit.remove_photo", { i: i + 1 })} onClick={() => onRemove(i)}>
               ×
             </button>
           )}
@@ -214,7 +215,7 @@ export function PhotoPicker({
       ))}
       {onAdd && urls.length < max && (
         <>
-          <button type="button" className="uk-photos__add" aria-label="Добавить фото" disabled={busy} onClick={() => input.current?.click()}>
+          <button type="button" className="uk-photos__add" aria-label={tr("kit.add_photo")} disabled={busy} onClick={() => input.current?.click()}>
             +
           </button>
           <input
@@ -265,22 +266,22 @@ export function PhotoViewer({ urls, start = 0, title, onClose }: { urls: (string
           <b>{title}</b>
           {n > 1 && (
             <span className="uk-pv__count" aria-live="polite">
-              {i + 1} из {n}
+              {i + 1} {tr("kit.of")} {n}
             </span>
           )}
           <button type="button" className="uk-pv__close" onClick={onClose}>
-            Закрыть
+            {tr("kit.close")}
           </button>
         </div>
         <div className="uk-pv__body">
           {n > 1 && (
-            <button type="button" className="uk-pv__nav" aria-label="Предыдущее фото" onClick={() => go(-1)}>
+            <button type="button" className="uk-pv__nav" aria-label={tr("kit.prev_photo")} onClick={() => go(-1)}>
               ‹
             </button>
           )}
           <div className="uk-pv__img">{u && <img src={u} alt={`${title} ${i + 1}`} />}</div>
           {n > 1 && (
-            <button type="button" className="uk-pv__nav" aria-label="Следующее фото" onClick={() => go(1)}>
+            <button type="button" className="uk-pv__nav" aria-label={tr("kit.next_photo")} onClick={() => go(1)}>
               ›
             </button>
           )}

@@ -150,9 +150,7 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
         .await?;
     if let Some(t) = linked {
         if t != snap.tenant_id {
-            return Err(AppError::Conflict(
-                "База этого компьютера уже связана с другим магазином".into(),
-            ));
+            return Err(AppError::Conflict(i18n::tr("sync-other-store").into()));
         }
     } else {
         let names: Vec<String> = snap

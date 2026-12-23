@@ -22,6 +22,8 @@ import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { reasonTitle } from "../pages/WriteoffList";
 import { compress, usePhotos } from "../receipt/photos";
+import { tr, trForms } from "../../../i18n";
+import { REASON_INVENTORY, REASON_OTHER, WRITEOFF_ORDER, WRITEOFF_WITH_PHOTO } from "../../../i18n/data";
 
 /**
  * Панели черновика списания (макет WriteoffDoc 02-add, 05-row-panel; ТЗ 9.4; ADR-0019):
@@ -30,13 +32,8 @@ import { compress, usePhotos } from "../receipt/photos";
  * комментарий.
  */
 
-const FORMS: [string, string, string] = ["пара", "пары", "пар"];
+const FORMS: [string, string, string] = trForms("common.pair_forms");
 const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
-/** Системная причина «другое» — текст своими словами (ТЗ 7.6). */
-export const OTHER = "другое";
-/** Вручную не выбирается — её ставит инвентаризация (ТЗ 7.6). */
-const SYSTEM_ONLY = "недостача по инвентаризации";
-const ORDER = ["брак", "порча", "утеря или кража", "подарок или для себя"];
 
 /** Группа строк документа: один товар с одной причиной (ADR-0019 п. 3). */
 export interface Group {
@@ -99,11 +96,11 @@ export function WriteoffPanel({
 
   const choices = useMemo(() => {
     // Порядок ТЗ 7.6; свои причины магазина — после; «Другое» — последней (ADR-0019 п. 2).
-    const rank = (n: string) => (n === OTHER ? 99 : ORDER.indexOf(n) >= 0 ? ORDER.indexOf(n) : 50);
-    return reasons.filter((r) => r.operation === "writeoff" && r.name !== SYSTEM_ONLY).sort((a, b) => rank(a.name) - rank(b.name));
+    const rank = (n: string) => (n === REASON_OTHER ? 99 : WRITEOFF_ORDER.indexOf(n) >= 0 ? WRITEOFF_ORDER.indexOf(n) : 50);
+    return reasons.filter((r) => r.operation === "writeoff" && r.name !== REASON_INVENTORY).sort((a, b) => rank(a.name) - rank(b.name));
   }, [reasons]);
-  const isOther = choices.find((r) => r.id === reason)?.name === OTHER;
-  const withPhoto = ["брак", "порча"].includes((choices.find((r) => r.id === reason)?.name ?? "").toLowerCase()) || photoIds.length > 0;
+  const isOther = choices.find((r) => r.id === reason)?.name === REASON_OTHER;
+  const withPhoto = WRITEOFF_WITH_PHOTO.includes((choices.find((r) => r.id === reason)?.name ?? "").toLowerCase()) || photoIds.length > 0;
 
   // Товар группы: остатки по размерам — из поиска по складу, карточка — для сводки и характеристик.
   const productId = edit?.product_id ?? product?.product_id ?? null;
@@ -142,7 +139,7 @@ export function WriteoffPanel({
           if (live) setProduct(p);
         }
       } catch {
-        if (live) setError("Не удалось загрузить товар. Закройте панель и откройте снова");
+        if (live) setError(tr("common.product_load_failed_reopen"));
       }
     })();
     return () => {
@@ -161,14 +158,14 @@ export function WriteoffPanel({
     try {
       b = await api.barcode(session, code);
     } catch {
-      return setError(`Штрихкод ${code} не найден — проверьте этикетку или найдите товар поиском`);
+      return setError(tr("common.barcode_not_found_search", { q: code }));
     }
-    if (product && b.product_id !== product.product_id) return setError("Это другой товар — сохраните этот и отсканируйте снова");
+    if (product && b.product_id !== product.product_id) return setError(tr("common.other_product_scanned"));
     let p = product;
     if (!p) {
       const c = await api.product(session, b.product_id);
       p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
-      if (!p) return setError(`«${c.name}»: на складе 0 — списывать нечего`);
+      if (!p) return setError(tr("writeoff.zero_stock_named", { c: c.name }));
       setProduct(p);
     }
     const left = p.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
@@ -176,7 +173,7 @@ export function WriteoffPanel({
     setQty((q) => {
       const n = q[b.sku_id] ?? 0;
       if (n + 1 > left) {
-        setError(`Размер ${size}: на складе ${left} — больше не списать`);
+        setError(tr("writeoff.size_limit", { n: size, left }));
         return q;
       }
       return { ...q, [b.sku_id]: n + 1 };
@@ -200,7 +197,7 @@ export function WriteoffPanel({
       const ref = await api.uploadFile(session, await compress(f));
       setPhotoIds((p) => [...p, ref.id].slice(0, 4));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Фото не загрузилось");
+      setError(e instanceof Error ? e.message : tr("common.photo_not_loaded"));
     } finally {
       setUploading(false);
     }
@@ -208,16 +205,16 @@ export function WriteoffPanel({
 
   const submit = () => {
     setError(null);
-    if (!product) return setError("Найдите товар и выберите размер");
+    if (!product) return setError(tr("writeoff.find_and_choose"));
     if (badQty.size > 0) return scrollToFirstError();
-    if (total === 0) return setError("Укажите количество хотя бы у одного размера");
+    if (total === 0) return setError(tr("writeoff.qty_one_size"));
     if (!reason) {
-      setReasonErr("Выберите причину");
+      setReasonErr(tr("kit.choose_reason"));
       return scrollToFirstError();
     }
     if (isOther && !reasonText.trim()) {
       // К полю с ошибкой — не под нижней панелью (замечание 197).
-      setReasonTextErr("Напишите причину своими словами");
+      setReasonTextErr(tr("common.write_reason"));
       return scrollToFirstError();
     }
     onSave(edit, {
@@ -249,15 +246,15 @@ export function WriteoffPanel({
       // Больше остатка — можно: число не урезается, под ним «Не хватает N», а «Провести» в документе неактивна
       // (ADR-0019 п. 1; замечание 4 к b1.3).
       off: left === 0 && n === 0,
-      warn: n > left ? `Не хватает ${n - left}` : undefined,
+      warn: n > left ? tr("writeoff.not_enough", { left: n - left }) : undefined,
       onQty: view ? undefined : (v) => setQty((q) => ({ ...q, [s.sku_id]: v })),
       onInvalid: (bad) => setBadQty((b) => (bad === b.has(s.sku_id) ? b : bad ? new Set([...b, s.sku_id]) : new Set([...b].filter((k) => k !== s.sku_id)))),
     };
   });
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
-  const title = view ? "Товар" : edit ? "Изменить товар" : "Добавить товар";
-  const subtitle = edit ? `${edit.name} · в этом списании` : product ? product.name : "Найдите товар на складе, отметьте размеры и причину";
+  const title = view ? tr("kit.product") : edit ? tr("common.edit_product") : tr("common.add_product");
+  const subtitle = edit ? tr("writeoff.edit_in_doc", { edit: edit.name }) : product ? product.name : tr("common.panel_hint");
 
   return (
     <FormPanel
@@ -266,11 +263,11 @@ export function WriteoffPanel({
       subtitle={subtitle}
       onClose={onClose}
       // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
-      remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
+      remove={!view && edit ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(edit) } : undefined}
       total={view ? undefined : `${total} ${plural(total, FORMS)}`}
       primary={{
         // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
-        label: badQty.size > 0 || total === 0 ? (edit ? "Сохранить" : "Добавить в списание") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в списание · ${total}`,
+        label: badQty.size > 0 || total === 0 ? (edit ? tr("kit.save") : tr("writeoff.add")) : edit ? tr("common.save_total", { total, forms: plural(total, FORMS) }) : tr("writeoff.add_total", { total }),
         disabled: uploading,
         onClick: submit,
       }}
@@ -281,29 +278,29 @@ export function WriteoffPanel({
         </span>
       )}
       {!product && !edit ? (
-        <PanelSection title="Найдите товар">
+        <PanelSection title={tr("common.find_product")}>
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}
           <ProductSearch
-            label="Найдите товар"
-            placeholder="Артикул, название или штрихкод"
+            label={tr("common.find_product")}
+            placeholder={tr("common.search_placeholder")}
             search={(q) => api.searchProducts(session, q)}
             exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
             keyOf={(p) => p.product_id}
             onPick={(p) => setProduct(p)}
             onCode={(code) => void scan(code)}
-            empty="Ничего не найдено на складе"
+            empty={tr("common.nothing_in_stock")}
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
                 <ProductResult
                   name={p.name}
-                  meta={[`арт. ${p.article}`, p.product_type, `на складе ${left} ${plural(left, FORMS)}`].filter(Boolean).join(" · ")}
+                  meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("common.in_stock_left", { left, left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
                   sizes={p.skus
                     .filter((s) => s.qty > 0)
                     .map((s) => ({
                       key: s.sku_id,
                       label: s.size_label ?? "—",
-                      ariaLabel: `${p.name}, размер ${s.size_label ?? "—"}`,
+                      ariaLabel: tr("common.line_size", { l: p.name, sizeLabel: s.size_label ?? "—" }),
                       onClick: () => {
                         setProduct(p);
                         setQty({ [s.sku_id]: 1 });
@@ -314,7 +311,7 @@ export function WriteoffPanel({
             }}
           />
           <div className="uk-wo-scan">
-            <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
+            <span aria-hidden="true">▥</span> {tr("common.scan_hint")}
           </div>
         </PanelSection>
       ) : (
@@ -323,23 +320,23 @@ export function WriteoffPanel({
             <>
               <ProductSummary
                 name={card.name}
-                meta={[`арт. ${card.article}`, card.product_type, card.supplier].filter(Boolean).join(" · ")}
+                meta={[tr("common.article_short", { article: card.article }), card.product_type, card.supplier].filter(Boolean).join(" · ")}
                 photo={cardPhoto}
                 href={card.is_draft ? undefined : `#/stock/products/${card.id}`}
-                hint={card.is_draft ? "Карточка появится после проведения прихода" : undefined}
+                hint={card.is_draft ? tr("common.card_after_post") : undefined}
               />
-              <DisclosureRow title="Характеристики и описание">
+              <DisclosureRow title={tr("common.attributes_and_description")}>
                 {(
                   [
-                    ["Категория", card.category],
-                    ["Пол", label(GENDERS, card.gender)],
-                    ["Сезон", label(SEASONS, card.season)],
-                    ["Цвет", card.color],
-                    ["Материал", card.material],
-                    ["Бренд", card.brand],
-                    ["Страна", card.country],
+                    [tr("common.category"), card.category],
+                    [tr("common.gender"), label(GENDERS, card.gender)],
+                    [tr("common.season"), label(SEASONS, card.season)],
+                    [tr("common.color"), card.color],
+                    [tr("common.material"), card.material],
+                    [tr("common.brand"), card.brand],
+                    [tr("common.country"), card.country],
                     ...card.attributes.map((a): [string, string] => [a.name, a.value]),
-                    ["Описание", card.description],
+                    [tr("kit.description"), card.description],
                   ] as [string, string | null][]
                 )
                   .filter(([, v]) => v)
@@ -353,15 +350,15 @@ export function WriteoffPanel({
             </>
           )}
           <PanelSection
-            title="Размеры и количество"
+            title={tr("kit.sizes_and_qty")}
             tools={
               <ColumnsMenu
                 columns={[
-                  { key: "size", title: "Размер", locked: true },
-                  { key: "stock", title: "На складе" },
-                  { key: "barcode", title: "Штрихкод" },
-                  { key: "ntin", title: "Код НКТ" },
-                  { key: "qty", title: "Списать", locked: true },
+                  { key: "size", title: tr("kit.size"), locked: true },
+                  { key: "stock", title: tr("kit.in_stock_col") },
+                  { key: "barcode", title: tr("kit.barcode") },
+                  { key: "ntin", title: tr("kit.ntin") },
+                  { key: "qty", title: tr("writeoff.write_off"), locked: true },
                 ]}
                 order={sizeView.order}
                 hidden={sizeView.hidden}
@@ -377,10 +374,10 @@ export function WriteoffPanel({
               />
             }
           >
-            <SizeTable rows={rows} qtyHead={view ? "Списано" : "Списать"} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
+            <SizeTable rows={rows} qtyHead={view ? tr("writeoff.written_off") : tr("writeoff.write_off")} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
-          <PanelSection title="Причина">
-            <div className="uk-wo-reasons" role="radiogroup" aria-label="Причина">
+          <PanelSection title={tr("kit.reason")}>
+            <div className="uk-wo-reasons" role="radiogroup" aria-label={tr("kit.reason")}>
               {/* Проведённое — только выбранная причина (макет WriteoffDone). */}
               {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
               {view
@@ -413,7 +410,7 @@ export function WriteoffPanel({
             )}
             {isOther && (
               // Ошибка — у этого поля, а не полосой вверху (замечание 72 к b1.6).
-              <PanelRow label="Своя причина" required error={reasonTextErr}>
+              <PanelRow label={tr("writeoff.own_reason")} required error={reasonTextErr}>
                 {(id) => (
                   <input
                     id={id}
@@ -433,16 +430,16 @@ export function WriteoffPanel({
             <PhotoPicker
               urls={photos}
               busy={uploading}
-              caption="фото брака"
+              caption={tr("writeoff.damage_photo_word")}
               onAdd={view ? undefined : (f) => void addPhoto(f)}
               onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
               onOpen={setViewer}
             />
             )}
-            {viewer !== null && <PhotoViewer urls={photos} start={viewer} title="Фото брака" onClose={() => setViewer(null)} />}
+            {viewer !== null && <PhotoViewer urls={photos} start={viewer} title={tr("writeoff.damage_photo")} onClose={() => setViewer(null)} />}
             {/* Проведённое без комментария — поля нет, как и пустого «фото брака». */}
             {(!view || comment !== "") && (
-            <PanelRow label="Комментарий" wide>
+            <PanelRow label={tr("common.comment")} wide>
               {(id) => <input id={id} maxLength={500} value={comment} readOnly={view} onChange={(e) => setComment(e.target.value)} />}
             </PanelRow>
             )}

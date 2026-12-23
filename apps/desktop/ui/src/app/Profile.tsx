@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PanelSection, FormPanel, Button } from "@retail/ui-kit";
 import { ChangePinForm } from "./ChangePin";
+import { tr } from "../i18n";
 
 /**
  * «Мой профиль» из меню магазина — у всех сотрудников, и у продавца без «Настроек» (замечание 139 к b1.6): смена
@@ -21,10 +22,10 @@ export function ProfilePanel({
   const [pinDone, setPinDone] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   return (
-    <FormPanel title="Мой профиль" subtitle={`${name} · ${role}`} onClose={onClose}>
+    <FormPanel title={tr("app.my_profile")} subtitle={`${name} · ${role}`} onClose={onClose}>
       {/* Тема и масштаб применяются сразу; «Отмена · Сохранить» — только у формы PIN-кода, которая открывается
           кнопкой (замечание 175). */}
-      <PanelSection title="Сменить свой PIN-код">
+      <PanelSection title={tr("app.change_own_pin")}>
         {pinOpen ? (
           <ChangePinForm
             key={pinKey}
@@ -49,16 +50,16 @@ export function ProfilePanel({
               setPinOpen(true);
             }}
           >
-            Сменить PIN-код
+            {tr("app.change_pin")}
           </Button>
         )}
         {pinDone && (
           <span className="uk-sp__note" aria-live="polite">
-            PIN-код изменён
+            {tr("app.pin_changed")}
           </span>
         )}
       </PanelSection>
-      <PanelSection title="Внешний вид">
+      <PanelSection title={tr("common.appearance")}>
         {/* Тема, масштаб, меню и таблицы — одним экраном в «Настройках» (ТЗ 1.11, замечание 349). */}
         <a
           className="uk-sp__link"
@@ -67,7 +68,7 @@ export function ProfilePanel({
             onClose();
           }}
         >
-          Тема, масштаб и меню — в «Настройки › Внешний вид» ›
+          {tr("app.appearance_link")}
         </a>
       </PanelSection>
     </FormPanel>
