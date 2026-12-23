@@ -58,7 +58,7 @@ export function Pill({
   );
 }
 
-/** Плитка выбора (ADR-0036 п. 1) — только «Вид этикетки»: название, размер и описание. */
+/** Плитка выбора (ADR-0036 п. 1): «Вид этикетки» — название, размер и описание; вид инвентаризации — без размера. */
 export function ChoiceTile({
   title,
   meta,
@@ -69,7 +69,7 @@ export function ChoiceTile({
   onClick,
 }: {
   title: string;
-  meta: string;
+  meta?: string;
   desc: string;
   selected: boolean;
   disabled?: boolean;
@@ -80,7 +80,7 @@ export function ChoiceTile({
   return (
     <button type="button" role="radio" aria-checked={selected} aria-label={title} className="uk-tile" disabled={disabled} title={hint} onClick={onClick}>
       <span className="uk-tile__title">{title}</span>
-      <span className="uk-tile__meta">{meta}</span>
+      {meta && <span className="uk-tile__meta">{meta}</span>}
       <span className="uk-tile__desc">{desc}</span>
     </button>
   );

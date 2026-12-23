@@ -313,8 +313,8 @@ export function ListToolbar({
   search,
   onSearch,
   placeholder,
-  filterCount,
-  filtersOpen,
+  filterCount = 0,
+  filtersOpen = false,
   onToggleFilters,
   columns,
   onShare,
@@ -326,9 +326,10 @@ export function ListToolbar({
   search: string;
   onSearch: (v: string) => void;
   placeholder: string;
-  filterCount: number;
-  filtersOpen: boolean;
-  onToggleFilters: () => void;
+  filterCount?: number;
+  filtersOpen?: boolean;
+  /** Без «Фильтров» — списки, где отбирать нечего («На проверке», макет Inventory). */
+  onToggleFilters?: () => void;
   columns: ReactNode;
   /** Без «Поделиться» — списки, которые не печатаются (журнал уведомлений, макет NotifyLog). */
   onShare?: () => void;
@@ -361,7 +362,7 @@ export function ListToolbar({
           label={tr("kit.more_hint")}
           badge={filterCount || undefined}
           items={[
-            { icon: "filter", label: filterCount ? tr("kit.filters_count", { filterCount }) : tr("kit.filters"), onClick: onToggleFilters },
+            ...(onToggleFilters ? [{ icon: "filter" as const, label: filterCount ? tr("kit.filters_count", { filterCount }) : tr("kit.filters"), onClick: onToggleFilters }] : []),
             ...(columns ? [{ icon: "gear" as const, label: tr("kit.columns"), onClick: () => ghost.current?.querySelector<HTMLButtonElement>("button")?.click() }] : []),
             ...(onShare ? [{ icon: "share" as const, label: shareCount ? tr("kit.share_count", { shareCount }) : tr("kit.share"), onClick: onShare }] : []),
           ]}
@@ -378,7 +379,7 @@ export function ListToolbar({
   return (
     <div className="uk-ltb">
       {searchBox}
-      <ToolButton icon="filter" label={tr("kit.filters")} badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />
+      {onToggleFilters && <ToolButton icon="filter" label={tr("kit.filters")} badge={filterCount} active={filtersOpen} expanded={filtersOpen} onClick={onToggleFilters} />}
       {tools}
       {columns}
       {onShare && <ToolButton icon="share" label={tr("kit.share_all")} badge={shareCount} popup="dialog" onClick={onShare} />}

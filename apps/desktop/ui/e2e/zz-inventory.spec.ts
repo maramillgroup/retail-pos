@@ -1,0 +1,210 @@
+import { expect, test, type Page } from "@playwright/test";
+import { apiAs, docMenu, pick, resetViews, scanCode, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/**
+ * Инвентаризация (ADR-0052; задача 6 пакета b1.14): частичная по шагам — бейдж, метка места, товары, «Место готово»,
+ * сверка с пересортицей, проведение и «На проверке»; полная — отмена счёта и удаление. Товар и место — свои.
+ */
+const seed = readSeed();
+// Компьютер — в часовом поясе магазина: после полуночи по Алматы день начатой инвентаризации у сервера и окна один.
+test.use({ timezoneId: "Asia/Almaty" });
+type Ref = { id: string; name: string };
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await expect(page.getByLabel("Сотрудник")).toBeVisible();
+  await resetViews(page, seed.users["Дарья"].badge);
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+async function pinOk(page: Page, title: string, ok = "Подтвердить") {
+  const d = page.getByRole("dialog", { name: title });
+  await d.getByLabel("PIN-код").fill("4821");
+  await d.getByRole("button", { name: ok, exact: true }).click();
+  await expect(d).toHaveCount(0);
+}
+
+/** Свободное место и на нём проведённый приход: 37 × 2, 38 × 3. */
+async function goods(page: Page) {
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  const mark = Date.now() % 1_000_000;
+  const name = `Туфли счёта ${mark}`;
+  const zones = await call<{ id: string; locations: { rack: number }[] }[]>("GET", "/catalog/locations");
+  const zone = zones[0];
+  const rack = Math.max(0, ...zone.locations.map((l) => l.rack)) + 1;
+  const place = await call<{ id: string; code: string; label_code: string }>("POST", "/catalog/locations", { zone_id: zone.id, rack, shelf: null, description: null });
+  const refs = await call<{ categories: Ref[]; size_scales: (Ref & { values: { id: string; label: string }[] })[] }>("GET", "/catalog/references");
+  const scale = refs.size_scales.find((s) => s.name === "Обувь RU");
+  const size = (label: string) => scale?.values.find((v) => v.label === label)?.id;
+  const doc = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toISOString().slice(0, 10), lines: [] });
+  await call("POST", `/stock/receipts/${doc.id}/products`, {
+    version: doc.version,
+    name,
+    article: `INV-${mark}`,
+    category_id: refs.categories.find((c) => c.name === "Обувь")?.id,
+    type_name: "Туфли",
+    gender: "female",
+    season: "demi",
+    unit_cost: 1_000_000,
+    sale_price: 2_400_000,
+    location_id: place.id,
+    sizes: [
+      { size_value_id: size("37"), qty: 2 },
+      { size_value_id: size("38"), qty: 3 },
+    ],
+  });
+  await call("POST", `/stock/receipts/${doc.id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
+  return { name, place, article: `INV-${mark}` };
+}
+
+async function openList(page: Page) {
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
+  await page.getByRole("link", { name: "Инвентаризация", exact: true }).click();
+  await expect(page.getByRole("radio", { name: /^Инвентаризации/ })).toBeVisible();
+}
+
+async function start(page: Page, kind: "Частичная" | "Полная") {
+  await page.getByRole("button", { name: "Новая инвентаризация" }).first().click();
+  const d = page.getByRole("dialog", { name: "Новая инвентаризация" });
+  await d.getByRole("radio", { name: kind }).click();
+  await expect(d.getByText("Продажи остановятся.")).toHaveCount(kind === "Полная" ? 1 : 0);
+  await d.getByRole("button", { name: "Начать счёт" }).click();
+  await pinOk(page, kind === "Полная" ? "Начать полную инвентаризацию?" : "Начать частичную инвентаризацию?", "Начать счёт");
+  await expect(page.getByRole("heading", { name: /^Инвентаризация № \d+$/ })).toBeVisible();
+}
+
+/** Товар без штрихкода: поиск → размер → количество. */
+async function addByHand(page: Page, name: string, article: string, size: string, qty: number) {
+  await page.getByLabel("Найти товар без штрихкода").fill(article);
+  await page.getByRole("option", { name: `${name} · ${size}` }).click();
+  const d = page.getByRole("dialog", { name: `${name} · ${size}` });
+  await d.getByRole("textbox").fill(String(qty));
+  await d.getByRole("button", { name: "Добавить", exact: true }).click();
+  await expect(d).toHaveCount(0);
+}
+
+test("частичная: счёт вслепую, пересортица, «На проверке» и подтверждение", async ({ page }) => {
+  await enter(page);
+  const g = await goods(page);
+  await openList(page);
+  await start(page, "Частичная");
+  const guide = page.getByRole("region", { name: "Порядок счёта" });
+  const place = page.getByRole("region", { name: "Текущее место" });
+
+  // Бейдж → метка места; без бейджа метка не принимается.
+  await scanCode(page, g.place.label_code);
+  await expect(page.getByRole("alert").filter({ hasText: "Сначала отсканируйте свой бейдж" })).toBeVisible();
+  await scanCode(page, seed.users["Дарья"].badge);
+  await expect(guide.getByText(/^Считает: Дарья/)).toBeVisible();
+  await scanCode(page, g.place.label_code);
+  await expect(place.getByText(g.place.code, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Место пустое" })).toBeVisible();
+
+  // Числящегося количества при счёте нет; вручную — с пометкой; последнее отменяется.
+  await addByHand(page, g.name, g.article, "37", 1);
+  await addByHand(page, g.name, g.article, "38", 4);
+  const lines = place.getByRole("table");
+  await expect(lines.locator("tbody tr")).toHaveCount(2);
+  await expect(lines.getByText("Вручную")).toHaveCount(2);
+  await expect(page.getByText("Числится", { exact: true })).toHaveCount(0);
+  await addByHand(page, g.name, g.article, "37", 5);
+  await page.getByRole("button", { name: "Отменить последнее" }).click();
+  await expect(page.getByRole("button", { name: "Место готово · 5 пар" })).toBeVisible();
+  for (const width of [960, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}: переполнение`).toBe(true);
+    // «×» помещается без прокрутки таблицы вбок.
+    const wrap = lines.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
+    await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), { message: `${width}: таблица шире окна` }).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // «Прервать» сохраняет посчитанное.
+  await page.getByRole("button", { name: "Прервать, продолжу позже" }).click();
+  await page.getByRole("table", { name: "Инвентаризации" }).locator("tbody tr", { hasText: "Идёт счёт" }).first().locator("a.uk-rowlink").click();
+  await page.getByRole("button", { name: "Место готово · 5 пар" }).click();
+  await expect(page.getByRole("region", { name: "Места", exact: true }).getByRole("button", { name: new RegExp(`^${g.place.code}`) })).toContainText("готово · 5 пар");
+  await page.getByRole("button", { name: "Завершить счёт → сверка" }).click();
+
+  // Сверка: 37 не хватает, 38 лишний — пересортица; зачёт снимается и возвращается.
+  const diffs = page.getByRole("table", { name: "Расхождения" });
+  await expect(diffs.locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Пересортица · 2" })).toBeVisible();
+  await page.getByRole("button", { name: "Снять зачёт" }).click();
+  await expect(page.getByRole("button", { name: "Недостача · 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Излишки · 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Вернуть зачёт" }).click();
+  await expect(page.getByRole("button", { name: "Пересортица · 2" })).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "сверка, 640: переполнение").toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Вернуться к счёту — посчитанное на месте.
+  await page.getByRole("button", { name: "Счёт по местам" }).click();
+  await expect(page.getByText("Посчитанные места · 1")).toBeVisible();
+  await page.getByRole("button", { name: "Завершить счёт → сверка" }).click();
+  await page.getByRole("button", { name: "Провести инвентаризацию" }).click();
+  await pinOk(page, "Провести инвентаризацию");
+  await expect(page.getByText(/^Проведена \d\d\.\d\d\.\d{4} в \d\d:\d\d\.$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Сверка" })).toBeDisabled();
+
+  // Печатные формы: отчёт, лист счёта, опись, ИНВ-18.
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  const forms = page.getByRole("dialog");
+  for (const f of ["Отчёт", "Лист счёта", "Инвентаризационная опись", "Сличительная ведомость (ИНВ-18)"]) await expect(forms.getByRole("radio", { name: f })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(forms).toHaveCount(0);
+
+  // «На проверке»: строка пересортицы, отметка в карточке, подтверждение.
+  await page.getByRole("status").getByRole("link", { name: "На проверке" }).click();
+  const reviews = page.getByRole("table", { name: "На проверке" });
+  const row = reviews.locator("tbody tr", { hasText: g.name });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("37 ↔ 38");
+  await expect(row).toContainText("1 ↔ 1");
+  await row.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Подтвердить выбранные" }).click();
+  await pinOk(page, "Подтвердить выбранные?");
+  await expect(page.getByText("Остатки исправлены")).toBeVisible();
+  await expect(page.locator("tbody tr", { hasText: g.name })).toHaveCount(0);
+
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  const found = await call<{ size_label: string; sku_id: string }[]>("GET", `/stock/inventories/goods?q=${g.article}`);
+  expect(found.map((f) => f.size_label).sort()).toEqual(["37", "38"]);
+});
+
+test("полная: не завершается без всех мест, отмена счёта — черновик, черновик удаляется", async ({ page }) => {
+  await enter(page);
+  await openList(page);
+  await start(page, "Полная");
+  await expect(page.getByText("Продажи и возвраты в кассе заблокированы до проведения")).toBeVisible();
+  await page.getByRole("button", { name: /Отсканируйте свой бейдж/ }).click();
+  // Неверный PIN-код — ошибка в окне, окно открыто.
+  const who = page.getByRole("dialog", { name: "Кто считает?" });
+  await who.getByLabel("PIN-код").fill("0000");
+  await who.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(who.getByRole("alert")).toContainText("Неверный PIN-код");
+  await pinOk(page, "Кто считает?");
+  const tiles = page.getByRole("region", { name: "Места", exact: true });
+  await tiles.getByRole("button", { name: /не начато/ }).first().click();
+  await expect(tiles.getByRole("button", { name: /считаете сейчас/ })).toHaveCount(1);
+  await page.getByRole("button", { name: "Место пустое" }).click();
+  await expect(tiles.getByRole("button", { name: /готово · пусто/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Завершить счёт → сверка" })).toBeDisabled();
+  await expect(page.getByText(/^Полную нужно довести до конца: осталось мест — \d+$/)).toBeVisible();
+
+  await docMenu(page, "Отменить счёт");
+  await pinOk(page, "Отменить счёт?", "Отменить счёт");
+  await expect(page.getByText("Черновик", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Начать счёт" })).toBeVisible();
+  await docMenu(page, "Удалить черновик");
+  await page.getByRole("dialog", { name: /^Удалить инвентаризацию № \d+\?$/ }).getByRole("button", { name: "Удалить", exact: true }).click();
+  await expect(page.getByText(/^Инвентаризация № \d+ удалена$/)).toBeVisible();
+});

@@ -29,9 +29,9 @@ export class ScanBuffer {
 
 /**
  * Слушает сканер на всём окне; поля ввода не перехватываются. `accept` — берёт ли этот обработчик код: если нет, скан не перехватывается и достаётся другим (общий сканер окна
- * уступает сканерам документов, этикеток и окон подтверждения).
+ * уступает сканерам документов, этикеток и окон подтверждения). `minLength` — самый короткий код: метка места «LA2» — 3 знака.
  */
-export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean) {
+export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean, minLength = 4) {
   const take = useRef(accept);
   take.current = accept;
   const cb = useRef(onScan);
@@ -40,7 +40,7 @@ export function useScanner(onScan: (code: string) => void, enabled = true, accep
   }, [onScan]);
   useEffect(() => {
     if (!enabled) return;
-    const buf = new ScanBuffer();
+    const buf = new ScanBuffer(50, minLength);
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       // Набор в поле (поиск, фильтры, панель правки) — не скан (ADR-0027 п. 6).
@@ -55,5 +55,5 @@ export function useScanner(onScan: (code: string) => void, enabled = true, accep
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [enabled]);
+  }, [enabled, minLength]);
 }

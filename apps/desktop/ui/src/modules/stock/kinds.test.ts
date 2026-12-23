@@ -8,6 +8,8 @@ describe("адреса раздела «Склад»", () => {
     expect(stockRoute("#/stock/writeoffs")).toEqual({ tab: "writeoffs", id: null });
     expect(stockRoute("#/stock/receipts/abc")).toEqual({ tab: "receipts", id: "abc" });
     expect(stockRoute("#/stock/receipts/abc/excel")).toEqual({ tab: "receipts", id: "abc", sub: "excel" });
+    expect(stockRoute("#/stock/inventory/abc")).toEqual({ tab: "inventory", id: "abc" });
+    expect(stockRoute("#/stock/inventory?tab=reviews")).toEqual({ tab: "inventory", id: null });
     expect(stockRoute("#/stock/unknown")).toEqual({ tab: "products", id: null });
     expect(stockHref("revaluations", "x")).toBe("#/stock/revaluations/x");
   });

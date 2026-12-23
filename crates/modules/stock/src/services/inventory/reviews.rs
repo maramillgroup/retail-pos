@@ -1,0 +1,185 @@
+//! «На проверке» (ТЗ §7.1; ADR-0052): расхождения частичных инвентаризаций ждут решения руководителя. Программа
+//! сама ничего не списывает.
+
+use std::collections::{BTreeMap, HashMap};
+
+use chrono::Utc;
+use contracts::inventory::{InventoryReviewConfirm, InventoryReviewList, InventoryReviewRow};
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::calc::Regrade;
+use super::posting::{Short, adjust, write_off};
+use super::{by_sku, confirmed, len32, note, person, sees_cost};
+use crate::repo::inventory::{self as r, Review};
+use crate::repo::ledger as reg;
+use crate::services::drafts::now_micros;
+
+pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<InventoryReviewList> {
+    let store = ctx.device()?.store_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let v = list_in(&mut tx, ctx, store).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+async fn list_in(conn: &mut PgConnection, ctx: &Ctx, store: Uuid) -> AppResult<InventoryReviewList> {
+    let found = r::open_reviews(&mut *conn, store, None).await?;
+    let rows = rows(conn, ctx, store, found).await?;
+    Ok(InventoryReviewList {
+        count: len32(rows.len()),
+        overdue: len32(rows.iter().filter(|x| x.overdue).count()),
+        rows,
+    })
+}
+
+/// Строки одного товара — пометка в карточке товара.
+pub async fn of_product(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    store: Uuid,
+    product: Uuid,
+) -> AppResult<Vec<InventoryReviewRow>> {
+    let found = r::open_reviews(&mut *conn, store, Some(product)).await?;
+    rows(conn, ctx, store, found).await
+}
+
+async fn rows(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    store: Uuid,
+    found: Vec<Review>,
+) -> AppResult<Vec<InventoryReviewRow>> {
+    let ids: Vec<Uuid> = found
+        .iter()
+        .flat_map(|x| [Some(x.sku_id), x.pair_sku_id])
+        .flatten()
+        .collect();
+    let infos = by_sku(r::skus(conn, store, &ids).await?);
+    let see_cost = sees_cost(ctx);
+    let now = Utc::now();
+    Ok(found
+        .into_iter()
+        .filter_map(|x| {
+            let i = infos.get(&x.sku_id)?;
+            Some(InventoryReviewRow {
+                id: x.id,
+                kind: x.kind,
+                sku_id: x.sku_id,
+                product_id: i.product_id,
+                name: i.name.clone(),
+                article: i.article.clone(),
+                size_label: i.size_label.clone(),
+                pair_size: x
+                    .pair_sku_id
+                    .and_then(|p| infos.get(&p))
+                    .and_then(|p| p.size_label.clone()),
+                unit_code: i.unit_code.clone(),
+                place_code: x.place_code,
+                qty_book: x.qty_book,
+                qty_fact: x.qty_fact,
+                qty_diff: x.qty_diff,
+                cost_diff: see_cost.then_some(x.cost_diff),
+                due_at: x.due_at.to_rfc3339(),
+                overdue: x.due_at < now,
+                inventory_id: x.document_id,
+                inventory_number: x.number,
+                counted_by: person(&x.first_name, &x.last_name),
+            })
+        })
+        .collect())
+}
+
+/// «Подтвердить выбранные»: недостача — списание, излишек — приход по себестоимости, пересортица — зачёт. Проданное
+/// после счёта повторно не списывается: недостача и пересортица не больше остатка.
+pub async fn confirm(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppResult<InventoryReviewList> {
+    let by = confirmed(db, ctx, input.confirmation.as_ref()).await?;
+    let store = ctx.device()?.store_id;
+    let user = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    r::lock_store(&mut tx, store).await?;
+    // Начатый счёт сравнивается с остатком на «Место готово»: решение посреди него списало бы товар второй раз.
+    if let Some((n, _)) = r::running(&mut tx, store, None).await?.first() {
+        return Err(AppError::Conflict(i18n::t!("inventory-review-running", n = n)));
+    }
+    r::lock_reviews(&mut tx, store).await?;
+    let mut groups: BTreeMap<(i32, Uuid), Vec<Review>> = BTreeMap::new();
+    let mut picked = 0;
+    for x in r::open_reviews(&mut tx, store, None).await? {
+        if input.ids.contains(&x.id) {
+            picked += 1;
+            groups.entry((x.number, x.document_id)).or_default().push(x);
+        }
+    }
+    if picked == 0 || picked != input.ids.len() {
+        return Err(AppError::Conflict(i18n::tr("inventory-review-changed").to_owned()));
+    }
+    let skus: Vec<Uuid> = groups.values().flatten().map(|x| x.sku_id).collect();
+    let mut left: HashMap<Uuid, i32> = reg::balances(&mut tx, store, &skus)
+        .await?
+        .into_iter()
+        .map(|b| (b.sku_id, b.qty))
+        .collect();
+    let mut take = |sku: Uuid, qty: i32| {
+        let have = left.entry(sku).or_insert(0);
+        let q = qty.min((*have).max(0));
+        *have -= q;
+        q
+    };
+    let at = now_micros();
+    for ((_, doc), found) in groups {
+        let d = r::doc(&mut tx, doc, true).await?.ok_or(AppError::NotFound)?;
+        let (mut short, mut surpluses, mut regrades) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut by_writeoff, mut by_doc, mut empty) = (Vec::new(), Vec::new(), Vec::new());
+        let mut places = HashMap::new();
+        for x in &found {
+            places.insert(x.sku_id, x.location_id);
+            if let Some(p) = x.pair_sku_id {
+                places.entry(p).or_insert(x.location_id);
+            }
+            match (x.kind.as_str(), x.pair_sku_id) {
+                ("shortage", _) => {
+                    let qty = take(x.sku_id, x.qty_diff.abs());
+                    if qty == 0 {
+                        empty.push(x.id);
+                        continue;
+                    }
+                    by_writeoff.push(x.id);
+                    short.push(Short {
+                        sku: x.sku_id,
+                        qty,
+                        location: x.location_id,
+                    });
+                }
+                ("regrade", Some(to)) => {
+                    let qty = take(x.sku_id, x.qty_diff);
+                    if qty == 0 {
+                        empty.push(x.id);
+                        continue;
+                    }
+                    by_doc.push(x.id);
+                    regrades.push(Regrade {
+                        from: x.sku_id,
+                        to,
+                        qty,
+                    });
+                }
+                _ => {
+                    by_doc.push(x.id);
+                    surpluses.push((x.sku_id, x.qty_diff));
+                }
+            }
+        }
+        let writeoff = write_off(&mut tx, ctx, &d, &short, by, at).await?;
+        adjust(&mut tx, ctx, &d, &surpluses, &regrades, &places, at).await?;
+        r::close_reviews(&mut tx, &by_writeoff, "confirmed", user, at, writeoff.map(|w| w.id)).await?;
+        r::close_reviews(&mut tx, &by_doc, "confirmed", user, at, Some(d.id)).await?;
+        r::close_reviews(&mut tx, &empty, "confirmed", user, at, None).await?;
+        let text = i18n::t!("inventory-audit-reviews", n = found.len());
+        note(&mut tx, ctx, d.id, by, &text).await?;
+    }
+    let v = list_in(&mut tx, ctx, store).await?;
+    tx.commit().await?;
+    Ok(v)
+}

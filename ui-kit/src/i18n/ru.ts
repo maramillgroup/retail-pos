@@ -304,6 +304,8 @@ export const ru = {
   "kit.theme_graphite": "Графит",
   "kit.theme_dusk": "Сумерки",
   "kit.theme_midnight": "Полночь",
+  "kit.steps": "Шаги",
+  "kit.place": "Место",
 } as const;
 
 export type KitKey = keyof typeof ru;

@@ -157,19 +157,21 @@ async fn need_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow
 pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<PosState> {
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let s = state_in(&mut tx, device).await?;
+    let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
     tx.commit().await?;
     Ok(s)
 }
 
-async fn state_in(conn: &mut PgConnection, device: Uuid) -> AppResult<PosState> {
+async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResult<PosState> {
     let cash_suggested = r::last_cash_next(conn, device).await?;
+    let inventory = sales::inventory_running(conn, store).await?;
     let Some(s) = r::open_shift(conn, device).await? else {
         return Ok(PosState {
             shift: None,
             staff: Vec::new(),
             held: Vec::new(),
             cash_suggested,
+            inventory,
         });
     };
     let id = s.id;
@@ -193,6 +195,7 @@ async fn state_in(conn: &mut PgConnection, device: Uuid) -> AppResult<PosState> 
         staff,
         held,
         cash_suggested,
+        inventory,
     })
 }
 
@@ -259,7 +262,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         serde_json::json!({ "number": number, "cash_start": input.cash_start }),
     )
     .await?;
-    let s = state_in(&mut tx, d.device_id).await?;
+    let s = state_in(&mut tx, d.device_id, d.store_id).await?;
     tx.commit().await?;
     Ok(s)
 }
@@ -299,7 +302,7 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
         serde_json::json!({ "user_id": who.user_id, "started": true }),
     )
     .await?;
-    let s = state_in(&mut tx, device).await?;
+    let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
     tx.commit().await?;
     Ok(s)
 }
@@ -323,7 +326,7 @@ pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<PosState>
         serde_json::json!({ "user_id": user_id, "ended": true }),
     )
     .await?;
-    let s = state_in(&mut tx, device).await?;
+    let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
     tx.commit().await?;
     Ok(s)
 }
@@ -548,6 +551,14 @@ fn approved_by<T>(
     })
 }
 
+/// Полная инвентаризация останавливает продажи и возвраты до проведения (ТЗ §7.1, решение владельца 23.12.2026).
+async fn not_counting(conn: &mut PgConnection, store: Uuid) -> AppResult<()> {
+    if let Some(n) = sales::inventory_running(conn, store).await? {
+        return Err(AppError::Validation(i18n::t!("sale-inventory-running", n = n)));
+    }
+    Ok(())
+}
+
 /// Чек продажи (ТЗ §9.1): оплата проверена сервером, товар списан по партиям, событие — в outbox. Повторная
 /// отправка того же `id` возвращает уже проведённый чек (ADR-0038 п. 2). `hold` — отложенный чек без оплаты.
 pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<CheckView> {
@@ -563,6 +574,9 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
         }
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if !input.hold {
+        not_counting(&mut tx, d.store_id).await?;
+    }
     let shift = need_shift(&mut tx, ctx).await?;
     // Кто не отмечен на смене, не продаёт (замечание 429); отложить набранное можно и после «Окончания работы».
     if !input.hold && r::staff_open(&mut tx, cashier).await? != Some(shift.id) {
@@ -1012,6 +1026,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     let who = confirm_opt(db, ctx, Permission::PosReturn, input.confirmation.as_ref(), now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
+    not_counting(&mut tx, d.store_id).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
     let sale = sale_of(&mut tx, d.store_id, input.original_check_id).await?;
     let reason = r::reason_of(&mut tx, input.reason_id, "return")
@@ -1190,7 +1205,7 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
         )
         .await?;
     }
-    let s = state_in(&mut tx, device).await?;
+    let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
     tx.commit().await?;
     Ok(s)
 }

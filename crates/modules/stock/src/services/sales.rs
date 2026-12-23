@@ -59,6 +59,15 @@ pub async fn shortages(
         .collect())
 }
 
+/// Номер полной инвентаризации, которая сейчас идёт: до её проведения касса не продаёт (ТЗ §7.1).
+pub async fn inventory_running(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<i32>> {
+    Ok(crate::repo::inventory::running(conn, store, None)
+        .await?
+        .into_iter()
+        .find(|(_, kind)| kind.as_deref() == Some("full"))
+        .map(|(n, _)| n))
+}
+
 /// Остатки размеров магазина сейчас — для чека кассы («последняя штука», «ещё 2»).
 pub async fn balances(conn: &mut PgConnection, store: Uuid, skus: &[Uuid]) -> AppResult<Vec<(Uuid, i32)>> {
     Ok(reg::balances(conn, store, skus)

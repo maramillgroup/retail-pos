@@ -25,6 +25,7 @@ const ALLOW = {
   "crates/modules/notify/src/telegram.rs": ["ответ {status}"], // журнал сервера
   "crates/modules/pos/src/services/mod.rs": ["другое"],
   "crates/modules/stock/src/services/import.rs": [/^[а-яёәғқңөұүһі.\-/ ]+$/], // заголовки и слова в файлах Excel
+  "crates/modules/stock/src/services/inventory/posting.rs": ["недостача по инвентаризации"], // причина списания из справочника
   "crates/modules/stock/src/services/lookup.rs": ["ошибка в цене"],
   "crates/platform/src/error.rs": [/^ошибка |^внутренняя ошибка/], // подробности — в журнал, сотруднику — общий текст
 };

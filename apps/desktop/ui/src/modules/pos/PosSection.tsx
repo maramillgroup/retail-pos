@@ -618,6 +618,20 @@ function Sale({
     setCheckId(crypto.randomUUID());
   };
   const refresh = async () => setPos(await api.posState(env.session));
+  // Идёт полная инвентаризация — продажи и возвраты остановлены (ADR-0052): касса сама видит начало и конец. Возврат к продаже
+  // не ждёт перезахода в кассу.
+  const stopped = pos.inventory;
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      api
+        .posState(env.session)
+        .then((p) => {
+          if (p.inventory !== stopped) setPos(p);
+        })
+        .catch(() => undefined);
+    }, 15_000);
+    return () => window.clearInterval(t);
+  }, [env.session, stopped, setPos]);
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
   const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].discount === l.discount);
@@ -631,7 +645,7 @@ function Sale({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payWaits, fresh]);
   const payNow = () => {
-    if (lines.length === 0) return;
+    if (lines.length === 0 || stopped !== null) return;
     if (!quote || !fresh) return setPayWaits(true);
     if (!onShift) return setModal({ kind: "start" });
     // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
@@ -687,7 +701,7 @@ function Sale({
     if (modal !== null || document.querySelector('[role="dialog"]')) return;
     const act: Record<string, (() => void) | undefined> = {
       F2: payNow,
-      F3: can("pos.return") ? () => setModal({ kind: "find" }) : undefined,
+      F3: can("pos.return") && stopped === null ? () => setModal({ kind: "find" }) : undefined,
       F4: () => setModal({ kind: "held" }),
       F7: () => setModal({ kind: "history" }),
       F8: can("pos.cash_in_out") ? () => setModal({ kind: "cash" }) : undefined,
@@ -810,6 +824,7 @@ function Sale({
                 ) : undefined
               }
             />
+            {stopped !== null && <PosNotice kind="error">{tr("pos.inventory_running", { n: stopped })}</PosNotice>}
             {notice && <PosNotice kind={notice.kind}>{notice.text}</PosNotice>}
             <PosLines
               lines={cart}
@@ -870,12 +885,12 @@ function Sale({
                 <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : tr("pos.the_rest")} />
               </div>
             )}
-            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0} onClick={payNow} />
+            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow} />
           </>
         }
         keys={
           <>
-            {can("pos.return") && <PosKey label={tr("common.return")} keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
+            {can("pos.return") && stopped === null && <PosKey label={tr("common.return")} keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
             <PosKey label={tr("pos.held_count", { held: held.length })} keyName="F4" onClick={() => setModal({ kind: "held" })} />
             <PosKey label={tr("common.history")} keyName="F7" onClick={() => setModal({ kind: "history" })} />
             {can("pos.cash_in_out") && <PosKey label={tr("pos.cash_in_out")} keyName="F8" onClick={() => setModal({ kind: "cash" })} />}

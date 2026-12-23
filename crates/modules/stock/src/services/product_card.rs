@@ -35,6 +35,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
     };
     let places = r::places_of(&mut tx, store, id).await?;
     let events = events(&mut tx, store, id, &sizes).await?;
+    let reviews = super::inventory::product_reviews(&mut tx, ctx, store, id).await?;
     tx.commit().await?;
 
     let qty: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
@@ -54,6 +55,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
     };
     let history_count = i32::try_from(events.len()).unwrap_or(i32::MAX);
     Ok(ProductScreen {
+        reviews,
         amount: card.sale_price * i64::from(qty),
         markup: last_cost.map(|c| card.sale_price - c),
         markup_bp: last_cost.and_then(|c| markup_bp(card.sale_price, c)),

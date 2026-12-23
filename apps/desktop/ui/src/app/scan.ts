@@ -7,6 +7,6 @@ export function scanOpensCard(hash: string, code: string): boolean {
   if (/^B[0-9A-Z]{11}$/.test(code)) return false;
   const path = hash.replace(/^#\/?/, "").split("?")[0];
   if (path === "pos" || path.startsWith("pos/")) return false;
-  if (/^stock\/(receipts|writeoffs|revaluations)\/[^/]+/.test(path)) return false;
+  if (/^stock\/(receipts|writeoffs|revaluations|inventory)\/[^/]+/.test(path)) return false;
   return true;
 }

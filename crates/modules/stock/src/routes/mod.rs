@@ -1,6 +1,8 @@
 //! HTTP-маршруты `/api/v1/stock`. У каждого — право из матрицы 5.2 (ТЗ 12.2); маршруты по видам
 //! документов раздельные, чтобы право было видно в объявлении маршрута.
 
+mod inventory;
+
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -157,7 +159,7 @@ pub fn routes() -> Routes {
                 move |s: State<AppState>, c: Ctx, p: Path<Uuid>, b: Json<PostRequest>| post_doc(s, c, t, p, b),
             );
     }
-    r
+    inventory::add(r)
 }
 
 /// Новая цена по проценту или процент по цене — расчёт и округление на сервере (ADR-0022 п. 3).

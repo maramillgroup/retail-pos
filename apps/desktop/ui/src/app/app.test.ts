@@ -58,6 +58,7 @@ describe("скан штрихкода открывает карточку тов
     expect(scanOpensCard("#/stock/receipts/abc", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/writeoffs/abc", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/revaluations/abc", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/stock/inventory/abc", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/pos", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/products", "B1234567890A")).toBe(false);
   });

@@ -20,6 +20,7 @@ import {
   ScreenLoading,
   PickList,
   Button,
+  Banner,
 } from "@retail/ui-kit";
 import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References, type ZoneView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -27,6 +28,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { openDraftOf } from "../drafts";
 import { GENDERS, KIND_BY_TYPE, SEASONS, hashParam, stockHref } from "../kinds";
 import { useStoredView } from "../receipt/ReceiptDoc";
+import { DIFF_TEXT, sizePair } from "../inventory/text";
 import { usePhotos } from "../receipt/photos";
 import { dmy } from "../pages/ReceiptList";
 import { ProductEdit } from "./ProductEdit";
@@ -274,6 +276,19 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   return (
     <>
       <CardScreen
+        banners={data.reviews.map((r) => (
+          <Banner
+            key={r.id}
+            kind="warn"
+            action={
+              <a className="uk-inv-link" href={stockHref("inventory", r.inventory_id)}>
+                {tr("inventory.title", { n: r.inventory_number })} ›
+              </a>
+            }
+          >
+            <strong>{tr("inventory.reviews")}.</strong> {[`${DIFF_TEXT[r.kind] ?? r.kind} ${sizePair(r.size_label, r.pair_size)}`, r.place_code ? tr("inventory.place_lower", { place: r.place_code }) : ""].filter(Boolean).join(", ")}
+          </Banner>
+        ))}
         header={
           <DocHeader
             title={card.name}
