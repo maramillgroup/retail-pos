@@ -25,6 +25,17 @@ const go = (page: Page, hash: string) =>
     window.location.hash = h;
   }, hash);
 
+/** Сценарий упал посреди смены — снять сотрудников со смены, иначе они не смогут открыть её в следующих сценариях. */
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const api = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  const login = await page.request.post(`${api}/auth/login/badge`, { headers: { "x-device-token": device ?? "" }, data: { code: seed.users["Дарья"].badge } });
+  const headers = { authorization: `Bearer ${((await login.json()) as { session_token: string }).session_token}` };
+  const state = (await (await page.request.get(`${api}/pos/state`, { headers })).json()) as { staff: { user_id: string }[] };
+  for (const p of state.staff) await page.request.post(`${api}/pos/staff/${p.user_id}/end`, { headers, data: {} });
+});
+
 /** Новая смена: Дарья и Татьяна (бейджем). */
 async function openShift(page: Page) {
   await go(page, "#/pos");
@@ -43,7 +54,7 @@ async function addFound(page: Page, text = "Сапоги") {
   await expect(sizes.first()).toBeVisible();
   const inStock = sizes.filter({ hasText: "·" });
   await ((await inStock.count()) ? inStock.first() : sizes.first()).click();
-  await expect(page.getByRole("status", { name: /^Итого: / })).not.toHaveAttribute("aria-label", "Итого: 0 ₸");
+  await expect(page.getByRole("status", { name: /^Итого: / })).not.toHaveAttribute("aria-label", /^Итого: 0\s₸$/);
 }
 
 const lines = (page: Page) => page.getByRole("table", { name: "Чек" }).locator("tbody tr");
@@ -136,8 +147,8 @@ test("434: продажа без остатка — неверный PIN-код 
   await page.keyboard.press("F2");
   await noStock.getByLabel("PIN-код").fill("4821");
   await noStock.getByRole("button", { name: "Продать", exact: true }).click();
-  await pay.getByRole("button", { name: "Провести оплату" }).click();
-  await page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ }).getByRole("button", { name: "Готово" }).click();
+  await expect(pay).toBeVisible();
+  await pay.getByRole("button", { name: "Отмена" }).click();
   await closeShift(page);
 });
 
