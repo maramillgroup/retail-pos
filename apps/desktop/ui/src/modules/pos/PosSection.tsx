@@ -1041,7 +1041,7 @@ function PayDialog({
       if (method === "card") await onPaid([{ method: "card", amount: quote.total, cash_given: null }]);
       else if (method === "cash") await onPaid([{ method: "cash", amount: quote.total, cash_given: givenT }]);
       else {
-        const rest = calc?.card_rest ?? null;
+        const rest = calc?.card_rest ?? quote.card_rest;
         if (part === null || rest === null) throw new RequestError(422, "validation", tr("pos.enter_cash_part"));
         await onPaid([
           ...(part > 0 ? [{ method: "cash", amount: part, cash_given: givenT }] : []),
