@@ -39,9 +39,11 @@ const THEME_GROUND: [string, string, string][] = [
   ["Сумерки", "dusk", "rgb(37, 44, 56)"],
   ["Сирень", "lilac", "rgb(245, 243, 249)"],
   ["Лес", "forest", "rgb(238, 244, 239)"],
+  ["Роза", "rose", "rgb(248, 243, 244)"],
+  ["Полночь", "midnight", "rgb(30, 27, 41)"],
 ];
 
-test("330 / 349: «Настройки › Внешний вид» — семь тем плитками и масштаб 90 / 100 / 115 %, сразу и на сервере за сотрудником", async ({ page, browser }) => {
+test("330 / 349: «Настройки › Внешний вид» — девять тем плитками и масштаб 90 / 100 / 115 %, сразу и на сервере за сотрудником", async ({ page, browser }) => {
   await enter(page);
   // Из «Мой профиль» — ссылка; сама настройка — вкладка «Внешний вид» в «Настройках».
   await storeMenu(page);
@@ -50,7 +52,7 @@ test("330 / 349: «Настройки › Внешний вид» — семь �
   await expect(page).toHaveURL(/#\/settings\/look$/);
   const theme = page.getByRole("radiogroup", { name: "Тема" });
   const scale = page.getByRole("radiogroup", { name: "Масштаб" });
-  await expect(theme.getByRole("radio")).toHaveCount(7);
+  await expect(theme.getByRole("radio")).toHaveCount(9);
 
   for (const [name, id, ground] of THEME_GROUND) {
     await theme.getByRole("radio", { name }).click();
@@ -91,7 +93,7 @@ test("330 / 349: «Настройки › Внешний вид» — семь �
   await check.close();
 });
 
-test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, семь тем, 1440 / 960 / 640 px", async ({ page }) => {
+test("витрина ui-kit у владельца: токены, детали, шаблоны во всех состояниях, девять тем, 1440 / 960 / 640 px", async ({ page }) => {
   await enter(page);
   // Тема сотрудника до витрины («как в системе» — без атрибута): после ухода с витрины — она же. Читать после того,
   // как каркас применил тему и масштаб сотрудника (настройки приходят с сервера после входа).
@@ -110,11 +112,11 @@ test("витрина ui-kit у владельца: токены, детали, �
   await expect(page.getByRole("navigation", { name: "Главное меню" }).locator('[aria-current="page"]')).toHaveCount(0);
   const parts = page.getByRole("navigation", { name: "Раздел витрины" });
   const themes = page.getByRole("radiogroup", { name: "Тема", exact: true });
-  await expect(themes.getByRole("radio")).toHaveCount(7);
+  await expect(themes.getByRole("radio")).toHaveCount(9);
 
   for (const width of [1440, 960, 640]) {
     await page.setViewportSize({ width, height: 900 });
-    // Все семь тем на 1440 px; на 960 и 640 px — светлая «Классика» и тёмная «Графит».
+    // Все девять тем на 1440 px; на 960 и 640 px — светлая «Классика» и тёмная «Графит».
     for (const [t, id] of THEME_GROUND.filter(([, i]) => width === 1440 || i === "classic" || i === "graphite")) {
       await themes.getByRole("radio", { name: t }).click();
       await expect(root(page)).toHaveAttribute("data-theme", id);

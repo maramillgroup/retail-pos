@@ -981,7 +981,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 }
 
 /* Выбор цветовой темы (ADR-0045): плитки с образцом в цветах своей темы. */
-.uk-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+/* Девять тем — три полных ряда по три (решение владельца 23.12.2026). */
+.uk-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 640px; }
 .uk-themes__tile { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-13); text-align: left; cursor: pointer; }
 .uk-themes__tile[aria-checked="true"] { border: 2px solid var(--accent-ink); padding: 4px; }
 .uk-themes__tile:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }

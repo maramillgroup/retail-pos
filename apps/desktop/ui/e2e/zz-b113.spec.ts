@@ -188,7 +188,7 @@ test("371, 372: «Внешний вид» — сначала светлые те
   await enter(page);
   await go(page, "#/settings/look");
   const tiles = page.getByRole("radiogroup", { name: "Тема" }).getByRole("radio");
-  await expect(tiles).toHaveText(["Классика", "Морская", "Карамель", "Сирень", "Лес", "Графит", "Сумерки"]);
+  await expect(tiles).toHaveText(["Классика", "Морская", "Карамель", "Сирень", "Лес", "Роза", "Графит", "Сумерки", "Полночь"]);
   const card = page.locator(".uk-set-card").first();
   const main = page.locator(".uk-frame__main");
   const [cw, mw] = [(await card.boundingBox())?.width ?? 0, (await main.boundingBox())?.width ?? 1];
