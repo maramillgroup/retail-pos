@@ -123,7 +123,7 @@ test("436: остаток −1 — красным в карточке, спис�
     minus(b.sizes);
     await r.fulfill({ response: res, json: { ...b, qty: 2 } });
   });
-  await page.route(/\/stock\/products\?/, async (r) => {
+  await page.route(/\/stock\/catalog(\?|$)/, async (r) => {
     const res = await r.fetch();
     const b = await res.json();
     for (const row of b.rows ?? []) if (row.product_id === g.product) { minus(row.sizes); row.qty = 2; }

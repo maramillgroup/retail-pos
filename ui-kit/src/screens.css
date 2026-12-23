@@ -792,7 +792,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-kit__frame { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: var(--ground); }
 
 /* Ошибки и предупреждения таблицы размеров — под таблицей (замечания 169, 199). */
-.uk-szt__notes { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-height: calc(1.35em + 2 * var(--space-2)); box-sizing: border-box; padding: var(--space-2) var(--space-3); font-size: var(--text-13); line-height: 1.35; border-top: 1px solid var(--line-soft); }
+.uk-szt__notes { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-height: calc(1.35em + 2 * var(--space-2) + 1px); box-sizing: border-box; padding: var(--space-2) var(--space-3); font-size: var(--text-13); line-height: 1.35; border-top: 1px solid var(--line-soft); }
 .uk-szt__err { color: var(--danger); }
 /* «Не хватает N» не даёт провести — поле красное, как любая ошибка количества (замечание 241). */
 .uk-szt tr[data-warn="true"] .uk-stepper__input { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }

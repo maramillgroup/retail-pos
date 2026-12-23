@@ -5508,8 +5508,8 @@ async fn every_posting_and_unposting_is_its_own_history_row() {
     let r = refs(&app, &owner).await;
     let (doc, _, _, posted) = first_receipt(&app, &owner, &r).await;
     let product = id(&posted["lines"][0]["product_id"]);
-    unpost(&app, &manager, doc, "5937", "ошибка в количестве").await;
-    post_doc(&app, &owner, "receipts", doc, PIN).await;
+    unpost(&app, &owner, doc, PIN, "ошибка в количестве").await;
+    post_doc(&app, &manager, "receipts", doc, "5937").await;
 
     let h = get(&app, &owner, &format!("/api/v1/stock/products/{product}/history")).await;
     let rows: Vec<&Value> = h
@@ -5540,7 +5540,7 @@ async fn every_posting_and_unposting_is_its_own_history_row() {
         h.body
     );
     assert_eq!(rows[1]["comment"], "ошибка в количестве");
-    assert_eq!(rows[0]["author"], rows[2]["author"]);
+    assert_eq!(rows[1]["author"], rows[2]["author"]);
     assert_ne!(rows[0]["author"], rows[1]["author"], "{:?}", h.body);
     assert!(rows[0]["at"].as_str() > rows[1]["at"].as_str() && rows[1]["at"].as_str() > rows[2]["at"].as_str());
     t.drop().await;
@@ -5590,7 +5590,7 @@ async fn negative_size_is_shown_and_counted_in_totals() {
         ),
         (Some(2), Some(4_800_000), Some(true))
     );
-    let list = get(&app, &owner, "/api/v1/stock/products?stock=in").await.body;
+    let list = get(&app, &owner, "/api/v1/stock/catalog?stock=in").await.body;
     assert_eq!(sizes(&list["rows"][0]), [-1, 3], "{list:?}");
     assert_eq!(list["rows"][0]["qty"].as_i64(), Some(2));
     assert_eq!(
@@ -5598,7 +5598,7 @@ async fn negative_size_is_shown_and_counted_in_totals() {
         (Some(2), Some(4_800_000))
     );
     // Только размер с минусом — и количество, и сумма с минусом.
-    let one = get(&app, &owner, "/api/v1/stock/products?size=37").await.body;
+    let one = get(&app, &owner, "/api/v1/stock/catalog?size=37").await.body;
     assert_eq!(
         (one["qty"][0]["qty"].as_i64(), one["amount"].as_i64()),
         (Some(-1), Some(-2_400_000)),

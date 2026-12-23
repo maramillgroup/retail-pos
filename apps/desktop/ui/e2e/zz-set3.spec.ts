@@ -146,7 +146,7 @@ test("243: причина в списании — наведение и фоку
   await expect(other).toHaveAttribute("aria-checked", "false");
 });
 
-test("244: подпись под заголовком серая в приходе и списании; в приходе рядом «✎ Изменить шапку»", async ({ page }) => {
+test("244: подпись под заголовком серая в приходе и списании; рядом «✎ Изменить шапку»", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   const meta = page.locator(".uk-dh__meta");
@@ -164,7 +164,8 @@ test("244: подпись под заголовком серая в приход
   if (await menuItem.count()) await menuItem.click();
   await expect(page.locator(".uk-dh__meta")).toBeVisible();
   expect(await page.locator(".uk-dh__meta").evaluate((el) => getComputedStyle(el).color)).toBe(metaColor);
-  await expect(page.locator(".uk-dh__meta").getByRole("button")).toHaveCount(0);
+  // 411: шапка меняется и у списания.
+  await expect(page.locator(".uk-dh__meta").getByRole("button", { name: "Изменить шапку" })).toBeVisible();
 });
 
 test("251: списание — «Комментарий» вровень со «Своей причиной»", async ({ page }) => {
