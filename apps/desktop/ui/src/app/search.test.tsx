@@ -6,7 +6,7 @@ import { prefs } from "./prefs";
 import { findPages, hitRow, keepsRecent, pagesOf, resultSections } from "./searchModel";
 
 const HIT: SearchHit = { kind: "product", id: "p1", sku_id: null, number: null, name: "Сапоги", notes: ["SRCH-77", "Сапоги"], sizes: ["37", "38"], qty: 5, places: ["A1"], amount: 2_400_000, at: null, status: null };
-const nbsp = (s?: string) => s?.replace(/ /g, " ");
+const nbsp = (s?: string) => s?.replace(/\u00a0/g, " ");
 
 describe("общий поиск: строки (ТЗ §9.10)", () => {
   it("товар — размеры в наличии, место и цена; без остатка — «нет в наличии»", () => {

@@ -117,7 +117,9 @@ fn same_word(name: &str, t: &str) -> bool {
         return false;
     }
     let common = name.iter().zip(&t).take_while(|(a, b)| a == b).count();
-    common == t.len() || common + 1 >= name.len().max(4)
+    // «приходы» — название целиком; «списания» — другая последняя буква.
+    let ending = name.len() > 4 && common + 1 == name.len() && t.len() <= name.len();
+    common == t.len() || common == name.len() || ending
 }
 
 /// Телефон как набран: «+7 701 555-44-33», «8 (701) 555».
