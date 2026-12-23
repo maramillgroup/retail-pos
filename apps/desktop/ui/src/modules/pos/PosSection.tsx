@@ -1569,7 +1569,7 @@ function ReturnDialog({
         id="pos-ret-reason"
         label="Причина возврата"
         value={reason}
-        placeholder="выберите"
+        placeholder="Выберите причину"
         options={reasonOptions(reasons)}
         onChange={(v) => {
           setReason(v);
@@ -1646,8 +1646,9 @@ function CashDialog({
           setErrs({});
         }}
         options={[
-          ["in", "Внесение — положить в кассу"],
-          ["out", "Изъятие — забрать из кассы"],
+          // Коротко, в одну строку (замечание 375).
+          ["in", "Внесение"],
+          ["out", "Изъятие"],
         ] as const}
       />
       <PosField
@@ -1665,7 +1666,7 @@ function CashDialog({
         id="pos-cash-reason"
         label="Причина"
         value={reason}
-        placeholder="выберите"
+        placeholder="Выберите причину"
         options={reasonOptions(list)}
         onChange={(x) => {
           setReason(x);
@@ -1685,7 +1686,6 @@ function CashDialog({
           clear("comment");
         }}
       />
-      <PosNote small>Изъятие на зарплату, оплату поставщику или доставку записывается в Деньги › Расходы.</PosNote>
       <PosButton kind="go" onClick={next}>
         Провести
       </PosButton>
@@ -1815,7 +1815,7 @@ function CloseDialog({
           {diff !== null && diff !== 0 && (
             <>
               <PosLabel htmlFor="pos-diff-reason">Причина расхождения</PosLabel>
-              <PickList id="pos-diff-reason" label="Причина расхождения" value={reason} placeholder="выберите" options={reasonOptions(diffReasons)} onChange={field("reason", setReason)} />
+              <PickList id="pos-diff-reason" label="Причина расхождения" value={reason} placeholder="Выберите причину" options={reasonOptions(diffReasons)} onChange={field("reason", setReason)} />
               {other && <PosField label="Причина своими словами" size={44} maxLength={300} value={reasonText} onChange={(e) => field("reason", setReasonText)(e.target.value)} />}
               {errs.reason && <PosError>{errs.reason}</PosError>}
             </>

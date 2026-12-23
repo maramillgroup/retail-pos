@@ -851,7 +851,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__sum { font-weight: 800; font-size: var(--text-16); white-space: nowrap; }
 .uk-rmk__disc { min-height: 34px; padding: 0 8px; border: 1px dashed var(--accent); border-radius: var(--radius); background: var(--row-hover); color: var(--accent-soft-ink); font: inherit; font-size: var(--text-13); font-weight: 600; cursor: pointer; }
 .uk-rmk__card { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
-.uk-rmk__card .uk-pick, .uk-rmk__card .uk-pick__btn { width: 100%; }
+/* Списки в окнах кассы — на всю ширину окна, как поля (замечание 375). */
+.uk-rmk__card .uk-pick, .uk-rmk__card .uk-pick__btn, .uk-rmk__modal .uk-pick, .uk-rmk__modal .uk-pick__btn { width: 100%; }
 .uk-rmk .uk-pick__btn { min-height: 48px; font-size: var(--text-16); font-weight: 600; }
 .uk-rmk__label, .uk-rmk__field label { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-rmk__row { display: flex; justify-content: space-between; gap: 8px; font-size: var(--rmk-text-15); color: var(--ink-2); }
