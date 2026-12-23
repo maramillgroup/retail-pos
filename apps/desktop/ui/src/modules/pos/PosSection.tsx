@@ -86,6 +86,7 @@ import {
 import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
+import { setHashQuietly } from "../../app/nav";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { tr, trForms } from "../../i18n";
@@ -430,7 +431,7 @@ function Sale({
   useEffect(() => {
     const id = /^#\/pos\/return\/([0-9a-f-]{36})$/.exec(window.location.hash)?.[1];
     if (!id) return;
-    window.history.replaceState(window.history.state, "", "#/pos");
+    setHashQuietly("#/pos");
     api
       .posCheck(env.session, id)
       .then((check) => setModal({ kind: "return", check }))
