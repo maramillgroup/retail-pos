@@ -57,6 +57,12 @@ async function addFound(page: Page, text = "Сапоги") {
   await expect(page.getByRole("status", { name: /^Итого: / })).not.toHaveAttribute("aria-label", /^Итого: 0\s₸$/);
 }
 
+/** «←» — и дождаться, что касса закрылась: меню под ней видно и раньше. */
+async function leave(page: Page) {
+  await page.getByRole("button", { name: "На главную" }).click();
+  await expect(page.getByRole("heading", { name: "Касса", exact: true })).toHaveCount(0);
+}
+
 const lines = (page: Page) => page.getByRole("table", { name: "Чек" }).locator("tbody tr");
 const heldKey = (page: Page) => page.getByRole("button", { name: /^Отложенные · \d+ F4$/ });
 const seller = (page: Page) => page.getByRole("button", { name: "Продавец", exact: true });
@@ -158,8 +164,7 @@ test("431, 432, 433: замок, «←» и автоблокировка — ч�
   await openShift(page);
   // Выход из кассы стрелкой.
   await addFound(page);
-  await page.getByRole("button", { name: "На главную" }).click();
-  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+  await leave(page);
   await go(page, "#/pos");
   await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
   await expect(lines(page)).toHaveCount(0);
@@ -201,7 +206,7 @@ test("429: не на смене — касса предлагает «Начат
   await expect(start.getByRole("alert")).toContainText("бейдж другого сотрудника");
   // Заново вошли в кассу — предложение сразу.
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "На главную" }).click();
+  await leave(page);
   await go(page, "#/pos");
   await expect(start).toBeVisible();
   await field.fill("4821");
