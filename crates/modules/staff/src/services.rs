@@ -18,8 +18,8 @@ use uuid::Uuid;
 
 use crate::repo::{self, EmployeeRow, Profile};
 
-fn refuse<T>(key: &'static str) -> AppResult<T> {
-    Err(AppError::Validation(i18n::tr(key).into()))
+fn refuse<T>(message: &'static str) -> AppResult<T> {
+    Err(AppError::Validation(message.into()))
 }
 
 fn personal(ctx: &Ctx) -> bool {
@@ -140,10 +140,10 @@ struct Clean {
     tax_id: Option<String>,
 }
 
-fn text(v: Option<&str>, max: usize, key: &'static str) -> AppResult<Option<String>> {
+fn text(v: Option<&str>, max: usize, message: &'static str) -> AppResult<Option<String>> {
     let v = v.map(str::trim).filter(|v| !v.is_empty());
     if v.is_some_and(|v| v.chars().count() > max) {
-        return refuse(key);
+        return refuse(message);
     }
     Ok(v.map(str::to_owned))
 }
@@ -159,18 +159,18 @@ fn day(v: Option<&str>) -> AppResult<Option<NaiveDate>> {
 }
 
 fn clean(b: &EmployeeInput, personal: bool) -> AppResult<Clean> {
-    let Some(first_name) = text(Some(&b.first_name), 60, "staff-name-length")? else {
-        return refuse("staff-name-length");
+    let Some(first_name) = text(Some(&b.first_name), 60, i18n::tr("staff-name-length"))? else {
+        return refuse(i18n::tr("staff-name-length"));
     };
     let mut c = Clean {
         first_name,
-        last_name: text(b.last_name.as_deref(), 60, "staff-last-name-length")?,
+        last_name: text(b.last_name.as_deref(), 60, i18n::tr("staff-last-name-length"))?,
         phone: country::phone(b.phone.as_deref(), i18n::tr("staff-field-phone"))?,
         role_id: b.role_id,
-        position: text(b.position.as_deref(), 60, "staff-position-length")?,
+        position: text(b.position.as_deref(), 60, i18n::tr("staff-position-length"))?,
         hired_at: day(b.hired_at.as_deref())?,
         whatsapp: country::phone(b.whatsapp.as_deref(), i18n::tr("staff-field-whatsapp"))?,
-        note: text(b.note.as_deref(), 500, "staff-note-length")?,
+        note: text(b.note.as_deref(), 500, i18n::tr("staff-note-length"))?,
         birth_date: None,
         tax_id: None,
     };
@@ -178,7 +178,7 @@ fn clean(b: &EmployeeInput, personal: bool) -> AppResult<Clean> {
     if personal {
         c.birth_date = day(b.birth_date.as_deref())?;
         if c.birth_date.is_some_and(|d| d > Utc::now().date_naive()) {
-            return refuse("staff-birth-future");
+            return refuse(i18n::tr("staff-birth-future"));
         }
         c.tax_id = text(b.personal_tax_id.as_deref(), 20, "bin-length")?;
         if let Some(e) = c.tax_id.as_deref().and_then(|v| country::pack().tax_id_error(v)) {
@@ -212,10 +212,10 @@ impl Clean {
 /// Выбранная роль; «Владелец» назначает только владелец.
 async fn role(conn: &mut PgConnection, by: Uuid, role_id: Uuid) -> AppResult<repo::RoleRow> {
     let Some(role) = repo::roles(conn).await?.into_iter().find(|r| r.id == role_id) else {
-        return refuse("staff-role-choose");
+        return refuse(i18n::tr("staff-role-choose"));
     };
     if role.code == "owner" && !module_auth::is_owner(conn, by).await? {
-        return refuse("staff-owner-by-owner");
+        return refuse(i18n::tr("staff-owner-by-owner"));
     }
     Ok(role)
 }
@@ -273,12 +273,12 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &EmployeeInput) -> AppResul
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let old = target(&mut tx, id).await?;
     if old.role_code == "owner" && !module_auth::is_owner(&mut tx, by).await? {
-        return refuse("staff-owner-by-owner");
+        return refuse(i18n::tr("staff-owner-by-owner"));
     }
     let mut role_name = old.role_name.clone();
     if old.role_id != c.role_id {
         if id == by {
-            return refuse("staff-own-role");
+            return refuse(i18n::tr("staff-own-role"));
         }
         role_name = role(&mut tx, by, c.role_id).await?.name;
     }
@@ -327,10 +327,10 @@ fn changes(old: &EmployeeRow, c: &Clean, role: String, personal: bool) -> Vec<Em
 /// PIN-код и бейдж: у владельца — только он сам; при закрытом доступе — отказ.
 fn may_change_secret(e: &EmployeeRow, by: Uuid) -> AppResult<()> {
     if e.role_code == "owner" && e.user_id != by {
-        return refuse("staff-owner-secret");
+        return refuse(i18n::tr("staff-owner-secret"));
     }
     if e.closed_at.is_some() {
-        return refuse("staff-closed");
+        return refuse(i18n::tr("staff-closed"));
     }
     Ok(())
 }
@@ -361,22 +361,22 @@ async fn only_owner(conn: &mut PgConnection, by: Uuid) -> AppResult<()> {
     if module_auth::is_owner(conn, by).await? {
         return Ok(());
     }
-    refuse("staff-access-by-owner")
+    refuse(i18n::tr("staff-access-by-owner"))
 }
 
 pub async fn close(db: &Db, ctx: &Ctx, id: Uuid, b: &CloseAccess) -> AppResult<()> {
     let by = ctx.user()?;
     let reason = b.reason.trim();
     if reason.is_empty() || reason.chars().count() > 500 {
-        return refuse("staff-close-reason");
+        return refuse(i18n::tr("staff-close-reason"));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     only_owner(&mut tx, by).await?;
     if id == by {
-        return refuse("staff-own-access");
+        return refuse(i18n::tr("staff-own-access"));
     }
     if target(&mut tx, id).await?.closed_at.is_some() {
-        return refuse("staff-already-closed");
+        return refuse(i18n::tr("staff-already-closed"));
     }
     tx.commit().await?;
     let right = Permission::StaffAccessClose;
@@ -394,7 +394,7 @@ pub async fn open(db: &Db, ctx: &Ctx, id: Uuid, b: &StaffConfirm) -> AppResult<T
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     only_owner(&mut tx, by).await?;
     if target(&mut tx, id).await?.closed_at.is_none() {
-        return refuse("staff-already-open");
+        return refuse(i18n::tr("staff-already-open"));
     }
     tx.commit().await?;
     let right = Permission::StaffAccessClose;
@@ -417,7 +417,7 @@ pub async fn badges(db: &Db, ctx: &Ctx, b: &BadgesRequest) -> AppResult<Vec<Badg
         }
     }
     if ids.is_empty() {
-        return refuse("staff-badges-empty");
+        return refuse(i18n::tr("staff-badges-empty"));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows = repo::employees(&mut tx, None).await?;
