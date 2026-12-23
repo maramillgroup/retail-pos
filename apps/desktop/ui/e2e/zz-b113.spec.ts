@@ -141,3 +141,23 @@ test("366, 367: «Получено меньше» не сдвигает кноп
   await done.getByRole("button", { name: "Готово" }).click();
   await closeShift(page);
 });
+
+test("368: карточка возврата — «По чеку №» и «Смена №» ссылками, причина с заглавной, оплата с минусом", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/sales");
+  const table = page.getByRole("table", { name: "Чеки" });
+  const ret = table.locator("tbody tr").filter({ hasText: "Возврат" }).first();
+  test.skip((await ret.count()) === 0, "возвратов в базе нет");
+  await ret.locator("a.uk-rowlink, button.uk-rowlink").first().click();
+  const fields = page.locator(".uk-card-scr__fields");
+  await expect(fields.getByRole("link", { name: /^По чеку № \d+$/ })).toBeVisible();
+  await expect(fields.getByRole("link", { name: /^Смена № \d+$/ })).toBeVisible();
+  const reason = fields.locator(".uk-card-scr__field").filter({ hasText: "Причина возврата" }).locator("dd");
+  const text = (await reason.innerText()).trim();
+  if (text !== "—") expect(text[0]).toBe(text[0].toUpperCase());
+  const totals = page.getByRole("region", { name: "Итоги" });
+  await expect(totals).toContainText(/Итого: −/);
+  await expect(totals).toContainText(/(Наличные|Карта): −/);
+  await fields.getByRole("link", { name: /^По чеку № \d+$/ }).click();
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toContainText(/Чек №/);
+});

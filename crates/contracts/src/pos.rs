@@ -243,6 +243,8 @@ pub struct CheckView {
     pub number: Option<i32>,
     pub at: String,
     pub status: String,
+    /// Смена чека — ссылка из карточки чека (замечание 368).
+    pub shift_id: Uuid,
     pub shift_number: i32,
     pub cashier: String,
     pub seller: Option<String>,

@@ -734,6 +734,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         number: c.number,
         at: c.at.to_rfc3339(),
         status: c.status,
+        shift_id: c.shift_id,
         shift_number: c.shift_number,
         cashier: name(Some(c.cashier_first), c.cashier_last),
         seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),

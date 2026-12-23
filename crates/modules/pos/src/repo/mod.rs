@@ -174,6 +174,7 @@ pub async fn end_staff(
 pub struct CheckHead {
     pub id: Uuid,
     pub store_id: Uuid,
+    pub shift_id: Uuid,
     pub shift_number: i32,
     pub kind: String,
     pub number: Option<i32>,
@@ -195,7 +196,7 @@ pub struct CheckHead {
 pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckHead>> {
     Ok(sqlx::query_as!(
         CheckHead,
-        r#"SELECT c.id, c.store_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
+        r#"SELECT c.id, c.store_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
                   cu.first_name AS cashier_first, cu.last_name AS cashier_last,
                   su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   c.original_check_id, o.number AS "original_number?",

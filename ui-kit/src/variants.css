@@ -234,6 +234,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 /* Подпись целиком: на узком окне переносится, а не обрезается «…» (замечание 102). */
 .uk-card-scr__field dt { font-size: var(--text-13); color: var(--muted); overflow-wrap: break-word; }
 .uk-card-scr__field dd { margin: 0; font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
+.uk-card-scr__field dd a { color: var(--accent-ink); text-decoration: none; }
+.uk-card-scr__field dd a:hover { text-decoration: underline; }
 .uk-card-scr__desc { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); padding-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
 .uk-card-scr__desc span { font-size: var(--text-13); color: var(--muted); }
 .uk-card-scr__desc p { margin: 0; font-size: var(--text-14); }
