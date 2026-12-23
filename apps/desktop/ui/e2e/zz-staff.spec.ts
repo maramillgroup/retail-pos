@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closePanel, pick, typePin } from "./helpers";
+import { closePanel, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Сотрудники и бейджи (ADR-0050; задача 3 пакета b1.14). Созданному сотруднику в конце закрывается доступ. */
@@ -11,6 +11,9 @@ async function enter(page: Page, who = "Дарья С. — Владелец", pi
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  // Поиск и фильтры списка хранятся за сотрудником: от прошлого теста список мог остаться пустым.
+  await expect(page.getByLabel("Сотрудник")).toBeVisible();
+  await resetViews(page, seed.users["Дарья"].badge);
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
   await page.getByRole("button", { name: "Войти" }).click();
