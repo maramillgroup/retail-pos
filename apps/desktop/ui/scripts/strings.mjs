@@ -20,7 +20,7 @@ export function files() {
 
 /** Места с русским текстом: строки, шаблоны, текст JSX, регулярные выражения. */
 export function scan(file, text) {
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const found = [];
   const add = (node, kind, extra = {}) => {
     const start = node.getStart(sf, false);
