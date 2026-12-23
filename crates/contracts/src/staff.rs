@@ -24,6 +24,8 @@ pub struct Employee {
     pub note: Option<String>,
     /// Только с правом `staff.personal.view`; без него сервер отдаёт пустое поле.
     pub birth_date: Option<String>,
+    /// Наибольшая ручная скидка в кассе, сотые доли процента; пусто — скидка выключена (ADR-0055).
+    pub discount_max_bp: Option<i32>,
     pub on_shift: bool,
     pub login_at: Option<String>,
     /// Название компьютера последнего входа.
@@ -43,6 +45,8 @@ pub struct StaffRole {
     pub id: Uuid,
     pub code: String,
     pub name: String,
+    /// Ручная скидка нового сотрудника с этой ролью; пусто — выключена.
+    pub discount_max_bp: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -103,7 +107,7 @@ pub struct EmployeeEvent {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct EmployeeChange {
-    /// `first_name`, `last_name`, `phone`, `role`, `position`, `whatsapp`, `hired_at`, `note`, `personal`.
+    /// `first_name`, `last_name`, `phone`, `role`, `position`, `whatsapp`, `hired_at`, `note`, `discount`, `personal`.
     pub field: String,
     pub old: Option<String>,
     pub new: Option<String>,
@@ -121,6 +125,8 @@ pub struct EmployeeInput {
     pub whatsapp: Option<String>,
     pub hired_at: Option<String>,
     pub note: Option<String>,
+    /// Наибольшая ручная скидка, сотые доли процента (1–10000); пусто — выключена.
+    pub discount_max_bp: Option<i32>,
     #[serde(default)]
     pub birth_date: Option<String>,
     #[serde(default)]

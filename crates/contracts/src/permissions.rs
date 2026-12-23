@@ -175,6 +175,11 @@ permissions! {
 }
 
 impl Permission {
+    /// Право задаётся в карточке сотрудника, а не у роли (ADR-0055): в «Ролях и правах» его нет.
+    pub fn by_employee(self) -> bool {
+        matches!(self, Permission::PosDiscountManual)
+    }
+
     pub fn all() -> impl Iterator<Item = Permission> {
         MATRIX.iter().map(|d| d.permission)
     }

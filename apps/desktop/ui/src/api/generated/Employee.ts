@@ -11,7 +11,11 @@ role_code: string, phone: string | null, whatsapp: string | null, hired_at: stri
 /**
  * Только с правом `staff.personal.view`; без него сервер отдаёт пустое поле.
  */
-birth_date: string | null, on_shift: boolean, login_at: string | null, 
+birth_date: string | null, 
+/**
+ * Наибольшая ручная скидка в кассе, сотые доли процента; пусто — скидка выключена (ADR-0055).
+ */
+discount_max_bp: number | null, on_shift: boolean, login_at: string | null, 
 /**
  * Название компьютера последнего входа.
  */

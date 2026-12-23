@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use contracts::Permission;
 use platform::AppResult;
 
 pub struct OwnerLogin {
@@ -149,6 +150,15 @@ pub async fn role_permission_codes(conn: &mut PgConnection, user_id: Uuid) -> Ap
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(|r| (r.permission, r.scope)).collect())
+}
+
+/// Наибольшая ручная скидка сотрудника, сотые доли процента; `None` — скидка выключена (ADR-0055).
+pub async fn discount_max_bp(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<i32>> {
+    let max: Option<Option<i32>> = sqlx::query_scalar("SELECT discount_max_bp FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(max.flatten())
 }
 
 /// Требует ли роль сотрудника бейдж или PIN для действия (`role_permissions.require_pin`).
@@ -360,6 +370,7 @@ pub async fn role_grants_full(conn: &mut PgConnection, role_id: Uuid) -> AppResu
     .await?;
     Ok(rows
         .into_iter()
+        .filter(|r| !Permission::from_code(&r.permission).is_some_and(Permission::by_employee))
         .map(|r| (r.permission, r.scope, r.require_pin))
         .collect())
 }

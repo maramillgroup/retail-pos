@@ -31,7 +31,7 @@ import { PrintExport } from "../print/PrintExport";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { EmployeePanel } from "./EmployeePanel";
 import { TempPin } from "./TempPin";
-import { CLOSE_REASONS, canClose, canEdit, canIssue, eventText, fullName, hoursText, loginText, nowText } from "./model";
+import { CLOSE_REASONS, canClose, canEdit, canIssue, discountText, eventText, fullName, hoursText, loginText, nowText } from "./model";
 import { tr, trForms } from "../../i18n";
 
 const CHECKS: [string, string, string] = trForms("common.check_forms");
@@ -129,6 +129,7 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
     [tr("suppliers.phone"), phone || "—"],
     ["WhatsApp", formatPhone(e.whatsapp) || "—"],
     [tr("staff.works_since"), e.hired_at ? dmy(e.hired_at) : "—"],
+    [tr("pos.manual_discount"), discountText(e.discount_max_bp)],
     [tr("common.comment"), e.note ?? "—"],
   ];
   const kpis = [

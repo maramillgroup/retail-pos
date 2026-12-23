@@ -3,4 +3,8 @@
 /**
  * Новый сотрудник и «Изменить». `birth_date` и `personal_tax_id` без права `staff.personal.view` не меняются.
  */
-export type EmployeeInput = { first_name: string, last_name: string | null, position: string | null, role_id: string, phone: string | null, whatsapp: string | null, hired_at: string | null, note: string | null, birth_date: string | null, personal_tax_id: string | null, };
+export type EmployeeInput = { first_name: string, last_name: string | null, position: string | null, role_id: string, phone: string | null, whatsapp: string | null, hired_at: string | null, note: string | null, 
+/**
+ * Наибольшая ручная скидка, сотые доли процента (1–10000); пусто — выключена.
+ */
+discount_max_bp: number | null, birth_date: string | null, personal_tax_id: string | null, };
