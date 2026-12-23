@@ -45,6 +45,7 @@ import { useServerTotals } from "../totals";
 import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
 import { PrintArea } from "../../../app/PrintArea";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Список товаров (макет Products, ТЗ 9.4, ADR-0026): поиск и скан штрихкода, фильтры «Наличие · Категория ·
@@ -54,16 +55,16 @@ import { PrintArea } from "../../../app/PrintArea";
  */
 
 const LIST = "products";
-const FORMS: [string, string, string] = ["товар", "товара", "товаров"];
+const FORMS: [string, string, string] = trForms("common.product_forms");
 const STOCK: [string, string][] = [
-  ["in", "В наличии"],
-  ["low", "Заканчивается"],
-  ["out", "Нет в наличии"],
+  ["in", tr("products.in_stock")],
+  ["low", tr("products.running_out")],
+  ["out", tr("products.out_of_stock")],
 ];
 const IDLE: [string, string][] = [
-  ["30", "30+ дней"],
-  ["60", "60+ дней"],
-  ["90", "90+ дней"],
+  ["30", tr("products.idle_30")],
+  ["60", tr("products.idle_60")],
+  ["90", tr("products.idle_90")],
 ];
 /** Сезон — одним словом везде: «Осень-весна», без «О/В» (замечание 71 к b1.6); список — общий для склада. */
 const SEASONS: [string, string, string][] = SEASON_LIST.map(([k, t]) => [k, t, t]);
@@ -108,15 +109,15 @@ const PRICE_RULES: NumberRules = { decimals: 2, min: 0, max: 100_000_000 };
 /** «от» больше «до» — под полями; неверное число — у самого поля. */
 function rangeError(f: Filters): string | null {
   const e = priceError(f);
-  return e === "Проверьте цену" ? null : e;
+  return e === tr("products.check_price") ? null : e;
 }
 
 /** Ошибка цены «от — до»: не число или «от» больше «до» (замечание 49 к b1.2); иначе пусто. */
 function priceError(f: Filters): string | null {
-  if ([f.priceFrom, f.priceTo].some((t) => numberError(t, PRICE_RULES))) return "Проверьте цену";
+  if ([f.priceFrom, f.priceTo].some((t) => numberError(t, PRICE_RULES))) return tr("products.check_price");
   const from = parseMoney(f.priceFrom);
   const to = parseMoney(f.priceTo);
-  return from !== null && to !== null && from > to ? "Цена «от» больше цены «до»" : null;
+  return from !== null && to !== null && from > to ? tr("products.price_from_over_to") : null;
 }
 
 function pricesOk(f: Filters): boolean {
@@ -137,7 +138,7 @@ function qtyText(units: Units, qty: number, unit: string): string {
 
 /** «36 ×2» — размер в наличии; нет в наличии — серым и зачёркнуто (как на этикетке, ADR-0025). */
 function sizeText(label: string | null, qty: number): string {
-  return `${label ?? "б/р"}${qty > 1 ? ` ×${qty}` : ""}`;
+  return `${label ?? tr("products.no_size_short")}${qty > 1 ? ` ×${qty}` : ""}`;
 }
 
 /** Места: до трёх через запятую, дальше — «и ещё N» (ADR-0026 п. 2). */
@@ -157,7 +158,7 @@ function sizeChoices(seen: string[], scales: SizeScaleView[]): string[] {
 
 export function placesText(places: string[]): string {
   if (places.length === 0) return "—";
-  return places.length > 3 ? `${places.slice(0, 3).join(", ")} и ещё ${places.length - 3}` : places.join(", ");
+  return places.length > 3 ? tr("products.places_more", { places: places.slice(0, 3).join(", "), places2: places.length - 3 }) : places.join(", ");
 }
 
 function ProductCellView({ session, row }: { session: string; row: ProductRow }) {
@@ -241,7 +242,7 @@ export function Products({ env }: { env: StockEnv }) {
       setPage(0);
     } catch (e) {
       if (my !== loadSeq.current) return;
-      const t = errorText(envRef.current, e, "Не удалось загрузить товары");
+      const t = errorText(envRef.current, e, tr("products.load_failed"));
       if (t) setError(t);
     }
   }, [session, filters, q]);
@@ -276,15 +277,15 @@ export function Products({ env }: { env: StockEnv }) {
 
   const columns: Column<ProductRow>[] = useMemo(
     () => [
-      { key: "name", title: "Товар", wrap: true, minWidth: 160, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
-      { key: "article", hideBelow: 1050, title: "Артикул", sortValue: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
+      { key: "name", title: tr("kit.product"), wrap: true, minWidth: 160, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
+      { key: "article", hideBelow: 1050, title: tr("common.article"), sortValue: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
       // «Пол» — в ⚙, по умолчанию выключен (замечание 309).
-      { key: "gender", hideBelow: 1050, title: "Пол", sortValue: (r) => r.gender, render: (r) => GENDERS.find(([k]) => k === r.gender)?.[1] ?? "—" },
-      { key: "season", hideBelow: 1050, title: "Сезон", sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
+      { key: "gender", hideBelow: 1050, title: tr("common.gender"), sortValue: (r) => r.gender, render: (r) => GENDERS.find(([k]) => k === r.gender)?.[1] ?? "—" },
+      { key: "season", hideBelow: 1050, title: tr("common.season"), sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
       {
         key: "sizes",
         hideBelow: 640,
-        title: "Размеры в наличии",
+        title: tr("common.sizes_in_stock"),
         // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4). «В наличии» — только размеры
         // с остатком, без серых зачёркнутых (замечание 258); нет ни одного — «—».
         render: (r) => {
@@ -292,9 +293,9 @@ export function Products({ env }: { env: StockEnv }) {
           return have.length ? <SizePills sizes={have.map((z) => ({ label: sizeText(z.label, z.qty) }))} /> : "—";
         },
       },
-      { key: "qty", title: "Остаток", sortValue: (r) => r.qty, render: (r) => <b>{r.qty}</b> },
-      { key: "price", title: "Цена", sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
-      { key: "place", hideBelow: 900, title: "Место", sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
+      { key: "qty", title: tr("products.stock_left"), sortValue: (r) => r.qty, render: (r) => <b>{r.qty}</b> },
+      { key: "price", title: tr("kit.price"), sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
+      { key: "place", hideBelow: 900, title: tr("common.place"), sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
     ],
     [session],
   );
@@ -320,37 +321,37 @@ export function Products({ env }: { env: StockEnv }) {
   const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const categoryName = (v: string) => {
     const id = v.slice(2);
-    if (v.startsWith("c:")) return categories.find((c) => c.id === id)?.name ?? "Категория";
-    return categories.flatMap((c) => c.types).find((t) => t.id === id)?.name ?? "Тип";
+    if (v.startsWith("c:")) return categories.find((c) => c.id === id)?.name ?? tr("common.category");
+    return categories.flatMap((c) => c.types).find((t) => t.id === id)?.name ?? tr("common.type");
   };
   const priceChip = () => {
     const from = parseMoney(filters.priceFrom);
     const to = parseMoney(filters.priceTo);
-    return from !== null && to !== null ? `${formatMoney(from)} – ${formatMoney(to)}` : from !== null ? `от ${formatMoney(from)}` : `до ${formatMoney(to ?? 0)}`;
+    return from !== null && to !== null ? `${formatMoney(from)} – ${formatMoney(to)}` : from !== null ? tr("products.from_value", { from: formatMoney(from) }) : tr("products.to_value", { to: formatMoney(to ?? 0) });
   };
   const chips = [
     ...(filters.stock ? [{ key: "stock", label: name(STOCK, filters.stock), onRemove: () => setFilters({ ...filters, stock: "" }) }] : []),
     ...(filters.category ? [{ key: "category", label: categoryName(filters.category), onRemove: () => setFilters({ ...filters, category: "" }) }] : []),
     ...(filters.gender ? [{ key: "gender", label: GENDERS.find(([k]) => k === filters.gender)?.[1] ?? "", onRemove: () => setFilters({ ...filters, gender: "" }) }] : []),
     ...(filters.season ? [{ key: "season", label: SEASONS.find(([k]) => k === filters.season)?.[1] ?? "", onRemove: () => setFilters({ ...filters, season: "" }) }] : []),
-    ...(filters.size ? [{ key: "size", label: `${sizesOf(filters.size).length > 1 ? "Размеры" : "Размер"} ${sizesOf(filters.size).join(", ")}`, onRemove: () => setFilters({ ...filters, size: "" }) }] : []),
+    ...(filters.size ? [{ key: "size", label: `${sizesOf(filters.size).length > 1 ? tr("common.sizes") : tr("kit.size")} ${sizesOf(filters.size).join(", ")}`, onRemove: () => setFilters({ ...filters, size: "" }) }] : []),
     ...(filters.supplier
-      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? "Поставщик", onRemove: () => setFilters({ ...filters, supplier: "" }) }]
+      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? tr("common.supplier"), onRemove: () => setFilters({ ...filters, supplier: "" }) }]
       : []),
     ...(parseMoney(filters.priceFrom) !== null || parseMoney(filters.priceTo) !== null
       ? [{ key: "price", label: priceChip(), onRemove: () => setFilters({ ...filters, priceFrom: "", priceTo: "" }) }]
       : []),
-    ...(filters.idle ? [{ key: "idle", label: `Без продаж ${name(IDLE, filters.idle)}`, onRemove: () => setFilters({ ...filters, idle: "" }) }] : []),
+    ...(filters.idle ? [{ key: "idle", label: tr("products.no_sales_for", { idle: name(IDLE, filters.idle) }), onRemove: () => setFilters({ ...filters, idle: "" }) }] : []),
   ];
   const filtered = chips.length > 0 || q.trim() !== "";
 
   const unitsText = (list: { unit_code: string; qty: number }[]) => list.map((u) => qtyText(units, u.qty, u.unit_code)).join(" · ");
-  const foundRest = data ? [unitsText(data.qty), `на ${formatMoney(data.amount)}`].filter(Boolean) : [];
+  const foundRest = data ? [unitsText(data.qty), tr("common.for_total", { totalCost: formatMoney(data.amount) })].filter(Boolean) : [];
   // Итоги выбранного и «Итого» листа — с сервера, при тех же фильтрах (ТЗ §12.2; замечание 227).
   const chosenTotals = useServerTotals(chosen.map((r) => r.product_id), (ids) => api.productTotals(session, toQuery(filters, q), ids), [filters, q]);
   const sheetTotals = chosen.length ? chosenTotals : data;
   const selectedLine = chosen.length
-    ? [String(chosen.length), chosenTotals ? unitsText(chosenTotals.qty) : "", chosenTotals ? `на ${formatMoney(chosenTotals.amount)}` : ""].filter(Boolean)
+    ? [String(chosen.length), chosenTotals ? unitsText(chosenTotals.qty) : "", chosenTotals ? tr("common.for_total", { totalCost: formatMoney(chosenTotals.amount) }) : ""].filter(Boolean)
     : null;
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
@@ -372,12 +373,12 @@ export function Products({ env }: { env: StockEnv }) {
               ? formatMoney(r.price)
               : String(c.render(r) ?? "");
   const cellValue = (c: Column<ProductRow>, r: ProductRow): Cell => (c.key === "qty" ? r.qty : c.key === "price" ? r.price / 100 : cellText(c, r));
-  const subtitle = chosen.length ? "Выбранные товары" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}${filters.stock ? ` · ${name(STOCK, filters.stock)}` : ""}`;
+  const subtitle = chosen.length ? tr("products.selected") : tr("products.whole_list_stock", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS), stock: filters.stock ? ` · ${name(STOCK, filters.stock)}` : "" });
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
-      outputFile(s, s.fileName, buildXlsx("Товары", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Товары · ${subtitle}`), XLSX_MIME);
+      outputFile(s, s.fileName, buildXlsx(tr("common.goods"), shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), tr("common.goods_count", { lines: subtitle })), XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (PDF файлом — веха В8).
@@ -403,25 +404,25 @@ export function Products({ env }: { env: StockEnv }) {
       settings={s}
       storeName={env.me.store_name}
       storeLine=""
-      title="Товары"
+      title={tr("common.goods")}
       subtitle={subtitle}
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
       stamp
-      summary={`Итого: ${sheetRows.length} ${plural(sheetRows.length, FORMS)}${sheetTotals && unitsText(sheetTotals.qty) ? ` · ${unitsText(sheetTotals.qty)}` : ""}${sheetTotals ? ` · на ${formatMoney(sheetTotals.amount)}` : ""}`}
-      sheetName="Товары"
+      summary={tr("products.sheet_total", { sheetRows: sheetRows.length, sheetRows2: plural(sheetRows.length, FORMS), qty: sheetTotals && unitsText(sheetTotals.qty) ? ` · ${unitsText(sheetTotals.qty)}` : "", sheetTotals: sheetTotals ? tr("products.for_amount", { amount: formatMoney(sheetTotals.amount) }) : "" })}
+      sheetName={tr("common.goods")}
     />
   );
 
   return (
     <ListScreen
       offline={link.offline}
-      lead="Каталог товаров: характеристики, размеры, штрихкоды, цены и остатки по местам хранения"
+      lead={tr("products.lead")}
       toolbar={{
         search: search,
         onSearch: setSearch,
-        placeholder: "Поиск: название, артикул или скан штрихкода",
+        placeholder: tr("products.search"),
         filterCount: chips.length,
         filtersOpen: panel,
         onToggleFilters: openPanel,
@@ -451,18 +452,18 @@ export function Products({ env }: { env: StockEnv }) {
             setPanel(false);
           }}
           // Кнопка не меняется — ошибка у полей цены (замечание 81 к b1.6).
-          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
+          showLabel={tr("common.show_count", { count: draftCount ?? data?.count ?? 0, count2: plural(draftCount ?? data?.count ?? 0, FORMS) })}
         >
-          <Choice label="Наличие" all="Все" value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
-          <FilterField label="Категория">
+          <Choice label={tr("products.availability")} all={tr("kit.all")} value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
+          <FilterField label={tr("common.category")}>
             {(id) => (
               <SelectBox id={id} className="uk-fp__input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
-                <option value="">Все</option>
+                <option value="">{tr("kit.all")}</option>
                 {categories
                   .filter((c) => c.types.length > 0)
                   .map((c) => (
                     <optgroup key={c.id} label={c.name}>
-                      <option value={`c:${c.id}`}>{c.name} — все</option>
+                      <option value={`c:${c.id}`}>{c.name} {tr("products.dash_all")}</option>
                       {c.types.map((t) => (
                         <option key={t.id} value={`t:${t.id}`}>
                           {t.name}
@@ -473,11 +474,11 @@ export function Products({ env }: { env: StockEnv }) {
               </SelectBox>
             )}
           </FilterField>
-          <Choice label="Пол" all="Все" value={draft.gender ?? ""} options={GENDERS} onChange={(v) => setDraft({ ...draft, gender: v })} />
-          <Choice label="Сезон" all="Все" value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
-          <FilterField label="Размер">
+          <Choice label={tr("common.gender")} all={tr("kit.all")} value={draft.gender ?? ""} options={GENDERS} onChange={(v) => setDraft({ ...draft, gender: v })} />
+          <Choice label={tr("common.season")} all={tr("kit.all")} value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
+          <FilterField label={tr("kit.size")}>
             {() => (
-              <div className="uk-prod-size-pick" role="group" aria-label="Размеры">
+              <div className="uk-prod-size-pick" role="group" aria-label={tr("common.sizes")}>
                 {sizeChoices(data?.sizes ?? [], scales).map((z) => {
                   const on = sizesOf(draft.size).includes(z);
                   return (
@@ -493,13 +494,13 @@ export function Products({ env }: { env: StockEnv }) {
               </div>
             )}
           </FilterField>
-          <Choice label="Поставщик" all="Все" value={draft.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setDraft({ ...draft, supplier: v })} />
-          <FilterField label="Цена, ₸">
+          <Choice label={tr("common.supplier")} all={tr("kit.all")} value={draft.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setDraft({ ...draft, supplier: v })} />
+          <FilterField label={tr("products.price_tenge")}>
             {(id) => (
               <div className="uk-fp__pair uk-fp__pair--row">
                 {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
-                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder="от" aria-label="Цена от" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
-                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder="до" aria-label="Цена до" aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
+                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.from")} aria-label={tr("products.price_from")} aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
+                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.to_time")} aria-label={tr("products.price_to")} aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
                 {/* Место под ошибку есть всегда — панель не раздвигается (замечание 208). */}
                 <span className="uk-field__error uk-fp__pair-err" role={rangeError(draft) ? "alert" : undefined}>
                   {rangeError(draft) ?? ""}
@@ -507,7 +508,7 @@ export function Products({ env }: { env: StockEnv }) {
               </div>
             )}
           </FilterField>
-          <Choice label="Без продаж" all="Все" value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
+          <Choice label={tr("products.no_sales")} all={tr("kit.all")} value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
         </FilterPanel>
       )}
       chips={chips}
@@ -523,17 +524,17 @@ export function Products({ env }: { env: StockEnv }) {
               <>
                 {can(env, "stock.labels.print") && (
                   <Button variant="text" onClick={openLabels}>
-                    Печать этикеток
+                    {tr("common.print_labels")}
                   </Button>
                 )}
                 {/* Место всем размерам выбранных товаров (ADR-0036 п. 7). */}
                 {can(env, "stock.products.edit") && (
                   <Button variant="text" onClick={() => setPlaceFor(chosen.map((r) => r.product_id))}>
-                    Указать место
+                    {tr("products.set_place")}
                   </Button>
                 )}
                 <Button variant="text" onClick={() => setSelected(new Set())}>
-                  Снять выбор
+                  {tr("common.clear_selection")}
                 </Button>
               </>
             )
@@ -543,10 +544,10 @@ export function Products({ env }: { env: StockEnv }) {
       error={error}
       onRetry={() => void load()}
       loading={data === null}
-      loadingLabel="Загрузка товаров"
+      loadingLabel={tr("products.loading")}
       empty={rows.length === 0}
       filtered={!none}
-      emptyText="Товаров пока нет — они появятся после первого прихода"
+      emptyText={tr("products.none_yet")}
       onClear={filtered ? () => {
         setSearch("");
                       setQ("");
@@ -569,11 +570,11 @@ export function Products({ env }: { env: StockEnv }) {
       )}
       {share && (
         <ShareDialog
-          title="Товары"
+          title={tr("common.goods")}
           subtitle={subtitle}
-          defaultFileName={`Товары_${dmy(today)}`}
+          defaultFileName={tr("products.list_file", { today: dmy(today) })}
           canExcel
-          also={can(env, "stock.labels.print") ? [{ label: "Этикетки", icon: "tag", onClick: openLabels }] : undefined}
+          also={can(env, "stock.labels.print") ? [{ label: tr("common.labels"), icon: "tag", onClick: openLabels }] : undefined}
           preview={sheet}
           onDone={done}
           onClose={() => setShare(false)}
@@ -589,7 +590,7 @@ export function Products({ env }: { env: StockEnv }) {
     >
       <div ref={tableTop}>
           <DataTable
-            caption="Товары"
+            caption={tr("common.goods")}
             sort={sort}
             onSortChange={setSort}
             columns={columns}
@@ -640,24 +641,24 @@ function PlacePanel({ session, count, onSave, onClose }: { session: string; coun
   const options = (zones ?? []).flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code]));
   return (
     <FormPanel
-      title="Указать место"
-      subtitle={`Выбрано: ${count} ${plural(count, ["товар", "товара", "товаров"])} — место всем их размерам`}
+      title={tr("products.set_place")}
+      subtitle={tr("products.set_place_for", { count, count2: plural(count, trForms("common.product_forms")) })}
       onClose={onClose}
       primary={{
-        label: "Сохранить",
+        label: tr("kit.save"),
         disabled: busy || !place,
         onClick: () => {
           setBusy(true);
           setError(null);
           void onSave(place).catch((e: unknown) => {
-            setError(e instanceof Error ? e.message : "Не удалось сохранить место");
+            setError(e instanceof Error ? e.message : tr("common.place_save_failed"));
             setBusy(false);
           });
         },
       }}
     >
-      <PanelRow label="Место" required error={error}>
-        {(id) => (zones === null ? <Skeleton /> : <PickList id={id} label="Место" value={place} options={options} onChange={setPlace} />)}
+      <PanelRow label={tr("common.place")} required error={error}>
+        {(id) => (zones === null ? <Skeleton /> : <PickList id={id} label={tr("common.place")} value={place} options={options} onChange={setPlace} />)}
       </PanelRow>
     </FormPanel>
   );

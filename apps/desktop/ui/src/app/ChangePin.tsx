@@ -5,16 +5,25 @@ import {
   EntryScreen,
 } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
+import { tr } from "../i18n";
 
 const FOUR_DIGITS = /^\d{4}$/;
 
+type PinField = "current" | "next" | "repeat";
+
 /** Проверка до отправки; сервер проверяет то же самое и простые PIN (0000, 1234…). */
 export function validateNewPin(current: string, next: string, repeat: string): string | null {
-  if (!FOUR_DIGITS.test(current)) return "Введите текущий PIN-код — 4 цифры";
-  if (!FOUR_DIGITS.test(next)) return "Новый PIN-код — ровно 4 цифры";
-  if (next !== repeat) return "Новый PIN-код и повтор не совпадают";
-  if (next === current) return "Новый PIN-код совпадает с текущим";
+  if (!FOUR_DIGITS.test(current)) return tr("app.enter_current_pin");
+  if (!FOUR_DIGITS.test(next)) return tr("app.new_pin_4_digits");
+  if (next !== repeat) return tr("app.pin_repeat_mismatch");
+  if (next === current) return tr("app.new_pin_same_as_current");
   return null;
+}
+
+/** Поле, к которому относится ошибка `validateNewPin`. */
+export function pinField(current: string, next: string, repeat: string): PinField {
+  if (!FOUR_DIGITS.test(current)) return "current";
+  return FOUR_DIGITS.test(next) && next !== repeat ? "repeat" : "next";
 }
 
 /**
@@ -37,18 +46,20 @@ export function ChangePinForm({
   const [current, setCurrent] = useState(knownCurrent ?? "");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  // Ошибка — у своего поля (замечание 6 к b1.5): неверный текущий — у текущего, «не совпадают» — у повтора,
+  // остальное — у нового PIN-кода.
+  const [{ error, at }, setProblem] = useState<{ error: string | null; at: PinField }>({ error: null, at: "next" });
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = validateNewPin(current, next, repeat);
     if (problem) {
-      setError(problem);
+      setProblem({ error: problem, at: pinField(current, next, repeat) });
       return;
     }
     setBusy(true);
-    setError(null);
+    setProblem({ error: null, at: "next" });
     try {
       await api.changePin(session, current, next);
       onDone();
@@ -57,37 +68,30 @@ export function ChangePinForm({
       if (knownCurrent === null) setCurrent("");
       setNext("");
       setRepeat("");
-      setError(err instanceof RequestError ? err.message : "Не удалось сменить PIN-код");
+      const validation = err instanceof RequestError && err.code === "validation";
+      setProblem({
+        error: err instanceof RequestError ? err.message : tr("app.pin_change_failed"),
+        at: knownCurrent === null && !validation ? "current" : "next",
+      });
     } finally {
       setBusy(false);
     }
   };
 
-  // Ошибка — у своего поля (замечание 6 к b1.5): неверный текущий — у текущего, «не совпадают» — у повтора,
-  // остальное — у нового PIN-кода.
-  const at: "current" | "next" | "repeat" | null = !error
-    ? null
-    : /ещё раз|не совпада/i.test(error)
-      ? "repeat"
-      : /совпадает с текущ/i.test(error)
-        ? "next"
-      : knownCurrent === null && (/текущ|временн|неверн/i.test(error) || !/нов|0000|1234|прост|цифр/i.test(error))
-        ? "current"
-        : "next";
   return (
     <form className="uk-pin-form" onSubmit={submit}>
       {knownCurrent === null && (
-        <PinRow label={forced ? "Временный PIN-код" : "Текущий PIN-код"} value={current} onChange={setCurrent} autoFocus error={at === "current" ? error : null} />
+        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={setCurrent} autoFocus error={at === "current" ? error : null} />
       )}
-      <PinRow label="Новый PIN-код" value={next} onChange={setNext} autoFocus={knownCurrent !== null} error={at === "next" ? error : null} />
-      <PinRow label="Новый PIN-код ещё раз" value={repeat} onChange={setRepeat} error={at === "repeat" ? error : null} />
+      <PinRow label={tr("app.new_pin")} value={next} onChange={setNext} autoFocus={knownCurrent !== null} error={at === "next" ? error : null} />
+      <PinRow label={tr("app.new_pin_again")} value={repeat} onChange={setRepeat} error={at === "repeat" ? error : null} />
       <span className="uk-field__hint">
-        4 цифры. Не используйте 0000, 1234 и дату рождения. Забыли текущий — попросите управляющего сбросить PIN-код.
+        {tr("app.pin_hint")}
       </span>
       <div className="uk-dialog__actions">
-        <Button onClick={onCancel}>{forced ? "Сменить пользователя" : "Отмена"}</Button>
+        <Button onClick={onCancel}>{forced ? tr("app.change_user") : tr("kit.cancel")}</Button>
         <Button type="submit" variant="primary" disabled={busy}>
-          {busy ? "Сохранение…" : "Сохранить"}
+          {busy ? tr("app.saving") : tr("kit.save")}
         </Button>
       </div>
     </form>
@@ -97,7 +101,7 @@ export function ChangePinForm({
 /** Экран после входа по временному PIN: без нового PIN-кода дальше нельзя (ТЗ 6.2 `pin_temporary`). */
 export function ForcedPinChange(props: { session: string; knownCurrent: string | null; onDone: () => void; onSwitchUser: () => void }) {
   return (
-    <EntryScreen brand={false} title="Задайте свой PIN-код" lead="Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.">
+    <EntryScreen brand={false} title={tr("app.set_own_pin")} lead={tr("app.temporary_pin_hint")}>
         <div className="uk-card uk-form-card">
           <ChangePinForm
             session={props.session}

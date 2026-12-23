@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Skeleton } from "./components";
+import { tr } from "./i18n";
 
 // Документ по макетам Receipt / ReceiptDone / WriteoffDoc / RevalueDoc.
 
@@ -79,7 +80,7 @@ export function DocSection({ title, tools, label, children }: { title: string; t
 export function DocTotals({ items, note, empty }: { items: { label: string; value: string }[]; note?: string; empty?: boolean }) {
   if (empty) return null;
   return (
-    <section className="uk-dt" aria-label="Итоги">
+    <section className="uk-dt" aria-label={tr("kit.totals")}>
       {note && <span className="uk-dt__note">{note}</span>}
       {items.map((t) => (
         <span key={t.label} className="uk-dt__item">
@@ -99,7 +100,7 @@ export function ProductCell({ name, article, photo }: { name: string; article: s
       </span>
       <span className="uk-pc__text">
         <span className="uk-pc__name">{name}</span>
-        <span className="uk-pc__art">арт. {article}</span>
+        <span className="uk-pc__art">{tr("kit.article_abbr")} {article}</span>
       </span>
     </span>
   );

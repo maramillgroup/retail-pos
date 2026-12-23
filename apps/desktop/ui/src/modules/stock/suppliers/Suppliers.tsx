@@ -34,16 +34,17 @@ import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { SupplierPanel } from "./SupplierPanel";
 import { PrintArea } from "../../../app/PrintArea";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Поставщики (макет Suppliers, ТЗ 9.4, ADR-0016): поиск, фильтры «Город» и «Приходы», «Найдено · закуп за
  * год», таблица со сводкой приходов, ⚙, «Поделиться», «+ Новый поставщик», карточка в боковой панели.
  */
 
-const FORMS: [string, string, string] = ["поставщик", "поставщика", "поставщиков"];
+const FORMS: [string, string, string] = trForms("suppliers.forms");
 const RECEIPTS: [string, string][] = [
-  ["year", "Были за год"],
-  ["none", "Не было за год"],
+  ["year", tr("suppliers.had_year")],
+  ["none", tr("suppliers.none_year")],
 ];
 const LIST = "suppliers";
 
@@ -92,7 +93,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
       setPage(0);
     } catch (e) {
       if (my !== loadSeq.current) return;
-      const t = errorText(envRef.current, e, "Не удалось загрузить поставщиков");
+      const t = errorText(envRef.current, e, tr("suppliers.load_failed"));
       if (t) setError(t);
     }
   }, [session, q, filters]);
@@ -117,23 +118,23 @@ export function Suppliers({ env }: { env: StockEnv }) {
   }, [panelOpen, draft, session, q]);
 
   const columns: Column<SupplierRow>[] = [
-    { key: "name", title: "Поставщик", sortValue: (r) => r.supplier.name, render: (r) => r.supplier.name },
-    { key: "tax", hideBelow: 900, title: "БИН / ИИН", render: (r) => r.supplier.tax_id ?? "—" },
-    { key: "contact", hideBelow: 760, title: "Контакт", sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
-    { key: "phone", title: "Телефон", render: (r) => formatPhone(r.supplier.phone) || "—" },
-    { key: "city", hideBelow: 760, title: "Город", sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
-    { key: "receipts", title: "Приходов", sortValue: (r) => r.receipts, render: (r) => r.receipts || "—" },
+    { key: "name", title: tr("common.supplier"), sortValue: (r) => r.supplier.name, render: (r) => r.supplier.name },
+    { key: "tax", hideBelow: 900, title: tr("common.bin_iin"), render: (r) => r.supplier.tax_id ?? "—" },
+    { key: "contact", hideBelow: 760, title: tr("suppliers.contact"), sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
+    { key: "phone", title: tr("suppliers.phone"), render: (r) => formatPhone(r.supplier.phone) || "—" },
+    { key: "city", hideBelow: 760, title: tr("suppliers.city"), sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
+    { key: "receipts", title: tr("suppliers.receipts_qty"), sortValue: (r) => r.receipts, render: (r) => r.receipts || "—" },
     ...(seeCost
       ? [
           {
             key: "cost",
-            title: "Закуп за год",
+            title: tr("suppliers.purchases_year"),
             sortValue: (r: SupplierRow) => r.year_cost ?? 0,
             render: (r: SupplierRow) => <b>{r.year_cost ? formatMoney(r.year_cost) : "—"}</b>,
           },
         ]
       : []),
-    { key: "last", hideBelow: 1000, title: "Последний приход", sortValue: (r) => r.last_receipt ?? "", render: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
+    { key: "last", hideBelow: 1000, title: tr("suppliers.last_receipt"), sortValue: (r) => r.last_receipt ?? "", render: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
     const d = { order: columns.map((c) => c.key), hidden: [] as string[], perPage: 50 };
@@ -152,19 +153,19 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const chosen = rows.filter((r) => selected.has(r.supplier.id));
   const chips = [
     ...(filters.city ? [{ key: "city", label: filters.city, onRemove: () => setFilters({ ...filters, city: "" }) }] : []),
-    ...(filters.receipts ? [{ key: "receipts", label: `Приходы: ${RECEIPTS.find(([k]) => k === filters.receipts)?.[1].toLowerCase() ?? ""}`, onRemove: () => setFilters({ ...filters, receipts: "" }) }] : []),
+    ...(filters.receipts ? [{ key: "receipts", label: tr("suppliers.receipts_named", { receipts: RECEIPTS.find(([k]) => k === filters.receipts)?.[1].toLowerCase() ?? "" }), onRemove: () => setFilters({ ...filters, receipts: "" }) }] : []),
   ];
   const filtered = chips.length > 0 || q.trim() !== "";
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<SupplierRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<SupplierRow>, r: SupplierRow): string => (c.key === "cost" ? (r.year_cost ? formatMoney(r.year_cost) : "—") : String(c.render(r) ?? ""));
   const cellValue = (c: Column<SupplierRow>, r: SupplierRow): Cell => (c.key === "cost" ? (r.year_cost === null ? null : r.year_cost / 100) : c.key === "receipts" ? r.receipts : cellText(c, r));
-  const subtitle = chosen.length ? "Выбранные поставщики" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
+  const subtitle = chosen.length ? tr("suppliers.selected") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
-      outputFile(s, s.fileName, buildXlsx("Поставщики", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Поставщики · ${subtitle}`), XLSX_MIME);
+      outputFile(s, s.fileName, buildXlsx(tr("common.suppliers"), shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), tr("suppliers.subtitle", { subtitle })), XLSX_MIME);
       return;
     }
     setPrinting(s);
@@ -182,24 +183,24 @@ export function Suppliers({ env }: { env: StockEnv }) {
       settings={s}
       storeName={env.me.store_name}
       storeLine=""
-      title="Поставщики"
+      title={tr("common.suppliers")}
       subtitle={subtitle}
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
       stamp
-      sheetName="Поставщики"
+      sheetName={tr("common.suppliers")}
     />
   );
 
   return (
     <ListScreen
       offline={link.offline}
-      lead="Поставщики товара: реквизиты и контакты. Поставщик выбирается в приходе; по нему видны приходы и сумма закупа"
+      lead={tr("suppliers.lead")}
       toolbar={{
         search,
         onSearch: setSearch,
-        placeholder: "Поиск: название, БИН, контакт, телефон",
+        placeholder: tr("suppliers.search"),
         filterCount: chips.length,
         filtersOpen: panelOpen,
         onToggleFilters: () => {
@@ -221,7 +222,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
         ),
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
-        plus: canEdit ? <PlusButton label="Новый поставщик" items={[{ label: "Новый поставщик", onClick: () => setCard("new") }]} /> : undefined,
+        plus: canEdit ? <PlusButton label={tr("suppliers.new")} items={[{ label: tr("suppliers.new"), onClick: () => setCard("new") }]} /> : undefined,
       }}
       filters={
         panelOpen && (
@@ -233,22 +234,22 @@ export function Suppliers({ env }: { env: StockEnv }) {
               setFilters(draft);
               setPanelOpen(false);
             }}
-            showLabel={`Показать ${draftCount ?? data?.rows.length ?? 0} ${plural(draftCount ?? data?.rows.length ?? 0, FORMS)}`}
+            showLabel={tr("common.show_count", { count: draftCount ?? data?.rows.length ?? 0, count2: plural(draftCount ?? data?.rows.length ?? 0, FORMS) })}
           >
-            <FilterField label="Город">
+            <FilterField label={tr("suppliers.city")}>
               {(id) => (
                 <SelectBox id={id} className="uk-fp__input" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
-                  <option value="">Все</option>
+                  <option value="">{tr("kit.all")}</option>
                   {(data?.cities ?? []).map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </SelectBox>
               )}
             </FilterField>
-            <FilterField label="Приходы">
+            <FilterField label={tr("common.receipts")}>
               {(id) => (
                 <SelectBox id={id} className="uk-fp__input" value={draft.receipts} onChange={(e) => setDraft({ ...draft, receipts: e.target.value })}>
-                  <option value="">Любые</option>
+                  <option value="">{tr("common.any_plural")}</option>
                   {RECEIPTS.map(([v, t]) => (
                     <option key={v} value={v}>
                       {t}
@@ -266,7 +267,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
           <FoundLine
             filtered={filtered}
             count={`${data.count} ${plural(data.count, FORMS)}`}
-            rest={data.year_cost !== null && seeCost ? [`сумма закупок за год ${formatMoney(data.year_cost)}`] : []}
+            rest={data.year_cost !== null && seeCost ? [tr("suppliers.year_cost", { yearCost: formatMoney(data.year_cost) })] : []}
             selected={chosen.length ? [String(chosen.length)] : null}
           />
         )
@@ -274,14 +275,14 @@ export function Suppliers({ env }: { env: StockEnv }) {
       error={error}
       onRetry={() => void load()}
       loading={data === null}
-      loadingLabel="Загрузка поставщиков"
+      loadingLabel={tr("suppliers.loading")}
       empty={rows.length === 0}
       filtered={filtered}
-      emptyText="Поставщиков пока нет"
+      emptyText={tr("suppliers.none_yet")}
       emptyAction={
         canEdit ? (
           <Button variant="primary" onClick={() => setCard("new")}>
-            + Новый поставщик
+            {tr("common.new_supplier_plus")}
           </Button>
         ) : undefined
       }
@@ -310,7 +311,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
         />
       )}
       {share && (
-        <ShareDialog title="Поставщики" subtitle={subtitle} defaultFileName={`Поставщики_${dmy(today)}`} canExcel preview={sheet} onDone={done} onClose={() => setShare(false)} />
+        <ShareDialog title={tr("common.suppliers")} subtitle={subtitle} defaultFileName={tr("suppliers.file", { today: dmy(today) })} canExcel preview={sheet} onDone={done} onClose={() => setShare(false)} />
       )}
       {printing &&
         <PrintArea className="uk-print-area--sheet">
@@ -321,7 +322,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
       }
     >
         <DataTable
-          caption="Поставщики"
+          caption={tr("common.suppliers")}
           sort={sort}
           onSortChange={setSort}
           columns={columns}

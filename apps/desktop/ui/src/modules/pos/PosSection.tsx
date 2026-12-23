@@ -80,10 +80,11 @@ import {
   type StockProduct,
 } from "../../api/client";
 import { useLink } from "../../api/link";
-import { t } from "../../i18n";
+import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
+import { tr, trForms } from "../../i18n";
 
 /**
  * Касса — строго по макету RMK, кассовый размер (ТЗ §9.1; ADR-0038, ADR-0041): открытие смены → продажа (скан или поиск
@@ -97,14 +98,13 @@ export interface PosEnv {
   onLock: (reason: string | null) => void;
 }
 
-const CHECK_FORMS: [string, string, string] = ["чек", "чека", "чеков"];
-const PAIR_FORMS: [string, string, string] = ["позиция", "позиции", "позиций"];
+const CHECK_FORMS: [string, string, string] = trForms("common.check_forms");
+const PAIR_FORMS: [string, string, string] = trForms("pos.position_forms");
 /** Бейдж сотрудника: «B» + 11 символов (ТЗ 7.7). */
 const BADGE = /^B[0-9A-Z]{11}$/;
 /** Штрихкод чека: «99» + номер из 10 цифр (ADR-0040 п. 2). */
 const CHECK_CODE = /^99\d{10}$/;
-const PAY_TEXT: Record<string, string> = { cash: "Наличные", card: "Карта", mixed: "Смешанная" };
-const OTHER = "другое";
+const PAY_TEXT: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") };
 
 type Pay = "cash" | "card" | "mixed";
 
@@ -128,7 +128,7 @@ function errText(env: PosEnv, e: unknown, fallback: string): string | null {
     env.onLock(null);
     return null;
   }
-  if (e instanceof RequestError && e.offline) return "Нет связи с сервером — повторите, когда связь вернётся";
+  if (e instanceof RequestError && e.offline) return tr("pos.offline_retry_later");
   return e instanceof RequestError ? e.message : fallback;
 }
 
@@ -138,7 +138,7 @@ function confirmation(by: ConfirmBy): Confirmation {
 
 /** Номер чека: продажа — «418», возврат — своя серия «2‑В» (замечание 276). */
 function checkNo(kind: string, n: number | null): string {
-  return n === null ? "" : kind === "return" ? `${n}‑В` : String(n);
+  return n === null ? "" : kind === "return" ? tr("pos.return_no", { n }) : String(n);
 }
 
 /** Штрихкод номера чека продажи: «99» + номер из 10 цифр (ADR-0040 п. 2). */
@@ -157,9 +157,9 @@ function sizeOf(l: { name: string; size_label: string | null }): string {
 
 /** Причины из справочника с «Другое» в конце (замечание 286). */
 function reasonOptions(list: ReasonView[]): [string, string][] {
-  const rest = list.filter((r) => r.name !== OTHER).map((r): [string, string] => [r.id, cap(r.name)]);
-  const other = list.find((r) => r.name === OTHER);
-  return other ? [...rest, [other.id, "Другое"]] : rest;
+  const rest = list.filter((r) => r.name !== REASON_OTHER).map((r): [string, string] => [r.id, cap(r.name)]);
+  const other = list.find((r) => r.name === REASON_OTHER);
+  return other ? [...rest, [other.id, tr("kit.other")]] : rest;
 }
 
 /** Enter в окне — главное действие окна (кроме кнопок и списков: у них Enter свой). */
@@ -188,7 +188,7 @@ export function PosSection(env: PosEnv) {
     try {
       setPos(await api.posState(env.session));
     } catch (e) {
-      setError(errText(env, e, "Не удалось загрузить кассу"));
+      setError(errText(env, e, tr("pos.load_failed")));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [env.session]);
@@ -220,7 +220,7 @@ function BadgeField({ onBy, skip }: { onBy: (by: Confirmation) => Promise<void>;
       setV("");
       setWho(null);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Не удалось");
+      setErr(e instanceof Error ? e.message : tr("pos.failed"));
     }
   };
   const submit = async () => {
@@ -230,21 +230,21 @@ function BadgeField({ onBy, skip }: { onBy: (by: Confirmation) => Promise<void>;
       try {
         setWho((await api.lockScreenUsers(prefs.deviceToken() ?? "")).filter((u) => !skip.includes(u.user_id)));
       } catch {
-        setErr("Не удалось загрузить сотрудников — отсканируйте бейдж");
+        setErr(tr("pos.staff_load_failed_scan"));
       }
       return;
     }
-    setErr("Отсканируйте бейдж или введите PIN-код из 4 цифр");
+    setErr(tr("pos.scan_or_pin_4"));
   };
   return (
     <>
       <PosField
-        label="Бейдж или PIN"
+        label={tr("pos.badge_or_pin")}
         hideLabel
         size="badge"
         type="password"
         autoComplete="off"
-        placeholder="Отсканируйте бейдж или введите PIN-код"
+        placeholder={tr("pos.scan_or_pin")}
         value={v}
         error={err}
         onChange={(e) => {
@@ -260,9 +260,9 @@ function BadgeField({ onBy, skip }: { onBy: (by: Confirmation) => Promise<void>;
       />
       {who && (
         <>
-          <PosLabel>Чей PIN-код?</PosLabel>
+          <PosLabel>{tr("pos.whose_pin")}</PosLabel>
           {who.length === 0 ? (
-            <PosNote small>Все сотрудники уже на смене</PosNote>
+            <PosNote small>{tr("pos.all_on_shift")}</PosNote>
           ) : (
             <div className="uk-rmk__bills">
               {who.map((u) => (
@@ -294,14 +294,14 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
     const empty = cash.trim() === "";
     if (empty && !zero) return setAsk(true);
     const v = empty ? 0 : parseMoneyField(cash, rules);
-    if (v === null) return setError("Введите сумму наличных в кассе");
+    if (v === null) return setError(tr("pos.enter_till_cash"));
     setAsk(false);
     setBusy(true);
     setError(null);
     try {
       onOpened(await api.openShift(env.session, v, crew.map((c) => c.by)));
     } catch (e) {
-      setError(errText(env, e, "Не удалось открыть смену"));
+      setError(errText(env, e, tr("pos.shift_open_failed")));
     } finally {
       setBusy(false);
     }
@@ -310,31 +310,31 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
   return (
     <div className="uk-rmk" data-mode="sale">
       <PosModal
-        title="Открытие смены"
+        title={tr("pos.shift_opening")}
         center
         aside={
           <PosButton kind="link" onClick={() => (window.location.hash = "#/home")}>
-            ‹ На главную
+            {tr("pos.back_home")}
           </PosButton>
         }
       >
         <PosNote>{today}</PosNote>
-        <PosLabel>Состав смены</PosLabel>
-        <PosNote>Каждый сотрудник регистрирует начало работы: сканирует бейдж или вводит PIN-код. Первый открывает смену. Табель заполняется автоматически.</PosNote>
+        <PosLabel>{tr("pos.shift_crew")}</PosLabel>
+        <PosNote>{tr("pos.shift_crew_hint")}</PosNote>
         <BadgeField
           skip={[env.me.user_id, ...crew.map((c) => c.person.user_id)]}
           onBy={async (by) => {
             const person = await api.identifyStaff(env.session, by);
-            if (person.user_id === env.me.user_id || crew.some((c) => c.person.user_id === person.user_id)) throw new Error(`${person.name} уже в списке`);
+            if (person.user_id === env.me.user_id || crew.some((c) => c.person.user_id === person.user_id)) throw new Error(tr("pos.already_listed", { person: person.name }));
             setCrew((c) => [...c, { by, person }]);
           }}
         />
-        <PosStaff name={env.me.display_name} note="откроет смену" />
+        <PosStaff name={env.me.display_name} note={tr("pos.will_open_shift")} />
         {crew.map((c) => (
-          <PosStaff key={c.person.user_id} name={c.person.name} note={c.by.by === "badge" ? "бейдж" : "PIN-код"} />
+          <PosStaff key={c.person.user_id} name={c.person.name} note={c.by.by === "badge" ? tr("pos.badge_word") : tr("kit.pin")} />
         ))}
         <PosField
-          label="Наличные в кассе на начало (размен)"
+          label={tr("pos.start_cash")}
           strong
           money
           value={cash}
@@ -345,10 +345,10 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
             setAsk(false);
           }}
         />
-        {pos.cash_suggested !== null && <PosNote small>Прошлую смену закрыли с разменом {formatMoney(pos.cash_suggested)} — подставлено автоматически</PosNote>}
-        {ask && <PosAsk text="Размен не указан. Открыть смену с 0 ₸ в кассе?" okLabel="Открыть с 0 ₸" onYes={() => void open(true)} onNo={() => setAsk(false)} />}
+        {pos.cash_suggested !== null && <PosNote small>{tr("pos.last_shift_float")} {formatMoney(pos.cash_suggested)} {tr("pos.auto_filled")}</PosNote>}
+        {ask && <PosAsk text={tr("pos.no_float_question")} okLabel={tr("pos.open_with_zero")} onYes={() => void open(true)} onNo={() => setAsk(false)} />}
         <PosButton kind="open" disabled={busy} onClick={() => void open(false)}>
-          Открыть смену
+          {tr("pos.open_shift")}
         </PosButton>
       </PosModal>
     </div>
@@ -427,7 +427,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
         .then((r) => {
           if (live) setQuote(r);
         })
-        .catch((e: unknown) => live && setNotice({ kind: "error", text: errText(env, e, "Не удалось посчитать чек") ?? "" }));
+        .catch((e: unknown) => live && setNotice({ kind: "error", text: errText(env, e, tr("pos.check_calc_failed")) ?? "" }));
     }, 100);
     return () => {
       live = false;
@@ -482,7 +482,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
     setNoStock(null);
     setQ("");
     setFound([]);
-    setNotice({ kind: "ok", text: `Добавлено: ${label}` });
+    setNotice({ kind: "ok", text: tr("pos.added", { label }) });
   };
 
   // Бейдж в поле скана — продавец (ADR-0041); не на смене — сначала на смену.
@@ -493,9 +493,9 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       if (!pos.staff.some((s) => s.user_id === p.user_id)) setPos(await api.addStaff(env.session, by));
       setSeller(p.user_id);
       setSellerErr(null);
-      setNotice({ kind: "ok", text: `Продавец: ${p.name}` });
+      setNotice({ kind: "ok", text: tr("pos.seller_named", { p: p.name }) });
     } catch (e) {
-      const t = errText(env, e, "Бейдж не найден");
+      const t = errText(env, e, tr("pos.badge_not_found"));
       if (t) setNotice({ kind: "error", text: t });
     }
   };
@@ -510,7 +510,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       try {
         setModal({ kind: "return", check: await api.checkByCode(env.session, code) });
       } catch (e) {
-        if (errText(env, e, "") !== null) setNotice({ kind: "error", text: `Чек по штрихкоду ${code} не найден` });
+        if (errText(env, e, "") !== null) setNotice({ kind: "error", text: tr("pos.check_by_code_not_found", { code }) });
       }
       return;
     }
@@ -519,7 +519,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
       // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
-      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: `Штрихкод ${code} не найден` });
+      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: tr("pos.barcode_missing", { code }) });
     }
   };
   useScanner((code) => void scan(code), modal === null);
@@ -539,12 +539,12 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
     if (!quote || lines.length === 0) return;
     // Двое и больше на смене — без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
     if (pos.staff.length >= 2 && !seller) {
-      setSellerErr("Выберите продавца — на смене несколько сотрудников");
+      setSellerErr(tr("pos.choose_seller"));
       document.getElementById("pos-seller")?.focus();
       return;
     }
     if (pay === "mixed" && (partT === null || partT <= 0 || partT >= quote.total))
-      return setNotice({ kind: "error", text: "Смешанная оплата: введите, сколько наличными — меньше суммы чека" });
+      return setNotice({ kind: "error", text: tr("pos.mixed_enter_cash") });
     if (quote.shortages.length > 0 && !noStock) return setModal({ kind: "nostock" });
     setModal({ kind: "pay" });
   };
@@ -564,9 +564,9 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       reset();
       await refresh();
       setModal(null);
-      setToast("Чек отложен. Продолжить — «Отложенные» (F4)");
+      setToast(tr("pos.check_held"));
     } catch (e) {
-      setNotice({ kind: "error", text: errText(env, e, "Не удалось отложить чек") ?? "" });
+      setNotice({ kind: "error", text: errText(env, e, tr("pos.hold_failed")) ?? "" });
     }
   };
   const resume = async (s: CheckSummary) => {
@@ -576,9 +576,9 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: 0 })));
       setCheckId(c.id);
       setModal(null);
-      setToast("Отложенный чек открыт");
+      setToast(tr("pos.held_opened"));
     } catch (e) {
-      setNotice({ kind: "error", text: errText(env, e, "Не удалось открыть отложенный чек") ?? "" });
+      setNotice({ kind: "error", text: errText(env, e, tr("pos.held_open_failed")) ?? "" });
     }
   };
 
@@ -626,7 +626,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
   const view = (sku: string) => quote?.lines.find((x) => x.sku_id === sku);
   const cart: PosLine[] = lines.map((l, i) => {
     const v = view(l.sku_id);
-    const stock = !v ? "" : v.stock < l.qty ? `нет на складе: есть ${Math.max(v.stock, 0)}` : v.stock === l.qty ? "последняя штука" : `в магазине ${v.stock}`;
+    const stock = !v ? "" : v.stock < l.qty ? tr("pos.not_in_stock_have", { stock: Math.max(v.stock, 0) }) : v.stock === l.qty ? tr("pos.last_piece") : tr("pos.in_store", { stock: v.stock });
     return {
       key: l.sku_id,
       n: i + 1,
@@ -648,22 +648,22 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
           <>
             {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи и четыре значка с
                 подсказками; на узком окне — точка и ☰ с теми же пунктами. Колокольчика в кассе нет. */}
-            <PosBack label="На главную" onClick={() => (window.location.hash = "#/home")} />
-            <h1>{t("pos.title.sale")}</h1>
+            <PosBack label={tr("pos.to_home")} onClick={() => (window.location.hash = "#/home")} />
+            <h1>{tr("pos.title.sale")}</h1>
             <PosFill />
             <PosLink online={!link.offline} />
             <span className="uk-rmk__icons uk-rmk__wide-only">
-              <PosBarIcon icon="user" label="Состав смены" onClick={() => setModal({ kind: "crew" })} />
-              <PosBarIcon icon="info" label="Отчёт о смене" onClick={() => setModal({ kind: "report" })} />
-              <PosBarIcon icon="lock" label="Заблокировать кассу" onClick={() => env.onLock("Касса заблокирована. Смена открыта — войдите, чтобы продолжить")} />
-              {can("pos.shift.open_close") && <PosBarIcon icon="exit" label="Закрыть смену" onClick={() => setModal({ kind: "close" })} />}
+              <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
+              <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />
+              <PosBarIcon icon="lock" label={tr("pos.lock_till")} onClick={() => env.onLock(tr("pos.till_locked"))} />
+              {can("pos.shift.open_close") && <PosBarIcon icon="exit" label={tr("pos.close_shift")} onClick={() => setModal({ kind: "close" })} />}
             </span>
             <PosMenu
               items={[
-                { text: "Состав смены", onClick: () => setModal({ kind: "crew" }) },
-                { text: "Отчёт о смене", onClick: () => setModal({ kind: "report" }) },
-                { text: "Заблокировать кассу", onClick: () => env.onLock("Касса заблокирована. Смена открыта — войдите, чтобы продолжить") },
-                ...(can("pos.shift.open_close") ? [{ text: "Закрыть смену", danger: true, separated: true, onClick: () => setModal({ kind: "close" }) }] : []),
+                { text: tr("pos.shift_crew"), onClick: () => setModal({ kind: "crew" }) },
+                { text: tr("pos.shift_report"), onClick: () => setModal({ kind: "report" }) },
+                { text: tr("pos.lock_till"), onClick: () => env.onLock(tr("pos.till_locked")) },
+                ...(can("pos.shift.open_close") ? [{ text: tr("pos.close_shift"), danger: true, separated: true, onClick: () => setModal({ kind: "close" }) }] : []),
               ]}
             />
           </>
@@ -685,13 +685,13 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
                       <PosResult
                         key={p.product_id}
                         name={p.name}
-                        meta={`${formatMoney(p.sale_price)} · арт. ${p.article}`}
+                        meta={tr("common.price_article", { salePrice: formatMoney(p.sale_price), article: p.article })}
                         sizes={p.skus.map((s) => (
                           <PosSize
                             key={s.sku_id}
                             label={s.qty > 0 ? `${s.size_label ?? "—"} · ${s.qty}` : (s.size_label ?? "—")}
                             none={s.qty <= 0}
-                            ariaLabel={`${p.name}, размер ${s.size_label ?? "—"}${s.qty > 0 ? `, в магазине ${s.qty}` : ", нет в магазине"}`}
+                            ariaLabel={tr("pos.product_size", { p: p.name, sizeLabel: s.size_label ?? "—", qty: s.qty > 0 ? tr("pos.in_store_suffix", { qty: s.qty }) : tr("pos.none_in_store_suffix") })}
                             onClick={() => add(s.sku_id, `${p.name} · ${s.size_label ?? "—"}`)}
                           />
                         ))}
@@ -699,7 +699,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
                     ))}
                   </PosResults>
                 ) : searching ? (
-                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? "Ищем…" : notFoundText(q)} />
+                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? tr("pos.searching") : notFoundText(q)} />
                 ) : undefined
               }
             />
@@ -716,13 +716,13 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
         side={
           <>
             <PosCard>
-              <PosLabel htmlFor="pos-seller">Продавец</PosLabel>
+              <PosLabel htmlFor="pos-seller">{tr("common.seller")}</PosLabel>
               <PickList
                 id="pos-seller"
-                label="Продавец"
+                label={tr("common.seller")}
                 value={seller}
-                placeholder="не выбран"
-                options={[["", "не выбран"], ...pos.staff.map((s): [string, string] => [s.user_id, s.name])]}
+                placeholder={tr("common.not_selected")}
+                options={[["", tr("common.not_selected")], ...pos.staff.map((s): [string, string] => [s.user_id, s.name])]}
                 invalid={Boolean(sellerErr)}
                 onChange={(v) => {
                   setSeller(v);
@@ -733,34 +733,34 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
             </PosCard>
             <PosCard>
               {/* «Позиций» — строки чека (замечание 280). */}
-              <PosRow label="Позиций" value={String(lines.length)} />
-              <PosRow label="Скидка" value={quote && quote.discount_total > 0 ? `−${formatMoney(quote.discount_total)}` : formatMoney(0)} />
-              <PosTotal label="Итого" value={formatMoney(total)} />
+              <PosRow label={tr("pos.positions")} value={String(lines.length)} />
+              <PosRow label={tr("kit.discount")} value={quote && quote.discount_total > 0 ? `−${formatMoney(quote.discount_total)}` : formatMoney(0)} />
+              <PosTotal label={tr("kit.total")} value={formatMoney(total)} />
             </PosCard>
             <PosPayMethods
               value={pay}
               onChange={setPay}
               options={[
-                ["cash", "Наличные", "F9"],
-                ["card", "Карта", "F10"],
-                ["mixed", "Смешанная", "F11"],
+                ["cash", tr("common.cash"), "F9"],
+                ["card", tr("common.card"), "F10"],
+                ["mixed", tr("common.mixed"), "F11"],
               ] as const}
             />
             {pay === "mixed" && (
               <div className="uk-rmk__mixed">
-                <PosField label="Наличными" size={44} money value={part} onChange={(e) => setPart(e.target.value)} />
-                <PosField label="Картой" size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : "остальное"} />
+                <PosField label={tr("common.in_cash")} size={44} money value={part} onChange={(e) => setPart(e.target.value)} />
+                <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : tr("pos.the_rest")} />
               </div>
             )}
-            <PosPay label={`Оплатить ${formatMoney(total)}`} disabled={!quote || lines.length === 0} onClick={payNow} />
+            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0} onClick={payNow} />
           </>
         }
         keys={
           <>
-            {can("pos.return") && <PosKey label="Возврат" keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
-            <PosKey label={`Отложенные · ${held.length}`} keyName="F4" onClick={() => setModal({ kind: "held" })} />
-            <PosKey label="История" keyName="F7" onClick={() => setModal({ kind: "history" })} />
-            {can("pos.cash_in_out") && <PosKey label="Внесение / изъятие" keyName="F8" onClick={() => setModal({ kind: "cash" })} />}
+            {can("pos.return") && <PosKey label={tr("common.return")} keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
+            <PosKey label={tr("pos.held_count", { held: held.length })} keyName="F4" onClick={() => setModal({ kind: "held" })} />
+            <PosKey label={tr("common.history")} keyName="F7" onClick={() => setModal({ kind: "history" })} />
+            {can("pos.cash_in_out") && <PosKey label={tr("pos.cash_in_out")} keyName="F8" onClick={() => setModal({ kind: "cash" })} />}
           </>
         }
       />
@@ -794,9 +794,9 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       {modal?.kind === "done" && <DoneDialog env={env} check={modal.check} onClose={() => setModal(null)} />}
       {modal?.kind === "nostock" && quote && (
         <PosConfirm
-          title="Нет на складе"
-          text={`${quote.shortages.map((s) => `${sizeOf(s)}: на складе ${Math.max(s.have, 0)}, в чеке ${s.need}`).join("; ")}. Продать всё равно? Подтверждает сотрудник с правом «Продажа без остатка».`}
-          okLabel="Продать"
+          title={tr("pos.not_in_stock")}
+          text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: sizeOf(s), have: Math.max(s.have, 0), need: s.need })).join("; ") })}
+          okLabel={tr("pos.sell")}
           onConfirm={async (by) => {
             setNoStock(confirmation(by));
             setModal({ kind: "pay" });
@@ -819,27 +819,27 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
         />
       )}
       {modal?.kind === "held" && (
-        <PosModal title="Отложенные чеки" width={640} onClose={() => setModal(null)}>
-          <PosNote>Отложите чек, чтобы обслужить следующего покупателя, и продолжите его позже.</PosNote>
+        <PosModal title={tr("pos.held_checks")} width={640} onClose={() => setModal(null)}>
+          <PosNote>{tr("pos.held_checks_hint")}</PosNote>
           <PosButton kind="go" disabled={lines.length === 0} onClick={() => void hold()}>
-            Отложить текущий чек ({formatMoney(total)})
+            {tr("pos.hold_current")}{formatMoney(total)})
           </PosButton>
           {held.length === 0 ? (
-            <PosNote small>Отложенных чеков нет</PosNote>
+            <PosNote small>{tr("pos.no_held_checks")}</PosNote>
           ) : (
             held.map((h) => (
               <PosItem
                 key={h.id}
-                title={`Отложен в ${hhmm(h.at)} · ${formatMoney(h.total)}`}
-                sub={`${h.items} ${plural(h.items, PAIR_FORMS)}${h.seller ? ` · продавец ${h.seller}` : ""}`}
+                title={tr("pos.held_at", { at: hhmm(h.at), total: formatMoney(h.total) })}
+                sub={`${h.items} ${plural(h.items, PAIR_FORMS)}${h.seller ? tr("pos.seller_suffix", { seller: h.seller }) : ""}`}
                 action={
                   <>
                     {/* Удалить отложенный — с подтверждением (замечание 362). */}
                     <PosButton kind="plain" onClick={() => setDropHeld(h)}>
-                      Удалить
+                      {tr("common.delete")}
                     </PosButton>
                     <PosButton kind="soft" onClick={() => void resume(h)}>
-                      Продолжить
+                      {tr("pos.continue")}
                     </PosButton>
                   </>
                 }
@@ -848,17 +848,17 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
           )}
           {dropHeld && (
             <PosAsk
-              text={`Удалить отложенный чек на ${formatMoney(dropHeld.total)}? Товары вернутся в продажу.`}
-              okLabel="Удалить"
-              noLabel="Отмена"
+              text={tr("pos.delete_held_question", { total: formatMoney(dropHeld.total) })}
+              okLabel={tr("common.delete")}
+              noLabel={tr("kit.cancel")}
               onYes={() => {
                 const id = dropHeld.id;
                 setDropHeld(null);
                 void api
                   .deleteHeld(env.session, id)
                   .then(refresh)
-                  .then(() => setToast("Отложенный чек удалён"))
-                  .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, "Не удалось удалить отложенный чек") ?? "" }));
+                  .then(() => setToast(tr("pos.held_deleted")))
+                  .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, tr("pos.held_delete_failed")) ?? "" }));
               }}
               onNo={() => setDropHeld(null)}
             />
@@ -919,7 +919,7 @@ function billsFor(amount: number): [string, string][] {
     if (v > amount && !out.includes(v)) out.push(v);
   }
   // Значение поля — с пробелами разрядов, как при наборе (замечание 318).
-  return [[numberText(String(amount / 100).replace(".", ",")), "Без сдачи"], ...out.slice(0, 3).map((v): [string, string] => [numberText(String(v / 100)), formatMoney(v)])];
+  return [[numberText(String(amount / 100).replace(".", ",")), tr("pos.exact_cash")], ...out.slice(0, 3).map((v): [string, string] => [numberText(String(v / 100)), formatMoney(v)])];
 }
 
 /**
@@ -965,7 +965,7 @@ function PayDialog({
         })
         .catch((e: unknown) => {
           // «Получено меньше» — только по «Провести оплату», не пока сумма набирается.
-          if (live && !(e instanceof RequestError && e.status === 422)) setError(errText(env, e, "Не удалось посчитать"));
+          if (live && !(e instanceof RequestError && e.status === 422)) setError(errText(env, e, tr("pos.calc_failed")));
         });
     }, 100);
     return () => {
@@ -976,8 +976,8 @@ function PayDialog({
   }, [givenT, method]);
   const submit = async () => {
     if (busy) return;
-    if (given.trim() && givenT === null) return setError("Получено — сумма числом");
-    if (givenT !== null && givenT < cashDue) return setError(`Получено меньше, чем ${formatMoney(cashDue)}`);
+    if (given.trim() && givenT === null) return setError(tr("pos.received_number"));
+    if (givenT !== null && givenT < cashDue) return setError(tr("pos.received_less", { cashDue: formatMoney(cashDue) }));
     setBusy(true);
     setError(null);
     try {
@@ -985,33 +985,33 @@ function PayDialog({
       else if (method === "cash") await onPaid([{ method: "cash", amount: quote.total, cash_given: givenT }]);
       else {
         const rest = calc?.card_rest ?? null;
-        if (part === null || rest === null) throw new RequestError(422, "validation", "Введите, сколько наличными");
+        if (part === null || rest === null) throw new RequestError(422, "validation", tr("pos.enter_cash_part"));
         await onPaid([
           ...(part > 0 ? [{ method: "cash", amount: part, cash_given: givenT }] : []),
           ...(rest > 0 ? [{ method: "card", amount: rest, cash_given: null }] : []),
         ]);
       }
     } catch (e) {
-      setError(errText(env, e, "Не удалось провести оплату"));
+      setError(errText(env, e, tr("pos.payment_failed")));
     } finally {
       setBusy(false);
     }
   };
   useEnter(() => void submit());
-  const title = method === "card" ? "Оплата картой" : method === "cash" ? "Оплата наличными" : "Смешанная оплата";
+  const title = method === "card" ? tr("pos.card_payment") : method === "cash" ? tr("pos.cash_payment") : tr("pos.mixed_payment");
   return (
     <PosModal title={`${title} · ${formatMoney(quote.total)}`} width={480} onClose={onClose}>
-      {method === "card" && <PosNote>Проведите оплату на терминале банка на {formatMoney(quote.total)}.</PosNote>}
+      {method === "card" && <PosNote>{tr("pos.pay_on_terminal")} {formatMoney(quote.total)}.</PosNote>}
       {method === "mixed" && (
         <>
-          <PosRow label="Наличными" value={formatMoney(part ?? 0)} strong />
-          <PosRow label="Картой — на терминале" value={calc?.card_rest != null ? formatMoney(calc.card_rest) : "…"} strong />
+          <PosRow label={tr("common.in_cash")} value={formatMoney(part ?? 0)} strong />
+          <PosRow label={tr("pos.card_on_terminal")} value={calc?.card_rest != null ? formatMoney(calc.card_rest) : "…"} strong />
         </>
       )}
       {method !== "card" && (
         <>
           <PosField
-            label="Получено от покупателя"
+            label={tr("pos.received_from_customer")}
             money
             reserve
             value={given}
@@ -1028,16 +1028,16 @@ function PayDialog({
               setError(null);
             }}
           />
-          {givenT !== null && calc?.change != null && <PosTotal small label="Сдача" value={formatMoney(calc.change)} />}
+          {givenT !== null && calc?.change != null && <PosTotal small label={tr("pos.change")} value={formatMoney(calc.change)} />}
         </>
       )}
       {method === "card" && error && <PosError>{error}</PosError>}
       <div className="uk-rmk__actions">
         <PosButton kind="plain" onClick={onClose}>
-          Отмена
+          {tr("kit.cancel")}
         </PosButton>
         <PosButton kind="go" disabled={busy} onClick={() => void submit()}>
-          Провести оплату
+          {tr("pos.make_payment")}
         </PosButton>
       </div>
     </PosModal>
@@ -1046,12 +1046,12 @@ function PayDialog({
 
 function receiptTotals(c: CheckView): [string, string][] {
   const ret = c.kind === "return";
-  const out: [string, string][] = [[ret ? "К возврату" : "Итого", formatMoney(c.total)]];
+  const out: [string, string][] = [[ret ? tr("pos.to_return") : tr("kit.total"), formatMoney(c.total)]];
   for (const p of c.payments) {
-    out.push([p.method === "cash" ? "Наличными" : "Картой", formatMoney(p.amount)]);
-    if (p.cash_given !== null && p.cash_given > 0) out.push(["Получено", formatMoney(p.cash_given)]);
+    out.push([p.method === "cash" ? tr("common.in_cash") : tr("common.by_card"), formatMoney(p.amount)]);
+    if (p.cash_given !== null && p.cash_given > 0) out.push([tr("pos.received"), formatMoney(p.cash_given)]);
   }
-  if (c.change > 0) out.push(["Сдача", formatMoney(c.change)]);
+  if (c.change > 0) out.push([tr("pos.change"), formatMoney(c.change)]);
   return out;
 }
 
@@ -1078,7 +1078,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       if ((check.fiscal_number ?? "") !== fiscal.trim()) await api.setFiscal(env.session, check.id, fiscal.trim() || null);
       onClose();
     } catch (e) {
-      setError(errText(env, e, "Не удалось сохранить № фискального чека"));
+      setError(errText(env, e, tr("pos.fiscal_save_failed")));
     }
   };
   const print = async () => {
@@ -1095,18 +1095,18 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
   useEnter(() => void finish(), phone === null);
   const text = [
     env.me.store_name,
-    `${ret ? "Возврат" : "Чек"} № ${checkNo(check.kind, check.number)} · ${formatDateTime(check.at)}`,
+    `${ret ? tr("common.return") : tr("kit.check")} № ${checkNo(check.kind, check.number)} · ${formatDateTime(check.at)}`,
     ...check.lines.map((l) => `${sizeOf(l)} — ${l.qty} × ${formatMoney(l.price)} = ${formatMoney(l.amount)}`),
-    `Итого: ${formatMoney(check.total)}`,
+    tr("pos.total_sum", { total: formatMoney(check.total) }),
   ].join("\n");
   return (
-    <PosModal title={`${ret ? "Возврат" : "Чек"} № ${checkNo(check.kind, check.number)} проведён`} width={520} onClose={() => void finish()}>
-      <PosRow label={ret ? "К возврату" : "Итого"} value={formatMoney(check.total)} strong />
-      {check.payments.length > 1 && check.payments.map((p) => <PosRow key={p.method} label={p.method === "cash" ? "Наличными" : "Картой"} value={formatMoney(p.amount)} />)}
-      {given !== null && <PosRow label="Получено" value={formatMoney(given)} />}
-      {check.change > 0 && <PosTotal small label="Сдача" value={formatMoney(check.change)} />}
+    <PosModal title={tr("pos.check_posted", { ret: ret ? tr("common.return") : tr("kit.check"), check: checkNo(check.kind, check.number) })} width={520} onClose={() => void finish()}>
+      <PosRow label={ret ? tr("pos.to_return") : tr("kit.total")} value={formatMoney(check.total)} strong />
+      {check.payments.length > 1 && check.payments.map((p) => <PosRow key={p.method} label={p.method === "cash" ? tr("common.in_cash") : tr("common.by_card")} value={formatMoney(p.amount)} />)}
+      {given !== null && <PosRow label={tr("pos.received")} value={formatMoney(given)} />}
+      {check.change > 0 && <PosTotal small label={tr("pos.change")} value={formatMoney(check.change)} />}
       <PosField
-        label="№ фискального чека (внешняя касса), необязательно"
+        label={tr("pos.fiscal_no_optional")}
         size={48}
         inputMode="numeric"
         maxLength={30}
@@ -1114,13 +1114,13 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
         error={fiscalErr}
         onChange={(e) => {
           const raw = e.target.value;
-          setFiscalErr(/\D/.test(raw) ? "В номере фискального чека — только цифры" : null);
+          setFiscalErr(/\D/.test(raw) ? tr("pos.fiscal_no_digits") : null);
           setFiscal(raw.replace(/\D/g, ""));
         }}
       />
       {phone !== null && (
         <PosField
-          label="Номер покупателя"
+          label={tr("pos.customer_phone")}
           size={48}
           inputMode="tel"
           placeholder={PHONE_PLACEHOLDER}
@@ -1135,30 +1135,30 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       <div className="uk-rmk__actions">
         <PosButton kind={after === "print" ? "go" : "plain"} disabled={printing} onClick={() => void print()}>
           {/* После ошибки печати — та же «Печать», не «Повторить» (замечание 367). */}
-          Печать
+          {tr("kit.print")}
         </PosButton>
         <PosButton
           kind="plain"
           onClick={() => {
             if (phone === null) return setPhone("");
             const digits = phone.replace(/\D/g, "").replace(/^8/, "7");
-            if (digits.length < 11) return setError("Введите номер покупателя полностью");
-            void openWhatsApp(digits, text).catch(() => setError("Не удалось открыть WhatsApp"));
+            if (digits.length < 11) return setError(tr("pos.enter_full_phone"));
+            void openWhatsApp(digits, text).catch(() => setError(tr("pos.whatsapp_open_failed")));
           }}
         >
-          Отправить в WhatsApp
+          {tr("pos.send_whatsapp")}
         </PosButton>
         <PosButton kind={after === "print" ? "plain" : "go"} onClick={() => void finish()}>
-          Готово
+          {tr("common.done")}
         </PosButton>
       </div>
       <PrintArea className="uk-print-area--receipt">
         <CheckReceipt
           tape={prefs.receiptTape()}
           store={env.me.store_name}
-          title={`${ret ? "Возврат" : "Товарный чек"} № ${checkNo(check.kind, check.number)}`}
+          title={`${ret ? tr("common.return") : tr("common.sales_check")} № ${checkNo(check.kind, check.number)}`}
           barcode={checkCode(check.kind, check.number)}
-          meta={[formatDateTime(check.at), `Кассир: ${check.cashier}`, ...(check.seller ? [`Продавец: ${check.seller}`] : []), ...(fiscal.trim() ? [`Фискальный чек: ${fiscal.trim()}`] : [])]}
+          meta={[formatDateTime(check.at), tr("pos.cashier_named", { cashier: check.cashier }), ...(check.seller ? [tr("pos.seller_named", { p: check.seller })] : []), ...(fiscal.trim() ? [tr("pos.fiscal_check_no", { fiscal: fiscal.trim() })] : [])]}
           lines={check.lines.map(receiptLine)}
           totals={receiptTotals(check)}
           footer={look?.settings.footer || undefined}
@@ -1210,7 +1210,7 @@ function DiscountDialog({
     const p = parsed();
     if (!value.trim()) return;
     if (!p) {
-      setErr(how === "sum" ? "Введите сумму скидки" : "Процент — от 0 до 100, до 2 знаков");
+      setErr(how === "sum" ? tr("pos.enter_discount_sum") : tr("pos.percent_range"));
       return;
     }
     let live = true;
@@ -1225,7 +1225,7 @@ function DiscountDialog({
           setAmount(q.lines.find((x) => x.sku_id === sku)?.discount ?? null);
           setErr(null);
         })
-        .catch((e: unknown) => live && setErr(errText(env, e, "Скидка не подходит") ?? "Скидка не подходит"));
+        .catch((e: unknown) => live && setErr(errText(env, e, tr("pos.discount_invalid")) ?? tr("pos.discount_invalid")));
     }, 150);
     return () => {
       live = false;
@@ -1234,24 +1234,24 @@ function DiscountDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, how]);
   const next = () => {
-    if (amount === null || amount <= 0) return setErr(err ?? (how === "sum" ? "Введите сумму скидки" : "Введите процент скидки"));
+    if (amount === null || amount <= 0) return setErr(err ?? (how === "sum" ? tr("pos.enter_discount_sum") : tr("pos.enter_discount_percent")));
     setAsk(true);
   };
   useEnter(next, !ask);
   if (ask && amount !== null)
     return (
       <PosConfirm
-        title="Ручная скидка"
-        text={`${name}: скидка ${formatMoney(amount)}. Подтверждает сотрудник с правом «ручная скидка».`}
-        okLabel="Применить"
+        title={tr("pos.manual_discount")}
+        text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
+        okLabel={tr("pos.apply")}
         onConfirm={async (by) => onApply(amount, confirmation(by))}
         onClose={onClose}
       />
     );
   return (
-    <PosModal title={`Скидка · ${name}`} width={480} onClose={onClose}>
+    <PosModal title={tr("pos.discount_for", { name })} width={480} onClose={onClose}>
       <PosChoice
-        label="Скидка"
+        label={tr("kit.discount")}
         value={how}
         onChange={(h) => {
           setHow(h);
@@ -1259,12 +1259,12 @@ function DiscountDialog({
           setErr(null);
         }}
         options={[
-          ["sum", "Суммой, ₸"],
-          ["pct", "Процентом, %"],
+          ["sum", tr("pos.by_sum")],
+          ["pct", tr("pos.by_percent")],
         ] as const}
       />
       <PosField
-        label={how === "sum" ? "Скидка на строку, ₸" : "Скидка на строку, %"}
+        label={how === "sum" ? tr("pos.line_discount_sum") : tr("pos.line_discount_percent")}
         money
         value={value}
         error={err}
@@ -1273,9 +1273,9 @@ function DiscountDialog({
           setErr(null);
         }}
       />
-      {amount !== null && amount > 0 && <PosRow label="Скидка на строку" value={formatMoney(amount)} strong />}
+      {amount !== null && amount > 0 && <PosRow label={tr("pos.line_discount")} value={formatMoney(amount)} strong />}
       <PosButton kind="go" onClick={next}>
-        Дальше — PIN-код
+        {tr("pos.next_pin")}
       </PosButton>
     </PosModal>
   );
@@ -1290,7 +1290,7 @@ function HistoryDialog({ env, pos, onOpen, onClose }: { env: PosEnv; pos: PosSta
     api
       .shiftChecks(env.session)
       .then(setList)
-      .catch((e: unknown) => setError(errText(env, e, "Не удалось загрузить чеки")));
+      .catch((e: unknown) => setError(errText(env, e, tr("common.checks_load_failed"))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const s = pos.shift;
@@ -1298,21 +1298,21 @@ function HistoryDialog({ env, pos, onOpen, onClose }: { env: PosEnv; pos: PosSta
   const digits = q.replace(/\D/g, "");
   const rows = (list ?? []).filter((c) => !digits || CHECK_CODE.test(digits) || String(c.number ?? "").includes(digits));
   const cols: Column<CheckSummary>[] = [
-    { key: "time", title: "Время", render: (c) => hhmm(c.at) },
-    { key: "no", title: "Чек", render: (c) => <b>№ {checkNo(c.kind, c.number)}</b> },
-    { key: "type", title: "Тип", render: (c) => <StatusPill kind={c.kind === "return" ? "warn" : "ok"}>{c.kind === "return" ? "Возврат" : "Продажа"}</StatusPill> },
-    { key: "items", title: "Позиций", align: "right", render: (c) => String(c.items) },
-    { key: "pay", title: "Оплата", render: (c) => PAY_TEXT[c.pay] ?? "—" },
-    { key: "sum", title: "Сумма", align: "right", render: (c) => <b>{c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)}</b> },
+    { key: "time", title: tr("common.time"), render: (c) => hhmm(c.at) },
+    { key: "no", title: tr("kit.check"), render: (c) => <b>№ {checkNo(c.kind, c.number)}</b> },
+    { key: "type", title: tr("common.type"), render: (c) => <StatusPill kind={c.kind === "return" ? "warn" : "ok"}>{c.kind === "return" ? tr("common.return") : tr("common.sale")}</StatusPill> },
+    { key: "items", title: tr("pos.positions"), align: "right", render: (c) => String(c.items) },
+    { key: "pay", title: tr("common.payment"), render: (c) => PAY_TEXT[c.pay] ?? "—" },
+    { key: "sum", title: tr("kit.sum"), align: "right", render: (c) => <b>{c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)}</b> },
   ];
   return (
-    <PosModal title="История чеков смены" width={900} onClose={onClose}>
+    <PosModal title={tr("pos.shift_check_history")} width={900} onClose={onClose}>
       <PosField
-        label="Найти чек"
+        label={tr("pos.find_check")}
         hideLabel
         size={48}
         type="search"
-        placeholder="Номер чека или скан штрихкода чека"
+        placeholder={tr("pos.check_no_or_scan")}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
@@ -1322,26 +1322,26 @@ function HistoryDialog({ env, pos, onOpen, onClose }: { env: PosEnv; pos: PosSta
             void api
               .checkByCode(env.session, digits)
               .then((c) => onOpen(c.id))
-              .catch(() => setError(`Чек по штрихкоду ${digits} не найден`));
+              .catch(() => setError(tr("pos.check_by_code_not_found", { code: digits })));
           else if (rows.length === 1) onOpen(rows[0].id);
         }}
       />
       {s && (
         <div className="uk-rmk__stats">
-          <PosStat tone="sale" label={`Продажи · ${s.sales_count} ${plural(s.sales_count, CHECK_FORMS)}`} value={formatMoney(s.sales_total)} />
-          <PosStat tone="return" label={`Возвраты · ${returns} ${plural(returns, CHECK_FORMS)}`} value={s.returns_total > 0 ? `−${formatMoney(s.returns_total)}` : formatMoney(0)} />
-          <PosStat label="Итог смены" value={formatMoney(s.sales_total - s.returns_total)} />
+          <PosStat tone="sale" label={tr("pos.sales_count", { salesCount: s.sales_count, CHECKFORMS: plural(s.sales_count, CHECK_FORMS) })} value={formatMoney(s.sales_total)} />
+          <PosStat tone="return" label={tr("pos.returns_count", { returns, CHECKFORMS: plural(returns, CHECK_FORMS) })} value={s.returns_total > 0 ? `−${formatMoney(s.returns_total)}` : formatMoney(0)} />
+          <PosStat label={tr("pos.shift_total")} value={formatMoney(s.sales_total - s.returns_total)} />
         </div>
       )}
       {error && <PosError>{error}</PosError>}
       {!list ? (
         <Skeleton />
       ) : list.length === 0 ? (
-        <PosNote>Чеков в этой смене ещё нет</PosNote>
+        <PosNote>{tr("pos.no_shift_checks")}</PosNote>
       ) : rows.length === 0 ? (
-        <PosNote>Чек с таким номером не найден</PosNote>
+        <PosNote>{tr("pos.check_no_not_found")}</PosNote>
       ) : (
-        <DataTable caption="Чеки смены" columns={cols} rows={rows} rowKey={(c) => c.id} onRowClick={(c) => onOpen(c.id)} rowLabel={(c) => `${c.kind === "return" ? "Возврат" : "Чек"} № ${checkNo(c.kind, c.number)}`} />
+        <DataTable caption={tr("common.shift_checks")} columns={cols} rows={rows} rowKey={(c) => c.id} onRowClick={(c) => onOpen(c.id)} rowLabel={(c) => `${c.kind === "return" ? tr("common.return") : tr("kit.check")} № ${checkNo(c.kind, c.number)}`} />
       )}
     </PosModal>
   );
@@ -1375,7 +1375,7 @@ function CheckDialog({
     api
       .posCheck(env.session, id)
       .then(setC)
-      .catch((e: unknown) => setError(errText(env, e, "Не удалось открыть чек")));
+      .catch((e: unknown) => setError(errText(env, e, tr("pos.check_open_failed"))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   const ret = c?.kind === "return";
@@ -1383,29 +1383,29 @@ function CheckDialog({
   const cols: Column<CheckLineView>[] = [
     {
       key: "name",
-      title: "Товар",
+      title: tr("kit.product"),
       wrap: true,
       render: (l) => (
         <span className="uk-rmk__item">
           <b>{sizeOf(l)}</b>
-          {l.discount > 0 && <small>скидка {formatMoney(l.discount)}</small>}
-          {l.returned_qty > 0 && <small>возвращено {l.returned_qty}</small>}
+          {l.discount > 0 && <small>{tr("pos.discount_word")} {formatMoney(l.discount)}</small>}
+          {l.returned_qty > 0 && <small>{tr("pos.returned_word")} {l.returned_qty}</small>}
         </span>
       ),
     },
-    { key: "qty", title: "Кол-во", align: "right", render: (l) => String(l.qty) },
-    { key: "price", title: "Цена", align: "right", render: (l) => formatMoney(l.price) },
-    { key: "sum", title: "Сумма", align: "right", render: (l) => <b>{formatMoney(l.amount)}</b> },
+    { key: "qty", title: tr("kit.qty"), align: "right", render: (l) => String(l.qty) },
+    { key: "price", title: tr("kit.price"), align: "right", render: (l) => formatMoney(l.price) },
+    { key: "sum", title: tr("kit.sum"), align: "right", render: (l) => <b>{formatMoney(l.amount)}</b> },
   ];
   return (
     <PosModal
-      title={c ? `${ret ? "Возврат" : "Чек"} № ${checkNo(c.kind, c.number)}` : "Чек"}
+      title={c ? `${ret ? tr("common.return") : tr("kit.check")} № ${checkNo(c.kind, c.number)}` : tr("kit.check")}
       width={640}
       onClose={onClose}
       head={
         onBack && (
           <PosButton kind="plain" small onClick={onBack}>
-            ‹ История
+            {tr("pos.back_history")}
           </PosButton>
         )
       }
@@ -1417,41 +1417,41 @@ function CheckDialog({
         <>
           <PosMeta
             items={[
-              ret ? `Возврат по чеку № ${c.original_number ?? ""}` : "Продажа",
+              ret ? tr("pos.return_for_check", { originalNumber: c.original_number ?? "" }) : tr("common.sale"),
               formatDateTime(c.at),
-              ...(c.seller ? [`Продавец: ${c.seller}`] : []),
-              `Кассир: ${c.cashier}`,
-              ...(c.return_reason ? [`Причина: ${c.return_reason}`] : []),
+              ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : []),
+              tr("pos.cashier_named", { cashier: c.cashier }),
+              ...(c.return_reason ? [tr("pos.reason_named", { returnReason: c.return_reason })] : []),
             ]}
           />
-          <DataTable caption="Строки чека" columns={cols} rows={c.lines} rowKey={(l) => l.id} />
+          <DataTable caption={tr("pos.check_lines")} columns={cols} rows={c.lines} rowKey={(l) => l.id} />
           {c.payments.map((p) => (
             <PosRow
               key={p.method}
-              label={p.method === "cash" ? `Наличными${p.cash_given ? ` (получено ${formatMoney(p.cash_given)}${p.change ? `, сдача ${formatMoney(p.change)}` : ""})` : ""}` : "Картой"}
+              label={p.method === "cash" ? tr("pos.cash_with_change", { change: p.cash_given ? tr("pos.received_change", { cashGiven: formatMoney(p.cash_given), change: p.change ? tr("pos.change_suffix", { change: formatMoney(p.change) }) : "" }) : "" }) : tr("common.by_card")}
               value={formatMoney(p.amount)}
             />
           ))}
-          <PosTotal small label="Итого" value={(ret ? "−" : "") + formatMoney(c.total)} />
-          {c.fiscal_number && <PosNote small>Фискальный чек: {c.fiscal_number}</PosNote>}
+          <PosTotal small label={tr("kit.total")} value={(ret ? "−" : "") + formatMoney(c.total)} />
+          {c.fiscal_number && <PosNote small>{tr("pos.fiscal_check_label")} {c.fiscal_number}</PosNote>}
           {c.returns.map((r) => (
             <PosItem
               key={r.id}
-              title={`Возврат № ${checkNo("return", r.number)} · ${formatDateTime(r.at)}`}
+              title={tr("pos.return_at", { r: checkNo("return", r.number), at: formatDateTime(r.at) })}
               sub={`−${formatMoney(r.total)}`}
               action={
                 <PosButton kind="soft" onClick={() => onOpen(r.id)}>
-                  Открыть
+                  {tr("kit.open")}
                 </PosButton>
               }
             />
           ))}
           {ret && c.original_check_id && (
             <PosItem
-              title={`Чек продажи № ${c.original_number ?? ""}`}
+              title={tr("pos.sale_check_no", { originalNumber: c.original_number ?? "" })}
               action={
                 <PosButton kind="soft" onClick={() => onOpen(c.original_check_id ?? "")}>
-                  Открыть
+                  {tr("kit.open")}
                 </PosButton>
               }
             />
@@ -1469,11 +1469,11 @@ function CheckDialog({
                 });
               }}
             >
-              Печать копии
+              {tr("pos.print_copy")}
             </PosButton>
             {returnable && (
               <PosButton kind="return" onClick={() => onReturn(c)}>
-                Оформить возврат
+                {tr("pos.make_return")}
               </PosButton>
             )}
           </div>
@@ -1481,9 +1481,9 @@ function CheckDialog({
             <CheckReceipt
               tape={prefs.receiptTape()}
               store={env.me.store_name}
-              title={`${ret ? "Возврат" : "Товарный чек"} № ${checkNo(c.kind, c.number)} · копия`}
+              title={tr("pos.check_copy", { ret: ret ? tr("common.return") : tr("common.sales_check"), c: checkNo(c.kind, c.number) })}
               barcode={checkCode(c.kind, c.number)}
-              meta={[formatDateTime(c.at), `Кассир: ${c.cashier}`, ...(c.seller ? [`Продавец: ${c.seller}`] : [])]}
+              meta={[formatDateTime(c.at), tr("pos.cashier_named", { cashier: c.cashier }), ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : [])]}
               lines={c.lines.map(receiptLine)}
               totals={receiptTotals(c)}
               footer={look?.settings.footer || undefined}
@@ -1518,23 +1518,23 @@ function ReturnDialog({
   const [ask, setAsk] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const id = useMemo(() => crypto.randomUUID(), []);
-  const other = reasons.find((r) => r.id === reason)?.name === OTHER;
+  const other = reasons.find((r) => r.id === reason)?.name === REASON_OTHER;
   // Сумма к возврату — пропорционально строкам чека; точную считает сервер при проведении (замечание 276).
   const sum = open.reduce((a, l) => a + Math.round((l.amount * (qty[l.id] ?? 0)) / l.qty), 0);
-  const how = check.payments.length > 1 ? "тем же способом" : check.payments[0]?.method === "card" ? "на карту" : "наличными";
+  const how = check.payments.length > 1 ? tr("pos.same_method") : check.payments[0]?.method === "card" ? tr("pos.to_card") : tr("pos.with_cash");
   const next = () => {
-    if (!Object.values(qty).some((v) => v > 0)) return setErr("Выберите, что возвращают");
-    if (!reason) return setErr("Выберите причину возврата");
-    if (other && !text.trim()) return setErr("Напишите причину своими словами");
+    if (!Object.values(qty).some((v) => v > 0)) return setErr(tr("pos.choose_return_items"));
+    if (!reason) return setErr(tr("pos.choose_return_reason"));
+    if (other && !text.trim()) return setErr(tr("common.write_reason"));
     setAsk(true);
   };
   useEnter(next, !ask);
   if (ask)
     return (
       <PosConfirm
-        title={`Вернуть ${formatMoney(sum)} ${how}`}
-        text={`Возврат по чеку № ${check.number ?? ""}: товар — на склад, деньги — тем же способом оплаты.`}
-        okLabel="Вернуть"
+        title={tr("pos.return_sum", { sum: formatMoney(sum), how })}
+        text={tr("pos.return_confirm", { check: check.number ?? "" })}
+        okLabel={tr("pos.do_return")}
         tone="return"
         onConfirm={async (by) => {
           const c = await api.returnCheck(env.session, {
@@ -1552,16 +1552,16 @@ function ReturnDialog({
       />
     );
   return (
-    <PosModal title={`Возврат по чеку № ${check.number ?? ""}`} width={640} onClose={onClose}>
-      {open.length === 0 && <PosNote>По этому чеку уже всё возвращено.</PosNote>}
+    <PosModal title={tr("pos.return_for_check", { originalNumber: check.number ?? "" })} width={640} onClose={onClose}>
+      {open.length === 0 && <PosNote>{tr("pos.all_returned")}</PosNote>}
       {open.map((l) => (
         <PosItem
           key={l.id}
           title={sizeOf(l)}
-          sub={`продано ${l.qty}${l.returned_qty ? `, возвращено ${l.returned_qty}` : ""} · ${formatMoney(l.amount)}`}
+          sub={tr("pos.sold_line", { qty: l.qty, returnedQty: l.returned_qty ? tr("pos.returned_suffix", { returnedQty: l.returned_qty }) : "", amount: formatMoney(l.amount) })}
           action={
             <PosQty
-              label={`Вернуть: ${sizeOf(l)}`}
+              label={tr("pos.return_line", { l: sizeOf(l) })}
               value={qty[l.id] ?? 0}
               max={l.qty - l.returned_qty}
               onChange={(v) => {
@@ -1572,22 +1572,22 @@ function ReturnDialog({
           }
         />
       ))}
-      <PosLabel htmlFor="pos-ret-reason">Причина возврата</PosLabel>
+      <PosLabel htmlFor="pos-ret-reason">{tr("common.return_reason")}</PosLabel>
       <PickList
         id="pos-ret-reason"
-        label="Причина возврата"
+        label={tr("common.return_reason")}
         value={reason}
-        placeholder="Выберите причину"
+        placeholder={tr("kit.choose_reason")}
         options={reasonOptions(reasons)}
         onChange={(v) => {
           setReason(v);
           setErr(null);
         }}
       />
-      {other && <PosField label="Причина своими словами" size={44} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />}
+      {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />}
       {err && <PosError>{err}</PosError>}
       <PosButton kind="return" disabled={open.length === 0} onClick={next}>
-        Вернуть {formatMoney(sum)} {how}
+        {tr("pos.do_return")} {formatMoney(sum)} {how}
       </PosButton>
     </PosModal>
   );
@@ -1618,14 +1618,14 @@ function CashDialog({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const id = useMemo(() => crypto.randomUUID(), []);
   const list = reasons.filter((r) => r.operation === (kind === "in" ? "cash_in" : "cash_out"));
-  const other = list.find((r) => r.id === reason)?.name === OTHER;
+  const other = list.find((r) => r.id === reason)?.name === REASON_OTHER;
   const v = parseMoneyField(amount, rules);
   const next = () => {
     const e: Record<string, string> = {};
-    if (v === null || v <= 0) e.amount = "Введите сумму";
-    else if (kind === "out" && v > drawer) e.amount = `Изъять можно не больше, чем в кассе: ${formatMoney(drawer)}`;
-    if (!reason) e.reason = "Выберите причину";
-    else if (other && !comment.trim()) e.comment = "Причина «Другое» — напишите её в примечании";
+    if (v === null || v <= 0) e.amount = tr("pos.enter_sum");
+    else if (kind === "out" && v > drawer) e.amount = tr("pos.withdraw_max", { drawer: formatMoney(drawer) });
+    if (!reason) e.reason = tr("kit.choose_reason");
+    else if (other && !comment.trim()) e.comment = tr("pos.other_reason_note");
     setErrs(e);
     if (Object.keys(e).length === 0) setAsk(true);
   };
@@ -1633,20 +1633,20 @@ function CashDialog({
   if (ask && v !== null)
     return (
       <PosConfirm
-        title={kind === "in" ? `Внесение ${formatMoney(v)}` : `Изъятие ${formatMoney(v)}`}
-        okLabel="Провести"
+        title={kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
+        okLabel={tr("common.post")}
         onConfirm={async (by) => {
           const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, comment: comment.trim() || null, confirmation: confirmation(by) });
-          onDone(p, kind === "in" ? `Внесено ${formatMoney(v)}` : `Изъято ${formatMoney(v)}`);
+          onDone(p, kind === "in" ? tr("pos.cash_in_done", { v: formatMoney(v) }) : tr("pos.cash_out_done", { v: formatMoney(v) }));
         }}
         onClose={() => setAsk(false)}
       />
     );
   const clear = (k: string) => setErrs((e) => Object.fromEntries(Object.entries(e).filter(([x]) => x !== k)));
   return (
-    <PosModal title="Внесение / изъятие" width={520} onClose={onClose}>
+    <PosModal title={tr("pos.cash_in_out")} width={520} onClose={onClose}>
       <PosChoice
-        label="Операция"
+        label={tr("pos.operation")}
         value={kind}
         onChange={(k) => {
           setKind(k);
@@ -1655,12 +1655,12 @@ function CashDialog({
         }}
         options={[
           // Коротко, в одну строку (замечание 375).
-          ["in", "Внесение"],
-          ["out", "Изъятие"],
+          ["in", tr("pos.cash_in")],
+          ["out", tr("pos.cash_out")],
         ] as const}
       />
       <PosField
-        label="Сумма"
+        label={tr("kit.sum")}
         money
         value={amount}
         error={errs.amount}
@@ -1669,12 +1669,12 @@ function CashDialog({
           clear("amount");
         }}
       />
-      <PosLabel htmlFor="pos-cash-reason">Причина</PosLabel>
+      <PosLabel htmlFor="pos-cash-reason">{tr("kit.reason")}</PosLabel>
       <PickList
         id="pos-cash-reason"
-        label="Причина"
+        label={tr("kit.reason")}
         value={reason}
-        placeholder="Выберите причину"
+        placeholder={tr("kit.choose_reason")}
         options={reasonOptions(list)}
         onChange={(x) => {
           setReason(x);
@@ -1683,10 +1683,10 @@ function CashDialog({
       />
       {errs.reason && <PosError>{errs.reason}</PosError>}
       <PosField
-        label="Примечание"
+        label={tr("pos.note")}
         size={44}
         maxLength={300}
-        placeholder={other ? "причина своими словами" : "необязательно"}
+        placeholder={other ? tr("pos.own_words") : tr("common.optional")}
         value={comment}
         error={errs.comment}
         onChange={(e) => {
@@ -1695,7 +1695,7 @@ function CashDialog({
         }}
       />
       <PosButton kind="go" onClick={next}>
-        Провести
+        {tr("common.post")}
       </PosButton>
     </PosModal>
   );
@@ -1704,7 +1704,7 @@ function CashDialog({
 /** «+500 ₸ излишек» / «−500 ₸ недостача» / «сходится» — расхождение со знаком и словом (замечание 271). */
 function diffText(v: number | null, plus: string, minus: string): string {
   if (v === null) return "";
-  if (v === 0) return "сходится";
+  if (v === 0) return tr("common.matches");
   return v > 0 ? `+${formatMoney(v)} ${plus}` : `−${formatMoney(-v)} ${minus}`;
 }
 
@@ -1744,7 +1744,7 @@ function CloseDialog({
       api
         .shiftReport(env.session, { counted: countedT, z_sum: zT })
         .then((r) => live && setRep(r))
-        .catch((e: unknown) => live && setErrs({ form: errText(env, e, "Не удалось загрузить итоги смены") ?? "" }));
+        .catch((e: unknown) => live && setErrs({ form: errText(env, e, tr("pos.shift_totals_failed")) ?? "" }));
     }, 150);
     return () => {
       live = false;
@@ -1753,7 +1753,7 @@ function CloseDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countedT, zT]);
   const diffReasons = reasons.filter((r) => r.operation === "cash_diff");
-  const other = diffReasons.find((r) => r.id === reason)?.name === OTHER;
+  const other = diffReasons.find((r) => r.id === reason)?.name === REASON_OTHER;
   const diff = countedT !== null ? (rep?.cash_diff ?? null) : null;
   const field = (k: string, set: (x: string) => void) => (x: string) => {
     set(x);
@@ -1762,11 +1762,11 @@ function CloseDialog({
   };
   const check = (): boolean => {
     const e: Record<string, string> = {};
-    if (countedT === null) e.counted = "Посчитайте наличные в кассе";
-    if (next.trim() && parseMoneyField(next, rules) === null) e.next = "Размен на завтра — сумма";
-    if (zSum.trim() && zT === null) e.z = "Сумма Z-отчёта — числом";
-    if (diff !== null && diff !== 0 && !reason) e.reason = "Расхождение — выберите причину";
-    if (other && !reasonText.trim()) e.reason = "Напишите причину своими словами";
+    if (countedT === null) e.counted = tr("pos.count_till");
+    if (next.trim() && parseMoneyField(next, rules) === null) e.next = tr("pos.float_number");
+    if (zSum.trim() && zT === null) e.z = tr("pos.z_sum_number");
+    if (diff !== null && diff !== 0 && !reason) e.reason = tr("pos.difference_choose_reason");
+    if (other && !reasonText.trim()) e.reason = tr("common.write_reason");
     setErrs(e);
     return Object.keys(e).length === 0;
   };
@@ -1785,7 +1785,7 @@ function CloseDialog({
       setDone(r);
     } catch (e) {
       setAsk("");
-      setErrs({ form: errText(env, e, "Не удалось закрыть смену") ?? "" });
+      setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
     }
   };
   const go = (from: "" | "z" | "held") => {
@@ -1797,69 +1797,69 @@ function CloseDialog({
   useEnter(() => (done ? onClosed() : go("")), ask === "");
   if (done)
     return (
-      <PosModal title={`Смена № ${done.shift.number} закрыта`} width={560} onClose={onClosed}>
-        <PosRow label="Выручка программы" value={formatMoney(done.revenue)} strong />
-        <PosRow label="Наличные" value={diffText(done.cash_diff, "излишек", "недостача")} />
-        {done.z_sum === null && <PosNotice kind="error">Z-отчёт не введён — его можно дописать в «Деньги › Касса», в карточке смены</PosNotice>}
+      <PosModal title={tr("pos.shift_closed_no", { shift: done.shift.number })} width={560} onClose={onClosed}>
+        <PosRow label={tr("pos.program_revenue")} value={formatMoney(done.revenue)} strong />
+        <PosRow label={tr("common.cash")} value={diffText(done.cash_diff, tr("pos.surplus"), tr("pos.shortage"))} />
+        {done.z_sum === null && <PosNotice kind="error">{tr("pos.z_missing_note")}</PosNotice>}
         <PosButton kind="go" onClick={onClosed}>
-          Готово
+          {tr("common.done")}
         </PosButton>
       </PosModal>
     );
   return (
-    <PosModal title="Закрытие смены" width={560} onClose={onClose}>
+    <PosModal title={tr("pos.shift_closing")} width={560} onClose={onClose}>
       {!rep ? (
         errs.form ? <PosError>{errs.form}</PosError> : <Skeleton />
       ) : (
         <>
-          <PosRow label="Продажи" value={`${rep.shift.sales_count} ${plural(rep.shift.sales_count, CHECK_FORMS)} · ${formatMoney(rep.shift.sales_total)}`} strong />
-          <PosRow label="картой" value={formatMoney(rep.sales_card)} />
-          <PosRow label="наличными" value={formatMoney(rep.sales_cash)} />
-          <PosRow label="возвраты" value={formatMoney(rep.shift.returns_total)} />
-          {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label="внесено / изъято" value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
-          <PosRow label="Должно быть в кассе" value={formatMoney(rep.cash_expected)} strong />
-          <PosField label="Посчитайте наличные в кассе" strong money placeholder="сколько по факту" value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
-          {diff !== null && <PosRow label="Расхождение" value={diffText(diff, "излишек", "недостача")} strong />}
+          <PosRow label={tr("common.sales")} value={`${rep.shift.sales_count} ${plural(rep.shift.sales_count, CHECK_FORMS)} · ${formatMoney(rep.shift.sales_total)}`} strong />
+          <PosRow label={tr("pos.with_card")} value={formatMoney(rep.sales_card)} />
+          <PosRow label={tr("pos.with_cash")} value={formatMoney(rep.sales_cash)} />
+          <PosRow label={tr("pos.returns_word")} value={formatMoney(rep.shift.returns_total)} />
+          {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label={tr("pos.in_out_word")} value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
+          <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
+          <PosField label={tr("pos.count_till")} strong money placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
+          {diff !== null && <PosRow label={tr("common.difference")} value={diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />}
           {diff !== null && diff !== 0 && (
             <>
-              <PosLabel htmlFor="pos-diff-reason">Причина расхождения</PosLabel>
-              <PickList id="pos-diff-reason" label="Причина расхождения" value={reason} placeholder="Выберите причину" options={reasonOptions(diffReasons)} onChange={field("reason", setReason)} />
-              {other && <PosField label="Причина своими словами" size={44} maxLength={300} value={reasonText} onChange={(e) => field("reason", setReasonText)(e.target.value)} />}
+              <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
+              <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} onChange={field("reason", setReason)} />
+              {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} onChange={(e) => field("reason", setReasonText)(e.target.value)} />}
               {errs.reason && <PosError>{errs.reason}</PosError>}
             </>
           )}
           <PosField
-            label="Оставить на размен на завтра"
+            label={tr("pos.leave_float")}
             strong
             size={48}
             money
-            placeholder={countedT !== null ? `всё посчитанное — ${formatMoney(countedT)}` : "всё посчитанное"}
+            placeholder={countedT !== null ? tr("pos.all_counted_sum", { countedT: formatMoney(countedT) }) : tr("pos.all_counted")}
             value={next}
             error={errs.next}
             onChange={(e) => field("next", setNext)(e.target.value)}
           />
-          <PosField label="Z-отчёт внешней кассы: сумма" strong size={48} money value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
-          {zT !== null && rep.z_diff !== null && <PosRow label="Z-отчёт и продажи программы" value={diffText(rep.z_diff, "больше в Z-отчёте", "меньше в Z-отчёте")} />}
-          <PosField label="Z-отчёт: номер" strong size={44} maxLength={40} value={zNo} onChange={(e) => setZNo(e.target.value)} />
+          <PosField label={tr("pos.ext_z_sum")} strong size={48} money value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
+          {zT !== null && rep.z_diff !== null && <PosRow label={tr("pos.z_vs_program")} value={diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z"))} />}
+          <PosField label={tr("pos.z_no")} strong size={44} maxLength={40} value={zNo} onChange={(e) => setZNo(e.target.value)} />
           {errs.form && <PosError>{errs.form}</PosError>}
           {ask === "z" && (
             <PosAsk
-              text="Z-отчёт внешней кассы не введён. Закрыть смену без него? Его можно дописать в «Деньги › Касса», в карточке смены."
-              okLabel="Закрыть без Z-отчёта"
+              text={tr("pos.close_without_z_question")}
+              okLabel={tr("pos.close_without_z")}
               onYes={() => go("z")}
               onNo={() => setAsk("")}
             />
           )}
           {ask === "held" && (
-            <PosAsk text={`Отложенных чеков: ${rep.held}. Они удалятся. Закрыть смену?`} okLabel="Удалить и закрыть" onYes={() => go("held")} onNo={() => setAsk("")} />
+            <PosAsk text={tr("pos.held_will_delete", { held: rep.held })} okLabel={tr("pos.delete_and_close")} onYes={() => go("held")} onNo={() => setAsk("")} />
           )}
           {/* Главная кнопка окна — как «Провести оплату», а не своя чёрная (замечание 319). */}
           <div className="uk-rmk__actions">
             <PosButton kind="plain" onClick={onClose}>
-              Отмена
+              {tr("kit.cancel")}
             </PosButton>
             <PosButton kind="go" onClick={() => go("")}>
-              Закрыть смену
+              {tr("pos.close_shift")}
             </PosButton>
           </div>
         </>
@@ -1881,32 +1881,32 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
     api
       .shiftReport(env.session)
       .then(setRep)
-      .catch((e: unknown) => setErr(errText(env, e, "Не удалось загрузить отчёт о смене")));
+      .catch((e: unknown) => setErr(errText(env, e, tr("pos.shift_report_failed"))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const s = rep?.shift;
   const rows: [string, string][] = rep && s
     ? [
-        ["Смена", `№ ${s.number}, с ${hhmm(s.opened_at)}`],
-        ["Продажи", `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECK_FORMS)}`],
-        ["Возвраты", s.returns_total > 0 ? `−${formatMoney(s.returns_total)}` : formatMoney(0)],
-        ["Выручка", formatMoney(rep.revenue)],
-        ["Наличными", formatMoney(rep.sales_cash - rep.returns_cash)],
-        ["Картой", formatMoney(rep.sales_card - rep.returns_card)],
-        ["В кассе по программе", formatMoney(rep.cash_expected)],
+        [tr("common.shift"), tr("pos.shift_since", { s: s.number, openedAt: hhmm(s.opened_at) })],
+        [tr("common.sales"), `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECK_FORMS)}`],
+        [tr("common.returns"), s.returns_total > 0 ? `−${formatMoney(s.returns_total)}` : formatMoney(0)],
+        [tr("common.revenue"), formatMoney(rep.revenue)],
+        [tr("common.in_cash"), formatMoney(rep.sales_cash - rep.returns_cash)],
+        [tr("common.by_card"), formatMoney(rep.sales_card - rep.returns_card)],
+        [tr("pos.till_by_program"), formatMoney(rep.cash_expected)],
       ]
     : [];
   return (
-    <PosModal title="Отчёт о смене" width={520} onClose={onClose}>
+    <PosModal title={tr("pos.shift_report")} width={520} onClose={onClose}>
       {!rep && !err && <Skeleton />}
       {err && <PosError>{err}</PosError>}
       {rows.map(([label, value]) => (
-        <PosRow key={label} label={label} value={value} strong={label === "Выручка"} />
+        <PosRow key={label} label={label} value={value} strong={label === tr("common.revenue")} />
       ))}
-      {rep && <PosNote small>Это не фискальный X-отчёт — сведения программы о смене.</PosNote>}
+      {rep && <PosNote small>{tr("pos.not_x_report")}</PosNote>}
       <div className="uk-rmk__actions">
         <PosButton kind="plain" onClick={onClose}>
-          Закрыть
+          {tr("kit.close")}
         </PosButton>
         <PosButton
           kind="go"
@@ -1920,12 +1920,12 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
             });
           }}
         >
-          Печать
+          {tr("kit.print")}
         </PosButton>
       </div>
       {rep && s && (
         <PrintArea className="uk-print-area--receipt">
-          <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={env.me.store_name} title={`Отчёт о смене № ${s.number}`} meta={[formatDateTime(new Date().toISOString()), "Не фискальный документ"]} lines={[]} totals={rows.slice(1)} />
+          <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={env.me.store_name} title={tr("pos.shift_report_no", { s: s.number })} meta={[formatDateTime(new Date().toISOString()), tr("pos.not_fiscal")]} lines={[]} totals={rows.slice(1)} />
         </PrintArea>
       )}
     </PosModal>
@@ -1937,22 +1937,22 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
   const [leave, setLeave] = useState<{ id: string; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <PosModal title="Состав смены" width={520} onClose={onClose}>
+    <PosModal title={tr("pos.shift_crew")} width={520} onClose={onClose}>
       {pos.staff.map((s) => (
         <PosStaff
           key={s.user_id}
           name={s.name}
-          note={`с ${hhmm(s.started_at)}`}
+          note={tr("common.since", { startedAt: hhmm(s.started_at) })}
           action={
             <PosButton kind="plain" small onClick={() => setLeave({ id: s.user_id, name: s.name })}>
-              Окончание работы
+              {tr("pos.end_work")}
             </PosButton>
           }
         />
       ))}
       {leave && (
         <PosAsk
-          text={`${leave.name} заканчивает работу?`}
+          text={tr("pos.end_work_question", { leave: leave.name })}
           onNo={() => setLeave(null)}
           onYes={() =>
             void api
@@ -1961,14 +1961,14 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
                 setPos(p);
                 setLeave(null);
               })
-              .catch((e: unknown) => setErr(errText(env, e, "Не удалось")))
+              .catch((e: unknown) => setErr(errText(env, e, tr("pos.failed"))))
           }
         />
       )}
       {err && <PosError>{err}</PosError>}
-      <PosNote>Для регистрации начала работы сотрудник сканирует свой бейдж или вводит PIN-код</PosNote>
+      <PosNote>{tr("pos.start_work_hint")}</PosNote>
       <BadgeField skip={pos.staff.map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
-      <PosNote small>Начало и окончание работы сразу попадают в табель. При закрытии смены окончание работы регистрируется автоматически у всех, кто на смене.</PosNote>
+      <PosNote small>{tr("pos.timesheet_hint")}</PosNote>
     </PosModal>
   );
 }
@@ -1986,14 +1986,14 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
     try {
       onOpen(await api.posCheck(env.session, id));
     } catch (e) {
-      setErr(errText(env, e, "Не удалось открыть чек"));
+      setErr(errText(env, e, tr("pos.check_open_failed")));
     }
   };
   const byCode = async (code: string) => {
     try {
       onOpen(await api.checkByCode(env.session, code));
     } catch {
-      setErr(`Чек по штрихкоду ${code} не найден`);
+      setErr(tr("pos.check_by_code_not_found", { code }));
     }
   };
   // Подходящие чеки — при наборе номера; дата — необязательный уточнитель (ТЗ §9.1, замечание 327).
@@ -2009,7 +2009,7 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
       api
         .searchChecks(env.session, { number: n ? Number(n) : null, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null })
         .then((r) => live && setList(r))
-        .catch((e: unknown) => live && setErr(errText(env, e, "Не удалось найти чек")));
+        .catch((e: unknown) => live && setErr(errText(env, e, tr("pos.check_find_failed"))));
     }, 200);
     return () => {
       live = false;
@@ -2022,14 +2022,14 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
     if (CHECK_CODE.test(n)) return void byCode(n);
     if (date.trim() && dateError(date)) return;
     if (list && list.length > 0) return void open(list[0].id);
-    if (!n && !date.trim()) setErr("Введите номер чека или отсканируйте штрихкод");
+    if (!n && !date.trim()) setErr(tr("pos.enter_or_scan_check"));
   };
   useEnter(enter);
   useScanner((code) => void byCode(code));
   return (
-    <PosModal title="Возврат: найти чек" width={520} onClose={onClose}>
+    <PosModal title={tr("pos.return_find_check")} width={520} onClose={onClose}>
       <PosField
-        label="Номер чека или скан"
+        label={tr("pos.check_no_or_scan_short")}
         size={48}
         inputMode="numeric"
         value={text}
@@ -2040,7 +2040,7 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
         }}
       />
       <PosDateField
-        label="Дата покупки, необязательно"
+        label={tr("pos.purchase_date")}
         value={date}
         max={todayIso()}
         error={date.length >= 10 || /[^\d.]/.test(date) ? dateError(date) : null}
@@ -2051,13 +2051,13 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
       />
       {list !== null &&
         (list.length === 0 ? (
-          <PosNote>Чеков не найдено</PosNote>
+          <PosNote>{tr("pos.no_checks_found")}</PosNote>
         ) : (
-          <div role="listbox" aria-label="Подходящие чеки">
+          <div role="listbox" aria-label={tr("pos.matching_checks")}>
             {list.slice(0, 8).map((c) => (
               <PosItem
                 key={c.id}
-                title={`Чек № ${c.number ?? ""} · ${formatDateTime(c.at)}`}
+                title={tr("pos.check_at", { c: c.number ?? "", at: formatDateTime(c.at) })}
                 sub={`${c.items} ${plural(c.items, PAIR_FORMS)} · ${formatMoney(c.total)}`}
                 onOpen={() => void open(c.id)}
               />

@@ -7,9 +7,10 @@ import { prefs } from "./prefs";
 import { RegisterDevice } from "./RegisterDevice";
 import { Shell } from "./Shell";
 import { useIdleLock } from "./useIdleLock";
+import { tr } from "../i18n";
 
 /** «Сменить пользователя» из меню магазина — единственная блокировка с «Отменой» (автоблокировка и касса — без неё). */
-export const CHANGE_USER = "Смена пользователя";
+export const CHANGE_USER = tr("app.switch_user");
 
 /** Автоблокировка по умолчанию — 30 минут без действий (ТЗ 4.3, 9.9 `security.autolock_min`). */
 const AUTOLOCK_MINUTES = 30;
@@ -48,7 +49,7 @@ export function App() {
           setPhase({
             kind: "link",
             token: phase.token,
-            error: e instanceof RequestError && !e.offline ? e.message : "Первый запуск: нужна связь с сервером, чтобы загрузить данные магазина на этот компьютер",
+            error: e instanceof RequestError && !e.offline ? e.message : tr("app.first_run_needs_link"),
           });
       }
     })();
@@ -95,8 +96,8 @@ export function App() {
         prefs.saveLastUser(me.user_id);
         setPhase(me.must_change_pin ? { kind: "change_pin", session, pin } : { kind: "shell", session, me });
       } catch (e) {
-        if (e instanceof RequestError && e.status === 401) lock("Сессия завершена. Войдите снова");
-        else setPhase({ kind: "error", session, pin, message: e instanceof RequestError ? e.message : "Не удалось загрузить данные" });
+        if (e instanceof RequestError && e.status === 401) lock(tr("app.session_ended"));
+        else setPhase({ kind: "error", session, pin, message: e instanceof RequestError ? e.message : tr("app.data_load_failed") });
       }
     },
     [lock],
@@ -105,7 +106,7 @@ export function App() {
   const onLogin = useCallback((r: LoginResponse, pin: string | null) => void loadMe(r.session_token, pin), [loadMe]);
 
   const signedIn = phase.kind === "shell" || phase.kind === "change_pin";
-  useIdleLock(AUTOLOCK_MINUTES, signedIn, () => lock(`Программа заблокирована: ${AUTOLOCK_MINUTES} минут без действий`));
+  useIdleLock(AUTOLOCK_MINUTES, signedIn, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: AUTOLOCK_MINUTES })));
 
   useEffect(() => {
     if (phase.kind !== "lock") return;
@@ -137,11 +138,11 @@ export function App() {
       ) : null;
     case "link":
       return phase.error === null ? (
-        <div className="uk-center-screen" role="status" aria-busy="true" aria-label="Загрузка данных магазина на этот компьютер" />
+        <div className="uk-center-screen" role="status" aria-busy="true" aria-label={tr("app.loading_store_data")} />
       ) : (
         <div className="uk-center-screen">
           <main className="uk-scr-narrow">
-            <Banner kind="error" action={<Button onClick={() => setPhase({ kind: "link", token: phase.token, error: null })}>Повторить</Button>}>
+            <Banner kind="error" action={<Button onClick={() => setPhase({ kind: "link", token: phase.token, error: null })}>{tr("kit.retry")}</Button>}>
               {phase.error}
             </Banner>
           </main>
@@ -153,7 +154,7 @@ export function App() {
       return (
         <div className="uk-center-screen">
           <main className="uk-scr-narrow">
-            <Banner kind="error" action={<Button onClick={() => void loadMe(phase.session, phase.pin)}>Повторить</Button>}>
+            <Banner kind="error" action={<Button onClick={() => void loadMe(phase.session, phase.pin)}>{tr("kit.retry")}</Button>}>
               {phase.message}
             </Banner>
           </main>

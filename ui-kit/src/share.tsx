@@ -7,9 +7,8 @@ import { NumberField, numberError, parseNumber, type NumberRules } from "./numbe
 import { formatDateTime, formatMoney } from "./format";
 import { alignOfTitle } from "./table";
 import { MoneyValue, sheetRows } from "./xlsx";
-
-/** Номер, дата и числа на печати — в одну строку: «№ 3» не разрывается (замечание 120 к b1.6). */
-const NOWRAP = /^(№|Дата|Кол-во|Количество|Остаток|Цена|Сумма|В ценах продажи|Изменение|Статус)/;
+import { tr } from "./i18n";
+import { NOWRAP_TITLE } from "./i18n/data";
 
 /** Сегодня «дд.мм.гггг»: лист печатается сегодня — к дате добавляется время. */
 function dmyNow(): string {
@@ -60,9 +59,9 @@ const MARGIN_MM: Record<ShareSettings["margins"], [number, number, number, numbe
 };
 
 const MARGIN_HINT: Record<ShareSettings["margins"], string> = {
-  normal: "20 мм со всех сторон",
-  narrow: "10 мм со всех сторон — больше строк на листе",
-  binding: "слева 30 мм, справа 10 мм, сверху и снизу 20 мм",
+  normal: tr("kit.margins_normal"),
+  narrow: tr("kit.margins_narrow"),
+  binding: tr("kit.margins_binding"),
 };
 
 /**
@@ -135,7 +134,7 @@ export function ShareDialog({
   const fileName = `${s.fileName.trim()}${ext}`;
   // Имя файла без расширения: пусто и знаки / \ : * ? " < > | — ошибка; копии 1–99 — ошибка, а не молчаливая правка
   // (замечания 18, 21 к b1.3).
-  const nameError = !s.fileName.trim() ? "Введите имя файла" : /[/\\:*?"<>|]/.test(s.fileName) ? "Имя файла не должно содержать знаки / \\ : * ? \" < > |" : null;
+  const nameError = !s.fileName.trim() ? tr("kit.enter_file_name") : /[/\\:*?"<>|]/.test(s.fileName) ? tr("kit.file_name_chars") : null;
   const [copiesText, setCopiesText] = useState("1");
   // Предпросмотр на узком окне: лист уменьшается под ширину области, а не обрезается (замечание 122 к b1.6).
   const prevRef = useRef<HTMLDivElement>(null);
@@ -192,14 +191,14 @@ export function ShareDialog({
               <b id={id}>{title}</b>
               <span>{subtitle}</span>
             </span>
-            <button type="button" className="uk-sh__close" aria-label="Закрыть" onClick={onClose}>
+            <button type="button" className="uk-sh__close" aria-label={tr("kit.close")} onClick={onClose}>
               ×
             </button>
           </header>
           <div className="uk-sh__body">
             {canExcel && (
               <Seg
-                label="Формат"
+                label={tr("kit.format")}
                 value={s.file}
                 onChange={(v) => set({ file: v })}
                 options={[
@@ -210,9 +209,9 @@ export function ShareDialog({
             )}
             {parts && parts.length > 0 && (
               <div className="uk-sh__field">
-                <span className="uk-sh__lbl">Состав</span>
+                <span className="uk-sh__lbl">{tr("kit.contents")}</span>
                 {parts.map((p) => (
-                  <label key={p.key} className="uk-sh__check uk-sh__check--two" title={lastForm(p) ? "Нужен хотя бы один бланк" : undefined}>
+                  <label key={p.key} className="uk-sh__check uk-sh__check--two" title={lastForm(p) ? tr("kit.need_one_form") : undefined}>
                     <input type="checkbox" checked={s.parts.includes(p.key)} disabled={p.locked || lastForm(p)} onChange={(e) => togglePart(p, e.target.checked)} />
                     <span>
                       <b>{p.label}</b>
@@ -223,7 +222,7 @@ export function ShareDialog({
               </div>
             )}
             <div className="uk-sh__set">
-              <Field label="Имя файла">
+              <Field label={tr("kit.file_name")}>
                 {(fid) => (
                   <span className={nameError ? "uk-numf uk-numf--err" : "uk-numf"}>
                     <span className="uk-sh__name">
@@ -239,7 +238,7 @@ export function ShareDialog({
                 )}
               </Field>
               <div className="uk-sh__two">
-                <Field label="Копии при печати">
+                <Field label={tr("kit.copies")}>
                   {(fid) => (
                     <NumberField
                       id={fid}
@@ -259,35 +258,35 @@ export function ShareDialog({
               {!excel && (
                 <>
                   <Seg
-                    label="Ориентация"
+                    label={tr("kit.orientation")}
                     value={s.orientation}
                     onChange={(v) => set({ orientation: v })}
                     options={[
-                      { value: "portrait" as const, label: "Книжная" },
-                      { value: "landscape" as const, label: "Альбомная" },
+                      { value: "portrait" as const, label: tr("kit.portrait") },
+                      { value: "landscape" as const, label: tr("kit.landscape") },
                     ]}
                   />
                   <Seg
-                    label="Поля"
+                    label={tr("kit.fields")}
                     value={s.margins}
                     onChange={(v) => set({ margins: v })}
                     options={[
-                      { value: "normal" as const, label: "Обычные" },
-                      { value: "narrow" as const, label: "Узкие" },
-                      { value: "binding" as const, label: "Для подшивки" },
+                      { value: "normal" as const, label: tr("kit.m_normal") },
+                      { value: "narrow" as const, label: tr("kit.m_narrow") },
+                      { value: "binding" as const, label: tr("kit.m_binding") },
                     ]}
                   />
                   <span className="uk-sh__hint">{MARGIN_HINT[s.margins]}</span>
                   {/* «Логотип и реквизиты магазина» скрыта, пока в «Компании» нельзя задать логотип и печать реквизитов
                       (замечание 124 к b1.6): название магазина на листе есть всегда. */}
-                  {signatures && <Check label="Строки для подписей" checked={s.signatures} onChange={(v) => set({ signatures: v })} />}
+                  {signatures && <Check label={tr("kit.signature_lines")} checked={s.signatures} onChange={(v) => set({ signatures: v })} />}
                 </>
               )}
-              {excel && <span className="uk-sh__hint">{excelHint ?? "Столбцы и порядок — как сейчас в таблице (⚙)."}</span>}
+              {excel && <span className="uk-sh__hint">{excelHint ?? tr("kit.columns_as_table")}</span>}
             </div>
             {also && also.length > 0 && (
               <div className="uk-sh__also">
-                <span className="uk-sh__lbl">Также</span>
+                <span className="uk-sh__lbl">{tr("kit.also")}</span>
                 {also.map((a) => (
                   <button key={a.label} type="button" className="uk-sh__also-btn" onClick={a.onClick}>
                     <Icon name={a.icon} size={20} strokeWidth={2} />
@@ -299,24 +298,24 @@ export function ShareDialog({
           </div>
           <footer className="uk-sh__foot">
             <Button variant="secondary" size="lg" onClick={onClose}>
-              Отмена
+              {tr("kit.cancel")}
             </Button>
             {/* Кнопки не гаснут — как в остальных формах: с ошибкой нажатие ведёт к полю с ошибкой (замечание 123 к b1.6). */}
             <Button variant="secondary" size="lg" onClick={(e) => go("print", e)}>
-              Печать
+              {tr("kit.print")}
             </Button>
             <Button variant="secondary" size="lg" onClick={(e) => go("share", e)}>
-              Поделиться
+              {tr("kit.share")}
             </Button>
             <Button variant="primary" size="lg" onClick={(e) => go("save", e)}>
-              Сохранить
+              {tr("kit.save")}
             </Button>
           </footer>
         </div>
         <div className="uk-sh__right">
-          <span className="uk-sh__prev-title">Предпросмотр</span>
+          <span className="uk-sh__prev-title">{tr("kit.preview")}</span>
           {/* Лист вписывается в ширину окна целиком — уменьшается, а не обрезается (замечание 122 к b1.6). */}
-          <div className="uk-sh__prev" aria-label="Предпросмотр" ref={prevRef} style={prevZoom < 1 ? ({ zoom: prevZoom } as CSSProperties) : undefined}>
+          <div className="uk-sh__prev" aria-label={tr("kit.preview")} ref={prevRef} style={prevZoom < 1 ? ({ zoom: prevZoom } as CSSProperties) : undefined}>
             {s.output === "wa" && (
               <div className="uk-wa">
                 <div className="uk-wa__bub">
@@ -324,7 +323,7 @@ export function ShareDialog({
                     <Icon name="file" size={20} strokeWidth={2} />
                     <span>
                       <b>{s.fileName}.pdf</b>
-                      <br />1 стр.
+                      <br />{tr("kit.page_1")}
                     </span>
                   </div>
                   {waMessage && <span>{waMessage}</span>}
@@ -396,7 +395,7 @@ export function ShareSheet({
     const letters = "ABCDEFGHIJKL";
     return (
       <div className="uk-xl">
-        <div className="uk-xl__name">Лист «{sheetName ?? title}»</div>
+        <div className="uk-xl__name">{tr("kit.sheet_open")}{sheetName ?? title}»</div>
         <table>
           <tbody>
             <tr>
@@ -452,13 +451,13 @@ export function ShareSheet({
         {title}
         {mark && <span className="uk-a4__mark">{mark}</span>}
       </h3>
-      <div className="uk-a4__sub">{stamp ? `${subtitle} · напечатано ${formatDateTime(new Date().toISOString())}` : subtitle}</div>
+      <div className="uk-a4__sub">{stamp ? tr("kit.printed_at", { subtitle, toISOString: formatDateTime(new Date().toISOString()) }) : subtitle}</div>
       {rows.length > 0 ? (
         <table>
           <tbody>
             <tr>
               {head.map((h) => (
-                <th key={h} data-align={alignOfTitle(h)} data-nowrap={NOWRAP.test(h) || undefined}>
+                <th key={h} data-align={alignOfTitle(h)} data-nowrap={NOWRAP_TITLE.test(h) || undefined}>
                   {h}
                 </th>
               ))}
@@ -467,7 +466,7 @@ export function ShareSheet({
             {rows.map((r, i) => (
               <tr key={i}>
                 {r.map((v, j) => (
-                  <td key={j} data-align={alignOfTitle(head[j] ?? "")} data-nowrap={NOWRAP.test(head[j] ?? "") || undefined}>
+                  <td key={j} data-align={alignOfTitle(head[j] ?? "")} data-nowrap={NOWRAP_TITLE.test(head[j] ?? "") || undefined}>
                     {v}
                   </td>
                 ))}
@@ -485,7 +484,7 @@ export function ShareSheet({
           </tbody>
         </table>
       ) : (
-        <p className="uk-a4__sub">Нет строк</p>
+        <p className="uk-a4__sub">{tr("kit.no_rows")}</p>
       )}
       {summary && rows.length > 0 && <p className="uk-a4__summary">{summary}</p>}
       {extra?.map((t) => (
@@ -511,12 +510,12 @@ export function ShareSheet({
       ))}
       {settings.signatures && (
         <div className="uk-a4__sign">
-          <span>Сдал ____________ / ____________</span>
-          <span>Принял ____________ / ____________</span>
+          <span>{tr("kit.handed_over")}</span>
+          <span>{tr("kit.accepted")}</span>
         </div>
       )}
       {/* Дата и время печати — видно на бумаге (замечание 99 к b1.6). */}
-      <div className="uk-a4__date" hidden={stamp}>Дата печати: {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}</div>
+      <div className="uk-a4__date" hidden={stamp}>{tr("kit.print_date")} {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}</div>
     </div>
   );
 }
@@ -535,11 +534,11 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 
 function FormatField({ value, onChange }: { value: "A4" | "A5"; onChange: (v: "A4" | "A5") => void }) {
   return (
-    <Field label="Формат">
+    <Field label={tr("kit.format")}>
       {(fid) => (
         <SelectBox id={fid} className="uk-sh__input" value={value} onChange={(e) => onChange(e.target.value as "A4" | "A5")}>
-          <option value="A4">А4</option>
-          <option value="A5">А5</option>
+          <option value="A4">{tr("kit.a4")}</option>
+          <option value="A5">{tr("kit.a5")}</option>
         </SelectBox>
       )}
     </Field>

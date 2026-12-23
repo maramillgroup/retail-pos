@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Pill } from "./buttons";
 import { Icon } from "./icons";
+import { tr } from "./i18n";
 
 /** «дд.мм.гггг» → «гггг-мм-дд»; пусто — `""`; неверная дата (35.13.2026) — `null`. */
 export function parseDmy(text: string): string | null {
@@ -25,9 +26,9 @@ function splitDate(text: string): [number, number, number] | "" | null {
 }
 
 function dateProblem([d, mo, y]: [number, number, number]): string | null {
-  if (y < 2000 || y > 2100) return "Год вне диапазона: от 2000 до 2100";
+  if (y < 2000 || y > 2100) return tr("kit.year_range");
   const date = new Date(Date.UTC(y, mo - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return "Такой даты нет";
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return tr("kit.no_such_date");
   return null;
 }
 
@@ -35,7 +36,7 @@ function dateProblem([d, mo, y]: [number, number, number]): string | null {
 export function dateError(text: string): string | null {
   const p = splitDate(text);
   if (p === "") return null;
-  if (!p) return "Введите дату в формате дд.мм.гггг, например 05.12.2026";
+  if (!p) return tr("kit.enter_date_example");
   return dateProblem(p);
 }
 
@@ -80,11 +81,11 @@ export function quickPeriods(today: string): [string, string, string][] {
   const prevStart = iso(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, 1)));
   const prevEnd = iso(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 0)));
   return [
-    ["Сегодня", today, today],
-    ["Вчера", add(today, -1), add(today, -1)],
-    ["Неделя", add(today, -6), today],
-    ["Месяц", monthStart, today],
-    ["Прошлый месяц", prevStart, prevEnd],
+    [tr("kit.today"), today, today],
+    [tr("kit.yesterday"), add(today, -1), add(today, -1)],
+    [tr("kit.week"), add(today, -6), today],
+    [tr("kit.month"), monthStart, today],
+    [tr("kit.last_month"), prevStart, prevEnd],
   ];
 }
 
@@ -93,13 +94,13 @@ export function periodError(from: string, to: string, today?: string): string | 
   const f = parseDmy(from);
   const t = parseDmy(to);
   if (f === null || t === null) return dateError(f === null ? from : to);
-  if (f && t && f > t) return "Дата «с» позже даты «по»";
+  if (f && t && f > t) return tr("kit.from_after_to");
   // Учёт только за прошедшие дни: будущая дата — ошибка (замечание 167).
-  if (today && ((f && f > today) || (t && t > today))) return "Дата позже сегодняшней";
+  if (today && ((f && f > today) || (t && t > today))) return tr("kit.date_future");
   return null;
 }
 
-const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+const MONTHS = [tr("kit.month_1_cap"), tr("kit.month_2_cap"), tr("kit.month_3_cap"), tr("kit.month_4_cap"), tr("kit.month_5_cap"), tr("kit.month_6_cap"), tr("kit.month_7_cap"), tr("kit.month_8_cap"), tr("kit.month_9_cap"), tr("kit.month_10_cap"), tr("kit.month_11_cap"), tr("kit.month_12_cap")];
 
 /**
  * Период в панели фильтров (замечание 17 к сборке b1.1, ADR-0031 п. 8): поля «с» и «по» (дд.мм.гггг), календарь,
@@ -121,8 +122,8 @@ export function PeriodField({
   const [cal, setCal] = useState<"from" | "to" | null>(null);
   const error = periodError(from, to, today);
   const late = (v: string) => (parseDmy(v) ?? "") > today;
-  const badFrom = parseDmy(from) === null || (error !== null && error.startsWith("Дата «с»")) || late(from);
-  const badTo = parseDmy(to) === null || (error !== null && error.startsWith("Дата «с»")) || late(to);
+  const badFrom = parseDmy(from) === null || (error !== null && error.startsWith(tr("kit.date_from"))) || late(from);
+  const badTo = parseDmy(to) === null || (error !== null && error.startsWith(tr("kit.date_from"))) || late(to);
   const field = (which: "from" | "to") => {
     const value = which === "from" ? from : to;
     const bad = which === "from" ? badFrom : badTo;
@@ -132,14 +133,14 @@ export function PeriodField({
           id={which === "from" ? id : undefined}
           className="uk-fp__input"
           inputMode="numeric"
-          placeholder="дд.мм.гггг"
-          aria-label={which === "from" ? "Период с" : "Период по"}
+          placeholder={tr("kit.date_mask")}
+          aria-label={which === "from" ? tr("kit.period_from") : tr("kit.period_to")}
           aria-invalid={bad || undefined}
           aria-describedby={error ? `${id}-err` : undefined}
           value={value}
           onChange={(e) => onChange(which === "from" ? { from: e.target.value, to } : { from, to: e.target.value })}
         />
-        <button type="button" className="uk-period__cal" aria-label={which === "from" ? "Календарь: с" : "Календарь: по"} aria-expanded={cal === which} onClick={() => setCal(cal === which ? null : which)}>
+        <button type="button" className="uk-period__cal" aria-label={which === "from" ? tr("kit.calendar_from") : tr("kit.calendar_to")} aria-expanded={cal === which} onClick={() => setCal(cal === which ? null : which)}>
           <Icon name="calendar" size={18} strokeWidth={1.8} />
         </button>
         {cal === which && (
@@ -168,7 +169,7 @@ export function PeriodField({
           {error}
         </span>
       )}
-      <div className="uk-period__quick" role="group" aria-label="Быстрый период">
+      <div className="uk-period__quick" role="group" aria-label={tr("kit.quick_period")}>
         {quickPeriods(today).map(([label, f, t]) => (
           <Pill key={label} selected={dmy(f) === from && dmy(t) === to} onClick={() => onChange({ from: dmy(f), to: dmy(t) })}>
             {label}
@@ -208,14 +209,14 @@ export function DateField({
         id={id}
         className="uk-fp__input"
         inputMode="numeric"
-        placeholder="дд.мм.гггг"
+        placeholder={tr("kit.date_mask")}
         aria-label={label}
         aria-invalid={invalid || undefined}
         value={value}
         onChange={(e) => onChange(maskDate(e.target.value))}
         onBlur={() => onChange(normalizeDate(value))}
       />
-      <button type="button" className="uk-period__cal" aria-label={label ? `Календарь: ${label}` : "Календарь"} aria-expanded={cal} onClick={() => setCal(!cal)}>
+      <button type="button" className="uk-period__cal" aria-label={label ? tr("kit.calendar_named", { label }) : tr("kit.calendar")} aria-expanded={cal} onClick={() => setCal(!cal)}>
         <Icon name="calendar" size={18} strokeWidth={1.8} />
       </button>
       {cal && (
@@ -268,18 +269,18 @@ function Calendar({ value, today, max, onPick, onClose }: { value: string; today
   return (
     <div ref={box} className="uk-cal" role="dialog" aria-label={`${MONTHS[m - 1]} ${y}`}>
       <div className="uk-cal__head">
-        <button type="button" aria-label="Предыдущий месяц" onClick={() => shift(-1)}>
+        <button type="button" aria-label={tr("kit.prev_month")} onClick={() => shift(-1)}>
           ‹
         </button>
         <b>
           {MONTHS[m - 1]} {y}
         </b>
-        <button type="button" aria-label="Следующий месяц" onClick={() => shift(1)}>
+        <button type="button" aria-label={tr("kit.next_month")} onClick={() => shift(1)}>
           ›
         </button>
       </div>
       <div className="uk-cal__grid">
-        {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((d) => (
+        {[tr("kit.mon"), tr("kit.tue"), tr("kit.wed"), tr("kit.thu"), tr("kit.fri"), tr("kit.sat"), tr("kit.sun")].map((d) => (
           <span key={d} className="uk-cal__dow">
             {d}
           </span>

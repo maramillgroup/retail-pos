@@ -36,6 +36,7 @@ import { PrintSheet, useStoredView } from "../receipt/ReceiptDoc";
 import { usePhotos } from "../receipt/photos";
 import { dmy } from "../pages/ReceiptList";
 import { ProductEdit } from "./ProductEdit";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Карточка товара (макет Product, ТЗ 9.4, ADR-0027): шапка с плашкой «В продаже» / «Нет в наличии» и значками
@@ -97,7 +98,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const canEdit = can(env, "stock.products.edit");
 
   const card = data?.card;
-  useCrumbs([{ label: "Склад", href: "#/stock" }, { label: "Товары", href: stockHref("products") }, { label: card?.name ?? "Товар" }]);
+  useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.goods"), href: stockHref("products") }, { label: card?.name ?? tr("kit.product") }]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -106,7 +107,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       setData(d);
       setRefs(r);
     } catch (e) {
-      const t = e instanceof RequestError && e.status === 404 ? "Товар не найден — возможно, его удалили вместе с черновиком прихода" : errorText(envRef.current, e, "Не удалось загрузить товар");
+      const t = e instanceof RequestError && e.status === 404 ? tr("products.not_found") : errorText(envRef.current, e, tr("common.load_one_failed"));
       if (t) setError(t);
     }
   }, [session, id]);
@@ -135,27 +136,27 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     try {
       setData(await api.setSizeLocation(session, id, sku, loc));
     } catch (e) {
-      setToast({ text: errorText(env, e, "Не удалось сохранить место") ?? "Не удалось сохранить место", labels: false });
+      setToast({ text: errorText(env, e, tr("common.place_save_failed")) ?? tr("common.place_save_failed"), labels: false });
     }
   };
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
-      { key: "size", title: "Размер", render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
-      { key: "barcode", title: "Штрихкод", render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
+      { key: "size", title: tr("kit.size"), render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
+      { key: "barcode", title: tr("kit.barcode"), render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
       // Ноль везде — «0», не «нет» (замечание 257); нулевой остаток выделен цветом.
-      { key: "qty", title: "Остаток", render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">0</span>) },
-      { key: "sold", title: "Продано за 30 дней", render: (z) => z.sold_30 },
+      { key: "qty", title: tr("products.stock_left"), render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">0</span>) },
+      { key: "sold", title: tr("products.sold_30"), render: (z) => z.sold_30 },
       // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
       {
         key: "place",
-        title: "Место",
+        title: tr("common.place"),
         render: (z) =>
           canEdit ? (
             <PickList
-              label={`Место, размер ${z.label ?? "—"}`}
+              label={tr("products.place_for_size", { z: z.label ?? "—" })}
               value={z.location_id ?? ""}
-              placeholder="нет"
-              options={[["", "нет"] as [string, string], ...placeOptions]}
+              placeholder={tr("common.no")}
+              options={[["", tr("common.no")] as [string, string], ...placeOptions]}
               onChange={(v) => void setSizePlace(z.sku_id, v || null)}
             />
           ) : (
@@ -170,25 +171,25 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const eventColumns: Column<ProductEvent>[] = useMemo(
     () => [
       // Дата — одним начертанием у строк с документом и без (замечание 263).
-      { key: "at", title: "Дата и время", width: 160, plain: true, render: (e) => dateTime(e.at) },
+      { key: "at", title: tr("common.date_time"), width: 160, plain: true, render: (e) => dateTime(e.at) },
       // Все строки истории — одинаковым начертанием (замечание 49 к b1.6).
-      { key: "event", title: "Событие", render: (e) => e.title },
-      { key: "doc", title: "Документ", render: (e) => e.document ?? "—" },
-      { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
-      { key: "qty", title: "Количество", render: (e) => <span className={e.qty !== null && e.qty > 0 ? "uk-prod-plus" : e.qty !== null && e.qty < 0 ? "uk-prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
-      { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
-      { key: "comment", title: "Комментарий", wrap: true, render: (e) => eventComment(e) },
+      { key: "event", title: tr("kit.event"), render: (e) => e.title },
+      { key: "doc", title: tr("products.document"), render: (e) => e.document ?? "—" },
+      { key: "size", title: tr("kit.size"), render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
+      { key: "qty", title: tr("kit.quantity"), render: (e) => <span className={e.qty !== null && e.qty > 0 ? "uk-prod-plus" : e.qty !== null && e.qty < 0 ? "uk-prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
+      { key: "author", title: tr("common.employee"), render: (e) => e.author || "—" },
+      { key: "comment", title: tr("common.comment"), wrap: true, render: (e) => eventComment(e) },
     ],
     [],
   );
   const [eventView, saveEventView] = useStoredView("product.history", eventColumns);
   const allColumns: Column<ProductEvent>[] = useMemo(
     () => [
-      { key: "at", title: "Дата", plain: true, render: (e) => shortDate(e.at) },
-      { key: "event", title: "Событие", wrap: true, render: (e) => allEventText(e) },
-      { key: "size", title: "Размер", render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
-      { key: "qty", title: "Количество", render: (e) => qtySigned(e.qty) },
-      { key: "author", title: "Сотрудник", render: (e) => e.author || "—" },
+      { key: "at", title: tr("common.date"), plain: true, render: (e) => shortDate(e.at) },
+      { key: "event", title: tr("kit.event"), wrap: true, render: (e) => allEventText(e) },
+      { key: "size", title: tr("kit.size"), render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
+      { key: "qty", title: tr("kit.quantity"), render: (e) => qtySigned(e.qty) },
+      { key: "author", title: tr("common.employee"), render: (e) => e.author || "—" },
     ],
     [],
   );
@@ -200,7 +201,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     try {
       setHistory(await api.productHistory(session, id));
     } catch (e) {
-      const t = errorText(env, e, "Не удалось загрузить историю");
+      const t = errorText(env, e, tr("products.history_load_failed"));
       if (t) setToast({ text: t, labels: false });
     }
   };
@@ -231,44 +232,44 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       });
       window.location.hash = `${stockHref("revaluations", doc.id)}?product=${d.card.id}&fresh=1`;
     } catch (e) {
-      const t = errorText(env, e, "Не удалось создать переоценку");
+      const t = errorText(env, e, tr("common.revalue_create_failed"));
       if (t) setToast({ text: t, labels: false });
     }
   };
 
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!data || !card || !refs) {
-    return <ScreenLoading label="Загрузка товара" />;
+    return <ScreenLoading label={tr("common.loading_one")} />;
   }
 
   const unit = refs.units.find((u) => u.code === card.unit_code);
-  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
+  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : trForms("common.piece_forms")) as [string, string, string];
   const gender = GENDERS.find(([k]) => k === card.gender)?.[1] ?? card.gender;
   const season = SEASONS.find(([k]) => k === card.season)?.[1] ?? card.season;
-  const meta = [`арт. ${card.article}`, card.product_type ? `${card.category} › ${card.product_type}` : card.category, gender, season].filter(Boolean).join(" · ");
+  const meta = [tr("common.article_short", { article: card.article }), card.product_type ? `${card.category} › ${card.product_type}` : card.category, gender, season].filter(Boolean).join(" · ");
   const fields: [string, string][] = [
-    ["Цена продажи", formatMoney(card.sale_price)],
+    [tr("common.sale_price"), formatMoney(card.sale_price)],
     ...(seeCost
       ? ([
-          ["Закупочная цена, последняя", data.cost_unknown ? "не указана" : data.last_cost === null ? "—" : formatMoney(data.last_cost)],
-          ["Средняя себестоимость остатка", data.avg_cost === null ? "—" : formatMoney(data.avg_cost)],
-          ["Наценка", data.markup === null || data.markup_bp === null ? "—" : `${formatMoney(data.markup)} · ${Math.round(data.markup_bp / 100)} %`],
+          [tr("products.last_cost"), data.cost_unknown ? tr("common.not_specified_f") : data.last_cost === null ? "—" : formatMoney(data.last_cost)],
+          [tr("products.average_cost"), data.avg_cost === null ? "—" : formatMoney(data.avg_cost)],
+          [tr("common.markup"), data.markup === null || data.markup_bp === null ? "—" : `${formatMoney(data.markup)} · ${Math.round(data.markup_bp / 100)} %`],
         ] as [string, string][])
       : []),
-    ["Категория", card.category],
-    ["Тип", card.product_type || "—"],
-    ["Пол", gender || "—"],
-    ["Сезон", season || "—"],
-    ["Цвет", card.color ?? "—"],
-    ["Материал", card.material ?? "—"],
-    ["Бренд", card.brand ?? "—"],
-    ["Страна", card.country ?? "—"],
+    [tr("common.category"), card.category],
+    [tr("common.type"), card.product_type || "—"],
+    [tr("common.gender"), gender || "—"],
+    [tr("common.season"), season || "—"],
+    [tr("common.color"), card.color ?? "—"],
+    [tr("common.material"), card.material ?? "—"],
+    [tr("common.brand"), card.brand ?? "—"],
+    [tr("common.country"), card.country ?? "—"],
     ...card.attributes.map((a): [string, string] => [a.name, a.value]),
-    ["Размеры", data.sizes_text || "—"],
+    [tr("common.sizes"), data.sizes_text || "—"],
     // Нет остатка — «0 пар», как в списке товаров (замечание 211).
-    ["Остаток", data.qty > 0 ? `${data.qty} ${plural(data.qty, forms)} на ${formatMoney(data.amount)}` : `0 ${plural(0, forms)}`],
-    ["Место", data.places.length ? data.places.join(", ") : "—"],
-    ["В базе с", dmy(card.created_at.slice(0, 10))],
+    [tr("products.stock_left"), data.qty > 0 ? tr("products.qty_for_amount", { qty: data.qty, forms: plural(data.qty, forms), amount: formatMoney(data.amount) }) : `0 ${plural(0, forms)}`],
+    [tr("common.place"), data.places.length ? data.places.join(", ") : "—"],
+    [tr("products.in_base_since"), dmy(card.created_at.slice(0, 10))],
   ];
 
   const shownSizes = sizeView.order.map((k) => sizeColumns.find((c) => c.key === k)).filter((c): c is Column<ProductSizeView> => Boolean(c) && !sizeView.hidden.includes(c?.key ?? ""));
@@ -278,17 +279,17 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     c.key === "at" ? dateTime(e.at) : c.key === "event" ? e.title : c.key === "doc" ? (e.document ?? "—") : c.key === "size" ? e.sizes || "—" : c.key === "qty" ? qtySigned(e.qty) : c.key === "author" ? e.author || "—" : eventComment(e);
   const cardRows = fields.map(([k, v]) => [k, v]);
   const extra = (s: ShareSettings) => [
-    ...(s.parts.includes("sizes") ? [{ title: "Размеры и остатки", head: shownSizes.map((c) => c.title), rows: data.sizes.map((z) => shownSizes.map((c) => sizeText(c, z))) }] : []),
-    ...(s.parts.includes("hist") ? [{ title: "История товара", head: shownEvents.map((c) => c.title), rows: data.history.map((e) => shownEvents.map((c) => eventText(c, e))) }] : []),
+    ...(s.parts.includes("sizes") ? [{ title: tr("products.sizes_and_stock"), head: shownSizes.map((c) => c.title), rows: data.sizes.map((z) => shownSizes.map((c) => sizeText(c, z))) }] : []),
+    ...(s.parts.includes("hist") ? [{ title: tr("products.history"), head: shownEvents.map((c) => c.title), rows: data.history.map((e) => shownEvents.map((c) => eventText(c, e))) }] : []),
   ];
   const sheet = (s: ShareSettings) => (
-    <ShareSheet settings={s} storeName={env.me.store_name} storeLine="" title={card.name} subtitle={meta} head={["Показатель", "Значение"]} rows={cardRows} extra={extra(s)} date={dmy(todayIso())} sheetName="Товар" />
+    <ShareSheet settings={s} storeName={env.me.store_name} storeLine="" title={card.name} subtitle={meta} head={[tr("products.indicator"), tr("common.value")]} rows={cardRows} extra={extra(s)} date={dmy(todayIso())} sheetName={tr("kit.product")} />
   );
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
       const rows = [...cardRows, ...extra(s).flatMap((x) => [[], [x.title], x.head, ...x.rows])];
-      outputFile(s, s.fileName, buildXlsx("Товар", ["", ""], rows, `${card.name} · ${meta}`), XLSX_MIME);
+      outputFile(s, s.fileName, buildXlsx(tr("kit.product"), ["", ""], rows, `${card.name} · ${meta}`), XLSX_MIME);
       return;
     }
     setPrinting(s);
@@ -300,23 +301,23 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         header={
           <DocHeader
             title={card.name}
-            status={data.in_stock ? <StatusPill kind="ok">В продаже</StatusPill> : <StatusPill kind="mute">Нет в наличии</StatusPill>}
+            status={data.in_stock ? <StatusPill kind="ok">{tr("products.on_sale")}</StatusPill> : <StatusPill kind="mute">{tr("products.out_of_stock")}</StatusPill>}
             meta={meta}
             actions={
               // Узкое окно: «Изменить» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
               <DocActions
-                primary={canEdit && <ToolButton icon="pencil" label="Изменить" text="Изменить" popup="dialog" onClick={() => setPanel("edit")} />}
+                primary={canEdit && <ToolButton icon="pencil" label={tr("common.edit")} text={tr("common.edit")} popup="dialog" onClick={() => setPanel("edit")} />}
                 items={[
                   ...(can(env, "stock.revalue.draft")
                   ? [
                       // Переоценивать нечего — кнопка неактивна с причиной (замечание 211).
                       data.qty > 0
-                        ? { icon: "percent" as const, label: "Переоценить", text: "Переоценить", onClick: () => void discount(data) }
-                        : { icon: "percent" as const, label: "Переоценить", text: "Переоценить", disabled: true, title: "Нет остатка — переоценивать нечего" },
+                        ? { icon: "percent" as const, label: tr("products.revalue"), text: tr("products.revalue"), onClick: () => void discount(data) }
+                        : { icon: "percent" as const, label: tr("products.revalue"), text: tr("products.revalue"), disabled: true, title: tr("products.nothing_to_revalue") },
                     ]
                   : []),
-                  ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: "Печать этикеток", text: "Этикетки", onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
-                  { icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) },
+                  ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: tr("common.print_labels"), text: tr("common.labels"), onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
+                  { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) },
                 ]}
               />
             }
@@ -334,8 +335,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         description={card.description}
       >
         <DocSection
-          title="Размеры"
-          label="Размеры"
+          title={tr("common.sizes")}
+          label={tr("common.sizes")}
           tools={
             <ColumnsMenu
               columns={sizeView.order.map((k) => ({ key: k, title: sizeColumns.find((c) => c.key === k)?.title ?? k, locked: k === "size" }))}
@@ -347,7 +348,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           }
         >
           <DataTable
-            caption="Размеры"
+            caption={tr("common.sizes")}
             columns={sizeColumns}
             rows={data.sizes}
             rowKey={(z) => z.sku_id}
@@ -359,8 +360,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           />
         </DocSection>
         <DocSection
-          title="История"
-          label="История"
+          title={tr("common.history")}
+          label={tr("common.history")}
           tools={
             <ColumnsMenu
               columns={eventView.order.map((k) => ({ key: k, title: eventColumns.find((c) => c.key === k)?.title ?? k, locked: k === "at" }))}
@@ -372,7 +373,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           }
         >
           <DataTable
-            caption="История товара"
+            caption={tr("products.history")}
             columns={eventColumns}
             rows={data.history}
             rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`}
@@ -383,7 +384,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             minWidth={480}
             footer={
               data.history_count > data.history.length ? (
-                <MoreButton onClick={() => void openHistory()}>Показать всю историю · {data.history_count} ›</MoreButton>
+                <MoreButton onClick={() => void openHistory()}>{tr("products.show_all_history")} {data.history_count} ›</MoreButton>
               ) : undefined
             }
           />
@@ -395,7 +396,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           {toast.labels && can(env, "stock.labels.print") && (
             <>
               {" "}
-              <a href={labelsHref(data)}>Печать этикеток ›</a>
+              <a href={labelsHref(data)}>{tr("common.print_labels_link")}</a>
             </>
           )}
         </div>
@@ -408,7 +409,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           onSaved={(d, priceChanged) => {
             setData(d);
             setPanel(null);
-            setToast({ text: priceChanged ? "Сохранено. Новая цена действует в кассе — напечатайте этикетки:" : "Сохранено. Изменение записано в историю товара.", labels: priceChanged });
+            setToast({ text: priceChanged ? tr("products.saved_new_price") : tr("products.saved_history"), labels: priceChanged });
           }}
           onClose={() => setPanel(null)}
         />
@@ -416,8 +417,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       {panel === "history" && (
         <FormPanel
           readOnly
-          title="История товара"
-          subtitle={`все события · ${data.history_count}`}
+          title={tr("products.history")}
+          subtitle={tr("products.all_events_count", { historyCount: data.history_count })}
           onClose={() => setPanel(null)}
           tools={
             <ColumnsMenu
@@ -432,7 +433,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           {history === null ? (
             <Skeleton />
           ) : (
-            <DataTable caption="Все события товара" columns={allColumns} rows={history} rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`} order={allView.order} hidden={allView.hidden} minWidth={560} />
+            <DataTable caption={tr("products.all_events")} columns={allColumns} rows={history} rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`} order={allView.order} hidden={allView.hidden} minWidth={560} />
           )}
         </FormPanel>
       )}
@@ -440,14 +441,14 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         <ShareDialog
           title={card.name}
           subtitle={meta}
-          defaultFileName={`Товар_${card.article}`}
+          defaultFileName={tr("products.file", { article: card.article })}
           canExcel
           parts={[
-            { key: "card", label: "Основные данные товара", on: true, form: true, locked: true },
-            { key: "sizes", label: "Размеры и остатки", on: true },
-            { key: "hist", label: "История товара" },
+            { key: "card", label: tr("products.main_data"), on: true, form: true, locked: true },
+            { key: "sizes", label: tr("products.sizes_and_stock"), on: true },
+            { key: "hist", label: tr("products.history") },
           ]}
-          excelHint="Каждая отмеченная часть — ниже, на том же листе."
+          excelHint={tr("common.parts_below")}
           preview={sheet}
           onDone={done}
           onClose={() => setShare(false)}

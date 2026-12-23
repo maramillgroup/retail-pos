@@ -1,16 +1,17 @@
 import type { Section } from "../api/generated/Section";
+import { tr } from "../i18n";
 
 /** Что будет в разделе — строка пустого состояния (ТЗ 8.6), пока раздел не наполнен. */
 export const SECTION_PLAN: Record<Section, string> = {
-  pos: "Здесь будет экран продаж: чек, оплата, возврат и смена",
-  home: "Здесь будут показатели магазина, график выручки и лучшие товары",
-  sales: "Здесь будут чеки, акции, клиенты и заказы онлайн",
-  money: "Здесь будут касса, расходы и прибыль по месяцам",
-  stock: "Здесь будут товары, приходы, списания, инвентаризация и места хранения",
-  analytics: "Здесь будут отчёты о продажах, товарах, размерах и продавцах",
-  staff: "Здесь будут сотрудники, табель и зарплата",
-  assistant: "Здесь будет помощник: чат, база знаний и обращения",
-  settings: "Здесь будут настройки магазина",
+  pos: tr("app.soon_pos"),
+  home: tr("app.soon_home"),
+  sales: tr("app.soon_sales"),
+  money: tr("app.soon_money"),
+  stock: tr("app.soon_stock"),
+  analytics: tr("app.soon_analytics"),
+  staff: tr("app.soon_staff"),
+  assistant: tr("app.soon_assistant"),
+  settings: tr("app.soon_settings"),
 };
 
 export const ALL_SECTIONS: Section[] = ["pos", "home", "sales", "stock", "money", "analytics", "staff", "assistant", "settings"];

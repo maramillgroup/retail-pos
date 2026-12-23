@@ -3,8 +3,9 @@ import { useBackdropClose } from "./backdrop";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
 import { PinEntry } from "./pin";
+import { tr } from "./i18n";
 
-const OTHER = "Другое";
+const OTHER = tr("kit.other");
 
 /** Подтверждение для сервера: PIN сотрудника или его бейдж (ТЗ 4.3). */
 export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string };
@@ -78,11 +79,11 @@ export function ConfirmDialog({
     if (reasons ? !choice : reasonLabel && !reason.trim()) {
       // Нет ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
       const noPin = pin && by.by === "pin" && code.length !== 4;
-      setError(`${reasons ? "Выберите причину" : "Укажите причину"}${noPin ? " и введите PIN-код из 4 цифр или отсканируйте бейдж" : ""}`);
+      setError(`${reasons ? tr("kit.choose_reason") : tr("kit.give_reason")}${noPin ? tr("kit.and_pin") : ""}`);
       return;
     }
     if (choice === OTHER && !reason.trim()) {
-      setError("Напишите причину");
+      setError(tr("kit.write_reason"));
       return;
     }
     setBusy(true);
@@ -91,7 +92,7 @@ export function ConfirmDialog({
       await onConfirm(by, reasons && choice !== OTHER ? choice : reason.trim());
     } catch (e) {
       setCode("");
-      setError(e instanceof Error ? e.message : "Не удалось выполнить");
+      setError(e instanceof Error ? e.message : tr("kit.do_failed"));
     } finally {
       setBusy(false);
     }
@@ -109,7 +110,7 @@ export function ConfirmDialog({
     }
     // Причину проверяет `run` — вместе с PIN (замечание 58 к b1.2).
     if (code.length !== 4 && !((reasons ? !choice : reasonLabel && !reason.trim()))) {
-      setError("Введите PIN-код из 4 цифр или отсканируйте бейдж");
+      setError(tr("kit.pin_or_badge"));
       return;
     }
     void run({ by: "pin", pin: code, user_id: null });
@@ -121,7 +122,7 @@ export function ConfirmDialog({
     if (error) setError(null);
   };
   const pinInput = (
-    <PinEntry place="dialog" inputRef={pinRef} big value={code} onChange={typed} onReject={() => setError("В PIN-коде только цифры")} />
+    <PinEntry place="dialog" inputRef={pinRef} big value={code} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} />
   );
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
@@ -177,20 +178,20 @@ export function ConfirmDialog({
           <div className="uk-cf__reason">
             <div className="uk-cf__reason">
               <span className="uk-cf__label">
-                {reasonLabel ?? "Причина"}
+                {reasonLabel ?? tr("kit.reason")}
                 <span className="uk-sp__req" aria-hidden="true">
                   *
                 </span>
               </span>
               <SelectBox
-                aria-label={reasonLabel ?? "Причина"}
+                aria-label={reasonLabel ?? tr("kit.reason")}
                 value={choice}
                 onChange={(e) => {
                   setChoice(e.target.value);
                   if (error) setError(null);
                 }}
               >
-                <option value="">Выберите…</option>
+                <option value="">{tr("kit.choose")}</option>
                 {[...reasons, OTHER].map((r) => (
                   <option key={r} value={r}>
                     {/* С большой буквы, как в справочнике (замечание 58 к b1.2). */}
@@ -202,8 +203,8 @@ export function ConfirmDialog({
             {choice === OTHER && (
               <input
                 className="uk-cf__input"
-                aria-label="Причина своими словами"
-                placeholder="Своими словами"
+                aria-label={tr("kit.own_words_reason")}
+                placeholder={tr("kit.own_words")}
                 value={reason}
                 maxLength={500}
                 onChange={(e) => {
@@ -216,7 +217,7 @@ export function ConfirmDialog({
         )}
         {pin && !blocked && (
           <div className="uk-cf__pinbox">
-            <span className="uk-cf__hint">Отсканируйте свой бейдж или введите PIN-код</span>
+            <span className="uk-cf__hint">{tr("kit.scan_badge_or_pin")}</span>
             {pinInput}
           </div>
         )}
@@ -234,12 +235,12 @@ export function ConfirmDialog({
         <div className="uk-cf__actions">
           {blocked ? (
             <Button variant="secondary" size="lg" block onClick={onClose}>
-              Закрыть
+              {tr("kit.close")}
             </Button>
           ) : (
             <>
               <Button variant="secondary" size="lg" block onClick={onClose}>
-                Отмена
+                {tr("kit.cancel")}
               </Button>
               {other && (
                 <Button variant="secondary" size="lg" block onClick={other.onClick}>

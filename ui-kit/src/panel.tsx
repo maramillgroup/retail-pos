@@ -3,12 +3,13 @@ import { useBackdropClose } from "./backdrop";
 import { ConfirmDialog } from "./confirm";
 import { scrollToFirstError } from "./fields";
 import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { tr } from "./i18n";
 
 /** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
 const PanelCloseContext = createContext<() => void>(() => undefined);
 
 /** Кнопка «Отмена» боковой панели: при изменениях спрашивает «Закрыть?», как × и Esc. */
-export function PanelCancel({ label = "Отмена" }: { label?: string }) {
+export function PanelCancel({ label = tr("kit.cancel") }: { label?: string }) {
   const close = useContext(PanelCloseContext);
   return (
     <Button variant="secondary" size="lg" onClick={close}>
@@ -102,16 +103,16 @@ export function SidePanel({
             {subtitle && <span className="uk-sp__sub">{subtitle}</span>}
           </div>
           {tools && <div className="uk-sp__tools">{tools}</div>}
-          <button type="button" className="uk-sp__close" aria-label="Закрыть" onClick={tryClose}>
+          <button type="button" className="uk-sp__close" aria-label={tr("kit.close")} onClick={tryClose}>
             ×
           </button>
         </header>
         {/* Тот же вид, что у окон подтверждения, поверх панели — панель не сдвигается (замечание 173). */}
         {asking && (
           <ConfirmDialog
-            title="Изменения не сохранены"
-            text="Закрыть панель? Несохранённые изменения пропадут."
-            okLabel="Закрыть без сохранения"
+            title={tr("kit.changes_unsaved")}
+            text={tr("kit.close_panel_question")}
+            okLabel={tr("kit.close_unsaved")}
             pin={false}
             onConfirm={async () => onClose()}
             onClose={() => setAsking(false)}
@@ -252,11 +253,11 @@ export function ProductSummary({ name, meta, photo, href, hint }: { name: string
       </span>
       {href ? (
         <a className="uk-psum__link" href={href}>
-          Карточка товара ›
+          {tr("kit.product_card_link")}
         </a>
       ) : (
         <span className={hint ? "uk-psum__link uk-tip" : "uk-psum__link"} aria-disabled="true" tabIndex={hint ? 0 : undefined} data-tip={hint}>
-          Карточка товара ›{hint && <span className="uk-visually-hidden"> — {hint}</span>}
+          {tr("kit.product_card_link")}{hint && <span className="uk-visually-hidden"> — {hint}</span>}
         </span>
       )}
     </div>
@@ -338,7 +339,7 @@ export function FormPanel({
           btn(remove, remove.kind ?? "danger")
         ) : total !== undefined ? (
           <span>
-            Итого: <strong>{total}</strong>
+            {tr("kit.total_label")} <strong>{total}</strong>
           </span>
         ) : note ? (
           <span className="uk-sp__note">{note}</span>
@@ -346,7 +347,7 @@ export function FormPanel({
       }
       footer={
         readOnly ? (
-          <PanelCancel label="Закрыть" />
+          <PanelCancel label={tr("kit.close")} />
         ) : primary || secondary ? (
           <>
             {secondary && btn(secondary, "secondary")}

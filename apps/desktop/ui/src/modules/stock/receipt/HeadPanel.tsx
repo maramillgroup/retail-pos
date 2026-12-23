@@ -16,6 +16,7 @@ import {
 } from "@retail/ui-kit";
 import type { SupplierView } from "../../../api/client";
 import { SupplierPanel } from "../suppliers/SupplierPanel";
+import { tr } from "../../../i18n";
 
 export interface Head {
   doc_date: string;
@@ -66,20 +67,20 @@ export function HeadPanel({
   const d = parseDmy(date);
   const nd = parseDmy(docDate);
   const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
-  const lateInvoice = d && nd && nd > d ? "Дата накладной позже даты прихода — проверьте" : null;
+  const lateInvoice = d && nd && nd > d ? tr("receipt.invoice_after_receipt") : null;
 
   // Одни правила — и при выходе из поля, и при «Сохранить» (замечание 12 к b1.5).
   const dateErr = (): string | null => {
     const v = parseDmy(date);
-    if (!date.trim()) return "Введите дату прихода";
-    if (!v) return dateError(date) ?? "Введите дату в формате дд.мм.гггг";
-    return v > today ? "Дата прихода не может быть позже сегодняшней" : null;
+    if (!date.trim()) return tr("receipt.enter_receipt_date");
+    if (!v) return dateError(date) ?? tr("receipt.enter_date_format");
+    return v > today ? tr("receipt.receipt_date_future") : null;
   };
   // Накладная из будущего — ошибка у поля, как у даты прихода (замечание 235).
   const docDateErr = (): string | null => {
     const v = parseDmy(docDate);
-    if (v === null) return dateError(docDate) ?? "Введите дату в формате дд.мм.гггг";
-    return v && v > today ? "Дата накладной не может быть позже сегодняшней" : null;
+    if (v === null) return dateError(docDate) ?? tr("receipt.enter_date_format");
+    return v && v > today ? tr("receipt.invoice_date_future") : null;
   };
 
   const save = () => {
@@ -98,25 +99,25 @@ export function HeadPanel({
   return (
     <FormPanel
       title={title}
-      subtitle="Поставщик, накладная и дата прихода"
+      subtitle={tr("receipt.head_title")}
       onClose={onClose}
       dirty={dirty}
-      primary={{ label: "Сохранить", onClick: save }}
+      primary={{ label: tr("kit.save"), onClick: save }}
     >
-      <PanelSection title="Поставщик">
+      <PanelSection title={tr("common.supplier")}>
         {/* Список ui-kit с поиском, а не системный (замечание 16 к b1.3). */}
-        <PanelRow label="Поставщик">
-          {() => <PickList label="Поставщик" value={supplier} search options={[["", "— не выбран —"], ...suppliers.map((s): [string, string] => [s.id, s.name])]} onChange={setSupplier} />}
+        <PanelRow label={tr("common.supplier")}>
+          {() => <PickList label={tr("common.supplier")} value={supplier} search options={[["", tr("receipt.none_selected")], ...suppliers.map((s): [string, string] => [s.id, s.name])]} onChange={setSupplier} />}
         </PanelRow>
         {canCreateSupplier && (
           <Button variant="text" onClick={() => setNewSupplier(true)}>
-            + Новый поставщик
+            {tr("common.new_supplier_plus")}
           </Button>
         )}
-        <PanelRow label="№ накладной">
-          {(id) => <CountedInput id={id} maxLength={40} placeholder="как в накладной поставщика" value={docNo} onChange={setDocNo} />}
+        <PanelRow label={tr("receipt.invoice_no")}>
+          {(id) => <CountedInput id={id} maxLength={40} placeholder={tr("receipt.as_in_invoice")} value={docNo} onChange={setDocNo} />}
         </PanelRow>
-        <PanelRow label="Дата накладной" error={errs.docDate} hint={lateInvoice} check={docDateErr}>
+        <PanelRow label={tr("receipt.invoice_date")} error={errs.docDate} hint={lateInvoice} check={docDateErr}>
           {(id) => (
             <DateField
               id={id}
@@ -129,8 +130,8 @@ export function HeadPanel({
           )}
         </PanelRow>
       </PanelSection>
-      <PanelSection title="Приход">
-        <PanelRow label="Дата прихода" required error={errs.date} check={dateErr}>
+      <PanelSection title={tr("common.receipt")}>
+        <PanelRow label={tr("receipt.receipt_date")} required error={errs.date} check={dateErr}>
           {(id) => (
             <DateField
               id={id}
@@ -143,15 +144,15 @@ export function HeadPanel({
             />
           )}
         </PanelRow>
-        <PanelRow label="Комментарий">
+        <PanelRow label={tr("common.comment")}>
           {(id) => <CountedInput id={id} maxLength={500} value={comment} onChange={setComment} />}
         </PanelRow>
       </PanelSection>
       {askOld && d && (
         <ConfirmDialog
-          title="Точно?"
-          text={`Дата прихода ${dmy(d)} — больше года назад. Проверьте дату.`}
-          okLabel="Да, дата верная"
+          title={tr("common.are_you_sure")}
+          text={tr("receipt.old_date", { d: dmy(d) })}
+          okLabel={tr("receipt.date_correct")}
           danger={false}
           pin={false}
           onConfirm={async () => {

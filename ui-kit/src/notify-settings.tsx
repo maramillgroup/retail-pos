@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { DisclosureHead } from "./buttons";
+import { tr } from "./i18n";
 
 /**
  * «Настройки › Уведомления» (макет SetNotify; ADR-0046 п. 7): раздел реестра сворачивается, в заголовке — «Получает N
  * из M»; столбцы: Событие · Порог · Уровень · Получает · В программе · На компьютере · В Telegram.
  */
-export const NOTIFY_SETTING_COLUMNS = ["Событие", "Порог", "Уровень", "Получает", "В программе", "На компьютере", "В Telegram"];
+export const NOTIFY_SETTING_COLUMNS = [tr("kit.event"), tr("kit.threshold"), tr("kit.level"), tr("kit.receives"), tr("kit.in_app"), tr("kit.on_computer"), tr("kit.in_telegram")];
 
 export function NotifyEventGroup({
   title,

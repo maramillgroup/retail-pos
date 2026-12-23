@@ -1,4 +1,5 @@
 import { plural } from "@retail/ui-kit";
+import { tr, trForms } from "../../i18n";
 
 /**
  * Порог события в «Настройки › Уведомления»: на сервере — тиыны, минуты суток, минуты, штуки, разы; в поле — тенге,
@@ -27,20 +28,20 @@ export function parseThreshold(unit: string, text: string): number | string {
     const m = /^(\d{1,2})[:.](\d{2})$/.exec(t);
     const h = m ? Number(m[1]) : NaN;
     const mm = m ? Number(m[2]) : NaN;
-    if (!m || h > 23 || mm > 59) return "Время — от 00:00 до 23:59";
+    if (!m || h > 23 || mm > 59) return tr("notify.time_range_error");
     return h * 60 + mm;
   }
   if (unit === "minutes") {
-    if (!/^\d+([,.]\d)?$/.test(t)) return "Введите часы, например 1 или 1,5";
+    if (!/^\d+([,.]\d)?$/.test(t)) return tr("notify.enter_hours");
     const minutes = Math.round(Number(t.replace(",", ".")) * 60);
-    return minutes >= 1 ? minutes : "Не меньше 1 минуты";
+    return minutes >= 1 ? minutes : tr("notify.min_1_minute");
   }
   // Минус — «Не меньше 0», а не «Введите целое число» (замечание 333).
-  if (/^[-−]\d+$/.test(t)) return unit === "qty" || unit === "times" ? "Не меньше 1" : "Не меньше 0";
-  if (!/^\d+$/.test(t)) return "Введите целое число";
+  if (/^[-−]\d+$/.test(t)) return unit === "qty" || unit === "times" ? tr("notify.min_1") : tr("notify.min_0");
+  if (!/^\d+$/.test(t)) return tr("notify.enter_integer");
   const n = Number(t);
-  if (unit === "tiyn") return n > 100_000_000 ? "Не больше 100\u00a0000\u00a0000" : n * 100;
-  if ((unit === "qty" || unit === "times") && n < 1) return "Не меньше 1";
+  if (unit === "tiyn") return n > 100_000_000 ? tr("notify.max_100m") : n * 100;
+  if ((unit === "qty" || unit === "times") && n < 1) return tr("notify.min_1");
   return n;
 }
 
@@ -50,11 +51,11 @@ export function thresholdUnit(unit: string, v: number | null, currency: string):
     case "tiyn":
       return currency;
     case "qty":
-      return plural(v ?? 0, ["пара", "пары", "пар"]);
+      return plural(v ?? 0, trForms("common.pair_forms"));
     case "times":
-      return "раз";
+      return tr("notify.times_unit");
     case "minutes":
-      return "ч";
+      return tr("notify.hours_unit");
     default:
       return "";
   }

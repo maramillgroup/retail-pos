@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { SectionTabs } from "@retail/ui-kit";
+import { tr } from "../../i18n";
 
 /** Права сотрудника для вкладок «Настроек»: вкладка без права не показывается (замечания 138, 303, 304). */
 export const SettingsAccess = createContext<string[]>([]);
@@ -16,22 +17,22 @@ export function SettingsTabs({ current, company, roles }: { current: SettingsTab
   const can = useContext(SettingsAccess);
   return (
     <SectionTabs
-      label="Разделы настроек"
+      label={tr("settings.settings_sections")}
       current={current}
       tabs={[
-        ...(company ? [{ key: "company", label: "Компания", href: "#/settings/company" }] : []),
-        ...(roles ? [{ key: "roles", label: "Роли и права", href: "#/settings/roles" }] : []),
+        ...(company ? [{ key: "company", label: tr("settings.company"), href: "#/settings/company" }] : []),
+        ...(roles ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
         // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350); экрана ещё нет — «скоро».
-        ...(can.includes("settings.security") ? [{ key: "security", label: "PIN и защита" }] : []),
+        ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security") }] : []),
         // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
-        { key: "notify", label: "Уведомления", href: "#/settings/notify" },
-        { key: "print", label: "Печать", href: "#/settings/print" },
-        { key: "customers", label: "Клиенты" },
-        ...(can.includes("settings.assistant") ? [{ key: "assist", label: "Помощник" }] : []),
-        ...(company ? [{ key: "sync", label: "Связь и копии", href: "#/settings/sync" }] : []),
+        { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
+        { key: "print", label: tr("kit.print"), href: "#/settings/print" },
+        { key: "customers", label: tr("common.customers") },
+        ...(can.includes("settings.assistant") ? [{ key: "assist", label: tr("settings.assistant") }] : []),
+        ...(company ? [{ key: "sync", label: tr("settings.link_and_backups"), href: "#/settings/sync" }] : []),
         // Внешний вид — у каждого (право «Внешний вид» есть у всех ролей; ТЗ 1.11, замечание 349).
-        { key: "look", label: "Внешний вид", href: "#/settings/look" },
-        ...(can.includes("settings.modules") ? [{ key: "modules", label: "Модули" }] : []),
+        { key: "look", label: tr("common.appearance"), href: "#/settings/look" },
+        ...(can.includes("settings.modules") ? [{ key: "modules", label: tr("settings.modules") }] : []),
       ]}
     />
   );

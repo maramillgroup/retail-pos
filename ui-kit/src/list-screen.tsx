@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Button, EmptyState, ErrorBanner, Skeleton } from "./components";
 import { FilterChips, ListToolbar, PageLead } from "./list";
 import { notFoundText } from "./codes";
+import { tr } from "./i18n";
 
 type Chip = { key: string; label: string; onRemove: () => void };
 
@@ -76,11 +77,11 @@ export function ListScreen({
       {notice}
       {denied ? (
         <div className="uk-table-wrap">
-          <EmptyState text="Нет прав на этот раздел. Доступ даёт владелец в «Настройки › Роли и права»" />
+          <EmptyState text={tr("kit.no_rights")} />
         </div>
       ) : offline && loading ? (
         <div className="uk-table-wrap">
-          <EmptyState text="Нет связи с сервером — список появится, когда связь вернётся" />
+          <EmptyState text={tr("kit.list_offline")} />
         </div>
       ) : error ? (
         <ErrorBanner message={error} onRetry={onRetry} />
@@ -94,11 +95,11 @@ export function ListScreen({
         <div className="uk-table-wrap">
           {filtered ? (
             <EmptyState
-              text={notFoundText(toolbar.search, "Ничего не найдено. Измените поиск или фильтры")}
+              text={notFoundText(toolbar.search, tr("kit.nothing_found_change"))}
               action={
                 onClear && (
                   <Button variant="text" onClick={onClear}>
-                    {chips.length ? "Сбросить фильтры" : "Очистить поиск"}
+                    {chips.length ? tr("kit.reset_filters") : tr("kit.clear_search")}
                   </Button>
                 )
               }

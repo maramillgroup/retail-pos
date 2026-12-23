@@ -22,8 +22,9 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type CashMove, type CheckSummary, type ShiftDetail } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
+import { tr, trForms } from "../../i18n";
 
-const CHECKS: [string, string, string] = ["чек", "чека", "чеков"];
+const CHECKS: [string, string, string] = trForms("common.check_forms");
 
 /**
  * Смена (макет ShiftView): шапка, «Открыла / Закрыла», итоги плашками, «Наличные за смену», «Чеки смены». Сюда ведёт
@@ -41,78 +42,78 @@ export function ShiftScreen({ session, id, onLock }: { session: string; id: stri
       .then(setD)
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) return onLock(null);
-        setError(e instanceof RequestError ? (e.status === 404 ? "Смена не найдена" : e.message) : "Не удалось загрузить смену");
+        setError(e instanceof RequestError ? (e.status === 404 ? tr("money.shift_not_found") : e.message) : tr("money.shift_load_failed"));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, id, tick]);
   const r = d?.report;
-  useCrumbs([{ label: "Деньги" }, { label: r ? `Смена № ${r.shift.number}` : "Смена" }]);
+  useCrumbs([{ label: tr("common.money") }, { label: r ? tr("common.shift_no", { shift: r.shift.number }) : tr("common.shift") }]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!d || !r) return <Skeleton />;
   const s = r.shift;
   const day = formatDateTime(s.opened_at).split(",")[0];
   const hm = (iso: string | null) => (iso ? formatDateTime(iso).split(", ")[1] : "");
   const cashCols: Column<CashMove>[] = [
-    { key: "at", title: "Время", render: (m) => (m.to ? `${hm(m.at)}–${hm(m.to)}` : hm(m.at)) },
-    { key: "what", title: "Что", render: (m) => m.what },
-    { key: "who", title: "Сотрудник", render: (m) => m.who || "—" },
-    { key: "why", title: "Причина", wrap: true, render: (m) => m.reason || "—" },
-    { key: "sum", title: "Сумма", align: "right", render: (m) => (m.amount > 0 && !m.balance ? `+${formatMoney(m.amount)}` : formatMoney(m.amount)) },
+    { key: "at", title: tr("common.time"), render: (m) => (m.to ? `${hm(m.at)}–${hm(m.to)}` : hm(m.at)) },
+    { key: "what", title: tr("money.what"), render: (m) => m.what },
+    { key: "who", title: tr("common.employee"), render: (m) => m.who || "—" },
+    { key: "why", title: tr("kit.reason"), wrap: true, render: (m) => m.reason || "—" },
+    { key: "sum", title: tr("kit.sum"), align: "right", render: (m) => (m.amount > 0 && !m.balance ? `+${formatMoney(m.amount)}` : formatMoney(m.amount)) },
   ];
   const checkCols: Column<CheckSummary>[] = [
-    { key: "at", title: "Время", render: (c) => hm(c.at) },
-    { key: "no", title: "Чек", render: (c) => `№ ${c.number ?? ""}${c.kind === "return" ? "‑В" : ""}` },
-    { key: "kind", title: "Тип", render: (c) => (c.kind === "return" ? "Возврат" : "Продажа") },
-    { key: "seller", title: "Продавец", render: (c) => c.seller ?? "—" },
-    { key: "pay", title: "Оплата", render: (c) => ({ cash: "Наличные", card: "Карта", mixed: "Смешанная" })[c.pay] ?? "—" },
-    { key: "sum", title: "Сумма", align: "right", render: (c) => (c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)) },
+    { key: "at", title: tr("common.time"), render: (c) => hm(c.at) },
+    { key: "no", title: tr("kit.check"), render: (c) => `№ ${c.number ?? ""}${c.kind === "return" ? tr("common.return_suffix") : ""}` },
+    { key: "kind", title: tr("common.type"), render: (c) => (c.kind === "return" ? tr("common.return") : tr("common.sale")) },
+    { key: "seller", title: tr("common.seller"), render: (c) => c.seller ?? "—" },
+    { key: "pay", title: tr("common.payment"), render: (c) => ({ cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") })[c.pay] ?? "—" },
+    { key: "sum", title: tr("kit.sum"), align: "right", render: (c) => (c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)) },
   ];
   const returns = d.checks.filter((c) => c.kind === "return").length;
   const diff = r.cash_diff;
-  const diffText = diff === null ? "—" : diff === 0 ? "сходится" : diff < 0 ? `−${formatMoney(-diff)} недостача` : `+${formatMoney(diff)} излишек`;
+  const diffText = diff === null ? "—" : diff === 0 ? tr("common.matches") : diff < 0 ? tr("money.shortage_sum", { diff: formatMoney(-diff) }) : tr("money.surplus_sum", { diff: formatMoney(diff) });
   return (
     <CardScreen
       header={
         <DocHeader
-          title={`Смена № ${s.number} · ${day}`}
-          status={<StatusPill kind={s.status === "closed" ? "mute" : "ok"}>{s.status === "closed" ? "Закрыта" : "Открыта"}</StatusPill>}
-          meta={`с ${hm(s.opened_at)}${d.closed_at ? ` до ${hm(d.closed_at)}` : ""}`}
+          title={tr("money.shift_title_day", { s: s.number, day })}
+          status={<StatusPill kind={s.status === "closed" ? "mute" : "ok"}>{s.status === "closed" ? tr("money.closed") : tr("money.opened")}</StatusPill>}
+          meta={tr("money.since_opened", { openedAt: hm(s.opened_at), closedAt: d.closed_at ? tr("money.until_closed", { closedAt: hm(d.closed_at) }) : "" })}
           actions={
             s.status === "closed" && r.z_sum === null ? (
               <Button variant="secondary" onClick={() => setZOpen(true)}>
-                Дописать Z-отчёт
+                {tr("money.add_z_report")}
               </Button>
             ) : null
           }
         />
       }
       fields={[
-        ["Открыла", `${s.opened_by} · ${hm(s.opened_at)}`],
-        ["Закрыла", d.closed_by ? `${d.closed_by} · ${hm(d.closed_at)}` : "—"],
-        ["В кассе на начало", formatMoney(s.cash_start)],
-        ["В кассе на конец, по программе", formatMoney(r.cash_expected)],
-        ["Посчитано при закрытии", r.cash_counted === null ? "—" : formatMoney(r.cash_counted)],
-        ["Причина расхождения", d.diff_reason ?? "—"],
-        ["Z-отчёт", r.z_sum === null ? "не введён" : `${formatMoney(r.z_sum)}${d.z_number ? ` · ${d.z_number}` : ""}`],
+        [tr("money.opened_by"), `${s.opened_by} · ${hm(s.opened_at)}`],
+        [tr("money.closed_by"), d.closed_by ? `${d.closed_by} · ${hm(d.closed_at)}` : "—"],
+        [tr("money.cash_at_start"), formatMoney(s.cash_start)],
+        [tr("money.cash_at_end_program"), formatMoney(r.cash_expected)],
+        [tr("money.counted_at_close"), r.cash_counted === null ? "—" : formatMoney(r.cash_counted)],
+        [tr("common.difference_reason"), d.diff_reason ?? "—"],
+        [tr("money.z_report"), r.z_sum === null ? tr("money.not_entered") : `${formatMoney(r.z_sum)}${d.z_number ? ` · ${d.z_number}` : ""}`],
       ]}
     >
       {/* Возвраты отдельно, суммы сходятся: продажи − возвраты = выручка; наличными и картой — за вычетом возвратов
           (замечание 356). */}
       <DocTotals
         items={[
-          { label: "Продажи", value: `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECKS)}` },
-          { label: "Возвраты", value: `${s.returns_total > 0 ? "−" : ""}${formatMoney(s.returns_total)} · ${returns} ${plural(returns, CHECKS)}` },
-          { label: "Выручка", value: formatMoney(r.revenue) },
-          { label: "Наличными", value: formatMoney(r.sales_cash - r.returns_cash) },
-          { label: "Картой", value: formatMoney(r.sales_card - r.returns_card) },
-          { label: "Расхождение", value: diffText },
+          { label: tr("common.sales"), value: `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECKS)}` },
+          { label: tr("common.returns"), value: `${s.returns_total > 0 ? "−" : ""}${formatMoney(s.returns_total)} · ${returns} ${plural(returns, CHECKS)}` },
+          { label: tr("common.revenue"), value: formatMoney(r.revenue) },
+          { label: tr("common.in_cash"), value: formatMoney(r.sales_cash - r.returns_cash) },
+          { label: tr("common.by_card"), value: formatMoney(r.sales_card - r.returns_card) },
+          { label: tr("common.difference"), value: diffText },
         ]}
       />
-      <DocSection title="Наличные за смену" label="Наличные за смену">
-        <DataTable caption="Наличные за смену" columns={cashCols} rows={d.cash} rowKey={(m) => `${m.at}${m.what}${m.amount}`} />
+      <DocSection title={tr("money.cash_for_shift")} label={tr("money.cash_for_shift")}>
+        <DataTable caption={tr("money.cash_for_shift")} columns={cashCols} rows={d.cash} rowKey={(m) => `${m.at}${m.what}${m.amount}`} />
       </DocSection>
-      <DocSection title={`Чеки смены · ${d.checks.length}`} label="Чеки смены">
-        <DataTable caption="Чеки смены" columns={checkCols} rows={d.checks} rowKey={(c) => c.id} />
+      <DocSection title={tr("money.shift_checks_count", { checks: d.checks.length })} label={tr("common.shift_checks")}>
+        <DataTable caption={tr("common.shift_checks")} columns={checkCols} rows={d.checks} rowKey={(c) => c.id} />
       </DocSection>
       {zOpen && (
         <ZDialog
@@ -137,30 +138,30 @@ function ZDialog({ session, id, onDone, onClose }: { session: string; id: string
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     const v = parseMoneyField(sum, rules);
-    if (v === null) return setError("Введите сумму Z-отчёта");
+    if (v === null) return setError(tr("money.enter_z_sum"));
     try {
       await api.setShiftZ(session, id, { z_sum: v, z_number: no.trim() || null });
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось сохранить Z-отчёт");
+      setError(e instanceof Error ? e.message : tr("money.z_save_failed"));
     }
   };
   return (
-    <Dialog title="Z-отчёт смены" onClose={onClose}>
+    <Dialog title={tr("money.shift_z_report")} onClose={onClose}>
       <label className="uk-field">
-        <span className="uk-field__label">Сумма Z-отчёта</span>
-        <MoneyInput value={sum} onChange={setSum} aria-label="Сумма Z-отчёта" />
+        <span className="uk-field__label">{tr("money.z_sum")}</span>
+        <MoneyInput value={sum} onChange={setSum} aria-label={tr("money.z_sum")} />
       </label>
-      <TextField label="Номер Z-отчёта" value={no} onChange={(e) => setNo(e.target.value)} />
+      <TextField label={tr("money.z_number")} value={no} onChange={(e) => setNo(e.target.value)} />
       {error && (
         <span className="uk-field__error" role="alert">
           {error}
         </span>
       )}
       <div className="uk-dialog__actions">
-        <Button onClick={onClose}>Отмена</Button>
+        <Button onClick={onClose}>{tr("kit.cancel")}</Button>
         <Button variant="primary" onClick={() => void save()}>
-          Сохранить
+          {tr("kit.save")}
         </Button>
       </div>
     </Dialog>

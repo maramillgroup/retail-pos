@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
-    "lint": "eslint src e2e showcase mockups && node scripts/style-lint.mjs",
+    "lint": "eslint src e2e showcase mockups && node scripts/style-lint.mjs && node scripts/strings.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",

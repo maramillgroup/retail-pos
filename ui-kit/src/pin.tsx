@@ -1,4 +1,5 @@
 import { useEffect, type Ref } from "react";
+import { tr } from "./i18n";
 
 export const PIN_LENGTH = 4;
 
@@ -9,7 +10,7 @@ export function pinPush(pin: string, digit: string): string {
 
 export function PinDots({ length }: { length: number }) {
   return (
-    <div className="uk-pin-dots" role="status" aria-label={`Введено цифр: ${length} из ${PIN_LENGTH}`}>
+    <div className="uk-pin-dots" role="status" aria-label={tr("kit.digits_entered", { n: length, PINLENGTH: PIN_LENGTH })}>
       {Array.from({ length: PIN_LENGTH }, (_, i) => (
         <span key={i} className="uk-pin-dot" data-on={i < length ? "true" : "false"} />
       ))}
@@ -24,7 +25,7 @@ export function PinDots({ length }: { length: number }) {
 export function PinInput({
   value,
   onChange,
-  label = "PIN-код",
+  label = tr("kit.pin"),
   id,
   autoFocus,
   inputRef,
@@ -83,7 +84,7 @@ export function PinPad({
   value,
   onChange,
   onSubmit,
-  submitLabel = "Войти",
+  submitLabel = tr("kit.enter"),
   disabled,
   keyboard = true,
 }: {
@@ -127,7 +128,7 @@ export function PinPad({
         disabled={disabled || value.length === 0}
         onClick={() => onChange("")}
       >
-        Стереть
+        {tr("kit.erase")}
       </button>
       {digit("0")}
       <button
@@ -200,7 +201,7 @@ export function PinEntry({
                 key={d}
                 type="button"
                 className="uk-pinpad__key"
-                aria-label={d === "⌫" ? "Стереть цифру" : undefined}
+                aria-label={d === "⌫" ? tr("kit.erase_digit") : undefined}
                 disabled={disabled}
                 onClick={() => onChange(d === "⌫" ? value.slice(0, -1) : pinPush(value, d))}
               >

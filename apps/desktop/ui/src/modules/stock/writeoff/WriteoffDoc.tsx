@@ -42,7 +42,9 @@ import { KINDS, docTitle, numSuffix, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
-import { OTHER, WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
+import { WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
+import { tr, trForms } from "../../../i18n";
+import { REASON_DEFECT, REASON_OTHER } from "../../../i18n/data";
 
 /**
  * Черновик списания (макет WriteoffDoc; ТЗ 7.1, 7.6, 9.4; ADR-0018, ADR-0019): позиции с поставщиком партии,
@@ -53,7 +55,7 @@ import { OTHER, WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } fr
  */
 
 const INFO = KINDS.writeoffs;
-const FORMS: [string, string, string] = ["пара", "пары", "пар"];
+const FORMS: [string, string, string] = trForms("common.pair_forms");
 
 interface Line {
   key: string;
@@ -183,7 +185,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     try {
       const d = await api.document(session, id);
       if (d.doc_type !== INFO.docType) {
-        setLoadError("Списание не найдено");
+        setLoadError(tr("writeoff.not_found"));
         return;
       }
       adopt(d);
@@ -196,7 +198,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
       if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("writeoffs"));
       else {
-        const t = errorText(envRef.current, e, "Не удалось загрузить списание");
+        const t = errorText(envRef.current, e, tr("writeoff.load_failed"));
         if (t) setLoadError(t);
       }
     }
@@ -232,7 +234,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         setSaveError(e.message);
       } else {
         setSaveState("error");
-        setSaveError(errorText(envRef.current, e, "Не удалось сохранить"));
+        setSaveError(errorText(envRef.current, e, tr("common.save_failed")));
       }
     }
   }, [session, id, loadHistory]);
@@ -293,7 +295,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         try {
           b = await api.barcode(session, code);
         } catch {
-          setNote(`Штрихкод ${code} не найден — проверьте этикетку или найдите товар поиском`);
+          setNote(tr("common.barcode_not_found_search", { q: code }));
           return;
         }
         try {
@@ -304,17 +306,17 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           const have = p?.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
           const inDoc = linesRef.current.filter((l) => l.sku_id === b.sku_id);
           const want = inDoc.reduce((a, l) => a + l.qty, 0);
-          if (have === 0) return setNote(`${label}: на складе 0 — списывать нечего`);
-          if (want >= have) return setNote(`${label}: на складе ${have}, в списании уже ${want}`);
+          if (have === 0) return setNote(tr("writeoff.zero_stock", { label }));
+          if (want >= have) return setNote(tr("writeoff.stock_limit", { label, have, want }));
           if (inDoc.length === 1) {
             const only = inDoc[0];
             setLines((ls) => ls.map((x) => (x.key === only.key ? { ...x, qty: x.qty + 1, amount: null } : x)));
             touch();
-            return setNote(`+1: ${label} — в списании ${want + 1}`);
+            return setNote(tr("writeoff.plus_one", { label, want: want + 1 }));
           }
           if (p) setPanel({ kind: "add", scan: { product: p, skuId: b.sku_id } });
         } catch {
-          setNote("Не удалось найти товар — попробуйте ещё раз");
+          setNote(tr("common.find_product_retry"));
         }
       })();
     },
@@ -322,7 +324,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   );
 
   const title = doc ? docTitle(INFO, doc.number) : INFO.title;
-  useCrumbs([{ label: "Склад", href: "#/stock" }, { label: INFO.tab, href: stockHref("writeoffs") }, { label: title }]);
+  useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: INFO.tab, href: stockHref("writeoffs") }, { label: title }]);
 
   // Группа «товар + причина» (ADR-0019 п. 3).
   const groupOf = (l: Line): Group => {
@@ -416,7 +418,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const askUnpost = async () => {
     try {
       const c = await api.unpostCheck(session, id);
-      setUnpostBlocked(c.allowed ? null : (c.reason ?? "Отменить проведение нельзя"));
+      setUnpostBlocked(c.allowed ? null : (c.reason ?? tr("common.cannot_unpost")));
     } catch {
       // Проверить не удалось — окно откроется обычным, сервер всё равно проверит при отмене.
       setUnpostBlocked(null);
@@ -436,45 +438,45 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteDocument(session, "writeoffs", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     window.location.replace(stockHref("writeoffs"));
-    showNotice(`Черновик списания${numSuffix(doc?.number ?? null)} удалён`);
+    showNotice(tr("writeoff.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));
   };
 
   const reasonName = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
-  const reasonLabel = (l: Line) => (reasons.find((r) => r.id === l.reason_id)?.name === OTHER && l.reason_text ? l.reason_text : reasonTitle(reasons.find((r) => r.id === l.reason_id)?.name ?? ""));
+  const reasonLabel = (l: Line) => (reasons.find((r) => r.id === l.reason_id)?.name === REASON_OTHER && l.reason_text ? l.reason_text : reasonTitle(reasons.find((r) => r.id === l.reason_id)?.name ?? ""));
   const short = useMemo(() => shortages(lines), [lines]);
   const shortSku = new Set(short.map((s) => s.sku));
 
   // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
   const lineColumns: Column<Line>[] = ([
-    { key: "product", title: "Товар", flex: true, render: (l) => <LineProduct session={session} line={l} /> },
-    { key: "size", width: 96, hideBelow: 1, title: "Размер", render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
+    { key: "product", title: tr("kit.product"), flex: true, render: (l) => <LineProduct session={session} line={l} /> },
+    { key: "size", width: 96, hideBelow: 1, title: tr("kit.size"), render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
       width: 130,
-      title: "Количество",
+      title: tr("kit.quantity"),
       render: (l) => (
         <span className="uk-wo-qty">
           <b>{l.qty}</b>
-          {shortSku.has(l.sku_id) && l.available !== null && <span className="uk-wo-short">на складе {l.available}</span>}
+          {shortSku.has(l.sku_id) && l.available !== null && <span className="uk-wo-short">{tr("writeoff.on_stock")} {l.available}</span>}
         </span>
       ),
     },
-    { key: "place", width: 90, hideBelow: 1000, title: "Место", render: (l) => l.location_code ?? "—" },
-    { key: "supplier", width: 150, hideBelow: 1100, title: "Поставщик", render: (l) => l.supplier_name ?? "—" },
+    { key: "place", width: 90, hideBelow: 1000, title: tr("common.place"), render: (l) => l.location_code ?? "—" },
+    { key: "supplier", width: 150, hideBelow: 1100, title: tr("common.supplier"), render: (l) => l.supplier_name ?? "—" },
     // Метка причины: брак — оранжевая, остальные — серые (макет WriteoffDoc).
     {
       key: "reason",
       width: 150,
       // Прячется, только когда строка не помещается: «×» и «›» важнее (замечание 248); размер — после неё.
       hideBelow: 2,
-      title: "Причина",
-      render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === "брак" ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
+      title: tr("kit.reason"),
+      render: (l) => (l.reason_id ? <StatusPill kind={reasonName(l) === REASON_DEFECT ? "warn" : "mute"}>{reasonLabel(l)}</StatusPill> : "—"),
     },
-    { key: "photo", width: 90, hideBelow: 900, title: "Фото", render: (l) => (l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—") },
+    { key: "photo", width: 90, hideBelow: 900, title: tr("common.photo"), render: (l) => (l.photo_file_ids.length ? tr("common.photo_count", { photoCount: l.photo_file_ids.length }) : "—") },
     {
       key: "cost",
       width: 170,
-      title: "Себестоимость",
+      title: tr("writeoff.cost"),
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).
       // Не хватает остатка — себестоимость посчитана только за то, что есть: так и написано (замечание 196).
@@ -482,7 +484,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         shortSku.has(l.sku_id) && l.available !== null ? (
           <span className="uk-wo-qty">
             <b>{l.available > 0 && l.amount ? `−${formatMoney(l.amount)}` : "—"}</b>
-            <span className="uk-wo-short">{l.available > 0 ? `за ${l.available} из ${l.qty}` : "остатка нет"}</span>
+            <span className="uk-wo-short">{l.available > 0 ? tr("writeoff.for_available", { available: l.available, qty: l.qty }) : tr("writeoff.no_stock")}</span>
           </span>
         ) : (
           <b>{l.amount === null ? (saveState === "saved" ? "—" : "…") : l.amount ? `−${formatMoney(l.amount)}` : formatMoney(0)}</b>
@@ -494,8 +496,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       width: 52,
       render: (l) =>
         editable ? (
-          <IconButton label={`Убрать из документа: ${l.name}, размер ${l.size_label ?? "—"}`}
-            onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), `${l.name}, размер ${l.size_label ?? "—"}`)}
+          <IconButton label={tr("common.remove_line_size", { l: l.name, sizeLabel: l.size_label ?? "—" })}
+            onClick={() => undoRm.remove(lines, lines.filter((x) => x.key !== l.key), tr("common.line_size", { l: l.name, sizeLabel: l.size_label ?? "—" }))}
           >
             <Icon name="close" size={18} strokeWidth={2} />
           </IconButton>
@@ -503,44 +505,44 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     },
   ] as Column<Line>[]).filter((c) => can(env, "stock.products.view_cost") || c.key !== "cost");
   const histColumns: Column<HistoryEntry>[] = [
-    { key: "at", title: "Дата и время", width: 160, render: (h) => shortDateTime(h.at) },
-    { key: "what", title: "Действие", render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
-    { key: "who", title: "Сотрудник", render: (h) => h.author || "—" },
-    { key: "conf", hideBelow: 760, title: "Подтверждение", render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", hideBelow: 600, title: "Комментарий", wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
+    { key: "at", title: tr("common.date_time"), width: 160, render: (h) => shortDateTime(h.at) },
+    { key: "what", title: tr("common.action"), render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
+    { key: "who", title: tr("common.employee"), render: (h) => h.author || "—" },
+    { key: "conf", hideBelow: 760, title: tr("common.confirmation"), render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
+    { key: "note", hideBelow: 600, title: tr("common.comment"), wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
   ];
   const [lineView, setLineView] = useStoredView("writeoff.lines", lineColumns);
   const [histView, setHistView] = useStoredView("writeoff.history", histColumns);
 
   if (loadError) return <ErrorBanner message={loadError} onRetry={() => void load()} />;
-  if (!doc) return <ScreenLoading label="Загрузка списания" />;
+  if (!doc) return <ScreenLoading label={tr("writeoff.loading")} />;
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const totalCost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
-  const savedText = saveState === "saved" && lines.length > 0 ? `Сохранено · ${hhmm(doc.updated_at)}` : saveState === "dirty" || saveState === "saving" ? "Сохраняется…" : undefined;
+  const savedText = saveState === "saved" && lines.length > 0 ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
   const noLines = lines.length === 0;
   const seeCost = doc.total_cost !== null;
-  const postBlocked = noLines ? "Добавьте хотя бы один товар" : short.length ? "Исправьте количество" : null;
+  const postBlocked = noLines ? tr("common.add_one_product") : short.length ? tr("writeoff.fix_qty") : null;
 
-  const sheetHead = ["Товар", "Размер", "Количество", "Место", "Поставщик", "Причина", "Фото", ...(seeCost ? ["Себестоимость"] : [])];
+  const sheetHead = [tr("kit.product"), tr("kit.size"), tr("kit.quantity"), tr("common.place"), tr("common.supplier"), tr("kit.reason"), tr("common.photo"), ...(seeCost ? [tr("writeoff.cost")] : [])];
   const sheetLines = lines.map((l) => [
-    `${l.name} · арт. ${l.article}`,
+    tr("common.price_article", { salePrice: l.name, article: l.article }),
     l.size_label ?? "—",
     String(l.qty),
     l.location_code ?? "—",
     l.supplier_name ?? "—",
     reasonLabel(l),
-    l.photo_file_ids.length ? `${l.photo_file_ids.length} фото` : "—",
+    l.photo_file_ids.length ? tr("common.photo_count", { photoCount: l.photo_file_ids.length }) : "—",
     ...(seeCost ? [l.amount === null ? "—" : `−${formatMoney(l.amount)}`] : []),
   ]);
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
-  const histHead = ["Дата и время", "Действие", "Сотрудник", "Подтверждение", "Комментарий"];
-  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: "История изменений", head: histHead, rows: histRows }] : undefined);
+  const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
+  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: tr("common.change_history"), head: histHead, rows: histRows }] : undefined);
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
-      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], ["История изменений"], histHead, ...histRows] : [])];
-      outputFile(s, s.fileName, buildXlsx("Списание", sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
+      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], [tr("common.change_history")], histHead, ...histRows] : [])];
+      outputFile(s, s.fileName, buildXlsx(tr("common.writeoff"), sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
       return;
     }
     // Печать и PDF — окно печати системы (PDF файлом — веха В8).
@@ -559,11 +561,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
             <DocActions
-              primary={can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label="Провести" text="Провести" disabled={Boolean(postBlocked)} title={postBlocked ?? "Провести"} onClick={() => setDialog("post")} />}
-              items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? "Добавьте хотя бы один товар" : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: "Удалить черновик", danger: true, onClick: () => setDialog("delete") }] : [])]}
+              primary={can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
+              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])]}
             />
           ) : (
-            <DocActions items={[{ icon: "share", label: "Поделиться: печать, PDF, Excel", popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: "Отменить проведение", danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />
@@ -573,24 +575,24 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
           {draft && !editable && (
             <Banner kind="info">
-              Черновик сотрудника {doc.author} — только просмотр. {can(env, INFO.draft) ? "Менять можно только свои черновики" : "Менять черновики может сотрудник с правом на них"}
+              {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
           )}
 {/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
-      {!draft && doc.posted_at && <DoneBanner strong={`Проведён ${shortDateTime(doc.posted_at).replace(",", " в")}.`}>Остатки уменьшены.</DoneBanner>}
+      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>{tr("writeoff.posted_note")}</DoneBanner>}
       {draft && doc.unposted_at && (
-        <DoneBanner tone="warn" strong={`Проведение отменено ${shortDateTime(doc.unposted_at).replace(",", " в")}:`}>
+        <DoneBanner tone="warn" strong={tr("common.unposted_by", { replace: shortDateTime(doc.unposted_at).replace(",", tr("common.at_time")) })}>
           {doc.unpost_reason ?? ""}
         </DoneBanner>
       )}
       {short.length > 0 && (
-        <DoneBanner tone="warn" strong="Не хватает остатка:">
-          {short.map((s) => `${s.name}${s.size ? ` · ${s.size}` : ""} — на складе ${s.have}, в списании ${s.want}`).join("; ")}
+        <DoneBanner tone="warn" strong={tr("writeoff.not_enough_label")}>
+          {short.map((s) => tr("writeoff.not_enough_line", { s: s.name, s2: s.size ? ` · ${s.size}` : "", have: s.have, want: s.want })).join("; ")}
         </DoneBanner>
       )}
       {saveError && (
         <ErrorBanner
-          message={saveState === "conflict" ? `${saveError}. Загрузите списание заново` : saveError}
+          message={saveState === "conflict" ? tr("writeoff.reload", { saveError }) : saveError}
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
@@ -598,11 +600,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       lines={
 <DocSection
-        title={`Позиции · ${lines.length}`}
-        label="Позиции"
+        title={tr("common.positions_count", { lines: lines.length })}
+        label={tr("common.positions_title")}
         tools={
           <>
-            {editable && <ToolButton icon="plusBold" kind="primary" label="Добавить товар" onClick={() => setPanel({ kind: "add" })} />}
+            {editable && <ToolButton icon="plusBold" kind="primary" label={tr("common.add_product")} onClick={() => setPanel({ kind: "add" })} />}
             <ColumnsMenu
               columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
               order={lineView.order}
@@ -620,15 +622,15 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
         {undoRm.bar}
         {noLines ? (
-          <div className="uk-ds__empty">Позиций нет. Отсканируйте товар или нажмите «+»</div>
+          <div className="uk-ds__empty">{tr("common.no_positions")}</div>
         ) : (
           <DataTable
-            caption="Позиции документа"
+            caption={tr("common.doc_positions")}
             columns={lineColumns}
             rows={lines}
             rowKey={(l) => l.key}
             onRowClick={editable ? (l) => setPanel({ kind: "edit", group: groupOf(l) }) : (l) => setPanel({ kind: "view", group: groupOf(l) })}
-            rowLabel={(l) => `${l.name}, размер ${l.size_label ?? "—"}, ${reasonLabel(l)}`}
+            rowLabel={(l) => tr("common.line_size_reason", { l: l.name, sizeLabel: l.size_label ?? "—", l2: reasonLabel(l) })}
             order={lineView.order}
             hidden={lineView.hidden}
             minWidth={520}
@@ -640,16 +642,16 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 <DocTotals
         empty={noLines}
         items={[
-          { label: "Количество", value: String(totalQty) },
+          { label: tr("kit.quantity"), value: String(totalQty) },
           // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
-          ...(seeCost ? [{ label: "По себестоимости", value: lines.some((l) => l.amount === null) ? "…" : totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0) }] : []),
+          ...(seeCost ? [{ label: tr("writeoff.by_cost"), value: lines.some((l) => l.amount === null) ? "…" : totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0) }] : []),
         ]}
       />
       }
       history={
 <DocSection
-        title="История"
-        label="История"
+        title={tr("common.history")}
+        label={tr("common.history")}
         tools={
           <ColumnsMenu
             columns={histColumns.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
@@ -665,9 +667,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             <Skeleton />
           </div>
         ) : history.length === 0 ? (
-          <div className="uk-ds__empty">Записей пока нет</div>
+          <div className="uk-ds__empty">{tr("common.no_records")}</div>
         ) : (
-          <DataTable caption="История документа" columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
+          <DataTable caption={tr("common.doc_history")} columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
         )}
       </DocSection>
       }
@@ -678,10 +680,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
       {dialog === "unpost" && (
         <ConfirmDialog
-          title="Отменить проведение списания?"
-          text="Остатки вернутся к прежним, документ станет черновиком."
-          okLabel="Отменить проведение"
-          reasonLabel="Причина отмены"
+          title={tr("writeoff.unpost_question")}
+          text={tr("writeoff.unpost_text")}
+          okLabel={tr("common.unpost")}
+          reasonLabel={tr("common.unpost_reason")}
           reasons={unpostReasons}
           blocked={unpostBlocked ?? undefined}
           onConfirm={unpost}
@@ -689,23 +691,23 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title="Провести списание" text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? ` · ${formatMoney(doc.total_cost)} по себестоимости` : ""}`} okLabel="Подтвердить" danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ConfirmDialog variant="pin" title={tr("writeoff.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? tr("writeoff.cost_line", { totalCost: formatMoney(doc.total_cost) }) : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
-        <ConfirmDialog title={`Удалить черновик списания${numSuffix(doc.number)}?`} text={`Черновик будет удалён${lines.some((l) => l.photo_file_ids.length > 0) ? " вместе с фото" : ""}. Остатки не изменятся.`} okLabel="Удалить" pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={tr("writeoff.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("writeoff.delete_draft_text", { photoFileIds: lines.some((l) => l.photo_file_ids.length > 0) ? tr("writeoff.with_photos_suffix") : "" })} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
         <ShareDialog
           title={title}
           subtitle={metaText}
-          defaultFileName={`Списание_${doc.number ?? "новое"}`}
+          defaultFileName={tr("writeoff.file", { doc: doc.number ?? tr("writeoff.new_n") })}
           canExcel
           parts={[
-            { key: "form", label: "Акт списания", on: true, form: true },
-            { key: "hist", label: "История изменений" },
+            { key: "form", label: tr("writeoff.act"), on: true, form: true },
+            { key: "hist", label: tr("common.change_history") },
           ]}
           signatures
-          excelHint="Каждая отмеченная часть — ниже, на том же листе."
+          excelHint={tr("common.parts_below")}
           preview={(s) => (
             <ShareSheet
               settings={s}
@@ -717,7 +719,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
               rows={sheetLines}
               extra={extra(s)}
               date={dmy(doc.doc_date)}
-              sheetName="Списание"
+              sheetName={tr("common.writeoff")}
             />
           )}
           onDone={done}

@@ -1,3 +1,6 @@
+import { tr } from "../../../i18n";
+import { LABEL_PRINTER } from "../../../i18n/data";
+
 /**
  * Виды этикеток (макеты Labels, LabelsPromo, LabelsFree; ТЗ 10.4; ADR-0025): размер в мм, поля по умолчанию,
  * место и вес цены, крупный размер. Раскладка этикетки задаётся описанием вида: новый вид (например, вертикальная
@@ -38,16 +41,16 @@ export function fitsKind(kind: LabelKind, f: LabelField): boolean {
 
 /** Принтер этикеток по названию — бумага «Этикетка на страницу», иначе «Лист A4» (замечание 67 к b1.2). */
 export function isLabelPrinter(name: string): boolean {
-  return /xprinter|zebra|tsc|godex|citizen|dymo|brother ql|\bql-|\bxp-|label|этикет|термо/i.test(name);
+  return LABEL_PRINTER.test(name);
 }
 
 export const LABEL_KINDS: LabelKind[] = [
-  { key: "classic", title: "Классика", desc: "Название, артикул, размер, цена, штрихкод", w: 58, h: 40, fields: ["name", "sku", "size", "code"], price: "mid", mode: "normal" },
-  { key: "bigPrice", title: "Крупная цена", desc: "Цена крупно — для полки и витрины", w: 58, h: 40, fields: ["name", "size", "code"], price: "big", mode: "normal" },
+  { key: "classic", title: tr("kit.kind_classic"), desc: tr("labels.kind_classic_hint"), w: 58, h: 40, fields: ["name", "sku", "size", "code"], price: "mid", mode: "normal" },
+  { key: "bigPrice", title: tr("labels.kind_big_price"), desc: tr("labels.kind_big_price_hint"), w: 58, h: 40, fields: ["name", "size", "code"], price: "big", mode: "normal" },
   {
     key: "box",
-    title: "На коробку",
-    desc: "Размер и место крупно — быстро найти на складе",
+    title: tr("labels.kind_box"),
+    desc: tr("labels.kind_box_hint"),
     w: 58,
     h: 40,
     fields: ["name", "sku", "size", "place", "code"],
@@ -55,43 +58,43 @@ export const LABEL_KINDS: LabelKind[] = [
     mode: "none",
     bigSize: true,
   },
-  { key: "promo", title: "Акция", desc: "Старая цена зачёркнута, новая крупно", w: 58, h: 40, fields: ["name", "size", "code"], price: "big", mode: "sale" },
+  { key: "promo", title: tr("labels.promo"), desc: tr("labels.kind_promo_hint"), w: 58, h: 40, fields: ["name", "size", "code"], price: "big", mode: "sale" },
   {
     key: "showcase",
-    title: "Образец на витрину",
-    desc: "Цена, материал, размеры в наличии и штрихкод — на выставочный образец",
+    title: tr("labels.kind_sample"),
+    desc: tr("labels.kind_sample_hint"),
     w: 58,
     h: 60,
     fields: ["name", "mat", "maker", "range", "code"],
     price: "big",
     mode: "normal",
   },
-  { key: "shop", title: "С названием магазина", desc: "Ваше название сверху — для подарочных коробок", w: 58, h: 60, fields: ["shop", "name", "color", "size", "code"], price: "mid", mode: "normal" },
-  { key: "compact", title: "Компактная", desc: "Размер, цена, штрихкод", w: 40, h: 30, fields: ["size", "code"], price: "mid", mode: "normal", fits: ["sku", "size", "code"] },
-  { key: "mini", title: "Мини", desc: "Размер и штрихкод — на маленькие коробки", w: 40, h: 25, fields: ["size", "code"], price: "none", mode: "none", bigSize: true, fits: ["size", "code"] },
+  { key: "shop", title: tr("labels.kind_store"), desc: tr("labels.kind_store_hint"), w: 58, h: 60, fields: ["shop", "name", "color", "size", "code"], price: "mid", mode: "normal" },
+  { key: "compact", title: tr("labels.kind_compact"), desc: tr("labels.kind_compact_hint"), w: 40, h: 30, fields: ["size", "code"], price: "mid", mode: "normal", fits: ["sku", "size", "code"] },
+  { key: "mini", title: tr("labels.kind_mini"), desc: tr("labels.kind_mini_hint"), w: 40, h: 25, fields: ["size", "code"], price: "none", mode: "none", bigSize: true, fits: ["size", "code"] },
 ];
 
 export const kindOf = (k: LabelKindKey): LabelKind => LABEL_KINDS.find((x) => x.key === k) ?? LABEL_KINDS[0];
 
 /** Поля «3. Что на этикетке» — в порядке макета (две колонки). */
 export const LABEL_FIELDS: [LabelField, string][] = [
-  ["shop", "Название магазина"],
-  ["name", "Название товара"],
-  ["sku", "Артикул"],
-  ["color", "Цвет"],
-  ["mat", "Материал"],
-  ["maker", "Бренд"],
-  ["season", "Сезон"],
-  ["size", "Размер"],
-  ["range", "Размеры в наличии"],
-  ["place", "Место хранения"],
-  ["code", "Штрихкод"],
+  ["shop", tr("common.store_name")],
+  ["name", tr("labels.sample_name")],
+  ["sku", tr("common.article")],
+  ["color", tr("common.color")],
+  ["mat", tr("common.material")],
+  ["maker", tr("common.brand")],
+  ["season", tr("common.season")],
+  ["size", tr("kit.size")],
+  ["range", tr("common.sizes_in_stock")],
+  ["place", tr("labels.storage_place")],
+  ["code", tr("kit.barcode")],
 ];
 
 export const PRICE_MODES: [PriceMode, string, string][] = [
-  ["normal", "Обычная цена", "Текущая цена продажи из карточки товара."],
-  ["sale", "Цена по акции", "Если на товар действует акция — старая цена зачёркнута, рядом новая. Без акции печатается обычная."],
-  ["none", "Без цены", "Цена не печатается — удобно для склада и коробок."],
+  ["normal", tr("labels.regular_price"), tr("labels.regular_price_hint")],
+  ["sale", tr("labels.promo_price"), tr("labels.promo_price_hint")],
+  ["none", tr("labels.no_price"), tr("labels.no_price_hint")],
 ];
 
 /**
@@ -112,6 +115,6 @@ export interface SheetFormat {
 
 export function sheetFor(k: LabelKind): SheetFormat {
   return k.h > 42.3 || k.w > 70
-    ? { cols: 3, rows: 4, w: 70, h: 67.7, top: 13.1, title: "лист A4 на 12 наклеек 70 × 67,7 мм (3 × 4)" }
-    : { cols: 3, rows: 7, w: 70, h: 42.3, top: 0.45, title: "лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7)" };
+    ? { cols: 3, rows: 4, w: 70, h: 67.7, top: 13.1, title: tr("labels.sheet_12") }
+    : { cols: 3, rows: 7, w: 70, h: 42.3, top: 0.45, title: tr("labels.sheet_21") };
 }

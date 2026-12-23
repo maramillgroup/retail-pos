@@ -1,3 +1,5 @@
+import { tr } from "./i18n";
+
 /**
  * Проверки кодов в поле — те же, что на сервере (`domain::barcode::factory_code`, `CountryPack::tax_id_error`),
  * чтобы ошибка была у поля сразу при выходе из него, а не после «Сохранить» вверху панели (замечание 8 к b1.4).
@@ -17,12 +19,12 @@ export function isValidGtin(code: string): boolean {
 export function barcodeError(raw: string): string | null {
   const c = raw.trim();
   if (!c) return null;
-  if (!/^[A-Za-z0-9-]+$/.test(c)) return "Штрихкод — латинские буквы, цифры и «-», без пробелов";
+  if (!/^[A-Za-z0-9-]+$/.test(c)) return tr("kit.barcode_chars");
   if (/^\d+$/.test(c)) {
-    if (c.startsWith("2") && c.length !== 13) return "Код с «2» — свой EAN-13 из 13 цифр";
-    if ([8, 12, 13, 14].includes(c.length) && !isValidGtin(c)) return "Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз";
+    if (c.startsWith("2") && c.length !== 13) return tr("kit.barcode_own_ean");
+    if ([8, 12, 13, 14].includes(c.length) && !isValidGtin(c)) return tr("kit.barcode_checksum_error");
   }
-  if (c.length < 4 || c.length > 32) return "Штрихкод — от 4 до 32 знаков";
+  if (c.length < 4 || c.length > 32) return tr("kit.barcode_length");
   return null;
 }
 
@@ -30,10 +32,10 @@ export function barcodeError(raw: string): string | null {
  * Поиск ничего не нашёл: если запрос — штрихкод с неверной контрольной цифрой, сказать это, а не только
  * «Ничего не найдено» (замечание 115). Одно правило для кассы, списков и поиска в документах.
  */
-export function notFoundText(query: string, base = "Ничего не найдено"): string {
+export function notFoundText(query: string, base = tr("kit.nothing_found")): string {
   const c = query.trim();
   return /^\d+$/.test(c) && [8, 12, 13, 14].includes(c.length) && !isValidGtin(c)
-    ? "Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз"
+    ? tr("kit.barcode_checksum_error")
     : base;
 }
 
@@ -41,11 +43,11 @@ export function notFoundText(query: string, base = "Ничего не найде
 export function taxIdError(raw: string): string | null {
   const v = raw.replace(/\s/g, "");
   if (!v) return null;
-  if (!/^\d{12}$/.test(v)) return "БИН или ИИН — 12 цифр";
+  if (!/^\d{12}$/.test(v)) return tr("kit.bin_12_digits");
   const d = [...v].map(Number);
-  if (d.every((x) => x === 0)) return "БИН из одних нулей не бывает — проверьте по документам";
+  if (d.every((x) => x === 0)) return tr("kit.bin_zeros");
   const sum = (w: (i: number) => number) => d.slice(0, 11).reduce((a, x, i) => a + x * w(i), 0) % 11;
   let check = sum((i) => i + 1);
   if (check === 10) check = sum((i) => ((i + 2) % 11) + 1);
-  return check === 10 || check !== d[11] ? "БИН с ошибкой: не сходится контрольная цифра — проверьте по документам" : null;
+  return check === 10 || check !== d[11] ? tr("kit.bin_checksum") : null;
 }

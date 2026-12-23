@@ -107,3 +107,4 @@ export {
 export { DEFAULT_THEME, THEMES, ThemePicker, themeOf, type ThemeId } from "./theme";
 export { NOTIFY_SECTIONS, NotifyBanner, NotifyBell, NotifyCenter, NotifyHomeBlock, NotifyRow, type NotifyItem, type NotifySection } from "./notify";
 export { NOTIFY_SETTING_COLUMNS, NotifyEventGroup, NotifyEventRow, NotifyThreshold } from "./notify-settings";
+export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";

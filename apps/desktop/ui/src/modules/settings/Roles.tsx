@@ -22,30 +22,31 @@ import {
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
 import { SettingsTabs } from "./tabs";
+import { tr, trForms } from "../../i18n";
 
 /** Блоки Главной (ТЗ 5.3): код на сервере → подпись. */
 export const HOME_BLOCKS: [string, string][] = [
-  ["store_kpi", "Показатели магазина"],
-  ["profit", "Прибыль и маржа"],
-  ["my_sales", "Мои продажи и план"],
-  ["attention", "Уведомления"],
-  ["revenue_chart", "График выручки"],
-  ["now_in_store", "Сейчас в магазине"],
-  ["top_products", "Лучшие товары"],
-  ["recent_events", "Последние события"],
+  ["store_kpi", tr("settings.block_kpi")],
+  ["profit", tr("settings.block_profit")],
+  ["my_sales", tr("settings.block_my_sales")],
+  ["attention", tr("kit.notifications")],
+  ["revenue_chart", tr("settings.block_revenue")],
+  ["now_in_store", tr("settings.block_now")],
+  ["top_products", tr("settings.block_top")],
+  ["recent_events", tr("settings.block_events")],
 ];
 
 /** Пункт меню виден, если у роли есть хоть одно право его раздела (предпросмотр меню роли, ТЗ 9.9). */
 const MENU: [string, string][] = [
-  ["Касса", "pos."],
-  ["Главная", "home."],
-  ["Продажи", "sales."],
-  ["Склад", "stock."],
-  ["Деньги", "money."],
-  ["Аналитика", "analytics."],
-  ["Персонал", "staff."],
-  ["Помощник", "ai."],
-  ["Настройки", "settings."],
+  [tr("kit.till"), "pos."],
+  [tr("kit.home"), "home."],
+  [tr("common.sales"), "sales."],
+  [tr("kit.stock"), "stock."],
+  [tr("common.money"), "money."],
+  [tr("settings.analytics"), "analytics."],
+  [tr("kit.staff"), "staff."],
+  [tr("settings.assistant"), "ai."],
+  [tr("settings.settings"), "settings."],
 ];
 
 /**
@@ -53,30 +54,30 @@ const MENU: [string, string][] = [
  * макету). Право без подзаголовка — в «Прочее».
  */
 const PARTS: Record<string, [string, string[]][]> = {
-  Главная: [["Доступ", ["home.view", "home.profit"]]],
-  Касса: [
-    ["Продажа", ["pos.sell", "pos.customer.find", "pos.return"]],
-    ["Скидки", ["pos.discount.manual", "pos.discount.birthday"]],
-    ["Касса и смена", ["pos.shift.open_close", "pos.cash_in_out"]],
+  home: [[tr("settings.access"), ["home.view", "home.profit"]]],
+  pos: [
+    [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.return"]],
+    [tr("settings.discounts"), ["pos.discount.manual", "pos.discount.birthday"]],
+    [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.cash_in_out"]],
   ],
-  Продажи: [
-    ["Чеки и заказы", ["sales.receipts.view", "sales.orders.manage"]],
-    ["Покупатели и акции", ["sales.customers.view", "sales.customers.delete", "sales.customers.edit_birthdate", "sales.promos.manage"]],
+  sales: [
+    [tr("settings.checks_and_orders"), ["sales.receipts.view", "sales.orders.manage"]],
+    [tr("settings.customers_and_promos"), ["sales.customers.view", "sales.customers.delete", "sales.customers.edit_birthdate", "sales.promos.manage"]],
   ],
-  Склад: [
-    ["Товары", ["stock.products.view", "stock.products.view_cost", "stock.products.edit", "stock.labels.print", "stock.places.manage", "stock.suppliers.manage"]],
+  stock: [
+    [tr("common.goods"), ["stock.products.view", "stock.products.view_cost", "stock.products.edit", "stock.labels.print", "stock.places.manage", "stock.suppliers.manage"]],
     [
-      "Операции",
+      tr("kit.operations"),
       ["stock.receipt.draft", "stock.receipt.post", "stock.writeoff.draft", "stock.writeoff.post", "stock.revalue.draft", "stock.revalue.post", "stock.inventory.count", "stock.inventory.post", "stock.unpost"],
     ],
   ],
-  Персонал: [
-    ["Сотрудники", ["staff.view", "staff.edit", "staff.badges", "staff.access.close"]],
-    ["Табель и зарплата", ["staff.timesheet.view", "staff.payroll.pay"]],
+  staff: [
+    [tr("settings.employees"), ["staff.view", "staff.edit", "staff.badges", "staff.access.close"]],
+    [tr("settings.timesheet_and_pay"), ["staff.timesheet.view", "staff.payroll.pay"]],
   ],
-  Помощник: [
-    ["Чат", ["ai.chat", "ai.dialogs.all"]],
-    ["База знаний и обращения", ["ai.kb.edit", "ai.tickets.all"]],
+  ai: [
+    [tr("settings.chat"), ["ai.chat", "ai.dialogs.all"]],
+    [tr("settings.kb_and_tickets"), ["ai.kb.edit", "ai.tickets.all"]],
   ],
 };
 
@@ -85,13 +86,18 @@ export function capital(t: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/** Раздел прав по коду: «stock.receipt.post» — «stock»; название раздела приходит на языке программы. */
+function sectionCode(items: RoleDetail["permissions"]): string {
+  return items[0]?.code.split(".")[0] ?? "";
+}
+
 /** Подзаголовки раздела: права по `PARTS`, остальные — «Доступ» (или «Прочее», если подзаголовки есть). */
-export function partsOf(section: string, items: RoleDetail["permissions"]): { title: string; items: RoleDetail["permissions"] }[] {
-  const plan = PARTS[section] ?? [];
+export function partsOf(items: RoleDetail["permissions"]): { title: string; items: RoleDetail["permissions"] }[] {
+  const plan = PARTS[sectionCode(items)] ?? [];
   const used = new Set(plan.flatMap(([, codes]) => codes));
   const parts = plan.map(([title, codes]) => ({ title, items: items.filter((p) => codes.includes(p.code)) })).filter((p) => p.items.length > 0);
   const rest = items.filter((p) => !used.has(p.code));
-  if (rest.length) parts.push({ title: plan.length ? "Прочее" : "Доступ", items: rest });
+  if (rest.length) parts.push({ title: plan.length ? tr("settings.misc") : tr("settings.access"), items: rest });
   return parts;
 }
 
@@ -161,7 +167,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       setRoles(list);
       setRoleId((id) => id ?? list[0]?.role_id ?? null);
     } catch (e) {
-      fail(e, "Не удалось загрузить роли");
+      fail(e, tr("settings.roles_load_failed"));
     }
   }, [session, fail]);
 
@@ -185,7 +191,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     void api
       .role(session, roleId)
       .then((d) => live && show(d))
-      .catch((e: unknown) => live && fail(e, "Не удалось загрузить роль"));
+      .catch((e: unknown) => live && fail(e, tr("settings.role_load_failed")));
     return () => {
       live = false;
     };
@@ -264,7 +270,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     show(d);
     setSaving(false);
     setEditing(false);
-    setToast(`Роль «${d.name}» сохранена`);
+    setToast(tr("settings.role_saved", { d: d.name }));
     void loadRoles();
   };
 
@@ -284,7 +290,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     if (!detail) return;
     await api.deleteRole(session, detail.role_id, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
     setDeleting(false);
-    setToast(`Роль «${detail.name}» удалена`);
+    setToast(tr("settings.role_deleted", { detail: detail.name }));
     setRoleId(null);
     setDetail(null);
     await loadRoles();
@@ -298,7 +304,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   const blockKeys = HOME_BLOCKS.map(([k]) => k).filter((k) => !(ownerRole && k === "my_sales"));
   const blocksOn = blockKeys.filter((k) => blocks.has(k)).length;
   const groups = sections.map((s) => {
-    const parts = partsOf(s.title, s.items).map((pt) => ({
+    const parts = partsOf(s.items).map((pt) => ({
       title: pt.title,
       entries: pt.items.map((p) => ({
         key: p.code,
@@ -309,13 +315,13 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         scope: p.scoped && on.has(p.code) ? (own.has(p.code) ? ("own" as const) : ("all" as const)) : null,
       })),
     }));
-    const home = s.title === "Главная";
+    const home = sectionCode(s.items) === "home";
     if (home) {
       parts.push({
-        title: "Блоки на Главной",
+        title: tr("settings.home_blocks"),
         entries: HOME_BLOCKS.map(([k, t]) =>
           ownerRole && k === "my_sales"
-            ? { key: `block:${k}`, label: `${t} — блок продавца`, checked: false, toggle: () => undefined, disabled: true, scope: null }
+            ? { key: `block:${k}`, label: tr("settings.seller_block", { t }), checked: false, toggle: () => undefined, disabled: true, scope: null }
             : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing, scope: null },
         ),
       });
@@ -326,7 +332,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       if (rightsEditable) toggleSection(s.items, s.count === s.items.length);
       if (home && editing) setBlocks(full ? new Set() : new Set(blockKeys));
     };
-    const countText = home ? `${s.count} из ${s.items.length} прав · блоков ${blocksOn} из ${blockKeys.length}` : `${s.count} из ${s.items.length}`;
+    const countText = home ? tr("settings.rights_and_blocks", { count: s.count, items: s.items.length, blocksOn, blockKeys: blockKeys.length }) : tr("settings.count_of", { count: s.count, items: s.items.length });
     const onTitles = parts.flatMap((pt) => pt.entries.filter((e) => e.checked).map((e) => e.label));
     return { title: s.title, parts, countText, full, none, setAll, onTitles, canAll: rightsEditable || (home && editing) };
   });
@@ -336,36 +342,36 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   // Связи нет, а ролей ещё не загружали — не бесконечная загрузка, а «нет связи» (замечание 195).
   if (roles === null && (link.offline || error)) {
     return (
-      <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead="Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены">
-        {error ? <ErrorBanner message={error} onRetry={() => void loadRoles()} /> : <EmptyState text="Нет связи с сервером — роли появятся, когда связь вернётся" />}
+      <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead={tr("settings.roles_lead")}>
+        {error ? <ErrorBanner message={error} onRetry={() => void loadRoles()} /> : <EmptyState text={tr("settings.roles_offline")} />}
       </SettingsScreen>
     );
   }
   return (
-    <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead="Роли сотрудников и права доступа: какие разделы видны и какие действия разрешены">
+    <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead={tr("settings.roles_lead")}>
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
       {/* Роль — выпадающим списком со счётчиком прав и «+ Создать роль» рядом, на всех ширинах (замечание 27 к b1.6). */}
-      <div className="uk-roles__pick" role="group" aria-label="Роли">
+      <div className="uk-roles__pick" role="group" aria-label={tr("settings.roles")}>
         {roles === null ? (
           <Skeleton />
         ) : (
           <span className="uk-roles__pick-list">
             <PickList
-              label="Роль"
+              label={tr("common.role")}
               value={roleId ?? ""}
-              options={roles.map((r): [string, string] => [r.role_id, `${r.name} · ${r.permissions} ${plural(r.permissions, ["право", "права", "прав"])}`])}
+              options={roles.map((r): [string, string] => [r.role_id, `${r.name} · ${r.permissions} ${plural(r.permissions, trForms("settings.right_forms"))}`])}
               onChange={pickRole}
             />
           </span>
         )}
         <Button variant="secondary" onClick={() => setCreating(true)}>
-          + Создать роль
+          {tr("settings.create_role_plus")}
         </Button>
       </div>
 
       <div className="uk-roles__edit uk-card">
         {!detail ? (
-          <div aria-busy="true" aria-label="Загрузка роли">
+          <div aria-busy="true" aria-label={tr("settings.role_loading")}>
             <Skeleton />
             <Skeleton />
             <Skeleton />
@@ -374,7 +380,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
           <>
             <div className="uk-roles__name">
               <input
-                aria-label="Название роли"
+                aria-label={tr("settings.role_name")}
                 className="uk-roles__name-input"
                 value={name}
                 maxLength={40}
@@ -395,23 +401,23 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               />
               {!editing && (
                 // «✎ Изменить» — та же кнопка, что в карточке товара (замечание 231).
-                <ToolButton icon="pencil" label="Изменить" text="Изменить" onClick={() => setEditing(true)} />
+                <ToolButton icon="pencil" label={tr("common.edit")} text={tr("common.edit")} onClick={() => setEditing(true)} />
               )}
             </div>
             <span className={nameErr ? "uk-sp__err uk-roles__name-err" : "uk-roles__name-err"} role={nameErr ? "alert" : undefined}>
               {nameErr ?? ""}
             </span>
-            {!detail.editable && <p className="uk-scr-page__lead">У владельца все права — их не снять. Можно изменить название и блоки Главной.</p>}
+            {!detail.editable && <p className="uk-scr-page__lead">{tr("settings.owner_all_rights")}</p>}
             <div className="uk-roles__bar">
               <span>
                 {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечания 25 к b1.3, 84 к b1.6). */}
-                Включено прав: <b>{on.size}</b> из {total}
+                {tr("settings.rights_on")} <b>{on.size}</b> {tr("kit.of")} {total}
               </span>
               <Button variant="text" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
-                Развернуть все
+                {tr("settings.expand_all")}
               </Button>
               <Button variant="text" onClick={() => setOpen(new Set())}>
-                Свернуть все
+                {tr("settings.collapse_all")}
               </Button>
             </div>
             {groups.map((g) => {
@@ -419,7 +425,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               return (
                 <div key={g.title} className="uk-roles__sec">
                   <div className="uk-roles__sec-head">
-                    <Checkbox label={`Весь раздел «${g.title}»`} checked={g.full} mixed={!g.full && !g.none} disabled={!g.canAll} onChange={g.setAll} />
+                    <Checkbox label={tr("settings.whole_section", { g: g.title })} checked={g.full} mixed={!g.full && !g.none} disabled={!g.canAll} onChange={g.setAll} />
                     <DisclosureHead
                       open={isOpen}
                       onToggle={(e) => flip(g.title, e.currentTarget)}
@@ -430,7 +436,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                       }
                     >
                       <b>{g.title}</b>
-                      {!isOpen && <span className="uk-roles__sum">{g.none ? "Раздел скрыт" : g.full ? "Все права" : g.onTitles.join(" · ")}</span>}
+                      {!isOpen && <span className="uk-roles__sum">{g.none ? tr("settings.section_hidden") : g.full ? tr("settings.all_rights") : g.onTitles.join(" · ")}</span>}
                     </DisclosureHead>
                   </div>
                   {isOpen && (
@@ -447,11 +453,11 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                               {/* Область «свои / все» у чеков, табеля, обращений (ТЗ 5.1; замечание 31 к b1.6). */}
                               {e.scope && (
                                 <Segmented
-                                  label={`${e.label}: чьи`}
+                                  label={tr("settings.whose", { e: e.label })}
                                   value={e.scope}
                                   options={[
-                                    ["own", "свои"],
-                                    ["all", "все"],
+                                    ["own", tr("settings.own")],
+                                    ["all", tr("settings.all_word")],
                                   ] as const}
                                   disabled={!rightsEditable}
                                   onChange={(sc) => setScope(e.key, sc)}
@@ -469,7 +475,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
             {!editing && detail.code === "custom" && (
               <div className="uk-roles__actions">
                 <Button variant="danger" onClick={() => setDeleting(true)}>
-                  Удалить роль
+                  {tr("settings.delete_role")}
                 </Button>
               </div>
             )}
@@ -486,7 +492,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               setEditing(false);
             }}
           >
-            Отмена
+            {tr("kit.cancel")}
           </Button>
           <Button
             variant="primary"
@@ -495,11 +501,11 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               // Занятое название — ошибка под полем сразу, без окна PIN (замечания 12, 13 к b1.5).
               const n = name.trim().toLowerCase();
               const twin = roles?.find((r) => r.role_id !== detail.role_id && r.name.trim().toLowerCase() === n);
-              if (twin) setNameErr(`Роль «${twin.name}» уже есть — выберите другое название`);
+              if (twin) setNameErr(tr("settings.role_exists", { twin: twin.name }));
               else setSaving(true);
             }}
           >
-            Сохранить роль
+            {tr("settings.save_role")}
           </Button>
         </div>
       )}
@@ -507,9 +513,9 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       {saving && detail && (
         <ConfirmDialog
           variant="pin"
-          title={`Сохранить роль «${name.trim()}»`}
-          text="Права изменятся сразу у всех сотрудников с этой ролью."
-          okLabel="Сохранить роль"
+          title={tr("settings.save_role_named", { name: name.trim() })}
+          text={tr("settings.rights_change_now")}
+          okLabel={tr("settings.save_role")}
           danger={false}
           onConfirm={save}
           onClose={() => setSaving(false)}
@@ -517,9 +523,9 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       )}
       {leaveTo && (
         <ConfirmDialog
-          title="Изменения не сохранены"
-          text="Перейти к другой роли без сохранения? Отмеченные галочки пропадут."
-          okLabel="Перейти без сохранения"
+          title={tr("kit.changes_unsaved")}
+          text={tr("settings.leave_role_question")}
+          okLabel={tr("settings.leave_without_saving")}
           pin={false}
           onConfirm={async () => {
             setRoleId(leaveTo);
@@ -531,15 +537,15 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       {deleting && detail && (
         <ConfirmDialog
           variant="pin"
-          title={`Удалить роль «${detail.name}»?`}
-          text="Удалить можно роль, у которой нет сотрудников. Встроенные роли не удаляются."
-          okLabel="Удалить роль"
+          title={tr("settings.delete_role_question", { detail: detail.name })}
+          text={tr("settings.delete_role_text")}
+          okLabel={tr("settings.delete_role")}
           onConfirm={remove}
           onClose={() => setDeleting(false)}
         />
       )}
       {creating && roles && (
-        <Dialog title="Новая роль" onClose={() => setCreating(false)}>
+        <Dialog title={tr("settings.new_role")} onClose={() => setCreating(false)}>
           <CreateForm
             roles={roles}
             onCancel={() => setCreating(false)}
@@ -548,7 +554,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               setCreating(false);
               await loadRoles();
               setRoleId(d.role_id);
-              setToast(`Роль «${d.name}» создана — нажмите «Изменить» и отметьте, что она может делать`);
+              setToast(tr("settings.role_created", { d: d.name }));
             }}
           />
         </Dialog>
@@ -573,13 +579,13 @@ function CreateForm({
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return setError("Введите название роли");
+    if (!name.trim()) return setError(tr("settings.enter_role_name"));
     setBusy(true);
     setError(null);
     try {
       await onCreate(name.trim(), from || null);
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : "Не удалось создать роль");
+      setError(err instanceof RequestError ? err.message : tr("settings.role_create_failed"));
       setBusy(false);
     }
   };
@@ -587,7 +593,7 @@ function CreateForm({
     <form className="uk-pin-form" onSubmit={(e) => void submit(e)}>
       {/* Счётчик «12/40», ошибка «уже есть» уходит при изменении имени (замечание 28 к b1.3). */}
       <TextField
-        label="Название роли"
+        label={tr("settings.role_name")}
         value={name}
         maxLength={40}
         autoFocus
@@ -598,7 +604,7 @@ function CreateForm({
         }}
         error={error ?? undefined}
       />
-      <Select label="Скопировать права роли" value={from} onChange={(e) => setFrom(e.target.value)}>
+      <Select label={tr("settings.copy_role_rights")} value={from} onChange={(e) => setFrom(e.target.value)}>
         {roles
           .filter((r) => r.code !== "owner")
           .map((r) => (
@@ -606,13 +612,13 @@ function CreateForm({
               {r.name}
             </option>
           ))}
-        <option value="">Без прав</option>
+        <option value="">{tr("settings.no_rights")}</option>
       </Select>
-      <p className="uk-scr-page__lead">После создания нажмите «Изменить» и отметьте, что роль может делать.</p>
+      <p className="uk-scr-page__lead">{tr("settings.new_role_hint")}</p>
       <div className="uk-dialog__actions">
-        <Button onClick={onCancel}>Отмена</Button>
+        <Button onClick={onCancel}>{tr("kit.cancel")}</Button>
         <Button variant="primary" type="submit" disabled={busy}>
-          Создать роль
+          {tr("settings.create_role")}
         </Button>
       </div>
     </form>

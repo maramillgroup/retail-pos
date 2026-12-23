@@ -28,6 +28,7 @@ import { api, type ProductScreen, type References, type Suggestions, type ZoneVi
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Панель «Изменить товар» (макет Product 05-edit, ADR-0027): фото, данные, характеристики, описание, размеры «от —
@@ -136,10 +137,10 @@ export function ProductEdit({
   // Границы диапазона, которые убрали бы размер с приходами или продажами, — недоступны (замечание 90 к b1.6).
   const lockedIdx = scaleValues.flatMap((v, i) => (existing.some((x) => x.size_value_id === v.id && !x.removable) ? [i] : []));
   const offFrom: Record<string, string> = lockedIdx.length
-    ? Object.fromEntries(scaleValues.flatMap((v, i) => (i > Math.min(...lockedIdx) ? [[v.id, "есть приходы или продажи меньших размеров"]] : [])))
+    ? Object.fromEntries(scaleValues.flatMap((v, i) => (i > Math.min(...lockedIdx) ? [[v.id, tr("products.smaller_used")]] : [])))
     : {};
   const offTo: Record<string, string> = lockedIdx.length
-    ? Object.fromEntries(scaleValues.flatMap((v, i) => (i < Math.max(...lockedIdx) ? [[v.id, "есть приходы или продажи больших размеров"]] : [])))
+    ? Object.fromEntries(scaleValues.flatMap((v, i) => (i < Math.max(...lockedIdx) ? [[v.id, tr("products.larger_used")]] : [])))
     : {};
   const moved = existing.some((x) => !x.removable);
   const scaleOf = (cid: string) => refs.categories.find((x) => x.id === cid)?.size_scale_id ?? null;
@@ -147,7 +148,7 @@ export function ProductEdit({
     ? Object.fromEntries(
         refs.categories
           .filter((x) => x.id !== data.card.category_id && scaleOf(x.id) !== scaleOf(data.card.category_id))
-          .map((x) => [x.id, "другая размерная сетка, а по товару уже были приходы или продажи"]),
+          .map((x) => [x.id, tr("products.other_scale_used")]),
       )
     : {};
   const addSizes = rows.filter((r) => !r.sku_id && r.size_value_id).map((r) => r.size_value_id as string);
@@ -155,7 +156,7 @@ export function ProductEdit({
 
   const unitOf = (code: string) => refs.units.find((u) => u.code === code);
   const unit = unitOf(card.unit_code);
-  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : ["шт", "шт", "шт"]) as [string, string, string];
+  const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : trForms("common.piece_forms")) as [string, string, string];
   const locations = zones.flatMap((z) => z.locations.filter((l) => !l.disabled));
   const placeId = (code: string) => locations.find((l) => l.code.toLowerCase() === code.trim().toLowerCase())?.id ?? null;
   const mr = moneyRules(useNumbers());
@@ -171,7 +172,7 @@ export function ProductEdit({
       const ref = await api.uploadFile(session, await compress(f));
       setPhotoIds((p) => [...p, ref.id]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Фото не загрузилось");
+      setError(e instanceof Error ? e.message : tr("common.photo_not_loaded"));
     } finally {
       setUploading(false);
     }
@@ -179,15 +180,15 @@ export function ProductEdit({
 
   // Ошибки — у своих полей, сразу при выходе и все сразу при «Сохранить» (замечание 12 к b1.5).
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const placeErr = () => (place.trim() && locations.length && !placeId(place) ? `Места «${place.trim()}» нет. Выберите из списка` : null);
+  const placeErr = () => (place.trim() && locations.length && !placeId(place) ? tr("common.place_unknown", { place: place.trim() }) : null);
   const fieldErrs = (): Record<string, string> => {
     const e: Record<string, string> = {};
-    if (!card.name.trim()) e.name = "Введите название";
-    if (!card.article.trim()) e.article = "Введите артикул";
-    if (!numberError(price, mr) && priceT === null) e.price = "Введите цену продажи";
+    if (!card.name.trim()) e.name = tr("common.enter_name");
+    if (!card.article.trim()) e.article = tr("common.enter_article");
+    if (!numberError(price, mr) && priceT === null) e.price = tr("common.enter_sale_price");
     const pe = placeErr();
     if (pe) e.place = pe;
-    if (rows.length === 0) e.sizes = "Выберите размеры «от — до»";
+    if (rows.length === 0) e.sizes = tr("products.choose_sizes");
     return e;
   };
   const check = (): string | null => {
@@ -195,7 +196,7 @@ export function ProductEdit({
     setErrs(e);
     if (Object.keys(e).length === 0 && !numberError(price, mr)) return null;
     scrollToFirstError();
-    return Object.values(e)[0] ?? "Исправьте поля с ошибкой";
+    return Object.values(e)[0] ?? tr("products.fix_fields");
   };
 
   const save = async (by: ConfirmBy | null) => {
@@ -228,7 +229,7 @@ export function ProductEdit({
       });
       onSaved(d, priceChanged);
     } catch (e) {
-      const t = errorText(env, e, "Не удалось сохранить товар");
+      const t = errorText(env, e, tr("common.product_save_failed"));
       if (t) setError(t);
       throw e;
     } finally {
@@ -261,7 +262,7 @@ export function ProductEdit({
       if (opts.key) clearErr(opts.key);
     };
     return (
-    <PanelRow label={label} required={opts.required} error={opts.key ? errs[opts.key] : null} check={opts.required ? () => (value.trim() ? null : `Введите ${label.toLowerCase()}`) : undefined}>
+    <PanelRow label={label} required={opts.required} error={opts.key ? errs[opts.key] : null} check={opts.required ? () => (value.trim() ? null : tr("common.enter_field", { label: label.toLowerCase() })) : undefined}>
       {(id) => (opts.list ? <SuggestInput id={id} value={value} options={lists[opts.list] ?? []} onChange={onChange} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />)}
     </PanelRow>
     );
@@ -270,7 +271,7 @@ export function ProductEdit({
     <PanelRow label={label}>
       {(id) => (
         <SelectBox id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">не указан</option>
+          <option value="">{tr("common.not_specified_m")}</option>
           {options.map(([v, t]) => (
             <option key={v} value={v}>
               {t}
@@ -280,21 +281,21 @@ export function ProductEdit({
       )}
     </PanelRow>
   );
-  const batches = data.batches.map((b) => `приход № ${b.number} — ${b.cost_known ? formatMoney(b.unit_cost) : "закупка не указана"} × ${b.qty} ${plural(b.qty, forms)}`).join(", ");
+  const batches = data.batches.map((b) => tr("products.batch_line", { b: b.number, unitCost: b.cost_known ? formatMoney(b.unit_cost) : tr("common.cost_not_set"), qty: b.qty, forms: plural(b.qty, forms) })).join(", ");
 
   return (
     <FormPanel
-      title="Изменить товар"
-      subtitle={`${c.name} · арт. ${c.article}`}
+      title={tr("common.edit_product")}
+      subtitle={tr("common.price_article", { salePrice: c.name, article: c.article })}
       onClose={onClose}
-      primary={{ label: "Сохранить", disabled: busy, onClick: submit }}
+      primary={{ label: tr("kit.save"), disabled: busy, onClick: submit }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}
         </span>
       )}
-      <PanelSection title="Фото">
+      <PanelSection title={tr("common.photo")}>
         <PhotoPicker
           urls={photos}
           busy={uploading}
@@ -309,16 +310,16 @@ export function ProductEdit({
             })
           }
         />
-        <span className="uk-sp__note">Первое фото — главное: оно в списке товаров и в чеке. Перетащите, чтобы поменять порядок.</span>
+        <span className="uk-sp__note">{tr("products.photo_hint")}</span>
       </PanelSection>
-      <PanelSection title="Товар">
-        {text("Название", card.name, (v) => set({ name: v }), { required: true, key: "name" })}
-        {text("Артикул", card.article, (v) => set({ article: v }), { required: true, key: "article" })}
-        <PanelRow label="Категория" required>
+      <PanelSection title={tr("kit.product")}>
+        {text(tr("common.name"), card.name, (v) => set({ name: v }), { required: true, key: "name" })}
+        {text(tr("common.article"), card.article, (v) => set({ article: v }), { required: true, key: "article" })}
+        <PanelRow label={tr("common.category")} required>
           {(id) => (
             <PickList
               id={id}
-              label="Категория"
+              label={tr("common.category")}
               value={card.category_id}
               options={refs.categories.map((x) => [x.id, x.name])}
               // С приходами или продажами — только категории с той же размерной сеткой (замечание 91 к b1.6).
@@ -327,10 +328,10 @@ export function ProductEdit({
             />
           )}
         </PanelRow>
-        {text("Тип", card.type_name, (v) => set({ type_name: v }), { list: `${ids}-types` })}
+        {text(tr("common.type"), card.type_name, (v) => set({ type_name: v }), { list: `${ids}-types` })}
         {owner ? (
           <>
-            <PanelRow label="Единица">
+            <PanelRow label={tr("common.unit")}>
               {(id) => (
                 <SelectBox id={id} value={card.unit_code} onChange={(e) => set({ unit_code: e.target.value })}>
                   {refs.units.map((u) => (
@@ -342,57 +343,57 @@ export function ProductEdit({
               )}
             </PanelRow>
             {/* Подсказка из макета Product 05-edit — и у владельца (замечание заказчика к PR #33). */}
-            <span className="uk-sp__note uk-prod-unit-hint">Подставляется по типу или категории. Менять может владелец</span>
+            <span className="uk-sp__note uk-prod-unit-hint">{tr("common.unit_hint")}</span>
           </>
         ) : (
           <div className="uk-sp__row">
-            <span className="uk-sp__label">Единица</span>
+            <span className="uk-sp__label">{tr("common.unit")}</span>
             <span className="uk-sp__value">
               <b>
-                {unit?.name_short ?? card.unit_code} — по категории «{category?.name ?? ""}»
+                {unit?.name_short ?? card.unit_code} {tr("products.by_category")}{category?.name ?? ""}»
               </b>
-              <span>Подставляется по типу или категории. Менять может владелец</span>
+              <span>{tr("common.unit_hint")}</span>
             </span>
           </div>
         )}
-        {choice("Пол", card.gender, GENDERS, (v) => set({ gender: v }))}
-        {choice("Сезон", card.season, SEASONS, (v) => set({ season: v }))}
+        {choice(tr("common.gender"), card.gender, GENDERS, (v) => set({ gender: v }))}
+        {choice(tr("common.season"), card.season, SEASONS, (v) => set({ season: v }))}
       </PanelSection>
-      <PanelSection title="Характеристики">
-        {text("Цвет", card.color, (v) => set({ color: v }), { list: `${ids}-colors` })}
-        {text("Материал", card.material, (v) => set({ material: v }), { list: `${ids}-materials` })}
-        {text("Бренд", card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
-        {text("Страна", card.country, (v) => set({ country: v }), { list: `${ids}-countries` })}
+      <PanelSection title={tr("common.attributes")}>
+        {text(tr("common.color"), card.color, (v) => set({ color: v }), { list: `${ids}-colors` })}
+        {text(tr("common.material"), card.material, (v) => set({ material: v }), { list: `${ids}-materials` })}
+        {text(tr("common.brand"), card.brand, (v) => set({ brand: v }), { list: `${ids}-brands` })}
+        {text(tr("common.country"), card.country, (v) => set({ country: v }), { list: `${ids}-countries` })}
         {card.attributes.map((a, i) => (
           <div key={i} className="uk-sp__charrow">
-            <SuggestInput aria-label="Название характеристики" options={lists[`${ids}-attrs`]} value={a.name} onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })} />
-            <input type="text" aria-label="Значение" value={a.value} onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })} />
-            <IconButton label="Убрать характеристику" onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
+            <SuggestInput aria-label={tr("common.attribute_name")} options={lists[`${ids}-attrs`]} value={a.name} onChange={(v) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, name: v } : x)) })} />
+            <input type="text" aria-label={tr("common.value")} value={a.value} onChange={(e) => set({ attributes: card.attributes.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })} />
+            <IconButton label={tr("common.remove_attribute")} onClick={() => set({ attributes: card.attributes.filter((_, k) => k !== i) })}>
               <Icon name="close" size={18} strokeWidth={2} />
             </IconButton>
           </div>
         ))}
         <Button variant="text" onClick={() => set({ attributes: [...card.attributes, { name: "", value: "" }] })}>
-          + Добавить характеристику
+          {tr("common.add_attribute")}
         </Button>
-        <span className="uk-sp__note">Название своей характеристики подсказывается по первым буквам из уже использованных.</span>
+        <span className="uk-sp__note">{tr("common.attribute_hint")}</span>
       </PanelSection>
-      <PanelSection title="Описание">
-        <textarea className="uk-sp__textarea" rows={3} aria-label="Описание" placeholder="например, особенности размера и ухода" maxLength={4000} value={card.description} onChange={(e) => set({ description: e.target.value })} />
+      <PanelSection title={tr("kit.description")}>
+        <textarea className="uk-sp__textarea" rows={3} aria-label={tr("kit.description")} placeholder={tr("common.description_example")} maxLength={4000} value={card.description} onChange={(e) => set({ description: e.target.value })} />
       </PanelSection>
-      <PanelSection title="Размеры">
+      <PanelSection title={tr("common.sizes")}>
         {scale && (
           <div className="uk-sp__row">
             <span className="uk-sp__label">
-              Размеры<span className="uk-sp__req" aria-hidden="true">*</span>
+              {tr("common.sizes")}<span className="uk-sp__req" aria-hidden="true">*</span>
             </span>
             <div className="uk-sp__range">
               {/* Как в приходе: списки ui-kit; «до» — не меньше «от»; размеры с движением убрать нельзя — их границы
                   серые с пояснением, а не «· не убрать» после выбора (замечание 90 к b1.6). */}
               <label>
-                от
+                {tr("common.from")}
                 <PickList
-                  label="Размеры от"
+                  label={tr("common.sizes_from")}
                   value={range.from}
                   options={scaleValues.map((v) => [v.id, v.label])}
                   off={offFrom}
@@ -404,9 +405,9 @@ export function ProductEdit({
                 />
               </label>
               <label>
-                до
+                {tr("common.to_time")}
                 <PickList
-                  label="Размеры до"
+                  label={tr("common.sizes_to")}
                   value={range.to}
                   options={scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => [v.id, v.label])}
                   search={scaleValues.length > 8}
@@ -417,24 +418,24 @@ export function ProductEdit({
               {scale.values.some((v) => v.label.includes(",")) && (
                 <label>
                   <input type="checkbox" checked={range.half} onChange={(e) => setRange({ ...range, half: e.target.checked })} />
-                  полуразмеры
+                  {tr("common.half_sizes")}
                 </label>
               )}
             </div>
           </div>
         )}
         <PanelTable
-          caption="Размеры товара"
-          columns={[{ title: "Размер", kind: "pill" }, { title: "Штрихкод", kind: "code" }, { title: "На складе" }]}
+          caption={tr("products.sizes")}
+          columns={[{ title: tr("kit.size"), kind: "pill" }, { title: tr("kit.barcode"), kind: "code" }, { title: tr("kit.in_stock_col") }]}
           rows={rows.map((r) => ({
             key: r.key,
             cells: [
               // Размер — таблеткой, как во всех таблицах размеров (замечание 91 к b1.6).
               <SizePills key="s" sizes={[{ label: r.label }]} />,
-              r.barcode ?? <span key="b" className="uk-prod-muted">создастся сам</span>,
+              r.barcode ?? <span key="b" className="uk-prod-muted">{tr("common.auto_created")}</span>,
               <span key="q">
                 {r.qty} {plural(r.qty, forms)}
-                {r.kept && <span className="uk-prod-kept"> · не убрать: по размеру уже были приходы или продажи</span>}
+                {r.kept && <span className="uk-prod-kept"> {tr("products.size_locked")}</span>}
               </span>,
             ],
           }))}
@@ -446,10 +447,10 @@ export function ProductEdit({
             </span>
           </div>
         )}
-        <span className="uk-sp__note">Количество здесь не меняется — только приходом, списанием, продажей или инвентаризацией. Новый размер получит штрихкод сам.</span>
+        <span className="uk-sp__note">{tr("products.qty_note")}</span>
       </PanelSection>
-      <PanelSection title="Цена и место">
-        <PanelRow label="Цена продажи" required error={errs.price}>
+      <PanelSection title={tr("common.price_and_place")}>
+        <PanelRow label={tr("common.sale_price")} required error={errs.price}>
           {(id) => <MoneyInput
               id={id}
               value={price}
@@ -461,16 +462,16 @@ export function ProductEdit({
         </PanelRow>
         {seeCost && (data.last_cost !== null || data.cost_unknown) && (
           <div className="uk-sp__row">
-            <span className="uk-sp__label">Закупочная цена, последняя</span>
+            <span className="uk-sp__label">{tr("products.last_cost")}</span>
             <span className="uk-sp__value">
-              <b>{data.last_cost !== null ? formatMoney(data.last_cost) : "закупка не указана"}</b>
-              {data.avg_cost !== null && <span>Средняя себестоимость остатка: {formatMoney(data.avg_cost)}</span>}
-              <span>Берётся из приходов, по партиям: {batches}. Ошибка в закупочной цене — исправьте приход.</span>
+              <b>{data.last_cost !== null ? formatMoney(data.last_cost) : tr("common.cost_not_set")}</b>
+              {data.avg_cost !== null && <span>{tr("common.average_cost_label")} {formatMoney(data.avg_cost)}</span>}
+              <span>{tr("products.cost_from_batches")} {batches}{tr("products.cost_fix")}</span>
             </span>
           </div>
         )}
-        <PanelRow label="Место" error={errs.place} check={placeErr}>
-          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder={`начните вводить: ${locations[0]?.code ?? "A1-1"}`}
+        <PanelRow label={tr("common.place")} error={errs.place} check={placeErr}>
+          {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder={tr("common.start_typing", { code: locations[0]?.code ?? "A1-1" })}
               value={place}
               onChange={(v) => {
                 setPlace(v);
@@ -478,14 +479,14 @@ export function ProductEdit({
               }}
             />}
         </PanelRow>
-        <span className="uk-sp__note">Новая цена сразу действует в кассе. Этикетки с новой ценой можно напечатать после сохранения.</span>
+        <span className="uk-sp__note">{tr("products.price_live")}</span>
       </PanelSection>
       {confirm && (
         <ConfirmDialog
           variant="pin"
-          title="Изменить цену продажи"
+          title={tr("products.change_sale_price")}
           text={`${formatMoney(c.sale_price)} → ${formatMoney(priceT ?? c.sale_price)}`}
-          okLabel="Подтвердить"
+          okLabel={tr("kit.confirm")}
           danger={false}
           onConfirm={async (by) => {
             await save(by);

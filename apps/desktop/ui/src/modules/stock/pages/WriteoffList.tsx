@@ -40,6 +40,7 @@ import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, 
 import { listTotals, useServerTotals } from "../totals";
 import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { PrintArea } from "../../../app/PrintArea";
+import { tr } from "../../../i18n";
 
 /**
  * Список списаний (макет Writeoff, ТЗ 9.4, ADR-0018): строка инструментов, фильтры «Период · Причина ·
@@ -70,12 +71,12 @@ function defaultFilters(today: string): Filters {
 }
 
 const STATUSES: [string, string][] = [
-  ["draft", "Черновик"],
+  ["draft", tr("kit.draft")],
   ["posted", DOC_STATUS.posted],
 ];
 const PHOTOS: [string, string][] = [
-  ["with", "С фото"],
-  ["without", "Без фото"],
+  ["with", tr("pages.with_photo")],
+  ["without", tr("pages.without_photo")],
 ];
 
 /** Название причины из справочника — с заглавной буквы (ADR-0018 п. 2). */
@@ -85,13 +86,13 @@ export function reasonTitle(name: string): string {
 
 /** Ячейка «Причина»: одна причина у всех строк — она, разные — «Разные» (ADR-0018 п. 3). */
 export function reasonCell(d: Pick<DocumentSummary, "reasons" | "reason_count">): string {
-  if (d.reason_count > 1) return "Разные";
+  if (d.reason_count > 1) return tr("pages.various");
   return d.reasons ? reasonTitle(d.reasons) : "—";
 }
 
 /** Ячейка «Товары»: первые три строки и «и ещё N». */
 export function itemsCell(items: string[]): string[] {
-  return items.length > ITEMS_SHOWN ? [...items.slice(0, ITEMS_SHOWN), `и ещё ${items.length - ITEMS_SHOWN}`] : items;
+  return items.length > ITEMS_SHOWN ? [...items.slice(0, ITEMS_SHOWN), tr("common.and_more", { more: items.length - ITEMS_SHOWN })] : items;
 }
 
 /** Себестоимость списанного — со знаком минус: «−20 500 ₸». */
@@ -184,7 +185,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       setPage(0);
     } catch (e) {
       if (my !== loadSeq.current) return;
-      const t = errorText(envRef.current, e, "Не удалось загрузить списания");
+      const t = errorText(envRef.current, e, tr("pages.writeoffs_load_failed"));
       if (t) setError(t);
     }
   }, [session, filters, q]);
@@ -226,16 +227,16 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
       { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", hideBelow: 580, title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
-      { key: "reason", hideBelow: 640, title: "Причина", wrap: true, minWidth: 120, render: (d) => reasonCell(d) },
+      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
+      { key: "reason", hideBelow: 640, title: tr("kit.reason"), wrap: true, minWidth: 120, render: (d) => reasonCell(d) },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
-      { key: "supplier", hideBelow: 1200, title: "Поставщик", sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "qty", title: "Количество", wrap: true, minWidth: 88, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "supplier", hideBelow: 1200, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
+      { key: "qty", title: tr("kit.quantity"), wrap: true, minWidth: 88, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
         // На ~1360 px не помещаются все столбцы — «Товары» и «Фото» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).
         hideBelow: 1100,
-        title: "Товары",
+        title: tr("common.goods"),
         wrap: true,
         minWidth: 196,
         render: (d) =>
@@ -254,20 +255,20 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         ? [
             {
               key: "cost",
-              title: "Сумма",
+              title: tr("kit.sum"),
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
               // У черновика — расчёт сервера по самым старым партиям, как спишется при проведении (ADR-0018 п. 5).
               render: (d: DocumentSummary) => <b className="uk-wo-sum">{d.total_cost === null ? "—" : minus(d.total_cost)}</b>,
             },
           ]
         : []),
-      { key: "photo", hideBelow: 1100, title: "Фото", sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? `${d.photo_count} фото` : "—") },
+      { key: "photo", hideBelow: 1100, title: tr("common.photo"), sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? tr("common.photo_count", { photoCount: d.photo_count }) : "—") },
       {
         key: "status",
-        title: "Статус",
+        title: tr("kit.status"),
         render: (d) => <DocStatus status={d.status} />,
       },
-      { key: "author", hideBelow: 760, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 760, title: tr("pages.author"), sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [units, seeCost],
   );
@@ -300,14 +301,14 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const chips = [
     ...(periodOn ? [{ key: "period", label: periodLabel(filters.from, filters.to, today), onRemove: () => setFilters({ ...filters, from: "", to: "" }) }] : []),
     ...(filters.reason
-      ? [{ key: "reason", label: reasonTitle(reasons.find((r) => r.id === filters.reason)?.name ?? "Причина"), onRemove: () => setFilters({ ...filters, reason: "" }) }]
+      ? [{ key: "reason", label: reasonTitle(reasons.find((r) => r.id === filters.reason)?.name ?? tr("kit.reason")), onRemove: () => setFilters({ ...filters, reason: "" }) }]
       : []),
     ...(filters.supplier
-      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? "Поставщик", onRemove: () => setFilters({ ...filters, supplier: "" }) }]
+      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? tr("common.supplier"), onRemove: () => setFilters({ ...filters, supplier: "" }) }]
       : []),
     ...(filters.status ? [{ key: "status", label: name(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
     ...(filters.author
-      ? [{ key: "author", label: authors.find((a) => a.id === filters.author)?.name ?? "Автор", onRemove: () => setFilters({ ...filters, author: "" }) }]
+      ? [{ key: "author", label: authors.find((a) => a.id === filters.author)?.name ?? tr("pages.author"), onRemove: () => setFilters({ ...filters, author: "" }) }]
       : []),
     ...(filters.photos ? [{ key: "photos", label: name(PHOTOS, filters.photos), onRemove: () => setFilters({ ...filters, photos: "" }) }] : []),
   ];
@@ -328,7 +329,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       });
       window.location.hash = stockHref(LIST, d.id);
     } catch (e) {
-      const t = errorText(env, e, "Не удалось создать списание");
+      const t = errorText(env, e, tr("pages.writeoff_create_failed"));
       if (t) setError(t);
     } finally {
       setCreating(false);
@@ -353,11 +354,11 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "cost" ? (d.total_cost === null ? null : -d.total_cost / 100) : c.key === "qty" ? d.total_qty : cellText(c, d);
-  const subtitle = `${chosen.length ? "Выбранные списания" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  const subtitle = `${chosen.length ? tr("pages.selected_writeoffs") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
   const sheetTotal = shown.map((c, i) =>
     i === 0
-      ? "Итого"
+      ? tr("kit.total")
       : !sheetTotals
         ? ""
         : c.key === "qty"
@@ -366,17 +367,17 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             ? minus(sheetTotals.total_cost)
             : "",
   );
-  const sheetNote = sheetTotals && sheetTotals.draft_count ? `Черновики (${sheetTotals.draft_count}) в «Итого» не входят` : undefined;
-  const fileBase = `Списания_${dmy(today)}`;
+  const sheetNote = sheetTotals && sheetTotals.draft_count ? tr("pages.drafts_excluded", { draftCount: sheetTotals.draft_count }) : undefined;
+  const fileBase = tr("pages.writeoffs_file", { today: dmy(today) });
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
       const bytes = buildXlsx(
-        "Списания",
+        tr("pages.writeoffs"),
         shown.map((c) => c.title),
         sheetRows.map((d) => shown.map((c) => cellValue(c, d))),
-        `Списания · ${subtitle}`,
+        tr("pages.writeoffs_subtitle", { subtitle }),
       );
       outputFile(s, s.fileName, bytes, XLSX_MIME);
       return;
@@ -393,13 +394,13 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [printing]);
 
-  const totals = data ? docListTotals(units, FORMS, data, data.total_cost !== null && seeCost ? `на ${minus(data.total_cost)} по себестоимости` : null) : null;
+  const totals = data ? docListTotals(units, FORMS, data, data.total_cost !== null && seeCost ? tr("pages.for_cost", { totalCost: minus(data.total_cost) }) : null) : null;
   const foundRest = totals?.rest ?? [];
   const selectedLine = chosen.length
     ? [
         String(chosen.length),
         chosenTotals ? unitsText(units, chosenTotals.all_qty) : "",
-        seeCost && chosenTotals && chosenTotals.all_cost !== null ? `${minus(chosenTotals.all_cost)} по себестоимости` : "",
+        seeCost && chosenTotals && chosenTotals.all_cost !== null ? tr("pages.at_cost", { allCost: minus(chosenTotals.all_cost) }) : "",
       ].filter(Boolean)
     : null;
 
@@ -416,7 +417,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       toolbar={{
         search: search,
         onSearch: setSearch,
-        placeholder: "Поиск: номер, товар, артикул, комментарий",
+        placeholder: tr("pages.revalue_search"),
         filterCount: chips.length,
         filtersOpen: panel,
         onToggleFilters: openPanel,
@@ -446,16 +447,16 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             setFilters(draftFilters);
             setPanel(false);
           }}
-          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, FORMS)}`}
+          showLabel={tr("common.show_count", { count: draftCount ?? data?.count ?? 0, count2: plural(draftCount ?? data?.count ?? 0, FORMS) })}
         >
-          <FilterField label="Период">
+          <FilterField label={tr("common.period")}>
             {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
           </FilterField>
-          <Choice label="Причина" all="Все" value={draft.rest.reason} options={reasons.map((r) => [r.id, reasonTitle(r.name)])} onChange={(v) => setRest({ reason: v })} />
-          <Choice label="Поставщик" all="Все" value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
-          <Choice label="Статус" all="Все" value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
-          <Choice label="Автор" all="Все" value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
-          <Choice label="С фото" all="Все" value={draft.rest.photos} options={PHOTOS} onChange={(v) => setRest({ photos: v })} />
+          <Choice label={tr("kit.reason")} all={tr("kit.all")} value={draft.rest.reason} options={reasons.map((r) => [r.id, reasonTitle(r.name)])} onChange={(v) => setRest({ reason: v })} />
+          <Choice label={tr("common.supplier")} all={tr("kit.all")} value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
+          <Choice label={tr("kit.status")} all={tr("kit.all")} value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
+          <Choice label={tr("pages.author")} all={tr("kit.all")} value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
+          <Choice label={tr("pages.with_photo")} all={tr("kit.all")} value={draft.rest.photos} options={PHOTOS} onChange={(v) => setRest({ photos: v })} />
         </FilterPanel>
       )}
       chips={chips}
@@ -463,10 +464,10 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       error={error}
       onRetry={() => void load()}
       loading={data === null}
-      loadingLabel="Загрузка списаний"
+      loadingLabel={tr("pages.writeoffs_loading")}
       empty={rows.length === 0}
       filtered={!none}
-      emptyText="Списаний пока нет"
+      emptyText={tr("pages.no_writeoffs_yet")}
       emptyAction={can(env, INFO.draft) ? (
                   <Button variant="primary" disabled={creating} onClick={() => void create()}>
                     + {INFO.newLabel}
@@ -481,7 +482,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         <>
 {share && (
         <ShareDialog
-          title="Списания"
+          title={tr("pages.writeoffs")}
           subtitle={subtitle}
           defaultFileName={fileBase}
           canExcel
@@ -490,7 +491,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               settings={s}
               storeName={env.me.store_name}
               storeLine=""
-              title="Списания"
+              title={tr("pages.writeoffs")}
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
@@ -498,7 +499,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               summary={sheetNote}
               stamp
               date={dmy(today)}
-              sheetName="Списания"
+              sheetName={tr("pages.writeoffs")}
             />
           )}
           onDone={done}
@@ -512,7 +513,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               settings={printing}
               storeName={env.me.store_name}
               storeLine=""
-              title="Списания"
+              title={tr("pages.writeoffs")}
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
@@ -527,14 +528,14 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     >
       <div ref={tableTop}>
           <DataTable
-            caption="Списания"
+            caption={tr("pages.writeoffs")}
             sort={sort}
             onSortChange={setSort}
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}
             rowHref={(d) => stockHref(LIST, d.id)}
-            rowLabel={(d) => `Списание${numSuffix(d.number)}`}
+            rowLabel={(d) => tr("pages.writeoff_doc", { d: numSuffix(d.number) })}
             selected={selected}
             onSelect={(s) => {
               // «Выбрать все» на странице не снимает выбор на других страницах.

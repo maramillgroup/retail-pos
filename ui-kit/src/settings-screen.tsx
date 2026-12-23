@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { tr } from "./i18n";
 
 /**
  * Шаблон экрана настроек (§8.3; решение заказчика к b1.7): вкладки, описание, карточки с заголовком, строки
@@ -92,7 +93,7 @@ export function EntryScreen({ title, lead, brand = true, children }: { title: st
       <main className="uk-scr-narrow">
         {brand && (
           <div className="uk-brand-mark" aria-hidden="true">
-            У
+            {tr("kit.app_letter")}
           </div>
         )}
         <h1 className="uk-screen-title">{title}</h1>

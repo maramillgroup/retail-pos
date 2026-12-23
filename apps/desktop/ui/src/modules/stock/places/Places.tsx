@@ -36,6 +36,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { PlacePanel, PrintPanel, RackPanel, type LabelPrinter, type LabelSize } from "./PlacePanels";
 import { PrintArea } from "../../../app/PrintArea";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Места хранения (макет Places, ТЗ 9.4, ADR-0016): поиск, фильтры «Зона», «Товар», «Инвентаризация»,
@@ -43,15 +44,15 @@ import { PrintArea } from "../../../app/PrintArea";
  * стеллаж», панель места, печать меток (Code128 «L» + код, крупно — код места).
  */
 
-const FORMS: [string, string, string] = ["место", "места", "мест"];
-const PAIRS: [string, string, string] = ["пара", "пары", "пар"];
+const FORMS: [string, string, string] = trForms("places.place_forms");
+const PAIRS: [string, string, string] = trForms("common.pair_forms");
 const GOODS: [string, string][] = [
-  ["with", "С товаром"],
-  ["empty", "Пустые"],
+  ["with", tr("places.with_goods")],
+  ["empty", tr("places.empty")],
 ];
 const COUNTED: [string, string][] = [
-  ["stale", "Не проверялись больше 30 дней"],
-  ["never", "Ни разу"],
+  ["stale", tr("places.not_checked_30")],
+  ["never", tr("places.never")],
 ];
 const LIST = "places";
 
@@ -108,7 +109,7 @@ export function Places({ env }: { env: StockEnv }) {
       setPage(0);
     } catch (e) {
       if (my !== loadSeq.current) return;
-      const t = errorText(envRef.current, e, "Не удалось загрузить места");
+      const t = errorText(envRef.current, e, tr("places.load_failed"));
       if (t) setError(t);
     }
   }, [session, q, filters]);
@@ -124,14 +125,14 @@ export function Places({ env }: { env: StockEnv }) {
   }, [note]);
 
   const columns: Column<PlaceRow>[] = [
-    { key: "code", title: "Место", sortValue: (r) => r.place.code, render: (r) => r.place.code },
-    { key: "zone", hideBelow: 640, title: "Зона", sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
-    { key: "rack", title: "Стеллаж", sortValue: (r) => r.place.rack, render: (r) => r.place.rack },
-    { key: "shelf", title: "Полка", render: (r) => r.place.shelf ?? "—" },
-    { key: "desc", hideBelow: 1050, title: "Описание", render: (r) => r.place.description ?? "—" },
-    { key: "products", title: "Товаров", sortValue: (r) => r.products, render: (r) => r.products },
-    { key: "qty", title: "Количество", sortValue: (r) => r.qty, align: "right", render: (r) => `${r.qty} ${plural(r.qty, PAIRS)}` },
-    { key: "counted", hideBelow: 1050, title: "Последняя инвентаризация", sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
+    { key: "code", title: tr("common.place"), sortValue: (r) => r.place.code, render: (r) => r.place.code },
+    { key: "zone", hideBelow: 640, title: tr("places.zone"), sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
+    { key: "rack", title: tr("places.rack"), sortValue: (r) => r.place.rack, render: (r) => r.place.rack },
+    { key: "shelf", title: tr("places.shelf"), render: (r) => r.place.shelf ?? "—" },
+    { key: "desc", hideBelow: 1050, title: tr("kit.description"), render: (r) => r.place.description ?? "—" },
+    { key: "products", title: tr("places.goods_qty"), sortValue: (r) => r.products, render: (r) => r.products },
+    { key: "qty", title: tr("kit.quantity"), sortValue: (r) => r.qty, align: "right", render: (r) => `${r.qty} ${plural(r.qty, PAIRS)}` },
+    { key: "counted", hideBelow: 1050, title: tr("places.last_inventory"), sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
   ];
   const [view, setView] = useState<ListView>(() => {
     const d = { order: columns.map((c) => c.key), hidden: [] as string[], perPage: 50 };
@@ -155,7 +156,7 @@ export function Places({ env }: { env: StockEnv }) {
     return z ? `${z.letter} — ${z.name}` : "";
   };
   const chips = [
-    ...(filters.zone ? [{ key: "zone", label: `Зона ${zoneName(filters.zone)}`, onRemove: () => setFilters({ ...filters, zone: "" }) }] : []),
+    ...(filters.zone ? [{ key: "zone", label: tr("places.zone_named", { zone: zoneName(filters.zone) }), onRemove: () => setFilters({ ...filters, zone: "" }) }] : []),
     ...(filters.goods ? [{ key: "goods", label: GOODS.find(([k]) => k === filters.goods)?.[1] ?? "", onRemove: () => setFilters({ ...filters, goods: "" }) }] : []),
     ...(filters.counted ? [{ key: "counted", label: COUNTED.find(([k]) => k === filters.counted)?.[1] ?? "", onRemove: () => setFilters({ ...filters, counted: "" }) }] : []),
   ];
@@ -164,12 +165,12 @@ export function Places({ env }: { env: StockEnv }) {
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<PlaceRow>, r: PlaceRow) => String(c.render(r) ?? "");
   const cellValue = (c: Column<PlaceRow>, r: PlaceRow): Cell => (c.key === "products" ? r.products : c.key === "qty" ? r.qty : c.key === "rack" ? r.place.rack : cellText(c, r));
-  const subtitle = chosen.length ? "Выбранные места" : `Весь список · ${data?.count ?? 0} ${plural(data?.count ?? 0, FORMS)}`;
+  const subtitle = chosen.length ? tr("places.selected_places") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
-      outputFile(s, s.fileName, buildXlsx("Места хранения", shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), `Места хранения · ${subtitle}`), XLSX_MIME);
+      outputFile(s, s.fileName, buildXlsx(tr("common.storage_places"), shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), tr("places.subtitle", { subtitle })), XLSX_MIME);
       return;
     }
     setPrinting(s);
@@ -198,7 +199,7 @@ export function Places({ env }: { env: StockEnv }) {
   const printLabels = (list: PlaceRow[], size: LabelSize = "58x40", printer: LabelPrinter = "label") => {
     setPanel(null);
     setLabels({ rows: list, size, printer });
-    setNote(list.length === 1 ? `Метка ${list[0].place.code} отправлена на принтер` : "Метки отправлены на принтер");
+    setNote(list.length === 1 ? tr("places.mark_sent", { code: list[0].place.code }) : tr("places.marks_sent"));
   };
 
   const sheet = (s: ShareSettings) => (
@@ -206,24 +207,24 @@ export function Places({ env }: { env: StockEnv }) {
       settings={s}
       storeName={env.me.store_name}
       storeLine=""
-      title="Места хранения"
+      title={tr("common.storage_places")}
       subtitle={subtitle}
       head={shown.map((c) => c.title)}
       rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
       date={dmy(today)}
       stamp
-      sheetName="Места"
+      sheetName={tr("places.places")}
     />
   );
 
   return (
     <ListScreen
       offline={link.offline}
-      lead="Места хранения в зале и на складе. Код места — зона, стеллаж, полка; метку места сканируют при раскладке и инвентаризации"
+      lead={tr("places.lead")}
       toolbar={{
         search: search,
         onSearch: setSearch,
-        placeholder: "Поиск: код места или описание",
+        placeholder: tr("places.search"),
         filterCount: chips.length,
         filtersOpen: filtersOpen,
         onToggleFilters: () => {
@@ -244,10 +245,10 @@ export function Places({ env }: { env: StockEnv }) {
         shareCount: chosen.length || undefined,
         plus: canEdit ? (
             <PlusButton
-              label="Новое место"
+              label={tr("places.new_place")}
               items={[
-                { label: "Новое место", onClick: () => setPanel({ kind: "place", row: null }) },
-                { label: "Новый стеллаж", onClick: () => setPanel({ kind: "rack" }) },
+                { label: tr("places.new_place"), onClick: () => setPanel({ kind: "place", row: null }) },
+                { label: tr("places.new_rack"), onClick: () => setPanel({ kind: "rack" }) },
               ]}
             />
           ) : undefined,
@@ -261,12 +262,12 @@ export function Places({ env }: { env: StockEnv }) {
             setFilters(draft);
             setFiltersOpen(false);
           }}
-          showLabel="Показать"
+          showLabel={tr("common.show")}
         >
-          <FilterField label="Зона">
+          <FilterField label={tr("places.zone")}>
             {(id) => (
               <SelectBox id={id} className="uk-fp__input" value={draft.zone} onChange={(e) => setDraft({ ...draft, zone: e.target.value })}>
-                <option value="">Все</option>
+                <option value="">{tr("kit.all")}</option>
                 {zones.map((z) => (
                   <option key={z.id} value={z.id}>
                     {z.letter} — {z.name}
@@ -275,10 +276,10 @@ export function Places({ env }: { env: StockEnv }) {
               </SelectBox>
             )}
           </FilterField>
-          <FilterField label="Товар на месте">
+          <FilterField label={tr("places.goods_at_place")}>
             {(id) => (
               <SelectBox id={id} className="uk-fp__input" value={draft.goods} onChange={(e) => setDraft({ ...draft, goods: e.target.value })}>
-                <option value="">Любые</option>
+                <option value="">{tr("common.any_plural")}</option>
                 {GOODS.map(([v, t]) => (
                   <option key={v} value={v}>
                     {t}
@@ -287,10 +288,10 @@ export function Places({ env }: { env: StockEnv }) {
               </SelectBox>
             )}
           </FilterField>
-          <FilterField label="Инвентаризация">
+          <FilterField label={tr("common.inventory")}>
             {(id) => (
               <SelectBox id={id} className="uk-fp__input" value={draft.counted} onChange={(e) => setDraft({ ...draft, counted: e.target.value })}>
-                <option value="">Любая</option>
+                <option value="">{tr("common.any")}</option>
                 {COUNTED.map(([v, t]) => (
                   <option key={v} value={v}>
                     {t}
@@ -303,7 +304,7 @@ export function Places({ env }: { env: StockEnv }) {
       )}
       chips={chips}
       found={data && (
-        <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, ["место", "места", "мест"])}`} rest={[`с товаром ${data.with_goods}`, `пустых ${data.empty}`]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
+        <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, trForms("places.place_forms"))}`} rest={[tr("places.with_goods_count", { withGoods: data.with_goods }), tr("places.empty_count", { empty: data.empty })]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
       )}
       notice={
         <>
@@ -317,13 +318,13 @@ export function Places({ env }: { env: StockEnv }) {
       error={error}
       onRetry={() => void load()}
       loading={data === null}
-      loadingLabel="Загрузка мест"
+      loadingLabel={tr("places.loading")}
       empty={rows.length === 0}
       filtered={filtered}
-      emptyText="Мест пока нет"
+      emptyText={tr("places.none_yet")}
       emptyAction={canEdit ? (
                   <Button variant="primary" onClick={() => setPanel({ kind: "rack" })}>
-                    + Новый стеллаж
+                    {tr("places.new_rack_plus")}
                   </Button>
                 ) : undefined}
       onClear={() => {
@@ -369,13 +370,13 @@ export function Places({ env }: { env: StockEnv }) {
       {panel?.kind === "print" && <PrintPanel zones={zones} rows={chosen.length ? chosen : rows} onPrint={printLabels} onClose={() => setPanel(null)} />}
       {share && (
         <ShareDialog
-          title="Места хранения"
+          title={tr("common.storage_places")}
           subtitle={subtitle}
-          defaultFileName={`Места_хранения_${dmy(today)}`}
+          defaultFileName={tr("places.file", { today: dmy(today) })}
           canExcel
           also={[
             {
-              label: "Метки",
+              label: tr("places.marks"),
               icon: "tag",
               onClick: () => {
                 setShare(false);
@@ -409,14 +410,14 @@ export function Places({ env }: { env: StockEnv }) {
       }
     >
         <DataTable
-          caption="Места хранения"
+          caption={tr("common.storage_places")}
           sort={sort}
           onSortChange={setSort}
           columns={columns}
           rows={pageRows}
           rowKey={(r) => r.place.id}
           onRowClick={(r) => setPanel({ kind: "place", row: r })}
-          rowLabel={(r) => `Место ${r.place.code}`}
+          rowLabel={(r) => tr("places.place_code", { code: r.place.code })}
           selected={selected}
           onSelect={(s) => {
             const others = [...selected].filter((id) => !pageRows.some((r) => r.place.id === id));

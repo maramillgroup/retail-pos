@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { notFoundText } from "./codes";
 import { Pill } from "./buttons";
+import { tr } from "./i18n";
 
 /**
  * Поиск товара в панелях документов (приход, списание, переоценка) — один и тот же (ADR-0031 п. 4, замечание 8 к
@@ -17,7 +18,7 @@ export function ProductSearch<T>({
   onPick,
   onCode,
   renderRow,
-  empty = "Ничего не найдено",
+  empty = tr("kit.nothing_found"),
   shown = 8,
   autoFocus = true,
 }: {
@@ -124,7 +125,7 @@ export function ProductSearch<T>({
       />
       {items && items.length === 0 && <span className="uk-sp__note">{notFoundText(query, empty)}</span>}
       {items && items.length > 0 && (
-        <ul ref={list} className="uk-ps__list" role="listbox" aria-label="Найденные товары" style={{ maxHeight: `${shown * 64}px` }}>
+        <ul ref={list} className="uk-ps__list" role="listbox" aria-label={tr("kit.found_goods")} style={{ maxHeight: `${shown * 64}px` }}>
           {items.map((it, i) => (
             <li
               key={keyOf(it)}
@@ -142,7 +143,7 @@ export function ProductSearch<T>({
           ))}
         </ul>
       )}
-      {items && items.length > shown && <span className="uk-sp__note">Ещё {items.length - shown} — уточните поиск</span>}
+      {items && items.length > shown && <span className="uk-sp__note">{tr("kit.more_menu")} {items.length - shown} {tr("kit.refine_search")}</span>}
     </div>
   );
 }

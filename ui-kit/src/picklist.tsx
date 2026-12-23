@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { fold } from "./format";
+import { tr } from "./i18n";
 
 /**
  * Список выбора ui-kit вместо системного (замечание 18 к b1.2): открывается на подсказанном значении (`anchor`),
@@ -189,8 +190,8 @@ export function PickList({
               autoFocus
               autoComplete="off"
               spellCheck={false}
-              placeholder="Поиск"
-              aria-label={`${label}: поиск`}
+              placeholder={tr("kit.search")}
+              aria-label={tr("kit.search_in", { label })}
               aria-controls={`${id}-list`}
               data-no-dirty
               value={q}
@@ -202,7 +203,7 @@ export function PickList({
             />
           )}
           <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label}>
-            {shown.length === 0 && <li className="uk-pick__none">Ничего не найдено</li>}
+            {shown.length === 0 && <li className="uk-pick__none">{tr("kit.nothing_found")}</li>}
             {shown.map(([v, t, g], i) => [
               g && g !== shown[i - 1]?.[2] ? (
                 <li key={`g:${g}:${i}`} role="presentation" className="uk-pick__group">

@@ -31,6 +31,8 @@ import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { reasonTitle } from "../pages/WriteoffList";
 import { compress, usePhotos } from "../receipt/photos";
+import { tr, trForms } from "../../../i18n";
+import { DEFECT_WORD, REVALUE_ORDER } from "../../../i18n/data";
 
 /**
  * Панели черновика переоценки (макет RevalueDoc 02-add, 05-row-panel; ТЗ 9.4; ADR-0021, ADR-0022):
@@ -39,10 +41,8 @@ import { compress, usePhotos } from "../receipt/photos";
  * «закупочная» и предупреждение «Ниже закупочной», причина, фото дефекта, комментарий.
  */
 
-const FORMS: [string, string, string] = ["пара", "пары", "пар"];
+const FORMS: [string, string, string] = trForms("common.pair_forms");
 const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
-/** Порядок причин — как в ТЗ 7.6; свои причины магазина — после. */
-const ORDER = ["конец сезона", "залежался", "мелкий дефект", "новая закупочная цена", "ошибка в цене"];
 
 /** Товар в переоценке: цена, причина, комментарий и фото — общие для всех его размеров (ADR-0022 п. 2). */
 export interface RevalueGroup {
@@ -124,10 +124,10 @@ export function RevaluePanel({
   const [cardPhoto] = usePhotos(session, card?.photo_ids.slice(0, 1) ?? []);
 
   const choices = useMemo(() => {
-    const rank = (n: string) => (ORDER.indexOf(n) >= 0 ? ORDER.indexOf(n) : 50);
+    const rank = (n: string) => (REVALUE_ORDER.indexOf(n) >= 0 ? REVALUE_ORDER.indexOf(n) : 50);
     return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
   }, [reasons]);
-  const defect = choices.find((r) => r.id === reason)?.name.toLowerCase().includes("дефект") ?? false;
+  const defect = choices.find((r) => r.id === reason)?.name.toLowerCase().includes(DEFECT_WORD) ?? false;
 
   // Товар: остатки по размерам и «закупочная» — из поиска по складу, карточка — для сводки и характеристик.
   const productId = edit?.product_id ?? product?.product_id ?? null;
@@ -166,7 +166,7 @@ export function RevaluePanel({
           if (live) setProduct(p);
         }
       } catch {
-        if (live) setError("Не удалось загрузить товар. Закройте панель и откройте снова");
+        if (live) setError(tr("common.product_load_failed_reopen"));
       }
     })();
     return () => {
@@ -194,13 +194,13 @@ export function RevaluePanel({
     if (typing === "price" && newPrice === null) return setPct("");
     if (typing === "price" && newPrice === 0) {
       setPct("");
-      return setPriceErr("Новая цена должна быть больше нуля");
+      return setPriceErr(tr("revalue.price_positive"));
     }
     const bp = typing === "pct" ? parseBp(pct) : null;
     if (typing === "pct" && bp === null) return setPrice("");
     if (typing === "pct" && bp !== null && bp <= -10_000) {
       setPrice("");
-      return setPriceErr("Снижение должно быть меньше 100 %");
+      return setPriceErr(tr("revalue.decrease_max"));
     }
     if (typing === null) return;
     let live = true;
@@ -217,7 +217,7 @@ export function RevaluePanel({
           if (!live) return;
           if (typing === "pct") setPrice("");
           else setPct("");
-          setPriceErr(e instanceof Error ? e.message : "Не удалось пересчитать цену");
+          setPriceErr(e instanceof Error ? e.message : tr("revalue.recalc_failed"));
         });
     }, 250);
     return () => {
@@ -235,15 +235,15 @@ export function RevaluePanel({
     try {
       b = await api.barcode(session, code);
     } catch {
-      return setError(`Штрихкод ${code} не найден — проверьте этикетку или найдите товар поиском`);
+      return setError(tr("common.barcode_not_found_search", { q: code }));
     }
     if (product) {
-      if (b.product_id !== product.product_id) setError("Это другой товар — сохраните этот и отсканируйте снова");
+      if (b.product_id !== product.product_id) setError(tr("common.other_product_scanned"));
       return;
     }
     const c = await api.product(session, b.product_id);
     const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
-    if (!p || p.skus.every((s) => s.qty === 0)) return setError(`«${c.name}»: на складе 0 — переоценивать нечего`);
+    if (!p || p.skus.every((s) => s.qty === 0)) return setError(tr("revalue.zero_stock", { c: c.name }));
     setProduct(p);
   };
   // Скан, пришедший до открытия панели, уже обработан страницей.
@@ -275,7 +275,7 @@ export function RevaluePanel({
       const ref = await api.uploadFile(session, await compress(f));
       setPhotoIds((p) => [...p, ref.id].slice(0, 4));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Фото не загрузилось");
+      setError(e instanceof Error ? e.message : tr("common.photo_not_loaded"));
     } finally {
       setUploading(false);
     }
@@ -283,15 +283,15 @@ export function RevaluePanel({
 
   const submit = () => {
     setError(null);
-    if (!product) return setError("Найдите товар");
+    if (!product) return setError(tr("common.find_product"));
     if (priceErr) return setError(priceErr);
     if (numberError(price, mr)) return;
-    if (newPrice === null) return setError("Укажите новую цену");
+    if (newPrice === null) return setError(tr("revalue.enter_new_price"));
     // Изменение больше ±100 % — «Точно?» (замечание 2 к b1.3).
     const change = oldPrice > 0 ? ((newPrice - oldPrice) * 100) / oldPrice : 0;
     if (Math.abs(change) > 100 && !bigChecked.current) return setAskBig(Math.round(change));
     bigChecked.current = false;
-    if (!reason) return setReasonErr("Выберите причину");
+    if (!reason) return setReasonErr(tr("kit.choose_reason"));
     onSave(edit, {
       product_id: product.product_id,
       name: product.name,
@@ -317,8 +317,8 @@ export function RevaluePanel({
   }));
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
-  const title = view ? "Товар" : edit ? "Изменить товар" : "Добавить товар";
-  const subtitle = edit ? `${edit.name} · в этой переоценке` : product ? product.name : "Найдите товар на складе, отметьте размеры и причину";
+  const title = view ? tr("kit.product") : edit ? tr("common.edit_product") : tr("common.add_product");
+  const subtitle = edit ? tr("revalue.edit_in_doc", { edit: edit.name }) : product ? product.name : tr("common.panel_hint");
 
   return (
     <FormPanel
@@ -327,11 +327,11 @@ export function RevaluePanel({
       subtitle={subtitle}
       onClose={onClose}
       // «Итого: 2 пары»; без новой цены добавлять нечего — кнопка неактивна (замечания 52, 80 к b1.6).
-      remove={!view && edit ? { label: "Убрать из документа", onClick: () => onRemove(edit) } : undefined}
+      remove={!view && edit ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(edit) } : undefined}
       total={view ? undefined : `${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}
       primary={{
         // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
-        label: !product || total === 0 ? (edit ? "Сохранить" : "Добавить в переоценку") : edit ? `Сохранить · ${total} ${plural(total, FORMS)}` : `Добавить в переоценку · ${total}`,
+        label: !product || total === 0 ? (edit ? tr("kit.save") : tr("revalue.add")) : edit ? tr("common.save_total", { total, forms: plural(total, FORMS) }) : tr("revalue.add_total", { total }),
         disabled: uploading,
         onClick: submit,
       }}
@@ -342,29 +342,29 @@ export function RevaluePanel({
         </span>
       )}
       {!product && !edit ? (
-        <PanelSection title="Найдите товар">
+        <PanelSection title={tr("common.find_product")}>
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}
           <ProductSearch
-            label="Найдите товар"
-            placeholder="Артикул, название или штрихкод"
+            label={tr("common.find_product")}
+            placeholder={tr("common.search_placeholder")}
             search={(q) => api.searchProducts(session, q)}
             exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
             keyOf={(p) => p.product_id}
             onPick={(p) => setProduct(p)}
             onCode={(code) => void scan(code)}
-            empty="Ничего не найдено на складе"
+            empty={tr("common.nothing_in_stock")}
             renderRow={(p) => {
               const left = p.skus.reduce((a, s) => a + s.qty, 0);
               return (
                 <ProductResult
                   name={p.name}
-                  meta={[`арт. ${p.article}`, p.product_type, `на складе ${left} ${plural(left, FORMS)}`].filter(Boolean).join(" · ")}
+                  meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("common.in_stock_left", { left, left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
                   sizes={p.skus
                     .filter((s) => s.qty > 0)
                     .map((s) => ({
                       key: s.sku_id,
                       label: s.size_label ?? "—",
-                      ariaLabel: `${p.name}, размер ${s.size_label ?? "—"}`,
+                      ariaLabel: tr("common.line_size", { l: p.name, sizeLabel: s.size_label ?? "—" }),
                       onClick: () => setProduct(p),
                     }))}
                 />
@@ -372,7 +372,7 @@ export function RevaluePanel({
             }}
           />
           <div className="uk-wo-scan">
-            <span aria-hidden="true">▥</span> Отсканируйте товар — окно откроется сразу с нужным размером.
+            <span aria-hidden="true">▥</span> {tr("common.scan_hint")}
           </div>
         </PanelSection>
       ) : (
@@ -381,23 +381,23 @@ export function RevaluePanel({
             <>
               <ProductSummary
                 name={card.name}
-                meta={[`арт. ${card.article}`, card.product_type, card.supplier].filter(Boolean).join(" · ")}
+                meta={[tr("common.article_short", { article: card.article }), card.product_type, card.supplier].filter(Boolean).join(" · ")}
                 photo={cardPhoto}
                 href={card.is_draft ? undefined : `#/stock/products/${card.id}`}
-                hint={card.is_draft ? "Карточка появится после проведения прихода" : undefined}
+                hint={card.is_draft ? tr("common.card_after_post") : undefined}
               />
-              <DisclosureRow title="Характеристики и описание">
+              <DisclosureRow title={tr("common.attributes_and_description")}>
                 {(
                   [
-                    ["Категория", card.category],
-                    ["Пол", label(GENDERS, card.gender)],
-                    ["Сезон", label(SEASONS, card.season)],
-                    ["Цвет", card.color],
-                    ["Материал", card.material],
-                    ["Бренд", card.brand],
-                    ["Страна", card.country],
+                    [tr("common.category"), card.category],
+                    [tr("common.gender"), label(GENDERS, card.gender)],
+                    [tr("common.season"), label(SEASONS, card.season)],
+                    [tr("common.color"), card.color],
+                    [tr("common.material"), card.material],
+                    [tr("common.brand"), card.brand],
+                    [tr("common.country"), card.country],
                     ...card.attributes.map((a): [string, string] => [a.name, a.value]),
-                    ["Описание", card.description],
+                    [tr("kit.description"), card.description],
                   ] as [string, string | null][]
                 )
                   .filter(([, v]) => v)
@@ -411,15 +411,15 @@ export function RevaluePanel({
             </>
           )}
           <PanelSection
-            title="Размеры и количество"
+            title={tr("kit.sizes_and_qty")}
             tools={
               <ColumnsMenu
                 columns={[
-                  { key: "size", title: "Размер", locked: true },
-                  { key: "stock", title: "На складе" },
-                  { key: "barcode", title: "Штрихкод" },
-                  { key: "ntin", title: "Код НКТ" },
-                  { key: "qty", title: "Количество", locked: true },
+                  { key: "size", title: tr("kit.size"), locked: true },
+                  { key: "stock", title: tr("kit.in_stock_col") },
+                  { key: "barcode", title: tr("kit.barcode") },
+                  { key: "ntin", title: tr("kit.ntin") },
+                  { key: "qty", title: tr("kit.quantity"), locked: true },
                 ]}
                 order={sizeView.order}
                 hidden={sizeView.hidden}
@@ -435,12 +435,12 @@ export function RevaluePanel({
               />
             }
           >
-            <SizeTable rows={rows} qtyHead="Количество" showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
+            <SizeTable rows={rows} qtyHead={tr("kit.quantity")} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
-          <PanelSection title="Новая цена">
+          <PanelSection title={tr("revalue.new_price")}>
             <div className="uk-rv-price">
               <span className="uk-rv-price__old">
-                Сейчас <strong>{formatMoney(oldPrice)}</strong>
+                {tr("common.now")} <strong>{formatMoney(oldPrice)}</strong>
               </span>
               <span aria-hidden="true" className="uk-rv-price__arrow">
                 →
@@ -449,7 +449,7 @@ export function RevaluePanel({
               <span className="uk-rv-money-field">
                 <MoneyInput
                   className="uk-rv-price__new"
-                  aria-label="Новая цена"
+                  aria-label={tr("revalue.new_price")}
                   aria-invalid={priceErr ? true : undefined}
                   value={price}
                   readOnly={view}
@@ -462,7 +462,7 @@ export function RevaluePanel({
               </span>
               <span className={`uk-rv-pct${bp !== null && bp > 0 ? " uk-rv-pct--up" : ""}`}>
                 <PercentInput
-                  aria-label="Изменение, %"
+                  aria-label={tr("revalue.change_percent")}
                   value={pct}
                   readOnly={view}
                   onChange={(v) => {
@@ -476,15 +476,15 @@ export function RevaluePanel({
             {/* Закупочная и себестоимость — одним столбиком под ценой, предупреждение — после них (замечание 200). */}
             {seeCost && (cost !== null || avgCost !== null) && (
               <div className="uk-rv-facts">
-                {cost !== null && <span>Последняя закупочная: {formatMoney(cost)}</span>}
-                {avgCost !== null && <span>Средняя себестоимость остатка: {formatMoney(avgCost)}</span>}
+                {cost !== null && <span>{tr("revalue.last_cost")} {formatMoney(cost)}</span>}
+                {avgCost !== null && <span>{tr("common.average_cost_label")} {formatMoney(avgCost)}</span>}
               </div>
             )}
             {/* Цена — одна на товар: меняется и у размеров без остатка, их новый приход — по новой цене
                 (ADR-0037 п. 4, замечание 250). Только когда такие размеры есть. */}
             {!view && zeroSizes.length > 0 && (
               <div className="uk-rv-facts" role="note">
-                <span>Цена — на весь товар, в том числе размеры без остатка: {zeroSizes.join(", ")}</span>
+                <span>{tr("revalue.price_whole_product")} {zeroSizes.join(", ")}</span>
               </div>
             )}
             {priceErr && !view && (
@@ -494,12 +494,12 @@ export function RevaluePanel({
             )}
             {below && !view && (
               <span className="uk-sp__warn" role="status">
-                Ниже закупочной на {formatMoney((cost ?? 0) - (newPrice ?? 0))}
+                {tr("common.below_cost_by")} {formatMoney((cost ?? 0) - (newPrice ?? 0))}
               </span>
             )}
           </PanelSection>
-          <PanelSection title="Причина">
-            <div className="uk-wo-reasons" role="radiogroup" aria-label="Причина">
+          <PanelSection title={tr("kit.reason")}>
+            <div className="uk-wo-reasons" role="radiogroup" aria-label={tr("kit.reason")}>
               {/* Проведённая — только выбранная причина (макет RevalueDone). */}
               {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
               {view
@@ -535,15 +535,15 @@ export function RevaluePanel({
               <PhotoPicker
                 urls={photos}
                 busy={uploading}
-                caption="фото дефекта"
+                caption={tr("revalue.defect_photo_word")}
                 onAdd={view ? undefined : (f) => void addPhoto(f)}
                 onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
                 onOpen={setViewer}
               />
             )}
-            {viewer !== null && <PhotoViewer urls={photos} start={viewer} title="Фото дефекта" onClose={() => setViewer(null)} />}
+            {viewer !== null && <PhotoViewer urls={photos} start={viewer} title={tr("revalue.defect_photo")} onClose={() => setViewer(null)} />}
             {(!view || comment !== "") && (
-              <PanelRow label="Комментарий" wide>
+              <PanelRow label={tr("common.comment")} wide>
                 {(id) => <input id={id} maxLength={500} value={comment} readOnly={view} onChange={(e) => setComment(e.target.value)} />}
               </PanelRow>
             )}
@@ -552,9 +552,9 @@ export function RevaluePanel({
       )}
       {askBig !== null && (
         <ConfirmDialog
-          title="Точно?"
-          text={`Цена меняется на ${askBig > 0 ? "+" : ""}${askBig} % — больше чем на 100 %. Проверьте новую цену.`}
-          okLabel="Да, цена верная"
+          title={tr("common.are_you_sure")}
+          text={tr("revalue.big_change", { askBig: askBig > 0 ? "+" : "", askBig2: askBig })}
+          okLabel={tr("revalue.price_correct")}
           danger={false}
           pin={false}
           onConfirm={async () => {

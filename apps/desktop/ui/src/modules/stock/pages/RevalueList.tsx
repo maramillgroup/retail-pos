@@ -41,6 +41,7 @@ import { listTotals, useServerTotals } from "../totals";
 import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
 import { PrintArea } from "../../../app/PrintArea";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Список переоценок (макет RevalueList, ТЗ 9.4, ADR-0021): строка инструментов, фильтры «Период · Причина ·
@@ -52,7 +53,7 @@ const INFO = KINDS.revaluations;
 const LIST = "revaluations";
 const FORMS: [string, string, string] = INFO.forms;
 /** «Показать 1 переоценку». */
-const SHOW_FORMS: [string, string, string] = ["переоценку", "переоценки", "переоценок"];
+const SHOW_FORMS: [string, string, string] = trForms("pages.revalue_show_forms");
 
 interface Filters {
   from: string;
@@ -70,7 +71,7 @@ function defaultFilters(today: string): Filters {
 }
 
 const STATUSES: [string, string][] = [
-  ["draft", "Черновик"],
+  ["draft", tr("kit.draft")],
   ["posted", DOC_STATUS.posted],
 ];
 /** Изменение в ценах продажи со знаком: «+8 000 ₸», «−18 400 ₸». */
@@ -166,7 +167,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       setPage(0);
     } catch (e) {
       if (my !== loadSeq.current) return;
-      const t = errorText(envRef.current, e, "Не удалось загрузить переоценки");
+      const t = errorText(envRef.current, e, tr("pages.revaluations_load_failed"));
       if (t) setError(t);
     }
   }, [session, filters, q]);
@@ -208,14 +209,14 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const columns: Column<DocumentSummary>[] = useMemo(
     () => [
       { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", hideBelow: 580, title: "Дата", sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
-      { key: "reason", hideBelow: 900, title: "Причина", wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
-      { key: "qty", title: "Количество", wrap: true, minWidth: 100, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
+      { key: "reason", hideBelow: 900, title: tr("kit.reason"), wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
+      { key: "qty", title: tr("kit.quantity"), wrap: true, minWidth: 100, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
       {
         key: "items",
         // На ~1360 px не помещаются все столбцы — «Товары» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).
         hideBelow: 1100,
-        title: "Товары",
+        title: tr("common.goods"),
         wrap: true,
         minWidth: 220,
         render: (d) =>
@@ -231,16 +232,16 @@ export function RevalueList({ env }: { env: StockEnv }) {
       },
       {
         key: "change",
-        title: "Изменение",
+        title: tr("common.change_col"),
         sortValue: (d) => change(d),
         render: (d) => <b className={change(d) > 0 ? "uk-rv-up" : "uk-rv-down"}>{signed(change(d))}</b>,
       },
       {
         key: "status",
-        title: "Статус",
+        title: tr("kit.status"),
         render: (d) => <DocStatus status={d.status} />,
       },
-      { key: "author", hideBelow: 760, title: "Автор", sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "author", hideBelow: 760, title: tr("pages.author"), sortValue: (d) => d.author, render: (d) => d.author },
     ],
     [units],
   );
@@ -273,14 +274,14 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const chips = [
     ...(periodOn ? [{ key: "period", label: periodLabel(filters.from, filters.to, today), onRemove: () => setFilters({ ...filters, from: "", to: "" }) }] : []),
     ...(filters.reason
-      ? [{ key: "reason", label: reasonTitle(reasons.find((r) => r.id === filters.reason)?.name ?? "Причина"), onRemove: () => setFilters({ ...filters, reason: "" }) }]
+      ? [{ key: "reason", label: reasonTitle(reasons.find((r) => r.id === filters.reason)?.name ?? tr("kit.reason")), onRemove: () => setFilters({ ...filters, reason: "" }) }]
       : []),
     ...(filters.supplier
-      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? "Поставщик", onRemove: () => setFilters({ ...filters, supplier: "" }) }]
+      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? tr("common.supplier"), onRemove: () => setFilters({ ...filters, supplier: "" }) }]
       : []),
     ...(filters.status ? [{ key: "status", label: name(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
     ...(filters.author
-      ? [{ key: "author", label: authors.find((a) => a.id === filters.author)?.name ?? "Автор", onRemove: () => setFilters({ ...filters, author: "" }) }]
+      ? [{ key: "author", label: authors.find((a) => a.id === filters.author)?.name ?? tr("pages.author"), onRemove: () => setFilters({ ...filters, author: "" }) }]
       : []),
   ];
 
@@ -300,7 +301,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       });
       window.location.hash = stockHref(LIST, d.id);
     } catch (e) {
-      const t = errorText(env, e, "Не удалось создать переоценку");
+      const t = errorText(env, e, tr("common.revalue_create_failed"));
       if (t) setError(t);
     } finally {
       setCreating(false);
@@ -323,22 +324,22 @@ export function RevalueList({ env }: { env: StockEnv }) {
             : String(c.render(d) ?? "");
   const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
     c.key === "change" ? change(d) / 100 : c.key === "qty" ? d.total_qty : cellText(c, d);
-  const subtitle = `${chosen.length ? "Выбранные переоценки" : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  const subtitle = `${chosen.length ? tr("pages.selected_revaluations") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
-    i === 0 ? "Итого" : !sheetTotals ? "" : c.key === "qty" ? unitsText(units, sheetTotals.qty) : c.key === "change" ? signed(sheetTotals.total_change) : "",
+    i === 0 ? tr("kit.total") : !sheetTotals ? "" : c.key === "qty" ? unitsText(units, sheetTotals.qty) : c.key === "change" ? signed(sheetTotals.total_change) : "",
   );
-  const sheetNote = sheetTotals && sheetTotals.draft_count ? `Черновики (${sheetTotals.draft_count}) в «Итого» не входят` : undefined;
-  const fileBase = `Переоценка_${dmy(today)}`;
+  const sheetNote = sheetTotals && sheetTotals.draft_count ? tr("pages.drafts_excluded", { draftCount: sheetTotals.draft_count }) : undefined;
+  const fileBase = tr("common.revalue_file", { today: dmy(today) });
 
   const done = (s: ShareSettings) => {
     setShare(false);
     if (s.output !== "print" && s.file === "xlsx") {
       const bytes = buildXlsx(
-        "Переоценка",
+        tr("common.revaluation"),
         shown.map((c) => c.title),
         sheetRows.map((d) => shown.map((c) => cellValue(c, d))),
-        `Переоценка · ${subtitle}`,
+        tr("pages.revalue_subtitle", { subtitle }),
       );
       outputFile(s, s.fileName, bytes, XLSX_MIME);
       return;
@@ -355,7 +356,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [printing]);
 
-  const totals = data ? docListTotals(units, FORMS, data, `, изменение ${signed(data.total_change ?? 0)} в ценах продажи`) : null;
+  const totals = data ? docListTotals(units, FORMS, data, tr("pages.change_in_sale_prices", { totalChange: signed(data.total_change ?? 0) })) : null;
   const foundRest = totals?.rest ?? [];
   const selectedLine = chosen.length ? [String(chosen.length), chosenTotals ? unitsText(units, chosenTotals.all_qty) : "", chosenTotals ? signed(chosenTotals.all_change) : ""].filter(Boolean) : null;
 
@@ -372,7 +373,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       toolbar={{
         search: search,
         onSearch: setSearch,
-        placeholder: "Поиск: номер, товар, артикул, комментарий",
+        placeholder: tr("pages.revalue_search"),
         filterCount: chips.length,
         filtersOpen: panel,
         onToggleFilters: openPanel,
@@ -402,15 +403,15 @@ export function RevalueList({ env }: { env: StockEnv }) {
             setFilters(draftFilters);
             setPanel(false);
           }}
-          showLabel={`Показать ${draftCount ?? data?.count ?? 0} ${plural(draftCount ?? data?.count ?? 0, SHOW_FORMS)}`}
+          showLabel={tr("common.show_count", { count: draftCount ?? data?.count ?? 0, count2: plural(draftCount ?? data?.count ?? 0, SHOW_FORMS) })}
         >
-          <FilterField label="Период">
+          <FilterField label={tr("common.period")}>
             {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
           </FilterField>
-          <Choice label="Причина" all="Все" value={draft.rest.reason} options={reasons.map((r) => [r.id, reasonTitle(r.name)])} onChange={(v) => setRest({ reason: v })} />
-          <Choice label="Поставщик" all="Все" value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
-          <Choice label="Статус" all="Все" value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
-          <Choice label="Автор" all="Все" value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
+          <Choice label={tr("kit.reason")} all={tr("kit.all")} value={draft.rest.reason} options={reasons.map((r) => [r.id, reasonTitle(r.name)])} onChange={(v) => setRest({ reason: v })} />
+          <Choice label={tr("common.supplier")} all={tr("kit.all")} value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
+          <Choice label={tr("kit.status")} all={tr("kit.all")} value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
+          <Choice label={tr("pages.author")} all={tr("kit.all")} value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
         </FilterPanel>
       )}
       chips={chips}
@@ -418,10 +419,10 @@ export function RevalueList({ env }: { env: StockEnv }) {
       error={error}
       onRetry={() => void load()}
       loading={data === null}
-      loadingLabel="Загрузка переоценок"
+      loadingLabel={tr("pages.revaluations_loading")}
       empty={rows.length === 0}
       filtered={!none}
-      emptyText="Переоценок пока нет"
+      emptyText={tr("pages.no_revaluations_yet")}
       emptyAction={can(env, INFO.draft) ? (
                   <Button variant="primary" disabled={creating} onClick={() => void create()}>
                     + {INFO.newLabel}
@@ -436,7 +437,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         <>
 {share && (
         <ShareDialog
-          title="Переоценка"
+          title={tr("common.revaluation")}
           subtitle={subtitle}
           defaultFileName={fileBase}
           canExcel
@@ -445,7 +446,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
               settings={s}
               storeName={env.me.store_name}
               storeLine=""
-              title="Переоценка"
+              title={tr("common.revaluation")}
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
@@ -453,7 +454,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
               summary={sheetNote}
               stamp
               date={dmy(today)}
-              sheetName="Переоценка"
+              sheetName={tr("common.revaluation")}
             />
           )}
           onDone={done}
@@ -467,7 +468,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
               settings={printing}
               storeName={env.me.store_name}
               storeLine=""
-              title="Переоценка"
+              title={tr("common.revaluation")}
               subtitle={subtitle}
               head={shown.map((c) => c.title)}
               rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
@@ -482,14 +483,14 @@ export function RevalueList({ env }: { env: StockEnv }) {
     >
       <div ref={tableTop}>
           <DataTable
-            caption="Переоценки"
+            caption={tr("pages.revaluations")}
             sort={sort}
             onSortChange={setSort}
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}
             rowHref={(d) => stockHref(LIST, d.id)}
-            rowLabel={(d) => `Переоценка${numSuffix(d.number)}`}
+            rowLabel={(d) => tr("pages.revalue_doc", { d: numSuffix(d.number) })}
             selected={selected}
             onSelect={(s) => {
               // «Выбрать все» на странице не снимает выбор на других страницах.

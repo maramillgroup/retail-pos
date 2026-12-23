@@ -1,4 +1,5 @@
 import { logRead, logWrite } from "@retail/ui-kit";
+import { tr } from "../i18n";
 
 /**
  * Журнал ошибок приложения (замечание 74 к b1.2): ошибки окна и ответы сервера с ошибкой — в файл на компьютере
@@ -11,9 +12,9 @@ const KEEP = 500;
 /** Скрыть похожее на ПДн и секреты (как на сервере): числа из 7+ цифр, e-mail, токены из 24+ знаков. */
 export function maskLog(text: string): string {
   return text
-    .replace(/\+?\d[\d ()-]{5,}\d/g, (m) => (m.replace(/\D/g, "").length >= 7 ? "[число]" : m))
+    .replace(/\+?\d[\d ()-]{5,}\d/g, (m) => (m.replace(/\D/g, "").length >= 7 ? tr("app.journal_number") : m))
     .replace(/[^\s"',;=<>]+@[^\s"',;=<>]+\.[^\s"',;=<>]+/g, "[e-mail]")
-    .replace(/[A-Za-z0-9_\-./+]{24,}/g, (m) => (m.includes("://") ? m : "[токен]"));
+    .replace(/[A-Za-z0-9_\-./+]{24,}/g, (m) => (m.includes("://") ? m : tr("app.journal_token")));
 }
 
 /** Адрес запроса без идентификаторов и параметров: «/stock/receipts/:id». */
@@ -46,7 +47,7 @@ let installed = false;
 export function installJournal(version: string): void {
   if (installed) return;
   installed = true;
-  journal("start", `версия ${version}, ${navigator.platform}`);
+  journal("start", tr("app.journal_version", { version, platform: navigator.platform }));
   window.addEventListener("error", (e) => journal("error", `${e.message} ${e.filename ? pathOf(e.filename) : ""}:${e.lineno ?? ""}`));
-  window.addEventListener("unhandledrejection", (e) => journal("error", `необработанная ошибка: ${String((e.reason as Error | undefined)?.message ?? e.reason)}`));
+  window.addEventListener("unhandledrejection", (e) => journal("error", tr("app.journal_unhandled", { reason: String((e.reason as Error | undefined)?.message ?? e.reason) })));
 }

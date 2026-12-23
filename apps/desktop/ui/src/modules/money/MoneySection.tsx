@@ -2,6 +2,7 @@ import { EmptyState, SectionTabs, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
 import { ShiftScreen } from "./ShiftScreen";
 import { Shifts } from "./Shifts";
+import { tr } from "../../i18n";
 
 /**
  * Раздел «Деньги» (макет Shifts): «Касса» — смены; «Расходы», «Прибыль» — «скоро» (В5). Адрес смены —
@@ -10,16 +11,16 @@ import { Shifts } from "./Shifts";
 export function MoneySection({ session, hash, permissions, onLock }: { session: string; hash: string; permissions: string[]; onLock: (reason: string | null) => void }) {
   const id = /^#\/money\/shifts\/([0-9a-f-]{36})/.exec(hash)?.[1] ?? null;
   const tabs: SectionTab[] = [
-    { key: "cash", label: "Касса", href: "#/money" },
-    { key: "expenses", label: "Расходы" },
-    { key: "profit", label: "Прибыль" },
+    { key: "cash", label: tr("kit.till"), href: "#/money" },
+    { key: "expenses", label: tr("money.expenses") },
+    { key: "profit", label: tr("money.profit") },
   ];
-  useCrumbs([{ label: "Деньги" }, { label: "Касса" }], !id);
-  if (!permissions.includes("money.cash.view")) return <EmptyState text="Нет права «Деньги: касса, смены». Обратитесь к владельцу" />;
+  useCrumbs([{ label: tr("common.money") }, { label: tr("kit.till") }], !id);
+  if (!permissions.includes("money.cash.view")) return <EmptyState text={tr("money.no_right_money")} />;
   if (id) return <ShiftScreen key={id} session={session} id={id} onLock={onLock} />;
   return (
     <section className="uk-scr-page">
-      <SectionTabs label="Разделы денег" tabs={tabs} current="cash" />
+      <SectionTabs label={tr("money.money_sections")} tabs={tabs} current="cash" />
       <Shifts session={session} onLock={onLock} />
     </section>
   );

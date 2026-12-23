@@ -7,12 +7,13 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 import { detectPlatform } from "./prefs";
+import { tr } from "../i18n";
 
 /** Первый запуск: владелец регистрирует компьютер своим e-mail и паролем (ТЗ 4.3). */
 export function RegisterDevice({ onRegistered }: { onRegistered: (token: string, storeName: string) => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [deviceName, setDeviceName] = useState("Касса 1");
+  const [deviceName, setDeviceName] = useState(tr("app.register_name_example"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,17 +31,17 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
       });
       onRegistered(r.device_token, r.store_name);
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : "Не удалось зарегистрировать компьютер");
+      setError(err instanceof RequestError ? err.message : tr("app.device_register_failed"));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <EntryScreen title="Регистрация компьютера" lead="Один раз на этом компьютере. Войдите как владелец магазина.">
+    <EntryScreen title={tr("app.device_registration")} lead={tr("app.device_registration_hint")}>
         <form className="uk-card uk-form-card" onSubmit={submit}>
           <TextField
-            label="E-mail владельца"
+            label={tr("app.owner_email")}
             type="email"
             autoComplete="username"
             required
@@ -48,7 +49,7 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
             onChange={(e) => setEmail(e.target.value)}
           />
           <TextField
-            label="Пароль"
+            label={tr("app.password")}
             type="password"
             autoComplete="current-password"
             required
@@ -56,8 +57,8 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
             onChange={(e) => setPassword(e.target.value)}
           />
           <TextField
-            label="Название компьютера"
-            hint="Видно в списке компьютеров магазина, например «Касса 1» или «Ноутбук управляющего»"
+            label={tr("app.computer_name")}
+            hint={tr("app.computer_name_hint")}
             required
             maxLength={60}
             value={deviceName}
@@ -65,7 +66,7 @@ export function RegisterDevice({ onRegistered }: { onRegistered: (token: string,
           />
           {error && <Banner kind="error">{error}</Banner>}
           <Button type="submit" variant="primary" block disabled={busy}>
-            {busy ? "Регистрация…" : "Зарегистрировать компьютер"}
+            {busy ? tr("app.registering") : tr("app.register_computer")}
           </Button>
         </form>
     </EntryScreen>

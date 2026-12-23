@@ -15,13 +15,15 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
 import { stockHref } from "../kinds";
+import { tr } from "../../../i18n";
+import { COMPANY_FORMS } from "../../../i18n/data";
 
 /** Название для сравнения: без кавычек, регистра, знаков и «ТОО», «ИП» (как на сервере, замечание 59). */
 export function supplierKey(name: string): string {
   return name
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w && !["тоо", "ип", "ао", "ооо", "llp", "ltd"].includes(w))
+    .filter((w) => w && !COMPANY_FORMS.includes(w))
     .join("");
 }
 
@@ -74,7 +76,7 @@ export function SupplierPanel({
       onDeleted?.();
     } catch (err) {
       setAsking(false);
-      setError(err instanceof Error ? err.message : "Не удалось удалить поставщика");
+      setError(err instanceof Error ? err.message : tr("suppliers.delete_failed"));
     }
   };
 
@@ -82,7 +84,7 @@ export function SupplierPanel({
     setError(null);
     setSimilar(null);
     const e: Record<string, string> = {};
-    if (!f.name.trim()) e.name = "Введите название поставщика";
+    if (!f.name.trim()) e.name = tr("suppliers.enter_name");
     const bin = (f.tax_id ?? "").replace(/\s/g, "");
     const binErr = taxIdError(bin);
     if (binErr) e.tax_id = binErr;
@@ -109,7 +111,7 @@ export function SupplierPanel({
         const key = supplierKey(f.name);
         const existing = all.find((x) => supplierKey(x.name) === key || (bin !== "" && x.tax_id === bin)) ?? null;
         setSimilar({ text: err.message, existing });
-      } else setError(err instanceof Error ? err.message : "Не удалось сохранить поставщика");
+      } else setError(err instanceof Error ? err.message : tr("suppliers.save_failed"));
     } finally {
       setBusy(false);
     }
@@ -146,27 +148,27 @@ export function SupplierPanel({
   return (
     <FormPanel
       readOnly={!canEdit}
-      title={supplier ? supplier.name : "Новый поставщик"}
+      title={supplier ? supplier.name : tr("suppliers.new")}
       onClose={onClose}
       dirty={canEdit && dirty}
       // Есть приходы — «Удалить поставщика» красная неактивная, при наведении — почему (замечания 42 к b1.6, 265).
       remove={
         canEdit && supplier && onDeleted
-          ? { label: "Удалить поставщика", disabled: Boolean(receipts), tip: receipts ? `Нельзя удалить: есть приходы (${receipts})` : undefined, onClick: () => setAsking(true) }
+          ? { label: tr("suppliers.delete"), disabled: Boolean(receipts), tip: receipts ? tr("suppliers.cannot_delete", { receipts }) : undefined, onClick: () => setAsking(true) }
           : undefined
       }
-      primary={canEdit ? { label: "Сохранить", disabled: busy, onClick: () => void save() } : undefined}
+      primary={canEdit ? { label: tr("kit.save"), disabled: busy, onClick: () => void save() } : undefined}
     >
       {similar && (
         <div className="uk-cf__error uk-sp__hit" role="alert">
           <span>{similar.text}</span>
           {similar.existing && (
             <Button variant="primary" size="lg" disabled={busy} onClick={() => similar.existing && onSaved(similar.existing)}>
-              Выбрать этого поставщика
+              {tr("suppliers.choose_this")}
             </Button>
           )}
           <Button variant="secondary" size="lg" disabled={busy} onClick={() => void save(true)}>
-            Создать всё равно
+            {tr("suppliers.create_anyway")}
           </Button>
         </div>
       )}
@@ -175,23 +177,23 @@ export function SupplierPanel({
           {error}
         </span>
       )}
-      {field("Название", "name", f.name, (v) => set({ name: v }), "ТОО или ИП", { required: true })}
-      {field("БИН / ИИН", "tax_id", f.tax_id, (v) => set({ tax_id: opt(v) }), "12 цифр", { max: 12, mode: "numeric", check: taxIdError })}
-      {field("Контактное лицо", "contact_name", f.contact_name, (v) => set({ contact_name: opt(v) }), "", { max: 80 })}
-      {field("Телефон", "phone", f.phone, (v) => set({ phone: opt(v) }), PHONE_PLACEHOLDER, { type: "tel", max: 20, mode: "tel", check: phoneError })}
+      {field(tr("common.name"), "name", f.name, (v) => set({ name: v }), tr("suppliers.legal_form"), { required: true })}
+      {field(tr("common.bin_iin"), "tax_id", f.tax_id, (v) => set({ tax_id: opt(v) }), tr("suppliers.digits_12"), { max: 12, mode: "numeric", check: taxIdError })}
+      {field(tr("suppliers.contact_person"), "contact_name", f.contact_name, (v) => set({ contact_name: opt(v) }), "", { max: 80 })}
+      {field(tr("suppliers.phone"), "phone", f.phone, (v) => set({ phone: opt(v) }), PHONE_PLACEHOLDER, { type: "tel", max: 20, mode: "tel", check: phoneError })}
       {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), PHONE_PLACEHOLDER, { type: "tel", max: 20, mode: "tel", check: phoneError })}
-      {field("Город", "city", f.city, (v) => set({ city: opt(v) }), "", { max: 60 })}
-      {field("Адрес", "address", f.address, (v) => set({ address: opt(v) }), "", { max: 200 })}
+      {field(tr("suppliers.city"), "city", f.city, (v) => set({ city: opt(v) }), "", { max: 60 })}
+      {field(tr("common.address"), "address", f.address, (v) => set({ address: opt(v) }), "", { max: 200 })}
       {!canEdit ? (
-        <PanelValue label="Условия" value={text(f.delivery_terms) || "—"} />
+        <PanelValue label={tr("suppliers.terms")} value={text(f.delivery_terms) || "—"} />
       ) : (
-      <PanelRow label="Условия" wide>
+      <PanelRow label={tr("suppliers.terms")} wide>
         {(id) => (
           <textarea
             id={id}
             rows={3}
             maxLength={500}
-            placeholder="Отсрочка, доставка, минимальный заказ"
+            placeholder={tr("suppliers.terms_hint")}
             disabled={!canEdit}
             value={text(f.delivery_terms)}
             onChange={(e) => set({ delivery_terms: opt(e.target.value) })}
@@ -201,10 +203,10 @@ export function SupplierPanel({
       )}
       {asking && supplier && (
         <ConfirmDialog
-          title={`Удалить поставщика «${supplier.name}»?`}
-          text="Можно удалить, только если его нет в приходах и товарах — например, дубль."
-          blocked={receipts ? `Нельзя удалить: у поставщика есть приходы (${receipts}). Удалить можно только дубль без приходов.` : undefined}
-          okLabel="Удалить"
+          title={tr("suppliers.delete_question", { supplier: supplier.name })}
+          text={tr("suppliers.delete_text")}
+          blocked={receipts ? tr("suppliers.cannot_delete_text", { receipts }) : undefined}
+          okLabel={tr("common.delete")}
           pin={false}
           onConfirm={remove}
           onClose={() => setAsking(false)}
@@ -212,7 +214,7 @@ export function SupplierPanel({
       )}
       {supplier && (
         <a className="uk-sp__link" href={`${stockHref("receipts")}?supplier=${supplier.id}`}>
-          Приходы этого поставщика ›
+          {tr("suppliers.receipts_link")}
         </a>
       )}
     </FormPanel>

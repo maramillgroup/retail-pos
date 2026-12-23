@@ -48,9 +48,9 @@ import { CrumbsProvider } from "./crumbs";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
-import { t } from "../i18n";
 import { scanOpensCard } from "./scan";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
+import { tr } from "../i18n";
 
 /**
  * Каркас окна (ТЗ 8.1, макеты TopBar и Sidebar): верхняя полоса с путём, общим поиском и меню магазина,
@@ -267,9 +267,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     setToast(
       link.offline
         ? link.local
-          ? "Нет связи с сервером. Работа продолжается — данные отправятся, когда связь вернётся"
-          : "Нет связи с сервером. Данные на экране остаются; изменения — когда связь вернётся"
-        : "Связь восстановлена",
+          ? tr("app.offline_data_will_sync")
+          : tr("app.offline_data_stays")
+        : tr("app.link_restored"),
     );
   }, [link.offline, link.local]);
   const [epoch, setEpoch] = useState(0);
@@ -289,7 +289,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       // Код с ошибкой контрольной цифры — не искать и не предлагать создать товар (замечание 115 к b1.6).
       const bad = /^\d+$/.test(code) && [8, 12, 13, 14].includes(code.length) && !isValidGtin(code);
       if (bad) {
-        setToast("Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз");
+        setToast(tr("kit.barcode_checksum_error"));
         return;
       }
       void api
@@ -302,7 +302,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
         // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
         // Коды «2…» из 13 цифр выдаёт сама программа — товар с таким кодом не создаётся (замечание 115 к b1.6).
         else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft") && !/^2\d{12}$/.test(code)) setUnknownCode(code);
-        else setToast(e instanceof RequestError && e.status === 404 ? `Штрихкод ${code} не найден — проверьте этикетку` : "Не удалось найти товар по штрихкоду");
+        else setToast(e instanceof RequestError && e.status === 404 ? tr("app.barcode_not_found_check_label", { code }) : tr("app.find_by_barcode_failed"));
       });
     },
     true,
@@ -321,7 +321,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
         (await api.createDocument(session, "receipts", { version: null, doc_date: todayIso(), supplier_id: null, supplier_doc_no: null, supplier_doc_date: null, reason_id: null, comment: null, lines: [] })).id;
       window.location.hash = `#/stock/receipts/${id}?code=${encodeURIComponent(code)}`;
     } catch (e) {
-      setToast(e instanceof RequestError ? e.message : "Не удалось открыть приход");
+      setToast(e instanceof RequestError ? e.message : tr("common.receipt_open_failed"));
     }
   };
 
@@ -345,7 +345,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       const now = Date.now();
       if ((last.get(key) ?? 0) > now - 600_000) return;
       last.set(key, now);
-      void api.clientNotify(session, "system.printer", printer ? `Принтер «${printer}» не отвечает` : "Принтер не отвечает", message).catch(() => undefined);
+      void api.clientNotify(session, "system.printer", printer ? tr("app.printer_named_not_responding", { printer }) : tr("app.printer_not_responding"), message).catch(() => undefined);
     });
     return () => onPrintFailure(null);
   }, [session]);
@@ -410,9 +410,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     if (!device) return;
     try {
       await api.sendJournal(device, { app_version: __APP_VERSION__, platform: detectPlatform(navigator.userAgent), body: await journalText() });
-      setToast("Журнал отправлен в поддержку");
+      setToast(tr("app.journal_sent"));
     } catch (e) {
-      setToast(e instanceof RequestError ? `Журнал не отправлен: ${e.message}` : "Журнал не отправлен");
+      setToast(e instanceof RequestError ? tr("app.journal_not_sent_reason", { message: e.message }) : tr("app.journal_not_sent"));
     }
   };
 
@@ -422,8 +422,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     w.__retailMenu = (id) => {
       if (id === "send-log") setAskJournal(true);
       else if (id === "support") {
-        if (supportPhone) void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`));
-        else setToast("Номер поддержки пока не задан");
+        if (supportPhone) void openSupportChat(supportPhone).catch(() => setToast(tr("app.write_whatsapp", { supportPhone })));
+        else setToast(tr("app.support_phone_missing"));
       }
     };
     return () => {
@@ -534,16 +534,16 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const noHelpMenu = detectPlatform(navigator.userAgent) !== "macos";
   // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
-    { label: "Мой профиль", icon: "key", onClick: () => setProfile(true) },
-    { label: "Сменить пользователя", icon: "lock", onClick: () => onLock("Смена пользователя") /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
+    { label: tr("app.my_profile"), icon: "key", onClick: () => setProfile(true) },
+    { label: tr("app.change_user"), icon: "lock", onClick: () => onLock(tr("app.switch_user")) /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
     ...(noHelpMenu
       ? [
-          { label: "Отправить журнал в поддержку", icon: "file" as const, onClick: () => setAskJournal(true) },
-          ...(supportPhone ? [{ label: "Написать в поддержку", icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(`Напишите в WhatsApp: +${supportPhone}`)) }] : []),
+          { label: tr("app.send_journal"), icon: "file" as const, onClick: () => setAskJournal(true) },
+          ...(supportPhone ? [{ label: tr("app.write_support"), icon: "whatsapp" as const, onClick: () => void openSupportChat(supportPhone).catch(() => setToast(tr("app.write_whatsapp", { supportPhone }))) }] : []),
         ]
       : []),
     // Версия — ТЗ 8.1, решение заказчика (ADR-0014): последней серой строкой.
-    { label: `Версия ${__APP_VERSION__}`, later: true },
+    { label: tr("app.version", { _APPVERSION_: __APP_VERSION__ }), later: true },
   ];
 
   return (
@@ -551,7 +551,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       <AppFrame
         topbar={
           <TopBar
-            crumbs={kit && me.is_owner ? [{ label: "Витрина ui-kit" }] : (crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }])}
+            crumbs={kit && me.is_owner ? [{ label: tr("app.kit_showcase") }] : (crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }])}
             onToggleMenu={toggleMenu}
             // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
             // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
@@ -630,8 +630,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             }}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}
-            posName={t("pos.name")}
-            posLabel={t("pos.menu")}
+            posName={tr("pos.name")}
+            posLabel={tr("pos.menu")}
             items={items}
             active={kit && me.is_owner ? null : section}
           />
@@ -641,7 +641,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
         <CrumbsProvider set={setScreenCrumbs}>
           <Fragment key={epoch}>
           {!prefsReady ? (
-            <div className="uk-card" aria-busy="true" aria-label="Загрузка" />
+            <div className="uk-card" aria-busy="true" aria-label={tr("common.loading")} />
           ) : kit && me.is_owner ? (
             <KitShowcase />
           ) : hash.startsWith(LOOK_HASH) ? (
@@ -672,7 +672,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : section === "sales" ? (
             <SalesSection session={session} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === null ? (
-            <EmptyState text="Нет доступных разделов. Обратитесь к владельцу" />
+            <EmptyState text={tr("app.no_sections")} />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
             <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
           ) : section === "stock" ? (
@@ -688,7 +688,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             </>
           ) : (
             <div className="uk-card">
-              <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? "Здесь будут ваш табель и начисления" : SECTION_PLAN[section]} />
+              <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? tr("app.timesheet_placeholder") : SECTION_PLAN[section]} />
             </div>
           )}
           </Fragment>
@@ -698,9 +698,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
 
       {askJournal && (
         <ConfirmDialog
-          title="Отправить журнал в поддержку?"
-          text="Уйдут записи о работе программы за 30 дней — без имён, телефонов, PIN-кодов и паролей. Поддержка увидит, где была ошибка."
-          okLabel="Отправить"
+          title={tr("app.send_journal_question")}
+          text={tr("app.send_journal_note")}
+          okLabel={tr("app.send")}
           pin={false}
           danger={false}
           onConfirm={async () => {
@@ -718,9 +718,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       {unknownCode && (
         // Вопрос — тем же окном подтверждения, что и везде (замечания 103, 246).
         <ConfirmDialog
-          title="Штрихкод не найден"
-          text={`Товара со штрихкодом ${unknownCode} нет в базе. Завести его можно в приходе — штрихкод будет привязан к первому размеру, проверьте его при добавлении.`}
-          okLabel="Создать товар с этим кодом"
+          title={tr("app.barcode_not_found")}
+          text={tr("app.unknown_barcode_text", { unknownCode })}
+          okLabel={tr("app.create_product_with_code")}
           pin={false}
           danger={false}
           onConfirm={async () => createWithCode(unknownCode)}

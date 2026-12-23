@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Button,
 } from "@retail/ui-kit";
+import { tr } from "../../i18n";
 
 /**
  * «Удалено · Отменить» после × у строки документа (замечание 18 к сборке b1.1): строка убирается сразу, 10 с можно
@@ -21,7 +22,7 @@ export function useUndoRemove<L>(setLines: (lines: L[]) => void, touch: () => vo
   };
   const bar = undo && (
     <div className="uk-undo" role="status">
-      <span>Удалено: {undo.text}</span>
+      <span>{tr("stock.deleted_label")} {undo.text}</span>
       <Button
         variant="text"
         onClick={() => {
@@ -30,7 +31,7 @@ export function useUndoRemove<L>(setLines: (lines: L[]) => void, touch: () => vo
           setUndo(null);
         }}
       >
-        Отменить
+        {tr("common.revert")}
       </Button>
     </div>
   );

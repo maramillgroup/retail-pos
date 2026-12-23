@@ -37,6 +37,7 @@ import { KIND_BY_TYPE, numSuffix, stockHref } from "../kinds";
 import { LABEL_FIELDS, LABEL_KINDS, PRICE_MODES, REQUIRED_FIELD, fitsKind, isLabelPrinter, kindOf, sheetFor, type LabelField, type LabelKindKey, type PriceMode } from "./kinds";
 import { LabelView } from "./LabelView";
 import { PrintArea } from "../../../app/PrintArea";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Печать этикеток (макеты Labels, LabelsPromo, LabelsFree; ТЗ 10.4; ADR-0023, ADR-0025): «1. Что печатаем» — пачка
@@ -49,16 +50,16 @@ interface Row extends LabelItem {
   key: string;
 }
 
-const FORMS: [string, string, string] = ["этикетка", "этикетки", "этикеток"];
+const FORMS: [string, string, string] = trForms("labels.label_forms");
 const LABEL_QTY = { decimals: 0, min: 1, max: 999 };
 /** Образец для превью, пока список пуст (макет LabelsFree). */
 const SAMPLE: Row = {
   key: "sample",
   sku_id: "",
   product_id: "",
-  name: "Название товара",
+  name: tr("labels.sample_name"),
   article: "0000",
-  color: "чёрный",
+  color: tr("common.sample_color"),
   season: "demi",
   sizes: [
     { label: "37", in_stock: false },
@@ -68,18 +69,18 @@ const SAMPLE: Row = {
   size_label: "38",
   barcode: "2000000000015",
   location_code: "A1",
-  material: "Верх: натуральная кожа",
-  brand: "Бренд",
+  material: tr("labels.sample_material"),
+  brand: tr("common.brand"),
   price: 2_200_000,
   old_price: 2_400_000,
   qty: 1,
 };
 const COLS = ["name", "size", "code", "place", "price", "qty"];
-const SOURCE_FORMS: Record<string, [string, string]> = { receipt: ["прихода", "Приход"], revalue: ["переоценки", "Переоценка"] };
+const SOURCE_FORMS: Record<string, [string, string]> = { receipt: [tr("labels.of_receipt"), tr("common.receipt")], revalue: [tr("labels.of_revaluation"), tr("common.revaluation")] };
 
 /** «Цена»: у строки с «было» — «19 200 ₸ · было 24 000 ₸» (ADR-0025 п. 6). */
 export function priceText(r: Pick<LabelItem, "price" | "old_price">): string {
-  return r.old_price !== null && r.old_price !== r.price ? `${formatMoney(r.price)} · было ${formatMoney(r.old_price)}` : formatMoney(r.price);
+  return r.old_price !== null && r.old_price !== r.price ? tr("labels.price_was", { price: formatMoney(r.price), oldPrice: formatMoney(r.old_price) }) : formatMoney(r.price);
 }
 
 /**
@@ -141,15 +142,15 @@ export function Labels({
 
   useCrumbs(
     src && doc
-      ? [{ label: "Склад", href: "#/stock" }, { label: src[1], href: stockHref(KIND_BY_TYPE[doc.type]) }, { label: "Печать этикеток" }]
+      ? [{ label: tr("kit.stock"), href: "#/stock" }, { label: src[1], href: stockHref(KIND_BY_TYPE[doc.type]) }, { label: tr("common.print_labels") }]
       : fromProducts
         ? [
-            { label: "Склад", href: "#/stock" },
-            { label: "Товары", href: stockHref("products") },
+            { label: tr("kit.stock"), href: "#/stock" },
+            { label: tr("common.goods"), href: stockHref("products") },
             ...(from === "product" && productId && rows[0] ? [{ label: rows[0].name, href: stockHref("products", productId) }] : []),
-            { label: "Печать этикеток" },
+            { label: tr("common.print_labels") },
           ]
-        : [{ label: "Склад", href: "#/stock" }, { label: "Печать этикеток" }],
+        : [{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.print_labels") }],
   );
   const skuKey = skus.join(",");
 
@@ -171,7 +172,7 @@ export function Labels({
         setRows(items.map((i) => ({ ...i, key: i.sku_id })));
       }
     } catch (e) {
-      const t = errorText(envRef.current, e, "Не удалось загрузить этикетки");
+      const t = errorText(envRef.current, e, tr("labels.load_failed"));
       if (t) setError(t);
     } finally {
       setLoading(false);
@@ -187,7 +188,7 @@ export function Labels({
     if (rows.some((r) => r.sku_id === skuId)) {
       setRows((rs) => rs.map((r) => (r.sku_id === skuId ? { ...r, qty: r.qty + 1 } : r)));
       setOff((o) => new Set([...o].filter((k) => k !== skuId)));
-      setToast(`Ещё одна этикетка: ${label}`);
+      setToast(tr("labels.one_more", { label }));
       return;
     }
     try {
@@ -195,9 +196,9 @@ export function Labels({
       if (!item) return;
       setRows((rs) => [...rs, { ...item, key: item.sku_id }]);
       setPreview(item.sku_id);
-      setToast(`Добавлена 1 этикетка: ${label}`);
+      setToast(tr("labels.one_added", { label }));
     } catch (e) {
-      const t = errorText(env, e, "Не удалось добавить этикетку");
+      const t = errorText(env, e, tr("labels.add_failed"));
       if (t) setToast(t);
     }
   };
@@ -211,10 +212,10 @@ export function Labels({
         const [p, s] = byCode[0];
         await addOne(s.sku_id, `${p.name}${s.size_label ? ` · ${s.size_label}` : ""}`);
       } else if (scanned && r.length === 0) {
-        setToast(`Штрихкод ${q.trim()} не найден — проверьте этикетку или найдите товар поиском`);
+        setToast(tr("common.barcode_not_found_search", { q: q.trim() }));
       }
     } catch (e) {
-      const t = errorText(env, e, "Не удалось найти товар");
+      const t = errorText(env, e, tr("labels.find_product_failed"));
       if (t) setToast(t);
     }
   };
@@ -243,7 +244,7 @@ export function Labels({
     try {
       await api.saveLabelFields(session, { kind: kindKey, fields: next });
     } catch (e) {
-      const t = errorText(env, e, "Не удалось запомнить поля");
+      const t = errorText(env, e, tr("labels.fields_save_failed"));
       if (t) setToast(t);
     }
   };
@@ -271,7 +272,7 @@ export function Labels({
     try {
       result = await printPage(() => style.remove(), printer === "thermal" ? labelPaper(kind.w, kind.h) : labelPaper(210, 297), printerName || null);
     } catch (e) {
-      setToast(e instanceof Error ? e.message : "Печать не удалась — попробуйте ещё раз");
+      setToast(e instanceof Error ? e.message : tr("kit.print_failed"));
       return;
     } finally {
       setSending(false);
@@ -281,32 +282,32 @@ export function Labels({
       try {
         await api.labelsPrinted(session, docId, total);
       } catch (e) {
-        const msg = errorText(env, e, "Не удалось отметить печать в документе");
+        const msg = errorText(env, e, tr("labels.mark_printed_failed"));
         if (msg) setToast(msg);
       }
     }
-    setToast(`Отправлено на печать: ${total} ${plural(total, FORMS)} · ${kind.title}${printerName ? ` · ${printerName}` : ""}`);
+    setToast(tr("labels.sent_to_print", { total, total2: plural(total, FORMS), kind: kind.title, printerName: printerName ? ` · ${printerName}` : "" }));
   };
 
   const columns: Column<Row>[] = useMemo(
     () => [
       {
         key: "name",
-        title: "Товар",
+        title: tr("kit.product"),
         wrap: true,
         // Строка целиком — кнопка превью (DataTable `onRowClick`).
         render: (r) => <span className="uk-lbls__name">{r.name}</span>,
       },
-      { key: "size", title: "Размер", render: (r) => <SizePills sizes={[{ label: r.size_label ?? "—" }]} /> },
-      { key: "code", hideBelow: 760, title: "Штрихкод", render: (r) => <span className="uk-lbls__code">{r.barcode ?? "—"}</span> },
-      { key: "place", hideBelow: 900, title: "Место", render: (r) => r.location_code ?? "—" },
-      { key: "price", hideBelow: 700, title: "Цена", render: (r) => priceText(r) },
+      { key: "size", title: tr("kit.size"), render: (r) => <SizePills sizes={[{ label: r.size_label ?? "—" }]} /> },
+      { key: "code", hideBelow: 760, title: tr("kit.barcode"), render: (r) => <span className="uk-lbls__code">{r.barcode ?? "—"}</span> },
+      { key: "place", hideBelow: 900, title: tr("common.place"), render: (r) => r.location_code ?? "—" },
+      { key: "price", hideBelow: 700, title: tr("kit.price"), render: (r) => priceText(r) },
       {
         key: "qty",
-        title: "Сколько этикеток",
+        title: tr("labels.how_many"),
         render: (r) => (
           <QtyStepper
-            label={`Этикеток: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`}
+            label={tr("labels.how_many_for", { r: r.name, sizeLabel: r.size_label ? ` · ${r.size_label}` : "" })}
             rules={LABEL_QTY}
             value={r.qty}
             onChange={(v) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, qty: v } : x)))}
@@ -318,7 +319,7 @@ export function Labels({
         title: "",
         width: 52,
         render: (r) => (
-          <IconButton label={`Убрать: ${r.name}${r.size_label ? ` · ${r.size_label}` : ""}`} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+          <IconButton label={tr("labels.remove_item", { r: r.name, sizeLabel: r.size_label ? ` · ${r.size_label}` : "" })} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
             <Icon name="close" size={16} />
           </IconButton>
         ),
@@ -329,39 +330,39 @@ export function Labels({
 
   const lead =
     docId && !doc
-      ? "Загрузка документа…"
+      ? tr("labels.document_loading")
       : src && doc
-      ? `Из ${src[0]}${numSuffix(doc.number)}. Можно убрать лишнее, поменять количество или добавить товары сканером`
+      ? tr("labels.from_doc_hint", { src: src[0], doc: numSuffix(doc.number) })
       : fromProducts && rows.length
         ? // Пришли из списка товаров с выбранными — так и сказано (замечание 210).
-          `Выбрано в списке: ${new Set(rows.map((r) => r.product_id)).size} ${plural(new Set(rows.map((r) => r.product_id)).size, ["товар", "товара", "товаров"])}. Можно убрать лишнее, поменять количество или добавить товары сканером`
-        : "Без прихода: сканируйте товары, у которых отклеилась или стёрлась этикетка";
-  const sourceLine = src && doc ? `Из ${src[0]}${numSuffix(doc.number)} — по количеству штук` : rows.length ? "Отдельные товары" : null;
+          tr("labels.from_list_hint", { productId: new Set(rows.map((r) => r.product_id)).size, productId2: plural(new Set(rows.map((r) => r.product_id)).size, trForms("common.product_forms")) })
+        : tr("labels.no_doc_hint");
+  const sourceLine = src && doc ? tr("labels.from_doc_qty", { src: src[0], doc: numSuffix(doc.number) }) : rows.length ? tr("labels.separate_goods") : null;
 
   return (
     <div className="uk-lbls">
       <header>
-        <h1 className="uk-scr-doc__h1">Печать этикеток</h1>
+        <h1 className="uk-scr-doc__h1">{tr("common.print_labels")}</h1>
         <p className="uk-scr-page__lead">{lead}</p>
       </header>
 
       {/* Один поиск товара во всех экранах (замечание 26 к b1.2): при вводе, ↓ и Enter, скан — сразу этикетка. */}
       <ProductSearch
-        label="Сканер или поиск"
-        placeholder="Отсканируйте товар или найдите: название, артикул — добавится одна этикетка"
+        label={tr("labels.scan_or_search")}
+        placeholder={tr("labels.scan_or_search_hint")}
         search={(q) => api.searchProducts(session, q)}
         exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
         keyOf={(p) => p.product_id}
         onPick={(p) => {
           const only = p.skus.length === 1 ? p.skus[0] : null;
           if (only) void addOne(only.sku_id, `${p.name}${only.size_label ? ` · ${only.size_label}` : ""}`);
-          else setToast(`«${p.name}»: выберите размер в строке поиска`);
+          else setToast(tr("labels.choose_size_in_search", { p: p.name }));
         }}
         onCode={(code) => void find(code, true)}
         renderRow={(p, done) => (
           <span className="uk-scr-found__row">
             <span className="uk-scr-found__name">
-              {p.name} <span className="uk-line-sub">арт. {p.article}</span>
+              {p.name} <span className="uk-line-sub">{tr("kit.article_abbr")} {p.article}</span>
             </span>
             <span className="uk-scr-found__sizes">
               {/* Размер — та же таблетка ui-kit, что в поиске списания (замечание 23 к b1.5). */}
@@ -373,7 +374,7 @@ export function Labels({
                     done();
                   }}
                 >
-                  {x.size_label ?? "Без размера"}
+                  {x.size_label ?? tr("labels.no_size")}
                 </Pill>
               ))}
             </span>
@@ -381,16 +382,16 @@ export function Labels({
         )}
       />
 
-      <section aria-label="Что печатаем" className="uk-lbls__step">
-        <h2 className="uk-lbls__h2">1. Что печатаем</h2>
+      <section aria-label={tr("labels.what_print")} className="uk-lbls__step">
+        <h2 className="uk-lbls__h2">{tr("labels.step_what_print")}</h2>
         {error ? (
           <ErrorBanner message={error} onRetry={() => void load()} />
         ) : loading ? (
           <Skeleton />
         ) : rows.length === 0 ? (
           <div className="uk-card uk-lbls__empty">
-            <b>Список пуст</b>
-            <span>Отсканируйте товар — добавится одна этикетка. Повторное сканирование добавит ещё одну.</span>
+            <b>{tr("labels.list_empty")}</b>
+            <span>{tr("labels.list_empty_hint")}</span>
           </div>
         ) : (
           <>
@@ -405,16 +406,16 @@ export function Labels({
                     setOff(new Set());
                   }}
                 >
-                  Очистить список
+                  {tr("labels.clear_list")}
                 </Button>
                 <ColumnsMenu
                   columns={[
-                    { key: "name", title: "Товар", locked: true },
-                    { key: "size", title: "Размер" },
-                    { key: "code", title: "Штрихкод" },
-                    { key: "place", title: "Место" },
-                    { key: "price", title: "Цена" },
-                    { key: "qty", title: "Сколько этикеток", locked: true },
+                    { key: "name", title: tr("kit.product"), locked: true },
+                    { key: "size", title: tr("kit.size") },
+                    { key: "code", title: tr("kit.barcode") },
+                    { key: "place", title: tr("common.place") },
+                    { key: "price", title: tr("kit.price") },
+                    { key: "qty", title: tr("labels.how_many"), locked: true },
                   ]}
                   order={view.order}
                   hidden={view.hidden}
@@ -431,7 +432,7 @@ export function Labels({
               </span>
             </div>
             <DataTable
-              caption="Этикетки к печати"
+              caption={tr("labels.to_print_list")}
               columns={columns}
               rows={rows}
               rowKey={(r) => r.key}
@@ -441,7 +442,7 @@ export function Labels({
               rowTone={(r) => (r.key === shown.key ? "active" : undefined)}
               // Вся строка показывает свою этикетку в превью, не только название (замечание 88 к b1.6).
               onRowClick={(r) => setPreview(r.key)}
-              rowLabel={(r) => `Показать этикетку: ${r.name}${r.size_label ? `, размер ${r.size_label}` : ""}`}
+              rowLabel={(r) => tr("labels.show_label", { r: r.name, sizeLabel: r.size_label ? tr("common.size_suffix", { sizeLabel: r.size_label }) : "" })}
               hidden={view.hidden}
               minWidth={900}
             />
@@ -451,7 +452,7 @@ export function Labels({
 
       {cleared && (
         <div className="uk-undo" role="status">
-          <span>Список очищен</span>
+          <span>{tr("labels.list_cleared")}</span>
           <Button
             variant="text"
             onClick={() => {
@@ -460,18 +461,18 @@ export function Labels({
               setCleared(null);
             }}
           >
-            Отменить
+            {tr("common.revert")}
           </Button>
         </div>
       )}
-      <section aria-label="Вид и размер" className="uk-lbls__step">
-        <h2 className="uk-lbls__h2">2. Вид и размер</h2>
-        <div className="uk-lbls__kinds" role="radiogroup" aria-label="Вид этикетки">
+      <section aria-label={tr("labels.kind_and_size")} className="uk-lbls__step">
+        <h2 className="uk-lbls__h2">{tr("labels.step_kind_size")}</h2>
+        <div className="uk-lbls__kinds" role="radiogroup" aria-label={tr("labels.kind")}>
           {LABEL_KINDS.map((k) => (
             <ChoiceTile
               key={k.key}
               title={k.title}
-              meta={`${k.w} × ${k.h} мм`}
+              meta={tr("labels.w_h_mm", { w: k.w, h: k.h })}
               desc={k.desc}
               selected={kindKey === k.key}
               onClick={() => {
@@ -483,25 +484,25 @@ export function Labels({
         </div>
       </section>
 
-      <section aria-label="Что на этикетке" className="uk-lbls__step">
-        <h2 className="uk-lbls__h2">3. Что на этикетке</h2>
+      <section aria-label={tr("labels.on_label")} className="uk-lbls__step">
+        <h2 className="uk-lbls__h2">{tr("labels.step_on_label")}</h2>
         <div className="uk-card uk-lbls__setup">
           <div className="uk-lbls__opts">
-            <span className="uk-lbls__label">Цена</span>
-            <Segmented label="Цена" value={priceMode} options={PRICE_MODES.map(([m, t]): [PriceMode, string] => [m, t])} onChange={setMode} />
+            <span className="uk-lbls__label">{tr("kit.price")}</span>
+            <Segmented label={tr("kit.price")} value={priceMode} options={PRICE_MODES.map(([m, t]): [PriceMode, string] => [m, t])} onChange={setMode} />
             <span className="uk-lbls__hint">{PRICE_MODES.find(([m]) => m === priceMode)?.[2]}</span>
             {/* «Цена по акции» у товаров без уценки — сразу видно, сколько напечатаются по обычной цене (замечание 129 к b1.6). */}
             {priceMode === "sale" && noSale.total > 0 && noSale.without > 0 && (
               <span className="uk-lbls__warn" role="status">
-                {`У ${noSale.without} из ${noSale.total} ${plural(noSale.total, ["товара", "товаров", "товаров"])} нет акции — на ${noSale.without === 1 ? "него" : "них"} напечатается обычная цена`}
+                {tr("labels.no_promo_warning", { without: noSale.without, total: noSale.total, total2: plural(noSale.total, trForms("labels.of_goods_forms")), without2: noSale.without === 1 ? tr("labels.on_it") : tr("labels.on_them") })}
               </span>
             )}
-            <span className="uk-lbls__label">Поля</span>
+            <span className="uk-lbls__label">{tr("kit.fields")}</span>
             <div className="uk-lbls__fields">
               {LABEL_FIELDS.map(([f, t]) => {
                 const fits = fitsKind(kind, f);
                 return (
-                  <label key={f} className="uk-lbls__field" title={f === REQUIRED_FIELD ? "Штрихкод нужен всегда — по нему товар находит касса" : fits ? undefined : `Не помещается на «${kind.title}» ${kind.w} × ${kind.h} мм`}>
+                  <label key={f} className="uk-lbls__field" title={f === REQUIRED_FIELD ? tr("labels.barcode_always") : fits ? undefined : tr("labels.does_not_fit", { kind: kind.title, w: kind.w, h: kind.h })}>
                     <input type="checkbox" checked={fields.includes(f)} disabled={f === REQUIRED_FIELD || !fits} onChange={() => void toggleField(f)} />
                     {t}
                   </label>
@@ -509,16 +510,16 @@ export function Labels({
               })}
             </div>
             <span className="uk-lbls__hint">
-              Выбор полей запоминается для этого вида этикетки.{kind.fits ? ` На «${kind.title}» помещаются только размер и штрихкод${kind.fits.includes("sku") ? " и артикул" : ""}.` : ""}
+              {tr("labels.fields_remembered")}{kind.fits ? tr("labels.only_size_barcode_fit", { kind: kind.title, includes: kind.fits.includes("sku") ? tr("labels.and_article") : "" }) : ""}
             </span>
-            {emptyFields.length > 0 && !sample && <span className="uk-lbls__hint">{`У «${shown.name}» не заполнено: ${emptyFields.join(", ")} — на этикетке этих строк не будет.`}</span>}
+            {emptyFields.length > 0 && !sample && <span className="uk-lbls__hint">{tr("labels.empty_fields", { shown: shown.name, emptyFields: emptyFields.join(", ") })}</span>}
             {printers && (
               <span className="uk-lbls__printer">
-                <span>Принтер</span>
+                <span>{tr("common.printer")}</span>
                 <PickList
-                  label="Принтер"
+                  label={tr("common.printer")}
                   value={printerName}
-                  options={[...printers.map((p): [string, string] => [p.name, `${p.name}${p.isDefault ? " — по умолчанию" : ""}`]), ["", "Другой принтер… (окно печати)"]]}
+                  options={[...printers.map((p): [string, string] => [p.name, `${p.name}${p.isDefault ? tr("labels.by_default_suffix") : ""}`]), ["", tr("labels.other_printer")]]}
                   onChange={(v) => {
                     setPrinterName(v);
                     prefs.saveLabelPrinter(kindKey, v);
@@ -527,31 +528,31 @@ export function Labels({
               </span>
             )}
             <span className="uk-lbls__printer">
-              <span>Бумага</span>
+              <span>{tr("labels.paper")}</span>
               <PickList
-                label="Бумага"
+                label={tr("labels.paper")}
                 value={printer}
                 options={[
-                  ["thermal", "Этикетка на страницу (принтер этикеток)"],
-                  ["a4", "Лист A4 наклеек (обычный принтер)"],
+                  ["thermal", tr("labels.paper_label")],
+                  ["a4", tr("labels.paper_a4")],
                 ]}
                 onChange={(v) => setPrinter(v as "thermal" | "a4")}
               />
             </span>
-            {printer === "a4" && <span className="uk-lbls__hint">Нужен {sheet.title}; этикетка печатается по центру каждой наклейки.</span>}
+            {printer === "a4" && <span className="uk-lbls__hint">{tr("labels.need_sheet")} {sheet.title}{tr("labels.sheet_note")}</span>}
           </div>
           {shown && (
             <div className="uk-lbls__preview">
-              <div aria-label="Превью этикетки" className="uk-lbls__zoom">
+              <div aria-label={tr("labels.preview")} className="uk-lbls__zoom">
                 {/* Пустой список — серый контур без выдуманных данных (замечание 126 к b1.6). */}
-                {sample ? <div className="uk-lbls__blank">Выберите товар</div> : <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />}
+                {sample ? <div className="uk-lbls__blank">{tr("labels.choose_product")}</div> : <LabelView item={shown} kind={kind} fields={fields} mode={priceMode} storeName={env.me.store_name} frame />}
               </div>
               <span className="uk-lbls__hint">
-                {sample ? "Отсканируйте товар или найдите его в поиске — здесь появится его этикетка" : `Превью: ${shown.name}${shown.size_label ? ` · ${shown.size_label}` : ""}`}
+                {sample ? tr("labels.preview_empty") : tr("labels.preview_of", { shown: shown.name, sizeLabel: shown.size_label ? ` · ${shown.size_label}` : "" })}
                 {!sample && (
                   <>
                     <br />
-                    нажмите на строку другого товара — этикетка покажется здесь
+                    {tr("labels.preview_hint")}
                   </>
                 )}
               </span>
@@ -562,11 +563,11 @@ export function Labels({
 
       <div className="uk-card uk-lbls__bar">
         <span>
-          К печати:{" "}
+          {tr("labels.to_print")}{" "}
           <b>
             {total} {plural(total, FORMS)}
           </b>{" "}
-          · {kind.title} {kind.w} × {kind.h} мм
+          · {kind.title} {kind.w} × {kind.h} {tr("labels.mm")}
         </span>
         <Button variant="primary" disabled={total === 0 || sending} onClick={() => {
             // Неверное «Сколько этикеток» (2,5, 1000) — не печатать, курсор к полю (замечание 1 к b1.4).
@@ -574,7 +575,7 @@ export function Labels({
             if (total > 200) setAskBig(true);
             else void print();
           }}>
-          Печать · {total}
+          {tr("labels.print_dot")} {total}
         </Button>
       </div>
 
@@ -597,9 +598,9 @@ export function Labels({
       </PrintArea>
       {askBig && (
         <ConfirmDialog
-          title={`Напечатать ${total} ${plural(total, FORMS)}?`}
-          text="Это больше 200 этикеток. Проверьте «Сколько этикеток» в строках."
-          okLabel="Печатать"
+          title={tr("labels.print_question", { total, total2: plural(total, FORMS) })}
+          text={tr("labels.print_over_200")}
+          okLabel={tr("common.do_print")}
           pin={false}
           danger={false}
           onConfirm={async () => {

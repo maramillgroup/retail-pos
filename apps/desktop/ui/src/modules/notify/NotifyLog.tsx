@@ -27,6 +27,7 @@ import { useLink } from "../../api/link";
 import { useCrumbs } from "../../app/crumbs";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { objectHref } from "./notify";
+import { tr, trForms } from "../../i18n";
 
 /** Фильтры журнала (макет NotifyLog): период, раздел, уровень, статус. */
 interface Filters {
@@ -42,12 +43,12 @@ interface Filters {
 const DEFAULTS: Filters = { days: "30", section: "", level: "", status: "" };
 // «Вчера» и свой период по календарю — как в других списках (ADR-0031, замечание 340).
 const PERIODS: [string, string][] = [
-  ["1", "Сегодня"],
-  ["yesterday", "Вчера"],
-  ["7", "7 дней"],
-  ["30", "30 дней"],
-  ["90", "90 дней"],
-  ["custom", "Свой период"],
+  ["1", tr("kit.today")],
+  ["yesterday", tr("kit.yesterday")],
+  ["7", tr("common.days_7")],
+  ["30", tr("common.days_30")],
+  ["90", tr("common.days_90")],
+  ["custom", tr("notify.custom_period")],
 ];
 
 const yesterday = () => {
@@ -63,15 +64,15 @@ function periodQuery(f: Filters): { days: number; from: string | null; to: strin
   return { days: Number(f.days) || 30, from: null, to: null };
 }
 const LEVELS: [string, string][] = [
-  ["error", "Ошибка"],
-  ["warning", "Предупреждение"],
-  ["info", "Информация"],
+  ["error", tr("kit.error")],
+  ["warning", tr("notify.warning")],
+  ["info", tr("notify.info")],
 ];
 const STATUSES: [string, string][] = [
-  ["unread", "Не прочитано"],
-  ["read", "Прочитано"],
+  ["unread", tr("kit.unread")],
+  ["read", tr("notify.read")],
 ];
-const FORMS: [string, string, string] = ["уведомление", "уведомления", "уведомлений"];
+const FORMS: [string, string, string] = trForms("notify.notification_forms");
 
 const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
 const periodLabel = (f: Filters) => (f.days === "custom" ? `${f.from ?? ""} — ${f.to ?? ""}` : label(PERIODS, f.days));
@@ -93,7 +94,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<SortState | null>(null);
   // Строка пути — «Все уведомления», как заголовок журнала (замечание 343).
-  useCrumbs([{ label: "Все уведомления" }]);
+  useCrumbs([{ label: tr("notify.all_notifications") }]);
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
@@ -115,7 +116,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
         .catch((e: unknown) => {
           if (!live) return;
           if (e instanceof RequestError && e.status === 401) return onLock(null);
-          setError(e instanceof RequestError ? e.message : "Не удалось загрузить уведомления");
+          setError(e instanceof RequestError ? e.message : tr("notify.notifications_load_failed"));
         });
     }, 200);
     return () => {
@@ -126,7 +127,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   }, [session, filters, search, tick]);
 
   const chips = [
-    { key: "days", label: filters.days === "custom" ? periodLabel(filters) : `За ${label(PERIODS, filters.days).toLowerCase()}`, onRemove: () => setFilters({ ...filters, days: "90" }) },
+    { key: "days", label: filters.days === "custom" ? periodLabel(filters) : tr("notify.for_days", { days: label(PERIODS, filters.days).toLowerCase() }), onRemove: () => setFilters({ ...filters, days: "90" }) },
     ...(filters.section ? [{ key: "section", label: label(NOTIFY_SECTIONS, filters.section), onRemove: () => setFilters({ ...filters, section: "" }) }] : []),
     ...(filters.level ? [{ key: "level", label: label(LEVELS, filters.level), onRemove: () => setFilters({ ...filters, level: "" }) }] : []),
     ...(filters.status ? [{ key: "status", label: label(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
@@ -135,11 +136,11 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   const unread = rows.filter((n) => !n.read).length;
   // Дата — жирная только у непрочитанных, как и текст (замечание 357).
   const columns: Column<NotificationView>[] = [
-    { key: "at", title: "Дата и время", plain: true, sortValue: (n) => n.at, render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
-    { key: "section", title: "Раздел", sortValue: (n) => label(NOTIFY_SECTIONS, n.section), render: (n) => label(NOTIFY_SECTIONS, n.section) },
+    { key: "at", title: tr("common.date_time"), plain: true, sortValue: (n) => n.at, render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
+    { key: "section", title: tr("notify.section"), sortValue: (n) => label(NOTIFY_SECTIONS, n.section), render: (n) => label(NOTIFY_SECTIONS, n.section) },
     {
       key: "title",
-      title: "Уведомление",
+      title: tr("notify.notification"),
       wrap: true,
       render: (n) => (
         <span className="uk-nt-cell">
@@ -148,8 +149,8 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
         </span>
       ),
     },
-    { key: "level", title: "Уровень", sortValue: (n) => ["error", "warning", "info"].indexOf(n.level), render: (n) => <StatusPill kind={n.level === "error" ? "warn" : n.level === "info" ? "mute" : "info"}>{label(LEVELS, n.level)}</StatusPill> },
-    { key: "status", title: "Статус", sortValue: (n) => (n.read ? 1 : 0), render: (n) => (n.read ? "Прочитано" : "Не прочитано") },
+    { key: "level", title: tr("kit.level"), sortValue: (n) => ["error", "warning", "info"].indexOf(n.level), render: (n) => <StatusPill kind={n.level === "error" ? "warn" : n.level === "info" ? "mute" : "info"}>{label(LEVELS, n.level)}</StatusPill> },
+    { key: "status", title: tr("kit.status"), sortValue: (n) => (n.read ? 1 : 0), render: (n) => (n.read ? tr("notify.read") : tr("kit.unread")) },
   ];
   const [view, saveView] = useStoredView("notify.log", columns);
   const chosen = rows.filter((n) => selected.has(n.id));
@@ -167,7 +168,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
       toolbar={{
         search,
         onSearch: setSearch,
-        placeholder: "Поиск по тексту уведомления",
+        placeholder: tr("notify.notification_search"),
         filterCount: chips.length,
         filtersOpen: open,
         onToggleFilters: () => {
@@ -199,13 +200,13 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
               setOpen(false);
             }}
             onClose={() => setOpen(false)}
-            showLabel="Показать"
+            showLabel={tr("common.show")}
           >
-            <FilterField label="Период">
+            <FilterField label={tr("common.period")}>
               {(id) => (
                 <PickList
                   id={id}
-                  label="Период"
+                  label={tr("common.period")}
                   value={draft.days}
                   options={PERIODS}
                   onChange={(v) => setDraft({ ...draft, days: v, ...(v === "custom" && !draft.from ? { from: dmy(yesterday()), to: dmy(todayIso()) } : {}) })}
@@ -213,18 +214,18 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
               )}
             </FilterField>
             {draft.days === "custom" && (
-              <FilterField label="Свой период">
+              <FilterField label={tr("notify.custom_period")}>
                 {() => <PeriodField from={draft.from ?? ""} to={draft.to ?? ""} today={todayIso()} onChange={(p) => setDraft({ ...draft, ...p })} />}
               </FilterField>
             )}
-            <FilterField label="Раздел">
-              {(id) => <PickList id={id} label="Раздел" value={draft.section} options={[["", "Все"], ...NOTIFY_SECTIONS]} onChange={(v) => setDraft({ ...draft, section: v })} />}
+            <FilterField label={tr("notify.section")}>
+              {(id) => <PickList id={id} label={tr("notify.section")} value={draft.section} options={[["", tr("kit.all")], ...NOTIFY_SECTIONS]} onChange={(v) => setDraft({ ...draft, section: v })} />}
             </FilterField>
-            <FilterField label="Уровень">
-              {(id) => <PickList id={id} label="Уровень" value={draft.level} options={[["", "Все"], ...LEVELS]} onChange={(v) => setDraft({ ...draft, level: v })} />}
+            <FilterField label={tr("kit.level")}>
+              {(id) => <PickList id={id} label={tr("kit.level")} value={draft.level} options={[["", tr("kit.all")], ...LEVELS]} onChange={(v) => setDraft({ ...draft, level: v })} />}
             </FilterField>
-            <FilterField label="Статус">
-              {(id) => <PickList id={id} label="Статус" value={draft.status} options={[["", "Все"], ...STATUSES]} onChange={(v) => setDraft({ ...draft, status: v })} />}
+            <FilterField label={tr("kit.status")}>
+              {(id) => <PickList id={id} label={tr("kit.status")} value={draft.status} options={[["", tr("kit.all")], ...STATUSES]} onChange={(v) => setDraft({ ...draft, status: v })} />}
             </FilterField>
           </FilterPanel>
         )
@@ -235,14 +236,14 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
           <FoundLine
             filtered
             count={`${rows.length} ${plural(rows.length, FORMS)}`}
-            rest={[`непрочитанных ${unread}`]}
+            rest={[tr("notify.unread_count", { unread })]}
             selected={chosen.length ? [String(chosen.length)] : null}
             actions={
               <>
                 <Button variant="text" disabled={!chosen.some((n) => !n.read)} onClick={readChosen}>
-                  Отметить прочитанными
+                  {tr("notify.mark_read")}
                 </Button>
-                <IconButton label="Снять выбор" onClick={() => setSelected(new Set())}>
+                <IconButton label={tr("common.clear_selection")} onClick={() => setSelected(new Set())}>
                   <Icon name="close" size={16} strokeWidth={2} />
                 </IconButton>
               </>
@@ -253,18 +254,18 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={list === null}
-      loadingLabel="Загрузка уведомлений"
+      loadingLabel={tr("kit.notifications_loading")}
       empty={rows.length === 0}
       // Пусто только из-за периода — «Уведомлений нет», как за 30 дней; поиск и фильтры — «Ничего не найдено» (замечание 341).
       filtered={Boolean(search.trim()) || chips.length > 1}
-      emptyText="Уведомлений нет"
+      emptyText={tr("kit.no_notifications")}
       onClear={() => {
         setSearch("");
         setFilters(DEFAULTS);
       }}
     >
       <DataTable
-        caption="Все уведомления"
+        caption={tr("notify.all_notifications")}
         columns={columns}
         rows={rows}
         rowKey={(n) => n.id}
