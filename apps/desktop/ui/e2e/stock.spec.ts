@@ -336,7 +336,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(labels).toContainText("К печати: 2 этикетки");
     await labels.getByRole("radio", { name: "По количеству в документе" }).click();
     await shots(page, "09-labels");
-    expect((await printHtml(page)).match(/class="uk-lbl"/g)).toHaveLength(5);
+    expect((await printHtml(page)).match(/class="uk-lbl /g)).toHaveLength(5);
 
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();

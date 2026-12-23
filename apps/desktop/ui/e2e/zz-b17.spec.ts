@@ -129,7 +129,7 @@ test("122: «Поделиться» на 640 px — лист вписан в ш�
   // Узкое окно: «Поделиться» — в «⋯ Ещё» (замечание 61 к b1.6).
   await page.getByRole("button", { name: "Ещё: фильтры, столбцы, поделиться" }).click();
   await page.getByRole("menuitem", { name: /^Поделиться/ }).click();
-  const prev = page.getByLabel("Предпросмотр");
+  const prev = page.getByLabel("Предварительный просмотр");
   await expect(prev).toBeVisible();
   // Лист виден целиком по ширине — уменьшен или помещается, но не обрезан.
   const sheet = await page.locator(".uk-sh__prev .uk-a4").boundingBox();
