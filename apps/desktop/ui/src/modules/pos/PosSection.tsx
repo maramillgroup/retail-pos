@@ -618,8 +618,20 @@ function Sale({
   };
   const refresh = async () => setPos(await api.posState(env.session));
 
+  // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
+  const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].discount === l.discount);
+  const [payWaits, setPayWaits] = useState(false);
+  useEffect(() => setPayWaits(false), [lines]);
+  useEffect(() => {
+    if (payWaits && fresh) {
+      setPayWaits(false);
+      payNow();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payWaits, fresh]);
   const payNow = () => {
-    if (!quote || lines.length === 0) return;
+    if (lines.length === 0) return;
+    if (!quote || !fresh) return setPayWaits(true);
     if (!onShift) return setModal({ kind: "start" });
     // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
     if (!seller) {

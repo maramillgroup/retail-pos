@@ -135,7 +135,8 @@ test("434: продажа без остатка — неверный PIN-код 
     await page.waitForTimeout(150);
   }
   await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
-  await page.waitForTimeout(500);
+  // Сразу после «+»: касса ждёт новый расчёт, а не открывает оплату по старому.
+  await more.click();
   await page.keyboard.press("F2");
   const noStock = page.getByRole("dialog", { name: "Нет на складе" });
   await noStock.getByLabel("PIN-код").fill("0000");
