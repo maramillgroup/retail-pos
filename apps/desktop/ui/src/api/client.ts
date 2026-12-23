@@ -109,10 +109,38 @@ import type { SupplierRow } from "./generated/SupplierRow";
 import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
+import type { Employee } from "./generated/Employee";
+import type { StaffRole } from "./generated/StaffRole";
+import type { EmployeeList } from "./generated/EmployeeList";
+import type { EmployeeView } from "./generated/EmployeeView";
+import type { EmployeeShift } from "./generated/EmployeeShift";
+import type { EmployeeEvent } from "./generated/EmployeeEvent";
+import type { EmployeeChange } from "./generated/EmployeeChange";
+import type { EmployeeInput } from "./generated/EmployeeInput";
+import type { NewEmployee } from "./generated/NewEmployee";
+import type { TemporaryPin } from "./generated/TemporaryPin";
+import type { StaffConfirm } from "./generated/StaffConfirm";
+import type { CloseAccess } from "./generated/CloseAccess";
+import type { BadgesRequest } from "./generated/BadgesRequest";
+import type { Badge } from "./generated/Badge";
 import { lang, tr } from "../i18n";
 
 export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
+  Employee,
+  StaffRole,
+  EmployeeList,
+  EmployeeView,
+  EmployeeShift,
+  EmployeeEvent,
+  EmployeeChange,
+  EmployeeInput,
+  NewEmployee,
+  TemporaryPin,
+  StaffConfirm,
+  CloseAccess,
+  BadgesRequest,
+  Badge,
   Confirmation,
   DocumentInput,
   BarcodeLookup,
@@ -475,6 +503,17 @@ export const api = {
   updatePlace: (session: string, id: string, body: LocationInput) => request<undefined>("POST", `/catalog/locations/${id}`, { session }, body),
   disablePlace: (session: string, id: string) => request<undefined>("POST", `/catalog/locations/${id}/disable`, { session }, {}),
   placeLabelsPrinted: (session: string, ids: string[]) => request<undefined>("POST", "/catalog/locations/labels-printed", { session }, { ids }),
+  // Персонал (ADR-0050): временный PIN-код и новые бейджи сервер отдаёт один раз.
+  employees: (session: string) => request<EmployeeList>("GET", "/staff/employees", { session }),
+  employee: (session: string, id: string) => request<EmployeeView>("GET", `/staff/employees/${id}`, { session }),
+  createEmployee: (session: string, body: EmployeeInput) => request<NewEmployee>("POST", "/staff/employees", { session }, body),
+  updateEmployee: (session: string, id: string, body: EmployeeInput) => request<undefined>("POST", `/staff/employees/${id}`, { session }, body),
+  resetEmployeePin: (session: string, id: string, confirmation: Confirmation) =>
+    request<TemporaryPin>("POST", `/staff/employees/${id}/pin`, { session }, { confirmation } satisfies StaffConfirm),
+  closeAccess: (session: string, id: string, body: CloseAccess) => request<undefined>("POST", `/staff/employees/${id}/close`, { session }, body),
+  openAccess: (session: string, id: string, confirmation: Confirmation) =>
+    request<TemporaryPin>("POST", `/staff/employees/${id}/open`, { session }, { confirmation } satisfies StaffConfirm),
+  issueBadges: (session: string, body: BadgesRequest) => request<Badge[]>("POST", "/staff/badges", { session }, body),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
   documents: (session: string, kind: DocKind, filter: Partial<DocumentFilter> = {}) => {

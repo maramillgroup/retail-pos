@@ -6,9 +6,6 @@ use uuid::Uuid;
 
 use crate::api::Confirmation;
 
-/// Причины закрытия доступа (макет EmployeeView): код хранится в карточке, название — в интерфейсе.
-pub const CLOSE_REASONS: &[&str] = &["fired", "leave", "violation", "other"];
-
 /// Строка списка «Сотрудники» и «Основное» карточки. Даты — ГГГГ-ММ-ДД, время — RFC 3339.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -35,7 +32,7 @@ pub struct Employee {
     pub badge_at: Option<String>,
     pub pin_temporary: bool,
     pub closed_at: Option<String>,
-    /// Код причины закрытия доступа — см. `CLOSE_REASONS`.
+    /// Причина закрытия доступа: `fired`, `leave`, `violation` или свои слова.
     pub closed_reason: Option<String>,
 }
 
@@ -153,7 +150,7 @@ pub struct StaffConfirm {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CloseAccess {
-    /// Код причины — см. `CLOSE_REASONS`.
+    /// `fired`, `leave`, `violation` или свои слова («Другое»), до 500 знаков.
     pub reason: String,
     pub confirmation: Option<Confirmation>,
 }

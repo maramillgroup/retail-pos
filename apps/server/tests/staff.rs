@@ -323,7 +323,7 @@ async fn access_closed_and_opened_by_owner_only() {
     );
 
     let mut no_reason = body.clone();
-    no_reason["reason"] = json!("");
+    no_reason["reason"] = json!("  ");
     assert_eq!(
         s.post(&s.owner, &close, no_reason).await.status,
         StatusCode::UNPROCESSABLE_ENTITY

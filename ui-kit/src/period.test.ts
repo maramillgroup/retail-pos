@@ -17,6 +17,11 @@ describe("период в фильтрах (замечание 17, ADR-0031 п. 
     expect(parseDmy("31.02.2026")).toBeNull();
     expect(dateError("31.02.2026")).toBe("Такой даты нет");
     expect(dateError("01.01.1999")).toBe("Год вне диапазона: от 2000 до 2100");
+    // Дата рождения — свой нижний год (ADR-0050).
+    expect(dateError("01.01.1999", 1900)).toBeNull();
+    expect(parseDmy("14.05.1992", 1900)).toBe("1992-05-14");
+    expect(normalizeDate("14051992", 1900)).toBe("14.05.1992");
+    expect(dateError("01.01.1899", 1900)).toBe("Год вне диапазона: от 1900 до 2100");
     expect(dateError("abc")).toMatch(/дд\.мм\.гггг/);
     expect(normalizeDate("1.12.26")).toBe("01.12.2026");
   });

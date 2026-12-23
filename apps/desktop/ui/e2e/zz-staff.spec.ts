@@ -1,0 +1,143 @@
+import { expect, test, type Page } from "@playwright/test";
+import { closePanel, pick, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/** Сотрудники и бейджи (ADR-0050; задача 3 пакета b1.14). Созданному сотруднику в конце закрывается доступ. */
+const seed = readSeed();
+const API = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
+
+async function enter(page: Page, who = "Дарья С. — Владелец", pin = "4821") {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await pick(page, "Сотрудник", who);
+  await typePin(page, pin);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+async function openStaff(page: Page) {
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Персонал" }).click();
+  await expect(page.getByRole("table", { name: "Сотрудники" })).toBeVisible();
+}
+
+/** Печать бейджа в открытом окне: до подтверждения кода нет; возвращает выпущенный код и напечатанное. */
+async function printBadge(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __printed: string };
+    w.__printed = "";
+    window.print = () => {
+      w.__printed = document.querySelector(".uk-print-area")?.textContent ?? "";
+    };
+  });
+  let issued = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/staff/badges")) issued += 1;
+  });
+  await expect(page.getByText(/Будет выпущено новых бейджей: 1\. Прежние бейджи этих сотрудников сразу перестанут работать/)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Печать", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "Выпустить новые бейджи?" });
+  await ask.getByLabel("PIN-код").fill("4821");
+  expect(issued).toBe(0);
+  const answer = page.waitForResponse((r) => r.url().endsWith("/staff/badges"));
+  await ask.getByRole("button", { name: "Печать", exact: true }).click();
+  const [badge] = (await (await answer).json()) as { code: string }[];
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: string }).__printed)).not.toBe("");
+  const text = await page.evaluate(() => (window as unknown as { __printed: string }).__printed);
+  return { code: badge?.code ?? "", text };
+}
+
+/** Входит ли бейдж в программу (запросом, чтобы не выходить из своего сеанса). */
+async function badgeWorks(page: Page, code: string) {
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  const r = await page.request.post(`${API}/auth/login/badge`, { headers: { "x-device-token": device ?? "" }, data: { code } });
+  return r.ok();
+}
+
+test("новый сотрудник: временный PIN один раз, бейдж после подтверждения, новый бейдж отключает прежний, доступ с причиной", async ({ page }) => {
+  await enter(page);
+  await openStaff(page);
+  const name = `Проверка ${Date.now() % 100000}`;
+
+  // Пустая форма — ошибки у полей, запроса нет.
+  await page.getByRole("button", { name: "Новый сотрудник" }).click();
+  const panel = page.getByRole("dialog", { name: "Новый сотрудник" });
+  await panel.getByRole("button", { name: "Сохранить" }).click();
+  await expect(panel.getByText("Введите имя")).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: "Выберите роль" })).toBeVisible();
+  await panel.getByLabel(/^Имя/).fill(name);
+  await panel.getByLabel(/^Должность/).fill("Старший продавец");
+  await pick(panel, /^Роль/, "Продавец");
+  await panel.getByLabel(/^ИИН/).fill("123456789012");
+  await panel.getByRole("button", { name: "Сохранить" }).click();
+  await expect(panel.getByText(/ИИН с ошибкой/)).toBeVisible();
+  await panel.getByLabel(/^ИИН/).fill("");
+  await panel.getByRole("button", { name: "Сохранить" }).click();
+
+  // Временный PIN-код: Esc не закрывает, «Готово» — закрывает.
+  const once = page.getByRole("dialog", { name: "Временный PIN-код" });
+  await expect(once.locator("output")).toHaveText(/^\d{4}$/);
+  await page.keyboard.press("Escape");
+  await expect(once).toBeVisible();
+  await once.getByRole("button", { name: "Готово" }).click();
+
+  // «Напечатать бейдж после сохранения» включено — окно открывается на бейдже.
+  const first = await printBadge(page);
+  expect(first.text).toContain(name);
+  expect(first.text).toContain("Старший продавец");
+  expect(await badgeWorks(page, first.code)).toBe(true);
+
+  await page.getByPlaceholder("Поиск: имя или телефон").fill(name);
+  await expect(page.getByText(/1 сотрудник/).first()).toBeVisible();
+  await page.getByRole("table", { name: "Сотрудники" }).locator("a.uk-rowlink").click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByRole("table", { name: "История" })).toContainText("Принят на работу");
+  await expect(page.locator("output")).toHaveCount(0);
+
+  // Вторая печать — новый код, прежний не работает.
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Бейджи сотрудников" }).check();
+  const second = await printBadge(page);
+  expect(second.code).not.toBe(first.code);
+  expect(await badgeWorks(page, first.code)).toBe(false);
+  expect(await badgeWorks(page, second.code)).toBe(true);
+  await expect(page.getByRole("table", { name: "История" })).toContainText("Выпущен новый бейдж");
+
+  // Закрыть доступ — с причиной; бейдж перестаёт работать, в списке сотрудника нет.
+  await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Закрыть доступ" }).click();
+  const close = page.getByRole("dialog", { name: /^Закрыть доступ/ });
+  await close.getByLabel("PIN-код").fill("4821");
+  await close.getByRole("button", { name: "Закрыть доступ" }).click();
+  await expect(close.getByRole("alert")).toBeVisible();
+  await pick(close, "Причина", "Увольнение");
+  await close.getByLabel("PIN-код").fill("4821");
+  await close.getByRole("button", { name: "Закрыть доступ" }).click();
+  await expect(page.locator(".uk-dh")).toContainText("Доступ закрыт");
+  await expect(page.getByRole("table", { name: "История" })).toContainText("Увольнение");
+  await expect(page.getByRole("button", { name: "Сбросить PIN-код" })).toHaveCount(0);
+  expect(await badgeWorks(page, second.code)).toBe(false);
+  // Поиск в списке остался — с фильтром «Доступ: открыт» находить некого.
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Персонал" }).click();
+  await expect(page.getByPlaceholder("Поиск: имя или телефон")).toHaveValue(name);
+  await expect(page.locator("a.uk-rowlink")).toHaveCount(0);
+});
+
+test("свой доступ закрыть нельзя, свою роль изменить нельзя; ширины 640–1440 без горизонтальной прокрутки", async ({ page }) => {
+  await enter(page);
+  await openStaff(page);
+  await page.getByRole("table", { name: "Сотрудники" }).getByRole("row", { name: /Дарья/ }).locator("a.uk-rowlink").click();
+  await expect(page.getByRole("heading", { level: 1, name: /Дарья/ })).toBeVisible();
+  await expect(page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Личные данные" })).toBeVisible();
+  await page.getByRole("button", { name: "Изменить", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Изменить сотрудника" });
+  await expect(panel.getByText("Свою роль изменить нельзя")).toBeVisible();
+  await closePanel(panel);
+  for (const width of [1440, 960, 760, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), `${width}`).toBe(false);
+  }
+});

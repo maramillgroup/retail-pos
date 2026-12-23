@@ -7,8 +7,8 @@ import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { tr, trForms } from "../../i18n";
 
 const SHIFTS: [string, string, string] = trForms("money.shift_forms");
-const MONTHS = [tr("money.month_1"), tr("money.month_2"), tr("money.month_3"), tr("money.month_4"), tr("money.month_5"), tr("money.month_6"), tr("money.month_7"), tr("money.month_8"), tr("money.month_9"), tr("money.month_10"), tr("money.month_11"), tr("money.month_12")];
-const MONTHS_IN = [tr("money.in_month_1"), tr("money.in_month_2"), tr("money.in_month_3"), tr("money.in_month_4"), tr("money.in_month_5"), tr("money.in_month_6"), tr("money.in_month_7"), tr("money.in_month_8"), tr("money.in_month_9"), tr("money.in_month_10"), tr("money.in_month_11"), tr("money.in_month_12")];
+export const MONTHS = [tr("money.month_1"), tr("money.month_2"), tr("money.month_3"), tr("money.month_4"), tr("money.month_5"), tr("money.month_6"), tr("money.month_7"), tr("money.month_8"), tr("money.month_9"), tr("money.month_10"), tr("money.month_11"), tr("money.month_12")];
+export const MONTHS_IN = [tr("money.in_month_1"), tr("money.in_month_2"), tr("money.in_month_3"), tr("money.in_month_4"), tr("money.in_month_5"), tr("money.in_month_6"), tr("money.in_month_7"), tr("money.in_month_8"), tr("money.in_month_9"), tr("money.in_month_10"), tr("money.in_month_11"), tr("money.in_month_12")];
 
 /** Последние 12 месяцев: «2026-12» → «Декабрь 2026». */
 function monthOptions(now = new Date()): [string, string][] {

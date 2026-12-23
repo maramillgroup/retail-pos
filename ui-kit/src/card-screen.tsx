@@ -45,14 +45,7 @@ export function CardScreen({
       {banners}
       <section className={photos ? "uk-card-scr" : "uk-card-scr uk-card-scr--nophoto"} aria-label={photos ? tr("kit.photo_and_data") : tr("kit.data")}>
         {photos && <CardPhotoBlock {...photos} />}
-        <dl className="uk-card-scr__fields">
-          {fields.map(([k, v]) => (
-            <div key={k} className="uk-card-scr__field">
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
+        <Fields fields={fields} />
         {description && (
           <div className="uk-card-scr__desc">
             <span>{tr("kit.description")}</span>
@@ -97,5 +90,28 @@ export function MoreButton({ children, onClick }: { children: ReactNode; onClick
     <button type="button" className="uk-more" onClick={onClick}>
       {children}
     </button>
+  );
+}
+
+function Fields({ fields }: { fields: [string, ReactNode][] }) {
+  return (
+    <dl className="uk-card-scr__fields">
+      {fields.map(([k, v]) => (
+        <div key={k} className="uk-card-scr__field">
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Те же поля «подпись — значение» внутри раздела карточки: «Личные данные», «Вход в программу»; `note` — строка под ними. */
+export function CardFields({ fields, note }: { fields: [string, ReactNode][]; note?: string }) {
+  return (
+    <div className="uk-card-flds">
+      <Fields fields={fields} />
+      {note && <p className="uk-card-flds__note">{note}</p>}
+    </div>
   );
 }

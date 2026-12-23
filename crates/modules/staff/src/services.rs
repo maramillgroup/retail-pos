@@ -5,8 +5,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use contracts::Permission;
 use contracts::staff::{
-    Badge, BadgesRequest, CLOSE_REASONS, CloseAccess, Employee, EmployeeChange, EmployeeEvent, EmployeeInput,
-    EmployeeList, EmployeeShift, EmployeeView, NewEmployee, StaffConfirm, StaffRole, TemporaryPin,
+    Badge, BadgesRequest, CloseAccess, Employee, EmployeeChange, EmployeeEvent, EmployeeInput, EmployeeList,
+    EmployeeShift, EmployeeView, NewEmployee, StaffConfirm, StaffRole, TemporaryPin,
 };
 use module_auth::Account;
 use module_core::audit::{self, Action, Confirmed};
@@ -366,7 +366,8 @@ async fn only_owner(conn: &mut PgConnection, by: Uuid) -> AppResult<()> {
 
 pub async fn close(db: &Db, ctx: &Ctx, id: Uuid, b: &CloseAccess) -> AppResult<()> {
     let by = ctx.user()?;
-    if !CLOSE_REASONS.contains(&b.reason.as_str()) {
+    let reason = b.reason.trim();
+    if reason.is_empty() || reason.chars().count() > 500 {
         return refuse("staff-close-reason");
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -381,8 +382,8 @@ pub async fn close(db: &Db, ctx: &Ctx, id: Uuid, b: &CloseAccess) -> AppResult<(
     let right = Permission::StaffAccessClose;
     let confirmed = module_auth::confirm(db, ctx, right, b.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    module_auth::close_access(&mut tx, id, &b.reason, by).await?;
-    let diff = json!({ "event": "close", "reason": b.reason });
+    module_auth::close_access(&mut tx, id, reason, by).await?;
+    let diff = json!({ "event": "close", "reason": reason });
     log(&mut tx, ctx, id, Action::Update, confirmed, diff).await?;
     tx.commit().await?;
     Ok(())

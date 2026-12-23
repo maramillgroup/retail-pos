@@ -44,7 +44,7 @@ export {
   type PlusItem,
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
-export { CardScreen, MoreButton, type CardPhotos } from "./card-screen";
+export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
 export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";

@@ -35,6 +35,7 @@ import { openDraftOf } from "../modules/stock/drafts";
 import { PosSection } from "../modules/pos/PosSection";
 import { MoneySection } from "../modules/money/MoneySection";
 import { SalesSection } from "../modules/sales/SalesSection";
+import { StaffSection } from "../modules/staff/StaffSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
@@ -671,6 +672,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === "sales" ? (
             <SalesSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
+          ) : section === "staff" && me.permissions.includes("staff.view") ? (
+            <StaffSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text={tr("app.no_sections")} />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
@@ -688,7 +691,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             </>
           ) : (
             <div className="uk-card">
-              <EmptyState text={section === "staff" && !me.permissions.includes("staff.view") ? tr("app.timesheet_placeholder") : SECTION_PLAN[section]} />
+              <EmptyState text={section === "staff" ? tr("app.timesheet_placeholder") : SECTION_PLAN[section]} />
             </div>
           )}
           </Fragment>

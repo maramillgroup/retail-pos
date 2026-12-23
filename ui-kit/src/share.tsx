@@ -41,6 +41,8 @@ export interface PrintFormOption {
   kind: "sheet" | "tape" | "labels";
   /** Форма недоступна: почему — в подсказке. */
   disabled?: string;
+  /** Только на принтер: бейджи сотрудников — код нельзя сохранить файлом. */
+  printOnly?: boolean;
 }
 
 /** «Добавить» у документа или «Части» у карточки. */
@@ -125,7 +127,8 @@ export function PrintExportDialog({
   const form = forms.find((f) => f.key === c.form) ?? forms[0];
   const sheet = form?.kind === "sheet";
   // Печать — всегда лист; Excel — только файлом и только у таблиц.
-  const choice: PrintChoice = { ...c, form: form?.key ?? "", file: sheet && c.output !== "print" ? c.file : "pdf" };
+  const output = form?.printOnly ? "print" : c.output;
+  const choice: PrintChoice = { ...c, output, form: form?.key ?? "", file: sheet && output !== "print" ? c.file : "pdf" };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -176,7 +179,7 @@ export function PrintExportDialog({
             </span>
           </header>
           <div className="uk-sh__body">
-            <Seg label={tr("kit.output")} value={c.output} onChange={(v) => set({ output: v })} options={OUTPUTS} />
+            <Seg label={tr("kit.output")} value={output} onChange={(v) => set({ output: v })} options={form?.printOnly ? OUTPUTS.slice(0, 1) : OUTPUTS} />
             <div className="uk-sh__field" role="radiogroup" aria-label={tr("kit.print_form")}>
               <span className="uk-sh__lbl">{tr("kit.print_form")}</span>
               {forms.map((f) => (
@@ -210,7 +213,7 @@ export function PrintExportDialog({
               </div>
             )}
             {options?.(choice)}
-            {sheet && c.output !== "print" && (
+            {sheet && output !== "print" && (
               <Seg
                 label={tr("kit.format")}
                 value={c.file}
@@ -248,7 +251,7 @@ export function PrintExportDialog({
                 onDone(choice);
               }}
             >
-              {OUTPUTS.find((o) => o.value === c.output)?.label}
+              {OUTPUTS.find((o) => o.value === output)?.label}
             </Button>
           </footer>
         </div>

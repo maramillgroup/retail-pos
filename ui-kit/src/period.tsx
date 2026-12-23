@@ -3,11 +3,14 @@ import { Pill } from "./buttons";
 import { Icon } from "./icons";
 import { tr } from "./i18n";
 
+/** Учётные даты — с 2000 года; дата рождения задаёт свой нижний год. */
+const MIN_YEAR = 2000;
+
 /** «дд.мм.гггг» → «гггг-мм-дд»; пусто — `""`; неверная дата (35.13.2026) — `null`. */
-export function parseDmy(text: string): string | null {
+export function parseDmy(text: string, minYear = MIN_YEAR): string | null {
   const p = splitDate(text);
   if (p === "") return "";
-  if (!p || dateProblem(p)) return null;
+  if (!p || dateProblem(p, minYear)) return null;
   const [d, mo, y] = p;
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
@@ -25,24 +28,24 @@ function splitDate(text: string): [number, number, number] | "" | null {
   return [Number(m[1]), Number(m[2]), y];
 }
 
-function dateProblem([d, mo, y]: [number, number, number]): string | null {
-  if (y < 2000 || y > 2100) return tr("kit.year_range");
+function dateProblem([d, mo, y]: [number, number, number], minYear: number): string | null {
+  if (y < minYear || y > 2100) return tr("kit.year_range", { from: minYear });
   const date = new Date(Date.UTC(y, mo - 1, d));
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return tr("kit.no_such_date");
   return null;
 }
 
 /** Текст ошибки даты для подписи у поля; верная дата или пусто — `null`. */
-export function dateError(text: string): string | null {
+export function dateError(text: string, minYear = MIN_YEAR): string | null {
   const p = splitDate(text);
   if (p === "") return null;
   if (!p) return tr("kit.enter_date_example");
-  return dateProblem(p);
+  return dateProblem(p, minYear);
 }
 
 /** Набранная дата → «дд.мм.гггг» (при уходе из поля); неверную оставляет как есть. */
-export function normalizeDate(text: string): string {
-  const iso = parseDmy(text);
+export function normalizeDate(text: string, minYear = MIN_YEAR): string {
+  const iso = parseDmy(text, minYear);
   return iso ? dmy(iso) : text;
 }
 
@@ -191,7 +194,10 @@ export function DateField({
   label,
   invalid,
   max,
+  minYear,
 }: {
+  /** Нижний год, если дата может быть раньше 2000 года: дата рождения. */
+  minYear?: number;
   /** Последний разрешённый день «гггг-мм-дд»: позже — в календаре серым. */
   max?: string;
   id?: string;
@@ -214,14 +220,14 @@ export function DateField({
         aria-invalid={invalid || undefined}
         value={value}
         onChange={(e) => onChange(maskDate(e.target.value))}
-        onBlur={() => onChange(normalizeDate(value))}
+        onBlur={() => onChange(normalizeDate(value, minYear))}
       />
       <button type="button" className="uk-period__cal" aria-label={label ? tr("kit.calendar_named", { label }) : tr("kit.calendar")} aria-expanded={cal} onClick={() => setCal(!cal)}>
         <Icon name="calendar" size={18} strokeWidth={1.8} />
       </button>
       {cal && (
         <Calendar
-          value={parseDmy(value) || today}
+          value={parseDmy(value, minYear) || today}
           today={today}
           max={max}
           onPick={(d) => {
