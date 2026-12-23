@@ -21,6 +21,7 @@ export type CardPhotos = {
  */
 export function CardScreen({
   header,
+  banners,
   photos,
   fields,
   description,
@@ -28,6 +29,8 @@ export function CardScreen({
   after,
 }: {
   header: ReactNode;
+  /** Сообщения под шапкой. */
+  banners?: ReactNode;
   photos?: CardPhotos;
   fields: [string, ReactNode][];
   description?: string | null;
@@ -39,6 +42,7 @@ export function CardScreen({
   return (
     <>
       <div className="uk-card-head">{header}</div>
+      {banners}
       <section className={photos ? "uk-card-scr" : "uk-card-scr uk-card-scr--nophoto"} aria-label={photos ? tr("kit.photo_and_data") : tr("kit.data")}>
         {photos && <CardPhotoBlock {...photos} />}
         <dl className="uk-card-scr__fields">

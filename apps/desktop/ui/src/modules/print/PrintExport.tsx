@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ChoiceTile,
   ConfirmDialog,
   ExcelSheet,
   PaperGrid,
   PrintExportDialog,
+  Segmented,
   ShareSheet,
   XLSX_MIME,
   buildXlsxBook,
@@ -428,21 +430,16 @@ export function PrintExport({
   const kindButton = (k: { key: string; title: string; desc: string; w: number; h: number }, on: boolean, pick: () => void) => {
     const fits = fitsPaper(k, paper);
     return (
-      <button
+      <ChoiceTile
         key={k.key}
-        type="button"
-        role="radio"
-        aria-checked={on && fits}
-        aria-label={k.title}
+        title={k.title}
+        meta={tr("labels.w_h_mm", { w: k.w, h: k.h })}
+        desc={k.desc}
+        selected={on && fits}
         disabled={!fits}
-        title={fits ? undefined : tr("print.kind_no_paper", { paper: paperTitle(paper) })}
-        className="uk-sh__kind"
+        hint={fits ? undefined : tr("print.kind_no_paper", { paper: paperTitle(paper) })}
         onClick={pick}
-      >
-        <b>{k.title}</b>
-        <small>{tr("labels.w_h_mm", { w: k.w, h: k.h })}</small>
-        <small>{k.desc}</small>
-      </button>
+      />
     );
   };
 
@@ -469,13 +466,16 @@ export function PrintExport({
               {labels.kind === "goods" && labels.byDoc && (
                 <div className="uk-sh__field">
                   <span className="uk-sh__lbl">{tr("print.label_qty")}</span>
-                  <div className="uk-seg2" role="radiogroup" aria-label={tr("print.label_qty")}>
-                    {[false, true].map((v) => (
-                      <button key={String(v)} type="button" role="radio" aria-checked={each === v} className="uk-seg2__opt" onClick={() => setEach(v)}>
-                        <span>{v ? tr("print.qty_each") : tr("print.qty_doc")}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <Segmented
+                    label={tr("print.label_qty")}
+                    value={each ? 1 : 0}
+                    options={[
+                      [0, tr("print.qty_doc")],
+                      [1, tr("print.qty_each")],
+                    ]}
+                    onChange={(v) => setEach(v === 1)}
+                    noDirty
+                  />
                 </div>
               )}
             </>
@@ -520,7 +520,7 @@ export function PrintExport({
           okLabel={tr("common.do_print")}
           pin={false}
           danger={false}
-          onConfirm={() => start(asking)}
+          onConfirm={async () => start(asking)}
           onClose={() => setAsking(null)}
         />
       )}

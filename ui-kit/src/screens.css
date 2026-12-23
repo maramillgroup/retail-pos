@@ -320,12 +320,6 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-sh__check[data-off] b { color: var(--muted); }
 /* «Вид этикетки» — плитки в два столбца. */
 .uk-sh__kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.uk-sh__kind { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-13); text-align: left; cursor: pointer; }
-.uk-sh__kind b { font-weight: 600; }
-.uk-sh__kind small { font-size: var(--text-12); line-height: 1.35; color: var(--muted); }
-.uk-sh__kind[aria-checked="true"] { border-color: var(--accent-ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-ink); color: var(--accent-soft-ink); }
-.uk-sh__kind[aria-checked="true"] small { color: inherit; }
-.uk-sh__kind:disabled { cursor: default; background: var(--neutral-soft); color: var(--muted); }
 .uk-sh__warn { padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--text-13); }
 .uk-sh__foot { flex: 0 0 auto; display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line-soft); background: var(--surface); }
 .uk-sh__foot > * { min-width: 160px; }

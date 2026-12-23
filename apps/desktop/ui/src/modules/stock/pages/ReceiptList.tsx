@@ -218,7 +218,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     const to = parseDmy(draft.to);
     // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
     return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
-  }, [draft]);
+  }, [draft, today]);
   useEffect(() => {
     if (!panel || !draftFilters) return;
     let live = true;
