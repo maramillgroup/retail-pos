@@ -145,8 +145,52 @@ async fn load_order(conn: &mut PgConnection, names: &[String]) -> AppResult<Vec<
     Ok(out)
 }
 
-/// Ключ строки для порядка внутри таблицы: UUID v7 растут со временем — строка, на которую ссылаются (исходный чек,
-/// исходная строка, родительский документ), создана раньше.
+/// Колонки, которыми таблица ссылается сама на себя (исходный чек, исходная строка, родительский документ), и колонки,
+/// на которые они ссылаются.
+async fn self_refs(conn: &mut PgConnection, name: &str) -> AppResult<Vec<(String, String)>> {
+    Ok(sqlx::query(
+        "SELECT a.attname::text AS child, p.attname::text AS parent FROM pg_constraint c
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+         JOIN pg_attribute p ON p.attrelid = c.confrelid AND p.attnum = c.confkey[1]
+         WHERE c.contype = 'f' AND c.conrelid = c.confrelid AND c.conrelid = $1::regclass",
+    )
+    .bind(name)
+    .fetch_all(conn)
+    .await?
+    .iter()
+    .map(|r| (r.get("child"), r.get("parent")))
+    .collect())
+}
+
+/// Строки, на которые ссылаются другие строки той же таблицы, — раньше них. По ключу этого не узнать: id чека создаёт
+/// окно программы, и он случайный.
+fn parents_first<'a>(rows: Vec<&'a Value>, refs: &[(String, String)]) -> Vec<&'a Value> {
+    let mut out = Vec::with_capacity(rows.len());
+    let mut waiting = rows;
+    while !waiting.is_empty() {
+        let ids: HashSet<(&str, &str)> = waiting
+            .iter()
+            .flat_map(|r| refs.iter().filter_map(|(_, p)| Some((p.as_str(), r.get(p)?.as_str()?))))
+            .collect();
+        let (later, ready): (Vec<&Value>, Vec<&Value>) = waiting.iter().partition(|r| {
+            refs.iter().any(|(c, p)| {
+                r.get(c)
+                    .and_then(Value::as_str)
+                    .is_some_and(|v| ids.contains(&(p.as_str(), v)))
+            })
+        });
+        // Кольцо ссылок — порядка нет, решает база.
+        if ready.is_empty() {
+            out.extend(later);
+            break;
+        }
+        out.extend(ready);
+        waiting = later;
+    }
+    out
+}
+
+/// Ключ строки для порядка внутри таблицы: UUID v7 растут со временем.
 fn order_key(row: &Value, pk: &[String]) -> String {
     pk.iter()
         .map(|c| row.get(c).map(Value::to_string).unwrap_or_default())
@@ -180,7 +224,8 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
             let s = tables::shape(&mut tx, name).await?;
             let mut rows: Vec<&Value> = t.rows.iter().collect();
             rows.sort_by_key(|r| order_key(r, &s.pk));
-            for r in rows {
+            let refs = self_refs(&mut tx, name).await?;
+            for r in parents_first(rows, &refs) {
                 tables::upsert(&mut tx, name, &s, r).await?;
             }
             tables::bump_identity(&mut tx, name, &s).await?;
@@ -443,4 +488,25 @@ async fn offline_test_start(
 async fn offline_test_stop(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<OfflineTest>> {
     st.net.set_closed(false)?;
     Ok(offline_test_of(&st.net))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn original_check_is_loaded_before_its_return() {
+        let refs = [("original_check_id".to_owned(), "id".to_owned())];
+        let rows = [
+            json!({ "id": "1", "original_check_id": "9" }),
+            json!({ "id": "2", "original_check_id": null }),
+            json!({ "id": "9", "original_check_id": null }),
+        ];
+        let ids: Vec<&str> = parents_first(rows.iter().collect(), &refs)
+            .iter()
+            .filter_map(|r| r["id"].as_str())
+            .collect();
+        assert_eq!(ids, ["2", "9", "1"]);
+    }
 }

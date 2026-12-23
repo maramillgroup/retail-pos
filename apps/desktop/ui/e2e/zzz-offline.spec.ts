@@ -30,6 +30,7 @@ async function start(context: BrowserContext, data: string): Promise<Program> {
     if (!child.stdout) return fail(new Error("нет вывода сервера ПК"));
     createInterface({ input: child.stdout }).on("line", (l) => {
       said.push(l);
+      if (l.includes('"ERROR"')) console.log(`сервер ПК: ${l}`);
       const port = /^RETAIL_LOCAL_LISTEN (\d+)$/.exec(l)?.[1];
       if (port) ok(`http://127.0.0.1:${port}`);
     });
