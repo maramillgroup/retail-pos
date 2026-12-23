@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { call, type Json } from "./demo-writeoffs";
-import { clickPost, pick, scanCode, typePin } from "./helpers";
+import { clickPost, pick, scanCode, skipLabels, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.6 (части 1–8): тесты действий. */
@@ -60,6 +60,9 @@ test("100, 101: у «Выбрано» — «Печать этикеток» и �
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
+  // Поиск остаётся от прошлых тестов, а у товара без остатка печатать нечего.
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
+  await expect(table.locator("tbody .uk-rowlink").nth(1)).toBeVisible();
   await table.getByRole("checkbox", { name: "Выбрать строку" }).first().check();
   const sel = page.locator(".uk-found__sel");
   await expect(sel).toContainText("Выбрано: 1");
@@ -73,7 +76,7 @@ test("100, 101: у «Выбрано» — «Печать этикеток» и �
   await table.getByRole("checkbox", { name: "Выбрать все строки на странице" }).click();
   await expect(sel).toContainText("Выбрано");
   await sel.getByRole("button", { name: "Печать этикеток" }).click();
-  await expect(page).toHaveURL(/#\/stock\/labels\?from=products/);
+  await skipLabels(page);
 });
 
 test("81: цена «от» больше «до» — красные поля, кнопка остаётся «Показать …» и фильтр не применяется", async ({ page }) => {
@@ -129,7 +132,7 @@ test("122: «Поделиться» на 640 px — лист вписан в ш�
   // Узкое окно: «Поделиться» — в «⋯ Ещё» (замечание 61 к b1.6).
   await page.getByRole("button", { name: "Ещё: фильтры, столбцы, поделиться" }).click();
   await page.getByRole("menuitem", { name: /^Поделиться/ }).click();
-  const prev = page.getByLabel("Предпросмотр");
+  const prev = page.getByLabel("Предварительный просмотр");
   await expect(prev).toBeVisible();
   // Лист виден целиком по ширине — уменьшен или помещается, но не обрезан.
   const sheet = await page.locator(".uk-sh__prev .uk-a4").boundingBox();
@@ -140,15 +143,6 @@ test("122: «Поделиться» на 640 px — лист вписан в ш�
   expect(foot?.y ?? 0).toBeGreaterThan(600);
   await page.locator(".uk-sh__foot").getByRole("button", { name: "Отмена" }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
-});
-
-test("126: пустой список этикеток — серый контур «Выберите товар» без выдуманных данных", async ({ page }) => {
-  await enter(page);
-  await page.evaluate(() => {
-    window.location.hash = "#/stock/labels?from=products";
-  });
-  await expect(page.locator(".uk-lbls__blank")).toHaveText("Выберите товар");
-  await expect(page.getByLabel("Превью этикетки")).not.toContainText("Название товара");
 });
 
 test("74: «Новое место» — подсказка полки у поля, без «——» в пустом коде", async ({ page }) => {
@@ -164,11 +158,11 @@ test("74: «Новое место» — подсказка полки у пол�
   await panel.getByRole("button", { name: "Отмена" }).click();
 });
 
-test("89: карточка товара — «Изменить», «Переоценить», «Этикетки» подписями", async ({ page }) => {
+test("89: карточка товара — «Изменить», «Переоценить» подписями", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Товары");
   await page.getByRole("table", { name: "Товары" }).locator("tbody .uk-rowlink").first().click();
-  for (const t of ["Изменить", "Переоценить", "Этикетки"]) await expect(page.locator(".uk-tb__text", { hasText: t })).toBeVisible();
+  for (const t of ["Изменить", "Переоценить"]) await expect(page.locator(".uk-tb__text", { hasText: t })).toBeVisible();
 });
 
 test("§8.6 «нет связи», 141–143, 313: данные остаются, в верхней полосе — красная точка «Нет связи · с ЧЧ:ММ» без плашки, связь вернулась — экран загружается сам", async ({ page }) => {
@@ -237,7 +231,7 @@ test("144: связь пропала на «Провести» с PIN — окн
   await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("img", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
   await dialog.getByLabel("PIN-код").fill("4821");
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await skipLabels(page);
   await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
   // Проведено один раз: в истории одна запись «Проведение», повторное проведение сервер не принимает.
   const history = (await call(page.request, "GET", `/stock/documents/${doc.id as string}/history`, { session })) as unknown as Json[];

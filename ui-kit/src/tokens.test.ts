@@ -201,7 +201,7 @@ describe("шрифты экрана и печати — только из ток
     const v = fs.readFileSync(`${proc.cwd()}/src/variants.css`, "utf8");
     const s = fs.readFileSync(`${proc.cwd()}/src/screens.css`, "utf8");
     expect(v).toMatch(/\.uk-lbl \{[^}]*font-variant-numeric: var\(--print-digits\)/);
-    expect(v).toMatch(/\.uk-scr-place-label__code \{[^}]*font-variant-numeric: var\(--print-digits\)/);
+    expect(v).toMatch(/\.uk-place-lbl__code \{[^}]*font-variant-numeric: var\(--print-digits\)/);
     expect(s).toMatch(/\.uk-a4 \{[^}]*font-variant-numeric: var\(--print-digits\)/);
   });
 });

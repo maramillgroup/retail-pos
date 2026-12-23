@@ -18,7 +18,6 @@ const TABS: [string, string][] = [
   ["revaluations", "Переоценка"],
   ["places", "Места хранения"],
   ["suppliers", "Поставщики"],
-  ["labels", "Печать этикеток"],
 ];
 const PINS: Record<string, [string, string]> = {
   Дарья: ["Дарья С. — Владелец", "4821"],
@@ -179,9 +178,6 @@ test.describe.serial("аудит экранов склада «как прода
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });
       // Строки не добавлены — пустой черновик удаляется сам при уходе с экрана (ADR-0031 п. 6), не копится.
-      // Печать этикеток без документа (LabelsFree).
-      await go(page, "#/stock/labels");
-      await screen(page, `Дарья · ${w} · Печать этикеток без документа`, { rows: false });
       // Экран входа: меню магазина → «Сменить пользователя».
       await page.locator(".uk-store__btn").first().click();
       await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();

@@ -3,6 +3,8 @@ import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import type { ApiError } from "./generated/ApiError";
 import type { NumberSettings } from "./generated/NumberSettings";
+import type { OutputInput } from "./generated/OutputInput";
+import type { PrintSettings } from "./generated/PrintSettings";
 import type { ReceiptSettings } from "./generated/ReceiptSettings";
 import type { CompanyInput } from "./generated/CompanyInput";
 import type { CompanyView } from "./generated/CompanyView";
@@ -109,7 +111,7 @@ import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 import { lang, tr } from "../i18n";
 
-export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   Confirmation,
   DocumentInput,
@@ -358,6 +360,11 @@ export const api = {
   /** Чек магазина: текст внизу, размер текста, логотип (замечание 376). */
   receiptSettings: (session: string) => request<ReceiptSettings>("GET", "/core/settings/receipt", { session }),
   saveReceiptSettings: (session: string, r: ReceiptSettings) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
+  /** Этикетки, метки и документы на А4 — для магазина (ADR-0049). */
+  printSettings: (session: string) => request<PrintSettings>("GET", "/core/settings/print", { session }),
+  savePrintSettings: (session: string, p: PrintSettings) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
+  /** Печать, файл, «Поделиться» — в журнал действий (ТЗ 10.1). */
+  output: (session: string, o: OutputInput) => request<undefined>("POST", "/core/output", { session }, o),
   company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
   saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
@@ -495,13 +502,13 @@ export const api = {
     request<DocumentView>("POST", `/stock/documents/${id}/unpost`, { session }, { confirmation, reason }),
   history: (session: string, id: string) => request<HistoryEntry[]>("GET", `/stock/documents/${id}/history`, { session }),
   labels: (session: string, id: string) => request<LabelItem[]>("GET", `/stock/documents/${id}/labels`, { session }),
-  /** Этикетки выбранных размеров без документа (макет LabelsFree). */
+  /** Этикетки выбранных размеров без документа. */
   labelsOf: (session: string, skuIds: string[], byStock = false) => request<LabelItem[]>("GET", `/stock/labels?skus=${skuIds.join(",")}${byStock ? "&by_stock=true" : ""}`, { session }),
   /** Поля видов этикеток, запомненные для магазина (ADR-0025 п. 5). */
   labelFields: (session: string) => request<LabelFields[]>("GET", "/stock/label-settings", { session }),
   saveLabelFields: (session: string, f: LabelFields) => request<LabelFields[]>("POST", "/stock/label-settings", { session }, f),
-  labelsPrinted: (session: string, id: string, count: number) =>
-    request<undefined>("POST", `/stock/documents/${id}/labels-printed`, { session }, { count }),
+  labelsPrinted: (session: string, id: string, count: number, printer: string | null) =>
+    request<undefined>("POST", `/stock/documents/${id}/labels-printed`, { session }, { count, printer }),
 
   product: (session: string, id: string) => request<ProductCard>("GET", `/catalog/products/${id}`, { session }),
   barcode: (session: string, code: string) => request<BarcodeLookup>("GET", `/catalog/barcodes/${encodeURIComponent(code)}`, { session }),

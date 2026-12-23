@@ -58,38 +58,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .stepper__btn:disabled { opacity: 0.4; cursor: default; }
 .stepper__value { min-width: 28px; text-align: center; font-weight: 600; }
 
-/* Печать этикеток (макеты Labels, LabelsPromo, LabelsFree; ADR-0025). */
-.uk-lbls { display: flex; flex-direction: column; gap: var(--space-4); }
-.uk-lbls__find { width: 100%; min-height: 52px; box-sizing: border-box; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; font-size: var(--paper-text-13); background: var(--surface); color: var(--ink); }
-.uk-lbls__step { display: flex; flex-direction: column; gap: 12px; }
-.uk-lbls__h2 { margin: 0; font-size: var(--paper-text-13); font-weight: 700; }
-.uk-lbls__srcline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink-2); font-size: var(--paper-text-13); }
-.uk-lbls__tools { display: inline-flex; align-items: center; gap: 12px; }
-.uk-lbls__warn { font-size: var(--paper-text-13); color: var(--warn); }
-.uk-lbls__blank { width: 220px; max-width: 100%; aspect-ratio: 58 / 40; border: 2px dashed var(--line-strong); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: var(--paper-text-13); box-sizing: border-box; }
-.uk-lbls__name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer; }
-.uk-lbls__code { font-family: var(--font-mono); }
-.uk-lbls__empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; text-align: center; color: var(--ink-2); }
-.uk-lbls__empty b { color: var(--ink); font-size: var(--paper-text-13); }
-/* Восемь видов — сетка 4 × 2, на узком окне 2 × 4 (замечания 45, 68 к b1.2). */
-.uk-lbls__kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.uk-lbls__setup { display: flex; flex-wrap: wrap; gap: 24px; padding: 20px; align-items: flex-start; }
-.uk-lbls__opts { flex: 1 1 420px; display: flex; flex-direction: column; gap: 12px; }
-.uk-lbls__label { font-size: var(--paper-text-13); font-weight: 600; }
-.uk-lbls__hint { font-size: var(--paper-text-13); color: var(--muted); }
-.uk-lbls__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
-.uk-lbls__field { display: flex; align-items: center; gap: 12px; font-size: var(--paper-text-13); cursor: pointer; }
-.uk-lbls__field input { width: 22px; height: 22px; accent-color: var(--accent); }
-.uk-lbls__printer { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 12px; font-size: var(--paper-text-13); color: var(--ink-2); }
-.uk-lbls__printer select { width: 100%; min-width: 0; text-overflow: ellipsis; min-height: 44px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 12px; font: inherit; background: var(--surface); color: var(--ink); }
-.uk-lbls__printer .uk-pick { width: 100%; min-width: 0; }
-.uk-lbls__printer .uk-pick__btn { width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 44px; }
-/* Превью — в масштабе макета: 5 px на мм (1 мм = 3,78 px CSS). */
+/* Этикетка в предпросмотре — в масштабе макета: 5 px на мм (1 мм = 3,78 px CSS). */
 .uk-lbls__zoom { zoom: 1.3229; }
-.uk-lbls__preview { flex: 0 1 auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; border-radius: var(--radius-lg); background: var(--neutral-soft); text-align: center; }
-.uk-lbls__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: var(--paper-text-13); }
-@media (max-width: 900px) { .uk-lbls__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .uk-lbls__fields { grid-template-columns: minmax(0, 1fr); } .uk-lbls__printer { grid-template-columns: minmax(0, 1fr); } }
 
 /* Этикетка — как превью в макете Labels, в мм (превью макета — 5 px на мм). Чёрное на белом в любой теме. */
 .uk-lbl { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.8mm; padding: 2mm 2.4mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); font-family: var(--font); font-variant-numeric: var(--print-digits); line-height: 1.2; flex: 0 0 auto; text-align: left; }
@@ -148,24 +118,21 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 @media print {
   .uk-print-area--sheet .uk-a4 { box-shadow: none; max-width: none; width: auto; aspect-ratio: auto; padding: 0 !important; font-size: var(--print-text); }
   .uk-print-area--sheet .uk-a4 th, .uk-print-area--sheet .uk-a4 td { font-size: var(--print-table); }
+  /* «История изменений», «Фото товаров» — отдельными листами (ADR-0049). */
+  .uk-print-area--sheet .uk-a4 + .uk-a4 { break-before: page; }
 }
 
-/* Метки мест (ADR-0016): крупный код места и Code128 «L» + код; принтер этикеток — метка на страницу. */
-.uk-print-area--places { color: var(--paper-ink); }
-.uk-scr-place-label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2mm; box-sizing: border-box; break-inside: avoid; }
-.uk-scr-place-label--58x40 { width: 58mm; height: 40mm; }
-.uk-scr-place-label--100x50 { width: 100mm; height: 50mm; }
-.uk-scr-place-label__code { font-family: var(--font); font-variant-numeric: var(--print-digits); font-weight: 800; letter-spacing: 0.03em; line-height: 1; }
-.uk-scr-place-label--58x40 .uk-scr-place-label__code { font-size: var(--print-place-s); }
-.uk-scr-place-label--100x50 .uk-scr-place-label__code { font-size: var(--print-place-l); }
+/* Метка места (ADR-0016, ADR-0049): крупный код места, описание и Code128; в мм, как этикетка. */
+.uk-place-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6mm; padding: 2mm 3mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
+.uk-place-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
+.uk-place-lbl__code { font-family: var(--font); font-variant-numeric: var(--print-digits); font-weight: 800; letter-spacing: 0.03em; line-height: 1; font-size: var(--print-place-s); }
+.uk-place-lbl--100x70 .uk-place-lbl__code { font-size: var(--print-place-l); }
+.uk-place-lbl__desc { font-size: var(--label-text-m); line-height: 1.2; }
+.uk-place-lbl--100x70 .uk-place-lbl__desc { font-size: var(--label-text-l); }
 @media print {
-  .uk-print-area--places.print-area--label .uk-scr-place-label { break-after: page; }
-  .uk-print-area--places.print-area--label .uk-scr-place-label:last-child { break-after: auto; }
   /* Как у этикеток: метка на 0,15 мм ниже страницы, иначе после каждой — пустая страница. */
-  .uk-print-area--places.print-area--label .uk-scr-place-label--58x40 { height: 39.85mm; }
-  .uk-print-area--places.print-area--label .uk-scr-place-label--100x50 { height: 49.85mm; }
-  .uk-print-area--places.print-area--a4 { display: flex; flex-wrap: wrap; gap: 2mm; width: 190mm; }
-  .uk-print-area--places.print-area--a4 .uk-scr-place-label { border: 0.2mm dashed var(--paper-line); }
+  .uk-print-area--thermal .uk-place-lbl { height: calc(var(--lbl-h) - 0.15mm) !important; break-after: page; }
+  .uk-print-area--thermal .uk-place-lbl:last-child { break-after: auto; }
 }
 /* Список списаний (макет Writeoff): товары — по строке на товар; сумма — себестоимость со знаком минус. */
 .uk-wo-items { display: flex; flex-direction: column; gap: 4px; }
@@ -399,6 +366,7 @@ div.imp-step { cursor: default; }
 /* Ошибка под полем настроек — с края поля, как подсказка, без отступа боковой панели (замечание 305). */
 /* Ошибка под полем настроек — красная, а не серая подсказка (замечание 337). */
 .uk-set-row__hint.uk-sp__err { margin-left: 0; color: var(--danger); }
+.uk-set-chk { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-14); color: var(--ink); }
 .uk-set-units { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-14); color: var(--ink); }
 .uk-set-card__foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); }
 @media (max-width: 760px) { .uk-set-row { grid-template-columns: minmax(0, 1fr); } .uk-set-row__hint { grid-column: 1; } }

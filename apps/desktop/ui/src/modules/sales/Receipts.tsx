@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, ListScreen, PickList, StatusPill, formatMoney, plural, type Column, type SortState, filtersDiffer } from "@retail/ui-kit";
+import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, ListScreen, PickList, StatusPill, formatMoney, plural, sortRows, dmy, todayIso, formatDateTime, type Column, type SortState, filtersDiffer } from "@retail/ui-kit";
 import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/client";
 import { useLink } from "../../api/link";
+import { PrintExport, listForm } from "../print/PrintExport";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { tr, trForms } from "../../i18n";
 
@@ -39,6 +40,8 @@ const label = (list: [string, string][], v: string) => list.find(([k]) => k === 
 /** «№ 418», возврат — своя серия «№ 412‑В» (замечание 276). */
 export const receiptNo = (kind: string, n: number | null) => `№ ${n ?? ""}${kind === "return" ? tr("common.return_suffix") : ""}`;
 
+const signedMoney = (n: number) => (n < 0 ? `−${formatMoney(-n)}` : formatMoney(n));
+
 /** «12:40» сегодня, «вчера 18:44», раньше — «23.11, 17:05» (макет Trade). */
 export function receiptTime(iso: string, now = new Date()): string {
   const at = new Date(iso);
@@ -54,7 +57,7 @@ export function receiptTime(iso: string, now = new Date()): string {
  * скану штрихкода чека, «Фильтры» (Период, Тип, Продавец, Оплата) и таблетки; строка целиком открывает чек. Канал
  * продаж — «Магазин»: сайт и соцсети — этап 2.
  */
-export function Receipts({ session, onLock }: { session: string; onLock: (reason: string | null) => void }) {
+export function Receipts({ session, storeName, onLock }: { session: string; storeName: string; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(DEFAULTS);
@@ -62,6 +65,7 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<ReceiptList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
   const [tick, setTick] = useState(0);
   // ⚙ столбцов, сортировка и выбор строк — как в «Товарах» (замечание 370).
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -127,6 +131,21 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
   ];
   const [view, saveView] = useStoredView("sales.receipts", columns);
   const chosen = rows.filter((r) => selected.has(r.id));
+  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<ReceiptRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
+  const sheetRows = sortRows(chosen.length ? chosen : rows, columns, sort);
+  const subtitle = chosen.length ? tr("sales.checks_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, CHECKS) }), ...chips.map((c) => c.label)].join(" · ");
+  const signed = sheetRows.reduce((n, r) => n + (r.kind === "return" ? -r.total : r.total), 0);
+  const cellText = (key: string, r: ReceiptRow): string =>
+    ({
+      no: receiptNo(r.kind, r.number),
+      at: formatDateTime(r.at),
+      kind: r.kind === "return" ? tr("common.return") : tr("common.sale"),
+      items: [...r.items, ...(r.more > 0 ? [tr("common.and_more", { more: r.more })] : [])].join(", "),
+      seller: r.seller ?? "—",
+      pay: PAY_TEXT[r.pay] ?? "—",
+      channel: tr("sales.store"),
+      sum: signedMoney(r.kind === "return" ? -r.total : r.total),
+    })[key] ?? "";
   return (
     <ListScreen
       offline={link.offline}
@@ -153,6 +172,8 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
             onReset={() => saveView(null)}
           />
         ),
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
       }}
       filters={
         open && (
@@ -201,6 +222,31 @@ export function Receipts({ session, onLock }: { session: string; onLock: (reason
         setSearch("");
         setFilters({ ...DEFAULTS, days: "0" });
       }}
+      after={
+        share && (
+          <PrintExport
+            session={session}
+            storeName={storeName}
+            title={tr("sales.checks")}
+            subtitle={subtitle}
+            forms={[
+              listForm({
+                title: tr("sales.checks"),
+                subtitle,
+                selected: chosen.length > 0,
+                fileName: tr("sales.checks_file", { today: dmy(todayIso()) }),
+                table: {
+                  head: shown.map((c) => c.title),
+                  rows: sheetRows.map((r) => shown.map((c) => cellText(c.key, r))),
+                  total: view.hidden.includes("sum") ? undefined : shown.map((c, i) => (c.key === "sum" ? signedMoney(signed) : i === 0 ? tr("kit.total") : "")),
+                },
+              }),
+            ]}
+            onError={setError}
+            onClose={() => setShare(false)}
+          />
+        )
+      }
     >
       <DataTable
         caption={tr("sales.checks")}

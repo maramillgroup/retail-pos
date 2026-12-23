@@ -3,7 +3,7 @@ import type { DocKind, UnitView } from "../../api/client";
 import { tr, trForms } from "../../i18n";
 
 /** Вкладки раздела «Склад» в вехе В1 (ТЗ 9.4); инвентаризация — веха В4. */
-export type StockTab = DocKind | "products" | "labels" | "suppliers" | "places";
+export type StockTab = DocKind | "products" | "suppliers" | "places";
 
 export interface KindInfo {
   kind: DocKind;
@@ -85,7 +85,7 @@ export function stockRoute(hash: string): StockRoute {
   // Параметры после «?» (например, `#/stock/receipts?supplier=…`) — для фильтров списка, не для вкладки.
   const parts = hash.replace(/^#\/?/, "").split("?")[0].split("/");
   // «Склад» без вкладки — «Товары», первая вкладка раздела (макет SectionTabs).
-  const tab = (["products", "receipts", "writeoffs", "revaluations", "labels", "suppliers", "places"] as const).find((t) => t === parts[1]) ?? "products";
+  const tab = (["products", "receipts", "writeoffs", "revaluations", "suppliers", "places"] as const).find((t) => t === parts[1]) ?? "products";
   return { tab, id: parts[2] || null, sub: parts[3] || undefined };
 }
 

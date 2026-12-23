@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickPost, pick, resetViews, scanCode, shots, typePin, docMenu } from "./helpers";
+import { clickPost, openLabels, pick, printHtml, resetViews, scanCode, shots, skipLabels, typePin, docMenu } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -45,7 +45,9 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.getByLabel("PIN-код").fill(pin);
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // После прихода окно печати открывается само на этикетках (ADR-0049).
+    if (title === "Провести приход") await skipLabels(page);
+    else await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText(done);
   };
 
@@ -99,17 +101,19 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await shots(page, "b1-01-receipt-manual-posted");
 
     // Этикетки по приходу: 4 штуки (по одной на пару), печать отмечается в документе.
-    await page.getByRole("link", { name: "Печать этикеток" }).click();
-    await expect(page.getByText("К печати: 4")).toBeVisible();
-    await shots(page, "b1-02-labels");
     // Термопринтер (Xprinter через драйвер системы): страница = этикетка, поля 0. Для 58×40 и 40×30 — PDF печати:
     // размер каждой страницы в мм, страниц столько, сколько этикеток, содержимое не выходит за край.
     const { writeFileSync, mkdirSync } = await import("node:fs");
     mkdirSync("e2e/screenshots/acceptance", { recursive: true });
     const report: Record<string, unknown> = {};
     for (const [title, w, h] of [["Классика", 58, 40], ["Компактная", 40, 30]] as const) {
-      await page.getByRole("radio", { name: new RegExp(`^${title}`) }).click();
-      await expect(page.getByText(`К печати: 4 этикетки · ${title} ${w} × ${h} мм`)).toBeVisible();
+      await page.evaluate((p) => window.localStorage.setItem("retail.label_paper", p), `${w}x${h}`);
+      const dialog = await openLabels(page);
+      await dialog.getByRole("radio", { name: new RegExp(`^${title}`) }).click();
+      await expect(dialog).toContainText("К печати: 4 этикетки");
+      await shots(page, `b1-02-labels-${w}x${h}`);
+      // То, что ушло на принтер, — снова на страницу, чтобы измерить и сохранить в PDF.
+      await page.evaluate((x) => document.body.insertAdjacentHTML("beforeend", x), await printHtml(page));
       await page.emulateMedia({ media: "print" });
       const boxes = await page.locator(".uk-print-area .uk-lbl").evaluateAll((els) =>
         els.map((el) => {
@@ -121,9 +125,9 @@ test.describe.serial("приёмка В1: приход → этикетки → 
           return { w: (r.width * 25.4) / 96, h: (r.height * 25.4) / 96, over };
         }),
       );
-      await page.addStyleTag({ content: `@page { size: ${w}mm ${h}mm; margin: 0; }` });
       const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
       await page.emulateMedia({ media: "screen" });
+      await page.evaluate(() => document.querySelector(".uk-print-area")?.remove());
       writeFileSync(`e2e/screenshots/acceptance/labels-${w}x${h}.pdf`, pdf);
       const text = pdf.toString("latin1");
       const pages = [...text.matchAll(/\/Type\s*\/Page[^s]/g)].length;
@@ -142,12 +146,8 @@ test.describe.serial("приёмка В1: приход → этикетки → 
       }
     }
     writeFileSync("e2e/screenshots/acceptance/labels-print.json", JSON.stringify(report, null, 1));
-    await page.getByRole("radio", { name: /^Классика/ }).click();
-    await page.evaluate(() => {
-      window.print = () => undefined;
-    });
-    await page.getByRole("button", { name: "Печать · 4" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 4" })).toBeVisible();
+    await page.evaluate(() => window.localStorage.setItem("retail.label_paper", "58x40"));
+    await expect(page.getByRole("table", { name: "История документа" })).toContainText("4 этикетки");
   });
 
   test("старший продавец: приход из Excel — A-124 37 × 1 по 14 000 ₸ и новый товар; скан размера открывает карточку", async () => {

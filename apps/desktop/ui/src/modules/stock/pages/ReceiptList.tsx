@@ -3,33 +3,24 @@ import {
   formatDateTime,
   formatDate,
   SelectBox,
-  buildXlsx,
   Button,
   ColumnsMenu,
   DataTable,
   dmy,
   DOC_STATUS,
   DocStatus,
-  outputFile,
   FilterField,
   FilterPanel,
   formatMoney,
   FoundLine,
-  outputSheet,
   Pager,
   parseDmy,
   periodError,
   PeriodField,
   plural,
   PlusButton,
-  ShareDialog,
-  ShareSheet,
-  sheetPaper,
   todayIso,
-  XLSX_MIME,
-  type Cell,
   type Column,
-  type ShareSettings,
   sortRows,
   ListScreen,
   filtersDiffer,
@@ -42,7 +33,8 @@ import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, hashParam, stockHref, type Units, qtyText, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
-import { PrintArea } from "../../../app/PrintArea";
+import { labelsOfDocs } from "../../print/model";
+import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr } from "../../../i18n";
 
 /**
@@ -159,7 +151,6 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const [creating, setCreating] = useState(false);
   const [units, setUnits] = useState<Units>(new Map());
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
@@ -227,7 +218,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     const to = parseDmy(draft.to);
     // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
     return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
-  }, [draft]);
+  }, [draft, today]);
   useEffect(() => {
     if (!panel || !draftFilters) return;
     let live = true;
@@ -373,8 +364,6 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         c.key === "types"
         ? d.type_qty.map((t) => `${t.name} ${qtyText(units, t.qty, t.unit_code)}`).join(" · ") || "—"
         : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
-  const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
-    c.key === "cost" ? (d.total_cost === null ? null : d.total_cost / 100) : c.key === "price" ? d.total_sale / 100 : cellText(c, d);
   const subtitle = `${chosen.length ? tr("pages.selected_receipts") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
@@ -395,29 +384,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     : undefined;
   const fileBase = tr("pages.receipts_file", { today: dmy(today) });
 
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      const bytes = buildXlsx(
-        tr("common.receipts"),
-        shown.map((c) => c.title),
-        sheetRows.map((d) => shown.map((c) => cellValue(c, d))),
-        tr("pages.receipts_subtitle", { subtitle }),
-      );
-      outputFile(s, s.fileName, bytes, XLSX_MIME);
-      return;
-    }
-    // Печать и PDF — окно печати системы (PDF — «Сохранить как PDF» в нём; файлом PDF — веха В8, ТЗ 10.2).
-    setPrinting(s);
-  };
-
-  useEffect(() => {
-    if (!printing) return;
-    const t = window.setTimeout(() => {
-      outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), () => setPrinting(null), setError);
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, [printing]);
+  // Этикетки — только у проведённых из выбранных (ADR-0049).
+  const posted = chosen.filter((d) => d.status === "posted").map((d) => d.id);
 
   const totals = data ? docListTotals(units, FORMS, data, data.total_cost !== null && seeCost ? tr("common.for_total", { totalCost: formatMoney(data.total_cost) }) : null) : null;
   const foundRest = totals?.rest ?? [];
@@ -525,50 +493,37 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       } : undefined}
       after={
         <>
-{share && (
-        <ShareDialog
-          title={tr("common.receipts")}
-          subtitle={subtitle}
-          defaultFileName={fileBase}
-          canExcel
-          also={can(env, "stock.labels.print") ? [{ label: tr("common.labels"), icon: "tag", onClick: () => void (window.location.hash = stockHref("labels")) }] : undefined}
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
+          {share && (
+            <PrintExport
+              session={env.session}
               storeName={env.me.store_name}
-              storeLine=""
               title={tr("common.receipts")}
               subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              total={sheetTotal}
-              summary={sheetNote}
-              stamp
-              date={dmy(today)}
-              sheetName={tr("common.receipts")}
+              forms={[
+                listForm({
+                  title: tr("common.receipts"),
+                  subtitle,
+                  selected: chosen.length > 0,
+                  fileName: fileBase,
+                  table: {
+                    head: shown.map((c) => c.title),
+                    rows: sheetRows.map((d) => shown.map((c) => cellText(c, d))),
+                    total: sheetTotal,
+                    counted: sheetRows.map((d) => d.status === "posted"),
+                    summary: sheetNote,
+                  },
+                }),
+              ]}
+              labels={
+                can(env, "stock.labels.print")
+                  ? { kind: "goods", byDoc: true, load: () => labelsOfDocs(env.session, posted), disabled: posted.length ? undefined : tr("print.select_receipts") }
+                  : undefined
+              }
+              onPrinted={() => void load()}
+              onError={setError}
+              onClose={() => setShare(false)}
             />
           )}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="uk-print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            <ShareSheet
-              settings={printing}
-              storeName={env.me.store_name}
-              storeLine=""
-              title={tr("common.receipts")}
-              subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              total={sheetTotal}
-              summary={sheetNote}
-              stamp
-              date={dmy(today)}
-            />
-          </PrintArea>}
         </>
       }
     >

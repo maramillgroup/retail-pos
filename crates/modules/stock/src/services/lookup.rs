@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use contracts::Permission;
-use contracts::stock::{HistoryEntry, LabelFields, LabelItem, LabelSize, StockProduct, StockSku};
+use contracts::stock::{HistoryEntry, LabelFields, LabelItem, LabelSize, LabelsPrinted, StockProduct, StockSku};
 use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use uuid::Uuid;
@@ -86,6 +86,12 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
             confirmed_by: h.confirmed_by,
             comment: h.comment,
             labels: h.labels,
+            printer: h
+                .changes
+                .as_ref()
+                .and_then(|c| c.get("printer"))
+                .and_then(|x| x.as_str())
+                .map(str::to_owned),
         })
         .collect())
 }
@@ -293,30 +299,45 @@ async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) ->
         .collect())
 }
 
-/// Виды этикеток и поля (ADR-0025); ключ настроек магазина — по магазину.
-const LABEL_KINDS: [&str; 8] = [
-    "classic", "bigPrice", "box", "promo", "showcase", "shop", "compact", "mini",
-];
-const LABEL_FIELDS: [&str; 11] = [
-    "shop", "name", "sku", "color", "mat", "maker", "season", "size", "range", "place", "code",
+/// Поля этикеток (ADR-0025); ключ настроек магазина — по магазину.
+const LABEL_FIELDS: [&str; 12] = [
+    "shop", "name", "sku", "color", "mat", "maker", "season", "size", "price", "range", "place", "code",
 ];
 
+/// Поля вместе с «Ценой» (ADR-0049); до b1.14 цена полем не была — прежний набор лежит под [`old_settings_key`].
 fn settings_key(store: Uuid) -> String {
+    format!("labels.fields.price:{store}")
+}
+
+fn old_settings_key(store: Uuid) -> String {
     format!("labels.fields:{store}")
+}
+
+/// Запомненные поля; набор до b1.14 дополняется «Ценой» — кроме видов, где цены не было («На коробку», «Мини»).
+async fn stored_fields(conn: &mut sqlx::PgConnection, store: Uuid) -> AppResult<Vec<LabelFields>> {
+    if let Some(v) = module_core::settings::get(conn, &settings_key(store)).await? {
+        return Ok(serde_json::from_value(v).unwrap_or_default());
+    }
+    let old = module_core::settings::get(conn, &old_settings_key(store)).await?;
+    let mut all: Vec<LabelFields> = old.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    for f in all.iter_mut().filter(|f| f.kind != "box" && f.kind != "mini") {
+        f.fields.push("price".to_owned());
+    }
+    Ok(all)
 }
 
 /// Поля этикеток, запомненные для магазина: только виды, у которых их меняли; остальные — по умолчанию вида.
 pub async fn label_fields(db: &Db, ctx: &Ctx) -> AppResult<Vec<LabelFields>> {
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let v = module_core::settings::get(&mut tx, &settings_key(store)).await?;
+    let all = stored_fields(&mut tx, store).await?;
     tx.commit().await?;
-    Ok(v.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+    Ok(all)
 }
 
 /// Запомнить поля вида для магазина (ADR-0025 п. 5).
 pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult<Vec<LabelFields>> {
-    if !LABEL_KINDS.contains(&f.kind.as_str()) {
+    if !module_core::settings::LABEL_KINDS.contains(&f.kind.as_str()) {
         return Err(AppError::Validation(i18n::tr("label-kind-unknown").into()));
     }
     if let Some(bad) = f.fields.iter().find(|x| !LABEL_FIELDS.contains(&x.as_str())) {
@@ -325,11 +346,7 @@ pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult
     let store = ctx.device()?.store_id;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let key = settings_key(store);
-    let mut all: Vec<LabelFields> = module_core::settings::get(&mut tx, &key)
-        .await?
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
+    let mut all = stored_fields(&mut tx, store).await?;
     let mut fields: Vec<String> = LABEL_FIELDS
         .iter()
         .filter(|x| f.fields.iter().any(|y| y == *x))
@@ -344,13 +361,13 @@ pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult
         }),
     }
     let value = serde_json::to_value(&all).map_err(|e| AppError::Internal(e.to_string()))?;
-    module_core::settings::put(&mut tx, ctx.tenant_id, &key, &value, by).await?;
+    module_core::settings::put(&mut tx, ctx.tenant_id, &settings_key(store), &value, by).await?;
     tx.commit().await?;
     Ok(all)
 }
 
 /// «Этикетки напечатаны» у прихода или переоценки; печать пишется в аудит.
-pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> AppResult<()> {
+pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, p: &LabelsPrinted) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let t = docs::lock(&mut tx, id)
         .await?
@@ -361,6 +378,8 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> Ap
     if h.status != "posted" {
         return Err(AppError::Validation(i18n::tr("labels-after-posting").into()));
     }
+    let printer = p.printer.as_deref().map(str::trim).filter(|x| !x.is_empty());
+    let printer: Option<String> = printer.map(|x| x.chars().take(100).collect());
     docs::set_labels_printed(&mut tx, id, now_micros()).await?;
     record(
         &mut tx,
@@ -368,7 +387,7 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> Ap
         id,
         Action::Print,
         Confirmed::None,
-        serde_json::json!({ "labels": count }),
+        serde_json::json!({ "labels": p.count, "printer": printer }),
         None,
     )
     .await?;

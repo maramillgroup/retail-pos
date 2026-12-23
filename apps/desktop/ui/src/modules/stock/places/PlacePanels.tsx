@@ -5,7 +5,7 @@ import { tr } from "../../../i18n";
 
 /**
  * Панели экрана «Места хранения» (макет Places, ADR-0016): место (новое и правка) с кодом, который собирается
- * сам, меткой и «На этом месте»; «Новый стеллаж» — места по числу полок; «Печать меток».
+ * сам, меткой и «На этом месте»; «Новый стеллаж» — места по числу полок.
  */
 
 const RACK_RULES: NumberRules = { decimals: 0, min: 1, max: 999 };
@@ -294,7 +294,7 @@ export function RackPanel({
     try {
       const z = zone === "+" ? (await zoneId(session, zone, newZone)).id : zone;
       const created = await api.createRack(session, { zone_id: z, rack: rackNo, shelves: n, description: description.trim() || null });
-      onSaved(tr("places.places_created", { created: created.length, print: print ? tr("places.marks_sent_suffix") : "" }), created.map((c) => c.id), print);
+      onSaved(tr("places.places_created", { created: created.length }), created.map((c) => c.id), print);
     } catch (e) {
       setError(e instanceof Error ? e.message : tr("places.places_create_failed"));
     } finally {
@@ -338,68 +338,6 @@ export function RackPanel({
         <input type="checkbox" checked={print} onChange={(e) => setPrint(e.target.checked)} />
         {tr("places.print_marks_now")}
       </label>
-    </FormPanel>
-  );
-}
-
-export type LabelSize = "58x40" | "100x50";
-export type LabelPrinter = "label" | "a4";
-
-export function PrintPanel({
-  zones,
-  rows,
-  onPrint,
-  onClose,
-}: {
-  zones: ZoneView[];
-  rows: PlaceRow[];
-  onPrint: (rows: PlaceRow[], size: LabelSize, printer: LabelPrinter) => void;
-  onClose: () => void;
-}) {
-  const [which, setWhich] = useState("all");
-  const [size, setSize] = useState<LabelSize>("58x40");
-  const [printer, setPrinter] = useState<LabelPrinter>("label");
-  const chosen = which === "all" ? rows : which === "new" ? rows.filter((r) => !r.place.label_printed) : rows.filter((r) => r.zone_id === which);
-  return (
-    <FormPanel
-      title={tr("places.print_marks")}
-      onClose={onClose}
-      primary={{ label: tr("places.print_chosen", { chosen: chosen.length }), disabled: chosen.length === 0, onClick: () => onPrint(chosen, size, printer) }}
-    >
-      <PanelRow label={tr("places.which_places")}>
-        {(id) => (
-          <SelectBox id={id} value={which} onChange={(e) => setWhich(e.target.value)}>
-            <option value="all">{tr("places.all_places")} {rows.length}</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {tr("places.zone")} {z.letter} — {z.name}
-              </option>
-            ))}
-            <option value="new">{tr("places.only_new")}</option>
-          </SelectBox>
-        )}
-      </PanelRow>
-      <PanelRow label={tr("places.mark_size")}>
-        {(id) => (
-          <SelectBox id={id} value={size} onChange={(e) => setSize(e.target.value as LabelSize)}>
-            <option value="58x40">{tr("places.mark_58")}</option>
-            <option value="100x50">{tr("places.mark_100")}</option>
-          </SelectBox>
-        )}
-      </PanelRow>
-      <PanelRow label={tr("common.printer")}>
-        {(id) => (
-          <SelectBox id={id} value={printer} onChange={(e) => setPrinter(e.target.value as LabelPrinter)}>
-            <option value="label">{tr("places.label_printer")}</option>
-            <option value="a4">{tr("places.regular_printer")}</option>
-          </SelectBox>
-        )}
-      </PanelRow>
-      <span className="uk-sp__note">{tr("places.mark_note")}</span>
-      <div className="uk-place-label">
-        <Code128 value={`L${chosen[0]?.place.code ?? "A1"}`} />
-        <span className="uk-place-label__code">{chosen[0]?.place.code ?? "A1"}</span>
-      </div>
     </FormPanel>
   );
 }

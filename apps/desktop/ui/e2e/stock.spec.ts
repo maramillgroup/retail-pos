@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, closePanel, labelPair, pair, pick, printShot, scanCode, shots, typePin, docMenu } from "./helpers";
+import { clickPost, closePanel, openLabels, pair, pick, printHtml, printShot, scanCode, shots, skipLabels, typePin, docMenu } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -228,7 +228,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(dialog.getByRole("alert")).toContainText("Неверный PIN-код");
     await dialog.getByLabel("PIN-код").fill("4821");
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // После проведения — сразу окно печати на этикетках (ADR-0049; «Настройки › Печать»: «Спрашивать»).
+    await skipLabels(page);
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
     await expect(page.getByText("Остатки увеличены, товары в продаже.")).toBeVisible();
     const history = page.getByRole("table", { name: "История документа" });
@@ -324,17 +325,18 @@ test.describe.serial("склад: приход, этикетки, списани
   });
 
   test("этикетки по приходу: 5 штук, печать отмечается в документе", async () => {
-    await page.getByRole("link", { name: "Печать этикеток" }).click();
-    await expect(page.getByRole("heading", { name: "Печать этикеток" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Этикетки к печати" }).getByRole("row")).toHaveCount(3);
-    await expect(page.getByText("К печати: 5")).toBeVisible();
-    await expect(page.getByRole("img", { name: /Штрихкод 2\d{12}/ }).first()).toBeVisible();
+    // Отдельной кнопки и экрана этикеток нет: этикетки — печатная форма в «Печать и экспорт».
+    await expect(page.getByRole("link", { name: "Печать этикеток" })).toHaveCount(0);
+    const labels = await openLabels(page);
+    await expect(labels.locator(".uk-lbl")).toHaveCount(5);
+    await expect(labels.getByRole("img", { name: /Штрихкод 2\d{12}/ }).first()).toBeVisible();
+    await expect(labels).toContainText("К печати: 5 этикеток");
+    // «По одной на размер» — без повторов; обратно — по количеству в документе.
+    await labels.getByRole("radio", { name: "По одной на размер" }).click();
+    await expect(labels).toContainText("К печати: 2 этикетки");
+    await labels.getByRole("radio", { name: "По количеству в документе" }).click();
     await shots(page, "09-labels");
-    await page.evaluate(() => {
-      window.print = () => undefined;
-    });
-    await page.getByRole("button", { name: "Печать · 5" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 5" })).toBeVisible();
+    expect((await printHtml(page)).match(/class="uk-lbl /g)).toHaveLength(5);
 
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
@@ -377,6 +379,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" })).toHaveText("1");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     const share = page.getByRole("dialog", { name: "Приходы" });
+    await share.getByRole("radio", { name: "Сохранить" }).click();
     await share.getByRole("radio", { name: "Excel" }).click();
     const download = page.waitForEvent("download");
     await share.getByRole("button", { name: "Сохранить", exact: true }).click();
@@ -730,7 +733,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
     await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d\.\d{4} в \d\d:\d\d: ошибка в цене$/);
     const history = page.getByRole("table", { name: "История документа" });
-    await expect(history.getByRole("row").filter({ hasText: "Печать этикеток" })).toContainText("5 пар");
+    await expect(history.getByRole("row").filter({ hasText: "Печать этикеток" })).toContainText("5 этикеток");
     await expect(history.getByRole("row").last()).toContainText("Отмена проведения");
     await expect(history.getByRole("row").last()).toContainText("ошибка в цене");
     await shots(page, "13-receipt-unposted");
@@ -815,6 +818,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(share).toContainText(/Период: \d\d\.\d\d\.\d{4}–\d\d\.\d\d\.\d{4} · 3 переоценки/);
     await pair(page, "RevalueList", "04-share");
     await pair(page, "RevalueList", "06-share-save");
+    await share.getByRole("radio", { name: "Сохранить" }).click();
     await share.getByRole("radio", { name: "Excel" }).click();
     const download = page.waitForEvent("download");
     await share.getByRole("button", { name: "Сохранить", exact: true }).click();
@@ -868,13 +872,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
     const share = page.getByRole("dialog", { name: "Переоценка № 3" });
-    await expect(share.getByRole("checkbox", { name: "Акт переоценки" })).toBeChecked();
+    await expect(share.getByRole("radio", { name: "Акт переоценки" })).toBeChecked();
     await pair(page, "RevalueDoc", "04-share");
-    // Расширение — рядом с полем, имя набирается без «.pdf» после каждой буквы (замечание 18 к b1.3).
-    await expect(share.getByLabel("Имя файла")).toHaveValue("Переоценка_3");
-    await share.getByLabel("Имя файла").fill("при/ход");
-    await expect(share.getByRole("alert").filter({ hasText: "Имя файла не должно содержать знаки" })).toBeVisible();
-    await share.getByLabel("Имя файла").fill("Переоценка_3");
     await pair(page, "RevalueDoc", "07-share-save");
     await page.keyboard.press("Escape");
 
@@ -1003,7 +1002,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
     const banner = page.getByRole("status").filter({ hasText: "Новые цены действуют в кассе" });
     await expect(banner).toHaveText(
-      /^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Новые цены действуют в кассе, количество товара не изменилось\. Не забудьте напечатать этикетки с новой ценой: Печать этикеток ›$/,
+      /^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Новые цены действуют в кассе, количество товара не изменилось\. Не забудьте напечатать этикетки с новой ценой: Печать этикеток$/,
     );
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Изменение: −27 000 ₸");
@@ -1039,55 +1038,46 @@ test.describe.serial("склад: приход, этикетки, списани
     await unpostDlg.getByRole("button", { name: "Отмена" }).click();
     await shots(page, "16a-revalue-done");
 
-    // «Печать этикеток ›» — экран этикеток с товарами переоценки и новыми ценами; уценка — «Акция».
-    await page.evaluate(() => {
-      window.print = () => undefined;
-    });
-    await banner.getByRole("link", { name: "Печать этикеток ›" }).click();
-    await expect(page.getByRole("heading", { name: "Печать этикеток" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Этикетки к печати" }).getByRole("row")).toHaveCount(6);
-    await expect(page.getByText("К печати: 6")).toBeVisible();
-    await expect(page.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByLabel("Превью этикетки")).toContainText("24 000 ₸");
-    await expect(page.getByLabel("Превью этикетки")).toContainText("19 200 ₸");
+    // «Печать этикеток» — окно печати на этикетках с товарами переоценки и новыми ценами; уценка — «Акция».
+    const labels = page.getByRole("dialog");
+    await banner.getByRole("button", { name: "Печать этикеток" }).click();
+    await expect(labels.getByRole("radio", { name: "Этикетки товаров" })).toBeChecked();
+    await expect(labels).toContainText("К печати: 6 этикеток");
+    await expect(labels.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
+    await expect(labels.locator(".uk-lbl").first()).toContainText("24 000 ₸");
+    await expect(labels.locator(".uk-lbl").first()).toContainText("19 200 ₸");
     await shots(page, "16b-labels-promo");
-    await page.getByRole("button", { name: "Печать · 6" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 6" })).toBeVisible();
-    // После печати — «Этикетки напечатаны …» (ADR-0023 п. 4); ссылка остаётся.
-    await open(2);
-    await expect(banner).toHaveText(/Этикетки напечатаны \d\d\.\d\d\.\d{4} в \d\d:\d\d: Печать этикеток ›$/);
+    await printHtml(page);
+    // После печати — «Этикетки напечатаны …» (ADR-0023 п. 4); кнопка остаётся.
+    await expect(banner).toHaveText(/Этикетки напечатаны \d\d\.\d\d\.\d{4} в \d\d:\d\d: Печать этикеток$/);
     await expect(page.getByRole("table", { name: "История документа" })).toContainText("Печать этикеток");
     await shots(page, "16c-revalue-labels-printed");
 
     // № 1 — наценка «Новая закупочная цена»: «Классика», без старой цены.
     await open(1);
-    await page.getByRole("button", { name: "Печать этикеток" }).click();
-    await expect(page.getByText("К печати: 4")).toBeVisible();
-    await expect(page.getByRole("radio", { name: /^Классика/ })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByLabel("Превью этикетки")).toContainText("22 000 ₸");
-    await expect(page.getByLabel("Превью этикетки")).not.toContainText("20 000 ₸");
+    await banner.getByRole("button", { name: "Печать этикеток" }).click();
+    await expect(labels).toContainText("К печати: 4 этикетки");
+    await expect(labels.getByRole("radio", { name: /^Классика/ })).toHaveAttribute("aria-checked", "true");
+    await expect(labels.locator(".uk-lbl").first()).toContainText("22 000 ₸");
+    await expect(labels.locator(".uk-lbl").first()).not.toContainText("20 000 ₸");
     await shots(page, "16d-labels-classic");
+    await page.keyboard.press("Escape");
 
     // Смешанная пачка: уценка (челси) и наценка (кроссовки) — один шаблон «Акция»; «было» только у уценки.
     const mixed = await revalueDemo.mixed();
     mixedNo = mixed;
     await open(mixed);
-    await page.getByRole("button", { name: "Печать этикеток" }).click();
-    await expect(page.getByText("К печати: 7")).toBeVisible();
-    await expect(page.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
-    const labelRows = page.getByRole("table", { name: "Этикетки к печати" });
-    await labelRows.getByRole("button", { name: /^Показать этикетку: Ботильоны челси/ }).first().click();
-    await expect(page.getByLabel("Превью этикетки")).toContainText("16 800 ₸");
-    await expect(page.getByLabel("Превью этикетки")).toContainText("15 120 ₸");
-    await shots(page, "16e-labels-mixed-markdown");
-    await labelRows.getByRole("button", { name: /^Показать этикетку: Кроссовки/ }).first().click();
-    await expect(page.getByLabel("Превью этикетки")).toContainText("23 100 ₸");
-    await expect(page.getByLabel("Превью этикетки")).not.toContainText("22 000 ₸");
-    await shots(page, "16f-labels-mixed-markup");
-    // Вся пачка, как уйдёт в печать: одна этикетка со старой зачёркнутой ценой, одна — только с новой.
-    await page.emulateMedia({ media: "print" });
-    await page.screenshot({ path: "e2e/screenshots/16g-labels-mixed-print.png", fullPage: true });
-    await page.emulateMedia({ media: "screen" });
+    await banner.getByRole("button", { name: "Печать этикеток" }).click();
+    await expect(labels).toContainText("К печати: 7 этикеток");
+    await expect(labels.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
+    const cut = labels.locator(".uk-lbl").filter({ hasText: "Ботильоны челси" }).first();
+    await expect(cut).toContainText("16 800 ₸");
+    await expect(cut).toContainText("15 120 ₸");
+    const up = labels.locator(".uk-lbl").filter({ hasText: "Кроссовки" }).first();
+    await expect(up).toContainText("23 100 ₸");
+    await expect(up).not.toContainText("22 000 ₸");
+    await shots(page, "16e-labels-mixed");
+    await page.keyboard.press("Escape");
 
     // № 2 отменить можно, но цену челси после неё меняли — окно говорит, что цена останется (ADR-0036 п. 5,
     // заменяет запрет ADR-0023 п. 2).
@@ -1117,119 +1107,99 @@ test.describe.serial("склад: приход, этикетки, списани
     await shots(page, "16i-revalue-unposted");
   });
 
-  test("этикетки: экран по макетам Labels, LabelsPromo, LabelsFree — восемь видов, печать в мм, штрихкоды, лист A4", async () => {
+  test("этикетки в окне печати: восемь видов, печать в мм, штрихкоды, поля вида из настроек, лист A4", async () => {
     const { mkdirSync, writeFileSync } = await import("node:fs");
-    // Для «Размеры в наличии»: челси 39 списан — на этикетке зачёркнут.
+    // Для «Размеры в наличии»: челси 39 списан — на образце его нет.
     await revalueDemo.writeoff("Ботильоны челси, коричн. 39", 1);
-    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
-    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Переоценка" }).click();
-    await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: `Переоценка № ${mixedNo}`, exact: true }).click();
-    await page.getByRole("button", { name: "Печать этикеток" }).click();
-    await expect(page.getByRole("heading", { name: "Печать этикеток", level: 1 })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Переоценка›Печать этикеток");
-    await expect(page.getByText(`Из переоценки № ${mixedNo}. Можно убрать лишнее, поменять количество или добавить товары сканером`)).toBeVisible();
-    await expect(page.getByText(`Из переоценки № ${mixedNo} — по количеству штук`)).toBeVisible();
-    const table = page.getByRole("table", { name: "Этикетки к печати" });
-    await expect(table.getByRole("row")).toHaveCount(8);
-    // «Цена»: у уценки — «… · было …» (ADR-0025 п. 6), у наценки — просто цена.
-    await expect(table.getByRole("row").nth(1)).toContainText("15 120 ₸ · было 16 800 ₸");
-    await expect(table.getByRole("row").nth(4)).toContainText("23 100 ₸");
-    await expect(table.getByRole("row").nth(4)).not.toContainText("было");
-    // Уценка есть — по ссылке «Акция», «Цена по акции» (ADR-0023, ADR-0025 п. 3).
-    await expect(page.getByRole("radio", { name: /^Акция/ })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByRole("radio", { name: "Цена по акции" })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByText("К печати: 7 этикеток · Акция 58 × 40 мм")).toBeVisible();
-    await page.evaluate(() => {
-      window.print = () => undefined;
-    });
-    await pair(page, "LabelsPromo", "01-default");
-    await page.getByRole("radio", { name: /^Классика/ }).click();
-    await expect(page.getByRole("radio", { name: "Обычная цена" })).toHaveAttribute("aria-checked", "true");
-    await pair(page, "Labels", "01-default");
-    await page.getByRole("region", { name: "Что печатаем" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
-    await pair(page, "Labels", "02-columns");
+    const toDoc = async () => {
+      await page.evaluate(() => {
+        window.location.hash = "#/stock/revaluations";
+      });
+      await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: `Переоценка № ${mixedNo}`, exact: true }).click();
+      await expect(page.getByRole("heading", { name: `Переоценка № ${mixedNo}`, level: 1 })).toBeVisible();
+    };
+    const dialog = page.getByRole("dialog");
+    // Размер этикеток в принтере — настройка компьютера; окно берёт её при открытии.
+    const openOn = async (paper: string, title: string) => {
+      await page.evaluate((p) => window.localStorage.setItem("retail.label_paper", p), paper);
+      await page.getByRole("status").getByRole("button", { name: "Печать этикеток" }).click();
+      await expect(dialog).toContainText("К печати: 7 этикеток");
+      await dialog.getByRole("radio", { name: new RegExp(`^${title}`) }).click();
+      await expect(dialog.getByRole("radio", { name: new RegExp(`^${title}`) })).toHaveAttribute("aria-checked", "true");
+    };
+    await toDoc();
+
+    // Не подходящий к бумаге вид выбрать нельзя; принтера, бумаги и имени файла в окне нет — они в настройках.
+    await openOn("58x40", "Классика");
+    await expect(dialog.getByRole("radio", { name: /^Образец на витрину/ })).toBeDisabled();
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    const code = (await dialog.locator(".uk-lbl__digits").first().innerText()).replace(/\D/g, "");
+    expect(code).toMatch(/^\d{13}$/);
+    await shots(page, "17a-labels-kinds");
     await page.keyboard.press("Escape");
 
-    // Восемь видов: печать одной этикетки (челси 38) — снимок как уходит в печать, 8 точек на мм (203 dpi),
-    // и пара с превью макета; код со снимка потом читает zxing (шаг CI).
-    const boxes = table.getByRole("checkbox", { name: "Выбрать строку" });
-    for (let i = 1; i < 7; i++) await boxes.nth(i).uncheck();
-    await expect(page.getByText("К печати: 1 этикетка")).toBeVisible();
-    const code = (await table.getByRole("row").nth(1).locator(".uk-lbls__code").textContent())?.trim() ?? "";
-    expect(code).toMatch(/^\d{13}$/);
+    // Восемь видов: первая этикетка (челси 38), как уходит в печать, 8 точек на мм (203 dpi);
+    // код со снимка потом читает zxing (шаг CI).
     mkdirSync("e2e/screenshots/labels-print", { recursive: true });
     const expected: Record<string, string> = {};
-    const kinds: [string, string, number, number][] = [
-      ["classic", "Классика", 58, 40],
-      ["bigPrice", "Крупная цена", 58, 40],
-      ["box", "На коробку", 58, 40],
-      ["promo", "Акция", 58, 40],
-      ["showcase", "Образец на витрину", 58, 60],
-      ["shop", "С названием магазина", 58, 60],
-      ["compact", "Компактная", 40, 30],
-      ["mini", "Мини", 40, 25],
+    const kinds: [string, string, string][] = [
+      ["classic", "Классика", "58x40"],
+      ["bigPrice", "Крупная цена", "58x40"],
+      ["box", "На коробку", "58x40"],
+      ["promo", "Акция", "58x40"],
+      ["showcase", "Образец на витрину", "58x60"],
+      ["shop", "С названием магазина", "58x60"],
+      ["compact", "Компактная", "40x30"],
+      ["mini", "Мини", "40x25"],
     ];
-    for (const [key, title, w, h] of kinds) {
-      await page.getByRole("radio", { name: new RegExp(`^${title}`) }).click();
-      await expect(page.getByText(`К печати: 1 этикетка · ${title} ${w} × ${h} мм`)).toBeVisible();
+    for (const [key, title, paper] of kinds) {
+      await openOn(paper, title);
+      const label = dialog.locator(".uk-lbl").first();
       // Размер на всех видах, где он включён (ADR-0025 п. 1).
-      const label = page.getByLabel("Превью этикетки").locator(".uk-lbl");
       if (key !== "showcase") await expect(label.locator(".uk-lbl__size")).toHaveText("38");
-      const shot = await printShot(page, ".uk-print-area .uk-lbl", `e2e/screenshots/labels-print/${key}.png`, 8);
+      else {
+        // Только размеры в наличии — 39 без остатка не показан (замечание 258).
+        await expect(label.locator(".uk-lbl__chip").first()).toBeVisible();
+        await expect(label.locator(".uk-lbl__chip", { hasText: /^39$/ })).toHaveCount(0);
+        await expect(label).toContainText("Бренд: Обувь Опт");
+      }
+      if (key === "shop") await expect(label.locator(".uk-lbl__shop")).toHaveText("Демо-магазин обуви");
+      await printShot(page, await printHtml(page), ".uk-lbl", `e2e/screenshots/labels-print/${key}.png`, 8);
       expected[`${key}.png`] = code;
-      await labelPair(page, key, title, w, h, shot);
     }
     writeFileSync("e2e/screenshots/labels-print/expected.json", JSON.stringify(expected, null, 2));
-    // «Образец на витрину»: только размеры в наличии — 39 без остатка не показан (замечание 258); «С названием
-    // магазина» — название сверху.
-    await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
-    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__chip").first()).toBeVisible();
-    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__chip", { hasText: /^39$/ })).toHaveCount(0);
-    await expect(page.getByLabel("Превью этикетки")).toContainText("Бренд: Обувь Опт");
-    await page.getByRole("radio", { name: /^С названием магазина/ }).click();
-    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__shop")).toHaveText("Демо-магазин обуви");
-    await shots(page, "17a-labels-kinds");
 
-    // Поля вида запоминаются для магазина (на сервере): «Место хранения» у «Классики» остаётся после ухода с экрана.
-    await page.getByRole("radio", { name: /^Классика/ }).click();
-    await page.getByRole("checkbox", { name: "Место хранения" }).check();
-    await expect(page.getByLabel("Превью этикетки").locator(".uk-lbl__place")).toBeVisible();
-    await page.waitForTimeout(500);
-    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Переоценка" }).click();
-    await page.getByRole("table", { name: "Переоценки" }).getByRole("link", { name: `Переоценка № ${mixedNo}`, exact: true }).click();
-    await page.getByRole("button", { name: "Печать этикеток" }).click();
-    await page.getByRole("radio", { name: /^Классика/ }).click();
-    await expect(page.getByRole("checkbox", { name: "Место хранения" })).toBeChecked();
-    await page.getByRole("checkbox", { name: "Место хранения" }).uncheck();
-
-    // Лист A4 наклеек (ADR-0025 п. 4): 7 этикеток на сетке 3 × 7, 70 × 42,3 мм; снимок в настоящем размере (5 px на мм).
-    await pick(page, "Бумага", "Лист A4 наклеек (обычный принтер)");
-    await expect(page.getByText("Нужен лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7); этикетка печатается по центру каждой наклейки.")).toBeVisible();
-    await printShot(page, ".uk-print-area .uk-lbls-sheet", "e2e/screenshots/17b-labels-a4-sheet-classic.png", 5);
-    await page.getByRole("radio", { name: /^Образец на витрину/ }).click();
-    await expect(page.getByText(/Нужен лист A4 на 12 наклеек 70 × 67,7 мм \(3 × 4\)/)).toBeVisible();
-    await printShot(page, ".uk-print-area .uk-lbls-sheet", "e2e/screenshots/17c-labels-a4-sheet-showcase.png", 5);
-    await page.getByRole("button", { name: "Печать · 7" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Отправлено на печать: 7 этикеток · Образец на витрину" })).toBeVisible();
-
-    // Без документа (макет LabelsFree): пусто; скан — одна этикетка, повторный скан — ещё одна.
-    await page.evaluate(() => {
-      window.location.hash = "#/stock/labels";
-    });
-    await expect(page.getByText("Без прихода: сканируйте товары, у которых отклеилась или стёрлась этикетка")).toBeVisible();
-    await expect(page.getByText("Список пуст")).toBeVisible();
-    await page.getByRole("radio", { name: /^Классика/ }).click();
-    await pair(page, "LabelsFree", "01-default");
-    const scan = async (c: string) => {
-      await page.getByRole("heading", { name: "Печать этикеток", level: 1 }).click();
-      await scanCode(page, c);
+    // Поля вида — в «Настройки › Печать», общие для магазина: «Место хранения» у «Классики».
+    const placeField = async (on: boolean) => {
+      await page.evaluate(() => {
+        window.location.hash = "#/settings/print";
+      });
+      await pick(page, "Вид этикетки для полей", /Классика/);
+      const box = page.getByRole("checkbox", { name: "Место хранения" });
+      if (on) await box.check();
+      else await box.uncheck();
+      const saved = page.waitForResponse((r) => r.url().includes("/stock/label-settings") && r.request().method() !== "GET");
+      await page.locator(".uk-set-card").filter({ has: box }).getByRole("button", { name: "Сохранить", exact: true }).click();
+      expect((await saved).ok()).toBe(true);
+      await toDoc();
     };
-    await scan(code);
-    await expect(page.getByRole("table", { name: "Этикетки к печати" }).getByRole("row")).toHaveCount(2);
-    await scan(code);
-    await expect(page.getByText("К печати: 2 этикетки · Классика 58 × 40 мм")).toBeVisible();
-    await expect(page.getByText("Отдельные товары")).toBeVisible();
-    await shots(page, "17d-labels-free-scanned");
+    await placeField(true);
+    await openOn("58x40", "Классика");
+    await expect(dialog.locator(".uk-lbl__place").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await placeField(false);
+
+    // Лист A4 наклеек (ADR-0025 п. 4): 7 этикеток на сетке 3 × 7 и 3 × 4, в настоящем размере (5 px на мм).
+    for (const [paper, title, name] of [
+      ["a4-21", "Классика", "17b-labels-a4-sheet-classic"],
+      ["a4-12", "Образец на витрину", "17c-labels-a4-sheet-showcase"],
+    ] as const) {
+      await openOn(paper, title);
+      const html = await printHtml(page);
+      expect(html.match(/uk-lbls-sheet__cell/g)).toHaveLength(7);
+      await printShot(page, html, ".uk-lbls-sheet", `e2e/screenshots/${name}.png`, 5);
+    }
+    await page.evaluate(() => window.localStorage.setItem("retail.label_paper", "58x40"));
   });
 
   test("товары: список по макету Products — фильтры, размеры в наличии, «Место», выбор, «Поделиться», этикетки выбранных", async () => {
@@ -1345,30 +1315,25 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Products", "05-selected");
     await first.getByRole("checkbox").uncheck();
 
-    // «Поделиться»: одно окно — «Печать · Поделиться · Сохранить» (ADR-0044 п. 3); «Также: Этикетки ›».
+    // «Поделиться»: одно окно; этикетки — печатная форма, для списка — по выбранным товарам (ADR-0049).
     await page.getByRole("button", { name: "Поделиться" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("button", { name: "Этикетки ›" })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "Этикетки товаров" })).toBeDisabled();
+    await expect(dialog).toContainText("Выберите товары в списке");
     await pair(page, "Products", "04-share");
     await pair(page, "Products", "06-share-save");
-    // Ничего не выбрано — пустой список этикеток, путь «Склад › Товары › Печать этикеток» (макет LabelsFree).
-    await dialog.getByRole("button", { name: "Этикетки ›" }).click();
-    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Товары›Печать этикеток");
-    await expect(page.getByText("Список пуст")).toBeVisible();
-    await page.getByRole("radio", { name: /^Классика/ }).click();
-    await pair(page, "LabelsFree", "01-default");
+    await page.keyboard.press("Escape");
 
     // Выбраны лоферы — по одной этикетке на размер в наличии (37 и 38).
-    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Товары" }).click();
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("Лоферы нубук, синие");
     await expect(table.getByRole("row")).toHaveCount(2);
     await table.getByRole("row").nth(1).getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Поделиться" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Этикетки ›" }).click();
-    const labels = page.getByRole("table", { name: "Этикетки к печати" });
-    await expect(labels.getByRole("row")).toHaveCount(3);
-    await expect(page.getByText("К печати: 2 этикетки · Классика 58 × 40 мм")).toBeVisible();
+    await page.getByRole("button", { name: "Печать этикеток" }).click();
+    await expect(dialog.getByRole("radio", { name: "Этикетки товаров" })).toBeChecked();
+    await expect(dialog).toContainText("К печати: 2 этикетки");
+    await expect(dialog.locator(".uk-lbl")).toHaveCount(2);
     await shots(page, "18e-products-labels-selected");
+    await page.keyboard.press("Escape");
   });
 
   test("карточка товара: по макету Product — владелец и продавец, цена с PIN, размеры, история, этикетки, скан", async () => {
@@ -1397,7 +1362,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // 257: нулевой остаток — «0», как везде, не «нет».
     await expect(sizes.getByRole("row").filter({ hasText: /^37/ }).locator(".uk-prod-none")).toHaveText("0");
     await expect(sizes).not.toContainText("нет");
-    for (const b of ["Изменить", "Переоценить", "Печать этикеток"]) await expect(page.getByRole("button", { name: b, exact: true })).toBeVisible();
+    for (const b of ["Изменить", "Переоценить"]) await expect(page.getByRole("button", { name: b, exact: true })).toBeVisible();
     // Фото загружены и показаны под политикой безопасности окна приложения (CSP из tauri.conf.json, img-src blob:).
     const photo = page.getByLabel("Главное фото").locator("img");
     await expect.poll(() => photo.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -1439,7 +1404,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await confirm.getByLabel("PIN-код").fill("4821");
     await confirm.getByRole("button", { name: "Подтвердить" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Сохранено. Новая цена действует в кассе" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Печать этикеток ›" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Печать этикеток" })).toBeVisible();
     await expect(data).toContainText("Цена продажи22 000 ₸");
     await expect(sizes.getByRole("row").filter({ hasText: /^41/ }).locator(".uk-prod-none")).toHaveText("0");
     const history = page.getByRole("table", { name: "История товара" });
@@ -1456,11 +1421,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await all.getByRole("button", { name: "Закрыть" }).last().click();
 
     // Печать этикеток из карточки — по одной на размер в наличии (36, 38, 39).
-    await page.getByRole("button", { name: "Печать этикеток", exact: true }).click();
-    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}›Печать этикеток`);
-    await expect(page.getByRole("table", { name: "Этикетки к печати" }).getByRole("row")).toHaveCount(4);
+    const labels = await openLabels(page);
+    await expect(labels.locator(".uk-lbl")).toHaveCount(3);
+    await expect(labels).toContainText("К печати: 3 этикетки");
     await shots(page, "19c-product-labels");
-    await crumbs.getByRole("link", { name: demo.name }).click();
+    await page.keyboard.press("Escape");
+    await expect(labels).toHaveCount(0);
     await expect(page.getByText("В продаже", { exact: true })).toBeVisible();
 
     // «Переоценить» — новый черновик переоценки сразу с панелью этого товара (ADR-0022, ADR-0027); закрыли панель без
@@ -1492,7 +1458,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Product", "05-edit", "05-edit-manager");
     await managerPanel.getByRole("button", { name: "Отмена" }).click();
 
-    // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Переоценить» нет, «Печать этикеток» есть.
+    // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Переоценить» нет, этикетки печатать может.
     await page.getByRole("button", { name: /Демо-магазин/ }).click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await scanCode(page, seed.users["Татьяна"].badge);
@@ -1506,7 +1472,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(data).not.toContainText("Наценка");
     await expect(page.getByRole("button", { name: "Изменить", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Переоценить", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Печать этикеток", exact: true })).toBeVisible();
+    await openLabels(page);
+    await page.keyboard.press("Escape");
     await pair(page, "Product", "01-default", "01-default-seller");
     await shots(page, "19d-product-seller");
 
@@ -1648,6 +1615,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await post.getByLabel("PIN-код").fill("4821");
     await post.getByRole("button", { name: "Подтвердить" }).click();
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён", { timeout: 30000 });
+    await skipLabels(page);
     writeFileSync("e2e/screenshots/import/timing.json", JSON.stringify({ rows: 500, upload_and_check_ms: checkedMs, add_to_receipt_ms: appliedMs }));
 
     // Половинные размеры: список товаров, карточка, этикетка и скан.
@@ -1671,8 +1639,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(card).toContainText("Каблук6 см");
     const code = (await half.locator(".uk-prod-code").innerText()).trim();
     await shots(page, "20f-import-half-size-card");
-    await page.getByRole("button", { name: "Печать этикеток", exact: true }).click();
-    await expect(page.getByRole("table", { name: "Этикетки к печати" })).toContainText("36,5");
+    await expect((await openLabels(page)).locator(".uk-lbl", { hasText: "36,5" }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.evaluate(() => {
       window.location.hash = "#/stock/products";
     });

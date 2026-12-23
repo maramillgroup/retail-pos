@@ -61,6 +61,7 @@ import {
   type PosLine,
 } from "@retail/ui-kit";
 import { hhmm } from "./time";
+import { CheckTape, checkNo, lineTitle } from "./CheckTape";
 import { useReceiptLook } from "./receiptLook";
 import {
   api,
@@ -136,23 +137,8 @@ function confirmation(by: ConfirmBy): Confirmation {
   return by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code };
 }
 
-/** Номер чека: продажа — «418», возврат — своя серия «2‑В» (замечание 276). */
-function checkNo(kind: string, n: number | null): string {
-  return n === null ? "" : kind === "return" ? tr("pos.return_no", { n }) : String(n);
-}
-
-/** Штрихкод номера чека продажи: «99» + номер из 10 цифр (ADR-0040 п. 2). */
-function checkCode(kind: string, n: number | null): string | undefined {
-  return kind === "sale" && n !== null ? `99${String(n).padStart(10, "0")}` : undefined;
-}
-
-
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-function sizeOf(l: { name: string; size_label: string | null }): string {
-  return `${l.name} · ${l.size_label ?? "—"}`;
 }
 
 /** Причины из справочника с «Другое» в конце (замечание 286). */
@@ -630,7 +616,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
     return {
       key: l.sku_id,
       n: i + 1,
-      name: v ? sizeOf(v) : "…",
+      name: v ? lineTitle(v) : "…",
       code: v?.barcode ?? "",
       stock,
       qty: l.qty,
@@ -795,7 +781,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       {modal?.kind === "nostock" && quote && (
         <PosConfirm
           title={tr("pos.not_in_stock")}
-          text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: sizeOf(s), have: Math.max(s.have, 0), need: s.need })).join("; ") })}
+          text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: lineTitle(s), have: Math.max(s.have, 0), need: s.need })).join("; ") })}
           okLabel={tr("pos.sell")}
           onConfirm={async (by) => {
             setNoStock(confirmation(by));
@@ -809,7 +795,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
           env={env}
           lines={lines}
           sku={modal.sku}
-          name={((v) => (v ? sizeOf(v) : ""))(view(modal.sku))}
+          name={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
           rules={rules}
           onClose={() => setModal(null)}
           onApply={(amount, by) => {
@@ -1044,21 +1030,6 @@ function PayDialog({
   );
 }
 
-function receiptTotals(c: CheckView): [string, string][] {
-  const ret = c.kind === "return";
-  const out: [string, string][] = [[ret ? tr("pos.to_return") : tr("kit.total"), formatMoney(c.total)]];
-  for (const p of c.payments) {
-    out.push([p.method === "cash" ? tr("common.in_cash") : tr("common.by_card"), formatMoney(p.amount)]);
-    if (p.cash_given !== null && p.cash_given > 0) out.push([tr("pos.received"), formatMoney(p.cash_given)]);
-  }
-  if (c.change > 0) out.push([tr("pos.change"), formatMoney(c.change)]);
-  return out;
-}
-
-function receiptLine(l: CheckLineView) {
-  return { name: sizeOf(l), qty: l.qty, price: formatMoney(l.price), discount: l.discount > 0 ? formatMoney(l.discount) : undefined, amount: formatMoney(l.amount) };
-}
-
 /**
  * «Чек проведён» (в макете окна нет — кассовый вид): итог, получено, сдача крупно; № фискального чека внешней кассы —
  * только цифры (замечание 289); «Печать», «Отправить в WhatsApp», «Готово» (Enter).
@@ -1096,7 +1067,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
   const text = [
     env.me.store_name,
     `${ret ? tr("common.return") : tr("kit.check")} № ${checkNo(check.kind, check.number)} · ${formatDateTime(check.at)}`,
-    ...check.lines.map((l) => `${sizeOf(l)} — ${l.qty} × ${formatMoney(l.price)} = ${formatMoney(l.amount)}`),
+    ...check.lines.map((l) => `${lineTitle(l)} — ${l.qty} × ${formatMoney(l.price)} = ${formatMoney(l.amount)}`),
     tr("pos.total_sum", { total: formatMoney(check.total) }),
   ].join("\n");
   return (
@@ -1153,18 +1124,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
         </PosButton>
       </div>
       <PrintArea className="uk-print-area--receipt">
-        <CheckReceipt
-          tape={prefs.receiptTape()}
-          store={env.me.store_name}
-          title={`${ret ? tr("common.return") : tr("common.sales_check")} № ${checkNo(check.kind, check.number)}`}
-          barcode={checkCode(check.kind, check.number)}
-          meta={[formatDateTime(check.at), tr("pos.cashier_named", { cashier: check.cashier }), ...(check.seller ? [tr("pos.seller_named", { p: check.seller })] : []), ...(fiscal.trim() ? [tr("pos.fiscal_check_no", { fiscal: fiscal.trim() })] : [])]}
-          lines={check.lines.map(receiptLine)}
-          totals={receiptTotals(check)}
-          footer={look?.settings.footer || undefined}
-          logo={look?.logo}
-          size={look?.size}
-        />
+        <CheckTape check={check} store={env.me.store_name} look={look} fiscal={fiscal} />
       </PrintArea>
     </PosModal>
   );
@@ -1387,7 +1347,7 @@ function CheckDialog({
       wrap: true,
       render: (l) => (
         <span className="uk-rmk__item">
-          <b>{sizeOf(l)}</b>
+          <b>{lineTitle(l)}</b>
           {l.discount > 0 && <small>{tr("pos.discount_word")} {formatMoney(l.discount)}</small>}
           {l.returned_qty > 0 && <small>{tr("pos.returned_word")} {l.returned_qty}</small>}
         </span>
@@ -1478,18 +1438,7 @@ function CheckDialog({
             )}
           </div>
           <PrintArea className="uk-print-area--receipt">
-            <CheckReceipt
-              tape={prefs.receiptTape()}
-              store={env.me.store_name}
-              title={tr("pos.check_copy", { ret: ret ? tr("common.return") : tr("common.sales_check"), c: checkNo(c.kind, c.number) })}
-              barcode={checkCode(c.kind, c.number)}
-              meta={[formatDateTime(c.at), tr("pos.cashier_named", { cashier: c.cashier }), ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : [])]}
-              lines={c.lines.map(receiptLine)}
-              totals={receiptTotals(c)}
-              footer={look?.settings.footer || undefined}
-              logo={look?.logo}
-              size={look?.size}
-            />
+            <CheckTape check={c} store={env.me.store_name} look={look} copy />
           </PrintArea>
         </>
       )}
@@ -1557,11 +1506,11 @@ function ReturnDialog({
       {open.map((l) => (
         <PosItem
           key={l.id}
-          title={sizeOf(l)}
+          title={lineTitle(l)}
           sub={tr("pos.sold_line", { qty: l.qty, returnedQty: l.returned_qty ? tr("pos.returned_suffix", { returnedQty: l.returned_qty }) : "", amount: formatMoney(l.amount) })}
           action={
             <PosQty
-              label={tr("pos.return_line", { l: sizeOf(l) })}
+              label={tr("pos.return_line", { l: lineTitle(l) })}
               value={qty[l.id] ?? 0}
               max={l.qty - l.returned_qty}
               onChange={(v) => {

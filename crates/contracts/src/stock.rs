@@ -337,6 +337,8 @@ pub struct HistoryEntry {
     pub comment: Option<String>,
     /// Сколько этикеток напечатано — у `print`; в «Комментарии» показывается «5 пар» (макет ReceiptDone).
     pub labels: Option<i32>,
+    /// На какой принтер — у `print`; окно печати системы принтер не сообщает, тогда пусто.
+    pub printer: Option<String>,
 }
 
 /// Этикетка варианта (ТЗ 10.4, ADR-0025). `old_price` — «было» переоценки (только уценка, ADR-0023).
@@ -373,7 +375,7 @@ pub struct LabelSize {
 
 /// Поля этикетки вида, запомненные для магазина (ADR-0025 п. 5): `kind` — `classic`, `bigPrice`, `box`, `promo`,
 /// `showcase`, `shop`, `compact`, `mini`; `fields` — `shop`, `name`, `sku`, `color`, `mat`, `maker`, `season`,
-/// `size`, `range`, `place`, `code`.
+/// `size`, `price`, `range`, `place`, `code`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LabelFields {
@@ -386,6 +388,9 @@ pub struct LabelFields {
 #[ts(export)]
 pub struct LabelsPrinted {
     pub count: i32,
+    /// Принтер этикеток компьютера; печать через окно системы — нет.
+    #[serde(default)]
+    pub printer: Option<String>,
 }
 
 /// Фильтры списка документов (панель «воронки», ТЗ 9.4). Пусто — без фильтра.

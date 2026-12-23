@@ -1,12 +1,11 @@
-import { Button, SelectBox } from "./components";
+import { Button } from "./components";
 import { rememberShareAnchor } from "./native";
 import { useBackdropClose } from "./backdrop";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Icon, type IconName } from "./icons";
-import { NumberField, numberError, parseNumber, type NumberRules } from "./number";
-import { formatDateTime, formatMoney } from "./format";
+import { Icon } from "./icons";
+import { formatDateTime } from "./format";
 import { alignOfTitle } from "./table";
-import { MoneyValue, sheetRows } from "./xlsx";
+import { cellText, columnLetters, isNumberCell, type XlsxSheet } from "./xlsx";
 import { tr } from "./i18n";
 import { NOWRAP_TITLE } from "./i18n/data";
 
@@ -17,110 +16,116 @@ function dmyNow(): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
 
-/** Копии печати — целое от 1 до 99. */
-const COPIES: NumberRules = { decimals: 0, min: 1, max: 99 };
-
-export type ShareOutput = "print" | "share" | "save" | "wa";
+export type ShareOutput = "print" | "save" | "share";
 export type ShareFile = "pdf" | "xlsx";
 
-export interface ShareSettings {
-  output: ShareOutput;
-  file: ShareFile;
-  fileName: string;
-  copies: number;
-  format: "A4" | "A5";
+/** Вид листа A4: поля, шапка и подписи — из «Настройки › Печать», ориентация — по числу столбцов (ADR-0049). */
+export interface SheetSettings {
   orientation: "portrait" | "landscape";
   margins: "normal" | "narrow" | "binding";
   logo: boolean;
   signatures: boolean;
-  /** Отмеченные части «Состава» (ключи `parts`). */
-  parts: string[];
-  phone: string;
 }
 
-/** Часть «Состава» документа: печатная форма, история, фото (макет Receipt, 04-share). */
-export interface SharePart {
+/** Больше 7 столбцов — альбомный лист (ТЗ, решение 21.12.2026). */
+export const LANDSCAPE_FROM = 8;
+export function sheetOrientation(columns: number): SheetSettings["orientation"] {
+  return columns >= LANDSCAPE_FROM ? "landscape" : "portrait";
+}
+
+/** Печатная форма: лист A4, лента чекового принтера или этикетки. Файл Excel бывает только у листа. */
+export interface PrintFormOption {
+  key: string;
+  title: string;
+  desc?: string;
+  kind: "sheet" | "tape" | "labels";
+  /** Форма недоступна: почему — в подсказке. */
+  disabled?: string;
+}
+
+/** «Добавить» у документа или «Части» у карточки. */
+export interface PrintPartOption {
   key: string;
   label: string;
-  /** «наш вид, с ценами продажи». */
   desc?: string;
   on?: boolean;
-  /** Печатная форма: хотя бы одна остаётся отмеченной. */
-  form?: boolean;
-  /** Всегда в составе, флажок серый (макет Product: «Карточка — основные данные»). */
+  /** Всегда в составе, флажок серый: «Карточка — основные данные». */
   locked?: boolean;
 }
 
+export interface PrintChoice {
+  output: ShareOutput;
+  file: ShareFile;
+  form: string;
+  /** Отмеченные «Добавить» / «Части». */
+  parts: string[];
+}
+
 /** Поля листа, мм: сверху, справа, снизу, слева. */
-const MARGIN_MM: Record<ShareSettings["margins"], [number, number, number, number]> = {
+const MARGIN_MM: Record<SheetSettings["margins"], [number, number, number, number]> = {
   normal: [20, 20, 20, 20],
   narrow: [10, 10, 10, 10],
   binding: [20, 10, 20, 30],
 };
 
-const MARGIN_HINT: Record<ShareSettings["margins"], string> = {
-  normal: tr("kit.margins_normal"),
-  narrow: tr("kit.margins_narrow"),
-  binding: tr("kit.margins_binding"),
-};
+const OUTPUTS: { value: ShareOutput; label: string }[] = [
+  { value: "print", label: tr("kit.print") },
+  { value: "save", label: tr("kit.save") },
+  { value: "share", label: tr("kit.share") },
+];
 
 /**
- * «Поделиться» (макеты ReceiptList 05-share / 07-share-save, Receipt 04-share; ADR-0044 п. 3, замечание 329): одно
- * окно — слева формат (PDF / Excel), состав и вид листа, справа образец; внизу «Печать · Поделиться · Сохранить».
- * «Печать» — окно печати системы (принтер выбирается там), «Поделиться» — меню системы с файлом, «Сохранить» — файл.
+ * Окно «Печать и экспорт» — одно для списков, документов и карточек (макет «Печать и экспорт», ADR-0049): слева
+ * «Вывод», «Печатная форма», «Добавить» или «Части», «Формат»; справа предпросмотр и одна главная кнопка, которая
+ * называется как выбранный вывод. Крестика нет: закрывают «Отмена», Esc и нажатие мимо окна.
  */
-export function ShareDialog({
+export function PrintExportDialog({
   title,
   subtitle,
-  defaultFileName,
-  canExcel,
-  phone,
-  waMessage,
+  forms,
   parts,
-  signatures,
-  excelHint,
-  also,
+  partsLabel,
+  initialForm,
+  options,
+  hint,
+  warning,
+  disabled,
   preview,
   onDone,
   onClose,
 }: {
   title: string;
   subtitle: string;
-  /** Имя файла без расширения. */
-  defaultFileName: string;
-  canExcel: boolean;
-  /** Устарело: WhatsApp — через «Поделиться» системы (ADR-0044 п. 3). */
-  whatsapp?: string;
-  /** Номер WhatsApp из карточки (поставщика, покупателя) — подставляется в поле «Кому». */
-  phone?: string;
-  /** Текст сообщения WhatsApp: «Здравствуйте! Приход № 13 — [МАГАЗИН].» */
-  waMessage?: string;
-  parts?: SharePart[];
-  /** Документ со строками для подписей «Сдал / Принял». */
-  signatures?: boolean;
-  /** Подсказка под «Сохранить как · Excel». */
-  excelHint?: string;
-  also?: { label: string; icon: IconName; onClick: () => void }[];
-  /** Содержимое предварительного просмотра (лист `ShareSheet`). */
-  preview: (s: ShareSettings) => ReactNode;
-  onDone: (s: ShareSettings) => void;
+  forms: PrintFormOption[];
+  parts?: PrintPartOption[];
+  partsLabel?: string;
+  /** Форма при открытии («Печать этикеток» в баннере документа — сразу этикетки); иначе первая. */
+  initialForm?: string;
+  /** Настройки формы вместо «Формата»: «Вид этикетки», «Количество этикеток». */
+  options?: (c: PrintChoice) => ReactNode;
+  /** Строка-пояснение: ориентация, лента, лист Excel. */
+  hint?: (c: PrintChoice) => ReactNode;
+  /** Предупреждение над пояснением. */
+  warning?: (c: PrintChoice) => ReactNode;
+  /** Выводить нечего или данные ещё загружаются. */
+  disabled?: (c: PrintChoice) => boolean;
+  preview: (c: PrintChoice) => ReactNode;
+  onDone: (c: PrintChoice) => void;
   onClose: () => void;
 }) {
   const id = useId();
-  const [s, setS] = useState<ShareSettings>({
+  const usable = forms.filter((f) => !f.disabled);
+  const [c, setC] = useState<PrintChoice>(() => ({
     output: "print",
     file: "pdf",
-    fileName: defaultFileName,
-    copies: 1,
-    format: "A4",
-    orientation: "portrait",
-    margins: "normal",
-    logo: true,
-    signatures: Boolean(signatures),
-    parts: (parts ?? []).filter((p) => p.on).map((p) => p.key),
-    phone: phone ?? "",
-  });
-  const set = (p: Partial<ShareSettings>) => setS((x) => ({ ...x, ...p }));
+    form: (usable.find((f) => f.key === initialForm) ?? usable[0] ?? forms[0])?.key ?? "",
+    parts: (parts ?? []).filter((p) => p.on || p.locked).map((p) => p.key),
+  }));
+  const set = (p: Partial<PrintChoice>) => setC((x) => ({ ...x, ...p }));
+  const form = forms.find((f) => f.key === c.form) ?? forms[0];
+  const sheet = form?.kind === "sheet";
+  // Печать — всегда лист; Excel — только файлом и только у таблиц.
+  const choice: PrintChoice = { ...c, form: form?.key ?? "", file: sheet && c.output !== "print" ? c.file : "pdf" };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -128,60 +133,38 @@ export function ShareDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  // Формат — сверху окна; «Печать» всегда листом A4 / A5, «Поделиться» и «Сохранить» — выбранным форматом (ADR-0044 п. 3).
-  const excel = s.file === "xlsx";
-  const ext = excel ? ".xlsx" : ".pdf";
-  const fileName = `${s.fileName.trim()}${ext}`;
-  // Имя файла без расширения: пусто и знаки / \ : * ? " < > | — ошибка; копии 1–99 — ошибка, а не молчаливая правка
-  // (замечания 18, 21 к b1.3).
-  const nameError = !s.fileName.trim() ? tr("kit.enter_file_name") : /[/\\:*?"<>|]/.test(s.fileName) ? tr("kit.file_name_chars") : null;
-  const [copiesText, setCopiesText] = useState("1");
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+  }, []);
   // Предпросмотр на узком окне: лист уменьшается под ширину области, а не обрезается (замечание 122 к b1.6).
   const prevRef = useRef<HTMLDivElement>(null);
   const [prevZoom, setPrevZoom] = useState(1);
+  const fitRef = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
-    const box = prevRef.current?.parentElement;
-    if (!box || typeof ResizeObserver === "undefined") return;
-    const fit = () => {
+    const area = prevRef.current?.parentElement;
+    if (!area || typeof ResizeObserver === "undefined") return;
+    fitRef.current = () => {
       // Лист A4 — постоянной ширины (560 px, альбомный — 680 px) плюс поля области; Excel прокручивается.
-      const sheet = prevRef.current?.querySelector<HTMLElement>(".uk-a4");
-      const need = sheet ? (sheet.classList.contains("uk-a4--land") ? 680 : 560) + 36 : 0;
+      const page = prevRef.current?.querySelector<HTMLElement>(".uk-a4");
+      const need = page ? (page.classList.contains("uk-a4--land") ? 680 : 560) + 36 : 0;
       setPrevZoom((z) => {
-        const next = need ? Math.min(1, box.clientWidth / need) : 1;
+        const next = need ? Math.min(1, area.clientWidth / need) : 1;
         return Math.abs(next - z) > 0.01 ? next : z;
       });
     };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(box);
+    const ro = new ResizeObserver(() => fitRef.current());
+    ro.observe(area);
     return () => ro.disconnect();
-  }, [s.orientation, s.output, s.file]);
-  const copiesError = numberError(copiesText, COPIES);
-  // Одно окно, внизу «Печать · Поделиться · Сохранить» — одинаково на Mac и Windows (ADR-0044 п. 3, замечание 329).
-  const go = (output: ShareOutput, e: { currentTarget: HTMLElement }) => {
-    if (output === "share") rememberShareAnchor(e.currentTarget);
-    const bad = output === "print" ? copiesError : nameError;
-    if (bad) {
-      e.currentTarget.closest(".uk-sh")?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-      return;
-    }
-    onDone(output === "print" ? { ...s, output, file: "pdf", fileName: `${s.fileName.trim()}.pdf` } : { ...s, output, fileName });
-  };
-  const togglePart = (p: SharePart, on: boolean) => {
-    const next = on ? [...s.parts, p.key] : s.parts.filter((k) => k !== p.key);
-    const forms = (parts ?? []).filter((x) => x.form).map((x) => x.key);
-    // Последний бланк не снимается — галочку не трогаем, а не меняем только на экране: иначе она расходится с превью
-    // (замечание 297).
-    if (p.form && !next.some((k) => forms.includes(k))) return setS((x) => ({ ...x }));
-    set({ parts: next });
-  };
-  // Бланк, который отмечен один, — неактивен: снять его нельзя (документ без бланка не печатается).
-  const lastForm = (p: SharePart) => p.form === true && s.parts.includes(p.key) && (parts ?? []).filter((x) => x.form && s.parts.includes(x.key)).length === 1;
-
+  }, []);
+  useLayoutEffect(() => fitRef.current());
   const backdrop = useBackdropClose(onClose);
+  const off = !form || Boolean(form.disabled) || disabled?.(choice) === true;
+  const hintText = hint?.(choice);
+  const warn = warning?.(choice);
   return (
     <div className="uk-sh-bg" {...backdrop}>
-      <section className="uk-sh" role="dialog" aria-modal="true" aria-labelledby={id}>
+      <section className="uk-sh" role="dialog" aria-modal="true" aria-labelledby={id} ref={box}>
         <div className="uk-sh__side">
           <header className="uk-sh__head">
             <span className="uk-sh__doc" aria-hidden="true">
@@ -189,30 +172,35 @@ export function ShareDialog({
             </span>
             <span className="uk-sh__titles">
               <b id={id}>{title}</b>
-              <span>{subtitle}</span>
+              <span title={subtitle}>{subtitle}</span>
             </span>
-            <button type="button" className="uk-sh__close" aria-label={tr("kit.close")} onClick={onClose}>
-              ×
-            </button>
           </header>
           <div className="uk-sh__body">
-            {canExcel && (
-              <Seg
-                label={tr("kit.format")}
-                value={s.file}
-                onChange={(v) => set({ file: v })}
-                options={[
-                  { value: "pdf" as const, label: "PDF" },
-                  { value: "xlsx" as const, label: "Excel" },
-                ]}
-              />
-            )}
-            {parts && parts.length > 0 && (
-              <div className="uk-sh__field">
-                <span className="uk-sh__lbl">{tr("kit.contents")}</span>
+            <Seg label={tr("kit.output")} value={c.output} onChange={(v) => set({ output: v })} options={OUTPUTS} />
+            <div className="uk-sh__field" role="radiogroup" aria-label={tr("kit.print_form")}>
+              <span className="uk-sh__lbl">{tr("kit.print_form")}</span>
+              {forms.map((f) => (
+                <label key={f.key} className="uk-sh__check uk-sh__check--two" title={f.disabled} data-off={f.disabled ? true : undefined}>
+                  <input type="radio" name={`${id}-form`} aria-label={f.title} checked={form?.key === f.key} disabled={Boolean(f.disabled)} onChange={() => set({ form: f.key })} />
+                  <span>
+                    <b>{f.title}</b>
+                    {(f.disabled ?? f.desc) && <small>{f.disabled ?? f.desc}</small>}
+                  </span>
+                </label>
+              ))}
+            </div>
+            {sheet && parts && parts.length > 0 && (
+              <div className="uk-sh__field" role="group" aria-label={partsLabel ?? tr("kit.add_parts")}>
+                <span className="uk-sh__lbl">{partsLabel ?? tr("kit.add_parts")}</span>
                 {parts.map((p) => (
-                  <label key={p.key} className="uk-sh__check uk-sh__check--two" title={lastForm(p) ? tr("kit.need_one_form") : undefined}>
-                    <input type="checkbox" checked={s.parts.includes(p.key)} disabled={p.locked || lastForm(p)} onChange={(e) => togglePart(p, e.target.checked)} />
+                  <label key={p.key} className="uk-sh__check uk-sh__check--two">
+                    <input
+                      type="checkbox"
+                      aria-label={p.label}
+                      checked={c.parts.includes(p.key)}
+                      disabled={p.locked}
+                      onChange={(e) => set({ parts: e.target.checked ? [...c.parts, p.key] : c.parts.filter((k) => k !== p.key) })}
+                    />
                     <span>
                       <b>{p.label}</b>
                       {p.desc && <small>{p.desc}</small>}
@@ -221,126 +209,118 @@ export function ShareDialog({
                 ))}
               </div>
             )}
-            <div className="uk-sh__set">
-              <Field label={tr("kit.file_name")}>
-                {(fid) => (
-                  <span className={nameError ? "uk-numf uk-numf--err" : "uk-numf"}>
-                    <span className="uk-sh__name">
-                      <input id={fid} className="uk-sh__input" autoComplete="off" spellCheck={false} aria-invalid={nameError ? true : undefined} value={s.fileName} onChange={(e) => set({ fileName: e.target.value })} />
-                      <span className="uk-sh__ext">{ext}</span>
-                    </span>
-                    {nameError && (
-                      <span className="uk-numf__err" role="alert">
-                        {nameError}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </Field>
-              <div className="uk-sh__two">
-                <Field label={tr("kit.copies")}>
-                  {(fid) => (
-                    <NumberField
-                      id={fid}
-                      className="uk-sh__input"
-                      rules={COPIES}
-                      value={copiesText}
-                      onChange={(v) => {
-                        setCopiesText(v);
-                        const n = parseNumber(v, COPIES);
-                        if (n !== null) set({ copies: n });
-                      }}
-                    />
-                  )}
-                </Field>
-                {!excel && <FormatField value={s.format} onChange={(v) => set({ format: v })} />}
-              </div>
-              {!excel && (
-                <>
-                  <Seg
-                    label={tr("kit.orientation")}
-                    value={s.orientation}
-                    onChange={(v) => set({ orientation: v })}
-                    options={[
-                      { value: "portrait" as const, label: tr("kit.portrait") },
-                      { value: "landscape" as const, label: tr("kit.landscape") },
-                    ]}
-                  />
-                  <Seg
-                    label={tr("kit.fields")}
-                    value={s.margins}
-                    onChange={(v) => set({ margins: v })}
-                    options={[
-                      { value: "normal" as const, label: tr("kit.m_normal") },
-                      { value: "narrow" as const, label: tr("kit.m_narrow") },
-                      { value: "binding" as const, label: tr("kit.m_binding") },
-                    ]}
-                  />
-                  <span className="uk-sh__hint">{MARGIN_HINT[s.margins]}</span>
-                  {/* «Логотип и реквизиты магазина» скрыта, пока в «Компании» нельзя задать логотип и печать реквизитов
-                      (замечание 124 к b1.6): название магазина на листе есть всегда. */}
-                  {signatures && <Check label={tr("kit.signature_lines")} checked={s.signatures} onChange={(v) => set({ signatures: v })} />}
-                </>
-              )}
-              {excel && <span className="uk-sh__hint">{excelHint ?? tr("kit.columns_as_table")}</span>}
-            </div>
-            {also && also.length > 0 && (
-              <div className="uk-sh__also">
-                <span className="uk-sh__lbl">{tr("kit.also")}</span>
-                {also.map((a) => (
-                  <button key={a.label} type="button" className="uk-sh__also-btn" onClick={a.onClick}>
-                    <Icon name={a.icon} size={20} strokeWidth={2} />
-                    {a.label} ›
-                  </button>
-                ))}
-              </div>
+            {options?.(choice)}
+            {sheet && c.output !== "print" && (
+              <Seg
+                label={tr("kit.format")}
+                value={c.file}
+                onChange={(v) => set({ file: v })}
+                options={[
+                  { value: "pdf" as const, label: "PDF" },
+                  { value: "xlsx" as const, label: "Excel" },
+                ]}
+              />
             )}
+            {warn && (
+              <span className="uk-sh__warn" role="status">
+                {warn}
+              </span>
+            )}
+            {hintText && <span className="uk-sh__hint">{hintText}</span>}
+          </div>
+        </div>
+        <div className="uk-sh__right">
+          <span className="uk-sh__prev-title">{tr("kit.preview")}</span>
+          {/* Лист вписывается в ширину окна целиком — уменьшается, а не обрезается (замечание 122 к b1.6). */}
+          <div className="uk-sh__prev" role="group" aria-label={tr("kit.preview")} ref={prevRef} style={prevZoom < 1 ? ({ zoom: prevZoom } as CSSProperties) : undefined}>
+            {preview(choice)}
           </div>
           <footer className="uk-sh__foot">
             <Button variant="secondary" size="lg" onClick={onClose}>
               {tr("kit.cancel")}
             </Button>
-            {/* Кнопки не гаснут — как в остальных формах: с ошибкой нажатие ведёт к полю с ошибкой (замечание 123 к b1.6). */}
-            <Button variant="secondary" size="lg" onClick={(e) => go("print", e)}>
-              {tr("kit.print")}
-            </Button>
-            <Button variant="secondary" size="lg" onClick={(e) => go("share", e)}>
-              {tr("kit.share")}
-            </Button>
-            <Button variant="primary" size="lg" onClick={(e) => go("save", e)}>
-              {tr("kit.save")}
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={off}
+              onClick={(e) => {
+                if (choice.output === "share") rememberShareAnchor(e.currentTarget);
+                onDone(choice);
+              }}
+            >
+              {OUTPUTS.find((o) => o.value === c.output)?.label}
             </Button>
           </footer>
-        </div>
-        <div className="uk-sh__right">
-          <span className="uk-sh__prev-title">{tr("kit.preview")}</span>
-          {/* Лист вписывается в ширину окна целиком — уменьшается, а не обрезается (замечание 122 к b1.6). */}
-          <div className="uk-sh__prev" aria-label={tr("kit.preview")} ref={prevRef} style={prevZoom < 1 ? ({ zoom: prevZoom } as CSSProperties) : undefined}>
-            {s.output === "wa" && (
-              <div className="uk-wa">
-                <div className="uk-wa__bub">
-                  <div className="uk-wa__att">
-                    <Icon name="file" size={20} strokeWidth={2} />
-                    <span>
-                      <b>{s.fileName}.pdf</b>
-                      <br />{tr("kit.page_1")}
-                    </span>
-                  </div>
-                  {waMessage && <span>{waMessage}</span>}
-                </div>
-              </div>
-            )}
-            {preview(s)}
-          </div>
         </div>
       </section>
     </div>
   );
 }
 
+/** Лист Excel в предпросмотре: буквы столбцов, номера строк, закреплённая шапка, вкладки листов. */
+export function ExcelSheet({ sheets }: { sheets: XlsxSheet[] }) {
+  const [tab, setTab] = useState(0);
+  const sheet = sheets[Math.min(tab, sheets.length - 1)];
+  if (!sheet) return null;
+  const first = sheet.title ? 2 : 1;
+  const width = Math.max(sheet.header.length, ...sheet.rows.map((r) => r.length));
+  const columns = Array.from({ length: width }, (_, i) => i);
+  return (
+    <div className="uk-xl">
+      <div className="uk-xl__grid">
+        <table>
+          <thead>
+            <tr>
+              <th />
+              {columns.map((i) => (
+                <th key={i}>{columnLetters(i)}</th>
+              ))}
+            </tr>
+            {sheet.title && (
+              <tr>
+                <td className="uk-xl__n">1</td>
+                <td colSpan={width}>
+                  <b>{sheet.title}</b>
+                </td>
+              </tr>
+            )}
+            <tr>
+              <td className="uk-xl__n">{first}</td>
+              {columns.map((i) => (
+                <td key={i}>
+                  <b>{sheet.header[i] ?? ""}</b>
+                </td>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sheet.rows.map((r, i) => (
+              <tr key={i}>
+                <td className="uk-xl__n">{first + 1 + i}</td>
+                {columns.map((j) => (
+                  <td key={j} data-align={isNumberCell(r[j] ?? null) ? "right" : undefined}>
+                    {sheet.images?.find((m) => m.row === i && j === 0) ? <img className="uk-xl__img" src={sheet.images.find((m) => m.row === i)?.src} alt="" /> : cellText(r[j] ?? null)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="uk-xl__tabs" role="tablist" aria-label={tr("kit.sheets")}>
+        {sheets.map((s, i) => (
+          <button key={s.name} type="button" role="tab" aria-selected={s === sheet} className="uk-xl__tab" onClick={() => setTab(i)}>
+            {s.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Лист A4 предварительного просмотра (макет): шапка с логотипом и реквизитами, заголовок, подзаголовок,
- * таблица, строки подписей, дата внизу. В Excel — лист таблицы с буквами столбцов.
+ * таблица, строки подписей, дата внизу.
  */
 export function ShareSheet({
   settings,
@@ -351,14 +331,15 @@ export function ShareSheet({
   head,
   rows,
   date,
-  sheetName,
   extra,
+  official,
+  photos,
   total,
   mark,
   summary,
   stamp,
 }: {
-  settings: ShareSettings;
+  settings: SheetSettings;
   storeName: string;
   /** «ИИН/БИН ____________ · г. [ГОРОД]». */
   storeLine: string;
@@ -368,9 +349,11 @@ export function ShareSheet({
   rows: string[][];
   /** Дата внизу листа. */
   date: string;
-  /** Имя листа Excel. */
-  sheetName?: string;
-  /** Отмеченные части «Состава» после основной таблицы: «История изменений». */
+  /** Утверждённая форма: строка справа над заголовком — «Приложение к приказу … · Форма З-1». */
+  official?: string;
+  /** Страница «Фото товаров»: снимки с подписями вместо таблицы. */
+  photos?: { src: string; caption: string }[];
+  /** Части карточки после основной таблицы: «Размеры и остатки», «История товара». */
   extra?: { title: string; head: string[]; rows: string[][] }[];
   /** Строка «Итого» под таблицей (замечание 55 к b1.2). */
   total?: string[];
@@ -383,58 +366,13 @@ export function ShareSheet({
 }) {
   const page = useRef<HTMLDivElement>(null);
   const [padding, setPadding] = useState<string | undefined>(undefined);
-  const excel = settings.file === "xlsx";
   useLayoutEffect(() => {
     const el = page.current;
     if (!el) return;
     // Поля листа в масштабе просмотра: миллиметры × (ширина листа на экране / ширина листа в мм).
     const k = el.offsetWidth / (settings.orientation === "landscape" ? 297 : 210);
     setPadding(MARGIN_MM[settings.margins].map((m) => `${Math.round(m * k)}px`).join(" "));
-  }, [settings.margins, settings.orientation, excel]);
-  if (excel) {
-    const letters = "ABCDEFGHIJKL";
-    return (
-      <div className="uk-xl">
-        <div className="uk-xl__name">{tr("kit.sheet_open")}{sheetName ?? title}»</div>
-        <table>
-          <tbody>
-            <tr>
-              <th />
-              {head.map((_, i) => (
-                <th key={i}>{letters[i]}</th>
-              ))}
-            </tr>
-            <tr>
-              <td className="uk-xl__n">1</td>
-              <td colSpan={Math.max(1, head.length)}>
-                <b>{title}</b>
-                {subtitle ? ` · ${subtitle}` : ""}
-              </td>
-            </tr>
-            <tr>
-              <td className="uk-xl__n">2</td>
-              {head.map((h) => (
-                <td key={h}>
-                  <b>{h}</b>
-                </td>
-              ))}
-            </tr>
-            {/* Как в файле: суммы и строка «Итого» (замечание 13 к b1.4). */}
-            {sheetRows(head, total ? [...rows, total] : rows).map((r, i) => (
-              <tr key={i}>
-                <td className="uk-xl__n">{i + 3}</td>
-                {r.map((v, j) => (
-                  <td key={j} style={{ textAlign: alignOfTitle(head[j] ?? "") === "right" ? "right" : undefined }}>
-                    {v instanceof MoneyValue ? formatMoney(Math.round(v.tenge * 100)) : v === null ? "" : typeof v === "object" ? formatMoney(Math.round(v.tenge * 100)) : String(v)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
+  }, [settings.margins, settings.orientation]);
   return (
     <div ref={page} className={`uk-a4${settings.orientation === "landscape" ? " uk-a4--land" : ""}`} style={padding ? { padding } : undefined}>
       {settings.logo && (
@@ -447,17 +385,27 @@ export function ShareSheet({
           </span>
         </div>
       )}
+      {official && <div className="uk-a4__official">{official}</div>}
       <h3>
         {title}
         {mark && <span className="uk-a4__mark">{mark}</span>}
       </h3>
       <div className="uk-a4__sub">{stamp ? tr("kit.printed_at", { subtitle, toISOString: formatDateTime(new Date().toISOString()) }) : subtitle}</div>
-      {rows.length > 0 ? (
+      {photos ? (
+        <div className="uk-a4__photos">
+          {photos.map((p, i) => (
+            <figure key={i}>
+              <img src={p.src} alt="" />
+              <figcaption>{p.caption}</figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : rows.length > 0 ? (
         <table>
           <tbody>
             <tr>
-              {head.map((h) => (
-                <th key={h} data-align={alignOfTitle(h)} data-nowrap={NOWRAP_TITLE.test(h) || undefined}>
+              {head.map((h, j) => (
+                <th key={j} data-align={alignOfTitle(h)} data-nowrap={NOWRAP_TITLE.test(h) || undefined}>
                   {h}
                 </th>
               ))}
@@ -493,8 +441,8 @@ export function ShareSheet({
           <table>
             <tbody>
               <tr>
-                {t.head.map((h) => (
-                  <th key={h}>{h}</th>
+                {t.head.map((h, j) => (
+                  <th key={j}>{h}</th>
                 ))}
               </tr>
               {t.rows.map((r, i) => (
@@ -520,48 +468,13 @@ export function ShareSheet({
   );
 }
 
-function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
-  const id = useId();
-  return (
-    <div className="uk-sh__field">
-      <label htmlFor={id} className="uk-sh__lbl">
-        {label}
-      </label>
-      {children(id)}
-    </div>
-  );
-}
-
-function FormatField({ value, onChange }: { value: "A4" | "A5"; onChange: (v: "A4" | "A5") => void }) {
-  return (
-    <Field label={tr("kit.format")}>
-      {(fid) => (
-        <SelectBox id={fid} className="uk-sh__input" value={value} onChange={(e) => onChange(e.target.value as "A4" | "A5")}>
-          <option value="A4">{tr("kit.a4")}</option>
-          <option value="A5">{tr("kit.a5")}</option>
-        </SelectBox>
-      )}
-    </Field>
-  );
-}
-
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="uk-sh__check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
-    </label>
-  );
-}
-
-function Seg<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; icon?: IconName }[] }) {
+function Seg<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   return (
     <div className="uk-sh__field">
       <span className="uk-sh__lbl">{label}</span>
       <div className="uk-seg2" role="radiogroup" aria-label={label}>
         {options.map((o) => (
           <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className="uk-seg2__opt" onClick={() => onChange(o.value)}>
-            {o.icon && <Icon name={o.icon} size={18} strokeWidth={2} />}
             <span>{o.label}</span>
           </button>
         ))}

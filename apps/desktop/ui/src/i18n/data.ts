@@ -20,8 +20,5 @@ export const DEFECT_WORD = "дефект";
 /** Формы организаций: при сравнении поставщиков не учитываются (как на сервере). */
 export const COMPANY_FORMS = ["тоо", "ип", "ао", "ооо", "llp", "ltd"];
 
-/** Принтер этикеток по названию. */
-export const LABEL_PRINTER = /xprinter|zebra|tsc|godex|citizen|dymo|brother ql|\bql-|\bxp-|label|этикет|термо/i;
-
 /** Ошибка сервера о штрихкоде — на обоих языках слово одно. */
 export const BARCODE_WORD = /штрихкод/i;

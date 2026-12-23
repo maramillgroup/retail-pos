@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   DocActions,
   SizePills,
@@ -8,39 +7,36 @@ import {
   DocHeader,
   DocSection,
   ErrorBanner,
-  ShareDialog,
-  ShareSheet,
   FormPanel,
   Skeleton,
   StatusPill,
   ToolButton,
-  XLSX_MIME,
-  buildXlsx,
-  outputFile,
   formatMoney,
   plural,
   todayIso,
   type Column,
-  type ShareSettings,
   CardScreen,
   MoreButton,
   ScreenLoading,
   PickList,
+  Button,
 } from "@retail/ui-kit";
 import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References, type ZoneView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { can, errorText, type StockEnv } from "../env";
 import { openDraftOf } from "../drafts";
 import { GENDERS, KIND_BY_TYPE, SEASONS, hashParam, stockHref } from "../kinds";
-import { PrintSheet, useStoredView } from "../receipt/ReceiptDoc";
+import { useStoredView } from "../receipt/ReceiptDoc";
 import { usePhotos } from "../receipt/photos";
 import { dmy } from "../pages/ReceiptList";
 import { ProductEdit } from "./ProductEdit";
+import { PrintExport } from "../../print/PrintExport";
+import { labelsOfSkus } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
 
 /**
  * Карточка товара (макет Product, ТЗ 9.4, ADR-0027): шапка с плашкой «В продаже» / «Нет в наличии» и значками
- * «Изменить», «Переоценить», «Печать этикеток», «Поделиться» (по правам); фото, данные, закупочная и наценка (по праву),
+ * «Изменить», «Переоценить», «Поделиться» (по правам); фото, данные, закупочная и наценка (по праву),
  * «Размеры» и «История» с ⚙, панели «Изменить товар» и «История товара».
  */
 
@@ -88,8 +84,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [panel, setPanel] = useState<"edit" | "history" | null>(null);
   const [history, setHistory] = useState<ProductEvent[] | null>(null);
   const [toast, setToast] = useState<{ text: string; labels: boolean } | null>(null);
-  const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  // Окно «Печать и экспорт»: обычное или сразу на этикетках.
+  const [share, setShare] = useState<"form" | "labels" | null>(null);
   const [photo, setPhoto] = useState(0);
   const envRef = useRef(env);
   envRef.current = env;
@@ -206,11 +202,6 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     }
   };
 
-  const labelsHref = (d: ProductScreen) => {
-    const skus = d.sizes.filter((z) => z.qty > 0).map((z) => z.sku_id);
-    return `${stockHref("labels")}?from=product&product=${d.card.id}${skus.length ? `&skus=${skus.join(",")}` : ""}`;
-  };
-
   // «Переоценить» — черновик переоценки сразу с панелью этого товара (товар целиком, ADR-0022, ADR-0027).
   // Открытый черновик переоценки этого сотрудника есть — товар добавляется в него (ADR-0031 п. 6).
   const discount = async (d: ProductScreen) => {
@@ -274,26 +265,11 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   const shownSizes = sizeView.order.map((k) => sizeColumns.find((c) => c.key === k)).filter((c): c is Column<ProductSizeView> => Boolean(c) && !sizeView.hidden.includes(c?.key ?? ""));
   const shownEvents = eventView.order.map((k) => eventColumns.find((c) => c.key === k)).filter((c): c is Column<ProductEvent> => Boolean(c) && !eventView.hidden.includes(c?.key ?? ""));
-  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? String(z.qty) : String(z.sold_30));
+  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? String(z.qty) : c.key === "sold" ? String(z.sold_30) : (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—"));
   const eventText = (c: Column<ProductEvent>, e: ProductEvent) =>
     c.key === "at" ? dateTime(e.at) : c.key === "event" ? e.title : c.key === "doc" ? (e.document ?? "—") : c.key === "size" ? e.sizes || "—" : c.key === "qty" ? qtySigned(e.qty) : c.key === "author" ? e.author || "—" : eventComment(e);
-  const cardRows = fields.map(([k, v]) => [k, v]);
-  const extra = (s: ShareSettings) => [
-    ...(s.parts.includes("sizes") ? [{ title: tr("products.sizes_and_stock"), head: shownSizes.map((c) => c.title), rows: data.sizes.map((z) => shownSizes.map((c) => sizeText(c, z))) }] : []),
-    ...(s.parts.includes("hist") ? [{ title: tr("products.history"), head: shownEvents.map((c) => c.title), rows: data.history.map((e) => shownEvents.map((c) => eventText(c, e))) }] : []),
-  ];
-  const sheet = (s: ShareSettings) => (
-    <ShareSheet settings={s} storeName={env.me.store_name} storeLine="" title={card.name} subtitle={meta} head={[tr("products.indicator"), tr("common.value")]} rows={cardRows} extra={extra(s)} date={dmy(todayIso())} sheetName={tr("kit.product")} />
-  );
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      const rows = [...cardRows, ...extra(s).flatMap((x) => [[], [x.title], x.head, ...x.rows])];
-      outputFile(s, s.fileName, buildXlsx(tr("kit.product"), ["", ""], rows, `${card.name} · ${meta}`), XLSX_MIME);
-      return;
-    }
-    setPrinting(s);
-  };
+  // Этикетки — по остатку, на каждую единицу.
+  const labelSkus = data.sizes.filter((z) => z.qty > 0).map((z) => z.sku_id);
 
   return (
     <>
@@ -316,8 +292,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
                         : { icon: "percent" as const, label: tr("products.revalue"), text: tr("products.revalue"), disabled: true, title: tr("products.nothing_to_revalue") },
                     ]
                   : []),
-                  ...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: tr("common.print_labels"), text: tr("common.labels"), onClick: () => void (window.location.hash = labelsHref(data)) }] : []),
-                  { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) },
+                  { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") },
                 ]}
               />
             }
@@ -396,7 +371,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           {toast.labels && can(env, "stock.labels.print") && (
             <>
               {" "}
-              <a href={labelsHref(data)}>{tr("common.print_labels_link")}</a>
+              <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels")}</Button>
             </>
           )}
         </div>
@@ -438,23 +413,27 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         </FormPanel>
       )}
       {share && (
-        <ShareDialog
+        <PrintExport
+          session={session}
+          storeName={env.me.store_name}
           title={card.name}
           subtitle={meta}
-          defaultFileName={tr("products.file", { article: card.article })}
-          canExcel
-          parts={[
-            { key: "card", label: tr("products.main_data"), on: true, form: true, locked: true },
-            { key: "sizes", label: tr("products.sizes_and_stock"), on: true },
-            { key: "hist", label: tr("products.history") },
+          card
+          forms={[
+            { key: "card", title: tr("print.card"), desc: tr("print.card_desc"), name: tr("kit.product"), heading: card.name, subtitle: meta, table: { head: [tr("products.indicator"), tr("common.value")], rows: fields }, fileName: tr("products.file", { article: card.article }) },
           ]}
-          excelHint={tr("common.parts_below")}
-          preview={sheet}
-          onDone={done}
-          onClose={() => setShare(false)}
+          parts={[
+            { key: "main", label: tr("products.main_data"), title: tr("products.main_data"), on: true, locked: true },
+            { key: "sizes", label: tr("products.sizes_and_stock"), title: tr("products.sizes_and_stock"), on: true, table: { head: shownSizes.map((c) => c.title), rows: data.sizes.map((z) => shownSizes.map((c) => sizeText(c, z))) } },
+            { key: "hist", label: tr("products.history"), title: tr("products.history"), table: { head: shownEvents.map((c) => c.title), rows: data.history.map((e) => shownEvents.map((c) => eventText(c, e))) } },
+            ...(card.photo_ids.length ? [{ key: "photos", label: tr("print.product_photos"), title: tr("print.product_photos"), photos: card.photo_ids.map((x) => ({ id: x, caption: card.name })) }] : []),
+          ]}
+          labels={can(env, "stock.labels.print") ? { kind: "goods", byDoc: false, load: () => labelsOfSkus(session, labelSkus), disabled: labelSkus.length ? undefined : tr("print.nothing_in_stock") } : undefined}
+          initial={share === "labels" && labelSkus.length ? "labels" : undefined}
+          onError={(text) => setToast({ text, labels: false })}
+          onClose={() => setShare(null)}
         />
       )}
-      {printing && createPortal(<PrintSheet settings={printing} onDone={() => setPrinting(null)} sheet={sheet(printing)} />, document.body)}
     </>
   );
 }

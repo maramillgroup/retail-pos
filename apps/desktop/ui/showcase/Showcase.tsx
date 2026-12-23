@@ -21,7 +21,8 @@ import {
   PlusButton,
   ProductCell,
   SectionTabs,
-  ShareDialog,
+  ExcelSheet,
+  PrintExportDialog,
   ShareSheet,
   Sidebar,
   SidePanel,
@@ -30,8 +31,12 @@ import {
   TopBar,
   TopBarSearch,
   type Column,
-  type SharePart,
+  type PrintFormOption,
+  type PrintPartOption,
+  type SheetSettings,
   type SidebarItem,
+  sheetOrientation,
+  tableSheet,
 } from "@retail/ui-kit";
 import {
   RECEIPTS,
@@ -176,6 +181,7 @@ function ReceiptList() {
   const [share, setShare] = useState(false);
   const [cols, setCols] = useState({ order: LIST_ORDER, hidden: [] as string[], perPage: 50 });
   const chosen = RECEIPTS.filter((r) => sel.has(r.no));
+  const listRows = (sel.size ? chosen : RECEIPTS).map((r) => [r.no, r.d, r.types, r.qty, r.cost, r.price, r.lbl, r.draft ? "Черновик" : "Проведён"]);
   return (
     <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приход" }]}>
       <SectionTabs label="Склад" tabs={STOCK_TABS} current="receipt" />
@@ -247,24 +253,26 @@ function ReceiptList() {
         minWidth={1100}
       />
       {share && (
-        <ShareDialog
+        <PrintExportDialog
           title="Приходы"
           subtitle={sel.size ? `Выбрано: ${sel.size} · Ноябрь 2026` : "Весь список · 6 приходов · Ноябрь 2026"}
-          defaultFileName="Приходы_24.11.2026"
-          canExcel
-          also={[{ label: "Этикетки", icon: "tag", onClick: noop }]}
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
-              storeName={STORE}
-              storeLine="ИИН/БИН ____________ · г. [ГОРОД]"
-              title="Приходы"
-              subtitle="Весь список · 6 приходов · Ноябрь 2026"
-              head={["№", "Дата", "Типы товаров", "Кол-во", "Сумма закупа", "В ценах продажи", "Этикетки", "Статус"]}
-              rows={(sel.size ? chosen : RECEIPTS).map((r) => [r.no, r.d, r.types, r.qty, r.cost, r.price, r.lbl, r.draft ? "Черновик" : "Проведён"])}
-              date="24.11.2026"
-            />
-          )}
+          forms={[{ key: "table", title: sel.size ? "Таблица — выбранные строки" : "Таблица как на экране", kind: "sheet" }]}
+          preview={(c) =>
+            c.file === "xlsx" ? (
+              <ExcelSheet sheets={[tableSheet({ name: "Приходы", title: "Приходы · Ноябрь 2026", header: LIST_HEAD, rows: listRows })]} />
+            ) : (
+              <ShareSheet
+                settings={sheetSettings(LIST_HEAD.length)}
+                storeName={STORE}
+                storeLine="ИИН/БИН ____________ · г. [ГОРОД]"
+                title="Приходы"
+                subtitle="Весь список · 6 приходов · Ноябрь 2026"
+                head={LIST_HEAD}
+                rows={listRows}
+                date="24.11.2026"
+              />
+            )
+          }
           onDone={() => setShare(false)}
           onClose={() => setShare(false)}
         />
@@ -286,6 +294,9 @@ function Choice({ label, options }: { label: string; options: string[] }) {
     </FilterField>
   );
 }
+
+const LIST_HEAD = ["№", "Дата", "Типы товаров", "Кол-во", "Сумма закупа", "В ценах продажи", "Этикетки", "Статус"];
+const sheetSettings = (columns: number): SheetSettings => ({ orientation: sheetOrientation(columns), margins: "normal", logo: true, signatures: false });
 
 const HIST_COLUMNS: Column<HistRow>[] = [
   { key: "when", title: "Дата и время", width: 160, render: (h) => h.when },
@@ -341,39 +352,40 @@ function lineColumns(edit: boolean): Column<DocLine>[] {
   return cols;
 }
 
-const RECEIPT_PARTS: SharePart[] = [
-  { key: "form", label: "Приход", desc: "наш вид, с ценами продажи", on: true, form: true },
-  { key: "z1", label: "Приходный ордер (З-1)", desc: "официальная форма для бухгалтерии", form: true },
+const RECEIPT_FORMS: PrintFormOption[] = [
+  { key: "form", title: "Приход", desc: "наш вид, с ценами продажи", kind: "sheet" },
+  { key: "z1", title: "Приходный ордер (З-1)", desc: "официальная форма для бухгалтерии", kind: "sheet" },
+];
+const RECEIPT_PARTS: PrintPartOption[] = [
   { key: "hist", label: "История изменений" },
   { key: "photos", label: "Фото товаров" },
 ];
+const LINE_HEAD = ["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"];
 
 function DocShare({ title, subtitle, lines, onClose }: { title: string; subtitle: string; lines: DocLine[]; onClose: () => void }) {
+  const rows = lines.map((l) => [`${l.name} · арт. ${l.sku}`, l.size, l.qty, l.place, l.cost, l.price, l.sum]);
   return (
-    <ShareDialog
+    <PrintExportDialog
       title={title}
       subtitle={subtitle}
-      defaultFileName={title.replace(/[№]/g, "").replace(/\s+/g, "_").replace(/_+/g, "_")}
-      canExcel
-      whatsapp="поставщику"
-      phone="+7 701 234 56 78"
-      waMessage={`Здравствуйте! ${title} — ${STORE}.`}
+      forms={RECEIPT_FORMS}
       parts={RECEIPT_PARTS}
-      signatures
-      excelHint="Каждая отмеченная часть — отдельным листом."
-      preview={(s) => (
-        <ShareSheet
-          settings={s}
-          storeName={STORE}
-          storeLine="ИИН/БИН ____________ · г. [ГОРОД]"
-          title={title}
-          subtitle={subtitle}
-          head={["Товар", "Размер", "Кол-во", "Место", "Закупочная цена", "Цена продажи", "Сумма закупа"]}
-          rows={lines.map((l) => [`${l.name} · арт. ${l.sku}`, l.size, l.qty, l.place, l.cost, l.price, l.sum])}
-          date="24.11.2026"
-          sheetName="Приход"
-        />
-      )}
+      preview={(c) =>
+        c.file === "xlsx" ? (
+          <ExcelSheet sheets={[tableSheet({ name: "Приход", title, header: LINE_HEAD, rows })]} />
+        ) : (
+          <ShareSheet
+            settings={{ ...sheetSettings(LINE_HEAD.length), signatures: true }}
+            storeName={STORE}
+            storeLine="ИИН/БИН ____________ · г. [ГОРОД]"
+            title={title}
+            subtitle={subtitle}
+            head={LINE_HEAD}
+            rows={rows}
+            date="24.11.2026"
+          />
+        )
+      }
       onDone={onClose}
       onClose={onClose}
     />
@@ -396,14 +408,13 @@ function ReceiptDoc() {
         actions={
           posted ? (
             <>
-              <ToolButton icon="tag" label="Печать этикеток" href="#" />
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              <ToolButton icon="share" label="Печать и экспорт" popup="dialog" onClick={() => setShare(true)} />
               <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" />
             </>
           ) : (
             <>
               <ToolButton icon="checkCircle" kind="primary" label="Провести" onClick={() => setPosted(true)} />
-              <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+              <ToolButton icon="share" label="Печать и экспорт" popup="dialog" onClick={() => setShare(true)} />
               <ToolButton icon="trash" kind="danger" label="Удалить черновик" href="#" />
             </>
           )
@@ -511,8 +522,7 @@ function ReceiptDone() {
         meta="18.11.2026 · [ПОСТАВЩИК 1] · 12 пар · только просмотр"
         actions={
           <>
-            <ToolButton icon="tag" label="Печать этикеток" href="#" />
-            <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" onClick={() => setShare(true)} />
+            <ToolButton icon="share" label="Печать и экспорт" popup="dialog" onClick={() => setShare(true)} />
             <ToolButton icon="xCircle" kind="danger" label="Отменить проведение" onClick={() => setUnpost(true)} />
           </>
         }
@@ -577,7 +587,7 @@ function WriteoffDoc() {
         actions={
           <>
             <ToolButton icon="checkCircle" kind="primary" label="Провести" onClick={() => setPost(true)} />
-            <ToolButton icon="share" label="Поделиться: печать, PDF, Excel" popup="dialog" />
+            <ToolButton icon="share" label="Печать и экспорт" popup="dialog" />
             <ToolButton icon="trash" kind="danger" label="Удалить черновик" href="#" />
           </>
         }

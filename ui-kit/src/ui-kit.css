@@ -239,6 +239,8 @@ label:has(> input[type="checkbox"]:disabled) { color: var(--faint); cursor: not-
   font: inherit; text-align: left; cursor: pointer;
 }
 .uk-tile[aria-checked="true"] { border-color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); }
+.uk-tile:disabled { cursor: default; background: var(--neutral-soft); color: var(--muted); }
+.uk-tile:disabled .uk-tile__meta { color: inherit; }
 .uk-tile__title { font-size: var(--text-13); font-weight: 700; }
 .uk-tile__meta { font-size: var(--text-13); font-weight: 600; color: var(--accent-ink); }
 .uk-tile__desc { font-size: var(--text-13); color: var(--muted); }

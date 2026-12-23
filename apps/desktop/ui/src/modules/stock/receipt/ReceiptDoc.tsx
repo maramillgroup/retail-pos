@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DocActions,
   formatDateTime,
   SizePills,
-  buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
@@ -13,24 +11,17 @@ import {
   DocStatus,
   DocTotals,
   DoneBanner,
-  outputFile,
   ErrorBanner,
   formatMoney,
   formatPercentBp,
   Icon,
-  outputSheet,
   plural,
   ProductCell,
-  ShareDialog,
-  ShareSheet,
-  sheetPaper,
   Skeleton,
   ToolButton,
   useScanner,
-  XLSX_MIME,
   type Column,
   type ConfirmBy,
-  type ShareSettings,
   DocumentScreen,
   ScreenLoading,
   IconButton,
@@ -62,7 +53,8 @@ import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
 import { ProductPanel, type ExistingLine, type PanelMode } from "./ProductPanel";
 import { ProductView } from "./ProductView";
-import { PrintArea } from "../../../app/PrintArea";
+import { PrintExport } from "../../print/PrintExport";
+import { docParts, labelsOfDocs } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
 
 /**
@@ -161,6 +153,12 @@ function deleteText(lines: { product_id: string; name: string; new_in_draft: boo
     : tr("receipt.delete_draft_text");
 }
 
+/** Комментарий записи истории; у печати этикеток — «12 этикеток · Zebra ZD421» (ADR-0049). */
+export function historyNote(h: HistoryEntry): string {
+  if (h.labels === null) return h.comment || "—";
+  return [`${h.labels} ${plural(h.labels, trForms("labels.label_forms"))}`, h.printer].filter(Boolean).join(" · ");
+}
+
 export function hhmm(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
@@ -193,8 +191,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelMode | null>(null);
   const [headPanel, setHeadPanel] = useState(false);
-  const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
+  const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
@@ -428,6 +426,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setSaveState("saved");
     setDialog(null);
     void loadHistory();
+    if (!can(env, "stock.labels.print")) return;
+    // «После проведения прихода» — «Настройки › Печать»: спросить, печатать сразу или нет.
+    const after = await api.printSettings(session).then((x) => x.after_receipt).catch(() => "skip");
+    if (after !== "skip") setShare(after === "print" ? "auto" : "labels");
   };
 
   const unpost = async (by: ConfirmBy, reason: string) => {
@@ -486,18 +488,12 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : null,
     },
   ] as Column<Line>[]).filter((c) => seeCost || (c.key !== "cost" && c.key !== "sum"));
-  // Печать этикеток — «5 пар» в единице документа (макет ReceiptDone); у прочих записей — комментарий.
-  const histNote = (h: HistoryEntry) => {
-    if (h.labels === null) return h.comment || "—";
-    const unit = doc?.qty_units.length === 1 ? doc.qty_units[0].unit_code : null;
-    return unit ? qtyText([{ unit_code: unit, qty: h.labels }]) : tr("receipt.labels_pcs", { labels: h.labels });
-  };
   const histColumns: Column<HistoryEntry>[] = [
     { key: "at", title: tr("common.date_time"), width: 160, render: (h) => shortDateTime(h.at) },
     { key: "what", title: tr("common.action"), render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: tr("common.employee"), render: (h) => h.author || "—" },
     { key: "conf", hideBelow: 760, title: tr("common.confirmation"), render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", hideBelow: 600, title: tr("common.comment"), wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{histNote(h)}</span> },
+    { key: "note", hideBelow: 600, title: tr("common.comment"), wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{historyNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("receipt.lines", lineColumns);
   const [histView, setHistView] = useStoredView("receipt.history", histColumns);
@@ -520,7 +516,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     ...(seeCost ? [l.amount === null ? "—" : formatMoney(l.amount)] : []),
   ]);
   const sheetHead = [tr("kit.product"), tr("kit.size"), tr("kit.quantity"), tr("common.place"), ...(seeCost ? [tr("receipt.cost_price")] : []), tr("common.sale_price"), ...(seeCost ? [tr("common.purchase_sum")] : [])];
-  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, histNote(h)]);
+  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, historyNote(h)]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
   // В печати — № и дата накладной, строка «Итого», отметка «Черновик» (замечание 55 к b1.2).
   const invoice = head.supplier_doc_no ? tr("receipt.invoice_named", { supplierDocNo: head.supplier_doc_no, supplierDocDate: head.supplier_doc_date ? tr("receipt.invoice_from", { supplierDocDate: dmy(head.supplier_doc_date) }) : "" }) : "";
@@ -533,20 +529,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     : [tr("kit.total"), "", String(doc.total_qty), "", formatMoney(saleTotal)];
   // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
   const sheetSummary = [tr("receipt.sale_total", { saleTotal: formatMoney(saleTotal) }), doc.markup_bp !== null ? tr("receipt.markup_value", { markupBp: formatPercentBp(doc.markup_bp) }) : ""].filter(Boolean).join(" · ");
+  const sheetTable = { head: sheetHead, rows: sheetLines, total: sheetTotal, summary: sheetSummary };
+  const fileNo = `${doc.number ?? tr("receipt.new_m")} ${dmy(doc.doc_date)}`;
   const sheetMark = draft ? tr("kit.draft") : undefined;
-  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: tr("common.change_history"), head: histHead, rows: histRows }] : undefined);
-
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      const rows = [...sheetLines, sheetTotal, [sheetSummary], ...(s.parts.includes("hist") ? [[], [tr("common.change_history")], histHead, ...histRows] : [])];
-      outputFile(s, s.fileName, buildXlsx(tr("common.receipt"), sheetHead, rows, `${title} · ${subtitle}`), XLSX_MIME);
-      return;
-    }
-    // Печать и PDF — окно печати системы (PDF файлом — веха В8, ADR-0014).
-    setPrinting(s);
-  };
-
   return (
     <DocumentScreen
       header={
@@ -585,11 +570,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               items={[
                 // Загрузка из Excel в открытый черновик (ADR-0028 п. 7; замечание 68 к b1.6).
                 ...(editable ? [{ icon: "file" as const, label: tr("receipt.load_from_excel"), href: `${stockHref("receipts", id)}/excel` }] : []),
-                { icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
+                { icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
               ]}
             />
           ) : (
-            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: tr("common.print_labels"), text: tr("common.labels"), href: stockHref("labels", id) }] : []), { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />
@@ -784,63 +769,36 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {share && (
-        <ShareDialog
+        <PrintExport
+          session={session}
+          storeName={env.me.store_name}
           title={title}
           subtitle={subtitle}
-          defaultFileName={tr("receipt.file", { doc: doc.number ?? tr("receipt.new_m") })}
-          canExcel
-          parts={[
-            { key: "form", label: tr("common.receipt"), desc: tr("receipt.our_form"), on: true, form: true },
-            { key: "hist", label: tr("common.change_history") },
+          forms={[
+            { key: "form", title: tr("common.receipt"), desc: tr("receipt.our_form"), name: tr("common.receipt"), heading: title, subtitle, table: sheetTable, fileName: tr("receipt.file", { doc: fileNo }), mark: sheetMark, sign: true },
+            {
+              key: "order",
+              title: tr("print.receipt_order"),
+              desc: tr("print.receipt_order_desc"),
+              name: tr("print.receipt_order"),
+              heading: `${tr("print.receipt_order")} · ${title}`,
+              subtitle,
+              table: sheetTable,
+              fileName: tr("print.receipt_order_file", { doc: fileNo }),
+              official: tr("print.receipt_order_law"),
+              mark: sheetMark,
+              sign: true,
+            },
           ]}
-          signatures
-          excelHint={tr("common.parts_below")}
-          also={!draft && can(env, "stock.labels.print") ? [{ label: tr("common.labels"), icon: "tag", onClick: () => void (window.location.hash = stockHref("labels", id)) }] : undefined}
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
-              storeName={env.me.store_name}
-              storeLine=""
-              title={title}
-              subtitle={subtitle}
-              head={sheetHead}
-              rows={sheetLines}
-              total={sheetTotal}
-              summary={sheetSummary}
-              mark={sheetMark}
-              extra={extra(s)}
-              date={dmy(doc.doc_date)}
-              sheetName={tr("common.receipt")}
-            />
-          )}
-          onDone={done}
-          onClose={() => setShare(false)}
+          parts={docParts(histHead, histRows, lines)}
+          labels={!draft && can(env, "stock.labels.print") ? { kind: "goods", byDoc: true, load: () => labelsOfDocs(session, [id]) } : undefined}
+          initial={share === "form" ? undefined : "labels"}
+          auto={share === "auto"}
+          onError={setNote}
+          onPrinted={() => void loadHistory()}
+          onClose={() => setShare(null)}
         />
       )}
-      {printing &&
-        createPortal(
-          <PrintSheet
-            settings={printing}
-            onDone={() => setPrinting(null)}
-            sheet={
-              <ShareSheet
-                settings={printing}
-                storeName={env.me.store_name}
-                storeLine=""
-                title={title}
-                subtitle={subtitle}
-                head={sheetHead}
-                rows={sheetLines}
-                total={sheetTotal}
-                summary={sheetSummary}
-                mark={sheetMark}
-                extra={extra(printing)}
-                date={dmy(doc.doc_date)}
-              />
-            }
-          />,
-          document.body,
-        )}
         </>
       }
     />
@@ -851,22 +809,6 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 export function LineProduct({ session, line }: { session: string; line: Pick<Line, "name" | "article" | "photo"> }) {
   const [photo] = usePhotos(session, [line.photo]);
   return <ProductCell name={line.name} article={line.article} photo={photo} />;
-}
-
-/** Лист для окна печати системы (как в списке приходов). */
-export function PrintSheet({ settings, sheet, onDone }: { settings: ShareSettings; sheet: ReactNode; onDone: () => void }) {
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      outputSheet(settings, sheetPaper(settings.format, settings.orientation, settings.margins), onDone);
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, [onDone, settings]);
-  return (
-    <PrintArea className="uk-print-area--sheet">
-      <style>{`@page { size: ${settings.format} ${settings.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[settings.margins]}; }`}</style>
-      {sheet}
-    </PrintArea>
-  );
 }
 
 /** Вид таблицы (⚙): порядок и скрытые столбцы, запоминается на компьютере. */

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SelectBox,
   Button,
-  Code128,
   ColumnsMenu,
   DataTable,
   FilterField,
@@ -10,20 +9,9 @@ import {
   FoundLine,
   Pager,
   PlusButton,
-  ShareDialog,
-  ShareSheet,
-  XLSX_MIME,
-  buildXlsx,
-  outputFile,
   plural,
   todayIso,
-  type Cell,
   type Column,
-  type ShareSettings,
-  outputSheet,
-  printPage,
-  labelPaper,
-  sheetPaper,
   sortRows,
   ListScreen,
   filtersDiffer,
@@ -34,14 +22,14 @@ import { useListState } from "../../../app/listState";
 import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
-import { PlacePanel, PrintPanel, RackPanel, type LabelPrinter, type LabelSize } from "./PlacePanels";
-import { PrintArea } from "../../../app/PrintArea";
+import { PlacePanel, RackPanel } from "./PlacePanels";
+import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
 
 /**
  * Места хранения (макет Places, ТЗ 9.4, ADR-0016): поиск, фильтры «Зона», «Товар», «Инвентаризация»,
- * «Мест · с товаром · пустых», таблица, ⚙, «Поделиться» (также — «Метки»), «+» — «Новое место» и «Новый
- * стеллаж», панель места, печать меток (Code128 «L» + код, крупно — код места).
+ * «Мест · с товаром · пустых», таблица, ⚙, «Поделиться» — окно «Печать и экспорт»
+ * с таблицей и метками мест (ADR-0049), «+» — «Новое место» и «Новый стеллаж», панель места.
  */
 
 const FORMS: [string, string, string] = trForms("places.place_forms");
@@ -63,7 +51,7 @@ interface Filters {
 }
 const NONE: Filters = { zone: "", goods: "", counted: "" };
 
-type Panel = { kind: "place"; row: PlaceRow | null } | { kind: "rack" } | { kind: "print" } | null;
+type Panel = { kind: "place"; row: PlaceRow | null } | { kind: "rack" } | null;
 
 export function Places({ env }: { env: StockEnv }) {
   const session = env.session;
@@ -81,9 +69,8 @@ export function Places({ env }: { env: StockEnv }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [panel, setPanel] = useState<Panel>(null);
-  const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
-  const [labels, setLabels] = useState<{ rows: PlaceRow[]; size: LabelSize; printer: LabelPrinter } | null>(null);
+  /** Окно «Печать и экспорт»; `rows` — метки только этих мест: из панели места или нового стеллажа. */
+  const [print, setPrint] = useState<{ rows?: PlaceRow[] } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const today = todayIso();
 
@@ -164,58 +151,8 @@ export function Places({ env }: { env: StockEnv }) {
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<PlaceRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<PlaceRow>, r: PlaceRow) => String(c.render(r) ?? "");
-  const cellValue = (c: Column<PlaceRow>, r: PlaceRow): Cell => (c.key === "products" ? r.products : c.key === "qty" ? r.qty : c.key === "rack" ? r.place.rack : cellText(c, r));
+  const cells = sheetRows.map((r) => shown.map((c) => (c.key === "products" ? r.products : c.key === "qty" ? r.qty : c.key === "rack" ? r.place.rack : cellText(c, r))));
   const subtitle = chosen.length ? tr("places.selected_places") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
-
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      outputFile(s, s.fileName, buildXlsx(tr("common.storage_places"), shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), tr("places.subtitle", { subtitle })), XLSX_MIME);
-      return;
-    }
-    setPrinting(s);
-  };
-  useEffect(() => {
-    if (!printing && !labels) return;
-    const t = window.setTimeout(() => {
-      if (labels) void api.placeLabelsPrinted(session, labels.rows.map((r) => r.place.id)).catch(() => undefined);
-      const paper = labels
-        ? labels.printer === "label"
-          ? labels.size === "58x40"
-            ? labelPaper(58, 40)
-            : labelPaper(100, 50)
-          : { widthMm: 210, heightMm: 297, marginsMm: [10, 10, 10, 10] as [number, number, number, number] }
-        : printing && sheetPaper(printing.format, printing.orientation, printing.margins);
-      const done = () => {
-        setPrinting(null);
-        setLabels(null);
-      };
-      if (!labels && printing) outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), done, setError);
-      else void printPage(done, paper || undefined).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, [printing, labels, session]);
-
-  const printLabels = (list: PlaceRow[], size: LabelSize = "58x40", printer: LabelPrinter = "label") => {
-    setPanel(null);
-    setLabels({ rows: list, size, printer });
-    setNote(list.length === 1 ? tr("places.mark_sent", { code: list[0].place.code }) : tr("places.marks_sent"));
-  };
-
-  const sheet = (s: ShareSettings) => (
-    <ShareSheet
-      settings={s}
-      storeName={env.me.store_name}
-      storeLine=""
-      title={tr("common.storage_places")}
-      subtitle={subtitle}
-      head={shown.map((c) => c.title)}
-      rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
-      date={dmy(today)}
-      stamp
-      sheetName={tr("places.places")}
-    />
-  );
 
   return (
     <ListScreen
@@ -241,7 +178,7 @@ export function Places({ env }: { env: StockEnv }) {
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
             onReset={() => saveView(null)}
           />,
-        onShare: () => setShare(true),
+        onShare: () => setPrint({}),
         shareCount: chosen.length || undefined,
         plus: canEdit ? (
             <PlusButton
@@ -344,7 +281,10 @@ export function Places({ env }: { env: StockEnv }) {
             setNote(n);
             void load();
           }}
-          onPrint={(r) => printLabels([r])}
+          onPrint={(r) => {
+            setPanel(null);
+            setPrint({ rows: [r] });
+          }}
           onClose={() => setPanel(null)}
         />
       )}
@@ -352,60 +292,50 @@ export function Places({ env }: { env: StockEnv }) {
         <RackPanel
           session={session}
           zones={zones}
-          onSaved={(n, ids, print) => {
+          onSaved={(n, ids, labels) => {
             setPanel(null);
             setNote(n);
             void (async () => {
               await load();
-              if (print) {
+              if (labels) {
                 const d = await api.placeList(session, {});
-                printLabels(d.rows.filter((r) => ids.includes(r.place.id)));
-                setNote(n);
+                setPrint({ rows: d.rows.filter((r) => ids.includes(r.place.id)) });
               }
             })();
           }}
           onClose={() => setPanel(null)}
         />
       )}
-      {panel?.kind === "print" && <PrintPanel zones={zones} rows={chosen.length ? chosen : rows} onPrint={printLabels} onClose={() => setPanel(null)} />}
-      {share && (
-        <ShareDialog
+      {print && (
+        <PrintExport
+          session={session}
+          storeName={env.me.store_name}
           title={tr("common.storage_places")}
-          subtitle={subtitle}
-          defaultFileName={tr("places.file", { today: dmy(today) })}
-          canExcel
-          also={[
-            {
-              label: tr("places.marks"),
-              icon: "tag",
-              onClick: () => {
-                setShare(false);
-                setPanel({ kind: "print" });
-              },
-            },
-          ]}
-          preview={sheet}
-          onDone={done}
-          onClose={() => setShare(false)}
+          subtitle={print.rows ? print.rows.map((r) => r.place.code).join(", ") : subtitle}
+          forms={
+            print.rows
+              ? []
+              : [
+                  listForm({
+                    title: tr("common.storage_places"),
+                    subtitle,
+                    selected: chosen.length > 0,
+                    fileName: tr("places.file", { today: dmy(today) }),
+                    table: {
+                      head: shown.map((c) => c.title),
+                      rows: sheetRows.map((r) => shown.map((c) => cellText(c, r))),
+                      cells,
+                    },
+                  }),
+                ]
+          }
+          labels={{ kind: "places", places: (print.rows ?? sheetRows).map((r) => r.place) }}
+          initial={print.rows ? "labels" : undefined}
+          onPrinted={() => void load()}
+          onError={setError}
+          onClose={() => setPrint(null)}
         />
       )}
-      {printing &&
-        <PrintArea className="uk-print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            {sheet(printing)}
-          </PrintArea>}
-      {labels &&
-        <PrintArea className={`uk-print-area--places uk-print-area--${labels.printer}`}>
-            <style>
-              {labels.printer === "label" ? `@page { size: ${labels.size === "58x40" ? "58mm 40mm" : "100mm 50mm"}; margin: 0; }` : "@page { size: A4 portrait; margin: 10mm; }"}
-            </style>
-            {labels.rows.map((r) => (
-              <div key={r.place.id} className={`uk-scr-place-label uk-scr-place-label--${labels.size}`}>
-                <span className="uk-scr-place-label__code">{r.place.code}</span>
-                <Code128 value={r.place.label_code} width={labels.size === "58x40" ? 180 : 300} height={labels.size === "58x40" ? 50 : 70} />
-              </div>
-            ))}
-          </PrintArea>}
         </>
       }
     >

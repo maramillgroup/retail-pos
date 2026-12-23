@@ -1,7 +1,7 @@
 # Роли и права доступа
 
 > Производный файл: собран дословно из эталона [`TZ_etap1.md`](TZ_etap1.md).
-> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 275, выгружено 23.12.2026.
+> Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 282, выгружено 23.12.2026.
 > При любом расхождении действует эталон. ТЗ правится в документе Claude Docs, затем выгружается сюда и файл пересобирается.
 
 ## 5.1. Модель доступа
@@ -46,6 +46,7 @@
 | Склад | `stock.writeoff.draft` | черновик списания | ✓ | ✓ | ✓ |
 | Склад | `stock.writeoff.post` | провести списание | ✓ PIN | ✓ PIN | — |
 | Склад | `stock.inventory.count` | считать по местам | ✓ | ✓ | ✓ |
+| Склад | `stock.inventory.count` | выполнять инвентаризацию: считать товар | ✓ | ✓ | ✓ |
 | Склад | `stock.inventory.post` | начать и провести инвентаризацию | ✓ PIN | ✓ PIN | — |
 | Склад | stock.revalue.draft | создать и править черновик переоценки | ✓ | ✓ | — |
 | Склад | `stock.revalue.post` | провести переоценку | ✓ PIN | ✓ PIN | — |

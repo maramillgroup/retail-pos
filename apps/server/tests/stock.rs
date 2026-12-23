@@ -806,10 +806,22 @@ async fn search_history_and_labels_for_screens() {
         &app,
         &seller,
         &format!("/api/v1/stock/documents/{receipt}/labels-printed"),
-        json!({ "count": 5 }),
+        json!({ "count": 5, "printer": " Xprinter 58 " }),
     )
     .await;
     assert_eq!(printed.status, StatusCode::NO_CONTENT, "{:?}", printed.body);
+    // В истории — сколько этикеток и на какой принтер (ADR-0049).
+    let hist = get(&app, &owner, &format!("/api/v1/stock/documents/{receipt}/history")).await;
+    assert_eq!(
+        (
+            hist.body[0]["action"].as_str(),
+            hist.body[0]["labels"].as_i64(),
+            hist.body[0]["printer"].as_str()
+        ),
+        (Some("print"), Some(5), Some("Xprinter 58")),
+        "{:?}",
+        hist.body
+    );
     let list = get(&app, &owner, "/api/v1/stock/receipts").await;
     assert_eq!(list.body["rows"][0]["labels_printed"].as_bool(), Some(true));
 
@@ -2452,6 +2464,26 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
         other.body,
         json!([{ "kind": "classic", "fields": ["name", "size", "place", "code"] }])
     );
+    let denied = post(
+        &app,
+        &seller,
+        "/api/v1/stock/label-settings",
+        json!({ "kind": "classic", "fields": ["code"] }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN, "поля меняет право «Компания»");
+    // «Цена» — такое же поле: снята — этикетка без цены (ADR-0049).
+    let priced = post(
+        &app,
+        &owner,
+        "/api/v1/stock/label-settings",
+        json!({ "kind": "box", "fields": ["code", "price", "size"] }),
+    )
+    .await;
+    assert_eq!(
+        priced.body[1],
+        json!({ "kind": "box", "fields": ["size", "price", "code"] })
+    );
     let wrong_kind = post(
         &app,
         &owner,
@@ -2464,10 +2496,10 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
         &app,
         &owner,
         "/api/v1/stock/label-settings",
-        json!({ "kind": "mini", "fields": ["price"] }),
+        json!({ "kind": "mini", "fields": ["cost"] }),
     )
     .await;
-    assert_eq!(wrong_field.body["message"], "Нет такого поля этикетки: price");
+    assert_eq!(wrong_field.body["message"], "Нет такого поля этикетки: cost");
     t.drop().await;
 }
 
@@ -5268,5 +5300,117 @@ async fn receipt_settings_footer_size_logo() {
     )
     .await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    t.drop().await;
+}
+
+/// «Настройки › Печать» (ADR-0049): этикетки, метки и документы на А4 — общие для магазина; читают все, меняет только
+/// право «Компания»; неизвестное значение — ошибка.
+#[tokio::test]
+async fn print_settings_labels_and_a4() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let url = "/api/v1/core/settings/print";
+    let d = get(&app, &seller, url).await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    let default = json!({
+        "label_kind": "classic", "after_receipt": "ask", "label_price": "sale", "label_shop": false,
+        "place_kind": "58x40", "place_desc": true, "place_barcode": true,
+        "logo": true, "signatures": true, "margins": "normal"
+    });
+    assert_eq!(d.body, default);
+    let mut next = default.clone();
+    next["label_kind"] = json!("bigPrice");
+    next["margins"] = json!("binding");
+    next["place_kind"] = json!("100x70");
+    let saved = post(&app, &owner, url, next.clone()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(get(&app, &seller, url).await.body, next);
+    for (key, value) in [
+        ("label_kind", "huge"),
+        ("after_receipt", "later"),
+        ("label_price", "none"),
+        ("place_kind", "100x50"),
+        ("margins", "wide"),
+    ] {
+        let mut bad = default.clone();
+        bad[key] = json!(value);
+        let r = post(&app, &owner, url, bad).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
+    }
+    assert_eq!(post(&app, &seller, url, default).await.status, StatusCode::FORBIDDEN);
+    t.drop().await;
+}
+
+/// Поля этикеток, запомненные до b1.14: «Цены» среди них не было, она печаталась всегда — и остаётся (ADR-0049).
+#[tokio::test]
+async fn label_fields_before_price_field_keep_price() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let me = get(&app, &owner, "/api/v1/auth/me").await;
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let old =
+        json!([{ "kind": "classic", "fields": ["name", "code"] }, { "kind": "mini", "fields": ["size", "code"] }]);
+    module_core::settings::put(
+        &mut tx,
+        s.tenant_id,
+        &format!("labels.fields:{}", s.store_id),
+        &old,
+        id(&me.body["user_id"]),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let got = get(&app, &owner, "/api/v1/stock/label-settings").await;
+    assert_eq!(
+        got.body,
+        json!([{ "kind": "classic", "fields": ["name", "code", "price"] }, { "kind": "mini", "fields": ["size", "code"] }])
+    );
+    t.drop().await;
+}
+
+/// Каждый вывод — запись в журнале: печать, файл, «Поделиться» (ТЗ 10.1, ADR-0049).
+#[tokio::test]
+async fn every_output_is_audited() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let url = "/api/v1/core/output";
+    for (output, file) in [("print", "pdf"), ("save", "xlsx"), ("share", "pdf")] {
+        let r = post(
+            &app,
+            &seller,
+            url,
+            json!({ "output": output, "file": file, "form": "table", "title": "Приходы" }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    }
+    let bad = post(
+        &app,
+        &seller,
+        url,
+        json!({ "output": "fax", "file": "pdf", "form": "table", "title": "Приходы" }),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let rows: Vec<(String, Value)> =
+        sqlx::query_as("SELECT action::text, diff FROM audit_log WHERE entity = 'output' ORDER BY id")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+    let actions: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(actions, ["print", "export", "export"]);
+    assert_eq!(
+        rows[1].1,
+        json!({ "output": "save", "file": "xlsx", "form": "table", "title": "Приходы" })
+    );
     t.drop().await;
 }

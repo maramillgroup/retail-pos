@@ -296,7 +296,7 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-cf__pinbox { width: 100%; box-sizing: border-box; }
 .uk-cf__actions { display: flex; gap: var(--space-2); width: 100%; }
 
-/* ── «Поделиться» (макет: окно 1100 × 760, слева 380 px настроек, справа просмотр на #EDEDE8) ── */
+/* ── «Печать и экспорт» (макет: окно 1100 × 760, слева 380 px настроек, справа просмотр на #EDEDE8 и кнопки) ── */
 .uk-sh-bg { position: fixed; inset: 0; z-index: 70; background: var(--scrim-soft); display: flex; align-items: center; justify-content: center; padding: var(--space-3); box-sizing: border-box; }
 .uk-sh { width: min(1100px, 100%); height: min(760px, calc(100vh - 24px)); display: flex; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-dialog); overflow: hidden; color: var(--ink); }
 .uk-sh__side { flex: 0 0 380px; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line-soft); }
@@ -305,16 +305,9 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-sh__titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .uk-sh__titles b { font-size: var(--text-16); }
 .uk-sh__titles span { font-size: var(--text-13); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.uk-sh__close { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--neutral-soft); color: var(--ink-2); font: inherit; font-size: var(--text-22); cursor: pointer; }
 .uk-sh__body { flex: 1 1 auto; overflow-y: auto; padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
-.uk-sh__set { display: flex; flex-direction: column; gap: var(--space-3); }
 .uk-sh__field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.uk-sh__two { display: flex; gap: var(--space-2); }
-.uk-sh__two > * { flex: 1 1 0; }
 .uk-sh__lbl { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
-.uk-sh__input { min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); width: 100%; box-sizing: border-box; min-width: 0; color: var(--ink); }
-select.uk-sh__input { appearance: none; padding-right: var(--space-10); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 16px 16px; cursor: pointer; }
-select.uk-sh__input:disabled { background-image: none; padding-right: var(--space-3); color: var(--muted); cursor: default; }
 .uk-sh__hint { font-size: var(--text-13); color: var(--muted); }
 .uk-sh__check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-14); cursor: pointer; }
 .uk-sh__check input { width: 18px; height: 18px; accent-color: var(--accent); }
@@ -323,13 +316,18 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
 .uk-sh__check--two > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .uk-sh__check--two b { font-weight: 600; }
 .uk-sh__check--two small { font-size: var(--text-12); line-height: 1.35; color: var(--muted); }
-.uk-sh__also { display: flex; flex-direction: column; gap: var(--space-1); }
-.uk-sh__also-btn { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: var(--neutral-soft); font: inherit; font-size: var(--text-14); font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
-.uk-sh__foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line-soft); }
+.uk-sh__check[data-off] { cursor: default; }
+.uk-sh__check[data-off] b { color: var(--muted); }
+/* «Вид этикетки» — плитки в два столбца. */
+.uk-sh__kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.uk-sh__warn { padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--text-13); }
+.uk-sh__foot { flex: 0 0 auto; display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line-soft); background: var(--surface); }
+.uk-sh__foot > * { min-width: 160px; }
 .uk-sh__right { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--key); }
 .uk-sh__prev-title { padding: var(--space-3) var(--space-4) 0; font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-sh__prev { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-4) var(--space-6); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
 /* Лист в предпросмотре — постоянной ширины; на узком окне его уменьшает zoom (замечание 122 к b1.6). */
+.uk-sh__labels { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
 .uk-sh__prev .uk-a4 { width: 560px; max-width: none; }
 .uk-sh__prev .uk-a4--land { width: 680px; }
 /* Узкое окно: заголовок, настройки, предпросмотр — одной прокруткой, кнопки — всегда внизу окна (замечание 122). */
@@ -338,9 +336,10 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
   .uk-sh__side { display: contents; }
   .uk-sh__head { order: 0; position: sticky; top: 0; z-index: 2; background: var(--surface); }
   .uk-sh__body { order: 1; flex: 0 0 auto; overflow: visible; }
-  .uk-sh__right { order: 2; flex: 0 0 auto; overflow: visible; border-top: 1px solid var(--line); }
+  .uk-sh__right { order: 2; flex: 1 0 auto; overflow: visible; border-top: 1px solid var(--line); }
   .uk-sh__prev { overflow: visible; }
-  .uk-sh__foot { order: 3; position: sticky; bottom: 0; z-index: 2; margin-top: auto; background: var(--surface); }
+  .uk-sh__foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; }
+  .uk-sh__foot > * { flex: 1 1 0; min-width: 0; }
 }
 .uk-seg2 { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 4px; border-radius: var(--radius); background: var(--seg); }
 .uk-seg2__opt { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 40px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-13); font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -353,6 +352,11 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
 .uk-a4__hd { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--paper-ink); }
 .uk-a4__logo { width: 34px; height: 20px; border-radius: var(--radius); background: var(--accent); color: var(--paper); font-size: var(--paper-text-7); display: flex; align-items: center; justify-content: center; }
 .uk-a4 h3 { margin: 8px 0 0; font-size: var(--paper-text-13); }
+.uk-a4__official { text-align: right; font-size: var(--paper-text-8); }
+.uk-a4__photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.uk-a4__photos figure { margin: 0; break-inside: avoid; }
+.uk-a4__photos img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--paper-line); }
+.uk-a4__photos figcaption { margin-top: 4px; font-size: var(--paper-text-8); }
 .uk-a4__h4 { margin: 8px 0 0; font-size: var(--paper-text-9); }
 .uk-a4__sub { color: var(--muted); margin: 0; }
 .uk-a4 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
@@ -366,19 +370,20 @@ select.uk-sh__input:disabled { background-image: none; padding-right: var(--spac
 .uk-a4__mark { margin-left: 12px; padding: 1px 8px; border: 1px solid currentColor; border-radius: var(--radius); font-size: 0.7em; font-weight: 600; vertical-align: middle; }
 .uk-a4 [data-nowrap] { white-space: nowrap; }
 .uk-a4__date { margin-top: auto; padding-top: 8px; text-align: right; color: var(--paper-muted); font-size: var(--paper-text-9); }
-.uk-xl { width: 100%; overflow: auto; background: var(--paper); box-shadow: var(--shadow-paper); }
+.uk-xl { width: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--paper); box-shadow: var(--shadow-paper); }
+.uk-xl__grid { overflow: auto; min-height: 0; max-height: 560px; }
+.uk-xl__grid thead { position: sticky; top: 0; z-index: 1; background: var(--paper); }
+.uk-xl__grid [data-align="right"] { text-align: right; }
+.uk-xl__img { display: block; width: 64px; height: 64px; object-fit: cover; }
+.uk-xl__tabs { display: flex; overflow-x: auto; background: var(--excel-name-bg); border-top: 1px solid var(--excel-name-line); }
+.uk-xl__tab { flex: 0 0 auto; padding: 8px 12px; border: 0; border-right: 1px solid var(--excel-name-line); background: transparent; color: var(--excel-name-ink); font: inherit; font-size: var(--paper-text-11); cursor: pointer; white-space: nowrap; }
+.uk-xl__tab[aria-selected="true"] { background: var(--paper); font-weight: 600; }
 .uk-xl table { border-collapse: collapse; font-size: var(--paper-text-11); }
 .uk-xl th, .uk-xl td { border: 1px solid var(--excel-grid); padding: 4px 8px; white-space: nowrap; }
 .uk-xl th, .uk-xl td.uk-xl__n { background: var(--paper-head); color: var(--muted); font-weight: 400; text-align: center; }
-.uk-xl__name { font-size: var(--paper-text-11); font-weight: 600; color: var(--excel-name-ink); padding: 8px 8px; background: var(--excel-name-bg); border-bottom: 1px solid var(--excel-name-line); }
 
 /* Кнопка «×» в строке документа (макет Receipt: 40 × 40, #F1F1EC). */
 
-/* Просмотр сообщения WhatsApp (макет Receipt, 08-share-whatsapp). */
-.uk-wa { width: 100%; max-width: 420px; padding: 16px; border-radius: var(--radius-lg); background: var(--wa-bg); box-sizing: border-box; }
-.uk-wa__bub { margin-left: auto; max-width: 300px; background: var(--wa-bubble); border-radius: var(--radius); padding: 8px 12px; font-size: var(--paper-text-13); color: var(--paper-ink); display: flex; flex-direction: column; gap: 8px; }
-.uk-wa__att { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius); background: var(--wa-att); font-size: var(--paper-text-11); color: var(--wa-file); }
-.uk-wa__att span { color: var(--paper-ink); }
 
 /* ── Панель товара (макет Receipt 02-add / 05-row-panel) ───────────── */
 .uk-stepper { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -635,16 +640,9 @@ body.uk-dragging, body.uk-dragging * { -webkit-user-select: none !important; use
 .uk-numf__err { font-size: var(--text-13); color: var(--danger); }
 /* Ошибка у поля цены в панели — одной строкой, даже если поле узкое (замечание 77). */
 .uk-sp__row .uk-numf__err, .uk-rv-price .uk-numf__err { white-space: nowrap; }
-/* Окно «Поделиться»: место под ошибку поля есть заранее — ничего не прыгает (замечание 123 к b1.6). */
-.uk-sh__field .uk-numf { position: relative; padding-bottom: var(--space-5); }
-.uk-sh__field .uk-numf__err { position: absolute; left: 0; bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 input[aria-invalid="true"] { border-color: var(--danger) !important; box-shadow: 0 0 0 1px var(--danger); }
 /* Подсказка в пустом поле — бледнее любого значения во всех темах (замечание 45). */
 input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
-/* Имя файла: расширение — подписью рядом, а не в поле (замечание 18 к b1.3). */
-.uk-sh__name { display: flex; align-items: center; gap: var(--space-1); }
-.uk-sh__name > input { flex: 1 1 auto; min-width: 0; }
-.uk-sh__ext { color: var(--muted); font-size: var(--text-14); }
 /* Ошибка количества в ступеньке «− 2,5 +» — под полем, строка не раздвигается (замечание 1 к b1.4). */
 .stepper { position: relative; }
 .stepper .uk-numf { position: static; flex: 0 0 auto; }
@@ -653,9 +651,8 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 .uk-pick__group { padding: var(--space-2) var(--space-3) var(--space-1); font-size: var(--text-12); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .uk-field .uk-pick, .uk-field .uk-pick__btn { width: 100%; }
 .uk-pick__btn[aria-invalid="true"] { border-color: var(--danger); }
-.uk-sh__fixed { display: flex; align-items: center; color: var(--ink-2); background: var(--neutral-soft); }
 /* Список ui-kit на месте бывших системных: во всю ширину поля (фильтры, панели, окна). */
-.uk-fp__field .uk-pick, .uk-fp__field .uk-pick__btn, .uk-sp__field .uk-pick, .uk-sp__field .uk-pick__btn, .uk-sh__set .uk-pick, .uk-sh__set .uk-pick__btn, .uk-cf__reason .uk-pick, .uk-cf__reason .uk-pick__btn, .uk-cm__row .uk-pick, .uk-cm__row .uk-pick__btn { width: 100%; min-width: 0; }
+.uk-fp__field .uk-pick, .uk-fp__field .uk-pick__btn, .uk-sp__field .uk-pick, .uk-sp__field .uk-pick__btn, .uk-sh__field .uk-pick, .uk-sh__field .uk-pick__btn, .uk-cf__reason .uk-pick, .uk-cf__reason .uk-pick__btn, .uk-cm__row .uk-pick, .uk-cm__row .uk-pick__btn { width: 100%; min-width: 0; }
 .uk-pick__btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Значок с подписью («Провести») на широком окне; уже 900 px — только значок (§8.2, §8.5; замечание 11 к b1.4). */
 .uk-tb--text { width: auto; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-3); font-size: var(--text-14); font-weight: 600; }

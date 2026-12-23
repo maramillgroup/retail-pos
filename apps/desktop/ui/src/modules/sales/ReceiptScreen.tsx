@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Banner, CardScreen, DataTable, DocHeader, DocSection, DocTotals, Skeleton, StatusPill, formatDateTime, formatMoney, plural, type Column } from "@retail/ui-kit";
+import { Banner, CardScreen, DataTable, DocActions, DocHeader, DocSection, DocTotals, Skeleton, StatusPill, formatDateTime, formatMoney, plural, dmy, todayIso, type Column } from "@retail/ui-kit";
 import { api, RequestError, type CheckLineView, type CheckView } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
+import { CheckTape } from "../pos/CheckTape";
+import { useReceiptLook } from "../pos/receiptLook";
+import { PrintExport } from "../print/PrintExport";
 import { receiptNo } from "./Receipts";
 import { tr, trForms } from "../../i18n";
 
@@ -12,9 +15,12 @@ const PAIRS: [string, string, string] = trForms("common.pair_forms");
  * Чек из «Продажи › Чеки» (макет CheckView; замечания 274 / 324): продавец, кассир, смена, фискальный чек, товары,
  * итоги и оплата, связанные возвраты. Пробитый чек не изменяется — ошибку исправляют возвратом в кассе.
  */
-export function ReceiptScreen({ session, id, onLock }: { session: string; id: string; onLock: (reason: string | null) => void }) {
+export function ReceiptScreen({ session, storeName, id, onLock }: { session: string; storeName: string; id: string; onLock: (reason: string | null) => void }) {
   const [c, setC] = useState<CheckView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
+  const [look] = useReceiptLook(session);
   useEffect(() => {
     setC(null);
     api
@@ -50,7 +56,7 @@ export function ReceiptScreen({ session, id, onLock }: { session: string; id: st
           title={title}
           status={<StatusPill kind={ret ? "warn" : "ok"}>{ret ? tr("common.return") : tr("common.sale")}</StatusPill>}
           meta={tr("sales.check_subtitle", { at: formatDateTime(c.at), pairs, pairs2: plural(pairs, PAIRS) })}
-          actions={null}
+          actions={<DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }]} />}
         />
       }
       fields={[
@@ -71,6 +77,7 @@ export function ReceiptScreen({ session, id, onLock }: { session: string; id: st
             ] as [string, ReactNode][])
           : []),
       ]}
+      banners={printError && <Banner kind="error">{printError}</Banner>}
     >
       <DocSection title={tr("common.goods_count", { lines: c.lines.length })} label={tr("common.goods")}>
         <DataTable caption={tr("common.goods")} columns={cols} rows={c.lines} rowKey={(l) => l.id} />
@@ -100,6 +107,20 @@ export function ReceiptScreen({ session, id, onLock }: { session: string; id: st
             }}
           />
         </DocSection>
+      )}
+      {share && (
+        <PrintExport
+          session={session}
+          storeName={storeName}
+          title={title}
+          subtitle={formatDateTime(c.at)}
+          forms={[
+            { key: "check", title: tr("kit.check"), desc: tr("print.check_desc"), fileName: `${title} ${dmy(todayIso())}`, tape: <CheckTape check={c} store={storeName} look={look} fiscal={c.fiscal_number ?? ""} /> },
+            { key: "copy", title: tr("print.check_copy"), desc: tr("print.check_copy_desc"), fileName: `${title} ${tr("print.copy_word")} ${dmy(todayIso())}`, tape: <CheckTape check={c} store={storeName} look={look} copy fiscal={c.fiscal_number ?? ""} /> },
+          ]}
+          onError={setPrintError}
+          onClose={() => setShare(false)}
+        />
       )}
     </CardScreen>
   );

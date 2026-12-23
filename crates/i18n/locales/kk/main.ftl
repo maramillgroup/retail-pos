@@ -378,6 +378,7 @@ price-decimals = Бағадағы үтірден кейінгі таңба — 0
 price-rounding = Бағаны дөңгелектеу — 1, 10 немесе 100 ₸ дейін
 receipt-footer-length = Чектің төменгі мәтіні — 200 таңбаға дейін
 receipt-text-size = Мәтін өлшемі — ұсақ, қалыпты немесе ірі
+print-settings-unknown = Басып шығару баптауларында белгісіз мән
 date-time-format = %d.%m, %H:%M
 
 ## core/support.rs
@@ -680,3 +681,4 @@ import-loaded = Excel-ден жүктелді: { $rows } жол
 notify-shift-open = № { $number } ауысым { $time } дейін жабылмаған
 telegram-more = тағы { $count } — бағдарламада
 type-none = Түрі жоқ
+output-unknown = Шығару түрі белгісіз

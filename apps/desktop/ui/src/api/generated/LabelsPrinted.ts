@@ -3,4 +3,8 @@
 /**
  * Отметка «этикетки напечатаны» и сколько напечатано.
  */
-export type LabelsPrinted = { count: number, };
+export type LabelsPrinted = { count: number, 
+/**
+ * Принтер этикеток компьютера; печать через окно системы — нет.
+ */
+printer: string | null, };

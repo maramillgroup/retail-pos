@@ -8,11 +8,6 @@ import {
   FilterPanel,
   FoundLine,
   Pager,
-  ShareDialog,
-  ShareSheet,
-  XLSX_MIME,
-  buildXlsx,
-  outputFile,
   formatMoney,
   NumberField,
   numberError,
@@ -20,11 +15,7 @@ import {
   type NumberRules,
   plural,
   todayIso,
-  type Cell,
   type Column,
-  type ShareSettings,
-  outputSheet,
-  sheetPaper,
   sortRows,
   ListScreen,
   Button,
@@ -44,13 +35,14 @@ import { GENDERS, SEASONS as SEASON_LIST, stockHref } from "../kinds";
 import { useServerTotals } from "../totals";
 import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
-import { PrintArea } from "../../../app/PrintArea";
+import { labelsOfSkus } from "../../print/model";
+import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
 
 /**
  * Список товаров (макет Products, ТЗ 9.4, ADR-0026): поиск и скан штрихкода, фильтры «Наличие · Категория ·
  * Сезон · Размер · Поставщик · Цена · Без продаж», «Найдено · пар · на сумму» и «Выбрано», таблица с размерами
- * в наличии, ⚙ (столбец «Место» выключен), «Поделиться» — также «Этикетки» (LabelsFree). Фильтры и итоги
+ * в наличии, ⚙ (столбец «Место» выключен), «Поделиться» — также этикетки выбранных товаров. Фильтры и итоги
  * считает сервер. Строка открывает карточку товара (ADR-0027).
  */
 
@@ -189,8 +181,7 @@ export function Products({ env }: { env: StockEnv }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [placeFor, setPlaceFor] = useState<string[] | null>(null);
   const [page, setPage] = useState(0);
-  const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  const [share, setShare] = useState<"table" | "labels" | null>(null);
   const [units, setUnits] = useState<Units>(new Map());
   const [categories, setCategories] = useState<CategoryView[]>([]);
   const [scales, setScales] = useState<SizeScaleView[]>([]);
@@ -372,48 +363,13 @@ export function Products({ env }: { env: StockEnv }) {
             : c.key === "price"
               ? formatMoney(r.price)
               : String(c.render(r) ?? "");
-  const cellValue = (c: Column<ProductRow>, r: ProductRow): Cell => (c.key === "qty" ? r.qty : c.key === "price" ? r.price / 100 : cellText(c, r));
   const subtitle = chosen.length ? tr("products.selected") : tr("products.whole_list_stock", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS), stock: filters.stock ? ` · ${name(STOCK, filters.stock)}` : "" });
 
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      outputFile(s, s.fileName, buildXlsx(tr("common.goods"), shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), tr("common.goods_count", { lines: subtitle })), XLSX_MIME);
-      return;
-    }
-    // Печать и PDF — окно печати системы (PDF файлом — веха В8).
-    setPrinting(s);
-  };
-  useEffect(() => {
-    if (!printing) return;
-    const t = window.setTimeout(() => {
-      outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), () => setPrinting(null), setError);
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, [printing]);
+  // Этикетки выбранных — по остатку, на каждую единицу (ADR-0049).
+  const labelSkus = chosen.flatMap((r) => r.sizes.filter((z) => z.qty > 0).map((z) => z.sku_id));
 
-  // «Этикетки ›»: ничего не выбрано — пустой список; выбраны товары — по одной этикетке на размер в наличии (ADR-0026 п. 6).
-  const openLabels = () => {
-    setShare(false);
-    const skus = chosen.flatMap((r) => r.sizes.filter((z) => z.qty > 0).map((z) => z.sku_id));
-    window.location.hash = `${stockHref("labels")}?from=products${skus.length ? `&skus=${skus.join(",")}` : ""}`;
-  };
+  const sheetNote = tr("products.sheet_total", { sheetRows: sheetRows.length, sheetRows2: plural(sheetRows.length, FORMS), qty: sheetTotals && unitsText(sheetTotals.qty) ? ` · ${unitsText(sheetTotals.qty)}` : "", sheetTotals: sheetTotals ? tr("products.for_amount", { amount: formatMoney(sheetTotals.amount) }) : "" });
 
-  const sheet = (s: ShareSettings) => (
-    <ShareSheet
-      settings={s}
-      storeName={env.me.store_name}
-      storeLine=""
-      title={tr("common.goods")}
-      subtitle={subtitle}
-      head={shown.map((c) => c.title)}
-      rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
-      date={dmy(today)}
-      stamp
-      summary={tr("products.sheet_total", { sheetRows: sheetRows.length, sheetRows2: plural(sheetRows.length, FORMS), qty: sheetTotals && unitsText(sheetTotals.qty) ? ` · ${unitsText(sheetTotals.qty)}` : "", sheetTotals: sheetTotals ? tr("products.for_amount", { amount: formatMoney(sheetTotals.amount) }) : "" })}
-      sheetName={tr("common.goods")}
-    />
-  );
 
   return (
     <ListScreen
@@ -437,7 +393,7 @@ export function Products({ env }: { env: StockEnv }) {
             onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
             onReset={() => saveView(null)}
           />,
-        onShare: () => setShare(true),
+        onShare: () => setShare("table"),
         shareCount: chosen.length || undefined,
       }}
       filters={panel && (
@@ -523,7 +479,7 @@ export function Products({ env }: { env: StockEnv }) {
             chosen.length > 0 && (
               <>
                 {can(env, "stock.labels.print") && (
-                  <Button variant="text" onClick={openLabels}>
+                  <Button variant="text" disabled={!labelSkus.length} title={labelSkus.length ? undefined : tr("print.nothing_in_stock")} onClick={() => setShare("labels")}>
                     {tr("common.print_labels")}
                   </Button>
                 )}
@@ -568,23 +524,36 @@ export function Products({ env }: { env: StockEnv }) {
           onClose={() => setPlaceFor(null)}
         />
       )}
-      {share && (
-        <ShareDialog
-          title={tr("common.goods")}
-          subtitle={subtitle}
-          defaultFileName={tr("products.list_file", { today: dmy(today) })}
-          canExcel
-          also={can(env, "stock.labels.print") ? [{ label: tr("common.labels"), icon: "tag", onClick: openLabels }] : undefined}
-          preview={sheet}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="uk-print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            {sheet(printing)}
-          </PrintArea>}
+          {share && (
+            <PrintExport
+              session={env.session}
+              storeName={env.me.store_name}
+              title={tr("common.goods")}
+              subtitle={subtitle}
+              forms={[
+                listForm({
+                  title: tr("common.goods"),
+                  subtitle,
+                  selected: chosen.length > 0,
+                  fileName: tr("products.list_file", { today: dmy(today) }),
+                  table: {
+                    head: shown.map((c) => c.title),
+                    rows: sheetRows.map((r) => shown.map((c) => cellText(c, r))),
+                    cells: sheetRows.map((r) => shown.map((c) => (c.key === "qty" ? r.qty : cellText(c, r)))),
+                    summary: sheetNote,
+                  },
+                }),
+              ]}
+              labels={
+                can(env, "stock.labels.print")
+                  ? { kind: "goods", byDoc: false, load: () => labelsOfSkus(env.session, labelSkus), disabled: labelSkus.length ? undefined : tr("print.select_goods") }
+                  : undefined
+              }
+              initial={share === "labels" && labelSkus.length ? "labels" : undefined}
+              onError={setError}
+              onClose={() => setShare(null)}
+            />
+          )}
         </>
       }
     >

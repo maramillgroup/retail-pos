@@ -3,8 +3,10 @@ import {
   Banner,
   Button,
   CardScreen,
+  CheckReceipt,
   DataTable,
   Dialog,
+  DocActions,
   DocHeader,
   DocSection,
   DocTotals,
@@ -17,11 +19,16 @@ import {
   moneyRules,
   parseMoneyField,
   plural,
+  dmy,
+  todayIso,
   useNumbers,
   type Column,
 } from "@retail/ui-kit";
 import { api, RequestError, type CashMove, type CheckSummary, type ShiftDetail } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
+import { prefs } from "../../app/prefs";
+import { useReceiptLook } from "../pos/receiptLook";
+import { PrintExport } from "../print/PrintExport";
 import { tr, trForms } from "../../i18n";
 
 const CHECKS: [string, string, string] = trForms("common.check_forms");
@@ -30,9 +37,12 @@ const CHECKS: [string, string, string] = trForms("common.check_forms");
  * Смена (макет ShiftView): шапка, «Открыла / Закрыла», итоги плашками, «Наличные за смену», «Чеки смены». Сюда ведёт
  * уведомление «Смена закрыта с расхождением» (ADR-0046) и строка списка «Деньги › Касса» (замечания 274 / 324).
  */
-export function ShiftScreen({ session, id, onLock }: { session: string; id: string; onLock: (reason: string | null) => void }) {
+export function ShiftScreen({ session, storeName, id, onLock }: { session: string; storeName: string; id: string; onLock: (reason: string | null) => void }) {
   const [d, setD] = useState<ShiftDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
+  const [look] = useReceiptLook(session);
   const [zOpen, setZOpen] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -71,19 +81,47 @@ export function ShiftScreen({ session, id, onLock }: { session: string; id: stri
   const returns = d.checks.filter((c) => c.kind === "return").length;
   const diff = r.cash_diff;
   const diffText = diff === null ? "—" : diff === 0 ? tr("common.matches") : diff < 0 ? tr("money.shortage_sum", { diff: formatMoney(-diff) }) : tr("money.surplus_sum", { diff: formatMoney(diff) });
+  const totals = [
+    { label: tr("common.sales"), value: `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECKS)}` },
+    { label: tr("common.returns"), value: `${s.returns_total > 0 ? "−" : ""}${formatMoney(s.returns_total)} · ${returns} ${plural(returns, CHECKS)}` },
+    { label: tr("common.revenue"), value: formatMoney(r.revenue) },
+    { label: tr("common.in_cash"), value: formatMoney(r.sales_cash - r.returns_cash) },
+    { label: tr("common.by_card"), value: formatMoney(r.sales_card - r.returns_card) },
+    { label: tr("common.difference"), value: diffText },
+  ];
+  const title = tr("money.shift_title_day", { s: s.number, day });
+  const times = tr("money.since_opened", { openedAt: hm(s.opened_at), closedAt: d.closed_at ? tr("money.until_closed", { closedAt: hm(d.closed_at) }) : "" });
+  const tape = (heading: string, rows: [string, string][]) => (
+    <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={storeName} title={heading} meta={[title, times]} lines={[]} totals={rows} />
+  );
+  const zRows: [string, string][] = [
+    ...totals.map((t): [string, string] => [t.label, t.value]),
+    [tr("money.cash_at_start"), formatMoney(s.cash_start)],
+    [tr("money.cash_at_end_program"), formatMoney(r.cash_expected)],
+    [tr("money.counted_at_close"), r.cash_counted === null ? "—" : formatMoney(r.cash_counted)],
+    [tr("money.z_sum"), r.z_sum === null ? tr("money.not_entered") : formatMoney(r.z_sum)],
+    ...(d.z_number ? [[tr("money.z_number"), d.z_number] as [string, string]] : []),
+  ];
+  const cashRows = d.cash.map((m): [string, string] => [[m.to ? `${hm(m.at)}–${hm(m.to)}` : hm(m.at), m.what, m.reason].filter(Boolean).join(" · "), m.amount > 0 && !m.balance ? `+${formatMoney(m.amount)}` : formatMoney(m.amount)]);
   return (
     <CardScreen
       header={
         <DocHeader
-          title={tr("money.shift_title_day", { s: s.number, day })}
+          title={title}
           status={<StatusPill kind={s.status === "closed" ? "mute" : "ok"}>{s.status === "closed" ? tr("money.closed") : tr("money.opened")}</StatusPill>}
-          meta={tr("money.since_opened", { openedAt: hm(s.opened_at), closedAt: d.closed_at ? tr("money.until_closed", { closedAt: hm(d.closed_at) }) : "" })}
+          meta={times}
           actions={
-            s.status === "closed" && r.z_sum === null ? (
-              <Button variant="secondary" onClick={() => setZOpen(true)}>
-                {tr("money.add_z_report")}
-              </Button>
-            ) : null
+            <DocActions
+              primary={
+                s.status === "closed" &&
+                r.z_sum === null && (
+                  <Button variant="secondary" onClick={() => setZOpen(true)}>
+                    {tr("money.add_z_report")}
+                  </Button>
+                )
+              }
+              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }]}
+            />
           }
         />
       }
@@ -96,25 +134,31 @@ export function ShiftScreen({ session, id, onLock }: { session: string; id: stri
         [tr("common.difference_reason"), d.diff_reason ?? "—"],
         [tr("money.z_report"), r.z_sum === null ? tr("money.not_entered") : `${formatMoney(r.z_sum)}${d.z_number ? ` · ${d.z_number}` : ""}`],
       ]}
+      banners={printError && <Banner kind="error">{printError}</Banner>}
     >
       {/* Возвраты отдельно, суммы сходятся: продажи − возвраты = выручка; наличными и картой — за вычетом возвратов
           (замечание 356). */}
-      <DocTotals
-        items={[
-          { label: tr("common.sales"), value: `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECKS)}` },
-          { label: tr("common.returns"), value: `${s.returns_total > 0 ? "−" : ""}${formatMoney(s.returns_total)} · ${returns} ${plural(returns, CHECKS)}` },
-          { label: tr("common.revenue"), value: formatMoney(r.revenue) },
-          { label: tr("common.in_cash"), value: formatMoney(r.sales_cash - r.returns_cash) },
-          { label: tr("common.by_card"), value: formatMoney(r.sales_card - r.returns_card) },
-          { label: tr("common.difference"), value: diffText },
-        ]}
-      />
+      <DocTotals items={totals} />
       <DocSection title={tr("money.cash_for_shift")} label={tr("money.cash_for_shift")}>
         <DataTable caption={tr("money.cash_for_shift")} columns={cashCols} rows={d.cash} rowKey={(m) => `${m.at}${m.what}${m.amount}`} />
       </DocSection>
       <DocSection title={tr("money.shift_checks_count", { checks: d.checks.length })} label={tr("common.shift_checks")}>
         <DataTable caption={tr("common.shift_checks")} columns={checkCols} rows={d.checks} rowKey={(c) => c.id} />
       </DocSection>
+      {share && (
+        <PrintExport
+          session={session}
+          storeName={storeName}
+          title={title}
+          subtitle={times}
+          forms={[
+            { key: "z", title: tr("money.z_report"), desc: tr("print.z_desc"), fileName: `${tr("money.z_report")} ${s.number} ${dmy(todayIso())}`, tape: tape(tr("money.z_report"), zRows) },
+            { key: "cash", title: tr("money.cash_for_shift"), desc: tr("print.cash_desc"), fileName: `${tr("money.cash_for_shift")} ${s.number} ${dmy(todayIso())}`, tape: tape(tr("money.cash_for_shift"), cashRows) },
+          ]}
+          onError={setPrintError}
+          onClose={() => setShare(false)}
+        />
+      )}
       {zOpen && (
         <ZDialog
           session={session}

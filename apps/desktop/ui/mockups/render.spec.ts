@@ -89,28 +89,3 @@ for (const file of canvas.order) {
     }
   });
 }
-
-/**
- * Превью этикеток каждого вида (макеты Labels и LabelsPromo, ADR-0025): нажатие на карточку вида — снимок блока
- * «Пример этикетки» (5 px на мм). Эталон для пар «превью в макете | печать».
- */
-const LABEL_KINDS: [string, string, string][] = [
-  ["classic", "Классика", "Labels"],
-  ["bigPrice", "Крупная цена", "Labels"],
-  ["box", "На коробку", "Labels"],
-  ["promo", "Акция", "LabelsPromo"],
-  ["showcase", "Образец на витрину", "Labels"],
-  ["shop", "С названием магазина", "Labels"],
-  ["compact", "Компактная", "Labels"],
-  ["mini", "Мини", "Labels"],
-];
-
-test("макет: превью этикеток по видам", async ({ page }) => {
-  mkdirSync(`${OUT}/Labels`, { recursive: true });
-  for (const [kind, title, board] of LABEL_KINDS) {
-    await open(page, `${board}.dc.html`, canvas.boards[`${board}.dc.html`]);
-    await page.locator("button").filter({ hasText: title }).first().click();
-    await page.waitForTimeout(300);
-    await page.locator('[aria-label="Пример этикетки"]').screenshot({ path: `${OUT}/Labels/preview-${kind}.png` });
-  }
-});

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   DocActions,
   SizePills,
-  buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
@@ -12,20 +10,15 @@ import {
   DocStatus,
   DocTotals,
   DoneBanner,
-  outputFile,
   ErrorBanner,
   formatMoney,
   plural,
-  ShareDialog,
-  ShareSheet,
   Skeleton,
   StatusPill,
   ToolButton,
   useScanner,
-  XLSX_MIME,
   type Column,
   type ConfirmBy,
-  type ShareSettings,
   DocumentScreen,
   ScreenLoading,
   IconButton,
@@ -41,8 +34,10 @@ import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
-import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
+import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
+import { PrintExport } from "../../print/PrintExport";
+import { docParts } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
 import { REASON_DEFECT, REASON_OTHER } from "../../../i18n/data";
 
@@ -152,7 +147,6 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
@@ -535,20 +529,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     l.photo_file_ids.length ? tr("common.photo_count", { photoCount: l.photo_file_ids.length }) : "—",
     ...(seeCost ? [l.amount === null ? "—" : `−${formatMoney(l.amount)}`] : []),
   ]);
+  const sheetTotal = [tr("kit.total"), "", String(totalQty), "", "", "", "", ...(seeCost ? [totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0)] : [])];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
-  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: tr("common.change_history"), head: histHead, rows: histRows }] : undefined);
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], [tr("common.change_history")], histHead, ...histRows] : [])];
-      outputFile(s, s.fileName, buildXlsx(tr("common.writeoff"), sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
-      return;
-    }
-    // Печать и PDF — окно печати системы (PDF файлом — веха В8).
-    setPrinting(s);
-  };
-
   return (
     <DocumentScreen
       header={
@@ -697,56 +680,19 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         <ConfirmDialog title={tr("writeoff.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("writeoff.delete_draft_text", { photoFileIds: lines.some((l) => l.photo_file_ids.length > 0) ? tr("writeoff.with_photos_suffix") : "" })} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
-        <ShareDialog
+        <PrintExport
+          session={session}
+          storeName={env.me.store_name}
           title={title}
           subtitle={metaText}
-          defaultFileName={tr("writeoff.file", { doc: doc.number ?? tr("writeoff.new_n") })}
-          canExcel
-          parts={[
-            { key: "form", label: tr("writeoff.act"), on: true, form: true },
-            { key: "hist", label: tr("common.change_history") },
+          forms={[
+            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${doc.number ?? tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
           ]}
-          signatures
-          excelHint={tr("common.parts_below")}
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
-              storeName={env.me.store_name}
-              storeLine=""
-              title={title}
-              subtitle={metaText}
-              head={sheetHead}
-              rows={sheetLines}
-              extra={extra(s)}
-              date={dmy(doc.doc_date)}
-              sheetName={tr("common.writeoff")}
-            />
-          )}
-          onDone={done}
+          parts={docParts(histHead, histRows, lines)}
+          onError={setNote}
           onClose={() => setShare(false)}
         />
       )}
-      {printing &&
-        createPortal(
-          <PrintSheet
-            settings={printing}
-            onDone={() => setPrinting(null)}
-            sheet={
-              <ShareSheet
-                settings={printing}
-                storeName={env.me.store_name}
-                storeLine=""
-                title={title}
-                subtitle={metaText}
-                head={sheetHead}
-                rows={sheetLines}
-                extra={extra(printing)}
-                date={dmy(doc.doc_date)}
-              />
-            }
-          />,
-          document.body,
-        )}
         </>
       }
     />

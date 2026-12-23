@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, PickList, StatusPill, formatDateTime, formatMoney, plural, type Column, type SortState } from "@retail/ui-kit";
+import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, PickList, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, todayIso, type Column, type SortState } from "@retail/ui-kit";
 import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/client";
 import { useLink } from "../../api/link";
+import { PrintExport, listForm } from "../print/PrintExport";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { tr, trForms } from "../../i18n";
 
@@ -20,6 +21,7 @@ function monthOptions(now = new Date()): [string, string][] {
   return out;
 }
 
+const signedMoney = (n: number) => `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n))}`;
 const hm = (iso: string | null) => (iso ? (formatDateTime(iso).split(", ")[1] ?? "") : "");
 
 /**
@@ -27,7 +29,7 @@ const hm = (iso: string | null) => (iso ? (formatDateTime(iso).split(", ")[1] ??
  * по дате и продавцу, «Фильтры» (Месяц), таблица смен; строка открывает смену (макет ShiftView). Действия с кассой —
  * в «Кассе».
  */
-export function Shifts({ session, onLock }: { session: string; onLock: (reason: string | null) => void }) {
+export function Shifts({ session, storeName, onLock }: { session: string; storeName: string; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const months = monthOptions();
   const current = months[0][0];
@@ -37,6 +39,7 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<ShiftList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
   const [tick, setTick] = useState(0);
   // ⚙ столбцов, сортировка и выбор строк — как в «Товарах» (замечание 370).
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -83,12 +86,32 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
         s.cash_diff === null || s.cash_diff === 0 ? (
           "—"
         ) : (
-          <StatusPill kind="warn">{`${s.cash_diff > 0 ? "+" : "−"}${formatMoney(Math.abs(s.cash_diff))}`}</StatusPill>
+          <StatusPill kind="warn">{signedMoney(s.cash_diff)}</StatusPill>
         ),
     },
   ];
   const [view, saveView] = useStoredView("money.shifts", columns);
   const chosen = rows.filter((r) => selected.has(r.id));
+  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<ShiftRowView> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
+  const sheetRows = sortRows(chosen.length ? chosen : rows, columns, sort);
+  const subtitle = chosen.length ? tr("money.shifts_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, SHIFTS) }), ...chips.map((c) => c.label)].join(" · ");
+  const cellText = (key: string, s: ShiftRowView): string =>
+    ({
+      no: `№ ${s.number}`,
+      date: formatDateTime(s.opened_at).split(",")[0],
+      open: hm(s.opened_at),
+      close: s.closed_at ? hm(s.closed_at) : tr("money.is_open"),
+      staff: s.staff.join(", ") || "—",
+      rev: formatMoney(s.revenue),
+      cash: formatMoney(s.cash),
+      z: s.z_sum === null ? "—" : formatMoney(s.z_sum),
+      diff: s.cash_diff ? signedMoney(s.cash_diff) : "—",
+    })[key] ?? "";
+  const totals: Record<string, string> = {
+    rev: formatMoney(sheetRows.reduce((n, s) => n + s.revenue, 0)),
+    cash: formatMoney(sheetRows.reduce((n, s) => n + s.cash, 0)),
+    z: formatMoney(sheetRows.reduce((n, s) => n + (s.z_sum ?? 0), 0)),
+  };
   const now = list?.current;
   const mIdx = Number(month.slice(5, 7)) - 1;
   return (
@@ -133,6 +156,8 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
             onReset={() => saveView(null)}
           />
         ),
+        onShare: () => setShare(true),
+        shareCount: chosen.length || undefined,
       }}
       filters={
         open && (
@@ -178,6 +203,31 @@ export function Shifts({ session, onLock }: { session: string; onLock: (reason: 
         setSearch("");
         setMonth("");
       }}
+      after={
+        share && (
+          <PrintExport
+            session={session}
+            storeName={storeName}
+            title={tr("money.shifts")}
+            subtitle={subtitle}
+            forms={[
+              listForm({
+                title: tr("money.shifts"),
+                subtitle,
+                selected: chosen.length > 0,
+                fileName: tr("money.shifts_file", { today: dmy(todayIso()) }),
+                table: {
+                  head: shown.map((c) => c.title),
+                  rows: sheetRows.map((s) => shown.map((c) => cellText(c.key, s))),
+                  total: shown.map((c, i) => totals[c.key] ?? (i === 0 ? tr("kit.total") : "")),
+                },
+              }),
+            ]}
+            onError={setError}
+            onClose={() => setShare(false)}
+          />
+        )
+      }
     >
       <DataTable
         caption={tr("money.shifts")}
