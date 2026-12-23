@@ -386,8 +386,6 @@ export const ru = {
   "money.shifts": "Смены",
   // notify
   "notify.custom_period": "Свой период",
-  "notify.warning": "Предупреждение",
-  "notify.info": "Информация",
   "notify.read": "Прочитано",
   "notify.notification_forms": "уведомление|уведомления|уведомлений",
   "notify.all_notifications": "Все уведомления",

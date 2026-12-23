@@ -9,10 +9,12 @@ import {
   IconButton,
   ListScreen,
   Pager,
+  NOTIFY_LEVELS,
   NOTIFY_SECTIONS,
+  NotifyLevel,
+  NotifyText,
   PeriodField,
   PickList,
-  StatusPill,
   dmy,
   formatDateTime,
   parseDmy,
@@ -63,11 +65,6 @@ function periodQuery(f: Filters): { days: number; from: string | null; to: strin
   if (f.days === "custom") return { days: 90, from: parseDmy(f.from ?? ""), to: parseDmy(f.to ?? "") };
   return { days: Number(f.days) || 30, from: null, to: null };
 }
-const LEVELS: [string, string][] = [
-  ["error", tr("kit.error")],
-  ["warning", tr("notify.warning")],
-  ["info", tr("notify.info")],
-];
 const STATUSES: [string, string][] = [
   ["unread", tr("kit.unread")],
   ["read", tr("notify.read")],
@@ -135,27 +132,25 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   const chips = [
     { key: "days", label: filters.days === "custom" ? periodLabel(filters) : tr("notify.for_days", { days: label(PERIODS, filters.days).toLowerCase() }), onRemove: () => setFilters({ ...filters, days: "90" }) },
     ...(filters.section ? [{ key: "section", label: label(NOTIFY_SECTIONS, filters.section), onRemove: () => setFilters({ ...filters, section: "" }) }] : []),
-    ...(filters.level ? [{ key: "level", label: label(LEVELS, filters.level), onRemove: () => setFilters({ ...filters, level: "" }) }] : []),
+    ...(filters.level ? [{ key: "level", label: label(NOTIFY_LEVELS, filters.level), onRemove: () => setFilters({ ...filters, level: "" }) }] : []),
     ...(filters.status ? [{ key: "status", label: label(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
   ];
-  // Дата — жирная только у непрочитанных, как и текст (замечание 357).
+  // Дата — жирная только у непрочитанных, как и текст (замечание 357). «Уведомление» забирает свободную ширину, на узком
+  // окне прячутся статус, раздел и уровень: строка помещается вместе с «›» (замечание 402).
   const known: ListColumn<NotificationView>[] = [
-    { key: "at", title: tr("common.date_time"), plain: true, sortValue: (n) => n.at, text: (n) => formatDateTime(n.at), render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
-    { key: "section", title: tr("notify.section"), sortValue: (n) => label(NOTIFY_SECTIONS, n.section), text: (n) => label(NOTIFY_SECTIONS, n.section) },
+    { key: "at", title: tr("common.date_time"), plain: true, width: 140, sortValue: (n) => n.at, text: (n) => formatDateTime(n.at), render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
+    { key: "section", title: tr("notify.section"), width: 90, hideBelow: 820, sortValue: (n) => label(NOTIFY_SECTIONS, n.section), text: (n) => label(NOTIFY_SECTIONS, n.section) },
     {
       key: "title",
       title: tr("notify.notification"),
       wrap: true,
+      clamp: false,
+      flex: true,
       text: (n) => n.title,
-      render: (n) => (
-        <span className="uk-nt-cell">
-          {n.read ? n.title : <b>{n.title}</b>}
-          {n.sub && <small>{n.sub}</small>}
-        </span>
-      ),
+      render: (n) => <NotifyText title={n.title} sub={n.sub} unread={!n.read} />,
     },
-    { key: "level", title: tr("kit.level"), sortValue: (n) => ["error", "warning", "info"].indexOf(n.level), text: (n) => label(LEVELS, n.level), render: (n) => <StatusPill kind={n.level === "error" ? "warn" : n.level === "info" ? "mute" : "info"}>{label(LEVELS, n.level)}</StatusPill> },
-    { key: "status", title: tr("kit.status"), sortValue: (n) => (n.read ? 1 : 0), text: (n) => (n.read ? tr("notify.read") : tr("kit.unread")) },
+    { key: "level", title: tr("kit.level"), width: 140, hideBelow: 760, sortValue: (n) => ["error", "warning", "info"].indexOf(n.level), text: (n) => label(NOTIFY_LEVELS, n.level), render: (n) => <NotifyLevel level={n.level} /> },
+    { key: "status", title: tr("kit.status"), width: 110, hideBelow: 900, sortValue: (n) => (n.read ? 1 : 0), text: (n) => (n.read ? tr("notify.read") : tr("kit.unread")) },
   ];
   const { columns, view, saveView, menu } = useListColumns("notify.log", known, () => setPage(0));
   // Сортировка — по всему списку, потом страница.
@@ -220,7 +215,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
               {(id) => <PickList id={id} label={tr("notify.section")} value={draft.section} options={[["", tr("kit.all")], ...NOTIFY_SECTIONS]} onChange={(v) => setDraft({ ...draft, section: v })} />}
             </FilterField>
             <FilterField label={tr("kit.level")}>
-              {(id) => <PickList id={id} label={tr("kit.level")} value={draft.level} options={[["", tr("kit.all")], ...LEVELS]} onChange={(v) => setDraft({ ...draft, level: v })} />}
+              {(id) => <PickList id={id} label={tr("kit.level")} value={draft.level} options={[["", tr("kit.all")], ...NOTIFY_LEVELS]} onChange={(v) => setDraft({ ...draft, level: v })} />}
             </FilterField>
             <FilterField label={tr("kit.status")}>
               {(id) => <PickList id={id} label={tr("kit.status")} value={draft.status} options={[["", tr("kit.all")], ...STATUSES]} onChange={(v) => setDraft({ ...draft, status: v })} />}
@@ -283,11 +278,13 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
           setSelected(new Set([...kept, ...next]));
         }}
         footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
+        rowOpens={(n) => objectHref(n) !== null}
         onRowClick={(n) => {
           void api.readNotification(session, n.id).finally(onChanged);
           const href = objectHref(n);
           if (href) window.location.hash = href;
-          else setTick((x) => x + 1);
+          // Открыть нечего — строка остаётся на месте прочитанной, даже при отборе «Не прочитано» (замечание 398).
+          else setList((l) => l && { ...l, items: l.items.map((x) => (x.id === n.id ? { ...x, read: true } : x)) });
         }}
       />
     </ListScreen>

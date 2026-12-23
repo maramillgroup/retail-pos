@@ -361,6 +361,51 @@ async fn pos_and_stock_events_follow_thresholds() {
     t.drop().await;
 }
 
+/// Замечание 443: приход отменён и проведён снова, затем продажа 3 пар при остатке 2 — в уведомлении «−1 пара».
+#[tokio::test]
+async fn negative_stock_is_right_after_receipt_is_posted_again() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (sku37, _, _) = receipt(&app, &owner).await;
+    let doc: Uuid = sqlx::query_scalar("SELECT id FROM documents WHERE tenant_id = $1 AND doc_type = 'receipt'")
+        .bind(s.tenant_id)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let undone = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/documents/{doc}/unpost"),
+        json!({ "confirmation": pin("4821"), "reason": "ошибка в документе" }),
+    )
+    .await;
+    assert_eq!(undone.status, StatusCode::OK, "{:?}", undone.body);
+    let again = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/post"),
+        json!({ "confirmation": pin("4821") }),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::OK, "{:?}", again.body);
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let sold = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku37, "qty": 3 }],
+        "payments": [{ "method": "card", "amount": 7_200_000, "cash_given": null }], "no_stock_confirmation": pin("4821") })).await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    let negative = of(&items, "stock.negative");
+    assert_eq!(negative.len(), 1, "{items:?}");
+    assert!(
+        negative[0]["sub"].as_str().unwrap().starts_with("−1 пара "),
+        "{negative:?}"
+    );
+    t.drop().await;
+}
+
 /// Задача 5: «Неверный PIN-код подряд» — на пятой ошибке, только владельцу; «Смена не закрыта» — по местному
 /// времени магазина, раз за день; «Нет связи», «Резервная копия не создана» — всем ролям; принтер — всем, выгрузка —
 /// только тому, кто запросил.
@@ -879,6 +924,13 @@ async fn demo_notifications_cover_sections_and_levels() {
         .iter()
         .filter(|i| i["title"].as_str().unwrap_or("").starts_with("Демо: "))
         .collect();
+    // Замечание 399: время у всех одно — порядок постоянный, новые сверху.
+    for pair in items.windows(2) {
+        assert!(
+            pair[0]["at"] != pair[1]["at"] || pair[0]["id"].as_str() > pair[1]["id"].as_str(),
+            "{pair:?}"
+        );
+    }
     for section in ["pos", "stock", "staff", "system"] {
         assert!(demo.iter().any(|i| i["section"] == section), "{section}: {demo:?}");
     }

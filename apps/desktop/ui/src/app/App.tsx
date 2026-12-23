@@ -3,6 +3,7 @@ import { Banner, Button } from "@retail/ui-kit";
 import { api, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
 import { ForcedPinChange } from "./ChangePin";
 import { LockScreen } from "./LockScreen";
+import { leaveScreen } from "./nav";
 import { prefs } from "./prefs";
 import { RegisterDevice } from "./RegisterDevice";
 import { Shell } from "./Shell";
@@ -112,7 +113,7 @@ export function App() {
 
   useEffect(() => {
     if (phase.kind !== "lock") return;
-    window.history.replaceState(null, "", window.location.pathname);
+    leaveScreen();
   }, [phase.kind]);
 
   switch (phase.kind) {

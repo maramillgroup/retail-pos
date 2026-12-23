@@ -28,17 +28,17 @@ export function NotifyEventGroup({
       </DisclosureHead>
       {open && (
         <div className="uk-nset-scroll">
-          <table className="uk-nset-table" aria-label={title}>
-            <thead>
-              <tr>
+          <table className="uk-nset-table" role="table" aria-label={title}>
+            <thead role="rowgroup">
+              <tr role="row">
                 {NOTIFY_SETTING_COLUMNS.map((c) => (
-                  <th key={c} scope="col">
+                  <th key={c} scope="col" role="columnheader">
                     {c}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>{children}</tbody>
+            <tbody role="rowgroup">{children}</tbody>
           </table>
         </div>
       )}
@@ -46,13 +46,19 @@ export function NotifyEventGroup({
   );
 }
 
-/** Строка события: название и ячейки по столбцам. */
+/**
+ * Строка события: название и ячейки по столбцам. На узком экране таблица складывается: название — строкой во всю ширину,
+ * под ним поля со своими подписями (замечание 416); роли заданы явно — таблица остаётся таблицей для чтения с экрана.
+ */
 export function NotifyEventRow({ name, cells }: { name: string; cells: [ReactNode, ReactNode, ReactNode, ReactNode, ReactNode, ReactNode] }) {
   return (
-    <tr>
-      <th scope="row">{name}</th>
+    <tr role="row">
+      <th scope="row" role="rowheader">{name}</th>
       {cells.map((c, i) => (
-        <td key={i} data-check={i >= 2 ? "true" : undefined}>
+        <td key={i} role="cell" data-check={i >= 2 ? "true" : undefined}>
+          <span className="uk-nset-label" aria-hidden="true">
+            {NOTIFY_SETTING_COLUMNS[i + 1]}
+          </span>
           {c}
         </td>
       ))}

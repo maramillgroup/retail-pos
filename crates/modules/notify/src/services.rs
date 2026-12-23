@@ -359,7 +359,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
            AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
            AND ($9::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date >= $9)
            AND ($10::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date <= $10)
-         ORDER BY n.at DESC LIMIT $7",
+         ORDER BY n.at DESC, n.id DESC LIMIT $7",
     )
     .bind(user)
     .bind(days)

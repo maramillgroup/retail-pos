@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import { SectionTabs } from "@retail/ui-kit";
+import { SectionTabs, type SectionTab } from "@retail/ui-kit";
+import { useCrumbs } from "../../app/crumbs";
 import { tr } from "../../i18n";
 
 /** Права сотрудника для вкладок «Настроек»: вкладка без права не показывается (замечания 138, 303, 304). */
@@ -11,29 +12,27 @@ export type SettingsTab = "company" | "roles" | "notify" | "sync" | "print" | "l
  * Вкладки «Настроек» (макет Roles). Вкладка без права не показывается вовсе (замечание 138 к b1.6); «скоро» — только
  * у того, чего в программе ещё нет. Свой PIN-код и внешний вид — в «Мой профиль» меню магазина (замечание 139).
  * «Связь и копии» — по праву «Компания» (ТЗ 03-access); «Отвязать этот компьютер» там — только PIN-кодом владельца
- * (ADR-0035 п. 3, замечание 303). «Помощник» и «Модули» — только с их правами (замечание 304).
+ * (ADR-0035 п. 3, замечание 303). «Помощник» и «Модули» — только с их правами (замечание 304). Путь вверху —
+ * «Настройки › <вкладка>» (замечание 415).
  */
 export function SettingsTabs({ current, company, roles }: { current: SettingsTab; company: boolean; roles: boolean }) {
   const can = useContext(SettingsAccess);
-  return (
-    <SectionTabs
-      label={tr("settings.settings_sections")}
-      current={current}
-      tabs={[
-        ...(company ? [{ key: "company", label: tr("settings.company"), href: "#/settings/company" }] : []),
-        ...(roles ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
-        // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350); экрана ещё нет — «скоро».
-        ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security") }] : []),
-        // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
-        { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
-        { key: "print", label: tr("kit.print"), href: "#/settings/print" },
-        { key: "customers", label: tr("common.customers") },
-        ...(can.includes("settings.assistant") ? [{ key: "assist", label: tr("settings.assistant") }] : []),
-        ...(company ? [{ key: "sync", label: tr("settings.link_and_backups"), href: "#/settings/sync" }] : []),
-        // Внешний вид — у каждого (право «Внешний вид» есть у всех ролей; ТЗ 1.11, замечание 349).
-        { key: "look", label: tr("common.appearance"), href: "#/settings/look" },
-        ...(can.includes("settings.modules") ? [{ key: "modules", label: tr("settings.modules") }] : []),
-      ]}
-    />
-  );
+  const tabs: SectionTab[] = [
+    ...(company ? [{ key: "company", label: tr("settings.company"), href: "#/settings/company" }] : []),
+    ...(roles ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
+    // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350); экрана ещё нет — «скоро».
+    ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security") }] : []),
+    // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
+    { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
+    { key: "print", label: tr("kit.print"), href: "#/settings/print" },
+    { key: "customers", label: tr("common.customers") },
+    ...(can.includes("settings.assistant") ? [{ key: "assist", label: tr("settings.assistant") }] : []),
+    ...(company ? [{ key: "sync", label: tr("settings.link_and_backups"), href: "#/settings/sync" }] : []),
+    // Внешний вид — у каждого (право «Внешний вид» есть у всех ролей; ТЗ 1.11, замечание 349).
+    { key: "look", label: tr("common.appearance"), href: "#/settings/look" },
+    ...(can.includes("settings.modules") ? [{ key: "modules", label: tr("settings.modules") }] : []),
+  ];
+  const root = company || roles ? { href: "#/settings" } : {};
+  useCrumbs([{ label: tr("settings.settings"), ...root }, { label: tabs.find((t) => t.key === current)?.label ?? "" }]);
+  return <SectionTabs label={tr("settings.settings_sections")} current={current} tabs={tabs} />;
 }

@@ -20,6 +20,17 @@ export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id"
   }
 }
 
+/**
+ * Свежий список с уже открытыми строками: уведомление без объекта после нажатия остаётся на месте прочитанным, а не
+ * исчезает из непрочитанных (замечание 398). `kept` — нажатые, `shown` — что было на экране.
+ */
+export function keepRead(fresh: NotificationView[], shown: NotificationView[], kept: ReadonlySet<string>): NotificationView[] {
+  const ids = new Set(fresh.map((n) => n.id));
+  const stay = shown.filter((n) => kept.has(n.id) && !ids.has(n.id)).map((n) => ({ ...n, read: true }));
+  if (stay.length === 0) return fresh;
+  return [...fresh, ...stay].sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+}
+
 const pad = (x: number) => String(x).padStart(2, "0");
 
 function dayStart(d: Date): number {
@@ -40,6 +51,7 @@ export function toItem(n: NotificationView, manyStores: boolean, now = new Date(
     time: days <= 0 ? hm : `${pad(at.getDate())}.${pad(at.getMonth() + 1)}, ${hm}`,
     group: days <= 0 ? tr("kit.today") : days === 1 ? tr("kit.yesterday") : tr("notify.earlier"),
     unread: !n.read,
+    opens: objectHref(n) !== null,
     store: manyStores ? n.store : undefined,
   };
 }

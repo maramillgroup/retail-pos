@@ -370,6 +370,8 @@ div.imp-step { cursor: default; }
 .uk-set-card__title { margin: 0; font-size: var(--text-16); font-weight: 600; }
 .uk-set-row { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; gap: var(--space-1) var(--space-4); }
 .uk-set-row .uk-pick { justify-self: start; }
+.uk-set-row[data-stack] { grid-template-columns: minmax(0, 1fr); }
+.uk-set-row[data-stack] .uk-set-row__hint { grid-column: 1; }
 .uk-set-row__label { font-size: var(--text-14); color: var(--ink-2); }
 .uk-set-row__hint { grid-column: 2; font-size: var(--text-13); color: var(--muted); }
 /* Ошибка под полем настроек — с края поля, как подсказка, без отступа боковой панели (замечание 305). */

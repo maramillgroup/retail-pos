@@ -1284,7 +1284,7 @@ function PosDemo() {
   );
 }
 
-const DEMO_NOTES: NotifyItem[] = [
+const DEMO_NOTES: Omit<NotifyItem, "opens">[] = [
   { id: "1", section: "pos", level: "error", title: "Смена № 4 закрыта с недостачей 12 000 ₸", sub: "Закрыла Айгерим · причина: «пересчитаю завтра»", time: "18:42", group: "Сегодня", unread: true },
   { id: "2", section: "stock", level: "warning", title: "Остаток в минусе: Ботильоны замша, чёрные, 38", sub: "−1 пара после обмена данными двух компьютеров", time: "15:10", group: "Сегодня", unread: true },
   { id: "3", section: "system", level: "error", title: "Нет связи с сервером 1 ч 20 мин", sub: "Компьютер «Касса 1» · операции сохраняются на компьютере", time: "12:05", group: "Сегодня", unread: true },
@@ -1299,7 +1299,7 @@ function NotifyDemo() {
   const [section, setSection] = useState<NotifySection | null>(null);
   const [read, setRead] = useState<string[]>([]);
   const [empty, setEmpty] = useState(false);
-  const all = empty ? [] : DEMO_NOTES.map((n) => ({ ...n, unread: n.unread && !read.includes(n.id) }));
+  const all = empty ? [] : DEMO_NOTES.map((n) => ({ ...n, opens: true, unread: n.unread && !read.includes(n.id) }));
   const items = all.filter((n) => (tab === "all" || n.unread) && (!section || n.section === section));
   const unread = all.filter((n) => n.unread).length;
   return (

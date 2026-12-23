@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AppFrame,
   onPrintFailure,
@@ -37,7 +37,7 @@ import { MoneySection } from "../modules/money/MoneySection";
 import { SalesSection } from "../modules/sales/SalesSection";
 import { StaffSection } from "../modules/staff/StaffSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
-import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, objectHref, toItem } from "../modules/notify/notify";
+import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, objectHref, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
@@ -46,6 +46,7 @@ import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
+import { setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
@@ -140,7 +141,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
 
   useEffect(() => {
     if ([NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, LOOK_HASH].some((h) => window.location.hash.startsWith(h))) return;
-    if (section && sectionFromHash(window.location.hash, allowed) !== section) window.history.replaceState(window.history.state, "", `#/${section}`);
+    if (section && sectionFromHash(window.location.hash, allowed) !== section) setHashQuietly(`#/${section}`);
   }, [section, allowed]);
 
   // Уже 760 px меню скрыто всегда — открывается кнопкой поверх затемнения (замечание 43 к b1.2).
@@ -178,10 +179,10 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // кнопкой (замечания 37, 315). Сдвиг вёрстки даёт «уход» и «приход» курсора без движения — он не в счёт: считается
   // только настоящее движение, дальше нескольких пикселей от первой точки. Пока запрет — у оболочки
   // `data-just-toggled`: по нему же выключено и раскрытие меню через CSS.
-  const armHover = () => {
+  const armHover = (from: { x: number; y: number } | null = null) => {
     justToggled.current = true;
     document.querySelector(".uk-shell")?.setAttribute("data-just-toggled", "");
-    let origin: { x: number; y: number } | null = null;
+    let origin = from;
     const off = (e: MouseEvent) => {
       if (!origin) {
         origin = { x: e.clientX, y: e.clientY };
@@ -195,6 +196,39 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     };
     window.addEventListener("mousemove", off);
   };
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const on = (e: MouseEvent) => (mouse.current = { x: e.clientX, y: e.clientY });
+    window.addEventListener("mousemove", on, true);
+    return () => window.removeEventListener("mousemove", on, true);
+  }, []);
+  // Окно сузили или вышли из кассы, а мышь стоит на месте значка меню или самого меню: оно само не выезжает, ждёт
+  // настоящего движения (замечание 384). Мышь в другом месте — наведение работает сразу.
+  const inPos = section === "pos";
+  const before = useRef({ narrow, inPos });
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = { narrow, inPos };
+    const narrowed = narrow && !was.narrow;
+    if (!narrowed && !(was.inPos && !inPos)) return;
+    setPeek(false);
+    // До замеров: они уже запускают анимацию.
+    const shell = document.querySelector(".uk-shell");
+    if (narrowed) shell?.setAttribute("data-no-slide", "");
+    const at = mouse.current;
+    const on = (sel: string) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      return Boolean(at && r && at.x <= r.width + Math.max(r.left, 0) && at.y >= r.top && at.y <= r.bottom);
+    };
+    if (on("[data-menu-toggle]") || on(".uk-sb__nav")) armHover(at);
+    if (!narrowed) return;
+    const t = window.setTimeout(() => shell?.removeAttribute("data-no-slide"), 100);
+    return () => {
+      window.clearTimeout(t);
+      shell?.removeAttribute("data-no-slide");
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [narrow, inPos]);
   const toggleMenu = () => {
     if (narrow) {
       // Открыто наведением — нажатие закрепляет; закреплено — закрывает.
@@ -213,28 +247,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
 
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [profile, setProfile] = useState(false);
-  // «Назад» и «Вперёд» неактивны, когда идти некуда (замечание 153 к b1.6): номер записи истории — в её state.
-  const [nav, setNav] = useState({ pos: 0, max: 0 });
-  useEffect(() => {
-    let pos = 0;
-    let max = 0;
-    let len = window.history.length;
-    window.history.replaceState({ ...(window.history.state ?? {}), retailNav: 0 }, "");
-    const on = () => {
-      const n = (window.history.state as { retailNav?: number } | null)?.retailNav;
-      if (typeof n === "number") pos = n;
-      else {
-        // Новая запись — дальше на одну; замена текущей (location.replace) — номер прежний.
-        pos = window.history.length > len ? pos + 1 : pos;
-        max = pos;
-        window.history.replaceState({ ...(window.history.state ?? {}), retailNav: pos }, "");
-      }
-      len = window.history.length;
-      setNav({ pos, max: Math.max(max, pos) });
-    };
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
-  }, []);
+  const nav = useNavButtons();
   // Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах, данные остаются; связь вернулась — экран
   // загружается заново сам, если не открыта панель или окно с введёнными данными.
   const link = useLink();
@@ -334,6 +347,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   const [ntSection, setNtSection] = useState<NotifySection | null>(null);
   const [ntList, setNtList] = useState<NotificationList | null>(null);
   const [ntTick, setNtTick] = useState(0);
+  // Нажатые уведомления без объекта: в открытом центре остаются прочитанными (замечание 398).
+  const ntKept = useRef(new Set<string>());
+  useEffect(() => ntKept.current.clear(), [ntOpen, ntTab, ntSection]);
   const refreshNotify = useCallback(() => setNtTick((t) => t + 1), []);
   // Строка нового уведомления (задача 2): новые непрочитанные с прошлой проверки; при входе — без строки.
   const seen = useRef<Set<string> | null>(null);
@@ -381,7 +397,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
       .notifications(session, { unread: ntTab === "unread", section: ntSection, limit: 50 })
       .then((r) => {
         if (!live) return;
-        setNtList(r);
+        setNtList((old) => ({ ...r, items: keepRead(r.items, old?.items ?? [], ntKept.current) }));
         setUnread(r.unread);
       })
       .catch(() => undefined);
@@ -558,8 +574,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
             onPeek={hoverMenu}
             onBack={() => window.history.back()}
-            canBack={nav.pos > 0}
-            canForward={nav.pos < nav.max}
+            canBack={nav.canBack}
+            canForward={nav.canForward}
             onForward={() => window.history.forward()}
             // Поиск по всему приложению — с В6; до этого его нет совсем (замечание 176).
             storeName={me.store_name}
@@ -572,25 +588,6 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
               section === "pos" ? undefined : (
               <>
                 <NotifyBell count={unread} open={ntOpen} onClick={() => setNtOpen((o) => !o)} />
-                {fresh && !ntOpen && fresh.list.items[0] && (
-                  <NotifyBanner
-                    item={toItem(fresh.list.items[0], fresh.list.many_stores)}
-                    more={fresh.more}
-                    onOpen={() => {
-                      const n = fresh.list.items[0];
-                      setFresh(null);
-                      if (!n) return;
-                      void api.readNotification(session, n.id).finally(refreshNotify);
-                      const href = objectHref(n);
-                      if (href) window.location.hash = href;
-                    }}
-                    onMore={() => {
-                      setFresh(null);
-                      setNtOpen(true);
-                    }}
-                    onClose={() => setFresh(null)}
-                  />
-                )}
                 {ntOpen && (
                   <NotifyCenter
                     items={(ntList?.items ?? []).map((n) => toItem(n, ntList?.many_stores ?? false))}
@@ -602,9 +599,10 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
                     loading={ntList === null}
                     onOpen={(item) => {
                       const n = ntList?.items.find((x) => x.id === item.id);
-                      setNtOpen(false);
-                      void api.readNotification(session, item.id).finally(refreshNotify);
                       const href = n ? objectHref(n) : null;
+                      if (href) setNtOpen(false);
+                      else ntKept.current.add(item.id);
+                      void api.readNotification(session, item.id).finally(refreshNotify);
                       if (href) window.location.hash = href;
                     }}
                     onReadAll={() => void api.readAllNotifications(session, ntSection).finally(refreshNotify)}
@@ -617,6 +615,32 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
               )
             }
           />
+        }
+        notice={
+          section !== "pos" && fresh && !ntOpen && fresh.list.items[0] && (
+            <NotifyBanner
+              item={toItem(fresh.list.items[0], fresh.list.many_stores)}
+              more={fresh.more}
+              onOpen={() => {
+                const n = fresh.list.items[0];
+                setFresh(null);
+                if (!n) return;
+                void api.readNotification(session, n.id).finally(refreshNotify);
+                const href = objectHref(n);
+                if (href) window.location.hash = href;
+                else {
+                  // Открывать нечего — центр уведомлений, где эта строка уже прочитана (замечание 398).
+                  setNtTab("all");
+                  setNtOpen(true);
+                }
+              }}
+              onMore={() => {
+                setFresh(null);
+                setNtOpen(true);
+              }}
+              onClose={() => setFresh(null)}
+            />
+          )
         }
         sidebar={
           <Sidebar

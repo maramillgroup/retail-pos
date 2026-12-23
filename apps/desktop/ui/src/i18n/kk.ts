@@ -385,8 +385,6 @@ export const kk: Record<StringKey, string> = {
   "money.shifts": "Ауысымдар",
   // notify
   "notify.custom_period": "Өз кезеңі",
-  "notify.warning": "Ескерту",
-  "notify.info": "Ақпарат",
   "notify.read": "Оқылған",
   "notify.notification_forms": "хабарлама",
   "notify.all_notifications": "Барлық хабарламалар",

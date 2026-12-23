@@ -103,6 +103,7 @@ export function DataTable<T>({
   onSortChange,
   rowHref,
   onRowClick,
+  rowOpens,
   rowLabel,
   selected,
   onSelect,
@@ -124,6 +125,8 @@ export function DataTable<T>({
   rowHref?: (row: T) => string | null;
   /** Вся строка — действие на экране (окно позиции); в конце «›». */
   onRowClick?: (row: T) => void;
+  /** Строка что-то открывает — иначе «›» у неё нет, нажатие остаётся (уведомление без объекта, замечание 398). */
+  rowOpens?: (row: T) => boolean;
   /** Подпись ссылки строки для чтения с экрана: «Приход № 13». */
   rowLabel?: (row: T) => string;
   selected?: Set<string>;
@@ -359,7 +362,7 @@ export function DataTable<T>({
                 ))}
                 {clickable && (
                   <td className="uk-table__chev" aria-hidden="true">
-                    {link ? "›" : ""}
+                    {link && (rowOpens?.(r) ?? true) ? "›" : ""}
                   </td>
                 )}
               </tr>

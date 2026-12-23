@@ -45,6 +45,7 @@ import {
 import { useCrumbs } from "../../../app/crumbs";
 import { useListView } from "../../../app/listView";
 import type { ListView } from "../../../app/prefs";
+import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
@@ -249,7 +250,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       if (g) setSuggestions(g);
     } catch (e) {
       // Документа нет (удалён черновик, «Вперёд» на него) — список вместо «не найден» с «Повторить» (замечание 41 к b1.6).
-      if (e instanceof RequestError && e.status === 404) window.location.replace(stockHref("receipts"));
+      if (e instanceof RequestError && e.status === 404) replaceHash(stockHref("receipts"));
       else {
         const t = errorText(envRef.current, e, tr("receipt.load_failed"));
         if (t) setLoadError(t);
@@ -458,7 +459,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const remove = async () => {
     await api.deleteDocument(env.session, "receipts", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
-    window.location.replace(stockHref("receipts"));
+    replaceHash(stockHref("receipts"));
     showNotice(tr("receipt.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));
   };
 

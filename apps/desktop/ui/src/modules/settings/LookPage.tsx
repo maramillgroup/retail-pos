@@ -52,7 +52,8 @@ export function LookPage({
       {/* Карточки — на всю ширину (замечание 371). */}
       <SettingsCard title={tr("settings.look")} wide>
         <SettingsNote>{tr("settings.look_hint")}</SettingsNote>
-        <SettingsRow label={tr("kit.theme")}>
+        {/* Плитки — на всю ширину блока, подпись над ними (замечание 414). */}
+        <SettingsRow label={tr("kit.theme")} stack>
           <ThemePicker value={theme} onChange={(v) => look(v, scale)} />
         </SettingsRow>
         <SettingsRow label={tr("settings.text_size")}>

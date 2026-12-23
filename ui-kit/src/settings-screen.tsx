@@ -29,7 +29,7 @@ export function SettingsCard({ title, busy, foot, wide, children }: { title?: st
 
 /**
  * Строка настройки: подпись слева, поле справа, пояснение или ошибка под полем. `htmlFor` — подпись связана с полем;
- * `reserve` — место под ошибку есть заранее, строка не прыгает.
+ * `reserve` — место под ошибку есть заранее, строка не прыгает; `stack` — поле под подписью, во всю ширину карточки.
  */
 export function SettingsRow({
   label,
@@ -37,6 +37,7 @@ export function SettingsRow({
   hint,
   error,
   reserve,
+  stack,
   children,
 }: {
   label?: ReactNode;
@@ -44,10 +45,11 @@ export function SettingsRow({
   hint?: ReactNode;
   error?: string | null;
   reserve?: boolean;
+  stack?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <div className={error ? "uk-set-row uk-field--err" : "uk-set-row"}>
+    <div className={error ? "uk-set-row uk-field--err" : "uk-set-row"} data-stack={stack || undefined}>
       {label !== undefined &&
         (htmlFor ? (
           <label className="uk-set-row__label" htmlFor={htmlFor}>
