@@ -36,6 +36,8 @@ async function printBadge(page: Page) {
     if (r.url().endsWith("/staff/badges")) issued += 1;
   });
   await expect(page.getByText(/Будет выпущено новых бейджей: 1\. Прежние бейджи этих сотрудников сразу перестанут работать/)).toBeVisible();
+  const name = page.locator(".uk-badge-lbl__name").first();
+  expect(await name.evaluate((el) => el.scrollHeight > el.clientHeight * 1.4), "имя на бейдже обрезано").toBe(false);
   await page.getByRole("dialog").getByRole("button", { name: "Печать", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "Выпустить новые бейджи?" });
   await ask.getByLabel("PIN-код").fill("4821");

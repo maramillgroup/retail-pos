@@ -127,7 +127,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-badge-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8mm; padding: 2mm 3mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
 .uk-badge-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
 .uk-badge-lbl__line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--label-text-m); line-height: 1.2; }
-.uk-badge-lbl__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font); font-weight: 800; line-height: 1.1; font-size: var(--print-place-s); }
+/* Имя с фамилией — до двух строк: обрезанное имя на бейдже бесполезно. */
+.uk-badge-lbl__name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-family: var(--font); font-weight: 800; line-height: 1.1; font-size: var(--label-text-price-big); }
 .uk-place-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
 .uk-place-lbl__code { font-family: var(--font); font-variant-numeric: var(--print-digits); font-weight: 800; letter-spacing: 0.03em; line-height: 1; font-size: var(--print-place-s); }
 .uk-place-lbl--100x70 .uk-place-lbl__code { font-size: var(--print-place-l); }
