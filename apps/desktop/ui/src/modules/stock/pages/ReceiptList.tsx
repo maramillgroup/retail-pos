@@ -258,6 +258,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         ? [
             {
               key: "cost",
+              // Прячется последней — когда «Количество» в одну строку не помещается в узкое окно.
+              hideBelow: 1,
               title: tr("common.purchase_sum"),
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
               text: (d: DocumentSummary) => (d.total_cost === null ? "—" : formatMoney(d.total_cost)),

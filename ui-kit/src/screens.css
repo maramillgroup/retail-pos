@@ -118,7 +118,7 @@ button.uk-stabs__tab { background: transparent; border-width: 0 0 3px; border-st
 .uk-plusmenu { min-width: 220px; padding: var(--space-1); display: flex; flex-direction: column; }
 .uk-plusmenu__item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; white-space: nowrap; }
 .uk-plusmenu__item:hover { background: var(--neutral-soft); }
-.uk-cols { width: 280px; box-sizing: content-box; padding: var(--space-2); max-height: 70vh; overflow: hidden; display: flex; flex-direction: column; font-size: var(--text-14); }
+.uk-cols { width: 280px; box-sizing: content-box; padding: var(--space-2); max-height: min(70vh, calc(100vh - 48px)); overflow: hidden; display: flex; flex-direction: column; font-size: var(--text-14); }
 /* Прокручивается перечень, «Строк на странице» и «Вернуть исходный вид» видны всегда. */
 .uk-cols__list { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .uk-cols__foot { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); padding-top: var(--space-1); }
@@ -165,6 +165,8 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
   .uk-found__sel { flex: 1 0 100%; min-height: var(--control-h); }
   /* Ничего не выбрано — без пустой полосы (замечание 385). */
   .uk-found__sel:empty { display: none; }
+  /* Выбрали строки — «Выбрано» на месте итогов: таблица не сдвигается (замечание 262). */
+  .uk-found:has(.uk-found__sel:not(:empty)) > [role="status"] { display: none; }
 }
 /* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
 /* Текущая часть не сжимается до одной буквы: ей место отдаёт верхний поиск (замечание 29 к b1.3). */

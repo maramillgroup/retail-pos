@@ -139,6 +139,8 @@ export function Popover({
       x = Math.max(8, Math.min(x, vw - w - 8));
       let y = a.bottom + gap;
       if (y + h > vh - 8 && a.top - gap - h >= 8) y = a.top - gap - h;
+      // Не помещается ни снизу, ни сверху — прижимается к нижнему краю окна.
+      else if (y + h > vh - 8) y = Math.max(8, vh - h - 8);
       setPos({ top: Math.round(y), left: Math.round(x) });
     };
     place();

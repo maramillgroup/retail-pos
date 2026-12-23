@@ -143,6 +143,7 @@ test("свой доступ закрыть нельзя, свою роль из�
   await closePanel(panel);
   for (const width of [1440, 960, 760, 640]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), `${width}`).toBe(false);
+    // Меню сворачивается плавно: мерим, когда экран встал на место.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), { message: `${width}` }).toBe(false);
   }
 });

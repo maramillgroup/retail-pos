@@ -469,7 +469,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "photo", width: 90, hideBelow: 900, title: tr("common.photo"), render: (l) => (l.photo_file_ids.length ? tr("common.photo_count", { photoCount: l.photo_file_ids.length }) : "—") },
     {
       key: "cost",
-      width: 170,
+      width: 148,
       title: tr("writeoff.cost"),
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).

@@ -170,11 +170,11 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       { key: "at", title: tr("common.date_time"), width: 160, plain: true, render: (e) => dateTime(e.at) },
       // Все строки истории — одинаковым начертанием (замечание 49 к b1.6).
       { key: "event", title: tr("kit.event"), wrap: true, render: (e) => e.title },
-      { key: "doc", title: tr("products.document"), render: (e) => e.document ?? "—" },
+      { key: "doc", hideBelow: 2, title: tr("products.document"), render: (e) => e.document ?? "—" },
       { key: "size", title: tr("kit.size"), render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: tr("kit.quantity"), render: (e) => <span className={e.qty !== null && e.qty > 0 ? "uk-prod-plus" : e.qty !== null && e.qty < 0 ? "uk-prod-minus" : undefined}>{qtySigned(e.qty)}</span> },
-      { key: "author", title: tr("common.employee"), render: (e) => e.author || "—" },
-      { key: "comment", title: tr("common.comment"), wrap: true, render: (e) => eventComment(e) },
+      { key: "author", hideBelow: 3, title: tr("common.employee"), render: (e) => e.author || "—" },
+      { key: "comment", hideBelow: 4, title: tr("common.comment"), wrap: true, render: (e) => eventComment(e) },
     ],
     [],
   );
@@ -185,7 +185,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       { key: "event", title: tr("kit.event"), wrap: true, render: (e) => allEventText(e) },
       { key: "size", title: tr("kit.size"), render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
       { key: "qty", title: tr("kit.quantity"), render: (e) => qtySigned(e.qty) },
-      { key: "author", title: tr("common.employee"), render: (e) => e.author || "—" },
+      { key: "author", hideBelow: 1, title: tr("common.employee"), render: (e) => e.author || "—" },
     ],
     [],
   );

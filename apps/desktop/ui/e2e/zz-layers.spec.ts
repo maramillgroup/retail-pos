@@ -13,6 +13,8 @@ async function topAt(page: Page, sel: string): Promise<string[]> {
   return page.locator(sel).evaluateAll((els) =>
     els
       .map((el) => {
+        // Перечень столбцов прокручивается: каждый пункт проверяется, когда он виден.
+        el.scrollIntoView({ block: "nearest" });
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return hit && (hit === el || el.contains(hit) || hit.contains(el)) ? "" : `${(el as HTMLElement).innerText.trim()} ← ${hit?.tagName ?? "—"}.${hit?.className ?? ""}`;
