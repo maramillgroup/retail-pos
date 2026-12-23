@@ -37,13 +37,8 @@ export function GlobalSearch({ session, me, onOpen, onLock }: { session: string;
       if (!document.querySelector('[aria-modal="true"]')) show();
     };
     window.addEventListener("keydown", onKey);
-    // Перешли — по строке поиска или иначе — список закрыт.
-    window.addEventListener("hashchange", close);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("hashchange", close);
-    };
-  }, [show, close]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [show]);
 
   useEffect(() => {
     if (!open || short) return;

@@ -140,12 +140,13 @@ export function TopBarSearch({
           onClick={onOpen}
           onChange={(e) => {
             entered.current = false;
-            onOpen();
             onChange(e.target.value);
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
-              // Esc закрывает поиск, а не панель или окно под ним.
+              // Esc закрывает поиск, а не панель или окно под ним; набранное остаётся: стирание поля самим браузером
+              // открыло бы список снова.
+              e.preventDefault();
               e.stopPropagation();
               e.nativeEvent.stopImmediatePropagation();
               onClose();

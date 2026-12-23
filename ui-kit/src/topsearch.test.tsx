@@ -75,7 +75,8 @@ describe("общий поиск верхней полосы (замечание 
     window.addEventListener("keydown", outer);
     render(<Search />);
     type("с");
-    fireEvent.keyDown(field(), { key: "Escape" });
+    // Не отменено — браузер сам стёр бы поле поиска, и список открылся бы снова.
+    expect(fireEvent.keyDown(field(), { key: "Escape" })).toBe(false);
     window.removeEventListener("keydown", outer);
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(outer).not.toHaveBeenCalled();
