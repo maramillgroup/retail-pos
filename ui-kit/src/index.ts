@@ -79,6 +79,7 @@ export {
   PosCard,
   PosChoice,
   PosError,
+  PosSlot,
   PosDateField, PosField,
   PosKey,
   PosLabel,

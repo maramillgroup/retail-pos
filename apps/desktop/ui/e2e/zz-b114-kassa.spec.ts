@@ -79,7 +79,7 @@ test("424, 435: неверный PIN-код скидку не применяет
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
   await disc.getByLabel("Скидка на строку").fill("500");
-  await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toBeVisible();
+  await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
   await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
   const ask = page.getByRole("dialog", { name: "Ручная скидка" });
   await ask.getByLabel("PIN-код").fill("0000");
@@ -416,4 +416,50 @@ test("381: «Чеки» — сначала «30 дней», сброс меня�
   await go(page, "#/sales");
   await filters.click();
   await expect(period).toContainText("30 дней");
+});
+
+test("406: «Сдача» и ошибки не сдвигают кнопки окон кассы", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  const top = async (dialog: string | RegExp, button: string) => Math.round((await page.getByRole("dialog", { name: dialog }).getByRole("button", { name: button, exact: true }).boundingBox())?.y ?? -1);
+  // Внесение: ошибки суммы и причины.
+  await page.keyboard.press("F8");
+  const cash = page.getByRole("dialog", { name: "Внесение / изъятие" });
+  const y1 = await top("Внесение / изъятие", "Провести");
+  await cash.getByRole("button", { name: "Провести" }).click();
+  await expect(cash.getByRole("alert")).toHaveCount(2);
+  expect(await top("Внесение / изъятие", "Провести")).toBe(y1);
+  await page.keyboard.press("Escape");
+  // Оплата наличными: «Сдача» и «Получено меньше».
+  await addFound(page);
+  await pick(page, "Продавец", /^Дарья/);
+  await page.getByRole("button", { name: /^Оплатить / }).click();
+  const noStock = page.getByRole("dialog", { name: "Нет на складе" });
+  const pay = page.getByRole("dialog", { name: /^Оплата наличными · / });
+  await expect(noStock.or(pay)).toBeVisible();
+  if (await noStock.isVisible()) {
+    await noStock.getByLabel("PIN-код").fill("4821");
+    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+  }
+  const y2 = await top(/^Оплата наличными · /, "Провести оплату");
+  await pay.getByLabel("Получено от покупателя").fill("1");
+  await pay.getByRole("button", { name: "Провести оплату" }).click();
+  await expect(pay.getByRole("alert")).toBeVisible();
+  expect(await top(/^Оплата наличными · /, "Провести оплату")).toBe(y2);
+  await pay.getByLabel("Получено от покупателя").fill("900000");
+  await expect(pay.getByRole("status", { name: /^Сдача: \d/ })).toBeVisible();
+  expect(await top(/^Оплата наличными · /, "Провести оплату")).toBe(y2);
+  await page.keyboard.press("Escape");
+  // Закрытие смены: расхождение и причина.
+  await menuCloseShift(page);
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeVisible();
+  const y3 = await top("Закрытие смены", "Закрыть смену");
+  await close.getByLabel("Посчитайте наличные в кассе").fill("100");
+  await expect(close.getByText(/излишек/)).toBeVisible();
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await expect(close.getByRole("alert")).toContainText("выберите причину");
+  expect(await top("Закрытие смены", "Закрыть смену")).toBe(y3);
+  await page.keyboard.press("Escape");
+  await closeShift(page);
 });
