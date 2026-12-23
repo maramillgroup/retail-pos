@@ -77,7 +77,21 @@ test("262: 640 px — «Выбрано» не сдвигает таблицу", 
   await page.setViewportSize({ width: 640, height: 900 });
   const table = page.getByRole("table", { name: "Товары", exact: true });
   await expect(table.locator("tbody tr").first()).toBeVisible();
-  const y0 = (await table.boundingBox())?.y ?? 0;
+  // Экран перестраивается под 640 px не сразу («Фильтры» и «Поделиться» уходят в «⋯»): мерим, когда таблица встала на место.
+  await expect(page.getByRole("button", { name: "Ещё: фильтры, столбцы, поделиться" })).toBeVisible();
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const y = (await table.boundingBox())?.y ?? 0;
+        const still = y === last;
+        last = y;
+        return still;
+      },
+      { intervals: [300] },
+    )
+    .toBe(true);
+  const y0 = last;
   await table.locator("tbody tr").first().getByRole("checkbox").check();
   await expect(page.getByText(/^Выбрано:/)).toBeVisible();
   expect(Math.abs(((await table.boundingBox())?.y ?? 0) - y0)).toBeLessThan(2);
