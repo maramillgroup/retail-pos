@@ -903,7 +903,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__key span { font-size: var(--rmk-text-15); font-weight: 700; }
 .uk-rmk__key[data-tone="return"] { background: var(--warn-soft); color: var(--warn); }
 .uk-rmk[data-mode="return"] .uk-rmk__key[data-tone="return"] { background: var(--rmk); color: var(--on-rmk); }
-.uk-rmk__scrim { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 24px; background: var(--scrim); overflow-y: auto; }
+.uk-rmk__scrim { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 0 24px; background: var(--scrim); overflow-y: auto; }
 /* `margin: auto` — по центру, а окно выше экрана прокручивается с начала. */
 .uk-rmk__modal { margin: auto; width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .uk-rmk__modal[data-w="480"] { max-width: 480px; }
@@ -937,6 +937,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__btn--close { min-height: 56px; border-radius: var(--radius-lg); background: var(--ink); color: var(--surface); font-size: var(--rmk-text-18); font-weight: 800; }
 .uk-rmk__btn--open { min-height: 60px; border-radius: var(--radius-lg); background: var(--rmk); color: var(--on-rmk); font-size: var(--rmk-text-20); font-weight: 800; }
 .uk-rmk__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+/* Окно выше экрана («Закрытие смены» на ноутбуке): кнопки закреплены внизу, поля прокручиваются (замечание 406). */
+.uk-rmk__modal > .uk-rmk__actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -24px -20px; padding: 0 24px 20px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: var(--surface); }
 /* Подпись кнопки — одной строкой: «Отправить в WhatsApp» шире соседних (замечание 367). */
 .uk-rmk__actions > .uk-rmk__btn { flex: 1 1 auto; white-space: nowrap; }
 .uk-rmk__choice { display: flex; gap: 8px; }
