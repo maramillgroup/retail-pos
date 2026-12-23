@@ -45,6 +45,19 @@ export function normalizeDate(text: string): string {
   return iso ? dmy(iso) : text;
 }
 
+/**
+ * Маска даты при наборе: цифры сами раскладываются в «дд.мм.гггг», лишние не принимаются (замечание 365):
+ * «32132026» → «32.13.2026» — и ошибка у поля, а не тихо принятый текст.
+ */
+export function maskDate(text: string): string {
+  // Только цифры и точки маски (после дня и месяца); «1.12.26» с точками сотрудника — как набрано.
+  if (!/^[\d.]*$/.test(text) || [...text].some((c, i) => c === "." && i !== 2 && i !== 5)) return text;
+  const d = text.replace(/\D/g, "").slice(0, 8);
+  if (d.length > 4) return `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4)}`;
+  if (d.length > 2) return `${d.slice(0, 2)}.${d.slice(2)}`;
+  return d;
+}
+
 /** «гггг-мм-дд» → «дд.мм.гггг». */
 export function dmy(iso: string): string {
   if (!iso) return "";
@@ -199,7 +212,7 @@ export function DateField({
         aria-label={label}
         aria-invalid={invalid || undefined}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(maskDate(e.target.value))}
         onBlur={() => onChange(normalizeDate(value))}
       />
       <button type="button" className="uk-period__cal" aria-label={label ? `Календарь: ${label}` : "Календарь"} aria-expanded={cal} onClick={() => setCal(!cal)}>

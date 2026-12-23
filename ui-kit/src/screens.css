@@ -925,6 +925,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__total[data-small] b { font-size: var(--rmk-text-26); }
 .uk-rmk__item-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .uk-rmk__item-box .uk-rmk__item small { font-size: var(--text-13); }
+.uk-rmk__item-box--open { width: 100%; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.uk-rmk__item-box--open:hover { background: var(--row-hover); }
+.uk-rmk__item-go { color: var(--muted); font-size: var(--text-22); line-height: 1; }
 .uk-rmk__qty button:disabled { opacity: 0.4; cursor: not-allowed; }
 .uk-rmk__bills { display: flex; flex-wrap: wrap; gap: 8px; }
 .uk-rmk__bills button { min-height: 48px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--rmk-text-15); font-weight: 700; cursor: pointer; }

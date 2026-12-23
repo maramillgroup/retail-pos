@@ -12,6 +12,7 @@ import {
   PosChoice,
   PosConfirm,
   PosError,
+  PosDateField,
   PosField,
   PosFill,
   PosItem,
@@ -48,6 +49,8 @@ import {
   openWhatsApp,
   parseMoneyField,
   notFoundText,
+  dateError,
+  todayIso,
   PHONE_PLACEHOLDER,
   numberText,
   plural,
@@ -2006,7 +2009,7 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
   const enter = () => {
     const n = text.trim().replace(/\D/g, "");
     if (CHECK_CODE.test(n)) return void byCode(n);
-    if (date.trim() && !/^\d{2}\.\d{2}\.\d{4}$/.test(date.trim())) return setErr("Дата — ДД.ММ.ГГГГ");
+    if (date.trim() && dateError(date)) return;
     if (list && list.length > 0) return void open(list[0].id);
     if (!n && !date.trim()) setErr("Введите номер чека или отсканируйте штрихкод");
   };
@@ -2025,13 +2028,13 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
           setErr(null);
         }}
       />
-      <PosField
+      <PosDateField
         label="Дата покупки, необязательно"
-        size={44}
-        placeholder="дд.мм.гггг"
         value={date}
-        onChange={(e) => {
-          setDate(e.target.value);
+        max={todayIso()}
+        error={date.length >= 10 || /[^\d.]/.test(date) ? dateError(date) : null}
+        onChange={(v) => {
+          setDate(v);
           setErr(null);
         }}
       />
@@ -2045,11 +2048,7 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
                 key={c.id}
                 title={`Чек № ${c.number ?? ""} · ${formatDateTime(c.at)}`}
                 sub={`${c.items} ${plural(c.items, PAIR_FORMS)} · ${formatMoney(c.total)}`}
-                action={
-                  <PosButton kind="soft" onClick={() => void open(c.id)}>
-                    Вернуть
-                  </PosButton>
-                }
+                onOpen={() => void open(c.id)}
               />
             ))}
           </div>

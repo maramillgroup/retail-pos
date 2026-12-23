@@ -5,6 +5,7 @@ import { Skeleton } from "./components";
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
 import { ConfirmDialog, type ConfirmBy } from "./confirm";
+import { DateField } from "./period";
 
 /**
  * Касса — кассовый размер (ADR-0041; макет RMK, `project/RMK.dc.html`): касса — особый экран для быстрой работы и
@@ -576,6 +577,22 @@ export function PosField({
   );
 }
 
+/** Дата в окне кассы — общее поле даты: маска, ошибка у поля, календарь (ADR-0031, замечание 365). */
+export function PosDateField({ label, value, error, max, onChange }: { label: string; value: string; error?: string | null; max?: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="uk-rmk__field">
+      <label htmlFor={id}>{label}</label>
+      <DateField id={id} label={label} value={value} invalid={Boolean(error)} max={max} onChange={onChange} />
+      {error && (
+        <span className="uk-rmk__err" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Подпись к списку или блоку (13 px, серая). */
 export function PosLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return (
@@ -671,7 +688,20 @@ export function PosStat({ label, value, tone }: { label: string; value: string; 
 }
 
 /** Отложенный чек, найденный чек, связанный возврат — рамка 10 px: заголовок, подпись, кнопка справа. */
-export function PosItem({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+export function PosItem({ title, sub, action, onOpen }: { title: ReactNode; sub?: ReactNode; action?: ReactNode; onOpen?: () => void }) {
+  // Строка списка нажимается целиком, справа «›» — как во всех списках (замечание 364).
+  if (onOpen)
+    return (
+      <button type="button" className="uk-rmk__item-box uk-rmk__item-box--open" role="option" aria-selected={false} onClick={onOpen}>
+        <span className="uk-rmk__item">
+          <b>{title}</b>
+          {sub && <small>{sub}</small>}
+        </span>
+        <span className="uk-rmk__item-go" aria-hidden="true">
+          ›
+        </span>
+      </button>
+    );
   return (
     <div className="uk-rmk__item-box">
       <span className="uk-rmk__item">

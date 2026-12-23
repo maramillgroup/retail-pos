@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateError, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
+import { dateError, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 
 describe("период в фильтрах (замечание 17, ADR-0031 п. 8)", () => {
   it("неверная дата и «с» позже «по» — ошибка", () => {
@@ -28,5 +28,15 @@ describe("период в фильтрах (замечание 17, ADR-0031 п. 
       ["Месяц", "2026-03-01", "2026-03-01"],
       ["Прошлый месяц", "2026-02-01", "2026-02-28"],
     ]);
+  });
+});
+
+describe("маска даты (замечание 365)", () => {
+  it("цифры раскладываются в дд.мм.гггг, точки сотрудника не трогаются", () => {
+    expect(maskDate("32132026")).toBe("32.13.2026");
+    expect(maskDate("1712")).toBe("17.12");
+    expect(maskDate("17.122")).toBe("17.12.2");
+    expect(maskDate("1.12.26")).toBe("1.12.26");
+    expect(dateError(maskDate("32132026"))).not.toBeNull();
   });
 });

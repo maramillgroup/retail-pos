@@ -400,7 +400,18 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   await find.getByLabel("Номер чека или скан").fill(String(no));
   const found = find.getByRole("listbox", { name: "Подходящие чеки" });
   await expect(found.getByText(new RegExp(`^Чек № ${no} · `))).toBeVisible();
-  await found.getByRole("button", { name: "Вернуть" }).first().click();
+  // 364: строка нажимается целиком, справа «›», кнопки «Вернуть» нет.
+  await expect(found.getByRole("button", { name: "Вернуть" })).toHaveCount(0);
+  const row = found.getByRole("option").filter({ hasText: new RegExp(`^Чек № ${no} · `) }).first();
+  await expect(row.locator(".uk-rmk__item-go")).toHaveText("›");
+  // 365: дата — маска, ошибка у поля и календарь.
+  const date = find.getByLabel("Дата покупки, необязательно");
+  await date.pressSequentially("32132026");
+  await expect(date).toHaveValue("32.13.2026");
+  await expect(find.getByRole("alert")).toBeVisible();
+  await expect(find.getByRole("button", { name: "Календарь: Дата покупки, необязательно" })).toBeVisible();
+  await date.fill("");
+  await row.click();
   await expect(page.getByRole("dialog", { name: `Возврат по чеку № ${no}` })).toBeVisible();
   await page.keyboard.press("Escape");
   // 277: изъятие больше наличных — ошибка до PIN.
