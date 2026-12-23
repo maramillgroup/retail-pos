@@ -2,10 +2,11 @@
 
 use contracts::catalog::{SupplierInput, SupplierView};
 use module_core::audit::{self, Action, Confirmed};
+use module_core::country::phone;
 use platform::{AppError, AppResult, Ctx, Db};
 use uuid::Uuid;
 
-use super::{opt, phone, required};
+use super::{opt, required};
 use crate::repo::suppliers as r;
 
 fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {

@@ -61,6 +61,105 @@ pub async fn create_user(conn: &mut PgConnection, u: NewUser<'_>) -> AppResult<C
     Ok(CreatedUser { user_id, temporary_pin })
 }
 
+/// Имя, телефон и роль сотрудника — учётная часть карточки (ТЗ 9.7). Значения проверяет модуль staff.
+pub struct Account<'a> {
+    pub first_name: &'a str,
+    pub last_name: Option<&'a str>,
+    pub phone: Option<&'a str>,
+    pub role_id: Uuid,
+}
+
+/// Телефон у сотрудников магазина не повторяется: понятный отказ вместо ошибки базы.
+fn phone_taken(e: sqlx::Error) -> AppError {
+    if e.as_database_error().is_some_and(|d| d.is_unique_violation()) {
+        return AppError::Validation(i18n::tr("staff-phone-taken").into());
+    }
+    e.into()
+}
+
+/// Новый сотрудник с временным PIN-кодом, без входа по e-mail (карточка «Новый сотрудник»).
+pub async fn create_employee(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    a: &Account<'_>,
+    by: Uuid,
+) -> AppResult<CreatedUser> {
+    let temporary_pin = pin::temporary();
+    let user_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO users (id, tenant_id, first_name, last_name, phone, role_id, pin_hash, pin_temporary, created_by, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $8)",
+    )
+    .bind(user_id)
+    .bind(tenant_id)
+    .bind(a.first_name)
+    .bind(a.last_name)
+    .bind(a.phone)
+    .bind(a.role_id)
+    .bind(secret::hash(&temporary_pin)?)
+    .bind(by)
+    .execute(conn)
+    .await
+    .map_err(phone_taken)?;
+    Ok(CreatedUser { user_id, temporary_pin })
+}
+
+pub async fn update_employee(conn: &mut PgConnection, user_id: Uuid, a: &Account<'_>, by: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE users SET first_name = $2, last_name = $3, phone = $4, role_id = $5,
+                          updated_at = now(), updated_by = $6, version = version + 1
+         WHERE id = $1",
+    )
+    .bind(user_id)
+    .bind(a.first_name)
+    .bind(a.last_name)
+    .bind(a.phone)
+    .bind(a.role_id)
+    .bind(by)
+    .execute(conn)
+    .await
+    .map_err(phone_taken)?;
+    Ok(())
+}
+
+/// Сброс PIN-кода: новый временный возвращается один раз, прежний не работает, пауза после ошибок снята.
+pub async fn reset_pin(conn: &mut PgConnection, user_id: Uuid, by: Uuid) -> AppResult<String> {
+    let temporary_pin = pin::temporary();
+    repo::set_pin(conn, user_id, &secret::hash(&temporary_pin)?, true).await?;
+    touch(conn, user_id, by).await?;
+    Ok(temporary_pin)
+}
+
+/// Закрытие доступа: PIN-код и бейдж перестают работать сразу — права проверяются на каждом запросе.
+pub async fn close_access(conn: &mut PgConnection, user_id: Uuid, reason: &str, by: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE users SET access_closed_at = now(), access_closed_reason = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(reason)
+        .execute(&mut *conn)
+        .await?;
+    repo::revoke_badges(conn, user_id).await?;
+    touch(conn, user_id, by).await
+}
+
+/// Открытие доступа: новый временный PIN-код; прежний бейдж остаётся отключённым.
+pub async fn open_access(conn: &mut PgConnection, user_id: Uuid, by: Uuid) -> AppResult<String> {
+    sqlx::query("UPDATE users SET access_closed_at = NULL, access_closed_reason = NULL WHERE id = $1")
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await?;
+    reset_pin(conn, user_id, by).await
+}
+
+/// Кто изменил учётную запись.
+async fn touch(conn: &mut PgConnection, user_id: Uuid, by: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE users SET updated_at = now(), updated_by = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(by)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Выпускает новый бейдж; прежний перестаёт работать (ТЗ 9.7 «Напечатать бейдж»).
 pub async fn issue_badge(conn: &mut PgConnection, tenant_id: Uuid, user_id: Uuid) -> AppResult<String> {
     repo::revoke_badges(conn, user_id).await?;

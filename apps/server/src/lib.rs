@@ -39,6 +39,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_pos::MANIFEST,
         module_sync::MANIFEST,
         module_notify::MANIFEST,
+        module_staff::MANIFEST,
         module_nkt::MANIFEST,
         module_marking::MANIFEST,
         module_multistore::MANIFEST,
@@ -59,6 +60,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_pos::migrations(),
         module_sync::migrations(),
         module_notify::migrations(),
+        module_staff::migrations(),
         module_billing::migrations(),
         module_fx::migrations(),
         module_storefront::migrations(),
@@ -134,6 +136,7 @@ pub fn app(state: AppState) -> Router {
     router = module_pos::routes().nest_into(router, "pos");
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
+    router = module_staff::routes().nest_into(router, "staff");
     router
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn_with_state(state.clone(), inject_state))

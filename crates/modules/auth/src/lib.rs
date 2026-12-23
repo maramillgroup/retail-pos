@@ -14,7 +14,9 @@ pub use module::MANIFEST;
 pub use services::authz::{granted, is_owner, role_name};
 pub use services::confirm::{Confirmer, confirm, confirm_by_any};
 pub use services::roles::create_builtin_roles;
-pub use services::staff::{NewUser, create_user, issue_badge};
+pub use services::staff::{
+    Account, NewUser, close_access, create_employee, create_user, issue_badge, open_access, reset_pin, update_employee,
+};
 
 pub fn migrations() -> ModuleMigrations {
     ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))

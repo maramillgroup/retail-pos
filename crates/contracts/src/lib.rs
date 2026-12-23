@@ -8,6 +8,7 @@ pub mod menu;
 pub mod notify;
 pub mod permissions;
 pub mod pos;
+pub mod staff;
 pub mod stock;
 pub mod sync;
 
