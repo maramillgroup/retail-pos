@@ -371,7 +371,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           {toast.labels && can(env, "stock.labels.print") && (
             <>
               {" "}
-              <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels_link")}</Button>
+              <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels")}</Button>
             </>
           )}
         </div>

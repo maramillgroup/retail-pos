@@ -70,14 +70,11 @@ pub fn routes() -> Routes {
             labels_printed,
         )
         .get("/labels", Access::Permission(Permission::StockLabelsPrint), labels_of)
-        .get(
-            "/label-settings",
-            Access::Permission(Permission::StockLabelsPrint),
-            label_fields,
-        )
+        // Поля этикеток — «Настройки › Печать» (ADR-0049): читает окно печати, меняет право «Компания».
+        .get("/label-settings", Access::Session, label_fields)
         .post(
             "/label-settings",
-            Access::Permission(Permission::StockLabelsPrint),
+            Access::Permission(Permission::SettingsCompany),
             save_label_fields,
         )
         .get(

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { SectionTabs, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
-import { Labels } from "./labels/Labels";
 import { ReceiptList } from "./pages/ReceiptList";
 import { RevalueList } from "./pages/RevalueList";
 import { WriteoffList } from "./pages/WriteoffList";
@@ -14,7 +13,7 @@ import { Places } from "./places/Places";
 import { ProductCard } from "./products/ProductCard";
 import { Products } from "./products/Products";
 import { can, type StockEnv } from "./env";
-import { KINDS, hashParam, stockHref, stockRoute } from "./kinds";
+import { KINDS, stockHref, stockRoute } from "./kinds";
 import { tr } from "../../i18n";
 
 /**
@@ -39,13 +38,12 @@ export function StockSection(env: StockEnv) {
     ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
     ...(doc("receipts") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
   ];
-  const open = route.tab === "labels" || tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
+  const open = tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
   const title =
-    open === "labels" ? tr("common.labels") : open === "products" ? tr("common.goods") : open === "suppliers" ? tr("common.suppliers") : open === "places" ? tr("common.storage_places") : open ? KINDS[open].tab : null;
+    open === "products" ? tr("common.goods") : open === "suppliers" ? tr("common.suppliers") : open === "places" ? tr("common.storage_places") : open ? KINDS[open].tab : null;
   // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
-  // Печать этикеток — тоже сама: «Склад › Переоценка › Печать этикеток».
   // Карточка товара — тоже сама: «Склад › Товары › Ботильоны замша, чёрные».
-  const ownDoc = (open === "receipts" && Boolean(route.id)) || open === "labels" || (open === "products" && Boolean(route.id));
+  const ownDoc = (open === "receipts" && Boolean(route.id)) || (open === "products" && Boolean(route.id));
   useCrumbs(
     title ? [{ label: tr("kit.stock"), href: "#/stock" }, ...(route.id ? [{ label: title, href: stockHref(open ?? "receipts") }] : [{ label: title }])] : [{ label: tr("kit.stock") }],
     !ownDoc,
@@ -53,17 +51,8 @@ export function StockSection(env: StockEnv) {
 
   return (
     <section className="uk-scr-page">
-      {!route.id && open !== "labels" && <SectionTabs label={tr("stock.stock_sections")} tabs={tabs} current={open ?? ""} />}
-      {open === "labels" ? (
-        <Labels
-          key={route.id ?? window.location.hash}
-          env={env}
-          docId={route.id}
-          from={hashParam(window.location.hash, "from")}
-          productId={hashParam(window.location.hash, "product")}
-          skus={hashParam(window.location.hash, "skus")?.split(",").filter(Boolean) ?? []}
-        />
-      ) : open === null ? null : open === "suppliers" ? (
+      {!route.id && <SectionTabs label={tr("stock.stock_sections")} tabs={tabs} current={open ?? ""} />}
+      {open === null ? null : open === "suppliers" ? (
         <Suppliers env={env} />
       ) : open === "places" ? (
         <Places env={env} />

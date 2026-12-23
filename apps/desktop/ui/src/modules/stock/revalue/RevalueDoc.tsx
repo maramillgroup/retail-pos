@@ -45,7 +45,7 @@ import { tr, trForms } from "../../../i18n";
  * Черновик переоценки (макет RevalueDoc; ТЗ 9.4; ADR-0021, ADR-0022): товары целиком — все размеры с остатком,
  * «Было», «Стало», изменение в % и в ₸ по строке, итоги, история. Количество и суммы считает сервер по текущему
  * остатку; черновик сохраняется сам; проведение — с бейджем или PIN. Проведённая переоценка (макет RevalueDone,
- * ADR-0023) — только просмотр: плашка со ссылкой «Печать этикеток ›», строка открывает панель «Товар»,
+ * ADR-0023) — только просмотр: плашка со ссылкой «Печать этикеток», строка открывает панель «Товар»,
  * «Отменить проведение» — с проверкой при открытии окна (цену уже меняли — нельзя) и причиной из справочника.
  */
 
@@ -521,7 +521,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
           {tr("revalue.posted_note")}{" "}
           {doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
-          {can(env, "stock.labels.print") ? <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels_link")}</Button> : tr("common.print_labels")}
+          {can(env, "stock.labels.print") ? <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels")}</Button> : tr("common.print_labels")}
         </DoneBanner>
       )}
       {draft && doc.unposted_at && (

@@ -2464,6 +2464,14 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
         other.body,
         json!([{ "kind": "classic", "fields": ["name", "size", "place", "code"] }])
     );
+    let denied = post(
+        &app,
+        &seller,
+        "/api/v1/stock/label-settings",
+        json!({ "kind": "classic", "fields": ["code"] }),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN, "поля меняет право «Компания»");
     // «Цена» — такое же поле: снята — этикетка без цены (ADR-0049).
     let priced = post(
         &app,

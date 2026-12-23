@@ -366,6 +366,7 @@ div.imp-step { cursor: default; }
 /* Ошибка под полем настроек — с края поля, как подсказка, без отступа боковой панели (замечание 305). */
 /* Ошибка под полем настроек — красная, а не серая подсказка (замечание 337). */
 .uk-set-row__hint.uk-sp__err { margin-left: 0; color: var(--danger); }
+.uk-set-chk { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-14); color: var(--ink); }
 .uk-set-units { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-14); color: var(--ink); }
 .uk-set-card__foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); }
 @media (max-width: 760px) { .uk-set-row { grid-template-columns: minmax(0, 1fr); } .uk-set-row__hint { grid-column: 1; } }

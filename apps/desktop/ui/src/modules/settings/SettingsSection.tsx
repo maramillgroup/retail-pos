@@ -27,6 +27,7 @@ import { sizeOf, useReceiptLook } from "../pos/receiptLook";
 import { prefs, type AfterPay } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { printReceipt } from "../pos/receiptPrint";
+import { LabelPrinterCard, PrintCards, printerOptions } from "./PrintCards";
 import { RolesPage } from "./Roles";
 import { SettingsAccess, SettingsTabs } from "./tabs";
 import { tr } from "../../i18n";
@@ -485,7 +486,8 @@ function RegionCard({ session }: { session: string }) {
 
 /**
  * «Настройки › Печать»: что делать с товарным чеком после оплаты — «Печатать», «Не печатать», «Спрашивать» (ADR-0038
- * п. 7). Настройка этого компьютера кассы; формат 80 мм, принтер системы. Принтеры этикеток — в их окне печати.
+ * п. 7). Настройка этого компьютера кассы; формат 80 мм, принтер системы. Принтер этикеток и бумага — тоже этого
+ * компьютера; этикетки, метки и документы на А4 — общие для магазина (ADR-0049).
  */
 function PrintPage({ session, roles, company }: { session: string; roles: boolean; company: boolean }) {
   const [after, setAfter] = useState<AfterPay>(() => prefs.afterPay());
@@ -512,7 +514,7 @@ function PrintPage({ session, roles, company }: { session: string; roles: boolea
             label={tr("settings.check_printer")}
             value={printer}
             placeholder={printers === undefined ? tr("settings.loading_dots") : tr("common.not_selected")}
-            options={[["", tr("common.not_selected")], ...(printers ?? []).map((p): [string, string] => [p.name, p.isDefault ? tr("settings.default_suffix", { p: p.name }) : p.name])]}
+            options={printerOptions(printers)}
             onChange={(v) => {
               setPrinter(v);
               prefs.saveReceiptPrinter(v || null);
@@ -568,6 +570,8 @@ function PrintPage({ session, roles, company }: { session: string; roles: boolea
           />
         </SettingsRow>
       </SettingsCard>
+      <LabelPrinterCard printers={printers} />
+      <PrintCards session={session} canEdit={company} />
     </SettingsScreen>
   );
 }

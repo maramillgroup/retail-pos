@@ -49,7 +49,7 @@ it("платформа компьютера", () => {
 });
 
 describe("скан штрихкода открывает карточку товара (ADR-0027 п. 6)", () => {
-  it("везде, кроме кассы, документов склада, печати этикеток; бейдж — не товар", () => {
+  it("везде, кроме кассы и документов склада; бейдж — не товар", () => {
     expect(scanOpensCard("#/stock", "2000000000015")).toBe(true);
     expect(scanOpensCard("#/stock/products", "2000000000015")).toBe(true);
     expect(scanOpensCard("#/stock/places", "2000000000015")).toBe(true);
@@ -58,8 +58,6 @@ describe("скан штрихкода открывает карточку тов
     expect(scanOpensCard("#/stock/receipts/abc", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/writeoffs/abc", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/revaluations/abc", "2000000000015")).toBe(false);
-    expect(scanOpensCard("#/stock/labels?from=products", "2000000000015")).toBe(false);
-    expect(scanOpensCard("#/stock/labels/doc1", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/pos", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/products", "B1234567890A")).toBe(false);
   });
