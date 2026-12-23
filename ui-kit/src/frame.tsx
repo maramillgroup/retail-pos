@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IconButton } from "./components";
 import { Icon, type IconName } from "./icons";
 import { tr } from "./i18n";
@@ -166,48 +166,6 @@ export function TopBar({
         {bell}
       </div>
     </header>
-  );
-}
-
-/** Поле поиска верхней полосы (макет TopBar): значок, поле, подсказка «Ctrl K». */
-export function TopBarSearch({
-  value,
-  onChange,
-  onFocus,
-  disabled,
-  title,
-  inputRef,
-  children,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onFocus?: () => void;
-  disabled?: boolean;
-  /** Подсказка при наведении (неактивный поиск: «Поиск появится позже»). */
-  title?: string;
-  inputRef?: Ref<HTMLInputElement>;
-  /** Выпадающие результаты. */
-  children?: ReactNode;
-}) {
-  return (
-    <div className="uk-tsearch" data-tip={title}>
-      <label className="uk-tsearch__field" data-disabled={disabled ? "true" : undefined}>
-        <Icon name="search" size={16} strokeWidth={2} />
-        <input
-          ref={inputRef}
-          type="search"
-          aria-label={tr("kit.search_all")}
-          placeholder={disabled ? tr("kit.search_all") : tr("kit.search_all_hint")}
-          value={value}
-          disabled={disabled}
-          onFocus={onFocus}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        {/* На Mac — ⌘K, на Windows — Ctrl K (замечание 30 к b1.2); пока поиск не работает — без значка (замечание 107 к b1.6). */}
-        {!disabled && <kbd className="uk-tsearch__kbd">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>}
-      </label>
-      {children}
-    </div>
   );
 }
 

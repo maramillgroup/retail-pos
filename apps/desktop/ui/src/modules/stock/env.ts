@@ -7,7 +7,7 @@ export interface StockEnv {
   onLock: (reason: string | null) => void;
 }
 
-export function can(env: StockEnv, permission: string): boolean {
+export function can(env: Pick<StockEnv, "me">, permission: string): boolean {
   return env.me.permissions.includes(permission);
 }
 

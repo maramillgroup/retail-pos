@@ -119,13 +119,14 @@ const noop = () => undefined;
 
 function Top({ crumbs }: { crumbs: { label: string; href?: string }[] }) {
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
   return (
     <TopBar
       crumbs={crumbs}
       onToggleMenu={noop}
       onBack={noop}
       onForward={noop}
-      search={<TopBarSearch value={q} onChange={setQ} />}
+      search={<TopBarSearch value={q} onChange={setQ} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} sections={[]} ready />}
       storeName={STORE}
       userName="Михаил"
       userLine={`Владелец · ${STORE}, Степногорск`}

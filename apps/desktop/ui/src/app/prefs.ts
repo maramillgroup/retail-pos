@@ -205,6 +205,12 @@ export const prefs = {
     return v && typeof v === "object" ? (v as Partial<S>) : null;
   },
   saveListState: (list: string, v: unknown) => setMine(`state.${list}`, v),
+  /** Последние запросы общего поиска сотрудника, новые первыми (ТЗ §9.10). */
+  recentSearches: (): string[] => {
+    const v = mine.get("search.recent");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  },
+  saveRecentSearch: (q: string) => setMine("search.recent", [q, ...prefs.recentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 5)),
   /** «Сбросить мои настройки таблиц» (Внешний вид): виды, фильтры и сортировка всех списков этого сотрудника. */
   resetMyTables: () => {
     for (const k of [...mine.keys()]) if (k.startsWith("list.") || k.startsWith("state.")) mine.delete(k);

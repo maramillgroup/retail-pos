@@ -128,6 +128,8 @@ import type { StaffConfirm } from "./generated/StaffConfirm";
 import type { CloseAccess } from "./generated/CloseAccess";
 import type { BadgesRequest } from "./generated/BadgesRequest";
 import type { Badge } from "./generated/Badge";
+import type { SearchHit } from "./generated/SearchHit";
+import type { SearchResult } from "./generated/SearchResult";
 import type { InventoryAdd } from "./generated/InventoryAdd";
 import type { InventoryCurrent } from "./generated/InventoryCurrent";
 import type { InventoryDiff } from "./generated/InventoryDiff";
@@ -149,6 +151,8 @@ import { lang, tr } from "../i18n";
 
 export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
+  SearchHit,
+  SearchResult,
   Employee,
   StaffRole,
   EmployeeList,
@@ -333,7 +337,9 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     // Нет связи — чтение отдаёт последний ответ сервера: список и карточка остаются на экране, плашка «Нет связи —
     // данные на 13:49» — в каркасе (замечание 142 к b1.6). Изменения не уходят.
     // Тот же список с другим поиском или фильтром, которого ещё не было, — последний ответ этого списка (замечание 192).
-    const cached = method === "GET" ? (lastGet.get(cacheKey(path, auth)) ?? lastGet.get(cacheKey(basePath(path), auth))) : undefined;
+    // Общий поиск — только ответ на этот же запрос: чужие находки под набранным текстом — ошибка, а не данные.
+    const alike = path.startsWith("/search?") ? undefined : lastGet.get(cacheKey(basePath(path), auth));
+    const cached = method === "GET" ? (lastGet.get(cacheKey(path, auth)) ?? alike) : undefined;
     if (cached !== undefined) return cached as T;
     throw new RequestError(0, "offline", tr("app.offline_check_internet"));
   }
@@ -421,6 +427,8 @@ export const api = {
     const qs = p.toString();
     return request<ReceiptList>("GET", `/pos/receipts${qs ? `?${qs}` : ""}`, { session });
   },
+  /** Общий поиск верхней полосы (ТЗ §9.10): группы — по правам роли. */
+  search: (session: string, q: string) => request<SearchResult>("GET", `/search?q=${encodeURIComponent(q)}`, { session }),
   receipt: (session: string, id: string) => request<CheckView>("GET", `/pos/receipts/${id}`, { session }),
   lockScreenUsers: (device: string) => request<LockScreenUser[]>("GET", "/auth/lock-screen/users", { device }),
   loginPin: (device: string, userId: string, pin: string) =>

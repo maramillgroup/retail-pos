@@ -19,7 +19,7 @@ import {
 import { useLink } from "../../../api/link";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
-import { useListState } from "../../../app/listState";
+import { useLinkedRow, useListState } from "../../../app/listState";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { SupplierPanel } from "./SupplierPanel";
@@ -44,6 +44,7 @@ interface Filters {
   city: string;
   receipts: string;
 }
+const EMPTY: Filters = { city: "", receipts: "" };
 
 export function Suppliers({ env }: { env: StockEnv }) {
   const session = env.session;
@@ -51,7 +52,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   envRef.current = env;
   const canEdit = can(env, "stock.suppliers.manage");
   const seeCost = can(env, "stock.products.view_cost");
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => ({ city: "", receipts: "" }));
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => EMPTY, null, EMPTY);
   const [draft, setDraft] = useState<Filters>(filters);
   // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
   useEffect(() => setDraft(filters), [filters]);
@@ -67,6 +68,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const [card, setCard] = useState<SupplierView | "new" | null>(null);
   const [share, setShare] = useState(false);
   const today = todayIso();
+  useLinkedRow(data?.rows, (r) => r.supplier.id, (r) => setCard(r.supplier));
 
   useEffect(() => {
     const t = window.setTimeout(() => setQ(search), 300);

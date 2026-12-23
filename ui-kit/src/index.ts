@@ -15,13 +15,14 @@ export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
+export { TopBarSearch, type SearchRow, type SearchSection } from "./topsearch";
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
 export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
-export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
+export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
   FilterChips,
@@ -57,7 +58,7 @@ export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, nu
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
 export { CurrentPlace, GuideCards, PlaceTiles, ProgressBar, SectionBar, StepFoot, StepNav, type GuideStep, type PlaceTile, type StepItem } from "./inventory";
-export { LeaveGuardHost, useLeaveGuard } from "./leave";
+export { LeaveGuardHost, confirmLeave, useLeaveGuard } from "./leave";
 export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
 export {

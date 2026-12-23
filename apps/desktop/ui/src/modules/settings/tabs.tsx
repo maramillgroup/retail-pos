@@ -15,11 +15,11 @@ export type SettingsTab = "company" | "roles" | "notify" | "sync" | "print" | "l
  * (ADR-0035 п. 3, замечание 303). «Помощник» и «Модули» — только с их правами (замечание 304). Путь вверху —
  * «Настройки › <вкладка>» (замечание 415).
  */
-export function SettingsTabs({ current, company, roles }: { current: SettingsTab; company: boolean; roles: boolean }) {
-  const can = useContext(SettingsAccess);
-  const tabs: SectionTab[] = [
+export function settingsTabs(can: string[]): SectionTab[] {
+  const company = can.includes("settings.company");
+  return [
     ...(company ? [{ key: "company", label: tr("settings.company"), href: "#/settings/company" }] : []),
-    ...(roles ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
+    ...(can.includes("settings.roles") ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
     // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350); экрана ещё нет — «скоро».
     ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security") }] : []),
     // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
@@ -32,6 +32,11 @@ export function SettingsTabs({ current, company, roles }: { current: SettingsTab
     { key: "look", label: tr("common.appearance"), href: "#/settings/look" },
     ...(can.includes("settings.modules") ? [{ key: "modules", label: tr("settings.modules") }] : []),
   ];
+}
+
+export function SettingsTabs({ current, company, roles }: { current: SettingsTab; company: boolean; roles: boolean }) {
+  const can = useContext(SettingsAccess).filter((p) => p !== "settings.company" && p !== "settings.roles");
+  const tabs = settingsTabs([...can, ...(company ? ["settings.company"] : []), ...(roles ? ["settings.roles"] : [])]);
   const root = company || roles ? { href: "#/settings" } : {};
   useCrumbs([{ label: tr("settings.settings"), ...root }, { label: tabs.find((t) => t.key === current)?.label ?? "" }]);
   return <SectionTabs label={tr("settings.settings_sections")} current={current} tabs={tabs} />;

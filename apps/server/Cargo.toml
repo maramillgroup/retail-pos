@@ -23,6 +23,7 @@ module-stock = { workspace = true }
 module-pos = { workspace = true }
 module-sync = { workspace = true }
 module-staff = { workspace = true }
+module-search = { workspace = true }
 module-notify = { workspace = true }
 module-billing = { workspace = true }
 module-fx = { workspace = true }

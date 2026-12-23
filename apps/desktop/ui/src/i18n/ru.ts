@@ -1771,6 +1771,20 @@ export const ru = {
   "inventory.sums": "Недостача {shortage} · излишки {surplus}",
   "inventory.regrade_included": "Пересортица — зачёт между размерами одного товара, в расходы не входит",
   "pos.inventory_running": "Идёт инвентаризация № {n} — продажи и возвраты остановлены до её проведения",
+  // search
+  "search.documents": "Документы",
+  "search.pages": "Разделы и настройки",
+  "search.recent": "Последние запросы",
+  "search.actions": "Быстрые действия",
+  "search.show_all": "Показать все ›",
+  "search.show_all_of": "Показать все: {list} ›",
+  "search.nothing": "По запросу «{q}» ничего не найдено. Проверьте написание или введите номер, артикул или штрихкод",
+  "search.short": "Введите не меньше двух знаков или номер",
+  "search.failed": "Не удалось выполнить поиск",
+  "search.sizes": "в наличии {sizes}",
+  "search.in_stock": "в наличии: {qty}",
+  "search.none_in_stock": "нет в наличии",
+  "search.place": "место {places}",
 } as const;
 
 export type StringKey = keyof typeof ru;

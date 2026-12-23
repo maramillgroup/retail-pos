@@ -17,6 +17,7 @@ interface Filters {
 const LIST = "sales.receipts";
 /** Первый заход — «30 дней», дальше выбор сотрудника (замечание 381, ADR-0031). */
 const DEFAULTS: Filters = { days: "30", kind: "", seller: "", pay: "" };
+const ALL: Filters = { ...DEFAULTS, days: "0" };
 const PERIODS: [string, string][] = [
   ["1", tr("kit.today")],
   ["2", tr("sales.last_2_days")],
@@ -65,7 +66,7 @@ export function receiptTime(iso: string, now = new Date()): string {
  */
 export function Receipts({ session, storeName, profit, onLock }: { session: string; storeName: string; profit: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULTS);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULTS, null, ALL);
   const [draft, setDraft] = useState<Filters>(filters);
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState(false);

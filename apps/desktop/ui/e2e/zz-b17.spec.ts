@@ -24,9 +24,9 @@ async function stockTab(page: Page, tab: string) {
 
 const found = (page: Page) => page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
 
-test("66, 96, 109, 107: «Всего» без поиска, «Найдено» с поиском, без нулевых итогов, «Очистить поиск»; у неработающего поиска нет ⌘K", async ({ page }) => {
+test("66, 96, 109, 107: «Всего» без поиска, «Найдено» с поиском, без нулевых итогов, «Очистить поиск»; у общего поиска — подсказка клавиш", async ({ page }) => {
   await enter(page);
-  await expect(page.locator(".uk-tsearch__kbd")).toHaveCount(0);
+  await expect(page.locator(".uk-tsearch__kbd")).toHaveText(/^(⌘K|Ctrl K)$/);
   await stockTab(page, "Товары");
   // У товаров по умолчанию фильтр «В наличии» — это «Найдено»; без фильтров и поиска — «Всего». Поиск и фильтры
   // сотрудника хранятся на сервере и могли остаться от прошлых тестов.

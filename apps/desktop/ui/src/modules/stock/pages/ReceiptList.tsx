@@ -129,6 +129,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     LIST,
     () => defaultFilters(today),
     supplierLink ? { ...EMPTY, supplier: supplierLink } : null,
+    EMPTY,
   );
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);

@@ -46,6 +46,7 @@ import { HomeNotify } from "../modules/notify/HomeNotify";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
+import { GlobalSearch } from "./GlobalSearch";
 import { setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
@@ -343,6 +344,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // Уведомления (ADR-0046): счётчик непрочитанных раз в 20 с; центр уведомлений — по колокольчику.
   const [unread, setUnread] = useState(0);
   const [ntOpen, setNtOpen] = useState(false);
+  const closeCenter = useCallback(() => setNtOpen(false), []);
   const [ntTab, setNtTab] = useState<"unread" | "all">("unread");
   const [ntSection, setNtSection] = useState<NotifySection | null>(null);
   const [ntList, setNtList] = useState<NotificationList | null>(null);
@@ -577,7 +579,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             canBack={nav.canBack}
             canForward={nav.canForward}
             onForward={() => window.history.forward()}
-            // Поиск по всему приложению — с В6; до этого его нет совсем (замечание 176).
+            // Общий поиск — на всех экранах, кроме кассы (ТЗ §9.10, замечание 423).
+            search={section === "pos" ? undefined : <GlobalSearch session={session} me={me} onOpen={closeCenter} onLock={onLock} />}
             storeName={me.store_name}
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}

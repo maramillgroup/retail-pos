@@ -59,7 +59,7 @@ function toQuery(f: Filters, q: string): Partial<InventoryFilter> {
 export function InventoryList({ env }: { env: StockEnv }) {
   const { session } = env;
   const today = todayIso();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today));
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today), null, EMPTY);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<Data | null>(null);
   // Инвентаризаций нет совсем (а не только по фильтру) — другое пустое состояние (ТЗ 8.6).

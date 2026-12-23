@@ -746,3 +746,8 @@ inventory-review-running = Идёт счёт в инвентаризации №
 inventory-review-changed = Список «На проверке» изменился — выберите строки заново
 unpost-writeoff-inventory = Списание создано инвентаризацией — отменить его нельзя
 sale-inventory-running = Идёт инвентаризация № { $n } — продажи и возвраты остановлены до её проведения
+
+## search
+
+search-check = Чек
+search-inventory = Инвентаризация

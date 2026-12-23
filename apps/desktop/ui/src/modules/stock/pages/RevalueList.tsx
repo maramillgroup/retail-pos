@@ -90,7 +90,7 @@ function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
 
 export function RevalueList({ env }: { env: StockEnv }) {
   const today = todayIso();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today));
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today), null, EMPTY);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);

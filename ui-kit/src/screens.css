@@ -23,11 +23,25 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-tsearch { position: relative; flex: 0 1 380px; min-width: 120px; }
 .uk-tsearch__field { display: flex; align-items: center; gap: var(--space-2); height: 34px; padding: 0 var(--space-2); box-sizing: border-box; border-radius: var(--radius); background: var(--soft); border: 1px solid var(--soft-line); color: var(--muted); font-size: var(--text-14); cursor: text; }
 .uk-tsearch__field input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font: inherit; font-size: var(--text-14); color: var(--ink); outline: none; }
-.uk-tsearch__field[data-disabled="true"] { cursor: default; }
-.uk-tsearch__field[data-disabled="true"] input { cursor: default; }
+.uk-tsearch__btn { display: none; }
 .uk-tsearch__field:focus-within { border-color: var(--accent-ink); background: var(--surface); }
 .uk-tsearch__kbd { flex: 0 0 auto; font-family: inherit; font-size: var(--text-12); color: var(--muted); padding: 4px var(--space-1); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
 .uk-topbar__right { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; margin-left: auto; }
+.uk-tsearch__panel { position: absolute; left: 0; right: 0; top: 40px; min-width: 480px; max-height: calc(100vh - 64px); overflow-y: auto; box-sizing: border-box; padding: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); }
+.uk-tsearch__group + .uk-tsearch__group { margin-top: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--line-soft); }
+.uk-tsearch__head { padding: var(--space-1) var(--space-2); font-size: var(--text-12); font-weight: 700; color: var(--muted); }
+.uk-tsearch__row { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; box-sizing: border-box; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; text-decoration: none; cursor: pointer; }
+.uk-tsearch__row:hover { background: var(--row-hover); }
+.uk-tsearch__row[aria-selected="true"], .uk-tsearch__more[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-tsearch__ico { flex: 0 0 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); background: var(--neutral-soft); color: var(--ink-2); }
+.uk-tsearch__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.uk-tsearch__text b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uk-tsearch__text small { font-size: var(--text-13); color: var(--muted); overflow-wrap: anywhere; }
+.uk-tsearch__row[aria-selected="true"] small, .uk-tsearch__row[aria-selected="true"] .uk-tsearch__side { color: inherit; }
+.uk-tsearch__side { flex: 0 0 auto; font-weight: 600; white-space: nowrap; }
+.uk-tsearch__more { display: flex; align-items: center; min-height: 36px; padding: 0 var(--space-2); border-radius: var(--radius); color: var(--accent-ink); font-size: var(--text-14); font-weight: 600; text-decoration: none; }
+.uk-tsearch__more:hover { background: var(--row-hover); }
+.uk-tsearch__note { padding: var(--space-3) var(--space-2); font-size: var(--text-14); color: var(--muted); }
 .uk-store { position: relative; flex: 0 0 auto; }
 .uk-store__btn { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2) 0 var(--space-1); border-radius: var(--radius); border: 0; background: transparent; font: inherit; font-size: var(--text-14); color: var(--ink); cursor: pointer; }
 .uk-store__btn:hover, .uk-store__btn[aria-expanded="true"] { background: var(--hover); }
@@ -712,9 +726,14 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 .uk-stepper .uk-numf > input.uk-stepper__input { flex: 0 0 auto; width: 88px; min-height: 36px; padding: 0 var(--space-1); text-align: center; font-weight: 700; }
 .uk-stepper .uk-numf__err { position: absolute; top: 100%; right: 0; margin-top: 4px; white-space: nowrap; font-size: var(--text-12); z-index: 2; background: var(--surface); padding: 0 var(--space-1); border-radius: var(--radius); }
 .stepper .uk-numf > input.stepper__input { width: 64px; }
-/* Верхний поиск по всему приложению заработает в В6 — на узком окне его нет совсем, чтобы не путать с поиском
-   списка (замечание 63 к b1.6). */
-@media (max-width: 1000px) { .uk-tsearch { display: none; } }
+/* Узкое окно: вместо поля — лупа, поле открывается поверх всей полосы (макет TopBar, замечание 423). */
+@media (max-width: 1000px) {
+  .uk-tsearch { position: static; flex: 0 0 auto; min-width: 0; }
+  .uk-tsearch__btn { display: inline-flex; }
+  .uk-tsearch__field, .uk-tsearch__kbd { display: none; }
+  .uk-tsearch[data-open="true"] .uk-tsearch__field { display: flex; position: absolute; left: var(--space-3); right: var(--space-3); top: 6px; height: 36px; z-index: 6; background: var(--surface); }
+  .uk-tsearch__panel { left: var(--space-3); right: var(--space-3); top: 46px; min-width: 0; z-index: 6; }
+}
 /* Подсказка значка не закрывает его же открытое меню («+», ⚙; замечание 11 к b1.5). */
 [data-tip][aria-expanded="true"]::after, body:has(.uk-pop, [role="menu"], [role="listbox"], [aria-modal="true"]) [data-tip]::after { display: none; }
 /* Нажали — подсказка гаснет до ухода мыши (замечание 178); меню выехало — подсказки значка меню нет (замечание 163). */
