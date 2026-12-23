@@ -201,3 +201,27 @@ test("371, 372: «Внешний вид» — сначала светлые те
   const bg = (l: typeof on) => l.evaluate((el) => `${getComputedStyle(el).backgroundColor}|${getComputedStyle(el).boxShadow}`);
   expect(await bg(on)).not.toBe(await bg(off));
 });
+
+test("376: «Настройки › Печать › Чек» — текст внизу, размер текста, логотип; образец меняется сразу", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/settings/print");
+  const sample = page.getByLabel("Образец чека");
+  await expect(sample).toBeVisible();
+  const footer = page.getByLabel("Текст внизу чека");
+  await footer.fill("Обмен и возврат — 14 дней");
+  await expect(sample.locator(".uk-rcpt__foot")).toHaveText("Обмен и возврат — 14 дней");
+  await page.getByRole("radiogroup", { name: "Размер текста чека" }).getByRole("radio", { name: "Крупный" }).click();
+  await expect(sample.locator(".uk-rcpt")).toHaveAttribute("data-size", "l");
+  // PNG 1 × 1.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  await page.locator('input[type="file"][accept="image/png,image/jpeg"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+  await expect(sample.locator("img.uk-rcpt__logo")).toBeVisible();
+  await page.getByRole("button", { name: "Сохранить" }).first().click();
+  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+  // Вернуть как было у демо-магазина.
+  await page.getByRole("button", { name: "Убрать" }).click();
+  await footer.fill("Спасибо за покупку!");
+  await page.getByRole("radiogroup", { name: "Размер текста чека" }).getByRole("radio", { name: "Обычный" }).click();
+  await page.getByRole("button", { name: "Сохранить" }).first().click();
+  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+});

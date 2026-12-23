@@ -780,6 +780,10 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 /* Товарный чек 80 мм: чёрным, моноширинные суммы (ADR-0038 п. 7). */
 .uk-rcpt { width: 72mm; padding: 2mm 4mm; color: var(--paper-ink-print); background: var(--paper); font-size: var(--paper-text-11); line-height: 1.3; }
 .uk-rcpt[data-tape="58"] { width: 50mm; padding: 2mm; }
+/* Размер текста чека и логотип (ТЗ §10.3, замечание 376). */
+.uk-rcpt[data-size="s"] { font-size: var(--paper-text-9); }
+.uk-rcpt[data-size="l"] { font-size: var(--paper-text-13); }
+.uk-rcpt__logo { display: block; max-width: 60%; max-height: 18mm; margin: 0 auto 1mm; object-fit: contain; filter: grayscale(1); }
 .uk-rcpt__store { font-size: var(--paper-text-13); font-weight: 800; text-align: center; }
 .uk-rcpt__title { margin-top: 1mm; font-weight: 700; text-align: center; }
 .uk-rcpt__meta { text-align: center; }

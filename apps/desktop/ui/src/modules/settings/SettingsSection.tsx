@@ -22,7 +22,8 @@ import {
   type SystemPrinter,
   priceDecimals,
 } from "@retail/ui-kit";
-import { api, type CompanyView, type UnitView } from "../../api/client";
+import { api, type CompanyView, type ReceiptSettings, type UnitView } from "../../api/client";
+import { sizeOf, useReceiptLook } from "../pos/receiptLook";
 import { prefs, type AfterPay } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { printReceipt } from "../pos/receiptPrint";
@@ -59,7 +60,7 @@ export function SettingsSection({
     hash.startsWith("#/settings/sync") && company ? (
       <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />
     ) : hash.startsWith("#/settings/print") ? (
-      <PrintPage roles={roles} company={company} />
+      <PrintPage session={session} roles={roles} company={company} />
     ) : hash.startsWith("#/settings/roles") && roles ? (
       <RolesPage session={session} onLock={onLock} canCompany={company} />
     ) : company || !roles ? (
@@ -238,6 +239,122 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
   );
 }
 
+const SIZES: [string, string][] = [
+  ["s", "Мелкий"],
+  ["m", "Обычный"],
+  ["l", "Крупный"],
+];
+
+/**
+ * «Чек» (ТЗ §10.3, ADR-0039 п. 2; замечание 376): текст внизу чека, размер текста, логотип — общие для магазина,
+ * меняет право «Компания»; образец рядом меняется сразу.
+ */
+function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boolean; tape: 80 | 58 }) {
+  const [look, setSaved] = useReceiptLook(session);
+  const [draft, setDraft] = useState<ReceiptSettings | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (look && !draft) setDraft(look.settings);
+  }, [look, draft]);
+  if (!look || !draft) return <SettingsCard title="Чек"><Skeleton /></SettingsCard>;
+  const edit = (p: Partial<ReceiptSettings>) => {
+    setDraft({ ...draft, ...p });
+    setDone(false);
+  };
+  const changed = JSON.stringify(draft) !== JSON.stringify(look.settings);
+  const footerErr = draft.footer.trim().length > 200 ? "Текст внизу чека — до 200 знаков" : null;
+  const shownLogo = logoUrl === undefined ? look.logo : logoUrl;
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    if (!f.type.startsWith("image/")) return setError("Логотип — картинка PNG или JPG");
+    setError(null);
+    try {
+      const ref = await api.uploadFile(session, f);
+      edit({ logo_file_id: ref.id });
+      setLogoUrl(URL.createObjectURL(f));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Логотип не загрузился");
+    }
+  };
+  const save = async () => {
+    if (footerErr) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.saveReceiptSettings(session, draft);
+      setSaved(r);
+      setDraft(r);
+      setDone(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось сохранить");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <SettingsCard title="Чек">
+      <SettingsNote>Общие для магазина — на всех кассах. Образец справа меняется сразу.</SettingsNote>
+      <div className="uk-set-rcpt">
+        <div className="uk-set-rcpt__form">
+          <SettingsRow label="Текст внизу чека" htmlFor="rcpt-footer" error={footerErr} reserve>
+            <input id="rcpt-footer" className="uk-fp__input" maxLength={240} readOnly={!canEdit} value={draft.footer} aria-invalid={footerErr ? true : undefined} onChange={(e) => edit({ footer: e.target.value })} />
+          </SettingsRow>
+          <SettingsRow label="Размер текста">
+            <Segmented label="Размер текста чека" value={draft.text_size} options={SIZES} onChange={(v) => edit({ text_size: v })} />
+          </SettingsRow>
+          <SettingsRow label="Логотип" hint="Печатается над названием магазина, чёрно-белым">
+            <span className="uk-set-rcpt__logo">
+              {canEdit && (
+                <label className="uk-btn uk-btn--secondary">
+                  {draft.logo_file_id ? "Заменить логотип" : "Загрузить логотип"}
+                  <input type="file" accept="image/png,image/jpeg" className="uk-visually-hidden" onChange={(e) => void upload(e.target.files?.[0])} />
+                </label>
+              )}
+              {canEdit && draft.logo_file_id && (
+                <Button
+                  variant="text"
+                  onClick={() => {
+                    edit({ logo_file_id: null });
+                    setLogoUrl(null);
+                  }}
+                >
+                  Убрать
+                </Button>
+              )}
+              {!draft.logo_file_id && !canEdit && "без логотипа"}
+            </span>
+          </SettingsRow>
+          {error && <span className="uk-sp__err" role="alert">{error}</span>}
+          {canEdit && (
+            <SettingsFoot>
+              {done && !changed && <span aria-live="polite">Сохранено</span>}
+              <Button variant="primary" disabled={!changed || busy || Boolean(footerErr)} onClick={() => void save()}>
+                Сохранить
+              </Button>
+            </SettingsFoot>
+          )}
+        </div>
+        <div className="uk-set-rcpt__sample" aria-label="Образец чека">
+          <CheckReceipt
+            tape={tape}
+            store="Демо-магазин"
+            title="Товарный чек № 12"
+            meta={["21.12.2026, 14:05", "Кассир: Дарья С."]}
+            lines={[{ name: "Ботильоны замша · 38", qty: 1, price: "24 000 ₸", amount: "24 000 ₸" }]}
+            totals={[["Итого", "24 000 ₸"], ["Наличными", "24 000 ₸"]]}
+            footer={draft.footer.trim() || undefined}
+            logo={draft.logo_file_id ? shownLogo : null}
+            size={sizeOf(draft.text_size)}
+          />
+        </div>
+      </div>
+    </SettingsCard>
+  );
+}
+
 const TZ_NAMES: Record<string, string> = {
   "Asia/Almaty": "Алматы, Астана (UTC+5)",
   "Asia/Aqtobe": "Актобе (UTC+5)",
@@ -369,7 +486,7 @@ function RegionCard({ session }: { session: string }) {
  * «Настройки › Печать»: что делать с товарным чеком после оплаты — «Печатать», «Не печатать», «Спрашивать» (ADR-0038
  * п. 7). Настройка этого компьютера кассы; формат 80 мм, принтер системы. Принтеры этикеток — в их окне печати.
  */
-function PrintPage({ roles, company }: { roles: boolean; company: boolean }) {
+function PrintPage({ session, roles, company }: { session: string; roles: boolean; company: boolean }) {
   const [after, setAfter] = useState<AfterPay>(() => prefs.afterPay());
   const [printers, setPrinters] = useState<SystemPrinter[] | null | undefined>(undefined);
   const [printer, setPrinter] = useState<string>(() => prefs.receiptPrinter() ?? "");
@@ -431,6 +548,7 @@ function PrintPage({ roles, company }: { roles: boolean; company: boolean }) {
           <CheckReceipt tape={tape} store="Пробная печать" title="Пробный чек" meta={[new Date().toLocaleString("ru-RU")]} lines={[]} totals={[["Итого", "0 ₸"]]} footer="Принтер работает" />
         </PrintArea>
       </SettingsCard>
+      <ReceiptCard session={session} canEdit={company} tape={tape} />
       <SettingsCard title="Товарный чек">
         <SettingsNote>В окне «Чек проведён» всегда есть «Печать», «Отправить в WhatsApp» и «Готово»; здесь — что выбрано по умолчанию.</SettingsNote>
         <SettingsRow label="После оплаты">

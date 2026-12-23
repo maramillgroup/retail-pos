@@ -61,6 +61,7 @@ import {
   type PosLine,
 } from "@retail/ui-kit";
 import { hhmm } from "./time";
+import { useReceiptLook } from "./receiptLook";
 import {
   api,
   RequestError,
@@ -1063,6 +1064,7 @@ function receiptLine(l: CheckLineView) {
  * только цифры (замечание 289); «Печать», «Отправить в WhatsApp», «Готово» (Enter).
  */
 function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; onClose: () => void }) {
+  const [look] = useReceiptLook(env.session);
   const after = prefs.afterPay();
   const [fiscal, setFiscal] = useState(check.fiscal_number ?? "");
   const [fiscalErr, setFiscalErr] = useState<string | null>(null);
@@ -1159,7 +1161,9 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
           meta={[formatDateTime(check.at), `Кассир: ${check.cashier}`, ...(check.seller ? [`Продавец: ${check.seller}`] : []), ...(fiscal.trim() ? [`Фискальный чек: ${fiscal.trim()}`] : [])]}
           lines={check.lines.map(receiptLine)}
           totals={receiptTotals(check)}
-          footer="Спасибо за покупку!"
+          footer={look?.settings.footer || undefined}
+          logo={look?.logo}
+          size={look?.size}
         />
       </PrintArea>
     </PosModal>
@@ -1362,6 +1366,7 @@ function CheckDialog({
   onReturn: (c: CheckView) => void;
   onClose: () => void;
 }) {
+  const [look] = useReceiptLook(env.session);
   const [c, setC] = useState<CheckView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -1481,6 +1486,9 @@ function CheckDialog({
               meta={[formatDateTime(c.at), `Кассир: ${c.cashier}`, ...(c.seller ? [`Продавец: ${c.seller}`] : [])]}
               lines={c.lines.map(receiptLine)}
               totals={receiptTotals(c)}
+              footer={look?.settings.footer || undefined}
+              logo={look?.logo}
+              size={look?.size}
             />
           </PrintArea>
         </>
@@ -1865,6 +1873,7 @@ function CloseDialog({
  * «Печать» — на чековый принтер. Не фискальный X-отчёт.
  */
 function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
+  const [look] = useReceiptLook(env.session);
   const [rep, setRep] = useState<ShiftReport | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -1916,7 +1925,7 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
       </div>
       {rep && s && (
         <PrintArea className="uk-print-area--receipt">
-          <CheckReceipt tape={prefs.receiptTape()} store={env.me.store_name} title={`Отчёт о смене № ${s.number}`} meta={[formatDateTime(new Date().toISOString()), "Не фискальный документ"]} lines={[]} totals={rows.slice(1)} />
+          <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={env.me.store_name} title={`Отчёт о смене № ${s.number}`} meta={[formatDateTime(new Date().toISOString()), "Не фискальный документ"]} lines={[]} totals={rows.slice(1)} />
         </PrintArea>
       )}
     </PosModal>

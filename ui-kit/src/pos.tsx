@@ -864,7 +864,13 @@ export function CheckReceipt({
   totals,
   footer,
   barcode,
+  logo,
+  size = "m",
 }: {
+  /** Логотип магазина над названием (настройка «Чек», замечание 376). */
+  logo?: string | null;
+  /** Размер текста чека: мелкий, обычный, крупный (ТЗ §10.3). */
+  size?: "s" | "m" | "l";
   /** Штрихкод номера чека — скан в кассе открывает возврат по чеку (ADR-0040 п. 2). */
   barcode?: string;
   /** Чековая лента: 80 или 58 мм (настройка компьютера, ADR-0044 п. 3). */
@@ -877,7 +883,8 @@ export function CheckReceipt({
   footer?: string;
 }) {
   return (
-    <div className="uk-rcpt" data-tape={tape}>
+    <div className="uk-rcpt" data-tape={tape} data-size={size}>
+      {logo && <img className="uk-rcpt__logo" src={logo} alt="" />}
       <div className="uk-rcpt__store">{store}</div>
       <div className="uk-rcpt__title">{title}</div>
       {meta.map((m) => (

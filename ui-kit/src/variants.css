@@ -431,3 +431,10 @@ div.imp-step { cursor: default; }
   width: max-content; max-width: 280px; padding: var(--space-1) var(--space-2); border-radius: var(--radius); background: var(--tooltip-bg); color: var(--tooltip-ink);
   font-size: var(--text-12); font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: var(--shadow-menu);
 }
+
+/* «Настройки › Печать › Чек»: поля слева, образец чека справа (замечание 376). */
+.uk-set-rcpt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-6); align-items: start; }
+.uk-set-rcpt__form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.uk-set-rcpt__sample { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); background: var(--paper); }
+.uk-set-rcpt__logo { display: inline-flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+@container (max-width: 760px) { .uk-set-rcpt { grid-template-columns: minmax(0, 1fr); } }

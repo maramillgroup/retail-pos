@@ -50,6 +50,39 @@ pub async fn save_numbers(
     put(conn, tenant_id, NUMBERS, &v, by).await
 }
 
+/// «Настройки › Печать › Чек» магазина (замечание 376); не задано — «Спасибо за покупку!», обычный размер.
+pub async fn receipt(conn: &mut PgConnection) -> AppResult<contracts::api::ReceiptSettings> {
+    Ok(get(conn, RECEIPT)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default())
+}
+
+/// Записать настройки чека: текст внизу — до 200 знаков, размер — `s`, `m` или `l`.
+pub async fn save_receipt(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    r: &contracts::api::ReceiptSettings,
+    by: Uuid,
+) -> AppResult<contracts::api::ReceiptSettings> {
+    let footer = r.footer.trim().to_owned();
+    if footer.chars().count() > 200 {
+        return Err(platform::AppError::Validation(
+            "Текст внизу чека — до 200 знаков".into(),
+        ));
+    }
+    if !["s", "m", "l"].contains(&r.text_size.as_str()) {
+        return Err(platform::AppError::Validation(
+            "Размер текста — мелкий, обычный или крупный".into(),
+        ));
+    }
+    let r = contracts::api::ReceiptSettings { footer, ..r.clone() };
+    let v = serde_json::to_value(&r).map_err(|e| platform::AppError::Internal(e.to_string()))?;
+    put(conn, tenant_id, RECEIPT, &v, by).await?;
+    Ok(r)
+}
+
+const RECEIPT: &str = "receipt";
 const NUMBERS: &str = "numbers";
 
 /// Значение ключа или `None`.

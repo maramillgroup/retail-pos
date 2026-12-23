@@ -3,6 +3,7 @@ import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import type { ApiError } from "./generated/ApiError";
 import type { NumberSettings } from "./generated/NumberSettings";
+import type { ReceiptSettings } from "./generated/ReceiptSettings";
 import type { CompanyInput } from "./generated/CompanyInput";
 import type { CompanyView } from "./generated/CompanyView";
 import type { SupportInfo } from "./generated/SupportInfo";
@@ -107,7 +108,7 @@ import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 
-export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   Confirmation,
   DocumentInput,
@@ -352,6 +353,9 @@ export const api = {
   /** «Числа и округление» магазина (ADR-0033). */
   numbers: (session: string) => request<NumberSettings>("GET", "/core/settings/numbers", { session }),
   saveNumbers: (session: string, n: NumberSettings) => request<NumberSettings>("POST", "/core/settings/numbers", { session }, n),
+  /** Чек магазина: текст внизу, размер текста, логотип (замечание 376). */
+  receiptSettings: (session: string) => request<ReceiptSettings>("GET", "/core/settings/receipt", { session }),
+  saveReceiptSettings: (session: string, r: ReceiptSettings) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
   company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
   saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
