@@ -1031,8 +1031,11 @@ function PayDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [givenT, method]);
+  // Остаток картой ещё считает сервер — проводить рано.
+  const rest = calc?.card_rest ?? null;
+  const wait = busy || (method === "mixed" && rest === null);
   const submit = async () => {
-    if (busy) return;
+    if (wait) return;
     if (given.trim() && givenT === null) return setError(tr("pos.received_number"));
     if (givenT !== null && givenT < cashDue) return setError(tr("pos.received_less", { cashDue: formatMoney(cashDue) }));
     setBusy(true);
@@ -1041,7 +1044,6 @@ function PayDialog({
       if (method === "card") await onPaid([{ method: "card", amount: quote.total, cash_given: null }]);
       else if (method === "cash") await onPaid([{ method: "cash", amount: quote.total, cash_given: givenT }]);
       else {
-        const rest = calc?.card_rest ?? quote.card_rest;
         if (part === null || rest === null) throw new RequestError(422, "validation", tr("pos.enter_cash_part"));
         await onPaid([
           ...(part > 0 ? [{ method: "cash", amount: part, cash_given: givenT }] : []),
@@ -1093,7 +1095,7 @@ function PayDialog({
         <PosButton kind="plain" onClick={onClose}>
           {tr("kit.cancel")}
         </PosButton>
-        <PosButton kind="go" disabled={busy} onClick={() => void submit()}>
+        <PosButton kind="go" disabled={wait} onClick={() => void submit()}>
           {tr("pos.make_payment")}
         </PosButton>
       </div>
