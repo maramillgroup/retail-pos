@@ -116,3 +116,28 @@ test("362, 363: отложенные — опустевший продолжен
   await page.keyboard.press("Escape");
   await closeShift(page);
 });
+
+test("366, 367: «Получено меньше» не сдвигает кнопки; «Чек проведён» — кнопки в одну строку, «Печать» остаётся «Печать»", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  await addFound(page);
+  const pay = await payCash(page);
+  const go = pay.getByRole("button", { name: "Провести оплату" });
+  const y0 = (await go.boundingBox())?.y ?? 0;
+  await pay.getByLabel("Получено от покупателя").fill("1");
+  await go.click();
+  await expect(pay.getByRole("alert")).toContainText("Получено меньше");
+  expect(Math.abs(((await go.boundingBox())?.y ?? 0) - y0)).toBeLessThan(1);
+  await pay.getByLabel("Получено от покупателя").fill("10000000");
+  await go.click();
+  const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
+  await expect(done).toBeVisible();
+  const wa = done.getByRole("button", { name: "Отправить в WhatsApp" });
+  const lines = await wa.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || "20")));
+  expect(lines).toBeLessThanOrEqual(2);
+  expect(await wa.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+  await expect(done.getByRole("button", { name: "Повторить" })).toHaveCount(0);
+  await expect(done.getByRole("button", { name: "Печать" })).toBeVisible();
+  await done.getByRole("button", { name: "Готово" }).click();
+  await closeShift(page);
+});

@@ -1012,6 +1012,7 @@ function PayDialog({
           <PosField
             label="Получено от покупателя"
             money
+            reserve
             value={given}
             error={error}
             onChange={(e) => {
@@ -1131,7 +1132,8 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       {error && <PosError>{error}</PosError>}
       <div className="uk-rmk__actions">
         <PosButton kind={after === "print" ? "go" : "plain"} disabled={printing} onClick={() => void print()}>
-          {error?.startsWith("Чековый принтер") ? "Повторить" : "Печать"}
+          {/* После ошибки печати — та же «Печать», не «Повторить» (замечание 367). */}
+          Печать
         </PosButton>
         <PosButton
           kind="plain"

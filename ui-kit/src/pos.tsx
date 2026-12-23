@@ -538,6 +538,7 @@ export function PosField({
   strong,
   inputRef,
   money,
+  reserve,
   ...input
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label: string;
@@ -548,6 +549,8 @@ export function PosField({
   inputRef?: Ref<HTMLInputElement>;
   /** Сумма или число: разряды пробелами при наборе — «100 000» (замечание 318), как в общем числовом поле. */
   money?: boolean;
+  /** Место под ошибку есть заранее — ошибка не сдвигает кнопки (замечание 366, как 238). */
+  reserve?: boolean;
 }) {
   const id = useId();
   if (money) {
@@ -568,10 +571,12 @@ export function PosField({
         {label}
       </label>
       <input ref={inputRef} id={id} data-size={size} aria-invalid={error ? true : undefined} {...input} />
-      {error && (
+      {error ? (
         <span className="uk-rmk__err" role="alert">
           {error}
         </span>
+      ) : (
+        reserve && <span className="uk-rmk__err uk-rmk__err--slot" aria-hidden="true" />
       )}
     </div>
   );
