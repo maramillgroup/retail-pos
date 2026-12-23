@@ -24,6 +24,8 @@ import {
   IconButton,
   Icon,
   Banner,
+  Button,
+  formatCount,
 } from "@retail/ui-kit";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
@@ -31,6 +33,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
+import { DocHeadPanel } from "../DocHeadPanel";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
@@ -149,6 +152,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [headPanel, setHeadPanel] = useState(false);
 
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
   const envRef = useRef(env);
@@ -168,8 +172,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const loadHistory = useCallback(async () => {
     try {
-      // Старые записи сверху, как в макете.
-      setHistory((await api.history(session, id)).sort((a, b) => a.at.localeCompare(b.at)));
+      // Новые записи сверху, как в истории товара (замечание 405): так отдаёт сервер.
+      setHistory(await api.history(session, id));
     } catch {
       setHistory([]);
     }
@@ -212,7 +216,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     try {
       const d = await api.saveDocument(session, "writeoffs", id, toInput(d0, linesRef.current, version.current));
       version.current = d.version;
-      setDoc(d);
+      // Шапку изменили, пока шло сохранение, — остаётся набранное, оно уйдёт следующим.
+      setDoc((cur) => (cur && edits.current !== mine ? { ...d, doc_date: cur.doc_date, comment: cur.comment } : d));
       // История — сразу: что добавлено, убрано, изменено (замечание 237).
       void loadHistory();
       savedEdits.current = mine;
@@ -301,7 +306,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           const have = p?.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
           const inDoc = linesRef.current.filter((l) => l.sku_id === b.sku_id);
           const want = inDoc.reduce((a, l) => a + l.qty, 0);
-          if (have === 0) return setNote(tr("writeoff.zero_stock", { label }));
+          if (have <= 0) return setNote(tr("writeoff.zero_stock", { label }));
           if (want >= have) return setNote(tr("writeoff.stock_limit", { label, have, want }));
           if (inDoc.length === 1) {
             const only = inDoc[0];
@@ -315,7 +320,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         }
       })();
     },
-    editable && !dialog && !share,
+    editable && !dialog && !share && !headPanel,
   );
 
   const title = doc ? docTitle(INFO, doc.number) : INFO.title;
@@ -452,7 +457,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       render: (l) => (
         <span className="uk-wo-qty">
           <b>{l.qty}</b>
-          {shortSku.has(l.sku_id) && l.available !== null && <span className="uk-wo-short">{tr("writeoff.on_stock")} {l.available}</span>}
+          {shortSku.has(l.sku_id) && l.available !== null && <span className="uk-wo-short">{tr("writeoff.on_stock")} {formatCount(l.available)}</span>}
         </span>
       ),
     },
@@ -540,6 +545,15 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
+        // Дата и комментарий — там же, где у прихода (замечания 244, 411).
+        metaAction={
+          editable && (
+            <Button variant="text" onClick={() => setHeadPanel(true)} title={tr("stock.head_short")}>
+              <Icon name="pencil" size={14} strokeWidth={2} />
+              {tr("receipt.edit_head")}
+            </Button>
+          )
+        }
         saved={editable ? savedText : undefined}
         actions={
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
@@ -571,7 +585,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
       {short.length > 0 && (
         <DoneBanner tone="warn" strong={tr("writeoff.not_enough_label")}>
-          {short.map((s) => tr("writeoff.not_enough_line", { s: s.name, s2: s.size ? ` · ${s.size}` : "", have: s.have, want: s.want })).join("; ")}
+          {short.map((s) => tr("writeoff.not_enough_line", { s: s.name, s2: s.size ? ` · ${s.size}` : "", have: formatCount(s.have), want: s.want })).join("; ")}
         </DoneBanner>
       )}
       {saveError && (
@@ -659,6 +673,18 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       after={
         <>
+          {headPanel && (
+            <DocHeadPanel
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={(h) => {
+                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+                touch();
+                setHeadPanel(false);
+              }}
+              onClose={() => setHeadPanel(false)}
+            />
+          )}
 {panel && (
         <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
       )}

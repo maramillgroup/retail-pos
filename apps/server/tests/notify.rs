@@ -406,6 +406,59 @@ async fn negative_stock_is_right_after_receipt_is_posted_again() {
     t.drop().await;
 }
 
+/// Замечание 438 к b1.13: возврат трёх пар поднял остаток с −1 до 2 — «Размер заканчивается» не приходит: остаток
+/// вырос. Следующая продажа до 1 — приходит.
+#[tokio::test]
+async fn return_does_not_warn_about_low_stock() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (sku37, _, refs) = receipt(&app, &owner).await;
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let a = Uuid::now_v7();
+    let minus = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": a, "lines": [{ "sku_id": sku37, "qty": 3 }],
+        "payments": [{ "method": "card", "amount": 7_200_000, "cash_given": null }], "no_stock_confirmation": pin("4821") })).await;
+    assert_eq!(minus.status, StatusCode::OK, "{:?}", minus.body);
+    run_outbox(&t).await;
+    let reason = id(&refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "return" && x["name"] != "другое")
+        .unwrap()["id"]);
+    let ret = post(
+        &app,
+        &owner,
+        "/api/v1/pos/returns",
+        json!({ "id": Uuid::now_v7(), "original_check_id": a,
+        "lines": [{ "line_id": minus.body["lines"][0]["id"], "qty": 3 }], "reason_id": reason, "reason_text": null,
+        "confirmation": pin("4821") }),
+    )
+    .await;
+    assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    assert_eq!(of(&items, "stock.negative").len(), 1, "{items:?}");
+    assert!(of(&items, "stock.low").is_empty(), "{items:?}");
+    assert_eq!(of(&items, "pos.return").len(), 1, "{items:?}");
+
+    let sold = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku37, "qty": 1 }],
+        "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    assert_eq!(of(&items, "stock.low").len(), 1, "{items:?}");
+    t.drop().await;
+}
+
 /// Задача 5: «Неверный PIN-код подряд» — на пятой ошибке, только владельцу; «Смена не закрыта» — по местному
 /// времени магазина, раз за день; «Нет связи», «Резервная копия не создана» — всем ролям; принтер — всем, выгрузка —
 /// только тому, кто запросил.

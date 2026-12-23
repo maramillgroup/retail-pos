@@ -217,8 +217,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const loadHistory = useCallback(async () => {
     try {
-      // Старые записи сверху: «Создание → Проведение → Печать этикеток» (макет ReceiptDone).
-      setHistory((await api.history(env.session, id)).sort((a, b) => a.at.localeCompare(b.at)));
+      // Новые записи сверху, как в истории товара (замечание 405; заменяет порядок макета ReceiptDone): так отдаёт сервер.
+      setHistory(await api.history(env.session, id));
     } catch {
       setHistory([]);
     }

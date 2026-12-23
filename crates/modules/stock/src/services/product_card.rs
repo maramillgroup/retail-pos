@@ -1,7 +1,7 @@
 //! Карточка товара (макет Product, ТЗ 9.4, ADR-0027): данные каталога, остатки и продажи по размерам, закупочная
 //! и наценка по праву, история товара; правка карточки — с PIN при смене цены продажи.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use contracts::Permission;
@@ -38,7 +38,8 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
     let reviews = super::inventory::product_reviews(&mut tx, ctx, store, id).await?;
     tx.commit().await?;
 
-    let qty: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
+    // Продажа без остатка уводит размер в минус: он виден, и итог считается с ним (замечание 436).
+    let qty: i32 = sizes.iter().map(|s| s.qty).sum();
     // Последняя партия без закупочной цены — «закупка не указана», наценки нет (ADR-0028 п. 4).
     let cost_unknown = batches.first().is_some_and(|b| !b.cost_known);
     let last_cost = batches.first().filter(|b| b.cost_known).map(|b| b.unit_cost);
@@ -62,7 +63,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
         last_cost,
         cost_unknown,
         avg_cost,
-        in_stock: qty > 0,
+        in_stock: sizes.iter().any(|s| s.qty > 0),
         qty,
         sizes_text,
         places,
@@ -73,7 +74,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
                 size_value_id: s.size_value_id,
                 label: s.label,
                 barcode: s.barcode,
-                qty: s.qty.max(0),
+                qty: s.qty,
                 sold_30: s.sold_30.max(0),
                 removable: !s.used,
                 location_id: s.location_id,
@@ -230,18 +231,21 @@ async fn events(
     let order: Vec<&str> = sizes.iter().filter_map(|s| s.label.as_deref()).collect();
     let mut out: Vec<(DateTime<Utc>, ProductEvent)> = Vec::new();
 
-    // Документ и сторно — одно событие на документ: размеры диапазоном, количество суммой.
-    let mut docs: BTreeMap<(Uuid, bool), Vec<r::MoveEvent>> = BTreeMap::new();
-    for m in r::move_events(conn, store, id).await? {
-        docs.entry((m.doc_id, m.is_reversal)).or_default().push(m);
+    // Каждое проведение и каждая отмена — своё событие (замечание 437): размеры диапазоном, количество суммой.
+    let mut docs: BTreeMap<(DateTime<Utc>, Uuid, bool), Vec<r::MoveEvent>> = BTreeMap::new();
+    let mut unpost_reasons: HashMap<(DateTime<Utc>, Uuid), String> = HashMap::new();
+    for r::DocMove { event: m, comment } in r::move_events(conn, store, id).await? {
+        if let Some(c) = comment {
+            unpost_reasons.insert((m.at, m.doc_id), c);
+        }
+        docs.entry((m.at, m.doc_id, m.is_reversal)).or_default().push(m);
     }
     // Продажи и возвраты на кассе — по чеку (замечание 273).
     for m in r::check_events(conn, store, id).await? {
-        docs.entry((m.doc_id, false)).or_default().push(m);
+        docs.entry((m.at, m.doc_id, false)).or_default().push(m);
     }
-    for ((doc_id, reversal), list) in docs {
+    for ((at, doc_id, reversal), list) in docs {
         let Some(first) = list.first() else { continue };
-        let at = list.iter().map(|m| m.at).min().unwrap_or(first.at);
         let labels: Vec<&str> = list.iter().filter_map(|m| m.label.as_deref()).collect();
         let mut reasons: Vec<String> = list
             .iter()
@@ -278,7 +282,7 @@ async fn events(
                 sizes: size_range(&order, &labels),
                 qty: Some(list.iter().map(|m| m.qty).sum()),
                 author: author(first.first_name.clone(), first.last_name.clone()),
-                comment: None,
+                comment: unpost_reasons.remove(&(at, doc_id)),
                 old_price: None,
                 new_price: None,
             },
@@ -291,8 +295,14 @@ async fn events(
             p.at,
             ProductEvent {
                 at: p.at.to_rfc3339(),
-                kind: if revalue { "revalue".into() } else { "price".into() },
-                title: if revalue {
+                kind: match (revalue, p.is_reversal) {
+                    (true, true) => "unpost".into(),
+                    (true, false) => "revalue".into(),
+                    _ => "price".into(),
+                },
+                title: if revalue && p.is_reversal {
+                    i18n::tr("history-unposted").into()
+                } else if revalue {
                     i18n::tr("doc-revaluation").into()
                 } else {
                     i18n::tr("history-price-changed").into()
@@ -306,9 +316,29 @@ async fn events(
                 sizes: String::new(),
                 qty: None,
                 author: author(p.first_name, p.last_name),
-                comment: None,
+                comment: p.comment,
                 old_price: Some(p.old_price),
                 new_price: Some(p.new_price),
+            },
+        ));
+    }
+
+    for u in r::quiet_revalue_unposts(conn, store, id).await? {
+        out.push((
+            u.at,
+            ProductEvent {
+                at: u.at.to_rfc3339(),
+                kind: "unpost".into(),
+                title: i18n::tr("history-unposted").into(),
+                doc_id: Some(u.doc_id),
+                doc_type: Some("revalue".into()),
+                document: u.number.map(|n| format!("{} № {n}", i18n::tr("doc-revaluation"))),
+                sizes: String::new(),
+                qty: None,
+                author: author(u.first_name, u.last_name),
+                comment: u.comment,
+                old_price: None,
+                new_price: None,
             },
         ));
     }
@@ -340,14 +370,14 @@ async fn events(
                 })
                 .unwrap_or_default();
             let fields = (!fields.is_empty()).then(|| i18n::t!("audit-changed", list = fields.join(", ")));
-            // Размер, убранный программой (миграцией), — какой и почему (замечание 320).
-            let removed_size = d.get("size").and_then(serde_json::Value::as_str).map(|z| {
-                i18n::t!(
-                    "audit-size-removed",
-                    z = z,
-                    why = c.comment.as_deref().map(|r| format!(": {r}")).unwrap_or_default()
-                )
-            });
+            // Размер, убранный программой, — какой и почему (замечание 320), словами для сотрудника, а не
+            // служебной записью журнала (замечание 403).
+            let removed_size =
+                d.get("removed_sku_id")
+                    .map(|_| match d.get("size").and_then(serde_json::Value::as_str) {
+                        Some(z) => i18n::t!("audit-size-removed", z = z),
+                        None => i18n::tr("audit-size-removed-none").to_owned(),
+                    });
             let parts: Vec<String> = fields
                 .into_iter()
                 .chain(parts)
@@ -356,7 +386,8 @@ async fn events(
                 .collect();
             (!created && !parts.is_empty()).then(|| parts.join(", "))
         });
-        let comment = comment.or_else(|| c.comment.clone().filter(|_| !created));
+        // Комментарий изменения без сотрудника — служебный, в историю не выводится (замечание 403).
+        let comment = comment.or_else(|| c.comment.clone().filter(|_| !created && !c.system));
         out.push((
             c.at,
             ProductEvent {

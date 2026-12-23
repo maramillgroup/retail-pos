@@ -74,11 +74,12 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
         let qty: i32 = sizes
             .iter()
             .filter(|s| wanted.is_empty() || s.label.as_deref().is_some_and(|l| wanted.contains(&l)))
-            .map(|s| s.qty.max(0))
+            .map(|s| s.qty)
             .sum();
-        let all_qty: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
+        // «Наличие» — по размерам, которые есть: минус одного размера не прячет пары другого (замечание 436).
+        let on_hand: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
         let idle_since = p.last_sale.map(|t| t.date_naive()).or(p.first_receipt);
-        let keep = stock_ok(f.stock.as_deref(), all_qty)
+        let keep = stock_ok(f.stock.as_deref(), on_hand)
             && f.category_id.is_none_or(|c| p.category_id == c)
             && f.type_id.is_none_or(|t| p.type_id == Some(t))
             && f.season.as_deref().is_none_or(|s| p.season == s)
@@ -122,7 +123,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
                 .map(|s| ProductSizeQty {
                     sku_id: s.sku_id,
                     label: s.label,
-                    qty: s.qty.max(0),
+                    qty: s.qty,
                 })
                 .collect(),
         });
@@ -136,7 +137,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
         count: i32::try_from(rows.len()).unwrap_or(i32::MAX),
         qty: units
             .into_iter()
-            .filter(|(_, q)| *q > 0)
+            .filter(|(_, q)| *q != 0)
             .map(|(unit_code, qty)| QtyByUnit { unit_code, qty })
             .collect(),
         amount: rows.iter().map(|r| r.amount).sum(),
@@ -162,7 +163,7 @@ pub async fn selection_totals(
         count: i32::try_from(rows.len()).unwrap_or(i32::MAX),
         qty: units
             .into_iter()
-            .filter(|(_, q)| *q > 0)
+            .filter(|(_, q)| *q != 0)
             .map(|(unit_code, qty)| QtyByUnit { unit_code, qty })
             .collect(),
         amount: rows.iter().map(|r| r.amount).sum(),

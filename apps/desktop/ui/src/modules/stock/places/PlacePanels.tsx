@@ -197,12 +197,8 @@ export function PlacePanel({
       remove={used && !busyPlace ? { label: tr("places.remove_place"), disabled: busy, onClick: () => void remove() } : undefined}
       secondary={used ? { label: tr("places.print_mark"), onClick: () => onPrint(used) } : undefined}
       primary={{ label: used ? tr("kit.save") : returns ? tr("places.return_place") : tr("places.add_place"), disabled: busy || Boolean(takenErr), onClick: () => void save() }}
+      error={error}
     >
-      {error && (
-        <span className="uk-cf__error" role="alert">
-          {error}
-        </span>
-      )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!used} />
       {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
       {/* Занятое место — ошибка у того поля, которое меняли последним: есть полка — у полки (замечание 207). */}
@@ -311,12 +307,8 @@ export function RackPanel({
       title={tr("places.new_rack")}
       onClose={onClose}
       primary={{ label: tr("places.create_places", { codes: codes.length }), disabled: busy || codes.length === 0, onClick: () => void save() }}
+      error={error}
     >
-      {error && (
-        <span className="uk-cf__error" role="alert">
-          {error}
-        </span>
-      )}
       <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
       {/* Одно название поля во всех панелях мест — «Стеллаж» (замечание 74 к b1.6). */}
       <PanelRow label={tr("places.rack")} required error={rackError}>

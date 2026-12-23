@@ -1272,6 +1272,11 @@ export const ru = {
   // stock
   "stock.stock_sections": "Разделы склада",
   "stock.new_receipt": "Новый приход",
+  "stock.head_short": "Дата и комментарий",
+  "stock.doc_date": "Дата документа",
+  "stock.enter_doc_date": "Введите дату документа",
+  "stock.doc_date_future": "Дата документа не может быть позже сегодняшней",
+  "stock.doc_date_old": "Дата документа {d} — больше года назад. Проверьте дату.",
   "stock.receipt_lead": "Поступление товара от поставщиков. Проведённый приход увеличивает остатки и формирует себестоимость товара",
   "stock.receipt_forms": "приход|прихода|приходов",
   "stock.new_writeoff": "Новое списание",

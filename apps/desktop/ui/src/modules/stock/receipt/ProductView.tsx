@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ColumnsMenu, DisclosureRow, PanelSection, PanelValue, ProductSummary, FormPanel, SizeTable, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, DisclosureRow, PanelSection, PanelValue, ProductSummary, FormPanel, SizeTable, formatCount, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
 import { api, type ProductCard, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -64,7 +64,7 @@ export function ProductView({
       return {
         key: s.id,
         size: s.size_label ?? "—",
-        stock: `${left} ${plural(left, FORMS)}`,
+        stock: `${formatCount(left)} ${plural(left, FORMS)}`,
         barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code ?? "—",
         ntin: s.ntin || "—",
         qty: qty.get(s.id) ?? 0,

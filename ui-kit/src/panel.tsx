@@ -31,8 +31,14 @@ export function SidePanel({
   tools,
   dirty,
   cancel = true,
+  error,
   children,
 }: {
+  /**
+   * Ошибка всей формы (ответ сервера, «Найдите товар»): строкой над кнопками, место под неё есть заранее — поля и
+   * кнопки не сдвигаются (замечание 406). `null` — ошибки нет, `undefined` — форма общих ошибок не показывает.
+   */
+  error?: string | null;
   /** «Отмена» слева от основной кнопки (§8.3; замечание 17 к b1.5) — во всех панелях; без неё — только просмотр. */
   cancel?: boolean;
   title: string;
@@ -119,6 +125,11 @@ export function SidePanel({
           />
         )}
         <div className="uk-sp__body">{children}</div>
+        {error !== undefined && (
+          <div className="uk-sp__msg" role={error ? "alert" : undefined}>
+            {error ?? ""}
+          </div>
+        )}
         {(footer || footerStart) && (
           <footer className="uk-sp__foot">
             <span className="uk-sp__foot-start">{footerStart}</span>
@@ -162,7 +173,8 @@ export function PanelRow({
   label: string;
   required?: boolean;
   wide?: boolean;
-  error?: string | null;
+  /** Текст ошибки; с кнопкой рядом — «Взять найденный товар». */
+  error?: ReactNode;
   hint?: string | null;
   /**
    * Проверка поля сразу при выходе из него (замечание 12 к b1.5): дата, занятое имя, код. Ошибка формы (`error`) и
@@ -176,7 +188,7 @@ export function PanelRow({
   // не сдвигается и набор не теряется). Своя проверка при выходе (`check`) убирается вводом в поле; ошибку формы
   // форма убирает сама — живую ошибку («1,5» в «Полок») скрывать нельзя (замечание 73 к b1.6).
   const [own, setOwn] = useState<string | null>(null);
-  const shown = own ?? error ?? null;
+  const shown = own ?? (error || null);
   return (
     <div
       className={shown ? "uk-sp__field uk-sp__field--err" : "uk-sp__field"}

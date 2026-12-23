@@ -1,4 +1,4 @@
-import { localDay, signedPercentBp } from "./format";
+import { formatCount, localDay, signedPercentBp } from "./format";
 
 describe("даты и проценты в столбцах списков", () => {
   it("день — по часам компьютера, а не по UTC", () => {
@@ -10,5 +10,9 @@ describe("даты и проценты в столбцах списков", () =
     expect(signedPercentBp(500)).toBe("+5\u00a0%");
     expect(signedPercentBp(-2050)).toBe("−20,5\u00a0%");
     expect(signedPercentBp(0)).toBe("0\u00a0%");
+  });
+
+  it("минусовой остаток — с настоящим минусом (замечание 436)", () => {
+    expect([formatCount(-1), formatCount(0), formatCount(12)]).toEqual(["−1", "0", "12"]);
   });
 });

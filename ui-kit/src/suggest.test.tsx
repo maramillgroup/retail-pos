@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SuggestInput } from "./suggest";
 
@@ -39,5 +39,17 @@ describe("SuggestInput — подсказки вместо datalist (замеч�
     fireEvent.change(input, { target: { value: "с" } });
     fireEvent.mouseDown(screen.getByRole("option", { name: "Сапоги" }));
     expect(input.value).toBe("Сапоги");
+  });
+
+  it("поле сдвинулось — список едет за ним и не закрывает его (замечание 408)", async () => {
+    render(<Field />);
+    const input = screen.getByLabelText("Тип") as HTMLInputElement;
+    let top = 100;
+    input.getBoundingClientRect = () => ({ left: 10, right: 210, width: 200, height: 44, top, bottom: top + 44, x: 10, y: top, toJSON: () => "" });
+    fireEvent.focus(input);
+    expect(screen.getByRole("listbox").style.top).toBe("148px");
+    // Выше поля появилась строка — без прокрутки и без изменения окна.
+    top = 130;
+    await waitFor(() => expect(screen.getByRole("listbox").style.top).toBe("178px"));
   });
 });

@@ -44,6 +44,11 @@ export function plural(n: number, forms: [string, string, string]): string {
   return forms[2];
 }
 
+/** Количество для показа: минусовой остаток — с настоящим минусом, «−1» (замечание 436). */
+export function formatCount(n: number): string {
+  return n < 0 ? `−${Math.abs(n)}` : String(n);
+}
+
 /** «40 пар». */
 export function formatQty(n: number, forms: [string, string, string]): string {
   return `${groups(n)}${NBSP}${plural(n, forms)}`;

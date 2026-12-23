@@ -185,6 +185,7 @@ pub async fn places_of(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid
     .await?)
 }
 
+#[derive(sqlx::FromRow)]
 pub struct MoveEvent {
     pub doc_id: Uuid,
     pub doc_type: String,
@@ -198,26 +199,41 @@ pub struct MoveEvent {
     pub reasons: Option<String>,
 }
 
-/// Движения товара по документам — по размеру; отмена проведения — отдельно (сторно).
-pub async fn move_events(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<MoveEvent>> {
-    Ok(sqlx::query_as!(
-        MoveEvent,
-        r#"SELECT d.id AS doc_id, d.doc_type, d.number AS "number!", m.is_reversal, min(m.at) AS "at!", sum(m.qty)::int AS "qty!",
-                  v.label AS "label?", u.first_name AS "first_name?", u.last_name AS "last_name?",
-                  (SELECT string_agg(DISTINCT COALESCE(l.reason_text, r.name), ', ')
-                   FROM document_lines l LEFT JOIN reasons r ON r.id = l.reason_id
-                   WHERE l.document_id = d.id AND l.sku_id = m.sku_id) AS reasons
-           FROM stock_moves m
-           JOIN skus k ON k.id = m.sku_id
-           LEFT JOIN size_values v ON v.id = k.size_value_id
-           JOIN documents d ON d.id = m.source_id
-           LEFT JOIN users u ON u.id = CASE WHEN m.is_reversal THEN d.unposted_by ELSE d.created_by END
-           WHERE k.product_id = $2 AND m.store_id = $1 AND m.source_type = 'document'
-           GROUP BY d.id, d.doc_type, d.number, m.is_reversal, m.sku_id, v.label, v.sort_order, u.first_name, u.last_name
-           ORDER BY v.sort_order NULLS FIRST"#,
-        store_id,
-        product_id
+/// Движение по документу; `comment` — причина отмены проведения.
+#[derive(sqlx::FromRow)]
+pub struct DocMove {
+    #[sqlx(flatten)]
+    pub event: MoveEvent,
+    pub comment: Option<String>,
+}
+
+/// Движения товара по документам — по размеру; каждое проведение и каждая отмена — отдельно, по моменту движения
+/// (замечание 437). Сотрудник и причина отмены — из ближайшей по времени записи журнала о том же действии: в самом
+/// документе остаётся только последнее проведение.
+pub async fn move_events(conn: &mut PgConnection, store_id: Uuid, product_id: Uuid) -> AppResult<Vec<DocMove>> {
+    Ok(sqlx::query_as(
+        "SELECT x.doc_id, x.doc_type, x.number, x.is_reversal, x.at, x.qty, x.label, u.first_name, u.last_name, x.reasons,
+                CASE WHEN x.is_reversal THEN w.comment END AS comment
+         FROM (SELECT d.id AS doc_id, d.doc_type, d.number, m.is_reversal, m.at, sum(m.qty)::int AS qty, v.label, v.sort_order,
+                      CASE WHEN m.is_reversal THEN d.unposted_by ELSE d.created_by END AS user_id,
+                      (SELECT string_agg(DISTINCT COALESCE(l.reason_text, r.name), ', ')
+                       FROM document_lines l LEFT JOIN reasons r ON r.id = l.reason_id
+                       WHERE l.document_id = d.id AND l.sku_id = m.sku_id) AS reasons
+               FROM stock_moves m
+               JOIN skus k ON k.id = m.sku_id
+               LEFT JOIN size_values v ON v.id = k.size_value_id
+               JOIN documents d ON d.id = m.source_id
+               WHERE k.product_id = $2 AND m.store_id = $1 AND m.source_type = 'document'
+               GROUP BY d.id, m.is_reversal, m.at, m.sku_id, v.label, v.sort_order) x
+         LEFT JOIN LATERAL (SELECT a.user_id, a.comment FROM audit_log a
+                            WHERE a.entity = 'documents' AND a.entity_id = x.doc_id
+                              AND a.action = CASE WHEN x.is_reversal THEN 'unpost' ELSE 'post' END
+                            ORDER BY abs(extract(epoch FROM a.at - x.at)) LIMIT 1) w ON true
+         LEFT JOIN users u ON u.id = COALESCE(w.user_id, x.user_id)
+         ORDER BY x.sort_order NULLS FIRST",
     )
+    .bind(store_id)
+    .bind(product_id)
     .fetch_all(conn)
     .await?)
 }
@@ -245,6 +261,7 @@ pub async fn check_events(conn: &mut PgConnection, store_id: Uuid, product_id: U
     .await?)
 }
 
+#[derive(sqlx::FromRow)]
 pub struct PriceEvent {
     pub at: DateTime<Utc>,
     pub old_price: i64,
@@ -255,20 +272,65 @@ pub struct PriceEvent {
     pub number: Option<i32>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
+    /// Цена вернулась отменой проведения — это отмена, а не новая переоценка (замечание 404).
+    pub is_reversal: bool,
+    /// Причина отмены проведения.
+    pub comment: Option<String>,
 }
 
-/// Изменения цены товара: приходом, переоценкой, в карточке.
+/// Изменения цены товара: приходом, переоценкой, в карточке; отмена документа узнаётся по ближайшей записи журнала.
 pub async fn price_events(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<PriceEvent>> {
-    Ok(sqlx::query_as!(
-        PriceEvent,
-        r#"SELECT h.at, h.old_price, h.new_price, h.source_type, d.id AS "doc_id?", d.doc_type AS "doc_type?",
-                  d.number AS "number?", u.first_name AS "first_name?", u.last_name AS "last_name?"
-           FROM price_history h
-           LEFT JOIN documents d ON d.id = h.source_id
-           LEFT JOIN users u ON u.id = h.user_id
-           WHERE h.product_id = $1 AND h.old_price <> h.new_price"#,
-        product_id
+    Ok(sqlx::query_as(
+        "SELECT h.at, h.old_price, h.new_price, h.source_type, d.id AS doc_id, d.doc_type, d.number,
+                u.first_name, u.last_name, COALESCE(w.action = 'unpost', false) AS is_reversal,
+                CASE WHEN w.action = 'unpost' THEN w.comment END AS comment
+         FROM price_history h
+         LEFT JOIN documents d ON d.id = h.source_id
+         LEFT JOIN users u ON u.id = h.user_id
+         LEFT JOIN LATERAL (SELECT a.action, a.comment FROM audit_log a
+                            WHERE a.entity = 'documents' AND a.entity_id = d.id AND a.action IN ('post', 'unpost')
+                            ORDER BY abs(extract(epoch FROM a.at - h.at)) LIMIT 1) w ON true
+         WHERE h.product_id = $1 AND h.old_price <> h.new_price",
     )
+    .bind(product_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+#[derive(sqlx::FromRow)]
+pub struct RevalueUnpost {
+    pub at: DateTime<Utc>,
+    pub doc_id: Uuid,
+    pub number: Option<i32>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub comment: Option<String>,
+}
+
+/// Отмены переоценок, которые цену товара не изменили (после них её меняли): движений у переоценки нет, и в истории
+/// такая отмена пропадала (замечание 437).
+pub async fn quiet_revalue_unposts(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    product_id: Uuid,
+) -> AppResult<Vec<RevalueUnpost>> {
+    Ok(sqlx::query_as(
+        "SELECT a.at, d.id AS doc_id, d.number, u.first_name, u.last_name, a.comment
+         FROM documents d
+         JOIN audit_log a ON a.entity = 'documents' AND a.entity_id = d.id AND a.action = 'unpost'
+         LEFT JOIN users u ON u.id = a.user_id
+         WHERE d.store_id = $1 AND d.doc_type = 'revalue'
+           AND EXISTS (SELECT 1 FROM document_lines l JOIN skus k ON k.id = l.sku_id
+                       WHERE l.document_id = d.id AND k.product_id = $2)
+           AND NOT EXISTS (SELECT 1 FROM price_history h
+                           WHERE h.source_id = d.id AND h.product_id = $2
+                             AND a.id = (SELECT n.id FROM audit_log n
+                                         WHERE n.entity = 'documents' AND n.entity_id = d.id
+                                           AND n.action IN ('post', 'unpost')
+                                         ORDER BY abs(extract(epoch FROM n.at - h.at)) LIMIT 1))",
+    )
+    .bind(store_id)
+    .bind(product_id)
     .fetch_all(conn)
     .await?)
 }

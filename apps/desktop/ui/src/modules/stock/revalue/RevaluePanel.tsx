@@ -17,7 +17,9 @@ import {
   numberField,
   parseMoneyField,
   useNumbers,
+  formatCount,
   plural,
+  scrollToFirstError,
   type SizeRow,
   ProductResult,
   ProductSearch,
@@ -243,7 +245,7 @@ export function RevaluePanel({
     }
     const c = await api.product(session, b.product_id);
     const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
-    if (!p || p.skus.every((s) => s.qty === 0)) return setError(tr("revalue.zero_stock", { c: c.name }));
+    if (!p || p.skus.every((s) => s.qty <= 0)) return setError(tr("revalue.zero_stock", { c: c.name }));
     setProduct(p);
   };
   // Скан, пришедший до открытия панели, уже обработан страницей.
@@ -265,7 +267,9 @@ export function RevaluePanel({
   // Наценка и «ниже закупочной» — от последней закупочной; средняя себестоимость остатка — отдельной строкой (замечание 7 к b1.2).
   const cost = product?.last_cost ?? null;
   const avgCost = product?.avg_cost ?? null;
-  const below = seeCost && cost !== null && newPrice !== null && newPrice < cost;
+  // Одна строка под ценой: неверная цена — ошибка, и сравнивать её с закупочной незачем (замечание 410).
+  const priceNote = numberError(price, mr) ?? priceErr;
+  const below = priceNote === null && seeCost && cost !== null && newPrice !== null && newPrice > 0 && newPrice < cost;
   const bp = parseBp(pct);
 
   const addPhoto = async (f: File) => {
@@ -284,14 +288,20 @@ export function RevaluePanel({
   const submit = () => {
     setError(null);
     if (!product) return setError(tr("common.find_product"));
-    if (priceErr) return setError(priceErr);
-    if (numberError(price, mr)) return;
-    if (newPrice === null) return setError(tr("revalue.enter_new_price"));
+    // Ошибка — под новой ценой, курсор — в неё (замечания 406, 407).
+    if (priceErr || numberError(price, mr)) return scrollToFirstError();
+    if (newPrice === null) {
+      setPriceErr(tr("revalue.enter_new_price"));
+      return scrollToFirstError();
+    }
     // Изменение больше ±100 % — «Точно?» (замечание 2 к b1.3).
     const change = oldPrice > 0 ? ((newPrice - oldPrice) * 100) / oldPrice : 0;
     if (Math.abs(change) > 100 && !bigChecked.current) return setAskBig(Math.round(change));
     bigChecked.current = false;
-    if (!reason) return setReasonErr(tr("kit.choose_reason"));
+    if (!reason) {
+      setReasonErr(tr("kit.choose_reason"));
+      return scrollToFirstError();
+    }
     onSave(edit, {
       product_id: product.product_id,
       name: product.name,
@@ -309,7 +319,7 @@ export function RevaluePanel({
   const rows: SizeRow[] = (product?.skus ?? []).filter((s) => !view || s.sku_id in qty).map((s) => ({
     key: s.sku_id,
     size: s.size_label ?? "—",
-    stock: `${s.qty} ${plural(s.qty, FORMS)}`,
+    stock: `${formatCount(s.qty)} ${plural(s.qty, FORMS)}`,
     barcode: s.barcode ?? "—",
     ntin: "—",
     qty: qty[s.sku_id] ?? 0,
@@ -335,12 +345,8 @@ export function RevaluePanel({
         disabled: uploading,
         onClick: submit,
       }}
+      error={error}
     >
-      {error && (
-        <span className="uk-cf__error" role="alert">
-          {error}
-        </span>
-      )}
       {!product && !edit ? (
         <PanelSection title={tr("common.find_product")}>
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}
@@ -358,7 +364,7 @@ export function RevaluePanel({
               return (
                 <ProductResult
                   name={p.name}
-                  meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("common.in_stock_left", { left, left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
+                  meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("common.in_stock_left", { left: formatCount(left), left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
                   sizes={p.skus
                     .filter((s) => s.qty > 0)
                     .map((s) => ({
@@ -438,7 +444,7 @@ export function RevaluePanel({
             <SizeTable rows={rows} qtyHead={tr("kit.quantity")} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
           <PanelSection title={tr("revalue.new_price")}>
-            <div className="uk-rv-price">
+            <div className="uk-rv-price" data-field-error={!view && priceNote ? "" : undefined}>
               <span className="uk-rv-price__old">
                 {tr("common.now")} <strong>{formatMoney(oldPrice)}</strong>
               </span>
@@ -451,6 +457,7 @@ export function RevaluePanel({
                   className="uk-rv-price__new"
                   aria-label={tr("revalue.new_price")}
                   aria-invalid={priceErr ? true : undefined}
+                  showError={false}
                   value={price}
                   readOnly={view}
                   onChange={(v) => {
@@ -487,19 +494,24 @@ export function RevaluePanel({
                 <span>{tr("revalue.price_whole_product")} {zeroSizes.join(", ")}</span>
               </div>
             )}
-            {priceErr && !view && (
-              <span className="uk-sp__err uk-sp__err--block" role="alert">
-                {priceErr}
-              </span>
-            )}
-            {below && !view && (
-              <span className="uk-sp__warn" role="status">
-                {tr("common.below_cost_by")} {formatMoney((cost ?? 0) - (newPrice ?? 0))}
-              </span>
+            {!view && (
+              <div className="uk-rv-note">
+                {priceNote ? (
+                  <span className="uk-sp__err uk-sp__err--block" role="alert">
+                    {priceNote}
+                  </span>
+                ) : (
+                  below && (
+                    <span className="uk-sp__warn" role="status">
+                      {tr("common.below_cost_by")} {formatMoney((cost ?? 0) - (newPrice ?? 0))}
+                    </span>
+                  )
+                )}
+              </div>
             )}
           </PanelSection>
           <PanelSection title={tr("kit.reason")}>
-            <div className="uk-wo-reasons" role="radiogroup" aria-label={tr("kit.reason")}>
+            <div className="uk-wo-reasons" role="radiogroup" aria-label={tr("kit.reason")} data-field-error={reasonErr ? "" : undefined}>
               {/* Проведённая — только выбранная причина (макет RevalueDone). */}
               {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
               {view

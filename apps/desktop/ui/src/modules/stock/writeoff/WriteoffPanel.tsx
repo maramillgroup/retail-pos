@@ -9,6 +9,7 @@ import {
   ProductSummary,
   FormPanel,
   SizeTable,
+  formatCount,
   plural,
   type SizeRow,
   ProductResult,
@@ -83,6 +84,8 @@ export function WriteoffPanel({
   const [card, setCard] = useState<ProductCard | null>(null);
   const [qty, setQty] = useState<Record<string, number>>(edit?.qty ?? (mode.kind === "add" && mode.scan ? { [mode.scan.skuId]: 1 } : {}));
   const [reason, setReason] = useState(edit?.reason_id ?? "");
+  /** «Укажите количество» — под таблицей размеров, исчезает после ввода (замечание 409). */
+  const [qtyErr, setQtyErr] = useState<string | null>(null);
   const [reasonErr, setReasonErr] = useState<string | null>(null);
   const [reasonTextErr, setReasonTextErr] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState(edit?.reason_text ?? "");
@@ -154,6 +157,7 @@ export function WriteoffPanel({
   // другой товар — подсказка; неизвестный код — сообщение.
   const scan = async (code: string) => {
     setError(null);
+    setQtyErr(null);
     let b;
     try {
       b = await api.barcode(session, code);
@@ -173,7 +177,7 @@ export function WriteoffPanel({
     setQty((q) => {
       const n = q[b.sku_id] ?? 0;
       if (n + 1 > left) {
-        setError(tr("writeoff.size_limit", { n: size, left }));
+        setError(tr("writeoff.size_limit", { n: size, left: formatCount(left) }));
         return q;
       }
       return { ...q, [b.sku_id]: n + 1 };
@@ -207,7 +211,10 @@ export function WriteoffPanel({
     setError(null);
     if (!product) return setError(tr("writeoff.find_and_choose"));
     if (badQty.size > 0) return scrollToFirstError();
-    if (total === 0) return setError(tr("writeoff.qty_one_size"));
+    if (total === 0) {
+      setQtyErr(tr("writeoff.qty_one_size"));
+      return scrollToFirstError();
+    }
     if (!reason) {
       setReasonErr(tr("kit.choose_reason"));
       return scrollToFirstError();
@@ -239,16 +246,24 @@ export function WriteoffPanel({
       key: s.sku_id,
       size: s.size_label ?? "—",
       // Остаток — сейчас: если его стало меньше, чем в списании, видно сразу (ADR-0019 п. 1).
-      stock: `${left} ${plural(left, FORMS)}`,
+      stock: `${formatCount(left)} ${plural(left, FORMS)}`,
       barcode: s.barcode ?? "—",
       ntin: "—",
       qty: n,
       // Больше остатка — можно: число не урезается, под ним «Не хватает N», а «Провести» в документе неактивна
       // (ADR-0019 п. 1; замечание 4 к b1.3).
-      off: left === 0 && n === 0,
-      warn: n > left ? tr("writeoff.not_enough", { left: n - left }) : undefined,
-      onQty: view ? undefined : (v) => setQty((q) => ({ ...q, [s.sku_id]: v })),
-      onInvalid: (bad) => setBadQty((b) => (bad === b.has(s.sku_id) ? b : bad ? new Set([...b, s.sku_id]) : new Set([...b].filter((k) => k !== s.sku_id)))),
+      off: left <= 0 && n === 0,
+      warn: n > 0 && n > left ? tr("writeoff.not_enough", { left: n - Math.max(0, left) }) : undefined,
+      onQty: view
+        ? undefined
+        : (v) => {
+            setQty((q) => ({ ...q, [s.sku_id]: v }));
+            setQtyErr(null);
+          },
+      onInvalid: (bad) => {
+        if (bad) setQtyErr(null);
+        setBadQty((b) => (bad === b.has(s.sku_id) ? b : bad ? new Set([...b, s.sku_id]) : new Set([...b].filter((k) => k !== s.sku_id))));
+      },
     };
   });
   const shown = (k: string) => !sizeView.hidden.includes(k);
@@ -271,12 +286,8 @@ export function WriteoffPanel({
         disabled: uploading,
         onClick: submit,
       }}
+      error={error}
     >
-      {error && (
-        <span className="uk-cf__error" role="alert">
-          {error}
-        </span>
-      )}
       {!product && !edit ? (
         <PanelSection title={tr("common.find_product")}>
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}
@@ -294,7 +305,7 @@ export function WriteoffPanel({
               return (
                 <ProductResult
                   name={p.name}
-                  meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("common.in_stock_left", { left, left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
+                  meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("common.in_stock_left", { left: formatCount(left), left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
                   sizes={p.skus
                     .filter((s) => s.qty > 0)
                     .map((s) => ({
@@ -374,10 +385,10 @@ export function WriteoffPanel({
               />
             }
           >
-            <SizeTable rows={rows} qtyHead={view ? tr("writeoff.written_off") : tr("writeoff.write_off")} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
+            <SizeTable rows={rows} note={qtyErr} qtyHead={view ? tr("writeoff.written_off") : tr("writeoff.write_off")} showStock={shown("stock")} showBarcode={shown("barcode")} showNtin={shown("ntin")} />
           </PanelSection>
           <PanelSection title={tr("kit.reason")}>
-            <div className="uk-wo-reasons" role="radiogroup" aria-label={tr("kit.reason")}>
+            <div className="uk-wo-reasons" role="radiogroup" aria-label={tr("kit.reason")} data-field-error={reasonErr ? "" : undefined}>
               {/* Проведённое — только выбранная причина (макет WriteoffDone). */}
               {/* Проведённый документ — причина текстом-таблеткой, а не нажатой кнопкой (замечание 58 к b1.6). */}
               {view

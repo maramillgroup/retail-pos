@@ -32,6 +32,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
+import { DocHeadPanel } from "../DocHeadPanel";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
@@ -144,6 +145,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
   const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [headPanel, setHeadPanel] = useState(false);
 
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
   const envRef = useRef(env);
@@ -163,8 +165,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const loadHistory = useCallback(async () => {
     try {
-      // Старые записи сверху, как в макете.
-      setHistory((await api.history(session, id)).sort((a, b) => a.at.localeCompare(b.at)));
+      // Новые записи сверху, как в истории товара (замечание 405): так отдаёт сервер.
+      setHistory(await api.history(session, id));
     } catch {
       setHistory([]);
     }
@@ -207,7 +209,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     try {
       const d = await api.saveDocument(session, "revaluations", id, toInput(d0, linesRef.current, version.current));
       version.current = d.version;
-      setDoc(d);
+      // Шапку изменили, пока шло сохранение, — остаётся набранное, оно уйдёт следующим.
+      setDoc((cur) => (cur && edits.current !== mine ? { ...d, doc_date: cur.doc_date, comment: cur.comment } : d));
       // История — сразу: что добавлено, убрано, изменено (замечание 237).
       void loadHistory();
       savedEdits.current = mine;
@@ -301,7 +304,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       try {
         const c = await api.product(session, pid);
         const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === pid);
-        if (!p || p.skus.every((s) => s.qty === 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
+        if (!p || p.skus.every((s) => s.qty <= 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
         setPanel({ kind: "add", scan: { product: p } });
       } catch {
         setNote(tr("revalue.open_product_failed"));
@@ -331,14 +334,14 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           if (g) return setPanel({ kind: "edit", group: g });
           const c = await api.product(session, b.product_id);
           const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
-          if (!p || p.skus.every((s) => s.qty === 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
+          if (!p || p.skus.every((s) => s.qty <= 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
           setPanel({ kind: "add", scan: { product: p } });
         } catch {
           setNote(tr("common.find_product_retry"));
         }
       })();
     },
-    editable && !dialog && !share,
+    editable && !dialog && !share && !headPanel,
   );
 
   const title = doc ? docTitle(INFO, doc.number) : INFO.title;
@@ -495,6 +498,15 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
+        // Дата и комментарий — там же, где у прихода (замечания 244, 411).
+        metaAction={
+          editable && (
+            <Button variant="text" onClick={() => setHeadPanel(true)} title={tr("stock.head_short")}>
+              <Icon name="pencil" size={14} strokeWidth={2} />
+              {tr("receipt.edit_head")}
+            </Button>
+          )
+        }
         saved={editable ? savedText : undefined}
         actions={
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
@@ -621,6 +633,18 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       after={
         <>
+          {headPanel && (
+            <DocHeadPanel
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={(h) => {
+                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+                touch();
+                setHeadPanel(false);
+              }}
+              onClose={() => setHeadPanel(false)}
+            />
+          )}
 {panel && (
         <RevaluePanel
           session={session}

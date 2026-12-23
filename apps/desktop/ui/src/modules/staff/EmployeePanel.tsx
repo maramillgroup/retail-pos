@@ -160,12 +160,8 @@ export function EmployeePanel({
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(initial)}
       primary={{ label: tr("kit.save"), disabled: busy, onClick: () => void save() }}
+      error={error}
     >
-      {error && (
-        <span className="uk-cf__error" role="alert">
-          {error}
-        </span>
-      )}
       {text(tr("staff.first_name"), "first", 60, { required: true })}
       {text(tr("staff.last_name"), "last", 60)}
       {text(tr("staff.position"), "position", 60, { placeholder: tr("staff.position_hint") })}

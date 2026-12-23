@@ -238,9 +238,9 @@ test.describe.serial("склад: приход, этикетки, списани
     await pair(page, "Receipt", "06-confirm-post");
     await shots(page, "08-receipt-posted");
 
-    // Проведённый приход по макету ReceiptDone: история — старые записи сверху, панель товара — только просмотр.
-    await expect(history.getByRole("row").nth(1)).toContainText("Создание");
-    await expect(history.getByRole("row").last()).toContainText("Проведение");
+    // Проведённый приход по макету ReceiptDone: история — новые записи сверху (замечание 405), панель товара — только просмотр.
+    await expect(history.getByRole("row").nth(1)).toContainText("Проведение");
+    await expect(history.getByRole("row").last()).toContainText("Создание");
     await pair(page, "ReceiptDone", "01-default");
     await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
     await pair(page, "ReceiptDone", "02-columns");
@@ -702,7 +702,7 @@ test.describe.serial("склад: приход, этикетки, списани
     // Черновик с жёлтой плашкой и строкой истории (ADR-0020 п. 2).
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
     await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d\.\d{4} в \d\d:\d\d: ошибка в количестве$/);
-    await expect(page.getByRole("table", { name: "История документа" }).getByRole("row").last()).toContainText("ошибка в количестве");
+    await expect(page.getByRole("table", { name: "История документа" }).getByRole("row").nth(1)).toContainText("ошибка в количестве");
     await shots(page, "13b-writeoff-unposted");
 
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
@@ -729,8 +729,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d\.\d{4} в \d\d:\d\d: ошибка в цене$/);
     const history = page.getByRole("table", { name: "История документа" });
     await expect(history.getByRole("row").filter({ hasText: "Печать этикеток" })).toContainText("5 этикеток");
-    await expect(history.getByRole("row").last()).toContainText("Отмена проведения");
-    await expect(history.getByRole("row").last()).toContainText("ошибка в цене");
+    await expect(history.getByRole("row").nth(1)).toContainText("Отмена проведения");
+    await expect(history.getByRole("row").nth(1)).toContainText("ошибка в цене");
     await shots(page, "13-receipt-unposted");
   });
 
@@ -1092,7 +1092,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
     await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d\.\d{4} в \d\d:\d\d: ошибка в цене$/);
-    await expect(page.getByRole("table", { name: "История документа" }).getByRole("row").last()).toContainText("ошибка в цене");
+    await expect(page.getByRole("table", { name: "История документа" }).getByRole("row").nth(1)).toContainText("ошибка в цене");
     // «Было» — цена товара сейчас: после отмены снова 35 000 и 22 000 ₸.
     const lines = page.getByRole("table", { name: "Позиции документа" });
     await expect(lines.getByRole("row").filter({ hasText: "Сапоги замша, серые" }).first()).toContainText("35 000 ₸");
