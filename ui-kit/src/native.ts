@@ -102,6 +102,13 @@ export async function savePdf(name: string, paper?: PrintPaper): Promise<boolean
   }
 }
 
+/** Где нажали «Поделиться» (CSS px окна): меню служб Mac открывается у этой кнопки, а не в углу окна (замечание 373). */
+let shareAnchor: [number, number, number, number] | null = null;
+export function rememberShareAnchor(el: Element | null) {
+  const r = el?.getBoundingClientRect();
+  shareAnchor = r ? [r.left, r.top, r.width, r.height] : null;
+}
+
 /**
  * «Поделиться» листом PDF (ADR-0044 п. 3): файл без окна и системное меню «Поделиться» (Mac — меню служб, Windows —
  * окно «Поделиться»). В браузере — окно печати (в нём «Сохранить как PDF»).
@@ -113,7 +120,7 @@ export async function sharePdf(name: string, paper?: PrintPaper): Promise<boolea
     return true;
   }
   try {
-    return (await t.invoke("share_pdf", { name, paper: paper ?? null })) as boolean;
+    return (await t.invoke("share_pdf", { name, paper: paper ?? null, at: shareAnchor })) as boolean;
   } catch (e) {
     throw new Error(typeof e === "string" ? e : "Не удалось поделиться — попробуйте ещё раз");
   }
@@ -127,7 +134,7 @@ export async function shareBytes(name: string, bytes: Uint8Array, mime: string):
     return true;
   }
   try {
-    return (await t.invoke("share_file", { name, data: Array.from(bytes) })) as boolean;
+    return (await t.invoke("share_file", { name, data: Array.from(bytes), at: shareAnchor })) as boolean;
   } catch (e) {
     throw new Error(typeof e === "string" ? e : "Не удалось поделиться — попробуйте ещё раз");
   }
