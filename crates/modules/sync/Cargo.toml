@@ -10,6 +10,7 @@ description = "Модуль sync: работа ПК без связи — жур
 [dependencies]
 i18n = { workspace = true }
 contracts = { workspace = true }
+module-auth = { workspace = true }
 platform = { workspace = true }
 axum = { workspace = true }
 sqlx = { workspace = true }

@@ -1191,6 +1191,8 @@ export const kk: Record<StringKey, string> = {
   "settings.pin_pad": "PIN-код терезесіндегі цифрлар",
   "settings.pin_pad_hint": "Сенсорлық экран үшін: растау терезелерінде дөңгелектердің астында — цифрлар. Тек осы компьютерде",
   "settings.pin_pad_show": "PIN-код терезесінде цифрларды көрсету",
+  "settings.offline_test": "Байланыс жоқтығын имитациялау",
+  "settings.offline_test_hint": "Тексеру үшін. Бағдарлама интернет жоқ сияқты жұмыс істейді. Тек осы компьютерде",
   "settings.unlink_computer": "Осы компьютерді ажырату",
   "settings.unlink_computer_question": "Осы компьютерді ажырату керек пе?",
   "settings.unlink_computer_text": "Компьютер «{storeName}» дүкеніне кірмейтін болады. Иесінің PIN-кодымен растаңыз.",

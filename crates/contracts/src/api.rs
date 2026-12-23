@@ -19,6 +19,8 @@ pub struct ApiError {
 pub struct Health {
     pub status: String,
     pub version: String,
+    /// Сервер разработки (`RETAIL_DEV_SERVER=1`): программе доступны средства проверки.
+    pub dev: bool,
 }
 
 /// Регистрация компьютера владельцем (ТЗ 4.3): e-mail и пароль владельца.

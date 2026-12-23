@@ -4,7 +4,7 @@ import { localApi, setPinPadInDialogs } from "@retail/ui-kit";
 
 import { connectLocalServer } from "./api/client";
 import { App } from "./app/App";
-import { installJournal } from "./app/journal";
+import { installJournal, journal } from "./app/journal";
 import { prefs } from "./app/prefs";
 
 // Журнал ошибок на компьютере — с первой секунды (замечание 74 к b1.2).
@@ -26,7 +26,7 @@ const root = document.getElementById("root");
 // Токен компьютера читается из хранилища ОС до первого экрана: иначе мелькнёт «Регистрация компьютера».
 // Сервер на ПК (ADR-0044 п. 1) — до первого экрана: первый запуск создаёт базу, пока виден экран загрузки.
 const boot = async () => {
-  const url = await localApi();
+  const url = await localApi((e) => journal("error", String(e)));
   if (url) connectLocalServer(url);
   await prefs.init();
 };

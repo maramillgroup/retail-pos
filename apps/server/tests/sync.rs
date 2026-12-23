@@ -7,14 +7,19 @@
 
 mod common;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use axum::Router;
+use axum::extract::Request;
 use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::IntoResponse;
+use axum::{Json, Router};
 use common::{TestDb, call, sign_in};
 use contracts::RoleCode;
 use contracts::sync::{BootstrapInput, PushInput, PushResult, Snapshot};
 use module_sync::local::{self, Upstream};
+use module_sync::net::Net;
 use module_sync::tables;
 use platform::http::BoxFuture;
 use platform::session::SessionKeys;
@@ -23,6 +28,7 @@ use retail_server::seed;
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{PgPool, Row};
+use tower::ServiceExt;
 use uuid::Uuid;
 
 const EMAIL: &str = "owner@sync.test";
@@ -563,6 +569,176 @@ async fn offline_notification_is_created_locally_and_not_duplicated_after_sync()
         .unwrap();
     assert_eq!(count(central.owner.clone()).await, here);
     assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+    central.drop().await;
+    local_db.drop().await;
+}
+
+/// Задача 442: имитация отсутствия связи. Выход закрыт — к серверу не уходит ни одного запроса, в том числе после
+/// перезапуска; включает только владелец; с рабочим сервером её нет; открыт — обмен обычным путём, без дублей.
+#[tokio::test]
+async fn offline_test_sends_nothing_until_switched_off() {
+    let central = TestDb::new().await;
+    let local_db = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let user = |r: RoleCode| s.users.iter().find(|u| u.role == r).unwrap();
+    let o = user(RoleCode::Owner);
+    let (device, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+
+    // Сервер учёта по сети: считает запросы; `dev` — назвал ли он себя сервером разработки.
+    let hits = Arc::new(AtomicUsize::new(0));
+    let dev = Arc::new(AtomicBool::new(false));
+    let (count, is_dev) = (hits.clone(), dev.clone());
+    let served = capp
+        .clone()
+        .layer(axum::middleware::from_fn(move |req: Request, next: Next| {
+            count.fetch_add(1, Ordering::SeqCst);
+            let health = req.uri().path() == "/api/v1/core/health";
+            let dev = is_dev.load(Ordering::SeqCst);
+            async move {
+                if health {
+                    return Json(json!({ "status": "ok", "version": "0", "dev": dev })).into_response();
+                }
+                next.run(req).await
+            }
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+
+    // Сервер ПК; `open` — запуск программы: состояние читается из файла.
+    let file = std::env::temp_dir().join(format!("net-{}.json", Uuid::now_v7()));
+    let state = {
+        let url = std::env::var("TEST_APP_DATABASE_URL").unwrap();
+        let name: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(&local_db.owner)
+            .await
+            .unwrap();
+        let opts = url.parse::<PgConnectOptions>().unwrap().database(&name);
+        let pool = PgPoolOptions::new()
+            .max_connections(5)
+            .connect_with(opts.options([("retail.node", "local")]))
+            .await
+            .unwrap();
+        let keys = SessionKeys::new(b"local-secret-local-secret-local-secret".to_vec(), 12);
+        retail_server::state(Db::from_pool(pool), keys)
+    };
+    let open = || {
+        let net = Net::open(&file);
+        let origins = ["tauri://localhost".to_owned()];
+        let app = retail_server::local_app(state.clone(), &origins, local_db.owner.clone(), net.clone());
+        (app, net)
+    };
+    let (lapp, net) = open();
+    let send = async |net: &Net| {
+        let up = local::upstream_of(&local_db.owner, net).await.unwrap().unwrap();
+        local::push_all(&local_db.owner, &up).await
+    };
+    let test_of = async |app: &Router| {
+        call(app, "GET", "/api/v1/sync/local/offline-test", &[], None)
+            .await
+            .body
+    };
+
+    let linked = call(
+        &lapp,
+        "POST",
+        "/api/v1/sync/local/bootstrap",
+        &[],
+        Some(json!({ "upstream": upstream, "device_token": device })),
+    )
+    .await;
+    assert_eq!(linked.status, StatusCode::OK, "{:?}", linked.body);
+
+    // Окну программы ответы доступны (CORS): без этого связь с базой ПК не работала.
+    let req = Request::builder()
+        .uri("/api/v1/sync/local/status")
+        .header("origin", "tauri://localhost")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = lapp.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.headers()["access-control-allow-origin"], "tauri://localhost");
+
+    let login = async |app: &Router, u: &seed::SeededUser, pin: &str| {
+        let r = call(
+            app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", &device)],
+            Some(json!({ "user_id": u.user_id, "pin": pin })),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        format!("Bearer {}", r.body["session_token"].as_str().unwrap())
+    };
+    let owner = login(&lapp, o, PIN).await;
+    let start = "/api/v1/sync/local/offline-test/start";
+
+    // Рабочий сервер: переключателя нет, закрыть выход нельзя.
+    send(&net).await.unwrap();
+    assert_eq!(test_of(&lapp).await, json!({ "available": false, "on": false }));
+    assert_eq!(
+        post(&lapp, &owner, start, json!({})).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    // Сервер разработки: включает владелец, а управляющий и продавец — нет.
+    dev.store(true, Ordering::SeqCst);
+    send(&net).await.unwrap();
+    assert_eq!(test_of(&lapp).await, json!({ "available": true, "on": false }));
+    for role in [RoleCode::Manager, RoleCode::Seller] {
+        let u = user(role);
+        let auth = login(&lapp, u, &u.temporary_pin).await;
+        assert_eq!(post(&lapp, &auth, start, json!({})).await.status, StatusCode::FORBIDDEN);
+    }
+    let on = post(&lapp, &owner, start, json!({})).await;
+    assert_eq!(on.body, json!({ "available": true, "on": true }), "{:?}", on.status);
+
+    // Работа идёт, наружу — ни одного запроса; то же после перезапуска программы.
+    let before = hits.load(Ordering::SeqCst);
+    let shift = post(
+        &lapp,
+        &owner,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 1_000_000 }),
+    )
+    .await;
+    assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
+    assert!(send(&net).await.is_err());
+    let (lapp, net) = open();
+    assert_eq!(test_of(&lapp).await, json!({ "available": true, "on": true }));
+    assert!(send(&net).await.is_err());
+    let again = call(
+        &lapp,
+        "POST",
+        "/api/v1/sync/local/bootstrap",
+        &[],
+        Some(json!({ "upstream": upstream, "device_token": device })),
+    )
+    .await;
+    assert_ne!(again.status, StatusCode::OK);
+    local::spawn_pusher(local_db.owner.clone(), net.clone());
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    assert_eq!(hits.load(Ordering::SeqCst), before, "запрос ушёл на сервер");
+    let st = local::status(&local_db.owner).await.unwrap();
+    assert!(!st.online && st.offline_since.is_some() && st.pending > 0, "{st:?}");
+
+    // Выключили — отправка в фоне сразу досылает всё сама.
+    let off = post(&lapp, "", "/api/v1/sync/local/offline-test/stop", json!({})).await;
+    assert_eq!(off.body, json!({ "available": true, "on": false }));
+    let mut left = 50;
+    loop {
+        let st = local::status(&local_db.owner).await.unwrap();
+        if st.online && st.pending == 0 {
+            break;
+        }
+        assert!(left > 0, "не отправлено: {st:?}");
+        left -= 1;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+
+    std::fs::remove_file(&file).ok();
     central.drop().await;
     local_db.drop().await;
 }

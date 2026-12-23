@@ -22,7 +22,8 @@ import {
   type SystemPrinter,
   priceDecimals,
 } from "@retail/ui-kit";
-import { api, type CompanyView, type ReceiptSettings, type UnitView } from "../../api/client";
+import { api, isLocalServer, type CompanyView, type OfflineTest, type ReceiptSettings, type UnitView } from "../../api/client";
+import { recheckLink, useLink } from "../../api/link";
 import { sizeOf, useReceiptLook } from "../pos/receiptLook";
 import { prefs, type AfterPay } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
@@ -39,10 +40,12 @@ export function SettingsSection({
   onLock,
   onNumbers,
   onUnlink,
+  owner,
   storeName,
 }: {
   session: string;
   permissions: string[];
+  owner: boolean;
   onLock: (reason: string | null) => void;
   onNumbers: (n: NumberSettings) => void;
   onUnlink: (revoked?: boolean) => Promise<void>;
@@ -60,7 +63,7 @@ export function SettingsSection({
   // владельца (замечание 303).
   const page =
     hash.startsWith("#/settings/sync") && company ? (
-      <SyncPage session={session} roles={roles} storeName={storeName} onUnlink={onUnlink} />
+      <SyncPage session={session} owner={owner} roles={roles} storeName={storeName} onUnlink={onUnlink} />
     ) : hash.startsWith("#/settings/print") ? (
       <PrintPage session={session} roles={roles} company={company} />
     ) : hash.startsWith("#/settings/roles") && roles ? (
@@ -198,8 +201,34 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
   );
 }
 
+/** «Имитация отсутствия связи» (задача 442): только владельцу и только с сервером разработки; работает и без связи. */
+function OfflineTestRow({ session }: { session: string }) {
+  const [test, setTest] = useState<OfflineTest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { offline } = useLink();
+  useEffect(() => {
+    api.offlineTest().then(setTest, () => undefined);
+  }, [offline]);
+  if (!test?.available) return null;
+  const toggle = async () => {
+    setError(null);
+    try {
+      setTest(await (test.on ? api.stopOfflineTest() : api.startOfflineTest(session)));
+      // Сервер ПК проверяет связь сразу — индикатор обновляется следом.
+      window.setTimeout(recheckLink, 700);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tr("common.save_failed"));
+    }
+  };
+  return (
+    <SettingsRow label={tr("settings.offline_test")} htmlFor="offline-test" hint={tr("settings.offline_test_hint")} error={error}>
+      <Checkbox id="offline-test" label={tr("settings.offline_test")} checked={test.on} onChange={() => void toggle()} />
+    </SettingsRow>
+  );
+}
+
 /** «Настройки › Связь и копии»: «Отвязать этот компьютер» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
-function SyncPage({ session, roles, storeName, onUnlink }: { session: string; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
+function SyncPage({ session, owner, roles, storeName, onUnlink }: { session: string; owner: boolean; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
   const [ask, setAsk] = useState(false);
   const [pinPad, setPinPad] = useState(() => prefs.pinPad());
   return (
@@ -218,6 +247,7 @@ function SyncPage({ session, roles, storeName, onUnlink }: { session: string; ro
             }}
           />
         </SettingsRow>
+        {owner && isLocalServer() && <OfflineTestRow session={session} />}
         <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>
             {tr("settings.unlink_computer")}

@@ -124,6 +124,7 @@ async fn health() -> Json<Health> {
     Json(Health {
         status: "ok".into(),
         version: env!("CARGO_PKG_VERSION").into(),
+        dev: std::env::var("RETAIL_DEV_SERVER").is_ok_and(|v| v == "1"),
     })
 }
 
