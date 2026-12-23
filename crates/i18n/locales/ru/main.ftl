@@ -378,6 +378,7 @@ price-decimals = Знаков у цены — 0, 1 или 2
 price-rounding = Округление цены — до 1, 10 или 100 ₸
 receipt-footer-length = Текст внизу чека — до 200 знаков
 receipt-text-size = Размер текста — мелкий, обычный или крупный
+print-settings-unknown = Неизвестное значение в настройках печати
 date-time-format = %d.%m в %H:%M
 
 ## core/support.rs

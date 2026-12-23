@@ -5,7 +5,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use contracts::Permission;
 use contracts::api::{
-    FileRef, Health, NumberSettings, ReceiptSettings, SupportInfo, SupportLogInput, UserPref, UserPrefInput,
+    FileRef, Health, NumberSettings, PrintSettings, ReceiptSettings, SupportInfo, SupportLogInput, UserPref,
+    UserPrefInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -37,6 +38,13 @@ pub fn routes() -> Routes {
             "/settings/receipt",
             Access::Permission(Permission::SettingsCompany),
             save_receipt,
+        )
+        // Этикетки, метки и документы на А4 (ADR-0049): читает окно печати, меняет право «Компания».
+        .get("/settings/print", Access::Session, get_print)
+        .post(
+            "/settings/print",
+            Access::Permission(Permission::SettingsCompany),
+            save_print,
         )
         .get("/support", Access::Device, support_info)
         .post("/support/logs", Access::Device, support_log)
@@ -136,6 +144,25 @@ async fn download(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> 
         ],
         bytes,
     ))
+}
+
+async fn get_print(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<PrintSettings>> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let p = settings::print(&mut tx).await?;
+    tx.commit().await?;
+    Ok(Json(p))
+}
+
+async fn save_print(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(p): Json<PrintSettings>,
+) -> AppResult<Json<PrintSettings>> {
+    let by = ctx.user()?;
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    settings::save_print(&mut tx, ctx.tenant_id, &p, by).await?;
+    tx.commit().await?;
+    Ok(Json(p))
 }
 
 async fn get_receipt(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<ReceiptSettings>> {

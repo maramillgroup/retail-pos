@@ -15,4 +15,8 @@ confirmed_by: string, comment: string | null,
 /**
  * Сколько этикеток напечатано — у `print`; в «Комментарии» показывается «5 пар» (макет ReceiptDone).
  */
-labels: number | null, };
+labels: number | null, 
+/**
+ * На какой принтер — у `print`; окно печати системы принтер не сообщает, тогда пусто.
+ */
+printer: string | null, };

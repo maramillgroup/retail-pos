@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use contracts::Permission;
-use contracts::stock::{HistoryEntry, LabelFields, LabelItem, LabelSize, StockProduct, StockSku};
+use contracts::stock::{HistoryEntry, LabelFields, LabelItem, LabelSize, LabelsPrinted, StockProduct, StockSku};
 use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use uuid::Uuid;
@@ -86,6 +86,12 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<HistoryEntry
             confirmed_by: h.confirmed_by,
             comment: h.comment,
             labels: h.labels,
+            printer: h
+                .changes
+                .as_ref()
+                .and_then(|c| c.get("printer"))
+                .and_then(|x| x.as_str())
+                .map(str::to_owned),
         })
         .collect())
 }
@@ -293,10 +299,7 @@ async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) ->
         .collect())
 }
 
-/// Виды этикеток и поля (ADR-0025); ключ настроек магазина — по магазину.
-const LABEL_KINDS: [&str; 8] = [
-    "classic", "bigPrice", "box", "promo", "showcase", "shop", "compact", "mini",
-];
+/// Поля этикеток (ADR-0025); ключ настроек магазина — по магазину.
 const LABEL_FIELDS: [&str; 11] = [
     "shop", "name", "sku", "color", "mat", "maker", "season", "size", "range", "place", "code",
 ];
@@ -316,7 +319,7 @@ pub async fn label_fields(db: &Db, ctx: &Ctx) -> AppResult<Vec<LabelFields>> {
 
 /// Запомнить поля вида для магазина (ADR-0025 п. 5).
 pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult<Vec<LabelFields>> {
-    if !LABEL_KINDS.contains(&f.kind.as_str()) {
+    if !module_core::settings::LABEL_KINDS.contains(&f.kind.as_str()) {
         return Err(AppError::Validation(i18n::tr("label-kind-unknown").into()));
     }
     if let Some(bad) = f.fields.iter().find(|x| !LABEL_FIELDS.contains(&x.as_str())) {
@@ -350,7 +353,7 @@ pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult
 }
 
 /// «Этикетки напечатаны» у прихода или переоценки; печать пишется в аудит.
-pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> AppResult<()> {
+pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, p: &LabelsPrinted) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let t = docs::lock(&mut tx, id)
         .await?
@@ -361,6 +364,8 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> Ap
     if h.status != "posted" {
         return Err(AppError::Validation(i18n::tr("labels-after-posting").into()));
     }
+    let printer = p.printer.as_deref().map(str::trim).filter(|x| !x.is_empty());
+    let printer: Option<String> = printer.map(|x| x.chars().take(100).collect());
     docs::set_labels_printed(&mut tx, id, now_micros()).await?;
     record(
         &mut tx,
@@ -368,7 +373,7 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, count: i32) -> Ap
         id,
         Action::Print,
         Confirmed::None,
-        serde_json::json!({ "labels": count }),
+        serde_json::json!({ "labels": p.count, "printer": printer }),
         None,
     )
     .await?;

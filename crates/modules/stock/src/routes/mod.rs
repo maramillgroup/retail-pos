@@ -454,6 +454,6 @@ async fn labels_printed(
     Path(id): Path<Uuid>,
     Json(b): Json<LabelsPrinted>,
 ) -> AppResult<StatusCode> {
-    lookup::mark_labels_printed(&s.db, &ctx, id, b.count).await?;
+    lookup::mark_labels_printed(&s.db, &ctx, id, &b).await?;
     Ok(StatusCode::NO_CONTENT)
 }

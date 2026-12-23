@@ -192,6 +192,51 @@ impl Default for ReceiptSettings {
     }
 }
 
+/// «Настройки › Печать»: «Этикетки и метки» и «Документы на А4» (ADR-0049) — общие для магазина. Принтеры и размер
+/// этикеток в принтере — настройка компьютера.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct PrintSettings {
+    /// Вид этикетки по умолчанию: `classic`, `bigPrice`, `box`, `promo`, `showcase`, `shop`, `compact`, `mini`.
+    pub label_kind: String,
+    /// После проведения прихода: `ask` — открыть окно печати, `print` — печатать сразу, `skip` — ничего.
+    pub after_receipt: String,
+    /// Цена на этикетке: `sale` — текущая с учётом акции, `normal` — обычная.
+    pub label_price: String,
+    /// Название магазина на этикетке любого вида.
+    pub label_shop: bool,
+    /// Вид метки места по умолчанию: `58x40` или `100x70`.
+    pub place_kind: String,
+    /// Описание места на метке; код места на метке всегда.
+    pub place_desc: bool,
+    /// Штрихкод места на метке.
+    pub place_barcode: bool,
+    /// Логотип и реквизиты магазина в шапке документа.
+    pub logo: bool,
+    /// Строки для подписей «Сдал / Принял».
+    pub signatures: bool,
+    /// Поля листа: `normal`, `narrow`, `binding`.
+    pub margins: String,
+}
+
+impl Default for PrintSettings {
+    fn default() -> Self {
+        PrintSettings {
+            label_kind: "classic".into(),
+            after_receipt: "ask".into(),
+            label_price: "sale".into(),
+            label_shop: false,
+            place_kind: "58x40".into(),
+            place_desc: true,
+            place_barcode: true,
+            logo: true,
+            signatures: true,
+            margins: "normal".into(),
+        }
+    }
+}
+
 /// Записать настройку; `value` пусто — удалить.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

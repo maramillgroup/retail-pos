@@ -3,6 +3,7 @@ import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import type { ApiError } from "./generated/ApiError";
 import type { NumberSettings } from "./generated/NumberSettings";
+import type { PrintSettings } from "./generated/PrintSettings";
 import type { ReceiptSettings } from "./generated/ReceiptSettings";
 import type { CompanyInput } from "./generated/CompanyInput";
 import type { CompanyView } from "./generated/CompanyView";
@@ -109,7 +110,7 @@ import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
 import { lang, tr } from "../i18n";
 
-export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   Confirmation,
   DocumentInput,
@@ -358,6 +359,9 @@ export const api = {
   /** Чек магазина: текст внизу, размер текста, логотип (замечание 376). */
   receiptSettings: (session: string) => request<ReceiptSettings>("GET", "/core/settings/receipt", { session }),
   saveReceiptSettings: (session: string, r: ReceiptSettings) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
+  /** Этикетки, метки и документы на А4 — для магазина (ADR-0049). */
+  printSettings: (session: string) => request<PrintSettings>("GET", "/core/settings/print", { session }),
+  savePrintSettings: (session: string, p: PrintSettings) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
   company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
   saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */

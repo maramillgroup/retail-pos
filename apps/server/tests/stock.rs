@@ -806,10 +806,22 @@ async fn search_history_and_labels_for_screens() {
         &app,
         &seller,
         &format!("/api/v1/stock/documents/{receipt}/labels-printed"),
-        json!({ "count": 5 }),
+        json!({ "count": 5, "printer": " Xprinter 58 " }),
     )
     .await;
     assert_eq!(printed.status, StatusCode::NO_CONTENT, "{:?}", printed.body);
+    // В истории — сколько этикеток и на какой принтер (ADR-0049).
+    let hist = get(&app, &owner, &format!("/api/v1/stock/documents/{receipt}/history")).await;
+    assert_eq!(
+        (
+            hist.body[0]["action"].as_str(),
+            hist.body[0]["labels"].as_i64(),
+            hist.body[0]["printer"].as_str()
+        ),
+        (Some("print"), Some(5), Some("Xprinter 58")),
+        "{:?}",
+        hist.body
+    );
     let list = get(&app, &owner, "/api/v1/stock/receipts").await;
     assert_eq!(list.body["rows"][0]["labels_printed"].as_bool(), Some(true));
 
@@ -5268,5 +5280,46 @@ async fn receipt_settings_footer_size_logo() {
     )
     .await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    t.drop().await;
+}
+
+/// «Настройки › Печать» (ADR-0049): этикетки, метки и документы на А4 — общие для магазина; читают все, меняет только
+/// право «Компания»; неизвестное значение — ошибка.
+#[tokio::test]
+async fn print_settings_labels_and_a4() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let url = "/api/v1/core/settings/print";
+    let d = get(&app, &seller, url).await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    let default = json!({
+        "label_kind": "classic", "after_receipt": "ask", "label_price": "sale", "label_shop": false,
+        "place_kind": "58x40", "place_desc": true, "place_barcode": true,
+        "logo": true, "signatures": true, "margins": "normal"
+    });
+    assert_eq!(d.body, default);
+    let mut next = default.clone();
+    next["label_kind"] = json!("bigPrice");
+    next["margins"] = json!("binding");
+    next["place_kind"] = json!("100x70");
+    let saved = post(&app, &owner, url, next.clone()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(get(&app, &seller, url).await.body, next);
+    for (key, value) in [
+        ("label_kind", "huge"),
+        ("after_receipt", "later"),
+        ("label_price", "none"),
+        ("place_kind", "100x50"),
+        ("margins", "wide"),
+    ] {
+        let mut bad = default.clone();
+        bad[key] = json!(value);
+        let r = post(&app, &owner, url, bad).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
+    }
+    assert_eq!(post(&app, &seller, url, default).await.status, StatusCode::FORBIDDEN);
     t.drop().await;
 }

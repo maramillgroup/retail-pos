@@ -76,6 +76,40 @@ pub async fn save_receipt(
     Ok(r)
 }
 
+/// «Этикетки и метки», «Документы на А4» магазина (ADR-0049); не задано — значения по умолчанию.
+pub async fn print(conn: &mut PgConnection) -> AppResult<contracts::api::PrintSettings> {
+    Ok(get(conn, PRINT)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default())
+}
+
+/// Записать настройки печати: каждое значение — из своего перечня.
+pub async fn save_print(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    p: &contracts::api::PrintSettings,
+    by: Uuid,
+) -> AppResult<()> {
+    let known = LABEL_KINDS.contains(&p.label_kind.as_str())
+        && ["ask", "print", "skip"].contains(&p.after_receipt.as_str())
+        && ["sale", "normal"].contains(&p.label_price.as_str())
+        && ["58x40", "100x70"].contains(&p.place_kind.as_str())
+        && ["normal", "narrow", "binding"].contains(&p.margins.as_str());
+    if !known {
+        return Err(platform::AppError::Validation(
+            i18n::tr("print-settings-unknown").into(),
+        ));
+    }
+    let v = serde_json::to_value(p).map_err(|e| platform::AppError::Internal(e.to_string()))?;
+    put(conn, tenant_id, PRINT, &v, by).await
+}
+
+/// Виды этикеток (ADR-0025).
+pub const LABEL_KINDS: [&str; 8] = [
+    "classic", "bigPrice", "box", "promo", "showcase", "shop", "compact", "mini",
+];
+const PRINT: &str = "print";
 const RECEIPT: &str = "receipt";
 const NUMBERS: &str = "numbers";
 
