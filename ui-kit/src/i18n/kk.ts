@@ -161,7 +161,7 @@ export const kk: Record<KitKey, string> = {
   "kit.columns_hint": "Бағандар: көрсету, жасыру, реті",
   "kit.always_shown": "әрқашан көрсетіледі",
   "kit.rows_per_page": "Беттегі жол саны",
-  "kit.by_default": "Әдепкі",
+  "kit.reset_view": "Бастапқы түрін қайтару",
   "kit.search": "Іздеу",
   "kit.more_hint": "Тағы: сүзгілер, бағандар, бөлісу",
   "kit.filters_count": "Сүзгілер · {filterCount}",

@@ -2,24 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SelectBox,
   Button,
-  ColumnsMenu,
   DataTable,
   FilterField,
   FilterPanel,
   FoundLine,
   Pager,
   PlusButton,
+  formatMoney,
   plural,
   todayIso,
-  type Column,
   sortRows,
   ListScreen,
   filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
+import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
-import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { PlacePanel, RackPanel } from "./PlacePanels";
@@ -37,6 +36,8 @@ const PAIRS: [string, string, string] = trForms("common.pair_forms");
 const GOODS: [string, string][] = [
   ["with", tr("places.with_goods")],
   ["empty", tr("places.empty")],
+  // Убранные места: открыть и вернуть в работу (замечание 412).
+  ["unused", tr("places.unused")],
 ];
 const COUNTED: [string, string][] = [
   ["stale", tr("places.not_checked_30")],
@@ -60,6 +61,8 @@ export function Places({ env }: { env: StockEnv }) {
   const canEdit = can(env, "stock.places.manage");
   const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => NONE);
   const [draft, setDraft] = useState<Filters>(filters);
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => setDraft(filters), [filters]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<PlaceList | null>(null);
@@ -111,26 +114,19 @@ export function Places({ env }: { env: StockEnv }) {
     return () => window.clearTimeout(t);
   }, [note]);
 
-  const columns: Column<PlaceRow>[] = [
-    { key: "code", title: tr("common.place"), sortValue: (r) => r.place.code, render: (r) => r.place.code },
-    { key: "zone", hideBelow: 640, title: tr("places.zone"), sortValue: (r) => r.zone_letter, render: (r) => `${r.zone_letter} — ${r.zone_name}` },
-    { key: "rack", title: tr("places.rack"), sortValue: (r) => r.place.rack, render: (r) => r.place.rack },
-    { key: "shelf", title: tr("places.shelf"), render: (r) => r.place.shelf ?? "—" },
-    { key: "desc", hideBelow: 1050, title: tr("kit.description"), render: (r) => r.place.description ?? "—" },
-    { key: "products", title: tr("places.goods_qty"), sortValue: (r) => r.products, render: (r) => r.products },
-    { key: "qty", title: tr("kit.quantity"), sortValue: (r) => r.qty, align: "right", render: (r) => `${r.qty} ${plural(r.qty, PAIRS)}` },
-    { key: "counted", hideBelow: 1050, title: tr("places.last_inventory"), sortValue: (r) => r.place.last_counted_at ?? "", render: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
+  // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков».
+  const known: ListColumn<PlaceRow>[] = [
+    { key: "code", title: tr("common.place"), sortValue: (r) => r.place.code, text: (r) => r.place.code },
+    { key: "zone", hideBelow: 640, title: tr("places.zone"), sortValue: (r) => r.zone_letter, text: (r) => `${r.zone_letter} — ${r.zone_name}` },
+    { key: "desc", hideBelow: 900, title: tr("kit.description"), text: (r) => r.place.description ?? "—" },
+    { key: "products", title: tr("places.goods_qty"), sortValue: (r) => r.products, text: (r) => String(r.products), cell: (r) => r.products },
+    { key: "qty", title: tr("kit.quantity"), sortValue: (r) => r.qty, align: "right", text: (r) => `${r.qty} ${plural(r.qty, PAIRS)}`, cell: (r) => r.qty },
+    { key: "counted", hideBelow: 1050, title: tr("places.last_inventory"), sortValue: (r) => r.place.last_counted_at ?? "", text: (r) => (r.place.last_counted_at ? dmy(r.place.last_counted_at) : "—") },
+    { key: "rack", off: true, title: tr("places.rack"), sortValue: (r) => r.place.rack, text: (r) => String(r.place.rack), cell: (r) => r.place.rack },
+    { key: "shelf", off: true, title: tr("places.shelf"), sortValue: (r) => r.place.shelf ?? 0, text: (r) => String(r.place.shelf ?? "—") },
+    { key: "amount", off: true, title: tr("common.in_sale_prices"), sortValue: (r) => r.amount, text: (r) => formatMoney(r.amount) },
   ];
-  const [view, setView] = useState<ListView>(() => {
-    const d = { order: columns.map((c) => c.key), hidden: [] as string[], perPage: 50 };
-    const saved = prefs.listView(LIST);
-    return saved ? { order: [...saved.order.filter((k) => d.order.includes(k)), ...d.order.filter((k) => !saved.order.includes(k))], hidden: saved.hidden, perPage: saved.perPage } : d;
-  });
-  const saveView = (v: ListView | null) => {
-    setView(v ?? { order: columns.map((c) => c.key), hidden: [], perPage: 50 });
-    prefs.saveListView(LIST, v);
-    setPage(0);
-  };
+  const { columns, view, saveView, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
   const rows = sortRows(data?.rows ?? [], columns, sort);
@@ -148,10 +144,7 @@ export function Places({ env }: { env: StockEnv }) {
     ...(filters.counted ? [{ key: "counted", label: COUNTED.find(([k]) => k === filters.counted)?.[1] ?? "", onRemove: () => setFilters({ ...filters, counted: "" }) }] : []),
   ];
   const filtered = chips.length > 0 || q.trim() !== "";
-  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<PlaceRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
-  const cellText = (c: Column<PlaceRow>, r: PlaceRow) => String(c.render(r) ?? "");
-  const cells = sheetRows.map((r) => shown.map((c) => (c.key === "products" ? r.products : c.key === "qty" ? r.qty : c.key === "rack" ? r.place.rack : cellText(c, r))));
   const subtitle = chosen.length ? tr("places.selected_places") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
 
   return (
@@ -168,16 +161,7 @@ export function Places({ env }: { env: StockEnv }) {
           if (!filtersOpen) setDraft(filters);
           setFiltersOpen(!filtersOpen);
         },
-        columns: <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<PlaceRow> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "code" }))}
-            order={view.order}
-            hidden={view.hidden}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
-            onReset={() => saveView(null)}
-          />,
+        columns: menu,
         onShare: () => setPrint({}),
         shareCount: chosen.length || undefined,
         plus: canEdit ? (
@@ -321,11 +305,7 @@ export function Places({ env }: { env: StockEnv }) {
                     subtitle,
                     selected: chosen.length > 0,
                     fileName: tr("places.file", { today: dmy(today) }),
-                    table: {
-                      head: shown.map((c) => c.title),
-                      rows: sheetRows.map((r) => shown.map((c) => cellText(c, r))),
-                      cells,
-                    },
+                    table: sheet(sheetRows),
                   }),
                 ]
           }

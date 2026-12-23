@@ -100,7 +100,7 @@ test.describe.serial("слои и нажатия", () => {
     // Закреплённый «№» не двигается.
     await drag(page, await center(row("Дата")), await center(row("№")));
     expect((await heads())[0]).toBe("№");
-    await menu.getByRole("button", { name: "По умолчанию" }).click();
+    await menu.getByRole("button", { name: "Вернуть исходный вид" }).click();
     await expect.poll(heads).toEqual(before);
     await page.keyboard.press("Escape");
   });

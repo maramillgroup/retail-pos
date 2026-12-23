@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SelectBox,
   Button,
-  ColumnsMenu,
   DataTable,
   ListScreen,
   FoundLine,
@@ -11,16 +10,16 @@ import {
   Pager,
   PlusButton,
   formatMoney,
+  formatPercentBp,
   formatPhone,
   plural,
   todayIso,
-  type Column,
   sortRows,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
+import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
-import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { SupplierPanel } from "./SupplierPanel";
@@ -33,6 +32,8 @@ import { tr, trForms } from "../../../i18n";
  */
 
 const FORMS: [string, string, string] = trForms("suppliers.forms");
+const PAIRS: [string, string, string] = trForms("common.pair_forms");
+const DAYS: [string, string, string] = trForms("common.day_forms");
 const RECEIPTS: [string, string][] = [
   ["year", tr("suppliers.had_year")],
   ["none", tr("suppliers.none_year")],
@@ -52,6 +53,8 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const seeCost = can(env, "stock.products.view_cost");
   const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => ({ city: "", receipts: "" }));
   const [draft, setDraft] = useState<Filters>(filters);
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => setDraft(filters), [filters]);
   const [panelOpen, setPanelOpen] = useState(false);
   // «Показать N поставщиков» — как в других списках (замечание 71 к b1.2).
   const [draftCount, setDraftCount] = useState<number | null>(null);
@@ -107,35 +110,38 @@ export function Suppliers({ env }: { env: StockEnv }) {
     };
   }, [panelOpen, draft, session, q]);
 
-  const columns: Column<SupplierRow>[] = [
-    { key: "name", title: tr("common.supplier"), sortValue: (r) => r.supplier.name, render: (r) => r.supplier.name },
-    { key: "tax", hideBelow: 900, title: tr("common.bin_iin"), render: (r) => r.supplier.tax_id ?? "—" },
-    { key: "contact", hideBelow: 760, title: tr("suppliers.contact"), sortValue: (r) => r.supplier.contact_name ?? "", render: (r) => r.supplier.contact_name ?? "—" },
-    { key: "phone", title: tr("suppliers.phone"), render: (r) => formatPhone(r.supplier.phone) || "—" },
-    { key: "city", hideBelow: 760, title: tr("suppliers.city"), sortValue: (r) => r.supplier.city ?? "", render: (r) => r.supplier.city ?? "—" },
-    { key: "receipts", title: tr("suppliers.receipts_qty"), sortValue: (r) => r.receipts, render: (r) => r.receipts || "—" },
+  // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: закуп — с правом.
+  const known: ListColumn<SupplierRow>[] = [
+    { key: "name", title: tr("common.supplier"), sortValue: (r) => r.supplier.name, text: (r) => r.supplier.name },
+    { key: "contact", hideBelow: 760, title: tr("suppliers.contact"), sortValue: (r) => r.supplier.contact_name ?? "", text: (r) => r.supplier.contact_name ?? "—" },
+    { key: "phone", title: tr("suppliers.phone"), text: (r) => formatPhone(r.supplier.phone) || "—" },
+    { key: "city", hideBelow: 760, title: tr("suppliers.city"), sortValue: (r) => r.supplier.city ?? "", text: (r) => r.supplier.city ?? "—" },
+    { key: "receipts", title: tr("suppliers.receipts_qty"), sortValue: (r) => r.receipts, text: (r) => String(r.receipts || "—"), cell: (r) => r.receipts },
     ...(seeCost
       ? [
           {
             key: "cost",
             title: tr("suppliers.purchases_year"),
             sortValue: (r: SupplierRow) => r.year_cost ?? 0,
+            text: (r: SupplierRow) => (r.year_cost ? formatMoney(r.year_cost) : "—"),
             render: (r: SupplierRow) => <b>{r.year_cost ? formatMoney(r.year_cost) : "—"}</b>,
           },
         ]
       : []),
-    { key: "last", hideBelow: 1000, title: tr("suppliers.last_receipt"), sortValue: (r) => r.last_receipt ?? "", render: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
+    { key: "last", hideBelow: 1000, title: tr("suppliers.last_receipt"), sortValue: (r) => r.last_receipt ?? "", text: (r) => (r.last_receipt ? dmy(r.last_receipt) : "—") },
+    { key: "tax", off: true, title: tr("common.bin_iin"), text: (r) => r.supplier.tax_id ?? "—" },
+    { key: "whatsapp", off: true, title: "WhatsApp", text: (r) => formatPhone(r.supplier.whatsapp) || "—" },
+    {
+      key: "delay",
+      off: true,
+      title: tr("suppliers.delay"),
+      sortValue: (r) => r.supplier.payment_delay_days ?? 0,
+      text: (r) => (r.supplier.payment_delay_days ? `${r.supplier.payment_delay_days} ${plural(r.supplier.payment_delay_days, DAYS)}` : "—"),
+    },
+    { key: "stock", off: true, title: tr("suppliers.stock_left"), align: "right", sortValue: (r) => r.stock_qty, text: (r) => (r.stock_qty ? `${r.stock_qty} ${plural(r.stock_qty, PAIRS)}` : "—"), cell: (r) => r.stock_qty },
+    { key: "sold", off: true, title: tr("suppliers.sold_percent"), align: "right", sortValue: (r) => r.sold_percent ?? -1, text: (r) => (r.sold_percent === null ? "—" : formatPercentBp(r.sold_percent * 100)) },
   ];
-  const [view, setView] = useState<ListView>(() => {
-    const d = { order: columns.map((c) => c.key), hidden: [] as string[], perPage: 50 };
-    const saved = prefs.listView(LIST);
-    return saved ? { order: [...saved.order.filter((k) => d.order.includes(k)), ...d.order.filter((k) => !saved.order.includes(k))], hidden: saved.hidden, perPage: saved.perPage } : d;
-  });
-  const saveView = (v: ListView | null) => {
-    setView(v ?? { order: columns.map((c) => c.key), hidden: [], perPage: 50 });
-    prefs.saveListView(LIST, v);
-    setPage(0);
-  };
+  const { columns, view, saveView, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
   const rows = sortRows(data?.rows ?? [], columns, sort);
@@ -146,9 +152,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
     ...(filters.receipts ? [{ key: "receipts", label: tr("suppliers.receipts_named", { receipts: RECEIPTS.find(([k]) => k === filters.receipts)?.[1].toLowerCase() ?? "" }), onRemove: () => setFilters({ ...filters, receipts: "" }) }] : []),
   ];
   const filtered = chips.length > 0 || q.trim() !== "";
-  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<SupplierRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
-  const cellText = (c: Column<SupplierRow>, r: SupplierRow): string => (c.key === "cost" ? (r.year_cost ? formatMoney(r.year_cost) : "—") : String(c.render(r) ?? ""));
   const subtitle = chosen.length ? tr("suppliers.selected") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
 
   return (
@@ -165,19 +169,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
           if (!panelOpen) setDraft(filters);
           setPanelOpen(!panelOpen);
         },
-        columns: (
-          <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<SupplierRow> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "name" }))}
-            order={view.order}
-            hidden={view.hidden}
-            perPage={view.perPage}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
-            onReset={() => saveView(null)}
-          />
-        ),
+        columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: canEdit ? <PlusButton label={tr("suppliers.new")} items={[{ label: tr("suppliers.new"), onClick: () => setCard("new") }]} /> : undefined,
@@ -280,10 +272,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
                   subtitle,
                   selected: chosen.length > 0,
                   fileName: tr("suppliers.file", { today: dmy(today) }),
-                  table: {
-                    head: shown.map((c) => c.title),
-                    rows: sheetRows.map((r) => shown.map((c) => cellText(c, r))),
-                  },
+                  table: sheet(sheetRows),
                 }),
               ]}
               onError={setError}

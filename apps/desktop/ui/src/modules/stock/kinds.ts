@@ -2,6 +2,21 @@ import { plural } from "@retail/ui-kit";
 import type { DocKind, UnitView } from "../../api/client";
 import { tr, trForms } from "../../i18n";
 
+/** Названия товаров документа без размеров: «Туфли «Лоретта» · 36, 37» → «Туфли «Лоретта»». */
+export function itemNames(items: string[]): string[] {
+  return items.map((t) => (t.includes(" · ") ? t.slice(0, t.lastIndexOf(" · ")) : t));
+}
+
+/** Ячейка «Товары» (макет ReceiptList): один или два названия целиком, больше — первое и «и ещё N». */
+export function namesCell(items: string[]): string {
+  const [first, second, ...more] = itemNames(items);
+  if (first === undefined) return "—";
+  if (second === undefined) return first;
+  if (more.length) return `${first} ${tr("common.and_more", { more: more.length + 1 })}`;
+  // Второе название — внутри строки: «Ботинки «Нора», сапоги «Вива»»; «ABC» и «Б/р» не трогаем.
+  return `${first}, ${/^\p{Lu}\p{Ll}/u.test(second) ? second[0].toLowerCase() + second.slice(1) : second}`;
+}
+
 /** Вкладки раздела «Склад» в вехе В1 (ТЗ 9.4); инвентаризация — веха В4. */
 export type StockTab = DocKind | "products" | "suppliers" | "places";
 

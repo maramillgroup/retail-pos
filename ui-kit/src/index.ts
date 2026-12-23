@@ -19,7 +19,7 @@ export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseD
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, type ConfirmBy } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
-export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, parseMoney, phoneError, phoneText, plural, setCurrencySign, todayIso } from "./format";
+export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
 export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, TopBarSearch, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {

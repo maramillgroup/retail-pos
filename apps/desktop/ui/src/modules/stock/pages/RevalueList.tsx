@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatDate,
   Button,
-  ColumnsMenu,
   DataTable,
   DOC_STATUS,
   DocStatus,
   FilterField,
   FilterPanel,
   formatMoney,
+  localDay,
+  signedPercentBp,
   FoundLine,
   Pager,
   periodError,
@@ -16,7 +17,6 @@ import {
   plural,
   PlusButton,
   todayIso,
-  type Column,
   sortRows,
   ListScreen,
   filtersDiffer,
@@ -25,7 +25,7 @@ import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
-import { prefs, type ListView } from "../../../app/prefs";
+import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
@@ -88,8 +88,6 @@ function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
   };
 }
 
-const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({ order: columns.map((c) => c.key), hidden: [], perPage: 50 });
-
 export function RevalueList({ env }: { env: StockEnv }) {
   const today = todayIso();
   const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today));
@@ -99,6 +97,8 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const link = useLink();
   const [panel, setPanel] = useState(false);
   const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters }), [filters]);
   const resetDraft = useMemo(() => {
     const d = defaultFilters(today);
     return { from: dmy(d.from), to: dmy(d.to), rest: d };
@@ -197,19 +197,21 @@ export function RevalueList({ env }: { env: StockEnv }) {
     setPanel(!panel);
   };
 
-  const columns: Column<DocumentSummary>[] = useMemo(
+  // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: включены первые семь.
+  const known: ListColumn<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
-      { key: "reason", hideBelow: 900, title: tr("kit.reason"), wrap: true, minWidth: 140, render: (d) => reasonCell(d) },
-      { key: "qty", title: tr("kit.quantity"), wrap: true, minWidth: 100, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, text: (d) => docNo(d.number), render: (d) => <b>{docNo(d.number)}</b> },
+      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, text: (d) => formatDate(d.doc_date) },
+      { key: "reason", hideBelow: 760, title: tr("kit.reason"), wrap: true, minWidth: 140, text: reasonCell },
       {
         key: "items",
-        // На ~1360 px не помещаются все столбцы — «Товары» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).
-        hideBelow: 1100,
+        // На узком окне «Товары» прячутся первыми: «Статус» и «›» видны (замечание 5 к b1.4).
+        hideBelow: 1000,
         title: tr("common.goods"),
         wrap: true,
         minWidth: 220,
+        // В печати и Excel — все товары, не только первые три.
+        text: (d) => d.items.join(" · ") || "—",
         render: (d) =>
           d.items.length ? (
             <span className="uk-wo-items">
@@ -221,36 +223,25 @@ export function RevalueList({ env }: { env: StockEnv }) {
             "—"
           ),
       },
+      { key: "qty", title: tr("kit.quantity"), sortValue: (d) => d.total_qty, text: (d) => docQtyText(units, d), cell: (d) => d.total_qty },
       {
         key: "change",
         title: tr("common.change_col"),
-        sortValue: (d) => change(d),
+        sortValue: change,
+        text: (d) => signed(change(d)),
         render: (d) => <b className={change(d) > 0 ? "uk-rv-up" : "uk-rv-down"}>{signed(change(d))}</b>,
       },
-      {
-        key: "status",
-        title: tr("kit.status"),
-        render: (d) => <DocStatus status={d.status} />,
-      },
-      { key: "author", hideBelow: 760, title: tr("pages.author"), sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "status", title: tr("kit.status"), text: (d) => DOC_STATUS[d.status === "posted" ? "posted" : "draft"], render: (d) => <DocStatus status={d.status} /> },
+      { key: "supplier", off: true, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", text: (d) => d.supplier_name ?? "—" },
+      { key: "change_pct", off: true, title: tr("pages.change_percent"), sortValue: (d) => d.change_bp ?? 0, text: (d) => (d.change_bp === null ? "—" : signedPercentBp(d.change_bp)) },
+      { key: "labels", off: true, title: tr("common.labels"), text: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? tr("pages.printed") : tr("pages.not_printed")) },
+      { key: "author", off: true, title: tr("pages.author"), sortValue: (d) => d.author, text: (d) => d.author },
+      { key: "posted", off: true, title: tr("kit.posted"), sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
+      { key: "comment", off: true, title: tr("common.comment"), wrap: true, minWidth: 160, text: (d) => d.comment || "—" },
     ],
     [units],
   );
-
-  const [view, setView] = useState<ListView>(() => {
-    const saved = prefs.listView(LIST);
-    const all = DEFAULT_VIEW(columns);
-    if (!saved) return all;
-    // Новые столбцы — в конец; исчезнувшие — убираются.
-    const order = [...saved.order.filter((k) => all.order.includes(k)), ...all.order.filter((k) => !saved.order.includes(k))];
-    return { order, hidden: saved.hidden.filter((k) => all.order.includes(k)), perPage: saved.perPage };
-  });
-  const saveView = (v: ListView | null) => {
-    const next = v ?? DEFAULT_VIEW(columns);
-    setView(next);
-    prefs.saveListView(LIST, v);
-    setPage(0);
-  };
+  const { columns, view, saveView, shown, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
   const rows = sortRows(data?.rows ?? [], columns, sort);
@@ -300,19 +291,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
   };
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
-  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
-  // В печати и Excel — все товары переоценки, не только первые три.
-  const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
-    c.key === "no"
-      ? docNo(d.number)
-      : c.key === "items"
-        ? d.items.join(" · ") || "—"
-        : c.key === "status"
-          ? name(STATUSES, d.status)
-          : c.key === "change"
-            ? signed(change(d))
-            : String(c.render(d) ?? "");
   const subtitle = `${chosen.length ? tr("pages.selected_revaluations") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
@@ -345,17 +324,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
         filterCount: chips.length,
         filtersOpen: panel,
         onToggleFilters: openPanel,
-        columns: <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<DocumentSummary> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "no" }))}
-            order={view.order}
-            hidden={view.hidden}
-            perPage={view.perPage}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
-            onReset={() => saveView(null)}
-          />,
+        columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined,
@@ -416,9 +385,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
                   selected: chosen.length > 0,
                   fileName: fileBase,
                   table: {
-                    head: shown.map((c) => c.title),
-                    rows: sheetRows.map((d) => shown.map((c) => cellText(c, d))),
-                    cells: sheetRows.map((d) => shown.map((c) => (c.key === "qty" ? d.total_qty : cellText(c, d)))),
+                    ...sheet(sheetRows),
                     total: sheetTotal,
                     counted: sheetRows.map((d) => d.status === "posted"),
                     summary: sheetNote,

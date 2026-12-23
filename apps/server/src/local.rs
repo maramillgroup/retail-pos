@@ -276,7 +276,9 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     // Подключения сервера ПК пишут журнал изменений (retail.node = 'local').
     let app_pool = PgPoolOptions::new()
         .max_connections(8)
-        .connect_with(options(pg_port, "retail_app", &s.app, "retail").options([("retail.node", "local")]))
+        .connect_with(
+            options(pg_port, "retail_app", &s.app, "retail").options([("retail.node", "local"), ("jit", "off")]),
+        )
         .await?;
     let db = Db::from_pool(app_pool);
     spawn_system_watch(db.clone(), owner.clone());

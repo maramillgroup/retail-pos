@@ -21,7 +21,7 @@ export function MoneySection({ session, storeName, hash, permissions, onLock }: 
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("money.money_sections")} tabs={tabs} current="cash" />
-      <Shifts session={session} storeName={storeName} onLock={onLock} />
+      <Shifts session={session} storeName={storeName} profit={permissions.includes("money.profit.view")} onLock={onLock} />
     </section>
   );
 }

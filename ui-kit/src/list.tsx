@@ -178,7 +178,8 @@ export interface ColumnChoice {
 
 /**
  * ⚙ «Столбцы» (макет ReceiptList, 04-columns): порядок перетаскиванием, показать/скрыть,
- * «Строк на странице» 25 / 50 / 100, «По умолчанию».
+ * «Строк на странице» 25 / 50 / 100, «Вернуть исходный вид» (состав, порядок, число строк; фильтры не трогает).
+ * Прокручивается только перечень, обе настройки внизу видны всегда.
  */
 export function ColumnsMenu({
   columns,
@@ -216,49 +217,53 @@ export function ColumnsMenu({
       anchor={<ToolButton icon="gear" label={tr("kit.columns_hint")} expanded={open} popup="dialog" onClick={() => setOpen(!open)} />}
     >
       <span className="uk-pop__title">{tr("kit.columns")}</span>
-      {ordered.map((c) => (
-        <div
-          key={c.key}
-          className="uk-cols__row"
-          data-reorder={c.key}
-          data-over={reorder.over === c.key ? "true" : undefined}
-          data-dragging={reorder.drag === c.key ? "true" : undefined}
-          onPointerDown={c.locked ? undefined : reorder.start(c.key)}
-        >
-          <span className="uk-cols__grip" aria-hidden="true">
-            ⋮⋮
-          </span>
-          <label className="uk-cols__check">
-            <input
-              type="checkbox"
-              checked={c.locked || !hidden.includes(c.key)}
-              disabled={c.locked}
-              onChange={(e) =>
-                onChange({ order, hidden: e.target.checked ? hidden.filter((k) => k !== c.key) : [...hidden, c.key], perPage })
-              }
-            />
-            <span>
-              {c.title}
-              {c.locked && <span aria-label={tr("kit.always_shown")}> 🔒</span>}
+      <div className="uk-cols__list">
+        {ordered.map((c) => (
+          <div
+            key={c.key}
+            className="uk-cols__row"
+            data-reorder={c.key}
+            data-over={reorder.over === c.key ? "true" : undefined}
+            data-dragging={reorder.drag === c.key ? "true" : undefined}
+            onPointerDown={c.locked ? undefined : reorder.start(c.key)}
+          >
+            <span className="uk-cols__grip" aria-hidden="true">
+              ⋮⋮
             </span>
-          </label>
-        </div>
-      ))}
-      {perPage !== undefined && (
-        <>
-          <span className="uk-pop__title">{tr("kit.rows_per_page")}</span>
-          <div className="uk-seg" role="radiogroup" aria-label={tr("kit.rows_per_page")}>
-            {[25, 50, 100].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={perPage === n} className="uk-seg__opt" onClick={() => onChange({ order, hidden, perPage: n })}>
-                {n}
-              </button>
-            ))}
+            <label className="uk-cols__check">
+              <input
+                type="checkbox"
+                checked={c.locked || !hidden.includes(c.key)}
+                disabled={c.locked}
+                onChange={(e) =>
+                  onChange({ order, hidden: e.target.checked ? hidden.filter((k) => k !== c.key) : [...hidden, c.key], perPage })
+                }
+              />
+              <span>
+                {c.title}
+                {c.locked && <span aria-label={tr("kit.always_shown")}> 🔒</span>}
+              </span>
+            </label>
           </div>
-        </>
-      )}
-      <Button variant="text" block onClick={onReset}>
-        {tr("kit.by_default")}
-      </Button>
+        ))}
+      </div>
+      <div className="uk-cols__foot">
+        {perPage !== undefined && (
+          <>
+            <span className="uk-pop__title">{tr("kit.rows_per_page")}</span>
+            <div className="uk-seg" role="radiogroup" aria-label={tr("kit.rows_per_page")}>
+              {[25, 50, 100].map((n) => (
+                <button key={n} type="button" role="radio" aria-checked={perPage === n} className="uk-seg__opt" onClick={() => onChange({ order, hidden, perPage: n })}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <Button variant="text" block onClick={onReset}>
+          {tr("kit.reset_view")}
+        </Button>
+      </div>
     </Popover>
   );
 }
@@ -640,12 +645,16 @@ export function FoundLine({
       <span role="status">
         <span className="uk-found__part">
           {label}: <strong>{count}</strong>
+          {parts.length > 0 && " ·"}
         </span>
-        {/* Переносится между частями, а не внутри «48 000 ₸» (замечание 44 к b1.2). */}
-        {parts.map((r) => (
+        {/* Переносится между частями, а не внутри «48 000 ₸» (замечание 44 к b1.2); «·» остаётся в конце строки (421). */}
+        {parts.map((r, i) => (
           <span key={r}>
             {" "}
-            <span className="uk-found__part">· {r}</span>
+            <span className="uk-found__part">
+              {r}
+              {i < parts.length - 1 && " ·"}
+            </span>
           </span>
         ))}
       </span>

@@ -70,10 +70,22 @@ export function todayIso(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** День по местному времени: момент → «гггг-мм-дд». */
+export function localDay(iso: string): string {
+  const d = new Date(iso);
+  const p = (x: number) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 /** Наценка из сотых долей процента: 10000 → «100 %». */
 export function formatPercentBp(bp: number): string {
   const v = Math.round(bp / 10) / 10;
   return `${String(v).replace(".", ",")}${NBSP}%`;
+}
+
+/** Изменение цены в процентах со знаком: 500 → «+5 %», −2000 → «−20 %». */
+export function signedPercentBp(bp: number): string {
+  return `${bp > 0 ? "+" : bp < 0 ? "−" : ""}${formatPercentBp(Math.abs(bp))}`;
 }
 
 /** Телефон Казахстана для показа: «+77011112233» → «+7 701 111 22 33»; другие номера — как есть. */

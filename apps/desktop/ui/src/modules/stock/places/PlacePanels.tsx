@@ -99,12 +99,14 @@ export function PlacePanel({
 }: {
   session: string;
   zones: ZoneView[];
-  /** `null` — новое место. */
+  /** `null` — новое место; убранное место открывается, чтобы вернуть его в работу (замечание 412). */
   row: PlaceRow | null;
   onSaved: (note: string) => void;
   onPrint: (row: PlaceRow) => void;
   onClose: () => void;
 }) {
+  /** Место в работе; `null` — новое или убранное. */
+  const used = row && !row.place.disabled ? row : null;
   const [zone, setZone] = useState(row?.zone_id ?? zones[0]?.id ?? "+");
   const [newZone, setNewZone] = useState({ letter: "", name: "" });
   const [rack, setRack] = useState(row ? String(row.place.rack) : "");
@@ -122,9 +124,11 @@ export function PlacePanel({
   const shelfNo = shelf.trim() ? parseNumber(shelf, PLACE_SHELF_RULES) : null;
   const taken =
     zone !== "+" && rackNo !== null
-      ? zones.find((z) => z.id === zone)?.locations.find((l) => l.rack === rackNo && (l.shelf ?? null) === shelfNo && l.id !== row?.place.id)
+      ? zones.find((z) => z.id === zone)?.locations.find((l) => l.rack === rackNo && (l.shelf ?? null) === shelfNo && l.id !== used?.place.id)
       : undefined;
-  const takenErr = taken ? tr("places.place_exists", { code }) : null;
+  // Код убранного места свободен: новое место с ним — возврат в работу; существующее место на него не переносится.
+  const returns = !used && taken?.disabled === true;
+  const takenErr = taken && !returns ? tr("places.place_exists", { code }) : null;
 
   useEffect(() => {
     if (!row || row.qty === 0) return;
@@ -146,9 +150,9 @@ export function PlacePanel({
     try {
       const z = zone === "+" ? (await zoneId(session, zone, newZone)).id : zone;
       const body = { zone_id: z, rack: Number(rack), shelf: shelf.trim() ? Number(shelf) : null, description: description.trim() || null };
-      if (row) await api.updatePlace(session, row.place.id, body);
+      if (used) await api.updatePlace(session, used.place.id, body);
       else await api.createPlace(session, body);
-      onSaved(row ? tr("places.place_saved") : tr("places.place_added", { code }));
+      onSaved(used ? tr("places.place_saved") : tr(returns ? "places.place_returned" : "places.place_added", { code }));
     } catch (e) {
       setError(e instanceof Error ? e.message : tr("common.place_save_failed"));
     } finally {
@@ -157,11 +161,11 @@ export function PlacePanel({
   };
 
   const remove = async () => {
-    if (!row) return;
+    if (!used) return;
     setBusy(true);
     try {
-      await api.disablePlace(session, row.place.id);
-      onSaved(tr("places.place_removed", { code: row.place.code }));
+      await api.disablePlace(session, used.place.id);
+      onSaved(tr("places.place_removed", { code: used.place.code }));
     } catch (e) {
       setError(e instanceof Error ? e.message : tr("places.place_remove_failed"));
     } finally {
@@ -183,23 +187,23 @@ export function PlacePanel({
     { key: "sizes", title: tr("common.sizes"), render: (g) => <SizePills sizes={g.sizes.map((label) => ({ label }))} /> },
     { key: "qty", title: tr("kit.quantity"), render: (g) => g.qty },
   ];
-  const busyPlace = Boolean(row && row.qty > 0);
+  const busyPlace = Boolean(used && used.qty > 0);
 
   return (
     <FormPanel
       title={row ? tr("places.place_code", { code: row.place.code }) : tr("places.new_place")}
       onClose={onClose}
-      note={row && busyPlace ? tr("places.move_goods_first") : undefined}
-      remove={row && !busyPlace ? { label: tr("places.remove_place"), disabled: busy, onClick: () => void remove() } : undefined}
-      secondary={row ? { label: tr("places.print_mark"), onClick: () => onPrint(row) } : undefined}
-      primary={{ label: row ? tr("kit.save") : tr("places.add_place"), disabled: busy || Boolean(takenErr), onClick: () => void save() }}
+      note={busyPlace ? tr("places.move_goods_first") : returns ? tr("places.was_removed", { code }) : undefined}
+      remove={used && !busyPlace ? { label: tr("places.remove_place"), disabled: busy, onClick: () => void remove() } : undefined}
+      secondary={used ? { label: tr("places.print_mark"), onClick: () => onPrint(used) } : undefined}
+      primary={{ label: used ? tr("kit.save") : returns ? tr("places.return_place") : tr("places.add_place"), disabled: busy || Boolean(takenErr), onClick: () => void save() }}
     >
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}
         </span>
       )}
-      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!row} />
+      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!used} />
       {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
       {/* Занятое место — ошибка у того поля, которое меняли последним: есть полка — у полки (замечание 207). */}
       <PanelRow label={tr("places.rack")} required error={numberError(rack, RACK_RULES) ?? (shelf.trim() ? null : takenErr)}>
@@ -220,14 +224,14 @@ export function PlacePanel({
       </PanelRow>
       <h3 className="uk-sp__h3">{tr("places.mark")}</h3>
       {/* Код существующего места меняется — метку на стеллаже нужно заменить (замечание 207). */}
-      {row && !taken && code !== "—" && code !== row.place.code && (
+      {used && !taken && code !== "—" && code !== used.place.code && (
         <span className="uk-sp__warn" role="status">
-          {tr("places.code_will_change")} {row.place.code} → {code}{tr("places.reprint_mark")}
+          {tr("places.code_will_change")} {used.place.code} → {code}{tr("places.reprint_mark")}
         </span>
       )}
       {code === "—" ? (
         <span className="uk-sp__note">{tr("places.mark_with_code")}</span>
-      ) : taken ? (
+      ) : takenErr ? (
         // Код занят — превью метки не показывает чужой код (замечание 207).
         <span className="uk-sp__note">{tr("places.mark_when_free")}</span>
       ) : (
@@ -280,7 +284,7 @@ export function RackPanel({
   const n = parseNumber(shelves, SHELF_RULES) ?? 0;
   const shelvesError = numberError(shelves, SHELF_RULES);
   const rackNo = parseNumber(rack, RACK_RULES) ?? 0;
-  const existing = zone !== "+" && rackNo >= 1 ? (zones.find((z) => z.id === zone)?.locations.filter((l) => l.rack === rackNo) ?? []) : [];
+  const existing = zone !== "+" && rackNo >= 1 ? (zones.find((z) => z.id === zone)?.locations.filter((l) => l.rack === rackNo && !l.disabled) ?? []) : [];
   // Такой стеллаж уже есть — ошибка у номера и «Создать места» неактивна (замечание 24 к b1.3).
   const rackError =
     numberError(rack, RACK_RULES) ??

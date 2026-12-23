@@ -23,7 +23,7 @@ export function SalesSection({ session, storeName, hash, permissions, onLock }: 
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("sales.sales_sections")} tabs={tabs} current="checks" />
-      <Receipts session={session} storeName={storeName} onLock={onLock} />
+      <Receipts session={session} storeName={storeName} profit={permissions.includes("money.profit.view")} onLock={onLock} />
     </section>
   );
 }

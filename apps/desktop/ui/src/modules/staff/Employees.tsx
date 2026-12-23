@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Banner,
   Button,
-  ColumnsMenu,
   DataTable,
   FilterField,
   FilterPanel,
@@ -14,19 +13,19 @@ import {
   StatusPill,
   dmy,
   formatPhone,
+  localDay,
   plural,
   sortRows,
   todayIso,
-  type Column,
 } from "@retail/ui-kit";
 import { api, RequestError, type Employee, type EmployeeList, type Me } from "../../api/client";
 import { useLink } from "../../api/link";
+import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useListState } from "../../app/listState";
-import { useListView } from "../../app/listView";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { EmployeePanel } from "./EmployeePanel";
 import { TempPin } from "./TempPin";
-import { NO_FILTERS, canIssue, findStaff, fullName, localDay, loginText, nowText, type StaffFilters } from "./model";
+import { NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, type StaffFilters } from "./model";
 import { tr, trForms } from "../../i18n";
 
 const LIST = "staff";
@@ -42,18 +41,10 @@ const ACCESS: [StaffFilters["access"], string][] = [
   ["all", tr("kit.all")],
 ];
 
-/** Столбец списка: `text` — для печати и Excel, `render` — если на экране не просто текст. */
-interface StaffColumn extends Omit<Column<Employee>, "render"> {
-  text: (e: Employee) => string;
-  render?: Column<Employee>["render"];
-  /** По умолчанию выключен. */
-  off?: boolean;
-}
-
 const day = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : "—");
 
 /** Состав и порядок столбцов — ТЗ, решение от 23.12.2026 (столбцы списков); дата рождения — с правом на личные данные. */
-const COLUMNS: StaffColumn[] = [
+const COLUMNS: ListColumn<Employee>[] = [
   { key: "name", title: tr("common.employee"), sortValue: fullName, text: fullName },
   { key: "position", title: tr("staff.position"), hideBelow: 760, sortValue: (e) => e.position ?? "", text: (e) => e.position ?? "—" },
   { key: "role", title: tr("common.role"), sortValue: (e) => e.role_name, text: (e) => e.role_name },
@@ -83,6 +74,8 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
   const link = useLink();
   const { filters, setFilters, search, setSearch, sort, setSort } = useListState<StaffFilters>(LIST, () => NO_FILTERS);
   const [draft, setDraft] = useState<StaffFilters>(filters);
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => setDraft(filters), [filters]);
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<EmployeeList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,8 +104,7 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
   useEffect(() => setPage(0), [search, filters]);
 
   const known = COLUMNS.filter((c) => c.key !== "birth" || me.permissions.includes("staff.personal.view"));
-  const columns: Column<Employee>[] = known.map((c) => ({ ...c, render: c.render ?? c.text }));
-  const [view, saveView] = useListView(LIST, known.map((c) => c.key), known.filter((c) => c.off).map((c) => c.key));
+  const { columns, view, saveView, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   const all = data?.rows ?? [];
   const rows = sortRows(findStaff(all, search, filters), columns, sort);
@@ -128,7 +120,6 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
       : []),
   ];
   const filtered = chips.length > 0 || search.trim() !== "";
-  const shown = view.order.flatMap((k) => known.filter((c) => c.key === k && !view.hidden.includes(k)));
   const onShift = rows.filter((e) => e.on_shift).length;
   const subtitle = chosen.length ? tr("staff.selected") : tr("common.whole_list", { count: rows.length, count2: plural(rows.length, FORMS) });
   const draftCount = findStaff(all, search, draft).length;
@@ -151,22 +142,7 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
           if (!open) setDraft(filters);
           setOpen(!open);
         },
-        columns: (
-          <ColumnsMenu
-            columns={known.map((c) => ({ key: c.key, title: c.title, locked: c.key === "name" }))}
-            order={view.order}
-            hidden={view.hidden}
-            perPage={view.perPage}
-            onChange={(n) => {
-              saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage });
-              setPage(0);
-            }}
-            onReset={() => {
-              saveView(null);
-              setPage(0);
-            }}
-          />
-        ),
+        columns: menu,
         onShare: () => setPrint("list"),
         shareCount: chosen.length || undefined,
         plus: canAdd ? <PlusButton label={add} items={[{ label: add, onClick: () => setAdding(true) }]} /> : undefined,
@@ -289,7 +265,7 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
                         subtitle,
                         selected: chosen.length > 0,
                         fileName: `${tr("settings.employees")} ${dmy(todayIso())}`,
-                        table: { head: shown.map((c) => c.title), rows: sheetRows.map((e) => shown.map((c) => c.text(e))) },
+                        table: sheet(sheetRows),
                       }),
                     ]
                   : []

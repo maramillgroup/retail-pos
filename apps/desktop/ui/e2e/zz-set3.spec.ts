@@ -262,24 +262,76 @@ test("108, 119: позиции прихода — добавили и убрал
   expect(await widths()).toEqual(one);
 });
 
-test("82, 181: «Типы товаров» в списке приходов — не больше двух строк", async ({ page }) => {
+/** Сколько строк текста занимает каждая ячейка столбца. */
+const cellLines = async (table: import("@playwright/test").Locator, title: string) => {
+  const col = (await table.locator("thead th").allInnerTexts()).findIndex((t) => t.trim() === title);
+  expect(col).toBeGreaterThan(-1);
+  return table.locator(`tbody tr td:nth-child(${col + 1})`).evaluateAll((tds) =>
+    tds.map((td) => {
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 8))).size;
+    }),
+  );
+};
+
+test("82, 181, 397: приходы — «Товары» не больше двух строк, «Количество» в одну", async ({ page }) => {
   // Широкое окно: столбец не прячется по ширине.
   await page.setViewportSize({ width: 1920, height: 900 });
   await enter(page);
   await stockTab(page, "Приход");
   const table = page.getByRole("table", { name: "Приходы" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
-  const col = (await table.locator("thead th").allInnerTexts()).findIndex((t) => t.trim() === "Типы товаров");
-  expect(col).toBeGreaterThan(-1);
-  const cells = table.locator(`tbody tr td:nth-child(${col + 1})`);
-  for (const lines of await cells.evaluateAll((tds) =>
-    tds.map((td) => {
-      const lh = parseFloat(getComputedStyle(td).lineHeight) || 20;
-      const inner = td.firstElementChild ?? td;
-      return Math.round(inner.getBoundingClientRect().height / lh);
-    }),
-  ))
-    expect(lines).toBeLessThanOrEqual(2);
+  for (const n of await cellLines(table, "Товары")) expect(n).toBeLessThanOrEqual(2);
+  for (const n of await cellLines(table, "Количество")) expect(n).toBe(1);
+});
+
+test("⚙: новые столбцы выключены, низ окна виден всегда, «Вернуть исходный вид» не трогает фильтры", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  const table = page.getByRole("table", { name: "Приходы" });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  const heads = () => table.locator("thead th").allInnerTexts().then((t) => t.map((x) => x.trim()).filter(Boolean));
+  const gear = page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).first();
+  const search = page.getByRole("searchbox").first();
+  await gear.click();
+  const menu = page.getByRole("dialog", { name: "Столбцы" });
+  await menu.getByRole("button", { name: "Вернуть исходный вид" }).click();
+  const before = await heads();
+  expect(await menu.getByRole("checkbox").count()).toBeLessThanOrEqual(15);
+  await expect(menu.getByRole("checkbox", { name: "Комментарий" })).not.toBeChecked();
+  await menu.getByRole("checkbox", { name: "Автор" }).check();
+  await expect(table.getByRole("columnheader", { name: /^Автор/ })).toBeVisible();
+  await menu.getByRole("radio", { name: "25" }).click();
+  await page.keyboard.press("Escape");
+  await search.fill("а");
+  await page.setViewportSize({ width: 1024, height: 480 });
+  await gear.click();
+  // Низкое окно: перечень прокручивается, обе настройки внизу видны целиком.
+  const back = menu.getByRole("button", { name: "Вернуть исходный вид" });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await expect(menu.getByRole("radio", { name: "25" })).toBeInViewport({ ratio: 1 });
+  expect(await menu.locator(".uk-cols__list").evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await back.click();
+  await expect(menu.getByRole("radio", { name: "50" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("а");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(heads).toEqual(before);
+  await search.fill("");
+});
+
+test("378: позиции прихода — «Товар» не уже 160 px на 640 px и крупном тексте, остальное прокручивается", async ({ page }) => {
+  await enter(page);
+  await stockTab(page, "Приход");
+  await page.getByRole("table", { name: "Приходы" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
+  const lines = page.getByRole("table", { name: "Позиции документа" });
+  await expect(lines.locator("tbody tr").first()).toBeVisible();
+  for (const [width, scale] of [[640, "115"], [640, "100"], [760, "90"], [1280, "90"]] as [number, string][]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((s) => (document.documentElement.dataset.scale = s), scale);
+    await expect.poll(() => lines.locator("thead th[data-flex]").evaluate((th) => parseFloat(getComputedStyle(th).width)), `${width} px, ${scale} %`).toBeGreaterThanOrEqual(160);
+  }
 });
 
 test("59: печать прихода — под таблицей «В ценах продажи» и наценка", async ({ page }) => {

@@ -77,6 +77,19 @@ export function sortRows<T>(rows: T[], columns: Column<T>[], sort: SortState | n
   });
 }
 
+/** Меньше этого «Товар» (столбец `flex`) не сжимается. */
+const FLEX_MIN = 160;
+
+/**
+ * Наименьшая ширина таблицы со столбцом `flex`: заданные ширины остальных и место для «Товара». Окно уже —
+ * таблица прокручивается вбок, название остаётся видно (замечание 378). `pad` — отступы ячейки слева и справа:
+ * ширины столбцов заданы без них, в узком окне отступы меньше.
+ */
+export function flexTableMin<T>(cols: Column<T>[], select: boolean, chevron: boolean, pad = 24): number {
+  const own = cols.reduce((n, c) => n + (c.flex ? (c.minWidth ?? FLEX_MIN) : (c.width ?? 120)) + pad, 0);
+  return own + (select ? 44 : 0) + (chevron ? 56 + 20 + pad / 2 : 0);
+}
+
 /**
  * Таблица (макеты списков и документов): шапка 13 px, строки 14 px; флажки выбора; вся строка
  * нажимается (ссылка или действие), в конце «›»; порядок и скрытие столбцов — по ⚙.
@@ -173,7 +186,8 @@ export function DataTable<T>({
   // Спрятанные по ширине столбцы уменьшают ширину таблицы, но не отменяют её: оставшиеся не сжимаются, а таблица
   // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
   const autoHiddenWidth = ordered.filter((c) => !hidden?.includes(c.key) && narrowHidden(c)).reduce((n, c) => n + (c.width ?? 120), 0);
-  const tableMin = minWidth ? Math.max(0, minWidth - autoHiddenWidth) : 0;
+  const hasFlex = cols.some((c) => c.flex);
+  const tableMin = Math.max(minWidth ? minWidth - autoHiddenWidth : 0, hasFlex ? flexTableMin(cols, selected !== undefined, Boolean(rowHref || onRowClick), boxWidth > 0 && boxWidth <= 820 ? 16 : 24) : 0);
   // Ширины столбцов не «скачут» от сортировки и поиска: столбец без переноса только растёт до самой широкой
   // показанной строки; сбрасывается при смене столбцов и ширины окна (замечания 108, 119 к b1.6).
   const grown = useRef<{ layout: string; w: Record<string, number> }>({ layout: "", w: {} });
@@ -206,7 +220,11 @@ export function DataTable<T>({
     const next = cols.filter((c) => c.hideBelow && !over.includes(c.key)).sort((a, b) => (b.hideBelow ?? 0) - (a.hideBelow ?? 0))[0];
     if (next) setOverHidden({ box: boxWidth, keys: [...over, next.key] });
   });
-  const hasFlex = cols.some((c) => c.flex);
+  // Спрятали столбец или сменились строки — «›» остаётся, только если справа правда есть ещё (замечание 394).
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    if (w) setMore(w.scrollLeft + w.clientWidth < w.scrollWidth - 2);
+  });
   const clickable = Boolean(rowHref || onRowClick);
   const keys = shown.map(rowKey);
   const all = selected !== undefined && keys.length > 0 && keys.every((k) => selected.has(k));

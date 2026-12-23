@@ -118,7 +118,10 @@ button.uk-stabs__tab { background: transparent; border-width: 0 0 3px; border-st
 .uk-plusmenu { min-width: 220px; padding: var(--space-1); display: flex; flex-direction: column; }
 .uk-plusmenu__item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; white-space: nowrap; }
 .uk-plusmenu__item:hover { background: var(--neutral-soft); }
-.uk-cols { width: 280px; box-sizing: content-box; padding: var(--space-2); max-height: 70vh; overflow: auto; display: flex; flex-direction: column; font-size: var(--text-14); }
+.uk-cols { width: 280px; box-sizing: content-box; padding: var(--space-2); max-height: 70vh; overflow: hidden; display: flex; flex-direction: column; font-size: var(--text-14); }
+/* Прокручивается перечень, «Строк на странице» и «Вернуть исходный вид» видны всегда. */
+.uk-cols__list { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.uk-cols__foot { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); padding-top: var(--space-1); }
 .uk-cols__row { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-2); border-radius: var(--radius); }
 .uk-cols__row:hover { background: var(--ground); }
 .uk-cols__row[data-over="true"] { box-shadow: inset 0 2px 0 var(--accent-ink); }
@@ -156,10 +159,12 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); min-height: var(--control-h); margin-top: -8px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-found__sel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .uk-found__part { white-space: nowrap; }
-/* Узкая рабочая область: «Выбрано» — своей строкой, место под неё есть заранее, таблица не сдвигается (замечание 262). */
+/* Узкая рабочая область: «Выбрано» — своей строкой. */
 @container (max-width: 760px) {
   .uk-found { align-content: flex-start; }
   .uk-found__sel { flex: 1 0 100%; min-height: var(--control-h); }
+  /* Ничего не выбрано — без пустой полосы (замечание 385). */
+  .uk-found__sel:empty { display: none; }
 }
 /* Узкое окно: в пути только текущий экран — «Назад» рядом (замечание 44 к b1.2). */
 /* Текущая часть не сжимается до одной буквы: ей место отдаёт верхний поиск (замечание 29 к b1.3). */
@@ -189,6 +194,10 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-table tbody tr:last-child td { border-bottom: 0; }
 .uk-table[data-fixed] { table-layout: fixed; }
 .uk-table[data-fixed] td { overflow: hidden; text-overflow: ellipsis; }
+/* Название товара — до двух строк, дальше «…» (замечание 378). */
+.uk-table[data-fixed] .uk-pc__text { min-width: 0; }
+.uk-table[data-fixed] .uk-pc__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.uk-table[data-fixed] .uk-pc__art { overflow: hidden; text-overflow: ellipsis; }
 .uk-table[data-fixed] th.uk-table__chev { width: 56px; }
 .uk-table[data-fixed] th.uk-table__sel { width: 44px; }
 .uk-table td[data-wrap="true"] { white-space: normal; overflow-wrap: anywhere; min-width: 120px; }
@@ -212,7 +221,7 @@ button.uk-rowlink { vertical-align: top; }
 .uk-table .uk-row button:not(.uk-rowlink), .uk-table .uk-row input, .uk-table .uk-row a:not(.uk-rowlink), .uk-table .uk-row select { position: relative; z-index: 1; }
 td.uk-table__chev { width: 32px; text-align: right !important; color: var(--muted); font-size: var(--text-22); padding-right: var(--space-5) !important; }
 .uk-table__sel { width: 44px; min-width: 44px; max-width: 44px; padding: 0 !important; text-align: center !important; }
-.uk-table__sel input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; vertical-align: middle; position: relative; z-index: 3; }
+.uk-table__sel input { box-sizing: border-box; width: 18px; min-width: 18px; height: 18px; min-height: 18px; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; vertical-align: middle; position: relative; z-index: 3; }
 .uk-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); color: var(--muted); font-size: var(--text-13); }
 .uk-pager__btns { display: flex; gap: var(--space-1); }
 .uk-pager__btn { width: 36px; height: 32px; border-radius: var(--radius); border: 0; font: inherit; font-size: var(--text-16); line-height: 1; background: var(--key); color: var(--ink); cursor: pointer; }
@@ -543,7 +552,8 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* Таблица документа шире карточки — прокрутка вбок внутри карточки, «›» не обрезается (замечание 98 к b1.6). */
 .uk-ds { max-width: 100%; box-sizing: border-box; }
 .uk-ds > .uk-table-shell, .uk-ds .uk-table-wrap { max-width: 100%; }
-.uk-table-more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 3; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-16); line-height: 1; box-shadow: var(--shadow-menu); cursor: pointer; }
+/* В строке шапки: не закрывает «›» строк и суммы (замечание 394). */
+.uk-table-more { position: absolute; right: 6px; top: 4px; z-index: 3; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-16); line-height: 1; box-shadow: var(--shadow-menu); cursor: pointer; }
 .uk-table-more:hover { background: var(--hover); }
 .uk-table-shell[data-more-right]::after { content: ""; position: absolute; top: 1px; right: 1px; bottom: 11px; width: 28px; pointer-events: none; border-top-right-radius: var(--radius-lg); background: linear-gradient(to right, transparent, var(--fade-edge)); }
 .uk-table-wrap::-webkit-scrollbar { height: 10px; }
