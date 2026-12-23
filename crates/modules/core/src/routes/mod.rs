@@ -5,12 +5,13 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use contracts::Permission;
 use contracts::api::{
-    FileRef, Health, NumberSettings, PrintSettings, ReceiptSettings, SupportInfo, SupportLogInput, UserPref,
-    UserPrefInput,
+    FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings, SupportInfo, SupportLogInput,
+    UserPref, UserPrefInput,
 };
-use platform::{Access, AppResult, AppState, Ctx, Routes};
+use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
+use crate::audit::{self, Action, Confirmed};
 use crate::{files, prefs, settings, support};
 
 pub fn routes() -> Routes {
@@ -46,6 +47,7 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsCompany),
             save_print,
         )
+        .post("/output", Access::Session, output)
         .get("/support", Access::Device, support_info)
         .post("/support/logs", Access::Device, support_log)
         .post("/devices/unlink", Access::Device, unlink_device)
@@ -163,6 +165,37 @@ async fn save_print(
     settings::save_print(&mut tx, ctx.tenant_id, &p, by).await?;
     tx.commit().await?;
     Ok(Json(p))
+}
+
+/// Печать, файл и «Поделиться» — в журнал действий (ТЗ 10.1).
+async fn output(State(s): State<AppState>, ctx: Ctx, Json(p): Json<OutputInput>) -> AppResult<StatusCode> {
+    let action = match (p.output.as_str(), p.file.as_str()) {
+        ("print", "pdf") => Action::Print,
+        ("save" | "share", "pdf" | "xlsx") => Action::Export,
+        _ => return Err(AppError::Validation(i18n::tr("output-unknown").into())),
+    };
+    let cut = |v: &str, n: usize| v.trim().chars().take(n).collect::<String>();
+    let user = ctx.user()?;
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(user),
+            device_id: Some(ctx.device()?.device_id),
+            entity: "output",
+            entity_id: Uuid::now_v7(),
+            action,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({
+                "output": p.output, "file": p.file, "form": cut(&p.form, 40), "title": cut(&p.title, 200)
+            })),
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn get_receipt(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<ReceiptSettings>> {

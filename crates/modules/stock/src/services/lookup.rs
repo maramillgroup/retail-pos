@@ -300,21 +300,39 @@ async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) ->
 }
 
 /// Поля этикеток (ADR-0025); ключ настроек магазина — по магазину.
-const LABEL_FIELDS: [&str; 11] = [
-    "shop", "name", "sku", "color", "mat", "maker", "season", "size", "range", "place", "code",
+const LABEL_FIELDS: [&str; 12] = [
+    "shop", "name", "sku", "color", "mat", "maker", "season", "size", "price", "range", "place", "code",
 ];
 
+/// Поля вместе с «Ценой» (ADR-0049); до b1.14 цена полем не была — прежний набор лежит под [`old_settings_key`].
 fn settings_key(store: Uuid) -> String {
+    format!("labels.fields.price:{store}")
+}
+
+fn old_settings_key(store: Uuid) -> String {
     format!("labels.fields:{store}")
+}
+
+/// Запомненные поля; набор до b1.14 дополняется «Ценой» — кроме видов, где цены не было («На коробку», «Мини»).
+async fn stored_fields(conn: &mut sqlx::PgConnection, store: Uuid) -> AppResult<Vec<LabelFields>> {
+    if let Some(v) = module_core::settings::get(conn, &settings_key(store)).await? {
+        return Ok(serde_json::from_value(v).unwrap_or_default());
+    }
+    let old = module_core::settings::get(conn, &old_settings_key(store)).await?;
+    let mut all: Vec<LabelFields> = old.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    for f in all.iter_mut().filter(|f| f.kind != "box" && f.kind != "mini") {
+        f.fields.push("price".to_owned());
+    }
+    Ok(all)
 }
 
 /// Поля этикеток, запомненные для магазина: только виды, у которых их меняли; остальные — по умолчанию вида.
 pub async fn label_fields(db: &Db, ctx: &Ctx) -> AppResult<Vec<LabelFields>> {
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let v = module_core::settings::get(&mut tx, &settings_key(store)).await?;
+    let all = stored_fields(&mut tx, store).await?;
     tx.commit().await?;
-    Ok(v.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+    Ok(all)
 }
 
 /// Запомнить поля вида для магазина (ADR-0025 п. 5).
@@ -328,11 +346,7 @@ pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult
     let store = ctx.device()?.store_id;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let key = settings_key(store);
-    let mut all: Vec<LabelFields> = module_core::settings::get(&mut tx, &key)
-        .await?
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
+    let mut all = stored_fields(&mut tx, store).await?;
     let mut fields: Vec<String> = LABEL_FIELDS
         .iter()
         .filter(|x| f.fields.iter().any(|y| y == *x))
@@ -347,7 +361,7 @@ pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult
         }),
     }
     let value = serde_json::to_value(&all).map_err(|e| AppError::Internal(e.to_string()))?;
-    module_core::settings::put(&mut tx, ctx.tenant_id, &key, &value, by).await?;
+    module_core::settings::put(&mut tx, ctx.tenant_id, &settings_key(store), &value, by).await?;
     tx.commit().await?;
     Ok(all)
 }

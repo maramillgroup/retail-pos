@@ -375,7 +375,7 @@ pub struct LabelSize {
 
 /// Поля этикетки вида, запомненные для магазина (ADR-0025 п. 5): `kind` — `classic`, `bigPrice`, `box`, `promo`,
 /// `showcase`, `shop`, `compact`, `mini`; `fields` — `shop`, `name`, `sku`, `color`, `mat`, `maker`, `season`,
-/// `size`, `range`, `place`, `code`.
+/// `size`, `price`, `range`, `place`, `code`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LabelFields {

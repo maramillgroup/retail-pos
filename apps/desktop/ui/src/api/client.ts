@@ -3,6 +3,7 @@ import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import type { ApiError } from "./generated/ApiError";
 import type { NumberSettings } from "./generated/NumberSettings";
+import type { OutputInput } from "./generated/OutputInput";
 import type { PrintSettings } from "./generated/PrintSettings";
 import type { ReceiptSettings } from "./generated/ReceiptSettings";
 import type { CompanyInput } from "./generated/CompanyInput";
@@ -362,6 +363,8 @@ export const api = {
   /** Этикетки, метки и документы на А4 — для магазина (ADR-0049). */
   printSettings: (session: string) => request<PrintSettings>("GET", "/core/settings/print", { session }),
   savePrintSettings: (session: string, p: PrintSettings) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
+  /** Печать, файл, «Поделиться» — в журнал действий (ТЗ 10.1). */
+  output: (session: string, o: OutputInput) => request<undefined>("POST", "/core/output", { session }, o),
   company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
   saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
@@ -504,8 +507,8 @@ export const api = {
   /** Поля видов этикеток, запомненные для магазина (ADR-0025 п. 5). */
   labelFields: (session: string) => request<LabelFields[]>("GET", "/stock/label-settings", { session }),
   saveLabelFields: (session: string, f: LabelFields) => request<LabelFields[]>("POST", "/stock/label-settings", { session }, f),
-  labelsPrinted: (session: string, id: string, count: number) =>
-    request<undefined>("POST", `/stock/documents/${id}/labels-printed`, { session }, { count }),
+  labelsPrinted: (session: string, id: string, count: number, printer: string | null) =>
+    request<undefined>("POST", `/stock/documents/${id}/labels-printed`, { session }, { count, printer }),
 
   product: (session: string, id: string) => request<ProductCard>("GET", `/catalog/products/${id}`, { session }),
   barcode: (session: string, code: string) => request<BarcodeLookup>("GET", `/catalog/barcodes/${encodeURIComponent(code)}`, { session }),

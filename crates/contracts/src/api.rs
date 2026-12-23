@@ -192,6 +192,20 @@ impl Default for ReceiptSettings {
     }
 }
 
+/// Вывод из окна «Печать и экспорт» — запись в журнал действий (ТЗ 10.1, ADR-0049).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct OutputInput {
+    /// `print` — печать, `save` — файл, `share` — «Поделиться».
+    pub output: String,
+    /// `pdf` или `xlsx`; у печати — `pdf`.
+    pub file: String,
+    /// Печатная форма: `table`, `receipt`, `z1`, `labels`…
+    pub form: String,
+    /// Что вывели: «Приходы», «Приход № 13».
+    pub title: String,
+}
+
 /// «Настройки › Печать»: «Этикетки и метки» и «Документы на А4» (ADR-0049) — общие для магазина. Принтеры и размер
 /// этикеток в принтере — настройка компьютера.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

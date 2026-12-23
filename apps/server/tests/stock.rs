@@ -2464,6 +2464,18 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
         other.body,
         json!([{ "kind": "classic", "fields": ["name", "size", "place", "code"] }])
     );
+    // «Цена» — такое же поле: снята — этикетка без цены (ADR-0049).
+    let priced = post(
+        &app,
+        &owner,
+        "/api/v1/stock/label-settings",
+        json!({ "kind": "box", "fields": ["code", "price", "size"] }),
+    )
+    .await;
+    assert_eq!(
+        priced.body[1],
+        json!({ "kind": "box", "fields": ["size", "price", "code"] })
+    );
     let wrong_kind = post(
         &app,
         &owner,
@@ -2476,10 +2488,10 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
         &app,
         &owner,
         "/api/v1/stock/label-settings",
-        json!({ "kind": "mini", "fields": ["price"] }),
+        json!({ "kind": "mini", "fields": ["cost"] }),
     )
     .await;
-    assert_eq!(wrong_field.body["message"], "Нет такого поля этикетки: price");
+    assert_eq!(wrong_field.body["message"], "Нет такого поля этикетки: cost");
     t.drop().await;
 }
 
@@ -5321,5 +5333,76 @@ async fn print_settings_labels_and_a4() {
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
     }
     assert_eq!(post(&app, &seller, url, default).await.status, StatusCode::FORBIDDEN);
+    t.drop().await;
+}
+
+/// Поля этикеток, запомненные до b1.14: «Цены» среди них не было, она печаталась всегда — и остаётся (ADR-0049).
+#[tokio::test]
+async fn label_fields_before_price_field_keep_price() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let me = get(&app, &owner, "/api/v1/auth/me").await;
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let old =
+        json!([{ "kind": "classic", "fields": ["name", "code"] }, { "kind": "mini", "fields": ["size", "code"] }]);
+    module_core::settings::put(
+        &mut tx,
+        s.tenant_id,
+        &format!("labels.fields:{}", s.store_id),
+        &old,
+        id(&me.body["user_id"]),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let got = get(&app, &owner, "/api/v1/stock/label-settings").await;
+    assert_eq!(
+        got.body,
+        json!([{ "kind": "classic", "fields": ["name", "code", "price"] }, { "kind": "mini", "fields": ["size", "code"] }])
+    );
+    t.drop().await;
+}
+
+/// Каждый вывод — запись в журнале: печать, файл, «Поделиться» (ТЗ 10.1, ADR-0049).
+#[tokio::test]
+async fn every_output_is_audited() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let url = "/api/v1/core/output";
+    for (output, file) in [("print", "pdf"), ("save", "xlsx"), ("share", "pdf")] {
+        let r = post(
+            &app,
+            &seller,
+            url,
+            json!({ "output": output, "file": file, "form": "table", "title": "Приходы" }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    }
+    let bad = post(
+        &app,
+        &seller,
+        url,
+        json!({ "output": "fax", "file": "pdf", "form": "table", "title": "Приходы" }),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let rows: Vec<(String, Value)> =
+        sqlx::query_as("SELECT action::text, diff FROM audit_log WHERE entity = 'output' ORDER BY id")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+    let actions: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(actions, ["print", "export", "export"]);
+    assert_eq!(
+        rows[1].1,
+        json!({ "output": "save", "file": "xlsx", "form": "table", "title": "Приходы" })
+    );
     t.drop().await;
 }

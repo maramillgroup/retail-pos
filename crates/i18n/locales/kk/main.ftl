@@ -681,3 +681,4 @@ import-loaded = Excel-ден жүктелді: { $rows } жол
 notify-shift-open = № { $number } ауысым { $time } дейін жабылмаған
 telegram-more = тағы { $count } — бағдарламада
 type-none = Түрі жоқ
+output-unknown = Шығару түрі белгісіз

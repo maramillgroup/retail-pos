@@ -689,3 +689,4 @@ import-loaded = Загружено из Excel: { $rows } { $rows ->
 notify-shift-open = Смена № { $number } не закрыта к { $time }
 telegram-more = и ещё { $count } — в программе
 type-none = Без типа
+output-unknown = Неизвестный вид вывода
