@@ -10,20 +10,11 @@ import {
   FilterPanel,
   Pager,
   PlusButton,
-  ShareDialog,
-  ShareSheet,
-  XLSX_MIME,
-  buildXlsx,
-  outputFile,
   formatMoney,
   formatPhone,
   plural,
   todayIso,
-  type Cell,
   type Column,
-  type ShareSettings,
-  outputSheet,
-  sheetPaper,
   sortRows,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
@@ -33,7 +24,7 @@ import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { SupplierPanel } from "./SupplierPanel";
-import { PrintArea } from "../../../app/PrintArea";
+import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
 
 /**
@@ -72,7 +63,6 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const [page, setPage] = useState(0);
   const [card, setCard] = useState<SupplierView | "new" | null>(null);
   const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const today = todayIso();
 
   useEffect(() => {
@@ -159,39 +149,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<SupplierRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
   const cellText = (c: Column<SupplierRow>, r: SupplierRow): string => (c.key === "cost" ? (r.year_cost ? formatMoney(r.year_cost) : "—") : String(c.render(r) ?? ""));
-  const cellValue = (c: Column<SupplierRow>, r: SupplierRow): Cell => (c.key === "cost" ? (r.year_cost === null ? null : r.year_cost / 100) : c.key === "receipts" ? r.receipts : cellText(c, r));
   const subtitle = chosen.length ? tr("suppliers.selected") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
-
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      outputFile(s, s.fileName, buildXlsx(tr("common.suppliers"), shown.map((c) => c.title), sheetRows.map((r) => shown.map((c) => cellValue(c, r))), tr("suppliers.subtitle", { subtitle })), XLSX_MIME);
-      return;
-    }
-    setPrinting(s);
-  };
-  useEffect(() => {
-    if (!printing) return;
-    const t = window.setTimeout(() => {
-      outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), () => setPrinting(null), setError);
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, [printing]);
-
-  const sheet = (s: ShareSettings) => (
-    <ShareSheet
-      settings={s}
-      storeName={env.me.store_name}
-      storeLine=""
-      title={tr("common.suppliers")}
-      subtitle={subtitle}
-      head={shown.map((c) => c.title)}
-      rows={sheetRows.map((r) => shown.map((c) => cellText(c, r)))}
-      date={dmy(today)}
-      stamp
-      sheetName={tr("common.suppliers")}
-    />
-  );
 
   return (
     <ListScreen
@@ -310,14 +268,28 @@ export function Suppliers({ env }: { env: StockEnv }) {
           onClose={() => setCard(null)}
         />
       )}
-      {share && (
-        <ShareDialog title={tr("common.suppliers")} subtitle={subtitle} defaultFileName={tr("suppliers.file", { today: dmy(today) })} canExcel preview={sheet} onDone={done} onClose={() => setShare(false)} />
-      )}
-      {printing &&
-        <PrintArea className="uk-print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            {sheet(printing)}
-          </PrintArea>}
+          {share && (
+            <PrintExport
+              session={env.session}
+              storeName={env.me.store_name}
+              title={tr("common.suppliers")}
+              subtitle={subtitle}
+              forms={[
+                listForm({
+                  title: tr("common.suppliers"),
+                  subtitle,
+                  selected: chosen.length > 0,
+                  fileName: tr("suppliers.file", { today: dmy(today) }),
+                  table: {
+                    head: shown.map((c) => c.title),
+                    rows: sheetRows.map((r) => shown.map((c) => cellText(c, r))),
+                  },
+                }),
+              ]}
+              onError={setError}
+              onClose={() => setShare(false)}
+            />
+          )}
         </>
       }
     >

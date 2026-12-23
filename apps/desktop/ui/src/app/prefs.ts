@@ -5,6 +5,7 @@
 // чтобы список открывался сразу в своём виде.
 import { osSecretGet, osSecretSet, setPinPadInDialogs, themeOf, type ThemeId } from "@retail/ui-kit";
 import { api } from "../api/client";
+import { LABEL_PAPERS, type LabelPaperKey } from "../modules/stock/labels/kinds";
 
 const DEVICE_KEY = "retail.device_token";
 const STORE_KEY = "retail.store_name";
@@ -18,6 +19,9 @@ const AFTER_PAY_KEY = "retail.after_pay";
 /** Чековый принтер и лента — этого компьютера кассы (ADR-0044 п. 3). */
 const RECEIPT_PRINTER_KEY = "retail.receipt_printer";
 const RECEIPT_TAPE_KEY = "retail.receipt_tape";
+/** Принтер этикеток и бумага в нём — этого компьютера (ADR-0049). */
+const LABEL_PRINTER_KEY = "retail.label_printer";
+const LABEL_PAPER_KEY = "retail.label_paper";
 export type AfterPay = "print" | "none" | "ask";
 
 function get(key: string): string | null {
@@ -180,9 +184,14 @@ export const prefs = {
     return v && typeof v.from === "string" && typeof v.to === "string" ? { from: v.from, to: v.to, half: v.half === true } : null;
   },
   saveSizeRange: (category: string, r: { from: string; to: string; half: boolean }) => setMine(`size.${category}`, r),
-  /** Принтер для вида этикетки на этом компьютере (ADR-0031 п. 1); `""` — «Другой принтер…» (окно системы). */
-  labelPrinter: (kind: string): string | null => get(`retail.labels.printer.${kind}`),
-  saveLabelPrinter: (kind: string, name: string) => set(`retail.labels.printer.${kind}`, name),
+  /** Принтер этикеток этого компьютера и бумага в нём — «Настройки › Печать» (ADR-0049). */
+  labelPrinter: (): string | null => get(LABEL_PRINTER_KEY) || null,
+  saveLabelPrinter: (name: string) => set(LABEL_PRINTER_KEY, name),
+  labelPaper: (): LabelPaperKey => {
+    const v = get(LABEL_PAPER_KEY) as LabelPaperKey | null;
+    return v && LABEL_PAPERS.includes(v) ? v : "58x40";
+  },
+  saveLabelPaper: (p: LabelPaperKey) => set(LABEL_PAPER_KEY, p),
   /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
     // Только вид этого сотрудника: общий для компьютера вид (старые версии) не берётся (замечание 72 к b1.2).

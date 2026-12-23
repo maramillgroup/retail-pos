@@ -1,31 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatDate,
-  buildXlsx,
   Button,
   ColumnsMenu,
   DataTable,
   DOC_STATUS,
   DocStatus,
-  outputFile,
   FilterField,
   FilterPanel,
   formatMoney,
   FoundLine,
-  outputSheet,
   Pager,
   periodError,
   PeriodField,
   plural,
   PlusButton,
-  ShareDialog,
-  ShareSheet,
-  sheetPaper,
   todayIso,
-  XLSX_MIME,
-  type Cell,
   type Column,
-  type ShareSettings,
   sortRows,
   ListScreen,
   filtersDiffer,
@@ -40,7 +31,8 @@ import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, 
 import { listTotals, useServerTotals } from "../totals";
 import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
 import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
-import { PrintArea } from "../../../app/PrintArea";
+import { labelsOfDocs } from "../../print/model";
+import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
 
 /**
@@ -115,7 +107,6 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const [creating, setCreating] = useState(false);
   const [units, setUnits] = useState<Units>(new Map());
   const [reasons, setReasons] = useState<ReasonView[]>([]);
@@ -322,39 +313,16 @@ export function RevalueList({ env }: { env: StockEnv }) {
           : c.key === "change"
             ? signed(change(d))
             : String(c.render(d) ?? "");
-  const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
-    c.key === "change" ? change(d) / 100 : c.key === "qty" ? d.total_qty : cellText(c, d);
   const subtitle = `${chosen.length ? tr("pages.selected_revaluations") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
     i === 0 ? tr("kit.total") : !sheetTotals ? "" : c.key === "qty" ? unitsText(units, sheetTotals.qty) : c.key === "change" ? signed(sheetTotals.total_change) : "",
   );
   const sheetNote = sheetTotals && sheetTotals.draft_count ? tr("pages.drafts_excluded", { draftCount: sheetTotals.draft_count }) : undefined;
+  // Этикетки — только у проведённых из выбранных (ADR-0049).
+  const posted = chosen.filter((d) => d.status === "posted").map((d) => d.id);
+
   const fileBase = tr("common.revalue_file", { today: dmy(today) });
-
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      const bytes = buildXlsx(
-        tr("common.revaluation"),
-        shown.map((c) => c.title),
-        sheetRows.map((d) => shown.map((c) => cellValue(c, d))),
-        tr("pages.revalue_subtitle", { subtitle }),
-      );
-      outputFile(s, s.fileName, bytes, XLSX_MIME);
-      return;
-    }
-    // Печать и PDF — окно печати системы (файлом PDF — веха В8, ТЗ 10.2).
-    setPrinting(s);
-  };
-
-  useEffect(() => {
-    if (!printing) return;
-    const t = window.setTimeout(() => {
-      outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), () => setPrinting(null), setError);
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, [printing]);
 
   const totals = data ? docListTotals(units, FORMS, data, tr("pages.change_in_sale_prices", { totalChange: signed(data.total_change ?? 0) })) : null;
   const foundRest = totals?.rest ?? [];
@@ -435,49 +403,38 @@ export function RevalueList({ env }: { env: StockEnv }) {
       } : undefined}
       after={
         <>
-{share && (
-        <ShareDialog
-          title={tr("common.revaluation")}
-          subtitle={subtitle}
-          defaultFileName={fileBase}
-          canExcel
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
+          {share && (
+            <PrintExport
+              session={env.session}
               storeName={env.me.store_name}
-              storeLine=""
               title={tr("common.revaluation")}
               subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              total={sheetTotal}
-              summary={sheetNote}
-              stamp
-              date={dmy(today)}
-              sheetName={tr("common.revaluation")}
+              forms={[
+                listForm({
+                  title: tr("common.revaluation"),
+                  subtitle,
+                  selected: chosen.length > 0,
+                  fileName: fileBase,
+                  table: {
+                    head: shown.map((c) => c.title),
+                    rows: sheetRows.map((d) => shown.map((c) => cellText(c, d))),
+                    cells: sheetRows.map((d) => shown.map((c) => (c.key === "qty" ? d.total_qty : cellText(c, d)))),
+                    total: sheetTotal,
+                    counted: sheetRows.map((d) => d.status === "posted"),
+                    summary: sheetNote,
+                  },
+                }),
+              ]}
+              labels={
+                can(env, "stock.labels.print")
+                  ? { kind: "goods", byDoc: true, load: () => labelsOfDocs(env.session, posted), disabled: posted.length ? undefined : tr("print.select_revalues") }
+                  : undefined
+              }
+              onPrinted={() => void load()}
+              onError={setError}
+              onClose={() => setShare(false)}
             />
           )}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="uk-print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            <ShareSheet
-              settings={printing}
-              storeName={env.me.store_name}
-              storeLine=""
-              title={tr("common.revaluation")}
-              subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              total={sheetTotal}
-              summary={sheetNote}
-              stamp
-              date={dmy(today)}
-            />
-          </PrintArea>}
         </>
       }
     >

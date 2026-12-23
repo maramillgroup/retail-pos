@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   DocActions,
   SizePills,
-  buildXlsx,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
@@ -12,25 +10,21 @@ import {
   DocStatus,
   DocTotals,
   DoneBanner,
-  outputFile,
   ErrorBanner,
   formatMoney,
   plural,
-  ShareDialog,
-  ShareSheet,
   Skeleton,
   StatusPill,
   ToolButton,
   useScanner,
-  XLSX_MIME,
   type Column,
   type ConfirmBy,
-  type ShareSettings,
   DocumentScreen,
   ScreenLoading,
   IconButton,
   Icon,
   Banner,
+  Button,
 } from "@retail/ui-kit";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
@@ -41,8 +35,10 @@ import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
-import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, PrintSheet, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
+import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, historyNote, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
+import { PrintExport } from "../../print/PrintExport";
+import { docParts, labelsOfDocs } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
 
 /**
@@ -144,8 +140,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<RevaluePanelMode | null>(null);
-  const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
+  // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
+  const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
@@ -464,7 +460,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "what", title: tr("common.action"), render: (h) => <b>{ACTION_TEXT[h.action] ?? h.action}</b> },
     { key: "who", title: tr("common.employee"), render: (h) => h.author || "—" },
     { key: "conf", hideBelow: 760, title: tr("common.confirmation"), render: (h) => CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by },
-    { key: "note", hideBelow: 600, title: tr("common.comment"), wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{h.comment || "—"}</span> },
+    { key: "note", hideBelow: 600, title: tr("common.comment"), wrap: true, clamp: false, minWidth: 200, render: (h) => <span className="uk-text-soft">{historyNote(h)}</span> },
   ];
   const [lineView, setLineView] = useStoredView("revalue.lines", lineColumns);
   const [histView, setHistView] = useStoredView("revalue.history", histColumns);
@@ -473,7 +469,6 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   if (!doc) return <ScreenLoading label={tr("revalue.loading")} />;
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
-  const labelsHref = stockHref("labels", id);
   const savedText = saveState === "saved" && lines.length > 0 ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
   const noLines = lines.length === 0;
   const postBlocked = noLines ? tr("common.add_one_product") : lines.some((l) => !l.reason_id) ? tr("revalue.reason_each") : null;
@@ -489,20 +484,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     l.change_bp === null ? "—" : `${bpText(l.change_bp)} %`,
     l.amount === null ? "—" : formatMoney(l.amount, true),
   ]);
-  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
+  const sheetTotal = [tr("kit.total"), "", String(totalQty), "", "", "", "", doc.total_change === null ? "—" : formatMoney(doc.total_change, true)];
+  const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, historyNote(h)]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
-  const extra = (s: ShareSettings) => (s.parts.includes("hist") ? [{ title: tr("common.change_history"), head: histHead, rows: histRows }] : undefined);
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      const rows = [...sheetLines, ...(s.parts.includes("hist") ? [[], [tr("common.change_history")], histHead, ...histRows] : [])];
-      outputFile(s, s.fileName, buildXlsx(tr("common.revaluation"), sheetHead, rows, `${title} · ${metaText}`), XLSX_MIME);
-      return;
-    }
-    // Печать и PDF — окно печати системы (PDF файлом — веха В8).
-    setPrinting(s);
-  };
-
   return (
     <DocumentScreen
       header={
@@ -516,10 +500,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           draft ? (
             <DocActions
               primary={can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
-              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])]}
+              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])]}
             />
           ) : (
-            <DocActions items={[...(can(env, "stock.labels.print") ? [{ icon: "tag" as const, label: tr("common.print_labels"), text: tr("common.labels"), onClick: () => void (window.location.hash = labelsHref) }] : []), { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />
@@ -537,7 +521,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
           {tr("revalue.posted_note")}{" "}
           {doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
-          {can(env, "stock.labels.print") ? <a href={labelsHref}>{tr("common.print_labels_link")}</a> : tr("common.print_labels")}
+          {can(env, "stock.labels.print") ? <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels_link")}</Button> : tr("common.print_labels")}
         </DoneBanner>
       )}
       {draft && doc.unposted_at && (
@@ -684,56 +668,23 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         <ConfirmDialog title={tr("revalue.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("revalue.delete_draft_text")} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
       )}
       {share && (
-        <ShareDialog
+        <PrintExport
+          session={session}
+          storeName={env.me.store_name}
           title={title}
           subtitle={metaText}
-          defaultFileName={tr("common.revalue_file", { today: doc.number ?? tr("revalue.new_f") })}
-          canExcel
-          parts={[
-            { key: "form", label: tr("revalue.act"), on: true, form: true },
-            { key: "hist", label: tr("common.change_history") },
+          forms={[
+            { key: "form", title: tr("revalue.act"), name: tr("common.revaluation"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("common.revalue_file", { today: `${doc.number ?? tr("revalue.new_f")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
           ]}
-          signatures
-          excelHint={tr("common.parts_below")}
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
-              storeName={env.me.store_name}
-              storeLine=""
-              title={title}
-              subtitle={metaText}
-              head={sheetHead}
-              rows={sheetLines}
-              extra={extra(s)}
-              date={dmy(doc.doc_date)}
-              sheetName={tr("common.revaluation")}
-            />
-          )}
-          onDone={done}
-          onClose={() => setShare(false)}
+          parts={docParts(histHead, histRows, lines)}
+          labels={!draft && can(env, "stock.labels.print") ? { kind: "goods", byDoc: true, load: () => labelsOfDocs(session, [id]) } : undefined}
+          initial={share === "form" ? undefined : "labels"}
+          auto={share === "auto"}
+          onError={setNote}
+          onPrinted={() => void load()}
+          onClose={() => setShare(null)}
         />
       )}
-      {printing &&
-        createPortal(
-          <PrintSheet
-            settings={printing}
-            onDone={() => setPrinting(null)}
-            sheet={
-              <ShareSheet
-                settings={printing}
-                storeName={env.me.store_name}
-                storeLine=""
-                title={title}
-                subtitle={metaText}
-                head={sheetHead}
-                rows={sheetLines}
-                extra={extra(printing)}
-                date={dmy(doc.doc_date)}
-              />
-            }
-          />,
-          document.body,
-        )}
         </>
       }
     />

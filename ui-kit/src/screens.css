@@ -333,6 +333,7 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-sh__prev-title { padding: var(--space-3) var(--space-4) 0; font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-sh__prev { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-4) var(--space-6); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
 /* Лист в предпросмотре — постоянной ширины; на узком окне его уменьшает zoom (замечание 122 к b1.6). */
+.uk-sh__labels { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
 .uk-sh__prev .uk-a4 { width: 560px; max-width: none; }
 .uk-sh__prev .uk-a4--land { width: 680px; }
 /* Узкое окно: заголовок, настройки, предпросмотр — одной прокруткой, кнопки — всегда внизу окна (замечание 122). */

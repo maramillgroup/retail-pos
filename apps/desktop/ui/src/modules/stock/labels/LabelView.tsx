@@ -1,7 +1,7 @@
-import { Ean13, PaperBox, formatMoney } from "@retail/ui-kit";
-import type { LabelItem } from "../../../api/client";
+import { Code128, Ean13, PaperBox, formatMoney } from "@retail/ui-kit";
+import type { LabelItem, LocationView } from "../../../api/client";
 import { SEASONS } from "../kinds";
-import type { LabelField, LabelKind, PriceMode } from "./kinds";
+import type { LabelField, LabelKind, PlaceKind, PriceMode } from "./kinds";
 import { tr } from "../../../i18n";
 
 /**
@@ -70,6 +70,18 @@ export function LabelView({
           <span className="uk-lbl__digits">{item.barcode}</span>
         </>
       )}
+    </PaperBox>
+  );
+}
+
+/** Метка места хранения: код — всегда, описание и Code128 — по «Настройки › Печать» (ADR-0016, ADR-0049). */
+export function PlaceLabelView({ place, kind, desc, barcode, frame = false }: { place: LocationView; kind: PlaceKind; desc: boolean; barcode: boolean; frame?: boolean }) {
+  const cls = ["uk-place-lbl", `uk-place-lbl--${kind.key}`, frame ? "uk-place-lbl--frame" : ""].filter(Boolean).join(" ");
+  return (
+    <PaperBox className={cls} w={kind.w} h={kind.h} kind={kind.key}>
+      <span className="uk-place-lbl__code">{place.code}</span>
+      {desc && place.description && <span className="uk-place-lbl__desc">{place.description}</span>}
+      {barcode && <Code128 value={place.label_code} width={kind.key === "100x70" ? 340 : 180} height={kind.key === "100x70" ? 98 : 50} caption={false} />}
     </PaperBox>
   );
 }

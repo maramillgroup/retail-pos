@@ -1,31 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatDate,
-  buildXlsx,
   Button,
   ColumnsMenu,
   DataTable,
   DOC_STATUS,
   DocStatus,
-  outputFile,
   FilterField,
   FilterPanel,
   formatMoney,
   FoundLine,
-  outputSheet,
   Pager,
   periodError,
   PeriodField,
   plural,
   PlusButton,
-  ShareDialog,
-  ShareSheet,
-  sheetPaper,
   todayIso,
-  XLSX_MIME,
-  type Cell,
   type Column,
-  type ShareSettings,
   sortRows,
   ListScreen,
   filtersDiffer,
@@ -39,7 +30,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
 import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
-import { PrintArea } from "../../../app/PrintArea";
+import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr } from "../../../i18n";
 
 /**
@@ -132,7 +123,6 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
-  const [printing, setPrinting] = useState<ShareSettings | null>(null);
   const [creating, setCreating] = useState(false);
   const [units, setUnits] = useState<Units>(new Map());
   const [reasons, setReasons] = useState<ReasonView[]>([]);
@@ -352,8 +342,6 @@ export function WriteoffList({ env }: { env: StockEnv }) {
               ? "—"
               : minus(d.total_cost)
             : String(c.render(d) ?? "");
-  const cellValue = (c: Column<DocumentSummary>, d: DocumentSummary): Cell =>
-    c.key === "cost" ? (d.total_cost === null ? null : -d.total_cost / 100) : c.key === "qty" ? d.total_qty : cellText(c, d);
   const subtitle = `${chosen.length ? tr("pages.selected_writeoffs") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
   const sheetTotal = shown.map((c, i) =>
@@ -369,30 +357,6 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   );
   const sheetNote = sheetTotals && sheetTotals.draft_count ? tr("pages.drafts_excluded", { draftCount: sheetTotals.draft_count }) : undefined;
   const fileBase = tr("pages.writeoffs_file", { today: dmy(today) });
-
-  const done = (s: ShareSettings) => {
-    setShare(false);
-    if (s.output !== "print" && s.file === "xlsx") {
-      const bytes = buildXlsx(
-        tr("pages.writeoffs"),
-        shown.map((c) => c.title),
-        sheetRows.map((d) => shown.map((c) => cellValue(c, d))),
-        tr("pages.writeoffs_subtitle", { subtitle }),
-      );
-      outputFile(s, s.fileName, bytes, XLSX_MIME);
-      return;
-    }
-    // Печать и PDF — окно печати системы (файлом PDF — веха В8, ТЗ 10.2).
-    setPrinting(s);
-  };
-
-  useEffect(() => {
-    if (!printing) return;
-    const t = window.setTimeout(() => {
-      outputSheet(printing, sheetPaper(printing.format, printing.orientation, printing.margins), () => setPrinting(null), setError);
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, [printing]);
 
   const totals = data ? docListTotals(units, FORMS, data, data.total_cost !== null && seeCost ? tr("pages.for_cost", { totalCost: minus(data.total_cost) }) : null) : null;
   const foundRest = totals?.rest ?? [];
@@ -480,49 +444,32 @@ export function WriteoffList({ env }: { env: StockEnv }) {
       } : undefined}
       after={
         <>
-{share && (
-        <ShareDialog
-          title={tr("pages.writeoffs")}
-          subtitle={subtitle}
-          defaultFileName={fileBase}
-          canExcel
-          preview={(s) => (
-            <ShareSheet
-              settings={s}
+          {share && (
+            <PrintExport
+              session={env.session}
               storeName={env.me.store_name}
-              storeLine=""
               title={tr("pages.writeoffs")}
               subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              total={sheetTotal}
-              summary={sheetNote}
-              stamp
-              date={dmy(today)}
-              sheetName={tr("pages.writeoffs")}
+              forms={[
+                listForm({
+                  title: tr("pages.writeoffs"),
+                  subtitle,
+                  selected: chosen.length > 0,
+                  fileName: fileBase,
+                  table: {
+                    head: shown.map((c) => c.title),
+                    rows: sheetRows.map((d) => shown.map((c) => cellText(c, d))),
+                    cells: sheetRows.map((d) => shown.map((c) => (c.key === "qty" ? d.total_qty : cellText(c, d)))),
+                    total: sheetTotal,
+                    counted: sheetRows.map((d) => d.status === "posted"),
+                    summary: sheetNote,
+                  },
+                }),
+              ]}
+              onError={setError}
+              onClose={() => setShare(false)}
             />
           )}
-          onDone={done}
-          onClose={() => setShare(false)}
-        />
-      )}
-      {printing &&
-        <PrintArea className="uk-print-area--sheet">
-            <style>{`@page { size: ${printing.format} ${printing.orientation}; margin: ${{ normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" }[printing.margins]}; }`}</style>
-            <ShareSheet
-              settings={printing}
-              storeName={env.me.store_name}
-              storeLine=""
-              title={tr("pages.writeoffs")}
-              subtitle={subtitle}
-              head={shown.map((c) => c.title)}
-              rows={sheetRows.map((d) => shown.map((c) => cellText(c, d)))}
-              total={sheetTotal}
-              summary={sheetNote}
-              stamp
-              date={dmy(today)}
-            />
-          </PrintArea>}
         </>
       }
     >
