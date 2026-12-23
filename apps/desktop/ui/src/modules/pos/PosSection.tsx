@@ -380,6 +380,24 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
   // Продолженный отложенный чек — в работе, а не в «Отложенных» (замечание 321); на сервере он остаётся отложенным,
   // пока его не оплатили, — программа может закрыться посреди продажи.
   const held = pos.held.filter((h) => !(lines.length > 0 && h.id === checkId));
+  // Из продолженного отложенного убрали все строки — он больше не нужен: удаляется на сервере и не возвращается
+  // в «Отложенные» (замечание 362, регресс 321).
+  useEffect(() => {
+    if (lines.length > 0 || !pos.held.some((h) => h.id === checkId)) return;
+    const id = checkId;
+    setCheckId(crypto.randomUUID());
+    void api
+      .deleteHeld(env.session, id)
+      .then(() => api.posState(env.session))
+      .then(setPos)
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines.length, checkId]);
+  const [dropHeld, setDropHeld] = useState<CheckSummary | null>(null);
+  // Чек опустел — «Добавлено: …» больше не к чему (замечание 363); ошибки остаются.
+  useEffect(() => {
+    if (lines.length === 0) setNotice((n) => (n?.kind === "ok" ? null : n));
+  }, [lines.length]);
 
   // Один на смене — он и продавец; ушёл со смены — продавец снимается.
   useEffect(() => {
@@ -503,6 +521,8 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
   useScanner((code) => void scan(code), modal === null);
 
   const reset = () => {
+    // Новый чек — без строки «Добавлено: …» от прежнего (замечание 363).
+    setNotice(null);
     setLines([]);
     setQuote(null);
     setNoStock(null);
@@ -809,12 +829,35 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
                 title={`Отложен в ${hhmm(h.at)} · ${formatMoney(h.total)}`}
                 sub={`${h.items} ${plural(h.items, PAIR_FORMS)}${h.seller ? ` · продавец ${h.seller}` : ""}`}
                 action={
-                  <PosButton kind="soft" onClick={() => void resume(h)}>
-                    Продолжить
-                  </PosButton>
+                  <>
+                    {/* Удалить отложенный — с подтверждением (замечание 362). */}
+                    <PosButton kind="plain" onClick={() => setDropHeld(h)}>
+                      Удалить
+                    </PosButton>
+                    <PosButton kind="soft" onClick={() => void resume(h)}>
+                      Продолжить
+                    </PosButton>
+                  </>
                 }
               />
             ))
+          )}
+          {dropHeld && (
+            <PosAsk
+              text={`Удалить отложенный чек на ${formatMoney(dropHeld.total)}? Товары вернутся в продажу.`}
+              okLabel="Удалить"
+              noLabel="Отмена"
+              onYes={() => {
+                const id = dropHeld.id;
+                setDropHeld(null);
+                void api
+                  .deleteHeld(env.session, id)
+                  .then(refresh)
+                  .then(() => setToast("Отложенный чек удалён"))
+                  .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, "Не удалось удалить отложенный чек") ?? "" }));
+              }}
+              onNo={() => setDropHeld(null)}
+            />
           )}
         </PosModal>
       )}
