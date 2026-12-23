@@ -40,7 +40,8 @@ jobs:
       DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_e2e
       RETAIL_SESSION_SECRET: e2e-secret-e2e-secret-e2e-secret-e2e
       RETAIL_BIND: 127.0.0.1:8080
-      RETAIL_CORS_ORIGINS: http://127.0.0.1:4173
+      RETAIL_CORS_ORIGINS: http://127.0.0.1:4173,http://tauri.localhost
+      RETAIL_DEV_SERVER: "1"
       VITE_API_BASE: http://127.0.0.1:8080
       AUDIT: "1"
     steps:
@@ -59,7 +60,8 @@ jobs:
 
       - name: Сервер — сборка, миграции, демо-магазин, запуск
         run: |
-          cargo build -p retail-server
+          # Тот же сервер — и как сервер ПК (zzz-offline.spec.ts): PostgreSQL скачивается при первом запуске.
+          cargo build -p retail-server --features local
           ./target/debug/retail-server migrate
           ./target/debug/retail-server seed-demo owner@e2e.test > "$RUNNER_TEMP/seed.txt"
           ./target/debug/retail-server seed-demo empty@e2e.test > "$RUNNER_TEMP/seed-empty.txt"
@@ -78,6 +80,8 @@ jobs:
       - name: Сквозные тесты
         env:
           SEED_FILE: ${{ runner.temp }}/seed.txt
+          LOCAL_SERVER: ${{ github.workspace }}/target/debug/retail-server
+          GITHUB_TOKEN: ${{ github.token }}
           SEED_FILE_EMPTY: ${{ runner.temp }}/seed-empty.txt
         run: pnpm --filter @retail/desktop-ui exec playwright test --trace off
       - name: Штрихкоды этикеток читаются (zxing)

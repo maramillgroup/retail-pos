@@ -186,3 +186,23 @@ test("24: новый стеллаж с занятым номером — оши�
   await expect(rack.getByRole("button", { name: /^Создать места/ })).toBeDisabled();
   await closePanel(rack);
 });
+
+test("24: список зон пришёл позже окна «Новый стеллаж» — выбрана первая зона, занятый номер — ошибка", async ({ page }) => {
+  await enter(page);
+  let release = () => {};
+  const opened = new Promise<void>((ok) => (release = ok));
+  await page.route(/\/catalog\/locations(\?|$)/, async (route) => {
+    await opened;
+    await route.continue();
+  });
+  await stockTab(page, "Места хранения");
+  await page.getByRole("button", { name: "Новое место" }).click();
+  await page.getByRole("menuitem", { name: "Новый стеллаж" }).click();
+  const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
+  await rack.getByLabel(/^Стеллаж/).fill("1");
+  await expect(rack.getByRole("button", { name: "Зона" })).toHaveText("+ Новая зона…");
+  release();
+  await expect(rack.getByRole("button", { name: "Зона" })).toContainText("A — ");
+  await expect(rack.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
+  await closePanel(rack);
+});

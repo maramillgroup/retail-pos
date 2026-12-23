@@ -107,8 +107,14 @@ export function PlacePanel({
 }) {
   /** Место в работе; `null` — новое или убранное. */
   const used = row && !row.place.disabled ? row : null;
-  const [zone, setZone] = useState(row?.zone_id ?? zones[0]?.id ?? "+");
+  // Не выбирали — первая зона: список зон может прийти позже, чем открыли окно.
+  const [picked, setZone] = useState<string | null>(row?.zone_id ?? null);
+  const zone = picked ?? zones[0]?.id ?? "+";
   const [newZone, setNewZone] = useState({ letter: "", name: "" });
+  const addZone = (z: { letter: string; name: string }) => {
+    setZone("+");
+    setNewZone(z);
+  };
   const [rack, setRack] = useState(row ? String(row.place.rack) : "");
   const [shelf, setShelf] = useState(row?.place.shelf ? String(row.place.shelf) : "");
   const [description, setDescription] = useState(row?.place.description ?? "");
@@ -199,7 +205,7 @@ export function PlacePanel({
       primary={{ label: used ? tr("kit.save") : returns ? tr("places.return_place") : tr("places.add_place"), disabled: busy || Boolean(takenErr), onClick: () => void save() }}
       error={error}
     >
-      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} canCreate={!used} />
+      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={addZone} canCreate={!used} />
       {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
       {/* Занятое место — ошибка у того поля, которое меняли последним: есть полка — у полки (замечание 207). */}
       <PanelRow label={tr("places.rack")} required error={numberError(rack, RACK_RULES) ?? (shelf.trim() ? null : takenErr)}>
@@ -267,8 +273,14 @@ export function RackPanel({
   onSaved: (note: string, ids: string[], print: boolean) => void;
   onClose: () => void;
 }) {
-  const [zone, setZone] = useState(zones[0]?.id ?? "+");
+  // Не выбирали — первая зона: список зон может прийти позже, чем открыли окно.
+  const [picked, setZone] = useState<string | null>(null);
+  const zone = picked ?? zones[0]?.id ?? "+";
   const [newZone, setNewZone] = useState({ letter: "", name: "" });
+  const addZone = (z: { letter: string; name: string }) => {
+    setZone("+");
+    setNewZone(z);
+  };
   const [rack, setRack] = useState("");
   const [shelves, setShelves] = useState("");
   const [description, setDescription] = useState("");
@@ -309,7 +321,7 @@ export function RackPanel({
       primary={{ label: tr("places.create_places", { codes: codes.length }), disabled: busy || codes.length === 0, onClick: () => void save() }}
       error={error}
     >
-      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={setNewZone} />
+      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={addZone} />
       {/* Одно название поля во всех панелях мест — «Стеллаж» (замечание 74 к b1.6). */}
       <PanelRow label={tr("places.rack")} required error={rackError}>
         {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
