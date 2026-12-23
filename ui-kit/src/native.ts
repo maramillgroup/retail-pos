@@ -251,14 +251,15 @@ export async function setSupportMenu(show: boolean): Promise<void> {
 
 /**
  * Адрес сервера на ПК (ADR-0044 п. 1): программа запускает его рядом с собой. `null` — в этой сборке его нет (или
- * интерфейс открыт в браузере) — работа напрямую с сервером учёта.
+ * интерфейс открыт в браузере) — работа напрямую с сервером учёта. Не запустился — тоже, причина — в `failed`.
  */
-export async function localApi(): Promise<string | null> {
+export async function localApi(failed: (e: unknown) => void): Promise<string | null> {
   const t = app();
   if (!t) return null;
   try {
     return ((await t.invoke("local_api")) as string | null) ?? null;
-  } catch {
+  } catch (e) {
+    failed(e);
     return null;
   }
 }

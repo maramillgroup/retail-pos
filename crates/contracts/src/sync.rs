@@ -68,3 +68,12 @@ pub struct LocalStatus {
     pub last_ok_at: Option<String>,
     pub last_error: Option<String>,
 }
+
+/// «Имитация отсутствия связи» на этом компьютере (задача 442).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct OfflineTest {
+    /// Программа связана с сервером разработки; с рабочим сервером имитации нет.
+    pub available: bool,
+    pub on: bool,
+}

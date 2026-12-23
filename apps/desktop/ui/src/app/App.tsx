@@ -71,6 +71,8 @@ export function App() {
   );
 
   const deviceRevoked = useCallback(() => {
+    // Компьютер подключают заново — нужна связь, а выключить имитацию её отсутствия уже некому (задача 442).
+    if (isLocalServer()) void api.stopOfflineTest().catch(() => undefined);
     prefs.forgetDevice();
     setDevice(null);
     setPhase({ kind: "register" });

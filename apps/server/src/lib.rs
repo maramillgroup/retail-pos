@@ -108,6 +108,10 @@ pub fn state_with_files(
 /// HTTP-приложение с разрешёнными адресами окна приложения ПК (CORS).
 /// Tauri открывает интерфейс с адреса `tauri://localhost` (macOS) или `http://tauri.localhost` (Windows).
 pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
+    with_cors(app(state), origins)
+}
+
+fn with_cors(router: Router, origins: &[String]) -> Router {
     let allowed: Vec<HeaderValue> = origins.iter().filter_map(|o| HeaderValue::from_str(o).ok()).collect();
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(allowed))
@@ -119,7 +123,15 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
             HeaderName::from_static(DEVICE_HEADER),
         ])
         .max_age(Duration::from_secs(3600));
-    app(state).layer(cors)
+    router.layer(cors)
+}
+
+/// HTTP-приложение сервера ПК: маршруты сервера учёта и обмен с ним (`/api/v1/sync/local`) — с теми же CORS и языком.
+pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: module_sync::net::Net) -> Router {
+    with_cors(
+        finish(module_sync::local::nest_into(modules(), owner, net), state),
+        origins,
+    )
 }
 
 /// Наибольший размер тела запроса — как у загружаемого фото; больше — ответ 413. Задан явно, а не по умолчанию
@@ -128,6 +140,10 @@ pub const BODY_LIMIT: usize = module_core::files::MAX_BYTES;
 
 /// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`.
 pub fn app(state: AppState) -> Router {
+    finish(modules(), state)
+}
+
+fn modules() -> Router<AppState> {
     let mut router = Router::new();
     router = module_core::routes().nest_into(router, "core");
     router = module_auth::routes().nest_into(router, "auth");
@@ -136,7 +152,10 @@ pub fn app(state: AppState) -> Router {
     router = module_pos::routes().nest_into(router, "pos");
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
-    router = module_staff::routes().nest_into(router, "staff");
+    module_staff::routes().nest_into(router, "staff")
+}
+
+fn finish(router: Router<AppState>, state: AppState) -> Router {
     router
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn_with_state(state.clone(), inject_state))

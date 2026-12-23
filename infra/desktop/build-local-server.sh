@@ -48,6 +48,23 @@ done
 build
 cp "target/$target/release/retail-server$exe" "$out/retail-server-$target$exe"
 ls -l "$out"
+# Сервер ПК целиком: база создаётся, все миграции проходят, API отвечает (b1.12 и b1.13: в урезанной PostgreSQL не было
+# pg_trgm — сервер ПК не запускался, программа молча работала напрямую с сервером учёта).
+run=$(mktemp -d)
+while [ ! -e "$run/stop" ]; do sleep 1; done | "$out/retail-server-$target$exe" local --data "$run/data" >"$run/log" 2>&1 &
+for _ in $(seq 1 90); do
+  if grep -q RETAIL_LOCAL_LISTEN "$run/log"; then break; fi
+  sleep 1
+done
+touch "$run/stop"
+wait $! || true
+if ! grep -q RETAIL_LOCAL_LISTEN "$run/log"; then
+  tail -20 "$run/log" >&2
+  echo "Сервер ПК не запустился" >&2
+  exit 1
+fi
+rm -rf "$run"
+echo "Сервер ПК: база, миграции, API — работают"
 # Архив внутри сервера — урезанный: файл сервера меньше исходного архива PostgreSQL.
 size=$(wc -c < "$out/retail-server-$target$exe")
 if [ "$size" -gt 80000000 ]; then echo "Сервер на ПК $size байт — урезанная PostgreSQL не попала внутрь" >&2; exit 1; fi

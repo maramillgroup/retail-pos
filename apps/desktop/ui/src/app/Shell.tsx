@@ -677,7 +677,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : section === null ? (
             <EmptyState text={tr("app.no_sections")} />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
-            <SettingsSection session={session} permissions={me.permissions} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
+            <SettingsSection session={session} permissions={me.permissions} owner={me.is_owner} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (

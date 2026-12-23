@@ -15,6 +15,7 @@ let state: State = { offline: false, lastOk: null, since: null, local: false };
 const subs = new Set<() => void>();
 let probe: number | null = null;
 let base = "";
+let recheck: () => Promise<void> = async () => undefined;
 
 function emit(next: State) {
   state = next;
@@ -80,8 +81,14 @@ export function watchLocalSync(read: () => Promise<{ linked: boolean; online: bo
       // сервер ПК не ответил — следующая проверка
     }
   };
+  recheck = tick;
   void tick();
   window.setInterval(() => void tick(), 5000);
+}
+
+/** Проверить связь сейчас, не дожидаясь очередной проверки. */
+export function recheckLink() {
+  void recheck();
 }
 
 /** Связь сейчас и время последнего ответа сервера — для плашки «Нет связи — данные на 13:49». */

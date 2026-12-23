@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, PgConnection, PgPool};
 
-use crate::{app_with_cors, migrations, state_with_files};
+use crate::{local_app, migrations, state_with_files};
 
 /// Версия PostgreSQL на ПК — как на сервере учёта (16).
 pub const PG_VERSION: &str = "^16";
@@ -198,6 +198,16 @@ async fn stdin_closed() {
     }
 }
 
+/// В распакованной PostgreSQL есть всё, что нужно миграциям. Сборки b1.12 и b1.13 распаковали её без pg_trgm —
+/// такая папка программ удаляется и распаковывается заново; данные лежат отдельно.
+fn complete(installation: &Path) -> bool {
+    std::fs::read_dir(installation).is_ok_and(|versions| {
+        versions
+            .filter_map(Result::ok)
+            .all(|v| v.path().join("share/extension/pg_trgm.control").exists())
+    })
+}
+
 /// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия.
 pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     std::fs::create_dir_all(&data).map_err(io)?;
@@ -220,6 +230,9 @@ pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     settings
         .configuration
         .insert("listen_addresses".into(), "127.0.0.1".into());
+    if !complete(&settings.installation_dir) {
+        std::fs::remove_dir_all(&settings.installation_dir).ok();
+    }
     let mut pg = PostgreSQL::new(settings);
     pg.setup().await.map_err(io)?;
     // Программа могла закрыться аварийно — прежний процесс базы останавливается, прежде чем стартовать.
@@ -285,13 +298,13 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     let (daily_db, daily_owner) = (db.clone(), owner.clone());
     module_core::outbox::spawn_worker(db.clone(), crate::outbox_handlers());
     module_notify::spawn_cleanup(db.clone());
-    module_sync::local::spawn_pusher(owner.clone());
+    let net = module_sync::net::Net::open(&data.join("net.json"));
+    module_sync::local::spawn_pusher(owner.clone(), net.clone());
 
     let files = platform::files::FileStore::new(data.join("files"));
     let sessions = SessionKeys::new(s.session.clone().into_bytes(), 12);
     let origins = vec!["tauri://localhost".to_owned(), "http://tauri.localhost".to_owned()];
-    let router =
-        app_with_cors(state_with_files(db, sessions, files), &origins).merge(module_sync::local::local_router(owner));
+    let router = local_app(state_with_files(db, sessions, files), &origins, owner, net);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.map_err(io)?;
     let bound = listener.local_addr().map_err(io)?.port();
     println!("{LISTEN_MARK} {bound}");

@@ -10,6 +10,7 @@
 pub mod central;
 pub mod local;
 mod module;
+pub mod net;
 mod routes;
 pub mod tables;
 
