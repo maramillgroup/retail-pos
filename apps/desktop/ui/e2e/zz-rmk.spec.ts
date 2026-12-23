@@ -157,7 +157,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await expect(bar.getByRole("img", { name: "На связи" })).toBeVisible();
   for (const name of ["Состав смены", "Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]) {
-    await expect(bar.getByRole("button", { name })).toHaveAttribute("title", name);
+    await expect(bar.getByRole("button", { name })).toHaveAttribute("data-tip", name);
   }
   await expect(page.getByRole("button", { name: /^Уведомления/ })).toHaveCount(0);
   // «Отчёт о смене» — продажи, возвраты, выручка, наличными, картой, в кассе; «Печать»; не фискальный X-отчёт.
@@ -225,9 +225,9 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await confirmPin(page, "Ручная скидка", "Применить");
   await expect(page.getByRole("table", { name: "Чек" }).locator('td[data-c="ds"]', { hasText: /^−/ }).first()).toBeVisible();
 
-  // 279: нет на складе — «на складе N, в чеке M», текст не повторяет заголовок.
+  // 279: нет на складе — «на складе N, в чеке M», текст не повторяет заголовок; 388: в строке — «В чеке 3, в наличии 2».
   const more = page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Больше: / });
-  for (let i = 0; i < 30 && !(await page.getByRole("table", { name: "Чек" }).getByText(/нет на складе/).first().isVisible()); i++) await more.click();
+  for (let i = 0; i < 30 && !(await page.getByRole("table", { name: "Чек" }).getByText(/в наличии \d+$/).first().isVisible()); i++) await more.click();
   await page.keyboard.press("F2");
   const noStock = page.getByRole("dialog", { name: "Нет на складе" });
   await expect(noStock).toContainText(/на складе \d+, в чеке \d+/);
@@ -314,7 +314,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   // 267: ~930 px — полоса в одну строку; уже 1050 px — одна колонка.
   await page.setViewportSize({ width: 930, height: 800 });
   expect((await box(bar)).height).toBeLessThan(64);
-  const sideBox = await box(side);
+  const sideBox = await box(side.locator(".uk-rmk__card").first());
   const checkBox = await box(page.getByRole("region", { name: "Чек" }).or(page.locator("section.uk-rmk__check")).first());
   expect(sideBox.y).toBeGreaterThanOrEqual(checkBox.y + checkBox.height - 1);
   await page.setViewportSize({ width: 1440, height: 900 });

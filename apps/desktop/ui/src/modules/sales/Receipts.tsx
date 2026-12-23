@@ -202,7 +202,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
             filtered={Boolean(search.trim()) || chips.length > 0}
             count={`${rows.length} ${plural(rows.length, CHECKS)}`}
             rest={[tr("sales.sales_total", { salesTotal: formatMoney(list.sales_total) }), tr("sales.returns_total", { returnsTotal: formatMoney(list.returns_total) })]}
-            selected={chosen.length ? [String(chosen.length)] : null}
+            selected={chosen.length ? [String(chosen.length), signedMoney(total)] : null}
             actions={
               <IconButton label={tr("common.clear_selection")} onClick={() => setSelected(new Set())}>
                 <Icon name="close" size={16} strokeWidth={2} />

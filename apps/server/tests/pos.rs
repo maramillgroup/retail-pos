@@ -887,3 +887,150 @@ async fn approvals_held_check_and_cashier_on_shift() {
     );
     t.drop().await;
 }
+
+/// 417: возврат чека со смешанной оплатой — суммы по способам заранее, на карту не больше оплаченного картой; 428:
+/// продавец возврата — из исходного чека; 420: «История» чека; 427: «Оставлено на размен» и «Изъято при закрытии».
+#[tokio::test]
+async fn mixed_return_seller_history_and_cash_left() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let sel = user(&s, RoleCode::Seller);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, _, refs) = receipt(&app, &owner).await;
+    let reason = id(&refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "return" && x["name"] != "другое")
+        .unwrap()["id"]);
+    let badge = json!({ "by": "badge", "code": sel.badge });
+    let opened = post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 0, "staff": [badge] }),
+    )
+    .await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    // 2 × 24 000 ₸: наличными 18 000, картой 30 000.
+    let a = Uuid::now_v7();
+    let sale = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": a, "seller_id": sel.user_id, "lines": [{ "sku_id": sku37, "qty": 2 }],
+        "payments": [{ "method": "cash", "amount": 1_800_000, "cash_given": null }, { "method": "card", "amount": 3_000_000, "cash_given": null }] })).await;
+    assert_eq!(sale.status, StatusCode::OK, "{:?}", sale.body);
+    let line = id(&sale.body["lines"][0]["id"]);
+    let lines = json!([{ "line_id": line, "qty": 1 }]);
+    // Первая пара — 24 000 ₸ на карту; вторая — 6 000 ₸ на карту (больше картой не платили) и 18 000 ₸ наличными.
+    for (cash, card) in [(0, 2_400_000), (1_800_000, 600_000)] {
+        let q = post(
+            &app,
+            &owner,
+            "/api/v1/pos/returns/quote",
+            json!({ "original_check_id": a, "lines": lines }),
+        )
+        .await;
+        assert_eq!(
+            (q.body["cash"].as_i64(), q.body["card"].as_i64()),
+            (Some(cash), Some(card)),
+            "{:?}",
+            q.body
+        );
+        let r = post(
+            &app,
+            &owner,
+            "/api/v1/pos/returns",
+            json!({ "id": Uuid::now_v7(), "original_check_id": a, "lines": lines,
+            "reason_id": reason, "reason_text": null, "confirmation": pin(PIN) }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let paid = |m: &str| {
+            r.body["payments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["method"] == m)
+                .and_then(|p| p["amount"].as_i64())
+                .unwrap_or(0)
+        };
+        assert_eq!((paid("cash"), paid("card")), (cash, card), "{:?}", r.body);
+        assert_eq!(r.body["seller_id"], json!(sel.user_id), "{:?}", r.body);
+    }
+
+    // «История»: продажа, № фискального чека, печать копии из кассы и из карточки.
+    let copy = post(&app, &owner, &format!("/api/v1/pos/checks/{a}/printed"), json!({})).await;
+    assert_eq!(copy.status, StatusCode::NO_CONTENT, "{:?}", copy.body);
+    let fiscal = post(
+        &app,
+        &owner,
+        &format!("/api/v1/pos/checks/{a}/fiscal"),
+        json!({ "fiscal_number": "184527" }),
+    )
+    .await;
+    assert_eq!(fiscal.status, StatusCode::OK, "{:?}", fiscal.body);
+    let copy = post(&app, &owner, &format!("/api/v1/pos/receipts/{a}/printed"), json!({})).await;
+    assert_eq!(copy.status, StatusCode::NO_CONTENT, "{:?}", copy.body);
+    let view = get(&app, &owner, &format!("/api/v1/pos/receipts/{a}")).await;
+    let history: Vec<(&str, Option<&str>)> = view.body["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["action"].as_str().unwrap(), e["comment"].as_str()))
+        .collect();
+    assert_eq!(
+        history,
+        vec![
+            ("sale", None),
+            ("copy", None),
+            ("fiscal", Some("№ 184527")),
+            ("copy", None)
+        ]
+    );
+
+    // Закрытие: посчитано 5 000 ₸ (излишек), на размен 2 000 — изъято 3 000.
+    let diff = id(&refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "cash_diff" && x["name"] != "другое")
+        .unwrap()["id"]);
+    let closed = post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/current/close",
+        json!({ "cash_counted": 500_000, "cash_next": 200_000, "diff_reason_id": diff,
+        "diff_comment": null, "z_sum": null, "z_number": null, "drop_held": false }),
+    )
+    .await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    let shift = closed.body["shift"]["id"].as_str().unwrap().to_owned();
+    let d = get(&app, &owner, &format!("/api/v1/pos/shifts/{shift}")).await;
+    assert_eq!(
+        (d.body["cash_next"].as_i64(), d.body["cash_taken"].as_i64()),
+        (Some(200_000), Some(300_000)),
+        "{:?}",
+        d.body
+    );
+
+    // Прежние возвраты без продавца — миграция 140005 берёт его из исходного чека, с журналом.
+    sqlx::query("UPDATE pos_checks SET seller_id = NULL WHERE kind = 'return'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let mut tx = t.owner.begin().await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../crates/modules/pos/migrations/140005_return_seller.up.sql"
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let fixed: i64 = sqlx::query_scalar("SELECT count(*) FROM pos_checks WHERE kind = 'return' AND seller_id = $1")
+        .bind(sel.user_id)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(fixed, 2);
+    t.drop().await;
+}

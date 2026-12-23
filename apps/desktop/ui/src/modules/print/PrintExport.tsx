@@ -160,7 +160,7 @@ export function PrintExport({
   /** Печатать этикетки сразу, без окна; нет принтера или бумага не та — окно откроется. */
   auto?: boolean;
   onError: (message: string) => void;
-  /** Этикетки напечатаны и отмечены в документе. */
+  /** Этикетки напечатаны и отмечены в документе; чек вышел на ленту. */
   onPrinted?: () => void;
   onClose: () => void;
 }) {
@@ -369,7 +369,10 @@ export function PrintExport({
         const tape = prefs.receiptTape();
         const p = isTape(f) ? { widthMm: tape, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] } : sheetPaper("A4", look(f, job).orientation, look(f, job).margins);
         if (isTape(f) && job.output === "print") {
-          printPage(undefined, p, prefs.receiptPrinter()).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e))).finally(close);
+          printPage(undefined, p, prefs.receiptPrinter())
+            .then((r) => r !== "cancelled" && cb.current.onPrinted?.())
+            .catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)))
+            .finally(close);
         } else outputSheet({ ...job, fileName: safeFileName(f.fileName) }, p, close, fail);
         return;
       }

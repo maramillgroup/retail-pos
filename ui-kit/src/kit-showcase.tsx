@@ -896,8 +896,8 @@ function DialogDemo() {
  * оплата со сдачей, «Чек проведён», подтверждение PIN, скидка, возврат, поиск чека; товарный чек 80 мм.
  */
 const DEMO_LINES: PosLine[] = [
-  { key: "1", n: 1, name: "Ботильоны замша, чёрные · 38", code: "2000000000381", stock: "ещё 1", qty: 1, price: "22 000 ₸", disc: "", sum: "22 000 ₸" },
-  { key: "2", n: 2, name: "Туфли лодочки кожа, беж. · 37", code: "2000000000374", stock: "последняя штука", qty: 1, price: "19 000 ₸", disc: "−1 900 ₸", sum: "17 100 ₸" },
+  { key: "1", n: 1, name: "Ботильоны замша, чёрные · 38", code: "2000000000381", stock: "2", stockText: "в магазине 2", qty: 1, price: "22 000 ₸", disc: "", sum: "22 000 ₸" },
+  { key: "2", n: 2, name: "Туфли лодочки кожа, беж. · 37", code: "2000000000374", stock: "последняя штука", stockText: "последняя штука", qty: 1, price: "19 000 ₸", disc: "−1 900 ₸", sum: "17 100 ₸" },
 ];
 
 type PosWin = "" | "open" | "held" | "history" | "check" | "crew" | "cash" | "close" | "pay" | "done" | "pin" | "disc" | "return" | "find";

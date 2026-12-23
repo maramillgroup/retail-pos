@@ -1,8 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, pick, typePin } from "./helpers";
+import { closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** Касса: серьёзные замечания владельца к b1.13 — 424, 429, 431–435 (ADR-0054). Проверки действиями (ADR-0030). */
+/**
+ * Касса и смены, замечания владельца к b1.13: 424, 429, 431–435 (ADR-0054), 379, 382, 386–392, 417, 420, 422, 425–427.
+ * Проверки действиями (ADR-0030).
+ */
 const seed = readSeed();
 
 async function login(page: Page) {
@@ -127,7 +130,7 @@ test("434: продажа без остатка — неверный PIN-код 
   await addFound(page);
   await pick(page, "Продавец", /^Дарья/);
   const more = page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Больше: / });
-  for (let i = 0; i < 30 && !(await page.getByRole("table", { name: "Чек" }).getByText(/нет на складе/).first().isVisible()); i++) {
+  for (let i = 0; i < 30 && !(await page.getByRole("table", { name: "Чек" }).getByText(/в наличии \d+$/).first().isVisible()); i++) {
     await more.click();
     await page.waitForTimeout(150);
   }
@@ -215,4 +218,201 @@ test("429: не на смене — касса предлагает «Начат
   // Набранный до этого чек — в «Отложенных».
   await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
   await closeShift(page);
+});
+
+/** Способ оплаты — «Карта», чек проведён; окно «Чек проведён» остаётся открытым. */
+async function payCard(page: Page) {
+  await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
+  await page.getByRole("button", { name: /^Оплатить / }).click();
+  await provePay(page, /^Оплата картой · /);
+}
+
+async function provePay(page: Page, title: RegExp) {
+  const noStock = page.getByRole("dialog", { name: "Нет на складе" });
+  const pay = page.getByRole("dialog", { name: title });
+  await expect(noStock.or(pay)).toBeVisible();
+  if (await noStock.isVisible()) {
+    await noStock.getByLabel("PIN-код").fill("4821");
+    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+  }
+  await pay.getByRole("button", { name: "Провести оплату" }).click();
+  await expect(page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ })).toBeVisible();
+}
+
+test("379, 390: «Оплатить» видна на 960 и 640 px при 115 %, окна кассы — по центру", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  await addFound(page);
+  const pay = page.getByRole("button", { name: /^Оплатить / });
+  const keys = page.getByRole("navigation", { name: "Операции" });
+  for (const [width, height, scale] of [[960, 700, "115"], [640, 700, "115"], [640, 700, "100"], [1300, 620, "115"]] as [number, number, string][]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((s) => (document.documentElement.dataset.scale = s), scale);
+    const at = `${width} px, ${scale} %`;
+    await expect(pay, at).toBeInViewport({ ratio: 0.99 });
+    const [p, k] = [await pay.boundingBox(), await keys.boundingBox()];
+    expect((p?.y ?? 0) + (p?.height ?? 0), at).toBeLessThanOrEqual((k?.y ?? 0) + 1);
+  }
+  await page.evaluate(() => (document.documentElement.dataset.scale = "100"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press("F8");
+  const win = await page.getByRole("dialog", { name: "Внесение / изъятие" }).boundingBox();
+  expect(Math.abs((win?.y ?? 0) + (win?.height ?? 0) / 2 - 450)).toBeLessThan(3);
+  // 392: причина не выбрана — красная рамка у поля.
+  await page.getByRole("dialog", { name: "Внесение / изъятие" }).getByRole("button", { name: "Провести" }).click();
+  await expect(page.getByRole("dialog", { name: "Внесение / изъятие" }).getByRole("button", { name: "Причина", exact: true })).toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Escape");
+  await closeShift(page);
+});
+
+test("386, 387, 388: товар стрелками и Enter; «Штрихкод не найден» до следующего действия; «В магазине» — число", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  const scan = page.getByLabel("Сканер или поиск товара");
+  await scan.fill("2999999999999");
+  await scan.press("Enter");
+  const missing = page.getByRole("alert").filter({ hasText: "2999999999999 не найден" });
+  await expect(missing).toBeVisible();
+  await scan.fill("Сапоги");
+  const list = page.getByRole("listbox", { name: "Найденные товары" });
+  await expect(list).toBeVisible();
+  await expect(missing).toHaveCount(0);
+  await scan.press("ArrowDown");
+  const active = list.locator("[data-active]");
+  await expect(active).toHaveCount(1);
+  const first = await active.getAttribute("aria-label");
+  await scan.press("ArrowRight");
+  await expect(active).toHaveCount(1);
+  expect(await active.getAttribute("aria-label")).not.toBe(first);
+  await scan.press("Enter");
+  await expect(lines(page)).toHaveCount(1);
+  await expect(list).toHaveCount(0);
+  await expect(lines(page).first().locator('td[data-c="st"]')).toHaveText(/^(−?\d+|последняя штука)$/);
+  // Со сканом неизвестного кода ошибка уходит и от «+».
+  await scan.fill("2999999999999");
+  await scan.press("Enter");
+  await expect(missing).toBeVisible();
+  await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Больше: / }).click();
+  await expect(missing).toHaveCount(0);
+  await closeShift(page);
+});
+
+test("382, 417, 422: ошибка «Смешанной» — у поля и уходит сама; после чека — «Наличные»; возврат показывает суммы по способам", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  await addFound(page);
+  await pick(page, "Продавец", /^Татьяна/);
+  const methods = page.getByRole("radiogroup", { name: "Способ оплаты" });
+  await methods.getByRole("radio", { name: "Смешанная" }).click();
+  const part = page.getByRole("complementary", { name: "Итог и оплата" }).getByLabel("Наличными");
+  await page.getByRole("button", { name: /^Оплатить / }).click();
+  await expect(part).toHaveAttribute("aria-invalid", "true");
+  await part.fill("99999999");
+  await expect(part).toHaveAttribute("aria-invalid", "true");
+  await part.fill("1000");
+  await expect(part).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator(".uk-rmk__check").getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Оплатить / }).click();
+  await provePay(page, /^Смешанная оплата · /);
+  const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
+  const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
+  // 391: курсор — сразу в поле номера.
+  await done.getByRole("button", { name: "Отправить в WhatsApp" }).click();
+  await expect(done.getByLabel("Номер покупателя")).toBeFocused();
+  await done.getByRole("button", { name: "Готово" }).click();
+  await expect(methods.getByRole("radio", { name: "Наличные" })).toHaveAttribute("aria-checked", "true");
+
+  // 420: возврат — из карточки чека; «История» с продажей.
+  await go(page, "#/sales");
+  await page.getByRole("table", { name: "Чеки" }).getByRole("button", { name: `Чек № ${no}`, exact: true }).click();
+  await expect(page.getByRole("table", { name: "История чека" }).getByRole("row", { name: /Продажа/ })).toBeVisible();
+  await page.getByRole("button", { name: "Оформить возврат" }).click();
+  const ret = page.getByRole("dialog", { name: `Возврат по чеку № ${no}` });
+  await expect(ret.getByText(/^Наличными 1\s000\s₸, картой [\d\s]+₸\.$/)).toBeVisible();
+  await ret.getByRole("button", { name: /^Вернуть \d/ }).click();
+  await expect(ret.getByRole("button", { name: "Причина возврата", exact: true })).toHaveAttribute("aria-invalid", "true");
+  await pick(ret, "Причина возврата", "Не подошёл размер");
+  await ret.getByRole("button", { name: /^Вернуть \d/ }).click();
+  const ask = page.getByRole("dialog", { name: /^Вернуть / });
+  await expect(ask).toContainText(/Наличными 1\s000\s₸, картой/);
+  await ask.getByLabel("PIN-код").fill("4821");
+  await ask.getByRole("button", { name: "Вернуть", exact: true }).click();
+  const back = page.getByRole("dialog", { name: /^Возврат № \d+‑В проведён$/ });
+  await back.getByRole("button", { name: "Готово" }).click();
+  // 428: продавец возврата — из исходного чека.
+  await page.keyboard.press("F7");
+  const hist = page.getByRole("dialog", { name: "История чеков смены" });
+  await hist.getByRole("button", { name: /^Возврат № / }).or(hist.getByRole("link", { name: /^Возврат № / })).first().click();
+  await expect(page.getByRole("dialog", { name: /^Возврат № / }).locator(".uk-rmk__meta")).toContainText("Продавец: Татьяна");
+  await page.keyboard.press("Escape");
+  await closeShift(page);
+});
+
+test("425, 426, 427: скидку можно изменить и убрать; размен больше посчитанного — сразу у поля; «Изъято при закрытии»", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  await addFound(page);
+  const full = await total(page);
+  const table = page.getByRole("table", { name: "Чек" });
+  await table.getByRole("button", { name: "Скидка" }).click();
+  const disc = page.getByRole("dialog", { name: /^Скидка · / });
+  const apply = async (sum: string) => {
+    await disc.getByLabel("Скидка на строку").fill(sum);
+    await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText(sum);
+    await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+    const ask = page.getByRole("dialog", { name: "Ручная скидка" });
+    await ask.getByLabel("PIN-код").fill("4821");
+    await ask.getByRole("button", { name: "Применить" }).click();
+    await expect(ask).toHaveCount(0);
+  };
+  await apply("500");
+  const change = table.getByRole("button", { name: /^Изменить скидку: / });
+  await expect(change).toContainText("500");
+  await change.click();
+  await expect(disc.getByLabel("Скидка на строку")).toHaveValue("500");
+  await apply("700");
+  await expect(change).toContainText("700");
+  await change.click();
+  await disc.getByRole("button", { name: "Убрать скидку" }).click();
+  await expect(change).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(full);
+  await pick(page, "Продавец", /^Дарья/);
+  await payCard(page);
+  await page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ }).getByRole("button", { name: "Готово" }).click();
+
+  await menuCloseShift(page);
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  await close.getByLabel("Посчитайте наличные в кассе").fill("5000");
+  await close.getByLabel("Оставить на размен на завтра").fill("6000");
+  await expect(close.getByLabel("Оставить на размен на завтра")).toHaveAttribute("aria-invalid", "true");
+  await close.getByLabel("Оставить на размен на завтра").fill("2000");
+  await expect(close.getByLabel("Оставить на размен на завтра")).not.toHaveAttribute("aria-invalid", "true");
+  await pick(close, "Причина расхождения", "Ошибка сдачи");
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  const done = await finishShift(page);
+  const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
+  await done.getByRole("button", { name: "Готово" }).click();
+  await go(page, "#/money");
+  await page.getByRole("table", { name: "Смены" }).getByRole("button", { name: `Смена № ${no}`, exact: true }).click();
+  const fields = page.locator(".uk-card-scr__fields");
+  await expect(fields.locator(".uk-card-scr__field", { hasText: "Оставлено на размен" })).toContainText(/2\s000\s₸/);
+  await expect(fields.locator(".uk-card-scr__field", { hasText: "Изъято при закрытии" })).toContainText(/3\s000\s₸ · Дарья С\./);
+});
+
+test("381: «Чеки» — сначала «30 дней», сброс меняет и поле периода, выбор запоминается", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/sales");
+  const search = page.getByPlaceholder("Найти чек: номер, товар или скан штрихкода");
+  await search.fill("такого товара нет");
+  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  const filters = page.getByRole("button", { name: /^Фильтры/ }).first();
+  await filters.click();
+  const period = page.getByRole("button", { name: "Период", exact: true });
+  await expect(period).toContainText("Всё время");
+  await pick(page, "Период", "30 дней");
+  await page.getByRole("button", { name: "Показать", exact: true }).click();
+  await go(page, "#/home");
+  await go(page, "#/sales");
+  await filters.click();
+  await expect(period).toContainText("30 дней");
 });

@@ -36,9 +36,12 @@ import type { Shortage } from "./generated/Shortage";
 import type { ApproveInput } from "./generated/ApproveInput";
 import type { CheckInput } from "./generated/CheckInput";
 import type { CheckView } from "./generated/CheckView";
+import type { CheckEvent } from "./generated/CheckEvent";
 import type { CheckLineView } from "./generated/CheckLineView";
 import type { CheckSummary } from "./generated/CheckSummary";
 import type { ReturnInput } from "./generated/ReturnInput";
+import type { ReturnQuote } from "./generated/ReturnQuote";
+import type { ReturnQuoteInput } from "./generated/ReturnQuoteInput";
 import type { CashOpInput } from "./generated/CashOpInput";
 import type { CloseShiftInput } from "./generated/CloseShiftInput";
 import type { ShiftReport } from "./generated/ShiftReport";
@@ -166,9 +169,11 @@ export type {
   Shortage,
   CheckInput,
   CheckView,
+  CheckEvent,
   CheckLineView,
   CheckSummary,
   ReturnInput,
+  ReturnQuote,
   CashOpInput,
   CloseShiftInput,
   ShiftReport,
@@ -481,7 +486,12 @@ export const api = {
   createCheck: (session: string, body: CheckInput) => request<CheckView>("POST", "/pos/checks", { session }, body),
   shiftChecks: (session: string) => request<CheckSummary[]>("GET", "/pos/checks", { session }),
   posCheck: (session: string, id: string) => request<CheckView>("GET", `/pos/checks/${id}`, { session }),
+  /** «Печать копии» — строкой в «Историю» чека: из кассы и из карточки чека (замечание 420). */
+  checkPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/printed`, { session }, {}),
+  receiptPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/receipts/${id}/printed`, { session }, {}),
   deleteHeld: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/delete-held`, { session }, {}),
+  /** Сколько и чем вернуть — до подтверждения (замечание 417). */
+  quoteReturn: (session: string, body: ReturnQuoteInput) => request<ReturnQuote>("POST", "/pos/returns/quote", { session }, body),
   returnCheck: (session: string, body: ReturnInput) => request<CheckView>("POST", "/pos/returns", { session }, body),
   cashOp: (session: string, body: CashOpInput) => request<PosState>("POST", "/pos/cash-ops", { session }, body),
   /** Итоги выбранных товаров при тех же фильтрах — считает сервер (замечание 227). */

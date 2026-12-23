@@ -6,8 +6,8 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
     ApproveInput, CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput,
-    OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ShiftDetail, ShiftList,
-    ShiftQuery, ShiftReport, StaffInput, StaffPerson, ZInput,
+    OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ReturnQuote,
+    ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -48,6 +48,17 @@ pub fn routes() -> Routes {
         .get("/shifts", Access::Permission(Permission::MoneyCashView), shifts)
         .post("/checks/{id}/delete-held", SELL, delete_held)
         .post("/checks/{id}/fiscal", SELL, set_fiscal)
+        .post("/checks/{id}/printed", SELL, printed)
+        .post(
+            "/receipts/{id}/printed",
+            Access::Permission(Permission::SalesReceiptsView),
+            receipt_printed,
+        )
+        .post(
+            "/returns/quote",
+            Access::Permission(Permission::PosReturn),
+            quote_return,
+        )
         .post("/returns", Access::Permission(Permission::PosReturn), return_check)
         .post("/cash-ops", Access::Permission(Permission::PosCashInOut), cash_op)
 }
@@ -145,6 +156,24 @@ async fn set_z(
 async fn delete_held(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
     s::delete_held(&st.db, &ctx, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn printed(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    s::printed(&st.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn receipt_printed(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    s::lists::printed(&st.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn quote_return(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<ReturnQuoteInput>,
+) -> AppResult<Json<ReturnQuote>> {
+    Ok(Json(s::quote_return(&st.db, &ctx, &b).await?))
 }
 
 async fn return_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ReturnInput>) -> AppResult<Json<CheckView>> {

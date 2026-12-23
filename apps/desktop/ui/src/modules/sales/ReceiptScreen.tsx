@@ -1,28 +1,30 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Banner, CardScreen, DataTable, DocActions, DocHeader, DocSection, DocTotals, Skeleton, StatusPill, formatDateTime, formatMoney, plural, dmy, todayIso, type Column } from "@retail/ui-kit";
-import { api, RequestError, type CheckLineView, type CheckView } from "../../api/client";
+import { api, RequestError, type CheckEvent, type CheckLineView, type CheckView } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
 import { CheckTape } from "../pos/CheckTape";
 import { useReceiptLook } from "../pos/receiptLook";
 import { PrintExport } from "../print/PrintExport";
+import { CONFIRM_TEXT, shortDateTime } from "../stock/receipt/ReceiptDoc";
 import { receiptNo } from "./Receipts";
 import { tr, trForms } from "../../i18n";
 
 const PAY_TEXT: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card") };
+const EVENTS: Record<string, string> = { sale: tr("common.sale"), return: tr("common.return"), copy: tr("pos.print_copy"), fiscal: tr("sales.fiscal_check") };
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
 
 /**
  * Чек из «Продажи › Чеки» (макет CheckView; замечания 274 / 324): продавец, кассир, смена, фискальный чек, товары,
- * итоги и оплата, связанные возвраты. Пробитый чек не изменяется — ошибку исправляют возвратом в кассе.
+ * итоги и оплата, связанные возвраты, «История». «Оформить возврат» открывает его в кассе (замечание 420). Пробитый чек не изменяется — ошибку исправляют возвратом в кассе.
  */
-export function ReceiptScreen({ session, storeName, id, onLock }: { session: string; storeName: string; id: string; onLock: (reason: string | null) => void }) {
+export function ReceiptScreen({ session, storeName, id, canReturn, onLock }: { session: string; storeName: string; id: string; canReturn: boolean; onLock: (reason: string | null) => void }) {
   const [c, setC] = useState<CheckView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [share, setShare] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [look] = useReceiptLook(session);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
-    setC(null);
     api
       .receipt(session, id)
       .then(setC)
@@ -31,7 +33,7 @@ export function ReceiptScreen({ session, storeName, id, onLock }: { session: str
         setError(e instanceof RequestError ? (e.status === 404 ? tr("sales.check_not_found") : e.message) : tr("sales.check_load_failed"));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, id]);
+  }, [session, id, tick]);
   const title = c ? `${c.kind === "return" ? tr("common.return") : tr("kit.check")} ${receiptNo(c.kind, c.number)}` : tr("kit.check");
   useCrumbs([{ label: tr("common.sales"), href: "#/sales" }, { label: tr("sales.checks"), href: "#/sales" }, { label: title }]);
   if (error) return <Banner kind="error">{error}</Banner>;
@@ -48,6 +50,14 @@ export function ReceiptScreen({ session, storeName, id, onLock }: { session: str
   ];
   // У возврата деньги уходят покупателю — суммы оплаты с минусом, как «Итого» (замечание 368).
   const pays = c.payments.map((p) => ({ label: PAY_TEXT[p.method] ?? p.method, value: ret ? `−${formatMoney(p.amount)}` : formatMoney(p.amount) }));
+  const returnable = canReturn && !ret && c.lines.some((l) => l.qty > l.returned_qty);
+  const events: Column<CheckEvent>[] = [
+    { key: "at", title: tr("common.date_time"), width: 160, render: (e) => shortDateTime(e.at) },
+    { key: "what", title: tr("common.action"), render: (e) => <b>{EVENTS[e.action] ?? e.action}</b> },
+    { key: "who", title: tr("common.employee"), render: (e) => e.employee || "—" },
+    { key: "conf", hideBelow: 760, title: tr("common.confirmation"), render: (e) => CONFIRM_TEXT[e.confirmed_by] ?? e.confirmed_by },
+    { key: "note", hideBelow: 600, title: tr("common.comment"), render: (e) => e.comment ?? "—" },
+  ];
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   return (
     <CardScreen
@@ -56,7 +66,14 @@ export function ReceiptScreen({ session, storeName, id, onLock }: { session: str
           title={title}
           status={<StatusPill kind={ret ? "warn" : "ok"}>{ret ? tr("common.return") : tr("common.sale")}</StatusPill>}
           meta={tr("sales.check_subtitle", { at: formatDateTime(c.at), pairs, pairs2: plural(pairs, PAIRS) })}
-          actions={<DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }]} />}
+          actions={
+            <DocActions
+              items={[
+                ...(returnable ? [{ icon: "undo" as const, label: tr("pos.make_return"), text: tr("pos.make_return"), onClick: () => (window.location.hash = `#/pos/return/${c.id}`) }] : []),
+                { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) },
+              ]}
+            />
+          }
         />
       }
       fields={[
@@ -108,6 +125,9 @@ export function ReceiptScreen({ session, storeName, id, onLock }: { session: str
           />
         </DocSection>
       )}
+      <DocSection title={tr("common.history")} label={tr("common.history")}>
+        <DataTable caption={tr("sales.check_history")} columns={events} rows={c.history} rowKey={(e) => `${e.at}-${e.action}`} />
+      </DocSection>
       {share && (
         <PrintExport
           session={session}
@@ -119,6 +139,12 @@ export function ReceiptScreen({ session, storeName, id, onLock }: { session: str
             { key: "copy", title: tr("print.check_copy"), desc: tr("print.check_copy_desc"), fileName: `${title} ${tr("print.copy_word")} ${dmy(todayIso())}`, tape: <CheckTape check={c} store={storeName} look={look} copy fiscal={c.fiscal_number ?? ""} /> },
           ]}
           onError={setPrintError}
+          onPrinted={() =>
+            void api
+              .receiptPrinted(session, c.id)
+              .then(() => setTick((t) => t + 1))
+              .catch(() => undefined)
+          }
           onClose={() => setShare(false)}
         />
       )}

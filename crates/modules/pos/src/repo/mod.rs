@@ -726,6 +726,43 @@ pub async fn returns_of(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Ve
     .await?)
 }
 
+/// Сколько по чеку продажи уже вернули на карту.
+pub async fn returned_by_card(conn: &mut PgConnection, sale_id: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(sum(p.amount), 0)::bigint FROM pos_check_payments p JOIN pos_checks c ON c.id = p.check_id
+         WHERE c.original_check_id = $1 AND c.kind = 'return' AND p.method = 'card'",
+    )
+    .bind(sale_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+#[derive(sqlx::FromRow)]
+pub struct EventRow {
+    pub at: DateTime<Utc>,
+    pub action: String,
+    pub confirmed_by: String,
+    pub kind: Option<String>,
+    pub fiscal_number: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+}
+
+/// «История» чека: проведение, № фискального чека, печать копий — из журнала действий.
+pub async fn history(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<EventRow>> {
+    Ok(sqlx::query_as(
+        "SELECT a.at, a.action, a.confirmed_by, a.diff->>'kind' AS kind, a.diff->>'fiscal_number' AS fiscal_number,
+                u.first_name, u.last_name
+         FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+         WHERE a.entity = 'pos_checks' AND a.entity_id = $1
+           AND (a.action IN ('create', 'print') OR a.diff ? 'fiscal_number')
+         ORDER BY a.at",
+    )
+    .bind(check_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct PersonRow {
     pub first_name: String,
     pub last_name: Option<String>,

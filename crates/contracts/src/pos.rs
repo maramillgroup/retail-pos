@@ -279,6 +279,21 @@ pub struct CheckView {
     pub return_reason: Option<String>,
     /// Продажа: возвраты по ней.
     pub returns: Vec<LinkedCheck>,
+    /// «История» чека, старые сверху (макет CheckView, замечание 420).
+    pub history: Vec<CheckEvent>,
+}
+
+/// Строка «Истории» чека — из журнала действий.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckEvent {
+    pub at: String,
+    /// `sale`, `return`, `copy` — «Печать копии», `fiscal` — № фискального чека.
+    pub action: String,
+    pub employee: String,
+    /// `pin` / `badge` / `none`.
+    pub confirmed_by: String,
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -317,6 +332,25 @@ pub struct ReturnInput {
 pub struct ReturnLineInput {
     pub line_id: Uuid,
     pub qty: i32,
+}
+
+/// Сколько и чем вернуть — до подтверждения (замечание 417).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReturnQuoteInput {
+    pub original_check_id: Uuid,
+    pub lines: Vec<ReturnLineInput>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReturnQuote {
+    #[ts(type = "number")]
+    pub total: i64,
+    #[ts(type = "number")]
+    pub cash: i64,
+    #[ts(type = "number")]
+    pub card: i64,
 }
 
 /// Внесение или изъятие: сумма, причина, примечание, PIN (ТЗ §9.1).
@@ -426,6 +460,11 @@ pub struct ShiftDetail {
     pub closed_at: Option<String>,
     pub closed_by: Option<String>,
     pub diff_reason: Option<String>,
+    /// «Оставлено на размен» и «Изъято при закрытии»: вместе — посчитанная сумма (замечание 427).
+    #[ts(type = "number | null")]
+    pub cash_next: Option<i64>,
+    #[ts(type = "number | null")]
+    pub cash_taken: Option<i64>,
     pub z_number: Option<String>,
     pub cash: Vec<CashMove>,
     pub checks: Vec<CheckSummary>,
