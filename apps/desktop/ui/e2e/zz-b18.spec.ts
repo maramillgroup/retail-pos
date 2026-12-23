@@ -34,11 +34,11 @@ async function stockTab(page: Page, tab: string) {
   }, TAB_KEYS[tab]);
 }
 
-test("176: «Поиска по всему приложению» нет до В6 — ни на одной ширине", async ({ page }) => {
+test("423 (вместо 176): «Поиск по всему приложению» — на любой ширине: полем или лупой", async ({ page }) => {
   await enter(page);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByLabel("Поиск по всему приложению")).toHaveCount(0);
+    await expect(page.getByLabel("Поиск по всему приложению").or(page.getByRole("button", { name: "Открыть поиск" })).filter({ visible: true })).toHaveCount(1);
   }
 });
 

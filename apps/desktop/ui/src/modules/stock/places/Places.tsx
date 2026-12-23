@@ -18,7 +18,7 @@ import {
 import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
-import { useListState } from "../../../app/listState";
+import { useLinkedRow, useListState } from "../../../app/listState";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { PlacePanel, RackPanel } from "./PlacePanels";
@@ -59,7 +59,7 @@ export function Places({ env }: { env: StockEnv }) {
   const envRef = useRef(env);
   envRef.current = env;
   const canEdit = can(env, "stock.places.manage");
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => NONE);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => NONE, null, NONE);
   const [draft, setDraft] = useState<Filters>(filters);
   // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
   useEffect(() => setDraft(filters), [filters]);
@@ -76,6 +76,7 @@ export function Places({ env }: { env: StockEnv }) {
   const [print, setPrint] = useState<{ rows?: PlaceRow[] } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const today = todayIso();
+  useLinkedRow(data?.rows, (r) => r.place.id, (row) => setPanel({ kind: "place", row }));
 
   useEffect(() => {
     const t = window.setTimeout(() => setQ(search), 300);

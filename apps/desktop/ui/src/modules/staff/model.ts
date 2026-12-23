@@ -11,6 +11,9 @@ export interface StaffFilters {
 
 export const NO_FILTERS: StaffFilters = { role: "", now: "", access: "open" };
 
+/** Все, и с закрытым доступом, — переход из общего поиска. */
+export const ALL_STAFF: StaffFilters = { ...NO_FILTERS, access: "all" };
+
 /** Причины закрытия доступа: код сервера и подпись; своя причина — «Другое». */
 export const CLOSE_REASONS: [string, string][] = [
   ["fired", tr("staff.reason_fired")],

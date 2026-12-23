@@ -741,3 +741,8 @@ inventory-review-running = № { $n } түгендеуде санау жүріп
 inventory-review-changed = «Тексеруде» тізімі өзгерді — жолдарды қайта таңдаңыз
 unpost-writeoff-inventory = Есептен шығаруды түгендеу жасаған — оны болдырмауға болмайды
 sale-inventory-running = № { $n } түгендеу жүріп жатыр — ол өткізілгенше сату мен қайтару тоқтатылды
+
+## search
+
+search-check = Чек
+search-inventory = Түгендеу

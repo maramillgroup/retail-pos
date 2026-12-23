@@ -20,9 +20,18 @@ export function useLeaveGuard(dirty: boolean): void {
   }, [dirty]);
 }
 
+let ask: ((run: () => void) => void) | null = null;
+
+/** Уход не по ссылке (создать документ из общего поиска): несохранённого нет — сразу, иначе с тем же вопросом. */
+export function confirmLeave(run: () => void): void {
+  if (guards.size === 0 || !ask) run();
+  else ask(run);
+}
+
 export function LeaveGuardHost() {
-  const [to, setTo] = useState<string | null>(null);
+  const [leave, setLeave] = useState<{ run: () => void } | null>(null);
   useEffect(() => {
+    ask = (run) => setLeave({ run });
     const onClick = (e: MouseEvent) => {
       if (guards.size === 0 || e.defaultPrevented || e.button !== 0) return;
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
@@ -30,12 +39,15 @@ export function LeaveGuardHost() {
       if (!href || !href.startsWith("#") || href === window.location.hash) return;
       e.preventDefault();
       e.stopPropagation();
-      setTo(href);
+      setLeave({ run: () => (window.location.hash = href) });
     };
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    return () => {
+      ask = null;
+      document.removeEventListener("click", onClick, true);
+    };
   }, []);
-  if (to === null) return null;
+  if (leave === null) return null;
   return (
     <ConfirmDialog
       title={tr("kit.changes_unsaved")}
@@ -44,10 +56,10 @@ export function LeaveGuardHost() {
       pin={false}
       onConfirm={async () => {
         guards.clear();
-        setTo(null);
-        window.location.hash = to;
+        setLeave(null);
+        leave.run();
       }}
-      onClose={() => setTo(null)}
+      onClose={() => setLeave(null)}
     />
   );
 }

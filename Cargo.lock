@@ -1427,6 +1427,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-search"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "contracts",
+ "i18n",
+ "module-catalog",
+ "module-pos",
+ "platform",
+ "serde",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "module-staff"
 version = "0.1.0"
 dependencies = [
@@ -2181,6 +2197,7 @@ dependencies = [
  "module-nkt",
  "module-notify",
  "module-pos",
+ "module-search",
  "module-staff",
  "module-stock",
  "module-storefront",

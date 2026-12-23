@@ -171,7 +171,7 @@ function ProductCellView({ session, row }: { session: string; row: ProductRow })
 export function Products({ env }: { env: StockEnv }) {
   const today = todayIso();
   const seeCost = can(env, "stock.products.view_cost");
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULT);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULT, null, EMPTY);
   const [draft, setDraft] = useState<Filters>(filters);
   // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
   useEffect(() => setDraft(filters), [filters]);

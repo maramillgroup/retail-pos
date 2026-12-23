@@ -18,6 +18,20 @@ import { can, type StockEnv } from "./env";
 import { KINDS, stockHref, stockRoute, type StockTab } from "./kinds";
 import { tr } from "../../i18n";
 
+/** Вкладки раздела по правам — их же находит общий поиск. */
+export function stockTabs(env: Pick<StockEnv, "me">): (SectionTab & { href: string })[] {
+  const doc = (k: keyof typeof KINDS) => can(env, KINDS[k].draft) || can(env, KINDS[k].post);
+  return [
+    ...(can(env, "stock.products.view") ? [{ key: "products", label: tr("common.goods"), href: stockHref("products") }] : []),
+    ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
+    ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
+    ...(can(env, "stock.inventory.count") || can(env, "stock.inventory.post") ? [{ key: "inventory", label: tr("common.inventory"), href: stockHref("inventory") }] : []),
+    ...(doc("receipts") ? [{ key: "places", label: tr("common.storage_places"), href: stockHref("places") }] : []),
+    ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
+    ...(doc("receipts") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
+  ];
+}
+
 /**
  * Раздел «Склад» (ТЗ 9.4, макет SectionTabs): вкладки как на холсте; экраны, которых ещё нет, — с плашкой
  * «скоро» (ADR-0014). Этикетки по документу открываются из документа и «Поделиться», не вкладкой.
@@ -31,16 +45,7 @@ export function StockSection(env: StockEnv) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const doc = (k: keyof typeof KINDS) => can(env, KINDS[k].draft) || can(env, KINDS[k].post);
-  const tabs: SectionTab[] = [
-    ...(can(env, "stock.products.view") ? [{ key: "products", label: tr("common.goods"), href: stockHref("products") }] : []),
-    ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
-    ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
-    ...(can(env, "stock.inventory.count") || can(env, "stock.inventory.post") ? [{ key: "inventory", label: tr("common.inventory"), href: stockHref("inventory") }] : []),
-    ...(doc("receipts") ? [{ key: "places", label: tr("common.storage_places"), href: stockHref("places") }] : []),
-    ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
-    ...(doc("receipts") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
-  ];
+  const tabs = stockTabs(env);
   const open = tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
   const names: Record<StockTab, string> = {
     products: tr("common.goods"),

@@ -41,7 +41,9 @@ test("1, 2, 4, 37: меню по кругу «полное → значки → 
   await toggle.click();
   await expect(shell).toHaveAttribute("data-menu", "full");
   await page.setViewportSize({ width: 900, height: 800 });
+  // Общий поиск на узком окне — лупой (замечание 423).
   await expect(page.getByLabel("Поиск по всему приложению")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Открыть поиск" })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 

@@ -1,0 +1,121 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Me, SearchHit } from "../api/client";
+import { useLinkedRow, useListState } from "./listState";
+import { prefs } from "./prefs";
+import { findPages, hitRow, keepsRecent, pagesOf, resultSections } from "./searchModel";
+
+const HIT: SearchHit = { kind: "product", id: "p1", sku_id: null, number: null, name: "Сапоги", notes: ["SRCH-77", "Сапоги"], sizes: ["37", "38"], qty: 5, places: ["A1"], amount: 2_400_000, at: null, status: null };
+const nbsp = (s?: string) => s?.replace(/\u00a0/g, " ");
+
+describe("общий поиск: строки (ТЗ §9.10)", () => {
+  it("товар — размеры в наличии, место и цена; без остатка — «нет в наличии»", () => {
+    const r = hitRow(HIT);
+    expect([r.title, r.sub, nbsp(r.side), r.href]).toEqual(["Сапоги", "SRCH-77 · Сапоги · в наличии 37, 38 · место A1", "24 000 ₸", "#/stock/products/p1"]);
+    expect(hitRow({ ...HIT, qty: 0, sizes: [], places: [] }).sub).toBe("SRCH-77 · Сапоги · нет в наличии");
+    expect(hitRow({ ...HIT, sku_id: "s1" }).href).toBe("#/stock/products/p1?sku=s1");
+  });
+
+  it("чек, возврат и документ: номер, дата, статус только у непроведённого", () => {
+    const empty = { ...HIT, name: "", notes: [], sizes: [], places: [], qty: null };
+    const ret = hitRow({ ...empty, kind: "return", id: "c2", number: 5, at: "2026-12-23T10:00:00Z" });
+    expect([ret.title, nbsp(ret.side), ret.href]).toEqual(["Возврат № 5‑В", "−24 000 ₸", "#/sales/checks/c2"]);
+    const doc = { ...empty, kind: "receipt", id: "d1", number: 13, amount: null, at: "2026-12-02", notes: ["Обувь Опт"] };
+    expect(hitRow({ ...doc, status: "posted" })).toMatchObject({ title: "Приход № 13", sub: "02.12.2026 · Обувь Опт", href: "#/stock/receipts/d1", pill: undefined });
+    expect(hitRow({ ...doc, status: "draft" }).pill?.text).toBe("Черновик");
+    expect(hitRow({ ...doc, kind: "inventory", status: "counting" })).toMatchObject({ title: "Инвентаризация № 13", href: "#/stock/inventory/d1", pill: { text: "Идёт счёт" } });
+  });
+
+  it("«Показать все» ведёт в список с запросом; у документов — в список своего вида", () => {
+    const [g, d] = resultSections({
+      open: false,
+      groups: [
+        { kind: "products", hits: [HIT], more: [{ list: "products", q: "сапоги 38" }] },
+        { kind: "documents", hits: [], more: [{ list: "receipt", q: "" }, { list: "writeoff", q: "3" }] },
+      ],
+    });
+    expect(new URLSearchParams(g.more?.[0].href.split("?")[1]).get("q")).toBe("сапоги 38");
+    expect(d.more?.map((m) => [m.label, m.href])).toEqual([
+      ["Показать все: Приход ›", "#/stock/receipts"],
+      ["Показать все: Списание ›", "#/stock/writeoffs?q=3"],
+    ]);
+  });
+});
+
+describe("общий поиск: разделы и настройки — по правам", () => {
+  const owner: Pick<Me, "menu" | "permissions"> = {
+    menu: [
+      { section: "stock", title: "Склад" },
+      { section: "settings", title: "Настройки" },
+    ],
+    permissions: ["stock.products.view", "stock.receipt.draft", "settings.company", "settings.roles"],
+  };
+  const titles = (me: typeof owner, q: string) => findPages(pagesOf(me), q)[0]?.rows.map((r) => r.title) ?? [];
+
+  it("раздел, вкладка, карточка настроек", () => {
+    expect(titles(owner, "склад")).toEqual(["Склад"]);
+    expect(titles(owner, "постав")).toEqual(["Поставщики"]);
+    expect(titles(owner, "принтер")).toEqual(["Принтер этикеток", "Чековый принтер"]);
+    expect(titles(owner, "настройки роли")).toEqual(["Роли и права"]);
+    expect(titles(owner, "п")).toEqual([]);
+  });
+
+  it("без права раздел не находится, личные настройки — у каждого", () => {
+    const seller = { menu: [{ section: "stock" as const, title: "Склад" }], permissions: ["stock.products.view"] };
+    expect(titles(seller, "поставщики")).toEqual([]);
+    expect(titles(seller, "роли")).toEqual([]);
+    expect(titles(seller, "принтер")).toEqual([]);
+    expect(titles(seller, "внешний вид")).toEqual(["Внешний вид"]);
+  });
+
+  it("коды и телефоны в «Последние запросы» не попадают", () => {
+    expect(["сапоги", "D-101", "4870001234567", "+7 701 555 44 33", "3"].map(keepsRecent)).toEqual([true, true, false, false, false]);
+  });
+});
+
+describe("список, открытый из общего поиска", () => {
+  const ALL = { from: "", to: "" };
+  const MONTH = { from: "2026-12-01", to: "2026-12-04" };
+  const go = (hash: string) =>
+    act(() => {
+      window.history.replaceState(null, "", hash);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "", "#/stock/receipts");
+  });
+
+  it("период и фильтры не прячут найденное и не запоминаются; очистили поиск — всё прежнее", () => {
+    const save = vi.spyOn(prefs, "saveListState").mockImplementation(() => undefined);
+    const { result } = renderHook(() => useListState("receipts", () => MONTH, null, ALL));
+    act(() => result.current.setSearch("туфли"));
+    save.mockClear();
+    go("#/stock/receipts?q=%D0%BE%D0%B1%D1%83%D0%B2%D1%8C");
+    expect([result.current.search, result.current.filters]).toEqual(["обувь", ALL]);
+    expect(save).not.toHaveBeenCalled();
+    act(() => result.current.setSearch(""));
+    expect(result.current.filters).toEqual(MONTH);
+    expect(window.location.hash).toBe("#/stock/receipts");
+  });
+
+  it("«Назад» на список без запроса возвращает его прежний поиск", () => {
+    vi.spyOn(prefs, "saveListState").mockImplementation(() => undefined);
+    const { result } = renderHook(() => useListState("receipts", () => MONTH, null, ALL));
+    act(() => result.current.setSearch("туфли"));
+    go("#/stock/receipts?q=1");
+    go("#/stock/receipts");
+    expect([result.current.search, result.current.filters]).toEqual(["туфли", MONTH]);
+  });
+
+  it("карточка строки из адреса открывается один раз", () => {
+    window.history.replaceState(null, "", "#/stock/suppliers?q=1&id=b");
+    const open = vi.fn();
+    const { rerender } = renderHook(({ rows }: { rows?: string[] }) => useLinkedRow(rows, (r) => r, open), { initialProps: {} as { rows?: string[] } });
+    expect(open).not.toHaveBeenCalled();
+    rerender({ rows: ["a", "b"] });
+    rerender({ rows: ["b"] });
+    expect(open.mock.calls).toEqual([["b"]]);
+    expect(window.location.hash).toBe("#/stock/suppliers?q=1");
+  });
+});

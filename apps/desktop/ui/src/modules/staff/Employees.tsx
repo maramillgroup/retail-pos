@@ -25,7 +25,7 @@ import { useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { EmployeePanel } from "./EmployeePanel";
 import { TempPin } from "./TempPin";
-import { NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, type StaffFilters } from "./model";
+import { ALL_STAFF, NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, type StaffFilters } from "./model";
 import { tr, trForms } from "../../i18n";
 
 const LIST = "staff";
@@ -72,7 +72,7 @@ const COLUMNS: ListColumn<Employee>[] = [
  */
 export function Employees({ session, me, onLock }: { session: string; me: Me; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<StaffFilters>(LIST, () => NO_FILTERS);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<StaffFilters>(LIST, () => NO_FILTERS, null, ALL_STAFF);
   const [draft, setDraft] = useState<StaffFilters>(filters);
   // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
   useEffect(() => setDraft(filters), [filters]);

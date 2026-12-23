@@ -40,6 +40,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_sync::MANIFEST,
         module_notify::MANIFEST,
         module_staff::MANIFEST,
+        module_search::MANIFEST,
         module_nkt::MANIFEST,
         module_marking::MANIFEST,
         module_multistore::MANIFEST,
@@ -152,7 +153,8 @@ fn modules() -> Router<AppState> {
     router = module_pos::routes().nest_into(router, "pos");
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
-    module_staff::routes().nest_into(router, "staff")
+    router = module_staff::routes().nest_into(router, "staff");
+    module_search::routes().nest_into(router, "search")
 }
 
 fn finish(router: Router<AppState>, state: AppState) -> Router {

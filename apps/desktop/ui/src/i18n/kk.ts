@@ -1775,4 +1775,18 @@ export const kk: Record<StringKey, string> = {
   "inventory.sums": "Кем шыққаны {shortage} · артық шыққаны {surplus}",
   "inventory.regrade_included": "Ауысқаны — бір тауардың өлшемдері арасындағы есепке алу, шығысқа кірмейді",
   "pos.inventory_running": "№ {n} түгендеу жүріп жатыр — ол өткізілгенше сату мен қайтару тоқтатылды",
+  // search
+  "search.documents": "Құжаттар",
+  "search.pages": "Бөлімдер мен баптаулар",
+  "search.recent": "Соңғы сұраулар",
+  "search.actions": "Жылдам әрекеттер",
+  "search.show_all": "Барлығын көрсету ›",
+  "search.show_all_of": "Барлығын көрсету: {list} ›",
+  "search.nothing": "«{q}» сұрауы бойынша ештеңе табылмады. Жазылуын тексеріңіз немесе нөмірді, артикулды не штрихкодты енгізіңіз",
+  "search.short": "Кемінде екі таңба немесе нөмір енгізіңіз",
+  "search.failed": "Іздеу мүмкін болмады",
+  "search.sizes": "қолда бар: {sizes}",
+  "search.in_stock": "қолда бар: {qty}",
+  "search.none_in_stock": "қолда жоқ",
+  "search.place": "орны {places}",
 };
