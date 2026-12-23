@@ -20,6 +20,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::drafts::{lock_draft, view_in};
+use super::posting::money_text;
 use super::{DocType, record};
 use crate::repo::{documents as docs, import as r};
 
@@ -275,7 +276,19 @@ fn blank(r: &ImportRowInput) -> bool {
         && r.attributes.iter().all(|a| a.value.trim().is_empty())
 }
 
+/// Со знаком «-» или «−» — число меньше нуля: ошибка строки — «больше нуля», а не «не число» (замечание 441).
 fn money(s: &str) -> Result<Option<i64>, ()> {
+    let s = s.trim();
+    if let Some(rest) = s.strip_prefix(['-', '−', '–']) {
+        return match money_abs(rest)? {
+            Some(v) => Ok(Some(-v)),
+            None => Err(()),
+        };
+    }
+    money_abs(s)
+}
+
+fn money_abs(s: &str) -> Result<Option<i64>, ()> {
     let clean: String = s
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '₸' && *c != '\u{a0}')
@@ -443,6 +456,29 @@ struct Checked {
     ready: Vec<Ready>,
 }
 
+/// Первая строка артикула в файле: с ней объединяются дубли.
+struct FirstRow {
+    line: i32,
+    cost: Option<i64>,
+    price: Option<i64>,
+}
+
+impl FirstRow {
+    /// Цены дубля другие — какие останутся после объединения (замечание 441): цены первой строки.
+    fn kept_prices(&self, dup: &ImportRowInput) -> Option<String> {
+        let differ = |mine: Option<i64>, other: &str| match (mine, money(other)) {
+            (Some(a), Ok(Some(b))) if a != b => Some((money_text(a), money_text(b))),
+            _ => None,
+        };
+        let price = differ(self.price, &dup.price)
+            .map(|(kept, other)| i18n::t!("import-duplicate-price", line = self.line, kept = kept, other = other));
+        let cost = differ(self.cost, &dup.cost)
+            .map(|(kept, other)| i18n::t!("import-duplicate-cost", line = self.line, kept = kept, other = other));
+        let all: Vec<String> = price.into_iter().chain(cost).collect();
+        (!all.is_empty()).then(|| all.join(" "))
+    }
+}
+
 /// Проверка строк (ADR-0028): ничего не записывает.
 pub async fn check(db: &Db, ctx: &Ctx, rows: &[ImportRowInput]) -> AppResult<ImportCheck> {
     if rows.len() > MAX_ROWS {
@@ -487,7 +523,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         .collect();
     let owners = r::barcode_owners(conn, &codes).await?;
 
-    let mut seen: HashMap<String, i32> = HashMap::new();
+    let mut seen: HashMap<String, FirstRow> = HashMap::new();
     let mut seen_codes: HashMap<String, i32> = HashMap::new();
     let mut views = Vec::with_capacity(rows.len());
     let mut ready = Vec::new();
@@ -523,10 +559,18 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         if art.is_empty() {
             fail(&mut v, "article", i18n::tr("import-no-article").into());
         } else if let Some(first) = seen.get(&art) {
-            v.duplicate_of = Some(*first);
-            fail(&mut v, "article", i18n::t!("import-duplicate", first = first));
+            v.duplicate_of = Some(first.line);
+            fail(&mut v, "article", i18n::t!("import-duplicate", first = first.line));
+            v.warning = first.kept_prices(row);
         } else {
-            seen.insert(art.clone(), row.line);
+            seen.insert(
+                art.clone(),
+                FirstRow {
+                    line: row.line,
+                    cost: money(&row.cost).ok().flatten(),
+                    price: money(&row.price).ok().flatten(),
+                },
+            );
         }
         let product = found.iter().find(|p| norm(&p.article) == art && !art.is_empty());
         if let Some(p) = product
@@ -559,6 +603,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         } else if let Some(p) = product
             && !row.name.trim().is_empty()
             && norm(&row.name) != norm(&p.name)
+            && v.warning.is_none()
         {
             v.warning = Some(i18n::t!("import-from-catalog", name = p.name));
         }
@@ -662,7 +707,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 "cost",
                 i18n::t!("import-cost-not-number", value = row.cost.trim()),
             ),
-            Ok(Some(0)) => fail(&mut v, "cost", i18n::tr("import-cost-above-zero").into()),
+            Ok(Some(..=0)) => fail(&mut v, "cost", i18n::tr("import-cost-above-zero").into()),
             Ok(Some(c)) if c > MAX_PRICE => fail(&mut v, "cost", i18n::tr("import-cost-max").into()),
             Ok(c) => v.cost = c,
         }
@@ -674,7 +719,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             ),
             Ok(None) => fail(&mut v, "price", i18n::tr("import-no-price").into()),
             // Цена 0 и больше 100 млн — ошибка, а не «готово» (замечания 214, 215).
-            Ok(Some(0)) => fail(&mut v, "price", i18n::tr("import-price-above-zero").into()),
+            Ok(Some(..=0)) => fail(&mut v, "price", i18n::tr("import-price-above-zero").into()),
             Ok(Some(p)) if p > MAX_PRICE => fail(&mut v, "price", i18n::tr("import-price-max").into()),
             Ok(p) => v.price = p,
         }
@@ -953,7 +998,10 @@ mod tests {
         assert_eq!(money("22000.50"), Ok(Some(2_200_050)));
         assert_eq!(money("22 000тг"), Ok(Some(2_200_000)));
         assert_eq!(money("дорого"), Err(()));
-        assert_eq!(money("-5"), Err(()));
+        assert_eq!(money("-5"), Ok(Some(-500)));
+        assert_eq!(money("−15 000 ₸"), Ok(Some(-1_500_000)));
+        assert_eq!(money("--5"), Err(()));
+        assert_eq!(money("-"), Err(()));
     }
 
     #[test]

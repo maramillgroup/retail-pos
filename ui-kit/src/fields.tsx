@@ -11,7 +11,7 @@ import { tr } from "./i18n";
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "type"> & { value: string; onChange: (v: string) => void };
 
 /** Сумма в тенге: общее числовое поле с правилами магазина (тиыны, до 100 000 000 ₸; ADR-0033). */
-export function MoneyInput({ value, onChange, ...rest }: InputProps) {
+export function MoneyInput({ value, onChange, ...rest }: InputProps & { showError?: boolean }) {
   const n = useNumbers();
   return <NumberField {...rest} rules={moneyRules(n)} value={value} onChange={onChange} />;
 }
@@ -147,9 +147,15 @@ export function scrollToFirstError(root: ParentNode = document): void {
   requestAnimationFrame(() => {
     const now = document.activeElement;
     if (now !== was && now instanceof HTMLElement && now.matches("input, textarea, select, [contenteditable]")) return;
-    const row = root.querySelector(".uk-sp__field--err, .uk-field--err, .uk-numf--err") ?? root.querySelector('[aria-invalid="true"]');
+    // Первое сверху, где бы ошибка ни стояла: у поля формы, в таблице размеров, у цены переоценки (замечание 407).
+    const row = root.querySelector('.uk-sp__field--err, .uk-field--err, .uk-numf--err, [data-field-error], [aria-invalid="true"]');
     if (!row) return;
     row.scrollIntoView({ block: "center", behavior: "smooth" });
-    row.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });
+    const field =
+      (row.matches("input, select, textarea, button") ? (row as HTMLElement) : null) ??
+      row.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      row.querySelector<HTMLElement>(".uk-stepper__input") ??
+      row.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, button");
+    field?.focus({ preventScroll: true });
   });
 }

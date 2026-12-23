@@ -158,6 +158,7 @@ export function SupplierPanel({
           : undefined
       }
       primary={canEdit ? { label: tr("kit.save"), disabled: busy, onClick: () => void save() } : undefined}
+      error={canEdit ? error : undefined}
     >
       {similar && (
         <div className="uk-cf__error uk-sp__hit" role="alert">
@@ -171,11 +172,6 @@ export function SupplierPanel({
             {tr("suppliers.create_anyway")}
           </Button>
         </div>
-      )}
-      {error && (
-        <span className="uk-cf__error" role="alert">
-          {error}
-        </span>
       )}
       {field(tr("common.name"), "name", f.name, (v) => set({ name: v }), tr("suppliers.legal_form"), { required: true })}
       {field(tr("common.bin_iin"), "tax_id", f.tax_id, (v) => set({ tax_id: opt(v) }), tr("suppliers.digits_12"), { max: 12, mode: "numeric", check: taxIdError })}

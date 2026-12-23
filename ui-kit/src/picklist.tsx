@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { fold } from "./format";
+import { boxInWindow } from "./place";
 import { tr } from "./i18n";
 
 /**
@@ -62,13 +63,13 @@ export function PickList({
     const at = options.findIndex(([v]) => v === (value || anchor));
     setQ("");
     setActive(at >= 0 ? at : Math.floor(options.length / 2));
-    const r = btn.current?.getBoundingClientRect();
+    const r = btn.current && boxInWindow(btn.current);
     // Высота списка — до ~320 px; нижняя кромка боковой панели с кнопками — около 90 px.
-    const isUp = Boolean(r && window.innerHeight - r.bottom < 330 && r.top > window.innerHeight - r.bottom);
+    const isUp = Boolean(r && r.height - r.bottom < 330 && r.top > r.height - r.bottom);
     setUp(isUp);
     setFixedAt(
       r && box.current?.closest(".uk-table-wrap")
-        ? { position: "fixed", left: r.left, minWidth: r.width, ...(isUp ? { top: "auto", bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) }
+        ? { position: "fixed", left: r.left, minWidth: r.width, ...(isUp ? { top: "auto", bottom: r.height - r.top + 4 } : { top: r.bottom + 4 }) }
         : null,
     );
     setOpen(true);
@@ -119,9 +120,9 @@ export function PickList({
     // перед которым окно чуть прокрутилось, уходил мимо).
     const scrolled = (e: Event) => {
       if (!floating || box.current?.contains(e.target as Node)) return;
-      const r = btn.current?.getBoundingClientRect();
+      const r = btn.current && boxInWindow(btn.current);
       if (!r) return;
-      setFixedAt((f) => f && { ...f, left: r.left, ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+      setFixedAt((f) => f && { ...f, left: r.left, ...(up ? { bottom: r.height - r.top + 4 } : { top: r.bottom + 4 }) });
     };
     window.addEventListener("scroll", scrolled, true);
     return () => {

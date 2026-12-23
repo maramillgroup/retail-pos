@@ -18,6 +18,7 @@ import {
   Skeleton,
   SuggestInput,
   fold,
+  formatCount,
   formatMoney,
   moneyRules,
   numberError,
@@ -168,11 +169,6 @@ export function ProductPanel({
   /** Артикул нового товара уже есть в базе — ошибка у поля и «Взять найденный товар». */
   const [articleHit, setArticleHit] = useState<StockProduct | null>(null);
   const articleRef = useRef<HTMLInputElement>(null);
-  const errorRef = useRef<HTMLSpanElement>(null);
-  // Ошибка после «Добавить» — в начале панели: прокрутить к ней, иначе кнопка «ничего не делает».
-  useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [error]);
   /** Размеры, где количество набрано неверно. */
   const [badQty, setBadQty] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(mode.kind === "edit" || Boolean(mode.kind === "add" && mode.scan));
@@ -312,7 +308,7 @@ export function ProductPanel({
   })();
   const stockText = (n: number, code: string) => {
     const u = refs.units.find((x) => x.code === code);
-    return u && u.plural_forms.length === 3 ? `${n} ${plural(n, u.plural_forms as [string, string, string])}` : `${n} ${u?.name_short ?? ""}`.trim();
+    return u && u.plural_forms.length === 3 ? `${formatCount(n)} ${plural(n, u.plural_forms as [string, string, string])}` : `${formatCount(n)} ${u?.name_short ?? ""}`.trim();
   };
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : trForms("common.piece_forms")) as [string, string, string];
   // Неверное количество (100 000, 1,5) в итог не входит (замечание 170).
@@ -610,7 +606,7 @@ export function ProductPanel({
   const rows: SizeRow[] = sizes.map((s) => ({
     key: s.key,
     size: s.label,
-    stock: `${s.stock ?? 0} ${plural(s.stock ?? 0, forms)}`,
+    stock: `${formatCount(s.stock ?? 0)} ${plural(s.stock ?? 0, forms)}`,
     barcode: s.barcode ?? (
       <input
         aria-label={tr("receipt.factory_barcode_size", { s: s.label })}
@@ -645,6 +641,7 @@ export function ProductPanel({
     onInvalid: (bad) => setBadQty((b) => (bad === b.has(s.key) ? b : bad ? new Set([...b, s.key]) : new Set([...b].filter((k) => k !== s.key)))),
   }));
 
+  const codeErrs = Object.entries(errs).flatMap(([k, m]) => (k.startsWith("code:") ? [m] : []));
   const title = mode.kind === "edit" ? tr("common.edit_product") : tr("common.add_product");
   const subtitle =
     mode.kind === "edit"
@@ -667,6 +664,7 @@ export function ProductPanel({
       total={`${total} ${plural(total, forms)}`}
       // Кнопка не гаснет: нажатие показывает все ошибки сразу, курсор — к первой сверху (замечание 168).
       primary={{ label: okLabel, disabled: busy || loading, checksAll: true, onClick: () => void submit() }}
+      error={error}
     >
       {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
       {loading && (
@@ -700,53 +698,57 @@ export function ProductPanel({
           <span className="uk-sp__note">{note}</span>
         </div>
       )}
-      {error && (
-        <span className="uk-cf__error" role="alert" ref={errorRef}>
-          {error}
-        </span>
-      )}
       <PanelSection title={tr("common.photo")}>
         <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
       </PanelSection>
       <PanelSection title={tr("kit.product")}>
         {text(tr("common.name"), ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: tr("receipt.name_example"), err: "name", max: 160 })}
-        <PanelRow label={tr("common.article")} required error={errs.article}>
-          {(id) => (
-            <input
-              id={id}
-              ref={articleRef}
-              type="text"
-              value={ro?.article ?? card.article}
-              placeholder={tr("receipt.as_supplier")}
-              disabled={!editable}
-              aria-invalid={articleHit ? true : undefined}
-              aria-describedby={articleHit ? `${ids}-article-hit` : undefined}
-              maxLength={40}
-              onChange={(e) => {
-                set({ article: e.target.value });
-                setArticleHit(null);
-                clearErr("article");
-              }}
-              onBlur={() => void checkArticle()}
-            />
-          )}
-        </PanelRow>
-        {articleHit && (
-          <div className="uk-cf__error uk-sp__hit" id={`${ids}-article-hit`} role="alert">
-            <span>
-              {tr("common.article")} {articleHit.article} {tr("receipt.already_have")}{articleHit.name}»
-            </span>
-            <Button
-              variant="secondary" size="lg"
-              onClick={() => {
-                const hit = articleHit;
-                setArticleHit(null);
-                void pick(hit);
-              }}
-            >
-              {tr("receipt.take_found")}
-            </Button>
-          </div>
+        {/* Товар из базы: артикул — значением, без звёздочки, как остальные поля (замечание 408). */}
+        {!editable ? (
+          <PanelValue label={tr("common.article")} value={ro?.article ?? card.article} />
+        ) : (
+          <PanelRow
+            label={tr("common.article")}
+            required
+            error={
+              articleHit ? (
+                <span className="uk-sp__taken">
+                  {tr("common.article")} {articleHit.article} {tr("receipt.already_have")}{articleHit.name}»
+                  <Button
+                    variant="text"
+                    onClick={() => {
+                      const hit = articleHit;
+                      setArticleHit(null);
+                      void pick(hit);
+                    }}
+                  >
+                    {tr("receipt.take_found")}
+                  </Button>
+                </span>
+              ) : (
+                errs.article
+              )
+            }
+          >
+            {(id) => (
+              <input
+                id={id}
+                ref={articleRef}
+                type="text"
+                value={card.article}
+                placeholder={tr("receipt.as_supplier")}
+                aria-invalid={articleHit ? true : undefined}
+                aria-describedby={articleHit ? `${id}-err` : undefined}
+                maxLength={40}
+                onChange={(e) => {
+                  set({ article: e.target.value });
+                  setArticleHit(null);
+                  clearErr("article");
+                }}
+                onBlur={() => void checkArticle()}
+              />
+            )}
+          </PanelRow>
         )}
         {!editable ? (
           <PanelValue label={tr("common.category")} value={ro?.category ?? refs.categories.find((c) => c.id === card.category_id)?.name ?? ""} />
@@ -884,7 +886,8 @@ export function ProductPanel({
         }
       >
         {editable && scale && (
-          <div className="uk-sp__row">
+          // Размеры не выбраны — курсор сюда, к «от» (замечание 407).
+          <div className="uk-sp__row" data-field-error={errs.sizes && rows.length === 0 ? "" : undefined}>
             <span className="uk-sp__label">
               {tr("common.sizes")}<span className="uk-sp__req" aria-hidden="true">*</span>
             </span>
@@ -939,16 +942,8 @@ export function ProductPanel({
           </div>
         )}
         {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
-        {rows.length > 0 ? <SizeTable rows={rows} note={badQty.size > 0 || sizes.some((z) => z.qty > 999) ? null : errs.sizes} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
-        {Object.entries(errs)
-          .filter(([k]) => k.startsWith("code:"))
-          .map(([k, m]) => (
-            <div key={k} className="uk-sp__field uk-sp__field--err">
-              <span className="uk-sp__err uk-sp__err--block" role="alert">
-                {m}
-              </span>
-            </div>
-          ))}
+        {/* Ошибки штрихкодов — в той же строке: место под неё есть, цена и место ниже не сдвигаются (замечание 406). */}
+        {rows.length > 0 ? <SizeTable rows={rows} note={[badQty.size > 0 || sizes.some((z) => z.qty > 999) ? "" : errs.sizes, ...codeErrs].filter(Boolean).join(" ")} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
       </PanelSection>
       <PanelSection title={tr("common.price_and_place")}>
         {seeCost && (
@@ -988,11 +983,15 @@ export function ProductPanel({
             />
           )}
         </PanelRow>
-        {seeCost && markup && markup.bp !== null && <span className="uk-sp__hint">{tr("receipt.markup_line", { sum: formatMoney(markup.sum), bp: Math.round(markup.bp / 100) })}</span>}
-        {markup && markup.sum < 0 && (
-          <span className="uk-sp__warn" role="status">
-            {tr("common.below_cost_by")} {formatMoney(-markup.sum)}
-          </span>
+        {seeCost && (
+          <div className="uk-sp__calc">
+            {markup && markup.bp !== null && <span className="uk-sp__hint">{tr("receipt.markup_line", { sum: formatMoney(markup.sum), bp: Math.round(markup.bp / 100) })}</span>}
+            {markup && markup.sum < 0 && (
+              <span className="uk-sp__warn" role="status">
+                {tr("common.below_cost_by")} {formatMoney(-markup.sum)}
+              </span>
+            )}
+          </div>
         )}
         <PanelRow label={tr("common.place")} error={errs.place}>
           {(id) => (

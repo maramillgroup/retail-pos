@@ -5477,3 +5477,309 @@ async fn every_output_is_audited() {
     );
     t.drop().await;
 }
+
+async fn unpost(app: &Router, auth: &str, doc: Uuid, p: &str, reason: &str) -> common::Resp {
+    let r = post(
+        app,
+        auth,
+        &format!("/api/v1/stock/documents/{doc}/unpost"),
+        json!({ "confirmation": { "by": "pin", "pin": p }, "reason": reason }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r
+}
+
+async fn post_doc(app: &Router, auth: &str, kind: &str, doc: Uuid, p: &str) -> common::Resp {
+    let r = post(app, auth, &format!("/api/v1/stock/{kind}/{doc}/post"), pin(p)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r
+}
+
+/// Замечания 437 и 404 к b1.13: приход проведён, отменён и проведён снова — в истории товара три строки, у каждой
+/// свои время, сотрудник и количество; отмена названа отменой, с документом и причиной.
+#[tokio::test]
+async fn every_posting_and_unposting_is_its_own_history_row() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let manager = login(&app, &s, RoleCode::Manager, "5937").await;
+    let r = refs(&app, &owner).await;
+    let (doc, _, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    unpost(&app, &owner, doc, PIN, "ошибка в количестве").await;
+    post_doc(&app, &manager, "receipts", doc, "5937").await;
+
+    let h = get(&app, &owner, &format!("/api/v1/stock/products/{product}/history")).await;
+    let rows: Vec<&Value> = h
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["qty"].is_number())
+        .collect();
+    let brief: Vec<(&str, i64, &str)> = rows
+        .iter()
+        .map(|e| {
+            (
+                e["title"].as_str().unwrap(),
+                e["qty"].as_i64().unwrap(),
+                e["document"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        brief,
+        [
+            ("Приход", 5, "Приход № 1"),
+            ("Отмена проведения", -5, "Приход № 1"),
+            ("Приход", 5, "Приход № 1"),
+        ],
+        "{:?}",
+        h.body
+    );
+    assert_eq!(rows[1]["comment"], "ошибка в количестве");
+    assert_eq!(rows[1]["author"], rows[2]["author"]);
+    assert_ne!(rows[0]["author"], rows[1]["author"], "{:?}", h.body);
+    assert!(rows[0]["at"].as_str() > rows[1]["at"].as_str() && rows[1]["at"].as_str() > rows[2]["at"].as_str());
+    t.drop().await;
+}
+
+/// Замечание 436 к b1.13: продано 3 при остатке 2 — у размера −1 в карточке и в списке, итоги сходятся с суммой по
+/// размерам; товар остаётся «в наличии», пока есть другие размеры.
+#[tokio::test]
+async fn negative_size_is_shown_and_counted_in_totals() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let (_, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let sold = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku37, "qty": 3 }],
+            "payments": [{ "method": "card", "amount": 7_200_000, "cash_given": null }],
+            "no_stock_confirmation": { "by": "pin", "pin": PIN } }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+
+    let sizes = |v: &Value| -> Vec<i64> {
+        v["sizes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|z| z["qty"].as_i64().unwrap())
+            .collect()
+    };
+    let card = get(&app, &owner, &format!("/api/v1/stock/products/{product}/card"))
+        .await
+        .body;
+    assert_eq!(sizes(&card), [-1, 3], "{card:?}");
+    assert_eq!(
+        (
+            card["qty"].as_i64(),
+            card["amount"].as_i64(),
+            card["in_stock"].as_bool()
+        ),
+        (Some(2), Some(4_800_000), Some(true))
+    );
+    let list = get(&app, &owner, "/api/v1/stock/catalog?stock=in").await.body;
+    assert_eq!(sizes(&list["rows"][0]), [-1, 3], "{list:?}");
+    assert_eq!(list["rows"][0]["qty"].as_i64(), Some(2));
+    assert_eq!(
+        (list["qty"][0]["qty"].as_i64(), list["amount"].as_i64()),
+        (Some(2), Some(4_800_000))
+    );
+    // Только размер с минусом — и количество, и сумма с минусом.
+    let one = get(&app, &owner, "/api/v1/stock/catalog?size=37").await.body;
+    assert_eq!(
+        (one["qty"][0]["qty"].as_i64(), one["amount"].as_i64()),
+        (Some(-1), Some(-2_400_000)),
+        "{one:?}"
+    );
+    t.drop().await;
+}
+
+/// Замечание 439 к b1.13: 24 000 → приход 25 000 → переоценка 21 750; при любом порядке отмены цена возвращается к
+/// последней из неотменённых, окно отмены говорит её заранее. Отмена переоценки, после которой цену меняли, цену не
+/// трогает, но в истории товара видна.
+#[tokio::test]
+async fn price_after_unpost_is_the_last_not_cancelled_one() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    let (_, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
+    let product = id(&posted["lines"][0]["product_id"]);
+    let price = || {
+        let (t, s) = (&t, &s);
+        async move { scalar(t, s, "SELECT sale_price FROM products WHERE id = $1", product).await }
+    };
+    let notes = |doc: Uuid| {
+        let (app, owner) = (app.clone(), owner.clone());
+        async move {
+            get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/unpost-check"))
+                .await
+                .body["notes"]
+                .clone()
+        }
+    };
+    let revalue = |new_price: i64| {
+        let (app, owner) = (app.clone(), owner.clone());
+        let line = json!({ "sku_id": sku37, "new_price": new_price, "reason_id": r.revalue_reason });
+        async move {
+            let d = post(
+                &app,
+                &owner,
+                "/api/v1/stock/revaluations",
+                json!({ "doc_date": DATE, "lines": [line] }),
+            )
+            .await;
+            assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+            let doc = id(&d.body["id"]);
+            post_doc(&app, &owner, "revaluations", doc, PIN).await;
+            doc
+        }
+    };
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [{ "sku_id": sku37, "qty": 1, "unit_cost": 1_200_000, "sale_price": 2_500_000 }] }),
+    )
+    .await;
+    let receipt = id(&d.body["id"]);
+    post_doc(&app, &owner, "receipts", receipt, PIN).await;
+    let first = revalue(2_175_000).await;
+    assert_eq!(price().await, 2_175_000);
+
+    // Сначала приход, затем переоценка.
+    assert_eq!(
+        notes(receipt).await,
+        json!(["Цену «Ботильоны замша» после этого прихода меняли (Переоценка № 1) — останется 21\u{a0}750\u{a0}₸"])
+    );
+    unpost(&app, &owner, receipt, PIN, "ошибка в цене").await;
+    assert_eq!(price().await, 2_175_000);
+    assert_eq!(
+        notes(first).await,
+        json!(["Цена «Ботильоны замша» вернётся: 21\u{a0}750\u{a0}₸ → 24\u{a0}000\u{a0}₸"])
+    );
+    unpost(&app, &owner, first, PIN, "ошибка в цене").await;
+    assert_eq!(price().await, 2_400_000);
+
+    // Те же документы ещё раз: сначала переоценка, затем приход.
+    post_doc(&app, &owner, "receipts", receipt, PIN).await;
+    post_doc(&app, &owner, "revaluations", first, PIN).await;
+    assert_eq!(price().await, 2_175_000);
+    unpost(&app, &owner, first, PIN, "ошибка в цене").await;
+    assert_eq!(price().await, 2_500_000);
+    unpost(&app, &owner, receipt, PIN, "ошибка в цене").await;
+    assert_eq!(price().await, 2_400_000);
+
+    // После переоценки № 1 цену сменила № 2: отмена № 1 цену не меняет, строка об отмене есть.
+    post_doc(&app, &owner, "revaluations", first, PIN).await;
+    revalue(2_000_000).await;
+    unpost(&app, &owner, first, PIN, "не тот товар").await;
+    assert_eq!(price().await, 2_000_000);
+    let h = get(&app, &owner, &format!("/api/v1/stock/products/{product}/history")).await;
+    let last = &h.body[0];
+    assert_eq!(
+        (
+            last["title"].as_str(),
+            last["document"].as_str(),
+            last["comment"].as_str(),
+            last["new_price"].clone()
+        ),
+        (
+            Some("Отмена проведения"),
+            Some("Переоценка № 1"),
+            Some("не тот товар"),
+            Value::Null
+        ),
+        "{:?}",
+        h.body
+    );
+    // Отмена, вернувшая цену, — тоже «Отмена проведения», а не «Переоценка».
+    assert!(
+        h.body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["title"] == "Отмена проведения"
+                && e["old_price"].as_i64() == Some(2_175_000)
+                && e["new_price"].as_i64() == Some(2_400_000)),
+        "{:?}",
+        h.body
+    );
+    t.drop().await;
+}
+
+/// Замечание 441 к b1.13: «−15000» — «больше нуля», а не «не число»; у дубля с другой ценой сказано, какая останется.
+#[tokio::test]
+async fn excel_negative_price_and_duplicate_with_other_price() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let row = |line: i32, article: &str, cost: &str, price: &str| {
+        json!({ "line": line, "article": article, "name": "Туфли", "category": "Обувь", "product_type": "", "gender": "",
+            "season": "", "color": "", "brand": "", "material": "", "country": "", "attributes": [], "sizes": "37",
+            "cost": cost, "price": price, "barcode": "" })
+    };
+    let c = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import/check"),
+        json!({ "rows": [
+            row(2, "N-1", "", "−15000"),
+            row(3, "N-2", "-5", "20000"),
+            row(4, "N-3", "9000", "16 000"),
+            row(5, "N-3", "9000", "17000"),
+            row(6, "N-3", "9500", "16000"),
+            row(7, "N-3", "9000", "16000"),
+        ] }),
+    )
+    .await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    let line = |n: i64| {
+        c.body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["line"] == n)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(line(2)["error"], "Цена продажи должна быть больше нуля");
+    assert_eq!(
+        line(3)["error"],
+        "Закупочная цена должна быть больше нуля — или оставьте поле пустым"
+    );
+    assert_eq!(line(5)["error"], "Дубль строки 4 — объединить?");
+    assert_eq!(
+        line(5)["warning"],
+        "Цены продажи разные: 16\u{a0}000\u{a0}₸ и 17\u{a0}000\u{a0}₸. Останется 16\u{a0}000\u{a0}₸ — из строки 4."
+    );
+    assert_eq!(
+        line(6)["warning"],
+        "Закупочные цены разные: 9\u{a0}000\u{a0}₸ и 9\u{a0}500\u{a0}₸. Останется 9\u{a0}000\u{a0}₸ — из строки 4."
+    );
+    assert_eq!(line(7)["warning"], Value::Null);
+    t.drop().await;
+}

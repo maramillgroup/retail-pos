@@ -289,12 +289,8 @@ export function ProductEdit({
       subtitle={tr("common.price_article", { salePrice: c.name, article: c.article })}
       onClose={onClose}
       primary={{ label: tr("kit.save"), disabled: busy, onClick: submit }}
+      error={error}
     >
-      {error && (
-        <span className="uk-cf__error" role="alert">
-          {error}
-        </span>
-      )}
       <PanelSection title={tr("common.photo")}>
         <PhotoPicker
           urls={photos}

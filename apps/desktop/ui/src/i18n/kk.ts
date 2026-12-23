@@ -1271,6 +1271,11 @@ export const kk: Record<StringKey, string> = {
   // stock
   "stock.stock_sections": "Қойма бөлімдері",
   "stock.new_receipt": "Жаңа кіріс",
+  "stock.head_short": "Күні мен түсініктеме",
+  "stock.doc_date": "Құжат күні",
+  "stock.enter_doc_date": "Құжат күнін енгізіңіз",
+  "stock.doc_date_future": "Құжат күні бүгінгіден кеш болмауы керек",
+  "stock.doc_date_old": "Құжат күні {d} — бір жылдан астам бұрын. Күнін тексеріңіз.",
   "stock.receipt_lead": "Жеткізушілерден тауар түсуі. Өткізілген кіріс қалдықты арттырады және тауардың өзіндік құнын қалыптастырады",
   "stock.receipt_forms": "кіріс",
   "stock.new_writeoff": "Жаңа есептен шығару",

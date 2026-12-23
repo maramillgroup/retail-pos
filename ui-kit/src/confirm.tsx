@@ -219,14 +219,9 @@ export function ConfirmDialog({
           </div>
         )}
         {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}
-        {!blocked && (pin || reasonLabel || reasons) && (
-          <span className="uk-cf__error" role="alert">
+        {!blocked && (
+          <span className="uk-cf__error" role={error || pin || reasonLabel || reasons ? "alert" : undefined}>
             {error ?? ""}
-          </span>
-        )}
-        {!blocked && !pin && !reasonLabel && !reasons && error && (
-          <span className="uk-cf__error" role="alert">
-            {error}
           </span>
         )}
         <div className="uk-cf__actions">

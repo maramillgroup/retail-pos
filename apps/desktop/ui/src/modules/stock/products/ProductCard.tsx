@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DocActions,
   SizePills,
@@ -11,6 +11,7 @@ import {
   Skeleton,
   StatusPill,
   ToolButton,
+  formatCount,
   formatMoney,
   plural,
   todayIso,
@@ -49,10 +50,7 @@ function dateTime(iso: string): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Один формат даты и времени во всей программе (замечание 2 к b1.4), и в панели «История товара». */
-function shortDate(iso: string): string {
-  return dateTime(iso);
-}
+const rowKeyOf = (e: ProductEvent) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`;
 
 /** «+8», «−1». */
 export function qtySigned(q: number | null): string {
@@ -60,23 +58,18 @@ export function qtySigned(q: number | null): string {
   return q > 0 ? `+${q}` : q < 0 ? `−${Math.abs(q)}` : "0";
 }
 
-/** Комментарий события: причина или «24 000 → 22 000 ₸». */
-export function eventComment(e: ProductEvent): string {
-  if (e.old_price !== null && e.new_price !== null) return `${formatMoney(e.old_price).replace(/\s₸$/, "")} → ${formatMoney(e.new_price)}`;
-  return e.comment ?? "—";
+/** Комментарий события: причина, «24 000 → 22 000 ₸» или то и другое — цена вернулась отменой документа. */
+export function eventComment(e: Pick<ProductEvent, "old_price" | "new_price" | "comment">): string {
+  const price = e.old_price !== null && e.new_price !== null ? `${formatMoney(e.old_price).replace(/\s₸$/, "")} → ${formatMoney(e.new_price)}` : null;
+  return [price, e.comment].filter(Boolean).join(" · ") || "—";
 }
 
-const docHref = (e: ProductEvent) => (e.doc_id && e.doc_type && KIND_BY_TYPE[e.doc_type] ? stockHref(KIND_BY_TYPE[e.doc_type], e.doc_id) : null);
-
-/**
- * Событие во «Всей истории»: документ с причиной — «Списание № 1 · Брак» (замечание 22), смена цены — «было → стало».
- */
-export function allEventText(e: Pick<ProductEvent, "document" | "kind" | "title" | "old_price" | "new_price" | "comment">): string {
-  if (e.document && e.kind !== "price") {
-    const reason = e.title.split(" · ").slice(1).join(" · ");
-    return reason ? `${e.document} · ${reason}` : e.document;
-  }
-  return e.old_price !== null && e.new_price !== null ? `${e.title} ${eventComment(e as ProductEvent).replace(/\s₸$/, "")}` : e.title;
+/** Куда ведёт событие: документ склада, инвентаризация или чек кассы (замечание 404); чеки — с правом их видеть. */
+export function eventHref(e: Pick<ProductEvent, "doc_id" | "doc_type">, seeChecks: boolean): string | null {
+  if (!e.doc_id || !e.doc_type) return null;
+  if (e.doc_type === "pos_sale" || e.doc_type === "pos_return") return seeChecks ? `#/sales/checks/${e.doc_id}` : null;
+  if (e.doc_type === "inventory") return stockHref("inventory", e.doc_id);
+  return KIND_BY_TYPE[e.doc_type] ? stockHref(KIND_BY_TYPE[e.doc_type], e.doc_id) : null;
 }
 
 export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
@@ -142,7 +135,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       { key: "size", title: tr("kit.size"), render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: tr("kit.barcode"), render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
       // Ноль везде — «0», не «нет» (замечание 257); нулевой остаток выделен цветом.
-      { key: "qty", title: tr("products.stock_left"), render: (z) => (z.qty > 0 ? z.qty : <span className="uk-prod-none">0</span>) },
+      { key: "qty", title: tr("products.stock_left"), render: (z) => (z.qty > 0 ? z.qty : <span className={z.qty < 0 ? "uk-prod-minus" : "uk-prod-none"}>{formatCount(z.qty)}</span>) },
       { key: "sold", title: tr("products.sold_30"), render: (z) => z.sold_30 },
       // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
       {
@@ -181,17 +174,12 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     [],
   );
   const [eventView, saveEventView] = useStoredView("product.history", eventColumns);
-  const allColumns: Column<ProductEvent>[] = useMemo(
-    () => [
-      { key: "at", title: tr("common.date"), plain: true, render: (e) => shortDate(e.at) },
-      { key: "event", title: tr("kit.event"), wrap: true, render: (e) => allEventText(e) },
-      { key: "size", title: tr("kit.size"), render: (e) => <SizePills sizes={e.sizes ? e.sizes.split(", ").map((label) => ({ label })) : []} /> },
-      { key: "qty", title: tr("kit.quantity"), render: (e) => qtySigned(e.qty) },
-      { key: "author", hideBelow: 1, title: tr("common.employee"), render: (e) => e.author || "—" },
-    ],
-    [],
-  );
-  const [allView, saveAllView] = useStoredView("product.history.all", allColumns);
+  // Вся история — те же столбцы, и ни один не прячется: «Документ» и «Комментарий» видны и в панели (замечание 404).
+  // Имя вида новое: в прежнем этих столбцов не было, и у настроивших его они остались бы выключенными.
+  const allColumns = useMemo(() => eventColumns.map((c) => ({ ...c, hideBelow: undefined })), [eventColumns]);
+  const [allView, saveAllView] = useStoredView("product.history.full", allColumns);
+  const seeChecks = can(env, "sales.receipts.view");
+  const docHref = (e: ProductEvent) => eventHref(e, seeChecks);
 
   const openHistory = async () => {
     setToast(null);
@@ -260,14 +248,14 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     ...card.attributes.map((a): [string, string] => [a.name, a.value]),
     [tr("common.sizes"), data.sizes_text || "—"],
     // Нет остатка — «0 пар», как в списке товаров (замечание 211).
-    [tr("products.stock_left"), data.qty > 0 ? tr("products.qty_for_amount", { qty: data.qty, forms: plural(data.qty, forms), amount: formatMoney(data.amount) }) : `0 ${plural(0, forms)}`],
+    [tr("products.stock_left"), data.qty !== 0 ? tr("products.qty_for_amount", { qty: formatCount(data.qty), forms: plural(data.qty, forms), amount: formatMoney(data.amount) }) : `0 ${plural(0, forms)}`],
     [tr("common.place"), data.places.length ? data.places.join(", ") : "—"],
     [tr("products.in_base_since"), dmy(card.created_at.slice(0, 10))],
   ];
 
   const shownSizes = sizeView.order.map((k) => sizeColumns.find((c) => c.key === k)).filter((c): c is Column<ProductSizeView> => Boolean(c) && !sizeView.hidden.includes(c?.key ?? ""));
   const shownEvents = eventView.order.map((k) => eventColumns.find((c) => c.key === k)).filter((c): c is Column<ProductEvent> => Boolean(c) && !eventView.hidden.includes(c?.key ?? ""));
-  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? String(z.qty) : c.key === "sold" ? String(z.sold_30) : (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—"));
+  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? formatCount(z.qty) : c.key === "sold" ? String(z.sold_30) : (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—"));
   const eventText = (c: Column<ProductEvent>, e: ProductEvent) =>
     c.key === "at" ? dateTime(e.at) : c.key === "event" ? e.title : c.key === "doc" ? (e.document ?? "—") : c.key === "size" ? e.sizes || "—" : c.key === "qty" ? qtySigned(e.qty) : c.key === "author" ? e.author || "—" : eventComment(e);
   // Этикетки — по остатку, на каждую единицу.
@@ -302,7 +290,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
                   ...(can(env, "stock.revalue.draft")
                   ? [
                       // Переоценивать нечего — кнопка неактивна с причиной (замечание 211).
-                      data.qty > 0
+                      data.in_stock
                         ? { icon: "percent" as const, label: tr("products.revalue"), text: tr("products.revalue"), onClick: () => void discount(data) }
                         : { icon: "percent" as const, label: tr("products.revalue"), text: tr("products.revalue"), disabled: true, title: tr("products.nothing_to_revalue") },
                     ]
@@ -321,7 +309,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           // «+» — фото добавляются в панели «Изменить товар» (до 4).
           onAdd: canEdit ? () => setPanel("edit") : undefined,
         }}
-        fields={fields}
+        // Минусовой остаток — красным (замечание 436).
+        fields={fields.map(([k, v]): [string, ReactNode] => [k, data.qty < 0 && k === tr("products.stock_left") ? <span className="uk-prod-minus">{v}</span> : v])}
         description={card.description}
       >
         <DocSection
@@ -366,7 +355,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             caption={tr("products.history")}
             columns={eventColumns}
             rows={data.history}
-            rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`}
+            rowKey={rowKeyOf}
             rowHref={docHref}
             rowLabel={(e) => e.document ?? e.title}
             order={eventView.order}
@@ -423,7 +412,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           {history === null ? (
             <Skeleton />
           ) : (
-            <DataTable caption={tr("products.all_events")} columns={allColumns} rows={history} rowKey={(e) => `${e.at}-${e.kind}-${e.doc_id ?? ""}`} order={allView.order} hidden={allView.hidden} minWidth={560} />
+            <DataTable caption={tr("products.all_events")} columns={allColumns} rows={history} rowKey={rowKeyOf} rowHref={docHref} rowLabel={(e) => e.document ?? e.title} order={allView.order} hidden={allView.hidden} minWidth={620} />
           )}
         </FormPanel>
       )}

@@ -122,15 +122,15 @@ pub(super) async fn publish(
     Ok(())
 }
 
-/// Цена товара при отмене проведения: вернуть прежнюю (`back`) или оставить текущую, и что сказать в окне отмены.
+/// Цена товара при отмене проведения: сменить на `back` или оставить текущую, и что сказать в окне отмены.
 struct PricePlan {
     product_id: Uuid,
     back: Option<i64>,
     note: String,
 }
 
-/// Для каждого товара, цену которого менял документ: если после него цену никто не менял — вернётся прежняя,
-/// иначе останется текущая, и в окне отмены сказано почему (ADR-0036 п. 5; заменяет запрет ADR-0023 п. 2).
+/// Цена товаров документа после его отмены — последняя из документов и правок карточки, которые не отменены
+/// (замечание 439; заменяет «прежнюю цену» ADR-0036 п. 5). Окно отмены говорит, что вернётся или почему цена останется.
 async fn price_plan(conn: &mut PgConnection, t: DocType, id: Uuid) -> AppResult<Vec<PricePlan>> {
     let Some(posted_at) = docs::posted_at(conn, id).await? else {
         return Ok(Vec::new());
@@ -141,23 +141,20 @@ async fn price_plan(conn: &mut PgConnection, t: DocType, id: Uuid) -> AppResult<
         i18n::tr("unpost-this-receipt")
     };
     let mut plan = Vec::new();
-    for d in reg::doc_prices(conn, id).await? {
-        let later = reg::later_prices(conn, &[d.product_id], posted_at, id).await?;
-        let rub = |v: i64| money_text(v);
-        match later.first() {
-            None if d.old_price != d.current => plan.push(PricePlan {
+    for d in reg::price_basis(conn, id).await? {
+        match d.price {
+            Some(back) if back != d.current => plan.push(PricePlan {
                 product_id: d.product_id,
-                back: Some(d.old_price),
+                back: Some(back),
                 note: i18n::t!(
                     "unpost-price-back",
                     name = d.name,
-                    now = rub(d.current),
-                    old = rub(d.old_price)
+                    now = money_text(d.current),
+                    old = money_text(back)
                 ),
             }),
-            None => {}
-            Some(l) => {
-                let by = match (l.doc_type.as_deref().and_then(DocType::from_code), l.number) {
+            _ if d.changed && d.at.is_some_and(|at| at > posted_at) => {
+                let by = match (d.doc_type.as_deref().and_then(DocType::from_code), d.number) {
                     (Some(t), Some(n)) => t.title(Some(n)),
                     _ => i18n::tr("price-edited-in-card").to_owned(),
                 };
@@ -166,20 +163,21 @@ async fn price_plan(conn: &mut PgConnection, t: DocType, id: Uuid) -> AppResult<
                     back: None,
                     note: i18n::t!(
                         "unpost-price-stays",
-                        name = l.name,
+                        name = d.name,
                         what = what,
                         by = by,
-                        price = rub(d.current)
+                        price = money_text(d.current)
                     ),
                 });
             }
+            _ => {}
         }
     }
     Ok(plan)
 }
 
 /// «24 000 ₸» — тенге без тиынов, с тиынами — «12 500,50 ₸».
-fn money_text(v: i64) -> String {
+pub(super) fn money_text(v: i64) -> String {
     let whole = (v / 100).abs().to_string();
     let mut grouped = String::new();
     for (i, c) in whole.chars().enumerate() {
@@ -259,7 +257,7 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
         by,
         source_type: "document",
     };
-    // Цены, которые поменял документ, — назад, если после него их никто не менял (ADR-0036 п. 5).
+    // Цены — к последним из неотменённых документов и правок карточки (замечание 439).
     let plan = if t == DocType::Writeoff {
         Vec::new()
     } else {
@@ -585,7 +583,7 @@ impl Posting<'_> {
         self.save_batches(conn, &ledger, &before).await
     }
 
-    /// Отмена проведения: прежние цены — назад (место товара не меняется), в историю цен — запись этой отмены.
+    /// Отмена проведения: цены по плану (место товара не меняется), в историю цен — запись этой отмены.
     async fn revert_prices(&self, conn: &mut PgConnection, t: DocType, plan: &[PricePlan]) -> AppResult<()> {
         let source_type = if t == DocType::Revalue {
             "revalue"

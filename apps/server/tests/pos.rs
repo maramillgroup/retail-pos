@@ -728,8 +728,9 @@ async fn unused_sizes_are_removed_by_migration() {
         .find(|e| e["author"] == "Система")
         .cloned();
     assert!(
+        // 403: словами для сотрудника, без служебного текста журнала.
         ev.as_ref()
-            .is_some_and(|e| e["comment"].as_str().unwrap_or_default().contains("миграцией")),
+            .is_some_and(|e| e["comment"] == "убран пустой размер: по нему не было приходов и продаж"),
         "{:?}",
         h.body
     );

@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { fold } from "./format";
+import { boxInWindow, type BoxInWindow } from "./place";
+
+const KEYS = ["left", "top", "bottom", "width", "height"] as const;
 
 /**
  * Поле с подсказками (тип товара, цвет, бренд, место…) вместо `<datalist>`: окно программы на Mac (WKWebView) рисует
@@ -22,26 +25,27 @@ export function SuggestInput({
   const q = fold(value.trim());
   const shown = useMemo(() => options.filter((o) => fold(o) !== q && (!q || fold(o).includes(q))).slice(0, 8), [options, q]);
   const visible = open && shown.length > 0 && !rest.disabled && !rest.readOnly;
-  // Панель прокрутили, окно изменили — список едет за полем (замечание 54 к b1.2).
-  const [, setTick] = useState(0);
-  useEffect(() => {
+  // Список едет за полем, что бы его ни сдвинуло: прокрутка, размер окна, строка, появившаяся выше поля (замечания 54
+  // к b1.2 и 408) — место сверяется каждый кадр, пока список открыт.
+  const [box, setBox] = useState<BoxInWindow | null>(null);
+  useLayoutEffect(() => {
     if (!visible) return;
-    const move = () => setTick((t) => t + 1);
-    window.addEventListener("scroll", move, true);
-    window.addEventListener("resize", move);
-    return () => {
-      window.removeEventListener("scroll", move, true);
-      window.removeEventListener("resize", move);
+    let frame = 0;
+    const follow = () => {
+      const now = ref.current && boxInWindow(ref.current);
+      setBox((was) => (was && now && KEYS.every((k) => was[k] === now[k]) ? was : now));
+      frame = requestAnimationFrame(follow);
     };
+    follow();
+    return () => cancelAnimationFrame(frame);
   }, [visible]);
-  const box = visible ? ref.current?.getBoundingClientRect() : undefined;
-  // Внизу окна места нет (поле над кнопками панели) — список открывается вверх.
-  const height = Math.min(280, shown.length * 36 + 8);
   // Вниз — всегда, когда помещаются хотя бы две подсказки: список ложится поверх кнопок панели, укорачивается и
   // прокручивается. Вверх — только когда внизу окна места нет совсем: выше поля — «Цена продажи», её не закрывать
   // (замечания 76, 212, 252).
-  const below = box ? window.innerHeight - box.bottom - 12 : 0;
-  const up = box ? below < Math.min(height, 76) && box.top > height + 8 : false;
+  const height = Math.min(280, shown.length * 36 + 8);
+  const below = box ? box.height - box.bottom - 12 : 0;
+  const above = box ? box.top - 12 : 0;
+  const up = below < Math.min(height, 76) && above > below;
   const pick = (v: string) => {
     onChange(v);
     setOpen(false);
@@ -90,9 +94,10 @@ export function SuggestInput({
           onKeyDown?.(e);
         }}
       />
-      {box &&
+      {visible &&
+        box &&
         createPortal(
-          <ul className="uk-suggest" role="listbox" style={up ? { left: box.left, bottom: window.innerHeight - box.top + 4, width: box.width } : { left: box.left, top: box.bottom + 4, width: box.width, maxHeight: Math.max(76, Math.min(280, below)) }}>
+          <ul className="uk-suggest" role="listbox" style={up ? { left: box.left, bottom: box.height - box.top + 4, width: box.width, maxHeight: Math.min(280, above) } : { left: box.left, top: box.bottom + 4, width: box.width, maxHeight: Math.max(76, Math.min(280, below)) }}>
             {shown.map((o, i) => (
               <li
                 key={o}

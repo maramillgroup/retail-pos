@@ -7,6 +7,7 @@ import {
   FilterPanel,
   FoundLine,
   Pager,
+  formatCount,
   formatMoney,
   formatPercentBp,
   NumberField,
@@ -124,12 +125,12 @@ type Units = Map<string, UnitView>;
 
 function qtyText(units: Units, qty: number, unit: string): string {
   const u = units.get(unit);
-  return u && u.plural_forms.length === 3 ? `${qty} ${plural(qty, u.plural_forms as [string, string, string])}` : `${qty} ${u?.name_short ?? unit}`;
+  return u && u.plural_forms.length === 3 ? `${formatCount(qty)} ${plural(qty, u.plural_forms as [string, string, string])}` : `${formatCount(qty)} ${u?.name_short ?? unit}`;
 }
 
-/** «36 ×2» — размер в наличии; нет в наличии — серым и зачёркнуто (как на этикетке, ADR-0025). */
+/** «36 ×2» — размер в наличии; «37 ×−1» — продан без остатка (замечание 436). */
 function sizeText(label: string | null, qty: number): string {
-  return `${label ?? tr("products.no_size_short")}${qty > 1 ? ` ×${qty}` : ""}`;
+  return `${label ?? tr("products.no_size_short")}${qty === 1 ? "" : ` ×${formatCount(qty)}`}`;
 }
 
 /** Места: до трёх через запятую, дальше — «и ещё N» (ADR-0026 п. 2). */
@@ -279,18 +280,18 @@ export function Products({ env }: { env: StockEnv }) {
         hideBelow: 640,
         title: tr("common.sizes_in_stock"),
         // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4). «В наличии» — только размеры
-        // с остатком, без серых зачёркнутых (замечание 258); нет ни одного — «—».
+        // с остатком, без серых зачёркнутых (замечание 258), и с минусом — красным (436); нет ни одного — «—».
         text: (r) =>
           r.sizes
-            .filter((z) => z.qty > 0)
+            .filter((z) => z.qty !== 0)
             .map((z) => sizeText(z.label, z.qty))
             .join(" · ") || "—",
         render: (r) => {
-          const have = r.sizes.filter((z) => z.qty > 0);
-          return have.length ? <SizePills sizes={have.map((z) => ({ label: sizeText(z.label, z.qty) }))} /> : "—";
+          const have = r.sizes.filter((z) => z.qty !== 0);
+          return have.length ? <SizePills sizes={have.map((z) => ({ label: sizeText(z.label, z.qty), minus: z.qty < 0 }))} /> : "—";
         },
       },
-      { key: "qty", title: tr("products.stock_left"), sortValue: (r) => r.qty, text: (r) => String(r.qty), render: (r) => <b>{r.qty}</b>, cell: (r) => r.qty },
+      { key: "qty", title: tr("products.stock_left"), sortValue: (r) => r.qty, text: (r) => formatCount(r.qty), render: (r) => <b className={r.qty < 0 ? "uk-prod-minus" : undefined}>{formatCount(r.qty)}</b>, cell: (r) => r.qty },
       { key: "price", title: tr("kit.price"), sortValue: (r) => r.price, text: (r) => formatMoney(r.price) },
       { key: "gender", off: true, title: tr("common.gender"), sortValue: (r) => r.gender, text: (r) => GENDERS.find(([k]) => k === r.gender)?.[1] ?? "—" },
       { key: "season", off: true, title: tr("common.season"), sortValue: (r) => r.season, text: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? (r.season || "—") },

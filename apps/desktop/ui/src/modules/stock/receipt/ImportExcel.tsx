@@ -216,11 +216,12 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
     setRows(next);
     void runCheck(next);
   };
-  // «Дубль строки 201 — объединить?»: размеры дубля — в первую строку, дубль убирается.
+  // «Дубль строки 201 — объединить?»: размеры дубля — в первую строку, дубль убирается. Цены остаются из первой строки
+  // (о разных — предупреждение сервера у дубля, замечание 441); пустая берётся из дубля, чтобы не пропала.
   const merge = (line: number, into: number) => {
     const dup = rows.find((r) => r.line === line);
     if (!dup) return;
-    const next = rows.filter((r) => r.line !== line).map((r) => (r.line === into ? { ...r, sizes: [r.sizes, dup.sizes].filter((x) => x.trim()).join(", ") } : r));
+    const next = rows.filter((r) => r.line !== line).map((r) => (r.line === into ? { ...r, sizes: [r.sizes, dup.sizes].filter((x) => x.trim()).join(", "), cost: r.cost.trim() ? r.cost : dup.cost, price: r.price.trim() ? r.price : dup.price } : r));
     setRows(next);
     void runCheck(next);
   };
@@ -287,9 +288,12 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         minWidth: 220,
         render: (r) =>
           r.duplicate_of ? (
-            <Button variant="text" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
-              {r.error}
-            </Button>
+            <span className="uk-imp-cell">
+              <Button variant="text" onClick={() => merge(r.line, r.duplicate_of ?? 0)}>
+                {r.error}
+              </Button>
+              {r.warning && <span className="uk-imp-warn">{r.warning}</span>}
+            </span>
           ) : r.error ? (
             <span className="uk-imp-cell">
               {/* Все ошибки строки, полностью (замечание 216). */}

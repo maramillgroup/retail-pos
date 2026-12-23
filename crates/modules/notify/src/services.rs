@@ -546,6 +546,10 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
             .await?;
         }
     }
+    // Возврат остаток только прибавляет: о минусе и «заканчивается» — после уменьшения (замечание 438).
+    if c.kind == "return" {
+        return Ok(());
+    }
     // Остатки размеров сразу после этого чека: текущий минус движения после него (событие разбирается позже).
     let left: Vec<SkuLeft> = sqlx::query_as(
         "SELECT DISTINCT k.id AS sku_id, k.product_id, p.name, v.label AS size_label, (coalesce(b.qty, 0) - coalesce((

@@ -183,6 +183,16 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-rv-price .uk-numf { flex: 0 0 auto; }
 /* Цена и «%» в одной строке — одной высоты и одного вида, цифры справа (замечание 242). */
 .uk-rv-price .uk-numf > input, .uk-rv-price input.uk-rv-price__new, .uk-rv-pct input { height: 44px; min-height: 44px; box-sizing: border-box; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+/* Наценка и «Ниже закупочной» под ценой: приходят с сервера после ввода, место под них есть (замечание 406). */
+.uk-sp__calc { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 28px; margin-left: 192px; }
+.uk-sp__calc > .uk-sp__hint, .uk-sp__calc > .uk-sp__warn { margin-left: 0; }
+@container (max-width: 520px) { .uk-sp__calc { margin-left: 0; } }
+/* Одна строка под новой ценой: ошибка или «Ниже закупочной», не обе сразу (замечание 410). */
+.uk-rv-note { display: flex; align-items: center; min-height: 28px; }
+.uk-rv-note > .uk-sp__warn { margin-left: 0; }
+/* «Артикул уже есть» с кнопкой — в строке ошибки под полем, форма не раздвигается (замечание 406). */
+.uk-sp__taken { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); }
+.uk-sp__taken > .uk-btn { min-height: 18px; font-size: var(--text-13); }
 .uk-rv-facts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); font-size: var(--text-13); color: var(--muted); }
 
 /* Список товаров (макет Products, ADR-0026): миниатюра 44 px, тип под названием, размеры в наличии. */
@@ -263,7 +273,7 @@ div.imp-step { cursor: default; }
 .uk-imp-muted { color: var(--faint); font-size: var(--text-14); }
 .uk-imp-busy { color: var(--muted); font-size: var(--text-14); }
 .uk-imp-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); font-size: var(--text-14); color: var(--muted); }
-.uk-prod-unit-hint { margin: -8px 0 0 176px; }
+.uk-prod-unit-hint { margin: -8px 0 0 192px; }
 /* Панель товара: «артикул уже есть» — у поля, с кнопкой «Взять найденный товар». */
 .uk-sp__hit { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin: -4px 0 var(--space-2); }
 /* «Удалено · Отменить» (undo.tsx). */

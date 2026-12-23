@@ -297,58 +297,47 @@ pub async fn product_sizes(conn: &mut PgConnection, store_id: Uuid, products: &[
     .await?)
 }
 
-pub struct LaterPrice {
+/// Цена товара без документа `doc`: последняя из проведённых приходов и переоценок и правок карточки, которые не
+/// отменены (замечание 439).
+#[derive(sqlx::FromRow)]
+pub struct PriceBasis {
+    pub product_id: Uuid,
     pub name: String,
+    pub current: i64,
+    /// Документ менял цену этого товара.
+    pub changed: bool,
+    /// Последняя действующая цена; нет ни документов, ни правок — цена до первого изменения.
+    pub price: Option<i64>,
+    /// Когда и чем она задана; у правки карточки вида документа нет.
+    pub at: Option<DateTime<Utc>>,
     pub doc_type: Option<String>,
     pub number: Option<i32>,
 }
 
-/// Цены товаров, изменённые после `after` не документом `doc` — по первому такому изменению на товар
-/// (ADR-0023 п. 2). Порядок — по времени изменения.
-pub async fn later_prices(
-    conn: &mut PgConnection,
-    products: &[Uuid],
-    after: DateTime<Utc>,
-    doc: Uuid,
-) -> AppResult<Vec<LaterPrice>> {
-    Ok(sqlx::query_as!(
-        LaterPrice,
-        r#"SELECT x.name AS "name!", x.doc_type AS "doc_type?", x.number AS "number?"
-           FROM (SELECT DISTINCT ON (h.product_id) h.product_id, p.name, d.doc_type, d.number, h.at
-                 FROM price_history h
-                 JOIN products p ON p.id = h.product_id
-                 LEFT JOIN documents d ON d.id = h.source_id
-                 WHERE h.product_id = ANY($1) AND h.at > $2 AND h.source_id IS DISTINCT FROM $3
-                 ORDER BY h.product_id, h.at) x
-           ORDER BY x.at, x.name"#,
-        products,
-        after,
-        doc
+pub async fn price_basis(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<PriceBasis>> {
+    Ok(sqlx::query_as(
+        "SELECT p.id AS product_id, p.name, p.sale_price AS current,
+                EXISTS (SELECT 1 FROM price_history h WHERE h.source_id = $1 AND h.product_id = p.id) AS changed,
+                COALESCE(e.price, (SELECT h.old_price FROM price_history h WHERE h.product_id = p.id
+                                   ORDER BY h.at, h.id LIMIT 1)) AS price,
+                e.at, e.doc_type, e.number
+         FROM products p
+         LEFT JOIN LATERAL (
+             SELECT x.at, x.price, x.doc_type, x.number
+             FROM (SELECT d.posted_at AS at, CASE WHEN d.doc_type = 'revalue' THEN l.new_price ELSE l.sale_price END AS price,
+                          d.doc_type, d.number, l.line_no::int AS line_no
+                   FROM document_lines l
+                   JOIN skus k ON k.id = l.sku_id
+                   JOIN documents d ON d.id = l.document_id
+                   WHERE k.product_id = p.id AND d.status = 'posted' AND d.doc_type IN ('receipt', 'revalue') AND d.id <> $1
+                   UNION ALL
+                   SELECT h.at, h.new_price, NULL, NULL, 0
+                   FROM price_history h WHERE h.product_id = p.id AND h.source_type = 'product_edit') x
+             ORDER BY x.at DESC, x.line_no LIMIT 1) e ON true
+         WHERE p.id IN (SELECT k.product_id FROM document_lines l JOIN skus k ON k.id = l.sku_id WHERE l.document_id = $1)
+         ORDER BY p.name, p.id",
     )
-    .fetch_all(conn)
-    .await?)
-}
-
-/// Цена товара, которую поменял документ: была до него и сейчас (ADR-0036 п. 5).
-pub struct DocPrice {
-    pub product_id: Uuid,
-    pub name: String,
-    pub old_price: i64,
-    pub current: i64,
-}
-
-/// Товары, цену которых менял документ `doc`: цена до первого его изменения и текущая.
-pub async fn doc_prices(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<DocPrice>> {
-    Ok(sqlx::query_as!(
-        DocPrice,
-        r#"SELECT DISTINCT ON (h.product_id) h.product_id AS "product_id!", p.name AS "name!", h.old_price AS "old_price!",
-                  p.sale_price AS "current!"
-           FROM price_history h
-           JOIN products p ON p.id = h.product_id
-           WHERE h.source_id = $1
-           ORDER BY h.product_id, h.at"#,
-        doc
-    )
+    .bind(doc)
     .fetch_all(conn)
     .await?)
 }
