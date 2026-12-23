@@ -10,7 +10,7 @@ on:
   # перед сборкой установщиков и по метке на PR «полная-проверка» или «mac».
   pull_request:
     branches: [main]
-    types: [labeled, synchronize]
+    types: [labeled]
   workflow_dispatch:
 
 concurrency:
