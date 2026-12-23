@@ -12,11 +12,12 @@ import math
 import os
 import re
 import sys
+import unicodedata
 
 import openpyxl
 
 OUT, LOG, SAVED = sys.argv[1:4]
-SIZES = {"thermal-Классика": (58, 40), "thermal-Компактная": (40, 30), "a4-Классика": (210, 297), "sheet-Поделиться": (210, 297)}
+SIZES = {"thermal-Классика": (58, 40), "thermal-Компактная": (40, 30), "a4-Классика": (210, 297), "sheet-книжный": (210, 297), "sheet-альбомный": (297, 210)}
 A4_PER_SHEET = {"Классика": 21}  # лист 3 × 7 наклеек 70 × 42,3 мм (ADR-0025)
 TOL = 0.6  # мм
 EDGE = 0.3  # мм: ближе к краю — похоже на обрезку
@@ -72,10 +73,17 @@ for p in prints:
     edge = [f"с. {pg['page']}: {min(pg['margin_mm'].values()):.1f} мм" for pg in pages if "margin_mm" in pg and min(pg["margin_mm"].values()) < EDGE]
     check(f"{title} — ничего не упирается в край (не обрезано)", not edge, "; ".join(edge[:6]) if edge else "у всех страниц поле от содержимого до края ≥ 0,3 мм")
 
-share = (re.search(r"файл: (\S+\.xlsx) — окно", log.split("шаблон_прихода")[-1]) or [None, None])[1]
-for fname, sheets in (("шаблон_прихода.xlsx", 2), (share, None)):
+
+def saved(ext):
+    """Файлы с этим расширением, кроме шаблона: имя списка с датой программа задаёт сама."""
+    names = [unicodedata.normalize("NFC", os.path.basename(x)) for x in glob.glob(os.path.join(SAVED, f"*.{ext}"))]
+    return sorted(n for n in names if n != TEMPLATE)
+
+
+TEMPLATE = "шаблон_прихода.xlsx"
+for fname, sheets in ((TEMPLATE, 2), (next(iter(saved("xlsx")), None), None)):
     if not fname:
-        check("файл из «Поделиться» — имя в журнале", False, "нет строки в журнале")
+        check("Excel списка приходов — файл появился после «Save»", False, "нет файла")
         continue
     path = os.path.join(SAVED, fname)
     found = os.path.exists(path)
@@ -94,13 +102,9 @@ for fname, sheets in (("шаблон_прихода.xlsx", 2), (share, None)):
     except Exception as e:  # noqa: BLE001 — любая ошибка чтения = файл не открывается
         check(f"{fname} — открывается в Excel-формате", False, str(e))
 
-pdf_name = (re.search(r"файл: (\S+\.pdf) — окно", log) or [None, None])[1]
-if not pdf_name:
-    check("PDF из «Поделиться» — имя в журнале", False, "нет строки в журнале")
-else:
-    path = os.path.join(SAVED, pdf_name)
-    ok_file = os.path.exists(path) and open(path, "rb").read(5) == b"%PDF-"
-    check(f"{pdf_name} — PDF-файл появился после «Save»", ok_file, path if ok_file else "нет файла или это не PDF")
+pdf_name = next(iter(saved("pdf")), None)
+ok_file = bool(pdf_name) and open(os.path.join(SAVED, pdf_name), "rb").read(5) == b"%PDF-"
+check("PDF списка приходов — файл появился после «Save»", ok_file, pdf_name if ok_file else "нет файла или это не PDF")
 
 md = ["| Проверка | Итог | Факт |", "| --- | --- | --- |"] + [f"| {a} | {b} | {c} |" for a, b, c in rows]
 open(os.path.join(OUT, "report.md"), "w").write("\n".join(md) + "\n")

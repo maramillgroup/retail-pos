@@ -1,6 +1,6 @@
 // Самопроверка «flow» (только при RETAIL_SELFTEST=flow; workflow «Печать и файлы на macOS»): в окне программы, как
 // продавец, — регистрация компьютера, вход владельца по PIN, печать этикеток 58 × 40, 40 × 30 и листом A4, шаблон
-// прихода и Excel из «Поделиться». Печать уходит в PDF (RETAIL_PRINT_TO_PDF), кнопку «Save» в окне сохранения
+// прихода, Excel и PDF списка из окна «Печать и экспорт». Печать уходит в PDF (RETAIL_PRINT_TO_PDF), кнопку «Save» в окне сохранения
 // нажимает infra/ci/mouse.swift событиями мыши системы. Ход — в журнал (команда selftest_log), итог проверяют
 // infra/ci/pdfcheck.swift и infra/ci/check_print_save.py.
 (() => {
@@ -76,23 +76,51 @@
     log("вход: владелец, главное меню");
   }
 
-
-  async function printLabels(kind, printer, file) {
-    await press(new RegExp(`^${kind}`));
-    // «Бумага» — список ui-kit (замечание 16 к b1.3): открыть и выбрать вариант, как человек.
-    (await until(() => document.querySelector('button[aria-label="Бумага"]'), "список «Бумага»")).click();
+  // «Настройки › Печать»: размер этикеток в принтере — список ui-kit, открыть и выбрать, как человек (ADR-0049).
+  async function labelPaper(paper) {
+    window.location.hash = "#/settings/print";
+    (await until(() => document.querySelector('button[aria-label="Размер этикеток в принтере"]'), "список «Размер этикеток в принтере»")).click();
     const option = await until(
-      () => [...document.querySelectorAll('[role=listbox][aria-label="Бумага"] [role=option]')].find((o) => text(o).startsWith(printer)),
-      `вариант «${printer}»`,
+      () => [...document.querySelectorAll('[role=listbox][aria-label="Размер этикеток в принтере"] [role=option]')].find((o) => text(o).startsWith(paper)),
+      `вариант «${paper}»`,
     );
     option.click();
-    await wait(800);
-    const bar = await until(() => [...document.querySelectorAll(".uk-lbls__bar span")].find((s) => text(s).startsWith("К печати")), "строка «К печати»");
-    const total = Number(/К печати: (\d+)/.exec(text(bar))[1]);
-    const paper = printer.startsWith("Лист") ? "a4" : "thermal";
-    log(`печать: ${file} — ${text(bar)}, бумага «${printer}»`);
-    window.__retailPrints.push({ file, kind, printer: paper, total, line: text(bar) });
-    await press(/^Печать · \d+$/);
+    await wait(500);
+  }
+
+  // Окно «Печать и экспорт» — одно для списка и документа.
+  async function printDialog() {
+    await press(/^Поделиться/);
+    return until(() => document.querySelector('[role="dialog"]'), "окно «Печать и экспорт»");
+  }
+  // «Печать» и «Сохранить» — и переключатель «Вывод», и кнопка подтверждения; нажимаем кнопку.
+  const confirm = async (label, dlg) =>
+    (await until(() => [...dlg.querySelectorAll("button:not([role])")].find((b) => !b.disabled && text(b) === label), `кнопка «${label}»`)).click();
+  const hint = (dlg, start) => [...dlg.querySelectorAll(".uk-sh__hint")].map(text).find((t) => t.startsWith(start));
+  const closed = () => until(() => !document.querySelector('[role="dialog"]'), "окно «Печать и экспорт» закрылось");
+
+  async function printLabels(kind, paper, file) {
+    await labelPaper(paper);
+    // Этикетки по проведённому приходу.
+    await stock("Приход");
+    const posted = await until(
+      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведён") && r.querySelector("a.uk-rowlink")),
+      "проведённый приход в списке",
+    );
+    posted.querySelector("a.uk-rowlink").click();
+    await until(() => /^#\/stock\/receipts\/.+/.test(window.location.hash) && heading("Приход №"), "экран прихода");
+    const dlg = await printDialog();
+    (await until(() => dlg.querySelector('input[type=radio][aria-label="Этикетки товаров"]:not(:disabled)'), "форма «Этикетки товаров»")).click();
+    await press(kind, dlg);
+    const line = await until(() => {
+      const t = hint(dlg, "К печати: ");
+      return t && !t.startsWith("К печати: 0 ") ? t : null;
+    }, "строка «К печати»");
+    const total = Number(/К печати: (\d+)/.exec(line)[1]);
+    log(`печать: ${file} — ${line}`);
+    window.__retailPrints.push({ file, kind, printer: paper.startsWith("лист") ? "a4" : "thermal", total, line });
+    await confirm("Печать", dlg);
+    await closed();
     await wait(7000);
     // Следующее действие человека после печати убирает служебный стиль печати (printPage, ui-kit/src/native.ts).
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
@@ -101,29 +129,18 @@
   async function run() {
     await login();
     window.__retailPrints = [];
-    // Этикетки по проведённому приходу.
-    await stock("Приход");
-    const posted = await until(
-      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведён") && r.querySelector("a.uk-rowlink")),
-      "проведённый приход в списке",
-    );
-    posted.querySelector("a.uk-rowlink").click();
-    await press("Печать этикеток");
-    await until(() => heading("Печать этикеток"), "экран «Печать этикеток»");
-    await wait(1500);
-    await printLabels("Классика", "Этикетка на страницу", "print-1.pdf");
-    await printLabels("Компактная", "Этикетка на страницу", "print-2.pdf");
-    await printLabels("Классика", "Лист A4 наклеек", "print-3.pdf");
+    await printLabels("Классика", "термолента 58 × 40", "print-1.pdf");
+    await printLabels("Компактная", "термолента 40 × 30", "print-2.pdf");
+    await printLabels("Классика", "лист A4 на 21", "print-3.pdf");
 
-    // Лист из «Поделиться»: A4, книжный, поля «Обычные» (20 мм).
+    // Список приходов: A4, ориентация — по числу столбцов, поля «Обычные» (20 мм).
     await stock("Приход");
-    await press(/^Поделиться/);
-    const sheet = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
-    await press("Печать", sheet);
-    window.__retailPrints.push({ file: "print-4.pdf", kind: "Поделиться", printer: "sheet", total: 0, line: "список приходов, A4, поля 20 мм" });
-    log("печать: print-4.pdf — список приходов из «Поделиться», A4, поля 20 мм");
-    // «Печать» — и переключатель «Вывод», и кнопка подтверждения; нажимаем кнопку.
-    (await until(() => [...sheet.querySelectorAll("button:not([role])")].find((b) => text(b) === "Печать"), "кнопка «Печать»")).click();
+    const sheet = await printDialog();
+    const look = await until(() => hint(sheet, "Ориентация"), "строка «Ориентация»");
+    const land = look.includes("альбомная");
+    window.__retailPrints.push({ file: "print-4.pdf", kind: land ? "альбомный" : "книжный", printer: "sheet", total: 0, line: `список приходов, A4 ${land ? "альбомный" : "книжный"}, поля 20 мм` });
+    log(`печать: print-4.pdf — список приходов, ${look}`);
+    await confirm("Печать", sheet);
     await wait(7000);
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await wait(1000);
@@ -140,30 +157,17 @@
     log("файл: шаблон_прихода.xlsx — окно сохранения открыто");
     await wait(12000);
 
-    // «Поделиться»: формат Excel → «Сохранить» (одно окно «Печать · Поделиться · Сохранить», ADR-0044 п. 3).
-    await stock("Приход");
-    await press(/^Поделиться/);
-    const dlg = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
-    await press("Excel", dlg);
-    await until(() => control("Сохранить", dlg), "кнопка «Сохранить»");
-    // Имя набирается без расширения, «.xlsx» дописывает окно (замечание 18 к b1.3).
-    const fileName = `${field("Имя файла").value}.xlsx`;
-    log(`файл: ${fileName} — окно сохранения открыто`);
-    window.__retailShareFile = fileName;
-    await press("Сохранить", dlg);
-    await wait(12000);
-
-    // «Поделиться»: формат PDF → «Сохранить» — файл PDF через окно «Сохранить как» (ADR-0031 п. 2).
-    await stock("Приход");
-    await press(/^Поделиться/);
-    const dlgPdf = await until(() => document.querySelector('[role="dialog"]'), "окно «Поделиться»");
-    await press("PDF", dlgPdf);
-    await until(() => control("Сохранить", dlgPdf), "кнопка «Сохранить»");
-    const pdfName = `${field("Имя файла").value}.pdf`;
-    log(`файл: ${pdfName} — окно сохранения PDF открыто`);
-    await press("Сохранить", dlgPdf);
-    await wait(12000);
-    log(`ГОТОВО ${JSON.stringify({ prints: window.__retailPrints, share: fileName, pdf: pdfName })}`);
+    // «Вывод» — «Сохранить», «Формат» — Excel, затем PDF: файл через окно «Сохранить как» (ADR-0031 п. 2, ADR-0049).
+    for (const format of ["Excel", "PDF"]) {
+      await stock("Приход");
+      const dlg = await printDialog();
+      await press("Сохранить", dlg);
+      await press(format, dlg);
+      log(`файл: ${format} списка приходов — окно сохранения открыто`);
+      await confirm("Сохранить", dlg);
+      await wait(12000);
+    }
+    log(`ГОТОВО ${JSON.stringify({ prints: window.__retailPrints })}`);
   }
 
   window.addEventListener("load", () => {
