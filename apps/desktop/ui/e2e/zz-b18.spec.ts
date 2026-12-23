@@ -430,6 +430,8 @@ test("168, 170: «Добавить товар» — кнопка не гасне
       const body = el.closest(".uk-sp__body");
       return body ? el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop : 0;
     });
+  // Обе строки размеров уже нарисованы — иначе вторая сама сдвинет форму.
+  await expect(qty("38")).toBeVisible();
   const y0 = await at();
   await qty("37").fill("100000");
   await qty("38").fill("1,5");

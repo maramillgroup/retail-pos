@@ -100,7 +100,7 @@ test.describe.serial("слои и нажатия", () => {
     const after = await heads();
     expect(after.indexOf("Сумма закупа"), `порядок после перетаскивания: ${after.join(" | ")}`).toBeLessThan(after.indexOf("Дата"));
     // Закреплённый «№» не двигается.
-    await drag(page, await center(row("Дата")), await center(row("№")));
+    await drag(page, await center(row("Дата")), await center(menu.locator(".uk-cols__row").filter({ has: page.getByText("№", { exact: true }) })));
     expect((await heads())[0]).toBe("№");
     await menu.getByRole("button", { name: "Вернуть исходный вид" }).click();
     await expect.poll(heads).toEqual(before);
