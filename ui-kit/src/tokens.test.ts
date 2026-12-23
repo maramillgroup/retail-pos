@@ -124,6 +124,9 @@ const UI_PAIRS: [string, string][] = [
   ["line-strong", "ground"],
   ["offline", "surface"],
   ["offline", "ground"],
+  // Выбранный вариант переключателя: рамка на фоне переключателя (замечание 372).
+  ["accent-ink", "seg"],
+  ["accent-ink", "accent-soft"],
 ];
 
 describe("контраст элементов управления ≥ 3:1 (замечание 162)", () => {

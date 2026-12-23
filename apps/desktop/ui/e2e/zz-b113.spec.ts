@@ -183,3 +183,21 @@ test("369, 370: «Деньги › Касса» — «№ смены», пуст
   await page.getByRole("button", { name: "Снять выбор" }).click();
   await expect(page.getByText(/^Выбрано:/)).toHaveCount(0);
 });
+
+test("371, 372: «Внешний вид» — сначала светлые темы, потом тёмные, карточки на всю ширину; выбранный вариант виден в тёмной теме", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/settings/look");
+  const tiles = page.getByRole("radiogroup", { name: "Тема" }).getByRole("radio");
+  await expect(tiles).toHaveText(["Классика", "Морская", "Карамель", "Сирень", "Лес", "Графит", "Сумерки"]);
+  const card = page.locator(".uk-set-card").first();
+  const main = page.locator(".uk-frame__main");
+  const [cw, mw] = [(await card.boundingBox())?.width ?? 0, (await main.boundingBox())?.width ?? 1];
+  expect(cw / mw).toBeGreaterThan(0.85);
+  // Тёмная тема только в этом окне, без сохранения.
+  await page.evaluate(() => (document.documentElement.dataset.theme = "graphite"));
+  const seg = page.getByRole("radiogroup", { name: "Масштаб" });
+  const on = seg.locator('[aria-checked="true"]');
+  const off = seg.locator('[aria-checked="false"]').first();
+  const bg = (l: typeof on) => l.evaluate((el) => `${getComputedStyle(el).backgroundColor}|${getComputedStyle(el).boxShadow}`);
+  expect(await bg(on)).not.toBe(await bg(off));
+});

@@ -1,12 +1,13 @@
 /** Семь цветовых тем (ТЗ §8.2, ревизия 247; ADR-0045): значения — в themes.css, выбор — атрибут `data-theme` корня. */
+// Сначала светлые, потом тёмные (замечание 371).
 export const THEMES = [
   ["classic", "Классика"],
-  ["graphite", "Графит"],
   ["sea", "Морская"],
   ["caramel", "Карамель"],
-  ["dusk", "Сумерки"],
   ["lilac", "Сирень"],
   ["forest", "Лес"],
+  ["graphite", "Графит"],
+  ["dusk", "Сумерки"],
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number][0];
