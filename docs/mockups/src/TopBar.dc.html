@@ -24,7 +24,20 @@ body{margin:0}
 @media (max-width: 1150px){[data-tb-store]{display:none}}
 @media (max-width: 1000px){[data-tb-search]{display:none!important}[data-tb-searchbtn]{display:inline-flex}[data-tb-search][data-open="true"]{display:flex!important;position:absolute;left:12px;right:12px;top:6px;height:36px;z-index:6;background:#FFFFFF!important;border-color:#0F6E66!important;box-shadow:0 4px 16px rgba(0,0,0,.12)}[data-tb-search][data-open="true"] [data-tb-close]{display:inline-flex}[data-tb-search] kbd{display:none}}
 @media (max-width: 760px){[data-tb-fwd]{display:none}}
-
+.tb-bell{position:relative}
+.tb-cnt{position:absolute;top:2px;right:1px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;border:2px solid #FFFFFF;background:#B3261E;color:#FFFFFF;font-size:11px;font-weight:700;line-height:14px;text-align:center}
+.nt-tab{min-height:36px;padding:0 12px;border-radius:8px;border:0;background:transparent;font:inherit;font-size:14px;font-weight:600;color:#5E5E58;cursor:pointer}
+.nt-tab[aria-selected="true"]{background:#E3F1EF;color:#0A4F49}
+.nt-pill{min-height:30px;padding:0 10px;border-radius:999px;border:1px solid #E4E4DF;background:#FFFFFF;font:inherit;font-size:13px;color:#3F3F3A;cursor:pointer}
+.nt-pill[aria-pressed="true"]{background:#0F6E66;border-color:#0F6E66;color:#FFFFFF}
+.nt-row{position:relative;display:flex;gap:12px;padding:12px 16px;border-top:1px solid #EFEFEA;text-decoration:none;color:#1B1B19}
+.nt-row:hover{background:#F2F8F7}
+.nt-main::after{content:"";position:absolute;inset:0}
+.nt-chev{flex:0 0 auto;align-self:center;color:#5E5E58;font-size:20px;line-height:1}
+.nt-act{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:8px;background:#EDEDE8;color:#1B1B19;font-size:13px;font-weight:600;text-decoration:none}
+.nt-act:hover{background:#E3F1EF;color:#0A4F49}
+.nt-lnk{color:#0F6E66;font-size:14px;font-weight:600;text-decoration:none;background:transparent;border:0;font-family:inherit;cursor:pointer;padding:0}
+.nt-lnk:hover{text-decoration:underline}
 </style>
 </helmet>
 <header aria-label="Верхняя полоса" style="position: relative; z-index: 20; height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #FFFFFF; border-bottom: 1px solid #E4E4DF; font-family: Inter, system-ui, sans-serif; color: #1B1B19">
@@ -55,7 +68,8 @@ body{margin:0}
 <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"></path></svg>
 </button>
 <sc-if value="{{showStore}}" hint-placeholder-val="{{ false }}">
-<div role="menu" style="position: absolute; right: 0; top: 44px; width: 280px; padding: 8px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.14); display: flex; flex-direction: column; gap: 2px">
+<div onClick="{{closeStore}}" aria-hidden="true" style="position: fixed; inset: 0; z-index: 1"></div>
+<div role="menu" onKeyDown="{{escStore}}" style="z-index: 2; position: absolute; right: 0; top: 44px; width: 280px; padding: 8px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.14); display: flex; flex-direction: column; gap: 2px">
 <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 10px; border-bottom: 1px solid #EFEFEA; margin-bottom: 4px"><span style="font-size: 15px; font-weight: 700">{{userName}}</span><span style="font-size: 13px; color: #5E5E58">{{roleName}} · [НАЗВАНИЕ МАГАЗИНА], Степногорск</span></div>
 <a role="menuitem" class="tb-mi" href="LockScreen.dc.html"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Сменить пользователя</a>
 <button type="button" role="menuitem" class="tb-mi" onClick="{{openPin}}" style="border: 0; background: transparent; font: inherit; width: 100%; text-align: left; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"></circle><path d="M10.8 12.2 20 3"></path><path d="M17 6l2 2"></path><path d="M15 8l2 2"></path></svg>Сменить свой PIN-код</button>
@@ -64,18 +78,98 @@ body{margin:0}
 </div>
 </sc-if>
 </div>
+<div style="position: static">
+<button type="button" class="tb-ic tb-bell" onClick="{{toggleBell}}" aria-expanded="{{bellAria}}" aria-haspopup="dialog" aria-label="{{bellLabel}}" title="Уведомления">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+<sc-if value="{{hasUnread}}" hint-placeholder-val="{{ true }}"><span class="tb-cnt">{{unreadN}}</span></sc-if>
+</button>
+<sc-if value="{{bellOn}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeBell}}" aria-hidden="true" style="position: fixed; left: 0; right: 0; bottom: 0; top: 48px; z-index: 1; background: rgba(27,27,25,.45)"></div>
+<section data-nt-panel role="dialog" aria-label="Центр уведомлений" onKeyDown="{{escBell}}" style="z-index: 2; position: absolute; left: 0; right: 0; top: 48px; max-height: 70vh; box-sizing: border-box; background: #FFFFFF; border-bottom: 1px solid #E4E4DF; border-radius: 0 0 12px 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); display: flex; flex-direction: column; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px">
+<h2 style="margin: 0; flex: 1 1 auto; font-size: 17px; font-weight: 700">Уведомления</h2>
+<button type="button" class="tb-ic" onClick="{{readAll}}" title="Отметить все прочитанными" aria-label="Отметить все прочитанными"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5l4.5 4.5L15 8.5"/><path d="M10 16l1 1 8.5-8.5"/></svg></button>
+<a class="tb-ic" href="SetNotify.dc.html" aria-label="Настройки уведомлений" title="Настройки › Уведомления"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg></a>
+</div>
+<div role="tablist" aria-label="Отбор" style="display: flex; gap: 4px; padding: 0 12px 8px">
+<button type="button" role="tab" class="nt-tab" aria-selected="{{tabUnread}}" onClick="{{showUnread}}">Непрочитанные · {{unreadN}}</button>
+<button type="button" role="tab" class="nt-tab" aria-selected="{{tabAll}}" onClick="{{showAll}}">Все</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px">
+<sc-for list="{{pills}}" as="p" hint-placeholder-count="4"><button type="button" class="nt-pill" aria-pressed="{{p.on}}" onClick="{{p.click}}">{{p.label}}</button></sc-for>
+</div>
+<div style="flex: 1 1 auto; min-height: 0; overflow-y: auto">
+<sc-if value="{{isEmpty}}" hint-placeholder-val="{{ false }}"><div style="padding: 40px 24px; text-align: center; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #EFEFEA"><span style="font-size: 15px; font-weight: 600">Новых уведомлений нет</span><span style="font-size: 13px; color: #5E5E58">Прочитанные — на вкладке «Все»</span></div></sc-if>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+<div style="padding: 10px 16px 6px; font-size: 12px; font-weight: 700; color: #5E5E58; text-transform: uppercase; letter-spacing: .04em; background: #FAFAF7; border-top: 1px solid #EFEFEA">{{g.title}}</div>
+<sc-for list="{{g.items}}" as="n" hint-placeholder-count="2">
+<div class="nt-row" style="{{n.rowStyle}}">
+<span aria-hidden="true" style="{{n.iconStyle}}">{{n.ico}}</span>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; align-items: baseline; gap: 8px"><a class="nt-main" href="{{n.href}}" style="{{n.tStyle}}">{{n.title}}</a><span style="flex: 0 0 auto; font-size: 12px; color: #5E5E58; white-space: nowrap">{{n.time}}</span></div>
+<span style="font-size: 13px; color: #5E5E58; line-height: 1.35">{{n.sub}}</span>
+<div style="display: flex; align-items: center; gap: 8px; margin-top: 4px">
+<span style="font-size: 12px; color: #5E5E58">{{n.section}}</span>
+<sc-if value="{{n.crit}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border-radius: 999px; background: #FBEBEB; color: #B3261E; font-size: 12px; font-weight: 700">Ошибка</span></sc-if>
+<span style="flex: 1 1 auto"></span>
+
+</div>
+</div>
+<sc-if value="{{n.unread}}" hint-placeholder-val="{{ true }}"><span aria-label="Не прочитано" style="flex: 0 0 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #0F6E66"></span></sc-if>
+<span class="nt-chev" aria-hidden="true">›</span>
+</div>
+</sc-for>
+</sc-for>
+</div>
+<a href="NotifyLog.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 48px; border-top: 1px solid #E4E4DF; color: #0F6E66; font-size: 14px; font-weight: 600; text-decoration: none">Все уведомления ›</a>
+</section>
+</sc-if>
+</div>
 </div>
 </header>
+<sc-if value="{{bannerOn}}" hint-placeholder-val="{{ false }}">
+<div role="status" aria-live="polite" style="position: absolute; left: 0; right: 0; top: 48px; z-index: 19; min-height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 16px; background: #FBEBEB; border-bottom: 1px solid #F0CFCC; font-family: Inter, system-ui, sans-serif; color: #1B1B19; box-shadow: 0 4px 12px rgba(0,0,0,.06)">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B3261E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4M12 17h.01"></path></svg>
+<a href="ShiftView.dc.html" style="flex: 1 1 auto; min-width: 0; font-size: 14px; color: #1B1B19; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><strong>Смена № 4 закрыта с недостачей 12 000 ₸</strong> · Касса · только что</a>
+<button type="button" class="nt-lnk" onClick="{{openBellFromBanner}}" style="flex: 0 0 auto; color: #3F3F3A">ещё 2</button>
+<button type="button" class="tb-ic" onClick="{{closeBanner}}" aria-label="Закрыть уведомление" style="flex: 0 0 auto">×</button>
+</div>
+</sc-if>
 <sc-if value="{{pinOn}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; z-index: 60; background: rgba(27,27,25,.45); display: flex; align-items: center; justify-content: center; padding: 24px; font-family: Inter, system-ui, sans-serif; color: #1B1B19"><section role="dialog" aria-modal="true" aria-labelledby="pinT" style="width: 420px; max-width: 100%; background: #FFFFFF; border-radius: 16px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px"><h2 id="pinT" style="margin: 0; font-size: 21px; font-weight: 700">Сменить свой PIN-код</h2><label style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600; color: #5E5E58">Текущий PIN-код</span><input type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 18px; letter-spacing: 6px"></label><label style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600; color: #5E5E58">Новый PIN-код</span><input type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 18px; letter-spacing: 6px"></label><label style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 600; color: #5E5E58">Новый PIN-код ещё раз</span><input type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 18px; letter-spacing: 6px"></label><span style="font-size: 13px; color: #5E5E58">4 цифры. Не используйте 0000, 1234 и дату рождения. Забыли текущий — попросите управляющего сбросить PIN-код.</span><div style="display: flex; gap: 10px"><button type="button" onClick="{{closePin}}" style="flex: 1 1 0; min-height: 48px; border-radius: 10px; border: 0; background: #EDEDE8; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Отменить</button><button type="button" onClick="{{closePin}}" style="flex: 1 1 0; min-height: 48px; border-radius: 10px; border: 0; background: #0F6E66; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">Сохранить</button></div></section></div></sc-if>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"crumbs":{"editor":"text","default":"Склад:Products.dc.html|Приход:ReceiptList.dc.html|Приход № 13"},"role":{"editor":"enum","options":["owner","manager","seller"],"default":"owner"},"$preview":{"width":1440,"height":48}}'>
+<script type="text/x-dc" data-dc-script data-props='{"crumbs":{"editor":"text","default":"Склад:Products.dc.html|Приход:ReceiptList.dc.html|Приход № 13"},"role":{"editor":"enum","options":["owner","manager","seller"],"default":"owner"},"bell":{"editor":"enum","options":["closed","open","empty"],"default":"closed"},"banner":{"editor":"enum","options":["off","on"],"default":"off"},"$preview":{"width":1440,"height":48}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { store: false, srch: false, pin: false }; }
+  constructor(props) { super(props); this.state = { store: false, srch: false, pin: false, bell: null, tab: 'unread', sec: '', readAll: false, banner: null }; }
   renderVals() {
     var self = this, role = this.props.role ?? 'owner';
     var parts = String(this.props.crumbs ?? '').split('|').filter(function (x) { return x; });
     var crumbs = parts.map(function (p, i) { var k = p.lastIndexOf(':'); var label = k > 0 && /\.html$/.test(p) ? p.slice(0, k) : p; var href = k > 0 && /\.html$/.test(p) ? p.slice(k + 1) : '';
       var last = i === parts.length - 1; return { label: label, href: href, sep: i > 0, link: !last && !!href, last: last || !href }; });
+    var bellP = this.props.bell ?? 'closed', bellOn = this.state.bell === null ? bellP !== 'closed' : this.state.bell;
+    var empty0 = bellP === 'empty';
+    var bannerOn = this.state.banner === null ? (this.props.banner ?? 'off') === 'on' : this.state.banner;
+    var ICO = { 'Касса': '₸', 'Склад': '▦', 'Персонал': '◉', 'Система': '⚙' };
+    var all = [
+      { g: 'Сегодня', section: 'Касса', crit: true, unread: true, title: 'Смена № 4 закрыта с недостачей 12 000 ₸', sub: 'Закрыла Айгерим · причина: «пересчитаю завтра»', time: '18:42', act: 'Открыть смену', actHref: 'ShiftView.dc.html', href: 'ShiftView.dc.html' },
+      { g: 'Сегодня', section: 'Склад', crit: false, unread: true, title: 'Остаток в минусе: Ботильоны замша, чёрные, 38', sub: '−1 пара после обмена данными двух компьютеров', time: '15:10', act: 'Инвентаризация', actHref: 'Inventory.dc.html', href: 'Product.dc.html' },
+      { g: 'Сегодня', section: 'Система', crit: true, unread: true, title: 'Нет связи с сервером 1 ч 20 мин', sub: 'Компьютер «Касса 1» · операции сохраняются на компьютере', time: '12:05', act: '', actHref: '', href: 'SetSync.dc.html' },
+      { g: 'Вчера', section: 'Склад', crit: false, unread: false, title: 'Заканчиваются размеры: 6 товаров', sub: 'Туфли лодочки, бежевые — остался 36', time: '19:30', act: 'Новый приход', actHref: 'Receipt.dc.html', href: 'Products.dc.html' },
+      { g: 'Вчера', section: 'Персонал', crit: true, unread: false, title: '5 неверных PIN-кодов подряд: Айгерим', sub: 'Вход заблокирован на 5 мин · компьютер «Касса 1»', time: '10:14', act: 'Открыть сотрудника', actHref: 'EmployeeView.dc.html', href: 'EmployeeView.dc.html' },
+      { g: 'Ранее', section: 'Система', crit: false, unread: false, title: 'Выгрузка готова: остатки на 18.12.2026', sub: 'Файл Excel · 412 строк', time: '18.12, 16:00', act: 'Скачать', actHref: 'Products.dc.html', href: 'Products.dc.html' },
+      { g: 'Ранее', section: 'Касса', crit: false, unread: false, title: 'Смена № 2 не закрыта к 23:00', sub: 'Открыта 17.12 в 09:58 · Дана', time: '17.12, 23:00', act: 'Открыть смену', actHref: 'ShiftView.dc.html', href: 'ShiftView.dc.html' }
+    ];
+    var readAll = !!this.state.readAll || empty0;
+    all = all.map(function (n) { return Object.assign({}, n, { unread: n.unread && !readAll }); });
+    var unreadN = all.filter(function (n) { return n.unread; }).length;
+    var tab = empty0 && this.state.bell === null ? 'unread' : this.state.tab, sec = this.state.sec;
+    var shown = all.filter(function (n) { return (tab === 'all' || n.unread) && (!sec || n.section === sec); });
+    var groups = [];
+    ['Сегодня', 'Вчера', 'Ранее'].forEach(function (g) { var it = shown.filter(function (n) { return n.g === g; }).map(function (n) {
+      return Object.assign({}, n, { ico: ICO[n.section], tStyle: 'flex:1 1 auto;min-width:0;font-size:14px;color:#1B1B19;text-decoration:none;line-height:1.35;font-weight:' + (n.unread ? '700' : '500') + ';', hasAct: !!n.act,
+        rowStyle: n.unread ? 'background:#FAFCFB;' : '',
+        iconStyle: 'flex:0 0 32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;' + (n.crit ? 'background:#FBEBEB;color:#B3261E;' : 'background:#F1F1EC;color:#3F3F3A;') }); });
+      if (it.length) groups.push({ title: g, items: it }); });
+    var pills = ['Касса', 'Склад', 'Персонал', 'Система'].map(function (l) { return { label: l, on: sec === l ? 'true' : 'false', click: function () { self.setState({ sec: sec === l ? '' : l }); } }; });
     return {
       crumbs: crumbs,
       peekOn: function () { try { window.dispatchEvent(new CustomEvent('uchet-menu-peek', { detail: true })); } catch (e) {} },
@@ -90,8 +184,18 @@ class Component extends DCLogic {
         } catch (e) {}
       },
       forward: function () { try { window.history.forward(); } catch (e) {} },
+      closeBell: function () { self.setState({ bell: false }); }, escBell: function (e) { if (e && e.key === 'Escape') self.setState({ bell: false }); },
+      closeStore: function () { self.setState({ store: false }); }, escStore: function (e) { if (e && e.key === 'Escape') self.setState({ store: false }); },
+      bellOn: !!bellOn, bellAria: bellOn ? 'true' : 'false', toggleBell: function () { self.setState({ bell: !bellOn, store: false }); },
+      bellLabel: 'Уведомления: непрочитанных ' + unreadN, hasUnread: unreadN > 0, unreadN: unreadN,
+      tabUnread: tab === 'unread' ? 'true' : 'false', tabAll: tab === 'all' ? 'true' : 'false',
+      showUnread: function () { self.setState({ tab: 'unread', bell: true }); }, showAll: function () { self.setState({ tab: 'all', bell: true }); },
+      readAll: function () { self.setState({ readAll: true, bell: true }); },
+      pills: pills, groups: groups, isEmpty: shown.length === 0,
+      bannerOn: !!bannerOn, closeBanner: function () { self.setState({ banner: false }); },
+      openBellFromBanner: function () { self.setState({ banner: false, bell: true }); },
       showStore: !!this.state.store, storeOpen: this.state.store ? 'true' : 'false',
-      toggleStore: function () { self.setState({ store: !self.state.store }); },
+      toggleStore: function () { self.setState({ store: !self.state.store, bell: false }); },
       srchOpen: this.state.srch ? 'true' : 'false', openSearch: function () { self.setState({ srch: true, store: false }); }, closeSearch: function () { self.setState({ srch: false }); },
       pinOn: !!this.state.pin, openPin: function () { self.setState({ pin: true, store: false }); }, closePin: function () { self.setState({ pin: false }); },
       userName: role === 'seller' ? 'Айгерим' : (role === 'owner' ? 'Михаил' : 'Дана'),

@@ -252,7 +252,6 @@ test("174: шапка проведённого документа — главн
     await head.getByRole("button", { name: "Ещё", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Отменить проведение" })).toBeVisible();
     await page.keyboard.press("Escape");
-    if (tab !== "Списание") await expect(head.getByLabel("Печать этикеток")).toContainText("Этикетки");
   }
 });
 
@@ -585,16 +584,16 @@ test("208: ошибка цены «от больше до» не раздвиг�
   await page.getByLabel("Цена от").fill("");
 });
 
-test("210: этикетки выбранных в списке товаров — подзаголовок «Выбрано в списке: N товаров»", async ({ page }) => {
+test("210: этикетки выбранных в списке товаров — окно печати сразу на «Этикетки товаров»", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
   const boxes = table.locator("tbody").getByRole("checkbox");
   await boxes.nth(0).check();
   await page.getByRole("button", { name: "Печать этикеток" }).click();
-  await expect(page.getByRole("heading", { name: "Печать этикеток" })).toBeVisible();
-  await expect(page.getByText(/^Выбрано в списке: 1 товар\./)).toBeVisible();
-  await expect(page.getByText(/^Без прихода: сканируйте/)).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radio", { name: "Этикетки товаров" })).toBeChecked();
+  await expect(dialog.locator(".uk-lbl").first()).toBeVisible();
 });
 
 test("211: товар без остатка — в карточке «0 пар», как в списке; «Переоценить» неактивна с причиной", async ({ page }) => {

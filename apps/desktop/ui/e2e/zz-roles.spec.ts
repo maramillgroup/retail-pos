@@ -3,8 +3,8 @@ import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
- * Настройки › Роли и права (п. 12 замечаний к b1.1): сняли у «Продавца» печать этикеток — у Татьяны кнопки «Печать
- * этикеток» нет (сервер ей отказывает — серверный тест role_permissions_are_saved_with_pin_and_checked_on_server).
+ * Настройки › Роли и права (п. 12 замечаний к b1.1): сняли у «Продавца» печать этикеток — у Татьяны в окне печати
+ * нет формы «Этикетки товаров» (сервер ей отказывает — серверный тест role_permissions_are_saved_with_pin_and_checked_on_server).
  * Татьяна задала PIN 5937 в login.spec.ts.
  */
 const seed = readSeed();
@@ -41,16 +41,22 @@ async function setLabelsRight(page: Page, on: boolean) {
   await expect(page.getByRole("status")).toContainText("Роль «Продавец» сохранена");
 }
 
-async function labelsLinkCount(page: Page) {
+async function labelsFormCount(page: Page) {
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход", exact: true }).click();
   const posted = page.getByRole("table", { name: "Приходы" }).locator("tbody tr").filter({ hasText: "Проведён" }).first();
   await posted.locator("a.uk-rowlink").click();
   await expect(page.getByRole("heading", { level: 1, name: /^Приход № / })).toBeVisible();
-  return page.getByRole("link", { name: "Печать этикеток" }).count();
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radiogroup", { name: "Печатная форма" })).toBeVisible();
+  const count = await dialog.getByRole("radio", { name: "Этикетки товаров" }).count();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  return count;
 }
 
-test("12: сняли у «Продавца» печать этикеток — у Татьяны нет кнопки «Печать этикеток»; вернули — есть", async ({ page }) => {
+test("12: сняли у «Продавца» печать этикеток — в окне печати у Татьяны нет формы «Этикетки товаров»; вернули — есть", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
@@ -59,10 +65,10 @@ test("12: сняли у «Продавца» печать этикеток — �
   await setLabelsRight(page, false);
 
   await switchUser(page, "Татьяна — Продавец", "5937");
-  expect(await labelsLinkCount(page)).toBe(0);
+  expect(await labelsFormCount(page)).toBe(0);
 
   await switchUser(page, "Дарья С. — Владелец", "4821");
   await setLabelsRight(page, true);
   await switchUser(page, "Татьяна — Продавец", "5937");
-  expect(await labelsLinkCount(page)).toBeGreaterThan(0);
+  expect(await labelsFormCount(page)).toBeGreaterThan(0);
 });

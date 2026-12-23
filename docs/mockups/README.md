@@ -33,12 +33,11 @@
 | `InventoryReport` | Склад › Инвентаризация № 7 (проведена, отчёт) | default, columns, share, share-save |
 | `Knowledge` | Помощник › База знаний (разделы) | default |
 | `KnowledgeArticle` | Помощник › База знаний › Статья | default |
-| `Labels` | Склад › Печать этикеток (из прихода) | default, columns |
-| `LabelsFree` | Склад › Печать этикеток (без прихода) | default |
-| `LabelsPromo` | Продажи › Акции › Печать этикеток | default, columns |
 | `LockScreen` | Блокировка / смена пользователя | default |
 | `Main` | Главная — сводка | default, columns |
 | `Money` | Деньги › Расходы | default, filters, columns, share, row-panel, selected, share-save |
+| `Notifications` | Центр уведомлений: строка, панель, пусто | снимков ещё нет |
+| `NotifyLog` | Уведомления › Все уведомления (журнал) | снимков ещё нет |
 | `OrderDetail` | Продажи › Заказ (страница) | default, columns, share, share-save, share-whatsapp |
 | `Orders` | Продажи › Заказы онлайн | default, filters, columns, share, selected, share-save |
 | `Pager` | Страницы (компонент для всех таблиц) | default |
@@ -62,7 +61,9 @@
 | `Security` | Настройки › PIN и защита | default |
 | `SetAssist` | Настройки › Помощник | default |
 | `SetCustomers` | Настройки › Клиенты | default |
+| `SetKassa` | Настройки › Касса | снимков ещё нет |
 | `SetLook` | Настройки › Внешний вид | default |
+| `SetNotify` | Настройки › Уведомления | снимков ещё нет |
 | `SetSync` | Настройки › Связь и копии | default |
 | `ShiftView` | Деньги › Касса › Смена | default, columns, share, share-save |
 | `Shifts` | Деньги › Касса | default, filters, columns, share, selected, share-save |

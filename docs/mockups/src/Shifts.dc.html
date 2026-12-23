@@ -40,14 +40,14 @@ main span[style*="font-size: 24px; font-weight: 700"]{font-size:clamp(19px,2.6cq
 <dc-import name="SectionTabs" section="money" current="cash" role="owner" hint-size="100%,46px"></dc-import>
 <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
 <div style="display: flex; flex-direction: column; gap: 4px">
-<span style="font-size: 14px; color: #5E5E58">Кассовые смены: открытие и закрытие, Z-отчёт, внесение и изъятие наличных, расхождения. Действия с кассой выполняются в РМК</span>
+<span style="font-size: 14px; color: #5E5E58">Кассовые смены: открытие и закрытие, Z-отчёт, внесение и изъятие наличных, расхождения. Действия с кассой выполняются в кассе</span>
 </div>
 </header>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px"><div style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-size: 13px; color: #5E5E58">Сейчас</span><span style="font-size: 24px; font-weight: 700; line-height: 1.2">Смена открыта</span><span style="font-size: 13px; color: #5E5E58">с 10:00 · Айгерим, Дана</span></div><div style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-size: 13px; color: #5E5E58">В кассе наличными</span><span style="font-size: 24px; font-weight: 700; line-height: 1.2">65 000 ₸</span><span style="font-size: 13px; color: #5E5E58">по данным приложения</span></div><div style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-size: 13px; color: #5E5E58">Смен в ноябре</span><span style="font-size: 24px; font-weight: 700; line-height: 1.2">20</span><span style="font-size: 13px; color: #5E5E58">1 с расхождением</span></div></div>
 <div data-tb style="display: flex; gap: 10px; align-items: center">
 <label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Поиск смены: дата или продавец</label>
 <input id="q" type="search" placeholder="Поиск смены: дата или продавец" style="flex: 1 1 auto; min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 15px; background: #FFFFFF; min-width: 0">
-<button type="button" data-flt title="Фильтры" aria-label="Фильтры" aria-expanded="{{filtersOpen}}" aria-controls="filters" onClick="{{toggleFilters}}" style="{{filterBtnStyle}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"></path></svg><span data-fltn style="position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; border: 2px solid #F6F6F3; background: #0F6E66; color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 1">1</span></button><button type="button" data-gear title="Столбцы" aria-label="Столбцы: показать, скрыть, порядок" style="flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: #3F3F3A; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button><button type="button" data-share data-share-title="Смены" title="Поделиться" aria-label="Поделиться: печать, PDF, Excel" style="flex: 0 0 auto; position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; font: inherit; cursor: pointer; text-decoration: none; background: transparent; color: #3F3F3A"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7.5 7.5 12 3l4.5 4.5"></path><path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2"></path></svg><span data-sharen hidden style="position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; border: 2px solid #F6F6F3; background: #0F6E66; color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 1"></span></button></div>
+<button type="button" data-flt title="Фильтры" aria-label="Фильтры" aria-expanded="{{filtersOpen}}" aria-controls="filters" onClick="{{toggleFilters}}" style="{{filterBtnStyle}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"></path></svg><span data-fltn style="position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; border: 2px solid #F6F6F3; background: #0F6E66; color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 1">1</span></button><button type="button" data-gear title="Столбцы" aria-label="Столбцы: показать, скрыть, порядок" style="flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: #3F3F3A; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button><button type="button" data-share data-share-title="Смены" title="Поделиться" aria-label="Печать и экспорт: печать, сохранить, поделиться" style="flex: 0 0 auto; position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; font: inherit; cursor: pointer; text-decoration: none; background: transparent; color: #3F3F3A"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7.5 7.5 12 3l4.5 4.5"></path><path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2"></path></svg><span data-sharen hidden style="position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; border: 2px solid #F6F6F3; background: #0F6E66; color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 1"></span></button></div>
 <sc-if value="{{showFilters}}" hint-placeholder-val="{{ false }}">
 <div id="filters" style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px"><div style="display: flex; flex-direction: column; gap: 6px"><label for="ff0" style="font-size: 13px; font-weight: 600; color: #5E5E58">Период</label><div style="display: flex; gap: 6px"><input id="ff0" type="text" value="01.11.2026" style="min-width: 0; flex: 1 1 0; min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"><input aria-label="по" type="text" value="24.11.2026" style="min-width: 0; flex: 1 1 0; min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"></div></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="ff1" style="font-size: 13px; font-weight: 600; color: #5E5E58">Продавец</label><select id="ff1" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"><option>Все</option><option>Айгерим</option><option>Дана</option></select></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="ff2" style="font-size: 13px; font-weight: 600; color: #5E5E58">Расхождение</label><select id="ff2" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"><option>Любое</option><option>Есть расхождение</option><option>Без расхождения</option></select></div></div>
@@ -57,11 +57,11 @@ main span[style*="font-size: 24px; font-weight: 700"]{font-size:clamp(19px,2.6cq
 <div data-chips style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><div style="display: flex; flex-wrap: wrap; gap: 6px"><span style="{{uiS_1}}">Ноябрь 2026 <button type="button" aria-label="Убрать фильтр «Ноябрь 2026»" style="width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: #0A4F49; font: inherit; cursor: pointer" onClick="{{ui_1}}">×</button></span></div></div>
 <div data-status style="display: flex; flex-direction: column; gap: 2px; margin-top: -8px; font-size: 14px; color: #3F3F3A"><span role="status">Найдено: <strong>20 смен</strong> · выручка 3 870 000 ₸</span><div data-selbar style="min-height: 21px"><span data-seltext></span></div></div>
 <div style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; overflow-x: auto">
-<table data-list data-selsum="m=Выручка;ml=выручка " data-paged="20 смен" style="width: 100%; border-collapse: collapse; min-width: 980px">
-<thead><tr><th data-selcol><input type="checkbox" data-selall aria-label="Выбрать все строки на странице"></th><th>Дата</th><th>Открыта</th><th>Закрыта</th><th>Продавцы</th><th>Выручка</th><th>Наличные</th><th>Z-отчёт</th><th>Расхождение</th><th></th></tr></thead>
+<table data-list data-hide="9,10,11,12,13,14,15" data-selsum="m=Выручка;ml=выручка " data-paged="20 смен" style="width: 100%; border-collapse: collapse; min-width: 980px">
+<thead><tr><th data-selcol><input type="checkbox" data-selall aria-label="Выбрать все строки на странице"></th><th>№</th><th>Дата</th><th>Открыта</th><th>Закрыта</th><th>Продавцы</th><th>Выручка</th><th>Наличные</th><th>Расхождение</th><th>Чеков</th><th>Средний чек</th><th>Безналичные</th><th>Возвраты</th><th>Скидки</th><th>Прибыль</th><th>Z-отчёт</th><th></th></tr></thead>
 <tbody>
 <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
-<tr class="row"><td data-selcell><input type="checkbox" data-sel aria-label="Выбрать строку"></td><td><a class="rowlink" href="ShiftView.dc.html">{{r.d}}</a></td><td>{{r.o}}</td><td>{{r.c}}</td><td>{{r.who}}</td><td>{{r.rev}}</td><td>{{r.cash}}</td><td>{{r.z}}</td><td><span style="{{r.diff.style}}">{{r.diff.text}}</span></td><td class="chev" aria-hidden="true">›</td></tr>
+<tr class="row"><td data-selcell><input type="checkbox" data-sel aria-label="Выбрать строку"></td><td><a class="rowlink" href="ShiftView.dc.html">{{r.c0}}</a></td><td>{{r.d}}</td><td>{{r.o}}</td><td>{{r.c}}</td><td>{{r.who}}</td><td>{{r.rev}}</td><td>{{r.cash}}</td><td><span style="{{r.diff.style}}">{{r.diff.text}}</span></td><td style="white-space: nowrap">{{r.c8}}</td><td style="white-space: nowrap">{{r.c9}}</td><td style="white-space: nowrap">{{r.c10}}</td><td style="white-space: nowrap">{{r.c11}}</td><td style="white-space: nowrap">{{r.c12}}</td><td style="white-space: nowrap">{{r.c13}}</td><td>{{r.z}}</td><td class="chev" aria-hidden="true">›</td></tr>
 </sc-for>
 </tbody>
 </table>
@@ -134,7 +134,7 @@ class Component extends DCLogic {
     '.tb-win-bg{align-items:center}.tb-win{width:min(1100px,100%);height:min(760px,calc(100vh - 24px));display:flex;background:#FFFFFF;border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.24);overflow:hidden;font-family:Inter,system-ui,sans-serif;color:#1B1B19;animation:tbUp .18s ease-out}' +
     '.tb-win-l{flex:0 0 380px;display:flex;flex-direction:column;min-width:0;border-right:1px solid #EFEFEA}.tb-win-l .tb-sh-head{padding:16px 18px 14px}' +
     '.tb-win-body{flex:1 1 auto;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:16px}' +
-    '.tb-win-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #EFEFEA}.tb-win-foot button{min-height:48px;padding:0 20px;border:0;border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}.tb-win-cancel{background:transparent;color:#3F3F3A}.tb-win-go{background:#0F6E66;color:#FFFFFF}.tb-win-go:hover{background:#0A5A53}' +
+    '.tb-win-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #EFEFEA}.tb-win-foot button{min-height:48px;padding:0 20px;border:0;border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}.tb-win-cancel{background:transparent;color:#3F3F3A}.tb-win-go{background:#0F6E66;color:#FFFFFF}.tb-win-go:hover{background:#0A5A53}.tb-win-r .tb-win-foot{background:#FFFFFF}.tb-win .tb-sh-x{display:none!important}.tb-kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tb-kinds button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:64px;padding:8px 10px;border:1px solid #D6D6D0;border-radius:10px;background:#FFFFFF;font:inherit;text-align:left;cursor:pointer}.tb-kinds button b{font-size:13px}.tb-kinds button i{font-style:normal;font-size:12px;color:#0F6E66;font-weight:600}.tb-kinds button small{font-size:11px;color:#5E5E58;line-height:1.3}.tb-kinds button.on{border:2px solid #0F6E66;background:#F2F8F7}.tb-kinds button:disabled{opacity:.45;cursor:default}.tb-labs{display:grid;grid-template-columns:repeat(3,174px);gap:12px;justify-content:center}.tb-lab{width:174px;height:120px;box-sizing:border-box;background:#FFFFFF;border-radius:6px;box-shadow:0 1px 6px rgba(0,0,0,.14);padding:8px 10px;display:flex;flex-direction:column;gap:3px;font-size:11px;color:#1B1B19;overflow:hidden}.tb-lab small{font-size:8px;color:#5E5E58;text-transform:uppercase;letter-spacing:.04em}.tb-lab b{font-size:12px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tb-lab .ln{display:flex;justify-content:space-between;align-items:baseline}.tb-lab .sz{font-size:20px;font-weight:800}.tb-lab .pr{font-size:15px;font-weight:800}.tb-lab .pr s{font-size:10px;color:#8A8A84;font-weight:400}.tb-lab .bc{margin-top:auto;height:24px;background:repeating-linear-gradient(90deg,#1B1B19 0 2px,transparent 2px 3px,#1B1B19 3px 4px,transparent 4px 7px)}.tb-lab.pl{align-items:center;justify-content:center}.tb-lab.pl b{font-size:26px;font-weight:800}[data-lblbtn]{border:0;background:transparent;cursor:pointer}[data-lblbtn]:disabled{color:#B5B5AE!important;cursor:default!important}.tb-win-foot .tb-win-sec{background:#FFFFFF;color:#1B1B19;border:1px solid #D6D6D0;padding:0 16px}.tb-win-foot .tb-win-sec:hover{background:#F2F8F7}.tb-xl table{font-size:13px!important}.tb-xl th,.tb-xl td{padding:5px 10px!important}.tb-sellab{display:inline-flex;align-items:center;gap:6px;margin-left:12px;min-height:24px;padding:0 10px;border-radius:8px;border:1px solid #0F6E66;color:#0F6E66!important;font-size:13px;font-weight:600;text-decoration:none;vertical-align:middle}.tb-sellab svg{width:15px;height:15px}.tb-sellab[hidden]{display:none!important}' +
     '.tb-win-r{flex:1 1 auto;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;background:#EDEDE8}.tb-win-rh{padding:14px 18px 0;font-size:13px;font-weight:600;color:#5E5E58}.tb-prev{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 18px 24px;display:flex;flex-direction:column;align-items:center;gap:12px}' +
     '.tb-fld{display:flex;flex-direction:column;gap:6px;min-width:0}.tb-lbl{font-size:13px;font-weight:600;color:#5E5E58}.tb-in{min-height:44px;border:1px solid #D6D6D0;border-radius:10px;padding:0 12px;font:inherit;font-size:14px;background:#FFFFFF;width:100%;box-sizing:border-box;min-width:0}select.tb-in{-webkit-appearance:none;appearance:none;padding-right:40px;background:#FFFFFF url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%235E5E58\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6 9l6 6 6-6\'/%3E%3C/svg%3E") no-repeat right 14px center/16px 16px;cursor:pointer}' +
     '.tb-row2{display:flex;gap:10px}.tb-row2>*{flex:1 1 0}.tb-set{display:flex;flex-direction:column;gap:12px}.tb-hint{font-size:13px;color:#5E5E58}' +
@@ -184,7 +184,7 @@ class Component extends DCLogic {
     var k = keyOf(t, idx);
     t.setAttribute('data-tbk', k);
     var n = hr.cells.length;
-    if (!ST[k]) { var o = []; for (var i = 0; i < n; i++) o.push(i); ST[k] = { order: o, hidden: {}, sort: null }; }
+    if (!ST[k]) { var o = []; for (var i = 0; i < n; i++) o.push(i); ST[k] = { order: o, hidden: defHid(t), sort: null }; }
     return true;
   }
   function tag(t) {
@@ -336,10 +336,11 @@ class Component extends DCLogic {
       row.addEventListener('dragleave', function () { row.classList.remove('tb-over'); });
       row.addEventListener('drop', function (e) { e.preventDefault(); row.classList.remove('tb-over'); if (dragFrom === null || dragFrom === oi) return; var o = s.order.filter(function (x) { return x !== dragFrom; }); o.splice(o.indexOf(oi), 0, dragFrom); s.order = o; dragFrom = null; applyAll(); var b = btn; closeMenu(); openMenu(t, t.__gear || b); });
     });
+    var foot = D.createElement('div'); foot.style.cssText = 'position:sticky;bottom:-8px;margin:6px -8px -8px;padding:4px 8px 8px;background:#FFFFFF;border-top:1px solid #E4E4DF';
     var pid = t.getAttribute('data-paged');
     function setPer(n) { s.per = n; (W.__tblPer || (W.__tblPer = {}))[pid] = n; try { W.dispatchEvent(new CustomEvent('uchet-per', { detail: { id: pid, per: n } })); } catch (x) {} }
     if (pid) {
-      var h2 = D.createElement('h4'); h2.textContent = 'Строк на странице'; h2.style.marginTop = '10px'; menu.appendChild(h2);
+      var h2 = D.createElement('h4'); h2.textContent = 'Строк на странице'; h2.style.marginTop = '10px'; foot.appendChild(h2);
       var seg = D.createElement('div'); seg.className = 'tb-seg'; seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Строк на странице');
       [25, 50, 100].forEach(function (n) {
         var b = D.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('role', 'radio');
@@ -347,11 +348,11 @@ class Component extends DCLogic {
         b.addEventListener('click', function () { setPer(n); Array.prototype.forEach.call(seg.children, function (x) { var o = x === b; x.className = o ? 'on' : ''; x.setAttribute('aria-checked', o ? 'true' : 'false'); }); });
         seg.appendChild(b);
       });
-      menu.appendChild(seg);
+      foot.appendChild(seg);
     }
-    var rs = D.createElement('button'); rs.type = 'button'; rs.className = 'tb-reset'; rs.textContent = 'По умолчанию';
-    rs.addEventListener('click', function () { var o = []; for (var i = 0; i < s.order.length; i++) o.push(i); s.order = o; s.hidden = {}; s.sort = null; if (pid && s.per && s.per !== 50) setPer(50); applyAll(); closeMenu(); });
-    menu.appendChild(rs);
+    var rs = D.createElement('button'); rs.type = 'button'; rs.className = 'tb-reset'; rs.textContent = 'Вернуть исходный вид';
+    rs.addEventListener('click', function () { var o = []; for (var i = 0; i < s.order.length; i++) o.push(i); s.order = o; s.hidden = defHid(t); s.sort = null; if (pid && s.per && s.per !== 50) setPer(50); applyAll(); closeMenu(); });
+    foot.appendChild(rs); menu.appendChild(foot);
     D.body.appendChild(menu);
     var r = btn.getBoundingClientRect(), mw = 280;
     var left = Math.max(8, Math.min(r.right - mw, W.innerWidth - mw - 8)), top = r.bottom + 6;
@@ -375,6 +376,8 @@ class Component extends DCLogic {
     var count = n;
     if (bar) setTxt(bar.querySelector('[data-seltext]'), n ? (n === bs.length && bs.length > 1 ? 'Выбраны все на странице: ' + n : 'Выбрано: ' + n) + selSums(t, bs) : '');
     if (sn) { if (sn.hidden !== (count === 0)) sn.hidden = count === 0; setTxt(sn, String(count)); }
+    var lbb = sc.querySelector('[data-lblbtn][data-lblsel]'); if (lbb && lbb.disabled !== !n) lbb.disabled = !n;
+    var lbh = t.getAttribute('data-sel-labels'); if (bar && lbh) { var la = bar.querySelector('[data-sellab]'); if (!la) { la = D.createElement('a'); la.setAttribute('data-sellab', ''); la.className = 'tb-sellab'; la.href = lbh; la.title = 'Этикетки выбранных'; la.innerHTML = IC.tag + '<span>Этикетки</span>'; bar.appendChild(la); } if (la.hidden !== !n) la.hidden = !n; }
     t.__selN = count;
   }
   function placeBar(sc, bar) {
@@ -452,6 +455,7 @@ class Component extends DCLogic {
     'Отчёт': 'итоги, недостача и излишки', 'Инвентаризационная опись': 'все товары по местам', 'Сличительная ведомость (Инв-18)': 'официальная форма: расхождения',
     'Z-отчёт': 'итоги смены', 'Наличные за смену': 'внесения, изъятия, возвраты', 'Заказ': 'для покупателя', 'Лист сборки': 'для сборки на складе: места хранения', 'Карточка товара': 'фото, характеристики, цены, остатки', 'История товара': 'приходы, продажи, списания, изменения', 'Карточка покупателя': 'контакты и итоги', 'Покупки': 'все покупки покупателя', 'Условия акции': 'скидка, срок, каналы', 'Товары акции': 'список товаров со скидкой' };
   function esc(x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function defHid(t) { var h = {}; (t.getAttribute('data-hide') || '').split(',').forEach(function (x) { if (x) h[+x] = true; }); return h; }
   function tableData(t, onlySel) {
     if (!t) return { head: [], rows: [] };
     var hr = headRow(t), keep = [], head = [];
@@ -467,7 +471,13 @@ class Component extends DCLogic {
       if (/Позиц|Товар|Расхожд|Продаж|Покуп/.test(ht)) return t; if (!best && !/Истор/.test(ht)) best = t; }
     return best;
   }
-  function openShareWin(btn) {
+  function badgePin() {
+    var bg = D.createElement('div'); bg.className = 'tb-sheet-bg'; bg.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(27,27,25,.45);display:flex;align-items:center;justify-content:center;padding:24px';
+    bg.innerHTML = '<section role="dialog" aria-modal="true" aria-label="Подтверждение" style="width:420px;max-width:100%;box-sizing:border-box;padding:26px;border-radius:16px;background:#FFFFFF;color:#1B1B19;display:flex;flex-direction:column;gap:14px;font-family:Inter,system-ui,sans-serif"><h2 style="margin:0;font-size:21px">Выпустить новые бейджи?</h2><span style="font-size:15px;color:#3F3F3A;line-height:1.5">Прежние бейджи сразу перестанут работать.</span><span style="font-size:14px;color:#3F3F3A;text-align:center">Отсканируйте свой бейдж или введите PIN-код</span><input type="password" inputmode="numeric" maxlength="4" aria-label="PIN-код" placeholder="• • • •" style="align-self:center;width:180px;min-height:52px;border-radius:12px;border:1px solid #D6D6D0;text-align:center;font:inherit;font-size:24px;letter-spacing:.4em"><div style="display:flex;gap:10px"><button type="button" style="flex:1;min-height:48px;border:0;border-radius:10px;background:#EDEDE8;font:inherit;font-weight:600">Отмена</button><button type="button" style="flex:1;min-height:48px;border:0;border-radius:10px;background:#0F6E66;color:#FFFFFF;font:inherit;font-weight:700">Печать</button></div></section>';
+    var bs = bg.querySelectorAll('button'); bs[0].addEventListener('click', function () { bg.remove(); }); bs[1].addEventListener('click', function () { bg.remove(); toast('Открыто окно печати системы'); });
+    D.body.appendChild(bg);
+  }
+  function openShareWin(btn, startLab) {
     closeShare(); closeMenu(); closePlus(null);
     var rec = btn.hasAttribute('data-share-record'), sc = scopeOf(btn);
     var h1 = sc.querySelector('h1'), title = btn.getAttribute('data-share-title') || (h1 ? h1.textContent.trim() : 'Документ'), sub = '';
@@ -489,22 +499,23 @@ class Component extends DCLogic {
       if (tableByHead(/^История/)) items.push({ label: 'История изменений', kind: 'table', re: /^История/, on: false });
     }
     if (btn.hasAttribute('data-share-photos')) items.push({ label: parts.length ? 'Фото товара' : 'Фото товаров', kind: 'photos', on: false });
+    var LBL = btn.getAttribute('data-share-labels'); if (LBL) items.push({ label: LBL === 'badges' ? (rec ? 'Бейдж сотрудника' : 'Бейджи сотрудников') : LBL === 'places' ? 'Метки мест хранения' : 'Этикетки товаров', kind: 'labels', on: false, desc: LBL === 'badges' ? 'название магазина, имя, должность и штрихкод' : LBL === 'places' ? 'код места и штрихкод — на полку или ячейку' : 'штрихкод, размер и цена — на каждую пару' });
     var on = function () { return items.filter(function (x) { return x.on; }); };
     var forms_on = function () { return on().filter(function (x) { return x.kind === 'form'; }); };
     var TAPE = /^(Чек|Копия чека|Z-отчёт|Наличные за смену)$/;
     var tape = function () { var f = forms_on(); return f.length > 0 && f.every(function (x) { return TAPE.test(x.label); }); };
-    var st = { out: 'print', ftype: 'pdf', copies: 1, orient: 'Книжная', margin: 'norm', logo: true, sign: true };
+    var st = { lab: !!startLab && !!btn.getAttribute('data-share-labels'), lq: 'doc', kind: '', out: 'print', ftype: 'pdf', copies: 1, orient: 'Книжная', margin: 'norm', logo: true, sign: true };
     var outs = [['print', 'Печать', IC.print], ['save', 'Сохранить как', IC.pdf]]; if (wa) outs.push(['wa', 'WhatsApp', IC.wa]);
     var signable = function () { return forms_on().some(function (x) { return /Приход|ордер|Акт|опис|ведомост|Отчёт|Лист сборки/.test(x.label); }); };
-    var isX = function () { return st.out === 'save' && st.ftype === 'xls'; };
+    var isX = function () { return st.ftype === 'xls'; };
     var d = new Date(), ds = ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
     var fbase = function () { var f = forms_on()[0]; return (rec ? (!f || f.label === (forms[0] || title) ? title : f.label + ' ' + title) : title + ' ' + ds).replace(/[«»"№(),]/g, '').replace(/\s+/g, '_').replace(/_+/g, '_'); };
     var bg = D.createElement('div'); bg.className = 'tb-sheet-bg tb-win-bg';
-    var w = D.createElement('div'); w.className = 'tb-win'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', 'Поделиться');
+    var w = D.createElement('div'); w.className = 'tb-win'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', 'Печать и экспорт');
     w.innerHTML = '<div class="tb-win-l"><div class="tb-sh-head"><span class="tb-sh-doc" aria-hidden="true">' + IC.doc + '</span><span class="tb-sh-t"><b></b><span></span></span><button type="button" class="tb-sh-x" aria-label="Закрыть">×</button></div>' +
-      '<div class="tb-win-body"></div><div class="tb-win-foot"><button type="button" class="tb-win-cancel">Отмена</button><button type="button" class="tb-win-go"></button></div></div><div class="tb-win-r"><div class="tb-win-rh">Предварительный просмотр</div><div class="tb-prev"></div></div>';
+      '<div class="tb-win-body"></div></div><div class="tb-win-r"><div class="tb-win-rh">Предварительный просмотр</div><div class="tb-prev"></div><div class="tb-win-foot"><button type="button" class="tb-win-cancel">Отмена</button><span style="flex:1 1 auto"></span><button type="button" class="tb-win-go" data-act="go">Печать</button></div></div>';
     w.querySelector('.tb-sh-t b').textContent = title; w.querySelector('.tb-sh-t span').textContent = sub;
-    var body = w.querySelector('.tb-win-body'), prev = w.querySelector('.tb-prev'), go = w.querySelector('.tb-win-go');
+    var body = w.querySelector('.tb-win-body'), prev = w.querySelector('.tb-prev');
     function seg(label, list, cur, cb) { var g = D.createElement('div'); g.className = 'tb-fld'; g.innerHTML = '<span class="tb-lbl"></span><div class="tb-seg2" role="radiogroup"></div>'; g.querySelector('.tb-lbl').textContent = label; g.querySelector('[role]').setAttribute('aria-label', label);
       list.forEach(function (it) { var b = D.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); var v = it[0]; b.setAttribute('aria-checked', v === cur ? 'true' : 'false'); if (v === cur) b.className = 'on';
         b.innerHTML = (it[2] ? '<i aria-hidden="true">' + it[2] + '</i>' : '') + '<span></span>'; b.querySelector('span').textContent = it[1];
@@ -513,30 +524,58 @@ class Component extends DCLogic {
     function chk(label, key) { var g = D.createElement('label'); g.className = 'tb-chk'; var i = D.createElement('input'); i.type = 'checkbox'; i.checked = !!st[key]; i.addEventListener('change', function () { st[key] = i.checked; draw(); }); g.appendChild(i); var sp = D.createElement('span'); sp.textContent = label; g.appendChild(sp); return g; }
     function draw() {
       body.innerHTML = '';
-      body.appendChild(seg('Вывод', outs.map(function (o) { return [o[0], o[1], o[2]]; }), st.out, function (v) { st.out = v; draw(); }));
-      if (items.length) {
-        var pg = D.createElement('div'); pg.className = 'tb-fld'; pg.innerHTML = '<span class="tb-lbl">Состав</span>';
-        items.forEach(function (it) { var l = D.createElement('label'); l.className = 'tb-chk tb-chk2'; var i = D.createElement('input'); i.type = 'checkbox'; i.checked = it.on; if (it.fixed) i.disabled = true;
-          i.addEventListener('change', function () { it.on = i.checked; if (it.kind === 'form' && !forms_on().length) { it.on = true; i.checked = true; } draw(); });
-          l.appendChild(i); var sp = D.createElement('span'); sp.innerHTML = '<b></b>' + (it.desc ? '<small></small>' : ''); sp.querySelector('b').textContent = it.label; if (it.desc) sp.querySelector('small').textContent = it.desc; l.appendChild(sp); pg.appendChild(l); });
-        body.appendChild(pg);
+      var SHI = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7.5 7.5 12 3l4.5 4.5"></path><path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2"></path></svg>';
+      if (['print', 'save', 'share'].indexOf(st.out) < 0) st.out = 'print';
+      var bdg = st.lab && LBL === 'badges'; if (bdg) st.out = 'print';
+      body.appendChild(seg('Вывод', bdg ? [['print', 'Печать', IC.print]] : [['print', 'Печать', IC.print], ['save', 'Сохранить', IC.pdf], ['share', 'Поделиться', SHI]], st.out, function (v) { st.out = v; draw(); }));
+      if (st.out === 'print') st.ftype = 'pdf';
+      var gbtn = w.querySelector('[data-act=go]'); if (gbtn) gbtn.textContent = { print: 'Печать', save: 'Сохранить', share: 'Поделиться' }[st.out];
+      var pg = D.createElement('div'); pg.className = 'tb-fld'; pg.innerHTML = '<span class="tb-lbl">Печатная форма</span>';
+      var fs = items.filter(function (x) { return x.kind === 'form'; }), ex = items.filter(function (x) { return x.kind !== 'form' && x.kind !== 'labels'; }), lab = items.filter(function (x) { return x.kind === 'labels'; })[0];
+      var vis = lt && lt.tBodies[0] ? Array.prototype.filter.call(lt.tBodies[0].rows, function (tr) { return tr.style.display !== 'none'; }).length : 0;
+      function radio(label, desc, checked, pick) { var l = D.createElement('label'); l.className = 'tb-chk tb-chk2'; var i = D.createElement('input'); i.type = 'radio'; i.name = 'tbform'; i.checked = checked; i.addEventListener('change', pick); l.appendChild(i); var sp = D.createElement('span'); sp.innerHTML = '<b></b>' + (desc ? '<small></small>' : ''); sp.querySelector('b').textContent = label; if (desc) sp.querySelector('small').textContent = desc; l.appendChild(sp); pg.appendChild(l); }
+      if (!rec) radio(n ? 'Таблица — выбранные строки' : 'Таблица как на экране', (n ? 'строк: ' + n : 'строк: ' + vis) + ' · столбцов: ' + tableData(lt, false).head.length + ' — столбцы (⚙), фильтры, поиск и сортировка как сейчас', !st.lab, function () { st.lab = false; draw(); });
+      fs.forEach(function (it) { radio(it.label, it.desc, !st.lab && it.on, function () { st.lab = false; fs.forEach(function (x) { x.on = x === it; }); draw(); }); });
+      if (rec && lab && !fs.length) radio('Карточка', 'основные данные и выбранные части', !st.lab, function () { st.lab = false; draw(); });
+      if (lab) radio(lab.label, lab.desc, !!st.lab, function () { st.lab = true; draw(); });
+      if (ex.length && !st.lab) { var ah = D.createElement('span'); ah.className = 'tb-lbl'; ah.style.marginTop = '6px'; ah.textContent = fs.length ? 'Добавить' : 'Части'; pg.appendChild(ah);
+        ex.forEach(function (it) { var l = D.createElement('label'); l.className = 'tb-chk tb-chk2'; var i = D.createElement('input'); i.type = 'checkbox'; i.checked = it.on; if (it.fixed) i.disabled = true;
+          i.addEventListener('change', function () { it.on = i.checked; draw(); });
+          l.appendChild(i); var sp = D.createElement('span'); sp.innerHTML = '<b></b>'; sp.querySelector('b').textContent = it.label; l.appendChild(sp); pg.appendChild(l); }); }
+      body.appendChild(pg);
+      var h = D.createElement('span'); h.className = 'tb-hint';
+      if (st.lab) {
+        var kinds = LBL === 'places' ? [['Метка полки', '58 × 40', 'код места крупно и штрихкод'], ['Крупная метка', '100 × 70', 'для стеллажа издалека']] : [['Классика', '58 × 40', 'название, артикул, размер, цена, штрихкод'], ['Крупная цена', '58 × 40', 'цена крупно'], ['На коробку', '58 × 40', 'размер и место крупно'], ['Акция', '58 × 40', 'старая цена зачёркнута'], ['Образец на витрину', '58 × 60', 'материал, размеры в наличии'], ['С названием магазина', '58 × 60', 'название магазина сверху'], ['Компактная', '40 × 30', 'размер, цена, штрихкод'], ['Мини', '40 × 25', 'размер и штрихкод']];
+        if (!st.kind) st.kind = kinds[0][0];
+        var kg = D.createElement('div'); kg.className = 'tb-fld'; kg.innerHTML = '<span class="tb-lbl">Вид этикетки</span><div class="tb-kinds" role="radiogroup" aria-label="Вид этикетки"></div>';
+        kinds.forEach(function (k) { var ok = k[1] === '58 × 40', b = D.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', st.kind === k[0] ? 'true' : 'false'); if (st.kind === k[0]) b.className = 'on'; if (!ok) { b.disabled = true; b.title = 'Не подходит к бумаге 58 × 40 мм — сменить бумагу: «Настройки › Печать»'; }
+          b.innerHTML = '<b></b><i></i><small></small>'; b.querySelector('b').textContent = k[0]; b.querySelector('i').textContent = k[1] + ' мм'; b.querySelector('small').textContent = k[2];
+          b.addEventListener('click', function () { st.kind = k[0]; draw(); }); kg.querySelector('[role]').appendChild(b); });
+        if (!bdg) body.appendChild(kg);
+        if (LBL !== 'places' && btn.getAttribute('data-share-labels-qty') === 'doc') body.appendChild(seg('Количество этикеток', [['doc', 'По количеству в документе'], ['one', 'По одной на размер']], st.lq, function (v) { st.lq = v; draw(); }));
+        var base = rec ? tableData(recTable(sc), false).rows.length : (n || vis); st.lcnt = Math.max(1, base * (st.lq === 'doc' && btn.getAttribute('data-share-labels-qty') === 'doc' ? 2 : 1));
+        h.textContent = 'К печати: ' + st.lcnt + ' ' + (LBL === 'places' ? 'меток' : 'этикеток') + '. Бумага: термолента 58 × 40 мм · принтер этикеток — «Настройки › Печать». Поля на этикетке — там же, для каждого вида.';
+        if (bdg) { st.lcnt = rec ? 1 : (n || vis); h.textContent = 'Будет выпущено новых бейджей: ' + st.lcnt + '. Прежние бейджи этих сотрудников сразу перестанут работать. Бумага: термолента 58 × 40 мм.'; h.style.cssText = 'padding:12px;border-radius:10px;background:#FDF1E4;color:#8A4208;font-weight:600'; }
+      } else {
+        if (!tape() && !noxls && st.out !== 'print') body.appendChild(seg('Формат', [['pdf', 'PDF', IC.pdf], ['xls', 'Excel', IC.xls]], st.ftype, function (v) { st.ftype = v; draw(); }));
+        var cols = (rec ? tableData(recTable(sc), false) : tableData(lt, n > 0)).head.length;
+        st.orient = cols > 7 ? 'Альбомная' : 'Книжная';
+        h.textContent = tape() ? 'Лента 80 мм, чековый принтер — «Настройки › Печать». Принтер и копии — в окне печати системы.'
+          : isX() ? (rec ? 'Каждая часть — отдельным листом. Числа — числами, итоги — формулами.' : 'Один лист: столбцы и порядок как в таблице, числа — числами, итоги — формулами.')
+          : 'Ориентация выбрана сама: ' + st.orient.toLowerCase() + ' (столбцов: ' + cols + '). Поля — из «Настройки › Печать». Принтер и копии — в окне печати системы.';
       }
-      var set = D.createElement('div'); set.className = 'tb-set'; body.appendChild(set);
-      var paper = function () { return tape() ? ['Лента 80 мм', 'Лента 58 мм'] : ['А4', 'А5']; };
-      if (st.out === 'print') {
-        set.appendChild(inp('Принтер', tape() ? ['Принтер чеков · XPrinter 80 мм', 'Принтер А4 · HP LaserJet'] : ['Принтер А4 · HP LaserJet', 'Принтер чеков · XPrinter 80 мм'], 'select'));
-        var row = D.createElement('div'); row.className = 'tb-row2'; row.appendChild(inp('Копии', st.copies, 'number')); row.appendChild(inp('Формат', paper(), 'select')); set.appendChild(row);
-      } else if (st.out === 'save') {
-        if (!noxls) set.appendChild(seg('Тип файла', [['pdf', 'PDF'], ['xls', 'Excel']], st.ftype, function (v) { st.ftype = v; draw(); }));
-        set.appendChild(inp('Имя файла', fbase() + (isX() ? '.xlsx' : '.pdf')));
-        if (!isX()) set.appendChild(inp('Формат', paper(), 'select'));
-      } else if (st.out === 'wa') { set.appendChild(inp('Кому — номер WhatsApp ' + wa, '+7 701 234 56 78', 'tel')); var nt = D.createElement('span'); nt.className = 'tb-hint'; nt.textContent = 'Уйдёт файлом PDF с коротким сообщением.'; set.appendChild(nt); }
-      if (!isX() && !tape()) { set.appendChild(seg('Ориентация', [['Книжная', 'Книжная'], ['Альбомная', 'Альбомная']], st.orient, function (v) { st.orient = v; draw(); })); set.appendChild(seg('Поля', [['norm', 'Обычные'], ['narrow', 'Узкие'], ['bind', 'Для подшивки']], st.margin, function (v) { st.margin = v; draw(); })); var mh = D.createElement('span'); mh.className = 'tb-hint'; mh.textContent = { norm: '20 мм со всех сторон', narrow: '10 мм со всех сторон — больше строк на листе', bind: 'слева 30 мм, справа 10 мм, сверху и снизу 20 мм' }[st.margin]; set.appendChild(mh); set.appendChild(chk('Логотип и реквизиты магазина', 'logo')); if (signable()) set.appendChild(chk('Строки для подписей', 'sign')); }
-      if (isX()) { var h = D.createElement('span'); h.className = 'tb-hint'; h.textContent = rec ? 'Каждая отмеченная часть — отдельным листом.' : 'Столбцы и порядок — как сейчас в таблице (⚙).'; set.appendChild(h); }
-      var acts = sc.querySelectorAll('[data-share-act]');
-      if (acts.length) { var also = D.createElement('div'); also.className = 'tb-also'; also.innerHTML = '<span class="tb-lbl">Также</span>'; Array.prototype.forEach.call(acts, function (el) { var b = D.createElement('button'); b.type = 'button'; b.innerHTML = '<i aria-hidden="true">' + IC.tag + '</i><span></span>'; b.querySelector('span').textContent = el.getAttribute('data-share-act') + ' ›'; b.addEventListener('click', function () { closeShare(); el.click(); }); also.appendChild(b); }); body.appendChild(also); }
-      go.textContent = st.out === 'print' ? 'Печать' : st.out === 'wa' ? 'Отправить' : isX() ? 'Сохранить Excel' : 'Сохранить PDF';
+      body.appendChild(h);
       drawPrev();
+    }
+    function labPrev() {
+      var rows = rec ? tableData(recTable(sc), false).rows : tableData(lt, n > 0).rows, out = [], k = 0;
+      if (LBL === 'badges') { var bt = tableData(lt, n > 0), pi = bt.head.indexOf('Должность'), who = rec ? [[title, sub.split(' · ')[0]]] : bt.rows.map(function (x) { var po = pi >= 0 ? x[pi] : '', ri = bt.head.indexOf('Роль'); return [x[0], po && po !== '—' ? po : ri >= 0 ? x[ri] : '']; });
+        return '<div class="tb-labs">' + who.slice(0, 12).map(function (x) { return '<div class="tb-lab"><small>[НАЗВАНИЕ МАГАЗИНА]</small><b style="font-size:20px">' + esc(x[0].split(' ')[0]) + '</b><small>' + esc(x[1]) + '</small><span class="bc"></span></div>'; }).join('') + '</div>'; }
+      if (!rows.length) rows = [[title]];
+      for (var r = 0; r < rows.length && out.length < 12; r++) { var nm = String(rows[r][0] || title).split(' · ')[0], c = LBL === 'places' ? nm : nm.slice(0, 30);
+        out.push(LBL === 'places' ? '<div class="tb-lab pl"><b>' + esc(c) + '</b><span class="bc"></span><small>место хранения</small></div>'
+          : '<div class="tb-lab"><small>[НАЗВАНИЕ МАГАЗИНА]</small><b>' + esc(c) + '</b><div class="ln"><span class="sz">' + (37 + (r % 4)) + '</span><span class="pr">' + (st.kind === 'Акция' ? '<s>28 000</s> ' : '') + '24 000 ₸</span></div><span class="bc"></span></div>'); }
+      return '<div class="tb-labs">' + out.join('') + '</div>';
     }
     function tbl(dd) { return dd.rows.length ? '<table><tr>' + dd.head.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>' + dd.rows.map(function (r) { return '<tr>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' : '<p class="sb">Нет строк</p>'; }
     function xl(name, dd, first) { var L = 'ABCDEFGHIJKL'; return '<div class="tb-xl"><div class="tb-xl-n">Лист «' + esc(name) + '»</div><table><tr><th></th>' + dd.head.map(function (c, i) { return '<th>' + L[i] + '</th>'; }).join('') + '</tr>' + (first ? '<tr><td class="n">1</td><td colspan="' + Math.max(1, dd.head.length) + '"><b>' + esc(title) + '</b>' + (sub ? ' · ' + esc(sub) : '') + '</td></tr>' : '') + '<tr><td class="n">' + (first ? 2 : 1) + '</td>' + dd.head.map(function (c) { return '<td><b>' + esc(c) + '</b></td>'; }).join('') + '</tr>' + dd.rows.map(function (r, i) { return '<tr><td class="n">' + (i + (first ? 3 : 2)) + '</td>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>'; }
@@ -545,7 +584,7 @@ class Component extends DCLogic {
       var off = formLabel && /З-1|Инв-18|опись/.test(formLabel);
       return '<div class="tb-a4' + (st.orient === 'Альбомная' ? ' land' : '') + '">' + (st.logo ? '<div class="hd"><span class="lg">Лого</span><span><b>[НАЗВАНИЕ МАГАЗИНА]</b><br>ИИН/БИН ____________ · г. [ГОРОД]</span></div>' : '') +
         (off ? '<div class="fm">Приложение к приказу Министра финансов РК от 20.12.2012 № 562 · Форма ' + esc((formLabel.match(/З-1|Инв-18/) || ['Инв-3'])[0]) + '</div>' : '') + inner + '<div class="pg" style="margin-top:auto">' + ds + '</div></div>'; }
-    function drawPrev() {
+    function drawPrev() { if (st.lab) { prev.innerHTML = labPrev(); return; }
       var html = '', main = rec ? tableData(recTable(sc), false) : tableData(lt, n > 0), extra = '';
       on().forEach(function (it) { if (it.kind === 'table') it.d = tableData(tableByHead(it.re), false); });
       var tabs = on().filter(function (it) { return it.kind === 'table'; }), ph = on().some(function (it) { return it.kind === 'photos'; });
@@ -571,13 +610,14 @@ class Component extends DCLogic {
       var MG = { norm: [20, 20, 20, 20], narrow: [10, 10, 10, 10], bind: [20, 10, 20, 30] }[st.margin || 'norm'];
       Array.prototype.forEach.call(prev.querySelectorAll('.tb-a4'), function (pgEl) { var k = pgEl.offsetWidth / (st.orient === 'Альбомная' ? 297 : 210); if (k > 0) pgEl.style.padding = MG.map(function (m) { return Math.round(m * k) + 'px'; }).join(' '); });
     }
-    go.addEventListener('click', function () { var m = { print: 'Отправлено на печать: ', save: 'Сохранено: ', wa: 'Отправлено в WhatsApp: ' }[st.out]; var nm = st.out === 'save' ? fbase() + (isX() ? '.xlsx' : '.pdf') : on().map(function (x) { return x.label; }).join(', ') || title; closeShare(); toast(m + nm); });
+    Array.prototype.forEach.call(w.querySelectorAll('[data-act]'), function (b) { b.addEventListener('click', function () { var a = b.getAttribute('data-act'); if (a === 'go') a = st.out; if (st.lab && LBL === 'badges') { closeShare(); badgePin(); return; } var nm = (st.lab ? (LBL === 'places' ? 'Метки_' : 'Этикетки_') + ds : fbase()) + (isX() && !st.lab ? '.xlsx' : '.pdf'); closeShare(); toast(a === 'print' ? (tape() ? 'Чек отправлен на чековый принтер' : 'Открыто окно печати системы') : a === 'share' ? 'Открыто меню «Поделиться» системы: ' + nm : 'Открыто окно «Сохранить» системы: ' + nm); }); });
     w.querySelector('.tb-win-cancel').addEventListener('click', closeShare); w.querySelector('.tb-sh-x').addEventListener('click', closeShare);
     bg.addEventListener('mousedown', function (e) { if (e.target === bg) closeShare(); });
     bg.appendChild(w); D.body.appendChild(bg); sheet = bg; draw();
     var f0 = body.querySelector('button'); if (f0) f0.focus();
   }
   D.addEventListener('click', function (e) {
+    var lbx = e.target.closest && e.target.closest('[data-lblbtn]'); if (lbx) { e.preventDefault(); if (lbx.disabled) return; var sbx = scopeOf(lbx).querySelector('[data-share-labels]'); if (sbx) openShareWin(sbx, true); return; }
     var b = e.target.closest && e.target.closest('[data-share]'); if (!b) return;
     e.preventDefault(); openShareWin(b);
   });
@@ -602,7 +642,7 @@ __rv() {
 }
 
 renderVals() {
-  var r = this.__rv(), self = this, st = this.state || {}, A = [{"k": "toast", "msg": "Фильтры сброшены"}, {"k": "hide", "msg": "Фильтр убран", "style": "display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px 0 12px; border-radius: 999px; background: #E3F1EF; color: #0A4F49; font-size: 13px; font-weight: 600"}];
+  var r = this.__rv(); var SMP = {"c0": ["№ 21", "№ 20", "№ 19", "№ 18"], "c8": ["14", "11", "9"], "c9": ["22 300 ₸", "19 400 ₸", "21 000 ₸"], "c10": ["186 000 ₸", "142 000 ₸", "120 500 ₸"], "c11": ["—", "18 500 ₸", "—"], "c12": ["4 800 ₸", "—", "2 400 ₸"], "c13": ["148 000 ₸", "102 000 ₸", "94 000 ₸"]}; (r.rows || []).forEach(function (x, i) { for (var k in SMP) x[k] = SMP[k][i % SMP[k].length]; }); var self = this, st = this.state || {}, A = [{"k": "toast", "msg": "Фильтры сброшены"}, {"k": "hide", "msg": "Фильтр убран", "style": "display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px 0 12px; border-radius: 999px; background: #E3F1EF; color: #0A4F49; font-size: 13px; font-weight: 600"}];
   var act = function (i) { return function (e) { if (e && e.preventDefault) e.preventDefault(); var a = A[i];
     if (a.k === 'toast') self.setState({ uiT: a.msg, uiTn: (st.uiTn || 0) + 1 });
     else if (a.k === 'confirm') self.setState({ uiC: i });

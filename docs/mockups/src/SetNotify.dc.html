@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Настройки — уведомления</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>select{-webkit-appearance:none!important;appearance:none!important;padding-right:40px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 14px center!important;background-size:16px 16px!important;cursor:pointer;text-overflow:ellipsis}select:disabled{background-image:none!important;padding-right:12px!important}
+body{margin:0;background:#F6F6F3}main>*{flex-shrink:0}summary::-webkit-details-marker{display:none}details[open] .chev-d{transform:rotate(90deg)}
+a{color:#0F6E66}a:hover{color:#0A4F49}
+th{font-weight:600;font-size:13px;color:#5E5E58;text-align:left;padding:10px 12px;border-bottom:1px solid #E4E4DF;white-space:nowrap}
+td{font-size:14px;padding:12px 12px;border-bottom:1px solid #EFEFEA}
+tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1B19;font-weight:600;text-decoration:none}a.rowlink::after{content:"";position:absolute;inset:0}td.chev{text-align:right;color:#5E5E58;font-size:20px;width:32px;padding-right:20px}
+
+main{container-type:inline-size;overflow-wrap:break-word}a.rowlink{white-space:nowrap}main button[style*="padding: 0 "],main a[style*="padding: 0 "]{justify-content:center;text-align:center}main th{position:sticky;top:0;z-index:2;background:#FAFAF7}main div:has(> table){max-height:max(320px,calc(100vh - 170px));overflow:auto!important}main div:has(> table)>:not(table),main [style*="overflow-x: auto"]:has(table)>:not(table):not(:has(table)){position:sticky;left:0}main tbody tr{background:#FFFFFF}main tbody td:first-child{position:sticky;left:0;z-index:1;background:inherit;box-shadow:1px 0 0 #EFEFEA}main thead th:first-child{left:0;z-index:3;box-shadow:1px 0 0 #E4E4DF}main tbody td:first-child a.rowlink::after{right:-3000px}main table{overflow:clip}main td{white-space:nowrap}main th{white-space:nowrap;vertical-align:middle;line-height:1.25}main td[data-wrap]{white-space:normal;min-width:120px}main button[style*="padding: 0 "],main a[style*="padding: 0 "]{white-space:nowrap}
+main [style*="repeat(auto-fit, minmax("],main [style*="repeat(auto-fill, minmax("]{display:flex!important;flex-wrap:wrap}
+main [style*="repeat(auto-fit, minmax("]>*,main [style*="repeat(auto-fill, minmax("]>*{flex:1 1 160px;min-width:0}
+main [style*="repeat(auto-fill, minmax(300px"]>*{flex-basis:300px}main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))}main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}@container (max-width: 760px){main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child),main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}@container (max-width: 380px){main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child),main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){grid-template-columns:minmax(0,1fr)}}
+main span[style*="font-size: 24px; font-weight: 700"]{font-size:clamp(19px,2.6cqi,24px)!important}
+[data-tb]{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:10px}[data-tb]>input{flex:1 1 auto!important;min-width:0!important}[data-tb]>button,[data-tb]>details,[data-tb]>a{flex:0 0 auto}
+@container (max-width: 1040px){[data-cols2]{grid-template-columns:minmax(0,1fr)!important}[data-kb]{grid-template-columns:220px minmax(0,1fr)!important}[data-kb]>article{grid-column:1/-1}}
+@container (max-width: 900px){[style*="grid-template-columns: repeat(4, minmax(0, 1fr))"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}[data-chatlist]{flex-basis:220px!important}}
+@container (max-width: 700px){[data-tb] button>span:not([style]),[data-tb] summary>span:not([style]){display:none}}
+@container (max-width: 640px){[style*="grid-template-columns: repeat(3, minmax(0, 1fr))"],[style*="grid-template-columns: repeat(4, minmax(0, 1fr))"],[style*="grid-template-columns: repeat(2, minmax(0, 1fr))"],[data-kb]{grid-template-columns:minmax(0,1fr)!important}[data-chatlist]{display:none!important}}
+@container (max-width: 700px){[data-hintrow]{padding-left:0!important}}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #F6F6F3; font-family: Inter, system-ui, sans-serif; color: #1B1B19">
+<dc-import name="TopBar" crumbs="Настройки:Company.dc.html|Уведомления" role="owner" hint-size="100%,48px"></dc-import>
+<div style="flex: 1 1 auto; min-height: 0; display: flex">
+<div style="flex: 0 0 auto; display: flex; height: 100%">
+<dc-import name="Sidebar" active="settings" sub="" role="owner" hint-size="240px,960px"></dc-import>
+</div>
+<main style="flex: 1 1 auto; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px">
+<dc-import name="SectionTabs" section="settings" current="notify" role="owner" hint-size="100%,46px"></dc-import>
+<span data-desc style="font-size: 14px; color: #5E5E58">Получатели уведомлений по ролям, каналы доставки, пороги срабатывания и уровень событий</span>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<label for="nrole" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Роль</label>
+<select id="nrole" onChange="{{pickRole}}" disabled="{{roleLocked}}" style="min-height: 44px; min-width: 280px; padding: 0 12px; border-radius: 10px; border: 1px solid #D6D6D0; background: #FFFFFF; font: inherit; font-size: 15px; color: #1B1B19; cursor: pointer">
+<sc-for list="{{roleOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.value}}" selected="{{o.selected}}">{{o.label}}</option></sc-for>
+</select>
+<span style="font-size: 13px; color: #5E5E58">{{roleHint}}</span>
+</div>
+
+
+
+
+
+<section aria-label="Параметры событий" style="min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 18px; font-weight: 700">Параметры событий</h2><span style="font-size: 14px; color: #5E5E58">Перечень событий задан в программе. Порог и уровень едины для всех ролей; «Получает» и каналы — для выбранной роли</span></div>
+
+</div>
+<div style="overflow-x: auto; display: flex; flex-direction: column; gap: 10px">
+
+<div style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; padding: 0 16px; min-width: 940px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+<div style="{{g.rowStyle}}">
+<button type="button" aria-expanded="{{g.open}}" onClick="{{g.flip}}" style="width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer">
+<span aria-hidden="true" style="flex: 0 0 18px; height: 18px; border-radius: 50%; background: #8A8A83; display: inline-flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+<span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 700">{{g.title}}</span><sc-if value="{{g.closed}}" hint-placeholder-val="{{ true }}"><span style="font-size: 13px; color: #5E5E58">{{g.sum}}</span></sc-if></span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F3F3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{g.chev}}"><path d="M6 9l6 6 6-6"/></svg>
+</button>
+<sc-if value="{{g.isOpen}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 0 0 12px 30px">
+<div style="display: grid; grid-template-columns: minmax(170px, 1fr) 140px 160px 80px 84px 96px 84px; column-gap: 8px; align-items: center; min-height: 32px; font-size: 12px; font-weight: 700; color: #5E5E58; text-transform: uppercase; letter-spacing: .04em"><span>Событие</span><span>Порог</span><span>Уровень</span><span style="text-align: center">Получает</span><span style="text-align: center">В программе</span><span style="text-align: center">На компьютере</span><span style="text-align: center">В Telegram</span></div>
+<sc-for list="{{g.items}}" as="e" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: minmax(170px, 1fr) 140px 160px 80px 84px 96px 84px; column-gap: 8px; align-items: center; min-height: 48px">
+<span style="font-size: 14px; color: #3F3F3A">{{e.name}}</span>
+<span style="display: flex; align-items: center; gap: 8px"><sc-if value="{{e.hasVal}}" hint-placeholder-val="{{ true }}"><input type="text" aria-label="{{e.lblVal}}" value="{{e.val}}" style="min-height: 40px; width: 96px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 15px; text-align: right; background: #FFFFFF"><span style="font-size: 14px; color: #3F3F3A">{{e.unit}}</span></sc-if><sc-if value="{{e.noVal}}" hint-placeholder-val="{{ false }}"><span style="color: #8A8A83">—</span></sc-if></span>
+<span><sc-if value="{{e.free}}" hint-placeholder-val="{{ true }}"><select aria-label="{{e.lblImp}}" onChange="{{e.setImp}}" style="{{e.impStyle}}"><option value="err" selected="{{e.isErr}}">Ошибка</option><option value="warn" selected="{{e.isWarn}}">Предупреждение</option><option value="info" selected="{{e.isInfo}}">Информация</option></select></sc-if><sc-if value="{{e.fixed}}" hint-placeholder-val="{{ false }}"><span title="Уровень закреплён в программе" style="display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: #FBEBEB; color: #B3261E; font-size: 13px; font-weight: 600"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Ошибка</span></sc-if></span>
+<span style="text-align: center"><input type="checkbox" aria-label="{{e.lblRecv}}" checked="{{e.recv}}" disabled="{{e.lockRecv}}" onChange="{{e.tRecv}}" style="width: 20px; height: 20px; accent-color: #0F6E66"></span>
+<span style="text-align: center"><input type="checkbox" aria-label="{{e.lblApp}}" checked="{{e.app}}" disabled="{{e.lock}}" onChange="{{e.tApp}}" style="width: 20px; height: 20px; accent-color: #0F6E66"></span>
+<span style="text-align: center"><input type="checkbox" aria-label="{{e.lblPc}}" checked="{{e.pc}}" disabled="{{e.offRecv}}" onChange="{{e.tPc}}" style="width: 20px; height: 20px; accent-color: #0F6E66"></span>
+<span style="text-align: center"><input type="checkbox" aria-label="{{e.lblTg}}" checked="{{e.tg}}" disabled="{{e.lockTg}}" onChange="{{e.tTg}}" style="width: 20px; height: 20px; accent-color: #0F6E66"></span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+<span style="font-size: 13px; color: #5E5E58">Системные ошибки получают все роли. Уведомления уровня «Ошибка» у получающей роли не отключаются: в программе и в Telegram доставляются всегда. У событий «Смена закрыта с расхождением» и «Нет связи» уровень закреплён. Без права «Настройки уведомлений» доступна только своя роль</span>
+</section>
+<section aria-label="Мои каналы" style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; padding: 12px 20px; display: flex; flex-direction: column">
+<h2 style="margin: 0; padding: 6px 0 8px; font-size: 18px; font-weight: 700">Мои каналы</h2><span style="font-size: 13px; color: #5E5E58; padding-bottom: 6px">Личные для каждого сотрудника, от роли не зависят</span>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 64px; padding: 10px 0; border-top: 1px solid #EFEFEA"><span style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Системные уведомления</span><span style="font-size: 13px; color: #5E5E58">Windows и macOS; показываются, когда программа свёрнута</span></span><span style="display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px; background: #E2F2E8; color: #1E6B45; font-size: 13px; font-weight: 600; white-space: nowrap"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #1E6B45"></span>Разрешены в ОС</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 64px; padding: 10px 0; border-top: 1px solid #EFEFEA"><span style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Telegram</span><span style="font-size: 13px; color: #5E5E58">Бот [НАЗВАНИЕ БОТА]; привязка по одноразовому коду</span></span>
+<sc-if value="{{tgOff}}" hint-placeholder-val="{{ true }}"><span style="display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; background: #F1F1EC; color: #3F3F3A; font-size: 13px; font-weight: 600; white-space: nowrap">Не подключён</span><button type="button" onClick="{{tgStart}}" style="min-height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #EDEDE8; color: #1B1B19; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Подключить</button></sc-if>
+<sc-if value="{{tgCode}}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; color: #3F3F3A">Код привязки</span><span style="font-size: 20px; font-weight: 800; letter-spacing: .1em">482 913</span><span style="font-size: 13px; color: #5E5E58">действует 10 мин</span><button type="button" onClick="{{tgDone}}" style="min-height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #EDEDE8; color: #1B1B19; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Готово</button><button type="button" onClick="{{tgCancel}}" style="min-height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #EDEDE8; color: #1B1B19; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: transparent">Отмена</button></sc-if>
+<sc-if value="{{tgOn}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px; background: #E2F2E8; color: #1E6B45; font-size: 13px; font-weight: 600; white-space: nowrap"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #1E6B45"></span>Подключён: Михаил</span><button type="button" onClick="{{tgCancel}}" style="min-height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #EDEDE8; color: #1B1B19; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Отвязать</button></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 64px; padding: 10px 0; border-top: 1px solid #EFEFEA"><span style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Тихие часы Telegram</span><span style="font-size: 13px; color: #5E5E58">В этот интервал доставляются только ошибки, остальное — одним сообщением после окончания</span></span><span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #3F3F3A">с <input type="text" aria-label="Тихие часы: начало" value="22:00" style="min-height: 40px; width: 80px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 8px; font: inherit; font-size: 15px; text-align: center; background: #FFFFFF"> до <input type="text" aria-label="Тихие часы: конец" value="08:00" style="min-height: 40px; width: 80px; box-sizing: border-box; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 8px; font: inherit; font-size: 15px; text-align: center; background: #FFFFFF"></span></div>
+</section>
+
+
+
+<div style="display: flex; justify-content: flex-end; gap: 8px"><button type="button" onClick="{{cancel}}" style="min-height: 48px; padding: 0 18px; border-radius: 10px; border: 0; background: #EDEDE8; color: #1B1B19; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Отменить</button><button type="button" onClick="{{save}}" style="min-height: 48px; padding: 0 22px; border-radius: 10px; border: 0; background: #0F6E66; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">Сохранить</button></div>
+<sc-if value="{{toastOn}}" hint-placeholder-val="{{ false }}"><div role="status" style="position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 40; padding: 12px 18px; border-radius: 12px; background: #0A4F49; color: #FFFFFF; font-size: 14px; font-weight: 600">{{toast}}</div></sc-if>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tg: 'off', toast: '', ov: {} }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var EV = [
+      ['Касса', 'cash1', 'Смена закрыта с расхождением от', 'err', [1, 1, 1], '0', '₸', 1],
+      ['Касса', 'cash2', 'Смена не закрыта к', 'warn', [1, 0, 0], '23:00', '', 0],
+      ['Касса', 'cash3', 'Возврат дороже', 'warn', [1, 0, 1], '20 000', '₸', 0],
+      ['Касса', 'cash4', 'Ручная скидка больше', 'warn', [1, 0, 1], '5 000', '₸', 0],
+      ['Склад', 'st1', 'Остаток ушёл в минус', 'warn', [1, 0, 0], '', '', 0],
+      ['Склад', 'st2', 'Размер заканчивается, осталось', 'info', [1, 0, 0], '2', 'пары', 0],
+      ['Персонал', 'pe1', 'Неверный PIN-код подряд', 'err', [1, 1, 1], '5', 'раз', 0],
+      ['Система', 'sy1', 'Нет связи дольше', 'err', [1, 1, 1], '1', 'ч', 1],
+      ['Система', 'sy2', 'Резервная копия не создана', 'err', [1, 0, 1], '', '', 0],
+      ['Система', 'sy3', 'Принтер не отвечает', 'warn', [1, 1, 0], '', '', 0],
+      ['Система', 'sy4', 'Выгрузка готова', 'info', [1, 1, 0], '', '', 0]
+    ];
+    var imp = st.imp || {}, opn = st.open || { 'Касса': true }, role = st.role || 'owner', rc = st.rc || {};
+    var RN = { owner: 'Владелец', manager: 'Управляющий', seller: 'Продавец' };
+    var DEF = { owner: function () { return true; }, manager: function (e) { return e[0] !== 'Персонал' && e[1] !== 'sy4'; }, seller: function (e) { return e[0] === 'Система' && e[1] !== 'sy4'; } };
+    var imp = st.imp || {};
+    var ov = st.ov || {};
+    var val = function (id, k, d) { var x = ov[role + id + k]; return x === undefined ? !!d : x; };
+    var tog = function (id, k, d) { return function () { var o = Object.assign({}, ov); o[role + id + k] = !val(id, k, d); self.setState({ ov: o }); }; };
+    var groups = [];
+    ['Касса', 'Склад', 'Персонал', 'Система'].forEach(function (g) {
+      var items = EV.filter(function (e) { return e[0] === g; }).map(function (e) {
+        var fixed = !!e[7], lvl = fixed ? 'err' : (imp[e[1]] === undefined ? e[3] : imp[e[1]]), crit0 = lvl === 'err';
+        var sysErr = e[0] === 'Система' && lvl === 'err';
+        var recv = sysErr ? true : (rc[role + e[1]] === undefined ? DEF[role](e) : rc[role + e[1]]);
+        var crit = crit0 && recv;
+        return { name: e[2], hasVal: !!e[5], noVal: !e[5], val: e[5], unit: e[6], free: !fixed, fixed: fixed,
+          isCrit: crit, isErr: lvl === 'err', isWarn: lvl === 'warn', isInfo: lvl === 'info',
+          impStyle: 'min-height:36px;width:156px;padding:0 10px;border-radius:999px;border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;' + (lvl === 'err' ? 'background:#FBEBEB;color:#B3261E;' : lvl === 'warn' ? 'background:#FDF1E4;color:#8A4208;' : 'background:#F1F1EC;color:#3F3F3A;'),
+          setImp: function (ev) { var o = Object.assign({}, imp); o[e[1]] = ev && ev.target ? ev.target.value : lvl; self.setState({ imp: o }); },
+          recv: recv, lockRecv: sysErr, offRecv: !recv, tRecv: function () { var o = Object.assign({}, rc); o[role + e[1]] = !recv; self.setState({ rc: o }); }, lblRecv: e[2] + ': получает роль',
+          app: recv && (crit || val(e[1], 'a', e[4][0])), pc: recv && val(e[1], 'p', e[4][1]), tg: recv && (crit || val(e[1], 't', e[4][2])),
+          lock: crit || !recv, lockTg: crit || !recv,
+          tApp: tog(e[1], 'a', e[4][0]), tPc: tog(e[1], 'p', e[4][1]), tTg: tog(e[1], 't', e[4][2]),
+          lblVal: e[2] + ': порог', lblImp: e[2] + ': уровень', lblApp: e[2] + ': в программе', lblPc: e[2] + ': на компьютере', lblTg: e[2] + ': в Telegram' };
+      });
+      var on = !!opn[g], tgN = items.filter(function (i) { return i.tg; }).length, crN = items.filter(function (i) { return i.isCrit; }).length, rcN = items.filter(function (i) { return i.recv; }).length;
+      groups.push({ title: g, items: items, count: 'в Telegram ' + tgN + ' из ' + items.length, sum: 'Получает ' + rcN + ' из ' + items.length, closed: !on, rowStyle: g === 'Касса' ? '' : 'border-top: 1px solid #EFEFEA;',
+        open: on ? 'true' : 'false', isOpen: on, chev: 'flex:0 0 auto;transition:transform .15s;' + (on ? 'transform:rotate(180deg);' : ''),
+        flip: function () { var o = Object.assign({}, opn); o[g] = !on; self.setState({ open: o }); } });
+    });
+    if (st.toast && !self.__t) { self.__t = 1; setTimeout(function () { self.__t = 0; self.setState({ toast: '' }); }, 3000); }
+    return {
+      roleOpts: ['owner', 'manager', 'seller'].map(function (r) { return { value: r, label: RN[r], selected: r === role }; }),
+      pickRole: function (ev) { self.setState({ role: ev && ev.target ? ev.target.value : role }); },
+      roleLocked: false, roleHint: 'Без права «Настройки уведомлений» доступна только своя роль',
+      roleHead: 'Для роли «' + RN[role] + '»',
+      groups: groups, openAll: function () { self.setState({ open: { 'Касса': true, 'Склад': true, 'Персонал': true, 'Система': true } }); }, closeAll: function () { self.setState({ open: {} }); },
+      tgOff: st.tg === 'off', tgCode: st.tg === 'code', tgOn: st.tg === 'on',
+      tgStart: function () { self.setState({ tg: 'code' }); }, tgDone: function () { self.setState({ tg: 'on', toast: 'Telegram подключён' }); }, tgCancel: function () { self.setState({ tg: 'off' }); },
+      save: function () { self.setState({ toast: 'Настройки уведомлений сохранены' }); }, cancel: function () { self.setState({ ov: {}, imp: {}, rc: {} }); },
+      toastOn: !!st.toast, toast: st.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

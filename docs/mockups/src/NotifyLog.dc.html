@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Все уведомления</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>select{-webkit-appearance:none!important;appearance:none!important;padding-right:40px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 14px center!important;background-size:16px 16px!important;cursor:pointer;text-overflow:ellipsis}select:disabled{background-image:none!important;padding-right:12px!important}
+body{margin:0;background:#F6F6F3}main>*{flex-shrink:0}
+a{color:#0F6E66}a:hover{color:#0A4F49}
+th{font-weight:600;font-size:13px;color:#5E5E58;text-align:left;padding:10px 12px;border-bottom:1px solid #E4E4DF;white-space:nowrap}
+td{font-size:14px;padding:12px 12px;border-bottom:1px solid #EFEFEA}
+tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1B19;font-weight:600;text-decoration:none}a.rowlink::after{content:"";position:absolute;inset:0}td.chev{text-align:right;color:#5E5E58;font-size:20px;width:32px;padding-right:20px}
+summary::-webkit-details-marker{display:none}
+
+main{container-type:inline-size;overflow-wrap:break-word}a.rowlink{white-space:nowrap}main button[style*="padding: 0 "],main a[style*="padding: 0 "]{justify-content:center;text-align:center}main th{position:sticky;top:0;z-index:2;background:#FAFAF7}main div:has(> table){max-height:max(320px,calc(100vh - 170px));overflow:auto!important}main div:has(> table)>:not(table),main [style*="overflow-x: auto"]:has(table)>:not(table):not(:has(table)){position:sticky;left:0}main tbody tr{background:#FFFFFF}main tbody td:first-child{position:sticky;left:0;z-index:1;background:inherit;box-shadow:1px 0 0 #EFEFEA}main thead th:first-child{left:0;z-index:3;box-shadow:1px 0 0 #E4E4DF}main tbody td:first-child a.rowlink::after{right:-3000px}main table{overflow:clip}main td{white-space:nowrap}main th{white-space:nowrap;vertical-align:middle;line-height:1.25}main td[data-wrap]{white-space:normal;min-width:120px}main button[style*="padding: 0 "],main a[style*="padding: 0 "]{white-space:nowrap}
+main [style*="repeat(auto-fit, minmax("],main [style*="repeat(auto-fill, minmax("]{display:flex!important;flex-wrap:wrap}
+main [style*="repeat(auto-fit, minmax("]>*,main [style*="repeat(auto-fill, minmax("]>*{flex:1 1 160px;min-width:0}
+main [style*="repeat(auto-fill, minmax(300px"]>*{flex-basis:300px}main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))}main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}@container (max-width: 760px){main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child),main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}@container (max-width: 380px){main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(4):last-child),main [style*="repeat(auto-fit, minmax("]:has(> :nth-child(6):last-child){grid-template-columns:minmax(0,1fr)}}
+main span[style*="font-size: 24px; font-weight: 700"]{font-size:clamp(19px,2.6cqi,24px)!important}
+[data-tb]{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:10px}[data-tb]>input{flex:1 1 auto!important;min-width:0!important}[data-tb]>button,[data-tb]>details,[data-tb]>a{flex:0 0 auto}
+@container (max-width: 1040px){[data-cols2]{grid-template-columns:minmax(0,1fr)!important}[data-kb]{grid-template-columns:220px minmax(0,1fr)!important}[data-kb]>article{grid-column:1/-1}}
+@container (max-width: 900px){[style*="grid-template-columns: repeat(4, minmax(0, 1fr))"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}[data-chatlist]{flex-basis:220px!important}}
+@container (max-width: 700px){[data-tb] button>span:not([style]),[data-tb] summary>span:not([style]){display:none}}
+@container (max-width: 640px){[style*="grid-template-columns: repeat(3, minmax(0, 1fr))"],[style*="grid-template-columns: repeat(4, minmax(0, 1fr))"],[style*="grid-template-columns: repeat(2, minmax(0, 1fr))"],[data-kb]{grid-template-columns:minmax(0,1fr)!important}[data-chatlist]{display:none!important}}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #F6F6F3; font-family: Inter, system-ui, sans-serif; color: #1B1B19">
+<dc-import name="TopBar" crumbs="Уведомления" role="owner" hint-size="100%,48px"></dc-import>
+<div style="flex: 1 1 auto; min-height: 0; display: flex">
+<div style="flex: 0 0 auto; display: flex; height: 100%">
+<dc-import name="Sidebar" active="main" sub="" role="owner" hint-size="240px,960px"></dc-import>
+</div>
+<main style="flex: 1 1 auto; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px">
+<header style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">Все уведомления</h1>
+</header>
+<div data-tb style="display: flex; gap: 10px; align-items: center">
+<label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Поиск по тексту уведомления</label>
+<input id="q" type="search" placeholder="Поиск по тексту уведомления" style="flex: 1 1 auto; min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 12px; font: inherit; font-size: 15px; background: #FFFFFF; min-width: 0">
+<button type="button" data-flt title="Фильтры" aria-label="Фильтры" aria-expanded="{{fltAria}}" aria-controls="filters" onClick="{{toggleFlt}}" style="{{fltBtnStyle}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"></path></svg><sc-if value="{{fltN}}" hint-placeholder-val="{{ true }}"><span style="position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; border: 2px solid #F6F6F3; background: #0F6E66; color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 1">{{fltN}}</span></sc-if></button>
+
+</div>
+<sc-if value="{{fltOpen}}" hint-placeholder-val="{{ false }}">
+<div id="filters" style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="fp" style="font-size: 13px; font-weight: 600; color: #5E5E58">Период</label><select id="fp" onChange="{{setPer}}" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"><option value="Сегодня" selected="{{sel_fp_0}}">Сегодня</option><option value="7 дней" selected="{{sel_fp_1}}">7 дней</option><option value="30 дней" selected="{{sel_fp_2}}">30 дней</option><option value="90 дней" selected="{{sel_fp_3}}">90 дней</option></select></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="fs" style="font-size: 13px; font-weight: 600; color: #5E5E58">Раздел</label><select id="fs" onChange="{{setSec}}" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"><option value="Все" selected="{{sel_fs_0}}">Все</option><option value="Касса" selected="{{sel_fs_1}}">Касса</option><option value="Склад" selected="{{sel_fs_2}}">Склад</option><option value="Персонал" selected="{{sel_fs_3}}">Персонал</option><option value="Система" selected="{{sel_fs_4}}">Система</option></select></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="fl" style="font-size: 13px; font-weight: 600; color: #5E5E58">Уровень</label><select id="fl" onChange="{{setLvl}}" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"><option value="Все" selected="{{sel_fl_0}}">Все</option><option value="Ошибка" selected="{{sel_fl_1}}">Ошибка</option><option value="Предупреждение" selected="{{sel_fl_2}}">Предупреждение</option><option value="Информация" selected="{{sel_fl_3}}">Информация</option></select></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="fr" style="font-size: 13px; font-weight: 600; color: #5E5E58">Статус</label><select id="fr" onChange="{{setSt}}" style="min-height: 44px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 14px; background: #FFFFFF"><option value="Все" selected="{{sel_fr_0}}">Все</option><option value="Не прочитано" selected="{{sel_fr_1}}">Не прочитано</option><option value="Прочитано" selected="{{sel_fr_2}}">Прочитано</option></select></div>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 8px"><button type="button" onClick="{{resetFlt}}" style="min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: #3F3F3A; cursor: pointer">Сбросить</button><button type="button" onClick="{{toggleFlt}}" style="min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #0F6E66; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Показать</button></div>
+</div>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{chips}}" as="c" hint-placeholder-count="1"><span style="display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px 0 12px; border-radius: 999px; background: #E3F1EF; color: #0A4F49; font-size: 13px; font-weight: 600">{{c.label}} <button type="button" aria-label="{{c.aria}}" onClick="{{c.drop}}" style="width: 24px; height: 24px; border-radius: 50%; border: 0; background: transparent; color: #0A4F49; font: inherit; cursor: pointer">×</button></span></sc-for></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span role="status" style="font-size: 14px; color: #3F3F3A">Найдено: <strong>{{count}}</strong> · непрочитанных {{unread}}</span>
+<sc-if value="{{selN}}" hint-placeholder-val="{{ true }}"><div data-nlsel role="region" aria-label="Выбранные уведомления" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px 0 16px; border-radius: 12px; background: #E3F1EF; color: #0A4F49"><strong style="font-size: 14px">{{selText}}</strong><span style="flex: 1 1 auto"></span><button type="button" onClick="{{markSel}}" style="min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #0F6E66; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Отметить прочитанными</button><button type="button" onClick="{{clearSel}}" title="Снять выбор" aria-label="Снять выбор" style="width: 40px; height: 40px; padding: 0; border-radius: 10px; border: 0; background: transparent; color: #0A4F49; font: inherit; font-size: 20px; cursor: pointer">×</button></div></sc-if></div>
+<div style="background: #FFFFFF; border: 1px solid #E4E4DF; border-radius: 12px; overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; min-width: 980px">
+<thead><tr><th style="width: 44px; padding: 0; text-align: center"><input type="checkbox" checked="{{allOn}}" onChange="{{toggleAll}}" aria-label="Выбрать все" style="width: 18px; height: 18px; margin: 0; accent-color: #0F6E66; cursor: pointer; position: relative; z-index: 3"></th><th>Дата и время</th><th>Раздел</th><th>Уведомление</th><th>Уровень</th><th>Статус</th><th></th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<tr class="row"><td style="width: 44px; padding: 0; text-align: center"><input type="checkbox" checked="{{r.on}}" onChange="{{r.toggle}}" aria-label="Выбрать уведомление" style="width: 18px; height: 18px; margin: 0; accent-color: #0F6E66; cursor: pointer; position: relative; z-index: 3"></td><td style="white-space: nowrap">{{r.dt}}</td><td>{{r.section}}</td><td><a class="rowlink" href="{{r.href}}" style="{{r.tStyle}}">{{r.title}}</a><div style="font-size: 13px; color: #5E5E58; margin-top: 2px">{{r.sub}}</div></td><td><span style="{{r.impStyle}}">{{r.impText}}</span></td><td style="white-space: nowrap; color: #3F3F3A">{{r.status}}</td><td class="chev" aria-hidden="true">›</td></tr>
+</sc-for>
+</tbody>
+</table>
+<dc-import name="Pager" total="7" unit="уведомлений" hint-size="100%,56px"></dc-import>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1072}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { per: '30 дней', sec: 'Все', lvl: 'Все', stf: 'Все', flt: false, read: {}, sel: {} }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var pill = function (on) { return 'min-height:34px;padding:0 12px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;' + (on ? 'background:#0F6E66;color:#FFFFFF;border:1px solid #0F6E66;' : 'background:#FFFFFF;color:#3F3F3A;border:1px solid #D6D6D0;'); };
+    var data = [
+      { dt: '20.12.2026, 18:42', section: 'Касса', crit: true, unread: true, title: 'Смена № 4 закрыта с недостачей 12 000 ₸', sub: 'Закрыла Айгерим · причина: «пересчитаю завтра»', act: 'Открыть смену', actHref: 'ShiftView.dc.html', href: 'ShiftView.dc.html' },
+      { dt: '20.12.2026, 15:10', section: 'Склад', crit: false, unread: true, title: 'Остаток в минусе: Ботильоны замша, чёрные, 38', sub: '−1 пара после обмена данными двух компьютеров', act: 'Инвентаризация', actHref: 'Inventory.dc.html', href: 'Product.dc.html' },
+      { dt: '20.12.2026, 12:05', section: 'Система', crit: true, unread: true, title: 'Нет связи с сервером 1 ч 20 мин', sub: 'Компьютер «Касса 1» · операции сохраняются на компьютере', act: '', actHref: '', href: 'SetSync.dc.html' },
+      { dt: '19.12.2026, 19:30', section: 'Склад', crit: false, unread: false, lvl: 'Информация', title: 'Заканчиваются размеры: 6 товаров', sub: 'Туфли лодочки, бежевые — остался 36', act: 'Новый приход', actHref: 'Receipt.dc.html', href: 'Products.dc.html' },
+      { dt: '19.12.2026, 10:14', section: 'Персонал', crit: true, unread: false, title: '5 неверных PIN-кодов подряд: Айгерим', sub: 'Вход заблокирован на 5 мин · компьютер «Касса 1»', act: 'Открыть сотрудника', actHref: 'EmployeeView.dc.html', href: 'EmployeeView.dc.html' },
+      { dt: '18.12.2026, 16:00', section: 'Система', crit: false, unread: false, lvl: 'Информация', title: 'Выгрузка готова: остатки на 18.12.2026', sub: 'Файл Excel · 412 строк', act: 'Скачать', actHref: 'Products.dc.html', href: 'Products.dc.html' },
+      { dt: '17.12.2026, 23:00', section: 'Касса', crit: false, unread: false, title: 'Смена № 2 не закрыта к 23:00', sub: 'Открыта 17.12 в 09:58 · Дана', act: 'Открыть смену', actHref: 'ShiftView.dc.html', href: 'ShiftView.dc.html' }
+    ];
+    var lvlOf = function (r) { return r.crit ? 'Ошибка' : (r.lvl || 'Предупреждение'); };
+    var rows = data.filter(function (r) { var u = r.unread && !st.read[r.dt]; return (st.sec === 'Все' || r.section === st.sec) && (st.lvl === 'Все' || lvlOf(r) === st.lvl) && (st.stf === 'Все' || (st.stf === 'Не прочитано') === u); }).map(function (r) {
+      var u = r.unread && !st.read[r.dt], L = lvlOf(r), key = r.dt;
+      return Object.assign({}, r, { on: !!st.sel[key], toggle: function () { var o = Object.assign({}, st.sel); if (o[key]) delete o[key]; else o[key] = true; self.setState({ sel: o }); }, status: u ? 'Не прочитано' : 'Прочитано', tStyle: 'font-weight:' + (u ? '700' : '500') + ';', impText: L,
+        impStyle: 'display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;' + (L === 'Ошибка' ? 'background:#FBEBEB;color:#B3261E;' : L === 'Информация' ? 'background:#F1F1EC;color:#3F3F3A;' : 'background:#FDF1E4;color:#8A4208;') }); });
+    var setter = function (k) { return function (e) { var o = {}; o[k] = e && e.target ? e.target.value : st[k]; self.setState(o); }; };
+    var chips = [{ k: 'per', v: st.per, d: '30 дней' }, { k: 'sec', v: st.sec, d: 'Все' }, { k: 'lvl', v: st.lvl, d: 'Все' }, { k: 'stf', v: st.stf, d: 'Все' }]
+      .filter(function (c) { return c.k === 'per' || c.v !== c.d; })
+      .map(function (c) { return { label: c.k === 'per' ? 'За ' + c.v.toLowerCase().replace('сегодня', 'сегодня') : c.v, aria: 'Убрать фильтр «' + c.v + '»', drop: function () { var o = {}; o[c.k] = c.k === 'per' ? '90 дней' : 'Все'; self.setState(o); } }; });
+    var n = chips.length;
+    var r = {
+      rows: rows, count: rows.length + ' уведомлений', unread: rows.filter(function (x) { return x.status === 'Не прочитано'; }).length,
+      selN: Object.keys(st.sel).length ? true : false,
+      selText: (rows.length > 1 && rows.every(function (x) { return st.sel[x.dt]; }) ? 'Выбраны все: ' : 'Выбрано: ') + Object.keys(st.sel).length,
+      allOn: rows.length > 0 && rows.every(function (x) { return st.sel[x.dt]; }),
+      toggleAll: function () { var on = rows.length > 0 && rows.every(function (x) { return st.sel[x.dt]; }), o = {}; if (!on) rows.forEach(function (x) { o[x.dt] = true; }); self.setState({ sel: o }); },
+      markSel: function () { var rd = Object.assign({}, st.read); Object.keys(st.sel).forEach(function (k) { rd[k] = true; }); self.setState({ read: rd, sel: {} }); },
+      clearSel: function () { self.setState({ sel: {} }); },
+      fltOpen: !!st.flt, fltAria: st.flt ? 'true' : 'false', toggleFlt: function () { self.setState({ flt: !st.flt }); },
+      resetFlt: function () { self.setState({ per: '30 дней', sec: 'Все', lvl: 'Все', stf: 'Все' }); },
+      fltN: n ? String(n) : '', chips: chips,
+      fltBtnStyle: 'flex:0 0 auto;position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:10px;border:0;font:inherit;cursor:pointer;' + (st.flt ? 'background:#E3F1EF;color:#0A4F49;' : 'background:transparent;color:#1B1B19;'),
+      setPer: setter('per'), setSec: setter('sec'), setLvl: setter('lvl'), setSt: setter('stf')
+    };
+    [['fp', ['Сегодня','7 дней','30 дней','90 дней'], 'per'], ['fs', ['Все','Касса','Склад','Персонал','Система'], 'sec'], ['fl', ['Все','Ошибка','Предупреждение','Информация'], 'lvl'], ['fr', ['Все','Не прочитано','Прочитано'], 'stf']].forEach(function (g) { g[1].forEach(function (v, i) { r['sel_' + g[0] + '_' + i] = st[g[2]] === v; }); });
+    return r;
+  }
+}
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>РМК — рабочее место кассира</title>
+<title>Касса — рабочее место кассира</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -10,7 +10,8 @@
 <helmet>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-<style>select{-webkit-appearance:none!important;appearance:none!important;padding-right:40px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 14px center!important;background-size:16px 16px!important;cursor:pointer;text-overflow:ellipsis}select:disabled{background-image:none!important;padding-right:12px!important}
+<style>@keyframes rmkPulse{0%{box-shadow:0 0 0 0 rgba(124,224,195,.7)}70%{box-shadow:0 0 0 8px rgba(124,224,195,0)}100%{box-shadow:0 0 0 0 rgba(124,224,195,0)}}[data-rmk-dot]{animation:rmkPulse 2s infinite}[data-rmk-burger]{display:none!important}@media (max-width: 760px){[data-rmk-icons]{display:none!important}[data-rmk-burger]{display:block!important}}
+select{-webkit-appearance:none!important;appearance:none!important;padding-right:40px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 14px center!important;background-size:16px 16px!important;cursor:pointer;text-overflow:ellipsis}select:disabled{background-image:none!important;padding-right:12px!important}
 body{margin:0;background:#EDEDE8;overflow:hidden}
 a{color:#0F6E66}a:hover{color:#0A4F49}
 th{position:sticky;top:0;z-index:1;font-weight:600;font-size:13px;color:#5E5E58;text-align:left;padding:10px 12px;border-bottom:1px solid #E4E4DF;white-space:nowrap;background:#FAFAF7}
@@ -35,7 +36,7 @@ tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1
 </div>
 <span style="font-size: 15px; color: #3F3F3A">Понедельник, 23 ноября</span>
 <div style="display: flex; flex-direction: column; gap: 8px">
-<span style="font-size: 14px; font-weight: 700">Кто на смене</span>
+<span style="font-size: 14px; font-weight: 700">Состав смены</span>
 <span style="font-size: 14px; color: #3F3F3A">Каждый сотрудник регистрирует начало работы: сканирует бейдж или вводит PIN-код. Первый открывает смену. Табель заполняется автоматически.</span>
 <div style="display: flex; gap: 10px">
 <label for="badge" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Бейдж или PIN</label>
@@ -56,10 +57,26 @@ tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1
 <header data-rmk-bar style="{{barStyle}}">
 <a href="Main.dc.html" aria-label="Назад" title="Назад" style="flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 8px; background: rgba(255,255,255,.18); color: #FFFFFF; text-decoration: none"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></a>
 <span data-rmk-title style="font-size: 20px; font-weight: 800; white-space: nowrap">{{modeTitle}}</span>
-<span data-rmk-shift style="font-size: 14px; white-space: nowrap">{{shiftText}}</span>
-<sc-if value="{{shiftOpen}}" hint-placeholder-val="{{ true }}"><span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; flex: 0 1 auto; white-space: nowrap"><span data-rmk-crewlbl>На смене:</span> <strong data-rmk-crew title="{{crewText}}" style="overflow: hidden; text-overflow: ellipsis; max-width: 260px">{{crewText}}</strong><button type="button" onClick="{{openCrew}}" style="min-height: 36px; padding: 0 12px; border-radius: 8px; border: 0; background: rgba(255,255,255,.18); color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap">+<span data-rmk-addtxt> Добавить</span></button></span></sc-if>
-<span style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #7CE0C3"></span><span data-rmk-nettxt>На связи</span></span>
-<button type="button" onClick="{{openClose}}" aria-label="Закрыть смену" title="Закрыть смену" style="flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; min-width: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,.6); background: transparent; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"></path></svg><span data-rmk-closetxt>Закрыть смену</span></button>
+<span title="На связи" style="margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 40px"><span data-rmk-dot aria-label="На связи" role="img" style="width: 10px; height: 10px; border-radius: 50%; background: #7CE0C3"></span></span>
+<div data-rmk-icons style="display: flex; align-items: center; gap: 6px">
+<button type="button" onClick="{{menuCrew}}" title="Состав смены" aria-label="Состав смены" style="display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; border-radius: 8px; border: 0; background: rgba(255,255,255,.16); color: #FFFFFF; cursor: pointer; text-decoration: none"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg></button>
+<button type="button" onClick="{{menuReport}}" title="Отчёт о смене" aria-label="Отчёт о смене" style="display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; border-radius: 8px; border: 0; background: rgba(255,255,255,.16); color: #FFFFFF; cursor: pointer; text-decoration: none"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01"/></svg></button>
+<a href="LockScreen.dc.html" title="Заблокировать кассу" aria-label="Заблокировать кассу" style="display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; border-radius: 8px; border: 0; background: rgba(255,255,255,.16); color: #FFFFFF; cursor: pointer; text-decoration: none"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></a>
+<button type="button" onClick="{{menuClose}}" title="Закрыть смену" aria-label="Закрыть смену" style="display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; border-radius: 8px; border: 0; background: rgba(255,255,255,.16); color: #FFFFFF; cursor: pointer; text-decoration: none"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4H6v16h8"/><path d="M11 12h10"/><path d="M17 8l4 4-4 4"/></svg></button>
+</div>
+<div data-rmk-burger style="position: relative; flex: 0 0 auto">
+<button type="button" onClick="{{toggleKMenu}}" aria-label="Меню кассы" aria-haspopup="menu" aria-expanded="{{kMenuAria}}" title="Меню кассы" style="display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; border-radius: 8px; border: 1px solid rgba(255,255,255,.6); background: transparent; color: #FFFFFF; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></button>
+<sc-if value="{{kMenuOn}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeKMenu}}" aria-hidden="true" style="position: fixed; inset: 0; z-index: 29"></div>
+<div role="menu" onKeyDown="{{kMenuKey}}" style="position: absolute; right: 0; top: 46px; z-index: 30; width: 300px; box-sizing: border-box; padding: 8px; background: #FFFFFF; color: #1B1B19; border: 1px solid #E4E4DF; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 2px">
+<button type="button" role="menuitem" onClick="{{menuCrew}}" style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>Состав смены</button>
+<button type="button" role="menuitem" onClick="{{menuReport}}" style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01"/></svg>Отчёт о смене</button>
+<a role="menuitem" href="LockScreen.dc.html" style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 8px; color: #1B1B19; text-decoration: none; font-size: 15px; font-weight: 600"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Заблокировать кассу</a>
+<div style="height: 1px; background: #EFEFEA; margin: 4px 0"></div>
+<button type="button" role="menuitem" onClick="{{menuClose}}" style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: #B3261E; text-align: left; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4H6v16h8"/><path d="M11 12h10"/><path d="M17 8l4 4-4 4"/></svg>Закрыть смену</button>
+</div>
+</sc-if>
+</div>
 </header>
 
 <div data-rmk-grid style="flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; padding: 14px">
@@ -141,17 +158,12 @@ tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1
 <button type="button" onClick="{{openPromo}}" style="min-height: 44px; border-radius: 10px; border: 1px dashed #0F6E66; background: #F2F8F7; color: #0A4F49; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">Применить акцию</button>
 <div style="display: flex; justify-content: space-between; align-items: baseline; padding-top: 8px; border-top: 1px solid #EFEFEA"><span style="font-size: 18px; font-weight: 700">{{totalLabel}}</span><span data-rmk-total style="font-size: 38px; font-weight: 800; line-height: 1.1; white-space: nowrap">{{total}}</span></div>
 </div>
-<div data-rmk-paym role="radiogroup" aria-label="Способ оплаты" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div data-rmk-paym role="radiogroup" aria-label="Способ оплаты" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
 <sc-for list="{{pays}}" as="p" hint-placeholder-count="3">
 <button type="button" role="radio" aria-checked="{{p.on}}" onClick="{{p.pick}}" style="{{p.style}}"><span>{{p.label}}</span></button>
 </sc-for>
 </div>
-<sc-if value="{{isMixed}}" hint-placeholder-val="{{ false }}">
-<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
-<div style="display: flex; flex-direction: column; gap: 4px"><label for="m1" style="font-size: 12px; color: #5E5E58">Наличными</label><input id="m1" type="text" value="20 000" style="min-width: 0; min-height: 44px; border-radius: 8px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 15px"></div>
-<div style="display: flex; flex-direction: column; gap: 4px"><label for="m2" style="font-size: 12px; color: #5E5E58">Картой</label><input id="m2" type="text" value="остальное" style="min-width: 0; min-height: 44px; border-radius: 8px; border: 1px solid #D6D6D0; padding: 0 10px; font: inherit; font-size: 15px"></div>
-</div>
-</sc-if>
+
 <button data-rmk-pay type="button" onClick="{{pay}}" style="{{payBtnStyle}}">{{payLabel}}</button>
 </aside>
 </div>
@@ -163,6 +175,8 @@ tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1
 </nav>
 </sc-if>
 
+<sc-if value="{{isMixed}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; z-index: 26; background: rgba(27,27,25,.45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 24px"><div role="dialog" aria-modal="true" aria-label="Смешанная оплата" style="width: 100%; max-width: 480px; background: #FFFFFF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 20px; font-weight: 700">Смешанная оплата</h2><button type="button" aria-label="Закрыть" onClick="{{mixNo}}" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #F1F1EC; font: inherit; font-size: 22px; cursor: pointer">×</button></div><div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 700"><span>К оплате</span><span>{{total}}</span></div><div style="display: flex; align-items: center; gap: 12px"><label for="m1" style="flex: 0 0 120px; font-size: 16px; font-weight: 600">Наличные</label><input id="m1" type="text" inputmode="numeric" value="20 000 ₸" placeholder="0 ₸" style="flex: 1 1 auto; min-width: 0; min-height: 52px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 14px; font: inherit; font-size: 18px; text-align: right"></div><div style="display: flex; align-items: center; gap: 12px"><label for="m2" style="flex: 0 0 120px; font-size: 16px; font-weight: 600">Карта</label><input id="m2" type="text" inputmode="numeric" value="" placeholder="0 ₸" style="flex: 1 1 auto; min-width: 0; min-height: 52px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 14px; font: inherit; font-size: 18px; text-align: right"></div><div style="display: flex; align-items: center; gap: 12px"><label for="m3" style="flex: 0 0 120px; font-size: 16px; font-weight: 600">QR</label><input id="m3" type="text" inputmode="numeric" value="34 800 ₸" placeholder="0 ₸" style="flex: 1 1 auto; min-width: 0; min-height: 52px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 14px; font: inherit; font-size: 18px; text-align: right"></div><div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid #EFEFEA; font-size: 16px; font-weight: 600; color: #0A4F49"><span>Осталось распределить</span><span>0 ₸</span></div><button type="button" onClick="{{payDo}}" style="min-height: 60px; border-radius: 12px; border: 0; background: #C62828; color: #FFFFFF; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer">Оплатить {{total}}</button></div></div></sc-if>
+<sc-if value="{{askOn}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; z-index: 26; background: rgba(27,27,25,.45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 24px"><div role="dialog" aria-modal="true" aria-label="Деньги поступили?" style="width: 100%; max-width: 480px; background: #FFFFFF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 20px; font-weight: 700">Деньги поступили?</h2><button type="button" aria-label="Закрыть" onClick="{{askNo}}" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #F1F1EC; font: inherit; font-size: 22px; cursor: pointer">×</button></div><div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 700"><span>QR</span><span>{{total}}</span></div><span style="font-size: 15px; color: #3F3F3A; line-height: 1.5">Проверьте поступление в приложении банка. Чек пробьётся только после подтверждения.</span><div style="display: flex; gap: 10px"><button type="button" onClick="{{askNo}}" style="flex: 1 1 0; min-height: 60px; border-radius: 12px; border: 0; background: #EDEDE8; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer">Нет, вернуться</button><button type="button" onClick="{{payDo}}" style="flex: 1 1 0; min-height: 60px; border-radius: 12px; border: 0; background: #C62828; color: #FFFFFF; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer">Да, поступили</button></div></div></div></sc-if>
 <sc-if value="{{showParked}}" hint-placeholder-val="{{ false }}">
 <div style="position: fixed; inset: 0; z-index: 25; background: rgba(27,27,25,.45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 24px">
 <div role="dialog" aria-modal="true" aria-labelledby="pttl" style="width: 100%; max-width: 640px; background: #FFFFFF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
@@ -185,7 +199,7 @@ tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1
 <div role="dialog" aria-modal="true" aria-labelledby="httl" style="width: 100%; max-width: 900px; background: #FFFFFF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
 <div style="display: flex; justify-content: space-between; align-items: center"><h2 id="httl" style="margin: 0; font-size: 20px; font-weight: 700">История чеков смены</h2><button type="button" data-gear title="Столбцы" aria-label="Столбцы: показать, скрыть, порядок" style="flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: #3F3F3A; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button><button type="button" aria-label="Закрыть" onClick="{{closeModal}}" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #F1F1EC; font: inherit; font-size: 22px; cursor: pointer">×</button></div>
 <label for="hq" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Найти чек</label>
-<input id="hq" type="search" placeholder="Номер чека или скан штрихкода товара" style="min-height: 48px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 14px; font: inherit; font-size: 15px">
+<input id="hq" type="search" placeholder="Номер чека или скан" style="min-height: 48px; border-radius: 10px; border: 1px solid #D6D6D0; padding: 0 14px; font: inherit; font-size: 15px">
 <div style="display: flex; flex-wrap: wrap; gap: 8px">
 <div style="flex: 1 1 140px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #F2F8F7"><span style="font-size: 12px; color: #0A4F49">Продажи · 9 чеков</span><span style="font-size: 18px; font-weight: 800">184 500 ₸</span></div>
 <div style="flex: 1 1 140px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #FDF1E4"><span style="font-size: 12px; color: #8A4208">Возвраты · 1 чек</span><span style="font-size: 18px; font-weight: 800; color: #8A4208">−19 000 ₸</span></div>
@@ -241,10 +255,29 @@ tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1
 </div>
 </sc-if>
 
+<sc-if value="{{showReport}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeModal}}" style="position: fixed; inset: 0; z-index: 25; background: rgba(27,27,25,.45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 24px">
+<div role="dialog" aria-modal="true" aria-labelledby="rpttl" onClick="{{stopProp}}" style="width: 100%; max-width: 480px; background: #FFFFFF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 id="rpttl" style="margin: 0; font-size: 20px; font-weight: 700">Отчёт о смене</h2><button type="button" aria-label="Закрыть" onClick="{{closeModal}}" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #F1F1EC; font: inherit; font-size: 22px; cursor: pointer">×</button></div>
+<span style="font-size: 14px; color: #3F3F3A">Смена № 4 · с 10:00 · на 14:25</span>
+<div style="display: flex; flex-direction: column; font-size: 15px">
+<div style="display: flex; justify-content: space-between; min-height: 40px; align-items: center; border-bottom: 1px solid #EFEFEA"><span>Продажи · 6 чеков</span><strong>142 000 ₸</strong></div>
+<div style="display: flex; justify-content: space-between; min-height: 40px; align-items: center; border-bottom: 1px solid #EFEFEA"><span>Возвраты · 1 чек</span><strong>−24 000 ₸</strong></div>
+<div style="display: flex; justify-content: space-between; min-height: 40px; align-items: center; border-bottom: 1px solid #EFEFEA"><span>Выручка</span><strong>118 000 ₸</strong></div>
+<div style="display: flex; justify-content: space-between; min-height: 40px; align-items: center; border-bottom: 1px solid #EFEFEA"><span>Наличные</span><span>46 000 ₸</span></div>
+<div style="display: flex; justify-content: space-between; min-height: 40px; align-items: center; border-bottom: 1px solid #EFEFEA"><span>Карта</span><span>40 000 ₸</span></div>
+<div style="display: flex; justify-content: space-between; min-height: 40px; align-items: center; border-bottom: 1px solid #EFEFEA"><span>QR</span><span>32 000 ₸</span></div>
+<div style="display: flex; justify-content: space-between; min-height: 40px; align-items: center"><span>В кассе по программе</span><strong>66 000 ₸</strong></div>
+</div>
+<button type="button" style="min-height: 48px; border-radius: 10px; border: 1px solid #D6D6D0; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Печать</button>
+</div>
+</div>
+</sc-if>
+
 <sc-if value="{{showCrew}}" hint-placeholder-val="{{ false }}">
 <div style="position: fixed; inset: 0; z-index: 25; background: rgba(27,27,25,.45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 24px">
 <div role="dialog" aria-modal="true" aria-labelledby="crttl" style="width: 100%; max-width: 520px; background: #FFFFFF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
-<div style="display: flex; justify-content: space-between; align-items: center"><h2 id="crttl" style="margin: 0; font-size: 20px; font-weight: 700">Кто на смене</h2><button type="button" aria-label="Закрыть" onClick="{{closeModal}}" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #F1F1EC; font: inherit; font-size: 22px; cursor: pointer">×</button></div>
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 id="crttl" style="margin: 0; font-size: 20px; font-weight: 700">Состав смены</h2><button type="button" aria-label="Закрыть" onClick="{{closeModal}}" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #F1F1EC; font: inherit; font-size: 22px; cursor: pointer">×</button></div>
 <sc-for list="{{crew}}" as="w" hint-placeholder-count="2"><div style="{{w.rowStyle}}"><span><strong>{{w.name}}</strong> <span style="font-size: 14px; color: #3F3F3A">{{w.note}}</span></span><sc-if value="{{w.here}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{w.leave}}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 0; background: #EDEDE8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Окончание работы</button></sc-if></div></sc-for>
 <sc-if value="{{crewAsk}}" hint-placeholder-val="{{ false }}">
 <div role="alertdialog" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; border: 2px solid #0F6E66; background: #F2F8F7">
@@ -313,8 +346,9 @@ tr.row{position:relative}tr.row:hover td{background:#F2F8F7}a.rowlink{color:#1B1
 <div role="dialog" aria-modal="true" aria-labelledby="zttl" style="width: 100%; max-width: 560px; background: #FFFFFF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px">
 <div style="display: flex; justify-content: space-between; align-items: center"><h2 id="zttl" style="margin: 0; font-size: 20px; font-weight: 700">Закрытие смены</h2><button type="button" aria-label="Закрыть" onClick="{{closeModal}}" style="width: 44px; height: 44px; border-radius: 10px; border: 0; background: #F1F1EC; font: inherit; font-size: 22px; cursor: pointer">×</button></div>
 <div style="display: flex; justify-content: space-between; font-size: 15px"><span>Продажи</span><span style="font-weight: 700">9 чеков · 184 500 ₸</span></div>
-<div style="display: flex; justify-content: space-between; font-size: 15px; color: #3F3F3A"><span>картой</span><span>129 500 ₸</span></div>
-<div style="display: flex; justify-content: space-between; font-size: 15px; color: #3F3F3A"><span>наличными</span><span>55 000 ₸</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 15px; color: #3F3F3A"><span>карта</span><span>84 500 ₸</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 15px; color: #3F3F3A"><span>QR</span><span>45 000 ₸</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 15px; color: #3F3F3A"><span>наличные</span><span>55 000 ₸</span></div>
 <div style="display: flex; justify-content: space-between; font-size: 15px; color: #3F3F3A"><span>возвраты</span><span>0 ₸</span></div>
 <div style="display: flex; justify-content: space-between; font-size: 16px; padding: 10px 0; border-top: 1px solid #EFEFEA; border-bottom: 1px solid #EFEFEA"><span style="font-weight: 700">Должно быть в кассе</span><span style="font-weight: 800">{{cashText}}</span></div>
 <label for="fact" style="font-size: 14px; font-weight: 700">Посчитайте наличные в кассе</label>
@@ -391,7 +425,7 @@ class Component extends DCLogic {
     '.tb-win-bg{align-items:center}.tb-win{width:min(1100px,100%);height:min(760px,calc(100vh - 24px));display:flex;background:#FFFFFF;border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.24);overflow:hidden;font-family:Inter,system-ui,sans-serif;color:#1B1B19;animation:tbUp .18s ease-out}' +
     '.tb-win-l{flex:0 0 380px;display:flex;flex-direction:column;min-width:0;border-right:1px solid #EFEFEA}.tb-win-l .tb-sh-head{padding:16px 18px 14px}' +
     '.tb-win-body{flex:1 1 auto;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:16px}' +
-    '.tb-win-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #EFEFEA}.tb-win-foot button{min-height:48px;padding:0 20px;border:0;border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}.tb-win-cancel{background:transparent;color:#3F3F3A}.tb-win-go{background:#0F6E66;color:#FFFFFF}.tb-win-go:hover{background:#0A5A53}' +
+    '.tb-win-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #EFEFEA}.tb-win-foot button{min-height:48px;padding:0 20px;border:0;border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer}.tb-win-cancel{background:transparent;color:#3F3F3A}.tb-win-go{background:#0F6E66;color:#FFFFFF}.tb-win-go:hover{background:#0A5A53}.tb-win-r .tb-win-foot{background:#FFFFFF}.tb-win .tb-sh-x{display:none!important}.tb-kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tb-kinds button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:64px;padding:8px 10px;border:1px solid #D6D6D0;border-radius:10px;background:#FFFFFF;font:inherit;text-align:left;cursor:pointer}.tb-kinds button b{font-size:13px}.tb-kinds button i{font-style:normal;font-size:12px;color:#0F6E66;font-weight:600}.tb-kinds button small{font-size:11px;color:#5E5E58;line-height:1.3}.tb-kinds button.on{border:2px solid #0F6E66;background:#F2F8F7}.tb-kinds button:disabled{opacity:.45;cursor:default}.tb-labs{display:grid;grid-template-columns:repeat(3,174px);gap:12px;justify-content:center}.tb-lab{width:174px;height:120px;box-sizing:border-box;background:#FFFFFF;border-radius:6px;box-shadow:0 1px 6px rgba(0,0,0,.14);padding:8px 10px;display:flex;flex-direction:column;gap:3px;font-size:11px;color:#1B1B19;overflow:hidden}.tb-lab small{font-size:8px;color:#5E5E58;text-transform:uppercase;letter-spacing:.04em}.tb-lab b{font-size:12px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tb-lab .ln{display:flex;justify-content:space-between;align-items:baseline}.tb-lab .sz{font-size:20px;font-weight:800}.tb-lab .pr{font-size:15px;font-weight:800}.tb-lab .pr s{font-size:10px;color:#8A8A84;font-weight:400}.tb-lab .bc{margin-top:auto;height:24px;background:repeating-linear-gradient(90deg,#1B1B19 0 2px,transparent 2px 3px,#1B1B19 3px 4px,transparent 4px 7px)}.tb-lab.pl{align-items:center;justify-content:center}.tb-lab.pl b{font-size:26px;font-weight:800}[data-lblbtn]{border:0;background:transparent;cursor:pointer}[data-lblbtn]:disabled{color:#B5B5AE!important;cursor:default!important}.tb-win-foot .tb-win-sec{background:#FFFFFF;color:#1B1B19;border:1px solid #D6D6D0;padding:0 16px}.tb-win-foot .tb-win-sec:hover{background:#F2F8F7}.tb-xl table{font-size:13px!important}.tb-xl th,.tb-xl td{padding:5px 10px!important}.tb-sellab{display:inline-flex;align-items:center;gap:6px;margin-left:12px;min-height:24px;padding:0 10px;border-radius:8px;border:1px solid #0F6E66;color:#0F6E66!important;font-size:13px;font-weight:600;text-decoration:none;vertical-align:middle}.tb-sellab svg{width:15px;height:15px}.tb-sellab[hidden]{display:none!important}' +
     '.tb-win-r{flex:1 1 auto;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;background:#EDEDE8}.tb-win-rh{padding:14px 18px 0;font-size:13px;font-weight:600;color:#5E5E58}.tb-prev{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 18px 24px;display:flex;flex-direction:column;align-items:center;gap:12px}' +
     '.tb-fld{display:flex;flex-direction:column;gap:6px;min-width:0}.tb-lbl{font-size:13px;font-weight:600;color:#5E5E58}.tb-in{min-height:44px;border:1px solid #D6D6D0;border-radius:10px;padding:0 12px;font:inherit;font-size:14px;background:#FFFFFF;width:100%;box-sizing:border-box;min-width:0}select.tb-in{-webkit-appearance:none;appearance:none;padding-right:40px;background:#FFFFFF url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%235E5E58\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6 9l6 6 6-6\'/%3E%3C/svg%3E") no-repeat right 14px center/16px 16px;cursor:pointer}' +
     '.tb-row2{display:flex;gap:10px}.tb-row2>*{flex:1 1 0}.tb-set{display:flex;flex-direction:column;gap:12px}.tb-hint{font-size:13px;color:#5E5E58}' +
@@ -441,7 +475,7 @@ class Component extends DCLogic {
     var k = keyOf(t, idx);
     t.setAttribute('data-tbk', k);
     var n = hr.cells.length;
-    if (!ST[k]) { var o = []; for (var i = 0; i < n; i++) o.push(i); ST[k] = { order: o, hidden: {}, sort: null }; }
+    if (!ST[k]) { var o = []; for (var i = 0; i < n; i++) o.push(i); ST[k] = { order: o, hidden: defHid(t), sort: null }; }
     return true;
   }
   function tag(t) {
@@ -593,10 +627,11 @@ class Component extends DCLogic {
       row.addEventListener('dragleave', function () { row.classList.remove('tb-over'); });
       row.addEventListener('drop', function (e) { e.preventDefault(); row.classList.remove('tb-over'); if (dragFrom === null || dragFrom === oi) return; var o = s.order.filter(function (x) { return x !== dragFrom; }); o.splice(o.indexOf(oi), 0, dragFrom); s.order = o; dragFrom = null; applyAll(); var b = btn; closeMenu(); openMenu(t, t.__gear || b); });
     });
+    var foot = D.createElement('div'); foot.style.cssText = 'position:sticky;bottom:-8px;margin:6px -8px -8px;padding:4px 8px 8px;background:#FFFFFF;border-top:1px solid #E4E4DF';
     var pid = t.getAttribute('data-paged');
     function setPer(n) { s.per = n; (W.__tblPer || (W.__tblPer = {}))[pid] = n; try { W.dispatchEvent(new CustomEvent('uchet-per', { detail: { id: pid, per: n } })); } catch (x) {} }
     if (pid) {
-      var h2 = D.createElement('h4'); h2.textContent = 'Строк на странице'; h2.style.marginTop = '10px'; menu.appendChild(h2);
+      var h2 = D.createElement('h4'); h2.textContent = 'Строк на странице'; h2.style.marginTop = '10px'; foot.appendChild(h2);
       var seg = D.createElement('div'); seg.className = 'tb-seg'; seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Строк на странице');
       [25, 50, 100].forEach(function (n) {
         var b = D.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('role', 'radio');
@@ -604,11 +639,11 @@ class Component extends DCLogic {
         b.addEventListener('click', function () { setPer(n); Array.prototype.forEach.call(seg.children, function (x) { var o = x === b; x.className = o ? 'on' : ''; x.setAttribute('aria-checked', o ? 'true' : 'false'); }); });
         seg.appendChild(b);
       });
-      menu.appendChild(seg);
+      foot.appendChild(seg);
     }
-    var rs = D.createElement('button'); rs.type = 'button'; rs.className = 'tb-reset'; rs.textContent = 'По умолчанию';
-    rs.addEventListener('click', function () { var o = []; for (var i = 0; i < s.order.length; i++) o.push(i); s.order = o; s.hidden = {}; s.sort = null; if (pid && s.per && s.per !== 50) setPer(50); applyAll(); closeMenu(); });
-    menu.appendChild(rs);
+    var rs = D.createElement('button'); rs.type = 'button'; rs.className = 'tb-reset'; rs.textContent = 'Вернуть исходный вид';
+    rs.addEventListener('click', function () { var o = []; for (var i = 0; i < s.order.length; i++) o.push(i); s.order = o; s.hidden = defHid(t); s.sort = null; if (pid && s.per && s.per !== 50) setPer(50); applyAll(); closeMenu(); });
+    foot.appendChild(rs); menu.appendChild(foot);
     D.body.appendChild(menu);
     var r = btn.getBoundingClientRect(), mw = 280;
     var left = Math.max(8, Math.min(r.right - mw, W.innerWidth - mw - 8)), top = r.bottom + 6;
@@ -632,6 +667,8 @@ class Component extends DCLogic {
     var count = n;
     if (bar) setTxt(bar.querySelector('[data-seltext]'), n ? (n === bs.length && bs.length > 1 ? 'Выбраны все на странице: ' + n : 'Выбрано: ' + n) + selSums(t, bs) : '');
     if (sn) { if (sn.hidden !== (count === 0)) sn.hidden = count === 0; setTxt(sn, String(count)); }
+    var lbb = sc.querySelector('[data-lblbtn][data-lblsel]'); if (lbb && lbb.disabled !== !n) lbb.disabled = !n;
+    var lbh = t.getAttribute('data-sel-labels'); if (bar && lbh) { var la = bar.querySelector('[data-sellab]'); if (!la) { la = D.createElement('a'); la.setAttribute('data-sellab', ''); la.className = 'tb-sellab'; la.href = lbh; la.title = 'Этикетки выбранных'; la.innerHTML = IC.tag + '<span>Этикетки</span>'; bar.appendChild(la); } if (la.hidden !== !n) la.hidden = !n; }
     t.__selN = count;
   }
   function placeBar(sc, bar) {
@@ -709,6 +746,7 @@ class Component extends DCLogic {
     'Отчёт': 'итоги, недостача и излишки', 'Инвентаризационная опись': 'все товары по местам', 'Сличительная ведомость (Инв-18)': 'официальная форма: расхождения',
     'Z-отчёт': 'итоги смены', 'Наличные за смену': 'внесения, изъятия, возвраты', 'Заказ': 'для покупателя', 'Лист сборки': 'для сборки на складе: места хранения', 'Карточка товара': 'фото, характеристики, цены, остатки', 'История товара': 'приходы, продажи, списания, изменения', 'Карточка покупателя': 'контакты и итоги', 'Покупки': 'все покупки покупателя', 'Условия акции': 'скидка, срок, каналы', 'Товары акции': 'список товаров со скидкой' };
   function esc(x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function defHid(t) { var h = {}; (t.getAttribute('data-hide') || '').split(',').forEach(function (x) { if (x) h[+x] = true; }); return h; }
   function tableData(t, onlySel) {
     if (!t) return { head: [], rows: [] };
     var hr = headRow(t), keep = [], head = [];
@@ -724,7 +762,13 @@ class Component extends DCLogic {
       if (/Позиц|Товар|Расхожд|Продаж|Покуп/.test(ht)) return t; if (!best && !/Истор/.test(ht)) best = t; }
     return best;
   }
-  function openShareWin(btn) {
+  function badgePin() {
+    var bg = D.createElement('div'); bg.className = 'tb-sheet-bg'; bg.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(27,27,25,.45);display:flex;align-items:center;justify-content:center;padding:24px';
+    bg.innerHTML = '<section role="dialog" aria-modal="true" aria-label="Подтверждение" style="width:420px;max-width:100%;box-sizing:border-box;padding:26px;border-radius:16px;background:#FFFFFF;color:#1B1B19;display:flex;flex-direction:column;gap:14px;font-family:Inter,system-ui,sans-serif"><h2 style="margin:0;font-size:21px">Выпустить новые бейджи?</h2><span style="font-size:15px;color:#3F3F3A;line-height:1.5">Прежние бейджи сразу перестанут работать.</span><span style="font-size:14px;color:#3F3F3A;text-align:center">Отсканируйте свой бейдж или введите PIN-код</span><input type="password" inputmode="numeric" maxlength="4" aria-label="PIN-код" placeholder="• • • •" style="align-self:center;width:180px;min-height:52px;border-radius:12px;border:1px solid #D6D6D0;text-align:center;font:inherit;font-size:24px;letter-spacing:.4em"><div style="display:flex;gap:10px"><button type="button" style="flex:1;min-height:48px;border:0;border-radius:10px;background:#EDEDE8;font:inherit;font-weight:600">Отмена</button><button type="button" style="flex:1;min-height:48px;border:0;border-radius:10px;background:#0F6E66;color:#FFFFFF;font:inherit;font-weight:700">Печать</button></div></section>';
+    var bs = bg.querySelectorAll('button'); bs[0].addEventListener('click', function () { bg.remove(); }); bs[1].addEventListener('click', function () { bg.remove(); toast('Открыто окно печати системы'); });
+    D.body.appendChild(bg);
+  }
+  function openShareWin(btn, startLab) {
     closeShare(); closeMenu(); closePlus(null);
     var rec = btn.hasAttribute('data-share-record'), sc = scopeOf(btn);
     var h1 = sc.querySelector('h1'), title = btn.getAttribute('data-share-title') || (h1 ? h1.textContent.trim() : 'Документ'), sub = '';
@@ -746,22 +790,23 @@ class Component extends DCLogic {
       if (tableByHead(/^История/)) items.push({ label: 'История изменений', kind: 'table', re: /^История/, on: false });
     }
     if (btn.hasAttribute('data-share-photos')) items.push({ label: parts.length ? 'Фото товара' : 'Фото товаров', kind: 'photos', on: false });
+    var LBL = btn.getAttribute('data-share-labels'); if (LBL) items.push({ label: LBL === 'badges' ? (rec ? 'Бейдж сотрудника' : 'Бейджи сотрудников') : LBL === 'places' ? 'Метки мест хранения' : 'Этикетки товаров', kind: 'labels', on: false, desc: LBL === 'badges' ? 'название магазина, имя, должность и штрихкод' : LBL === 'places' ? 'код места и штрихкод — на полку или ячейку' : 'штрихкод, размер и цена — на каждую пару' });
     var on = function () { return items.filter(function (x) { return x.on; }); };
     var forms_on = function () { return on().filter(function (x) { return x.kind === 'form'; }); };
     var TAPE = /^(Чек|Копия чека|Z-отчёт|Наличные за смену)$/;
     var tape = function () { var f = forms_on(); return f.length > 0 && f.every(function (x) { return TAPE.test(x.label); }); };
-    var st = { out: 'print', ftype: 'pdf', copies: 1, orient: 'Книжная', margin: 'norm', logo: true, sign: true };
+    var st = { lab: !!startLab && !!btn.getAttribute('data-share-labels'), lq: 'doc', kind: '', out: 'print', ftype: 'pdf', copies: 1, orient: 'Книжная', margin: 'norm', logo: true, sign: true };
     var outs = [['print', 'Печать', IC.print], ['save', 'Сохранить как', IC.pdf]]; if (wa) outs.push(['wa', 'WhatsApp', IC.wa]);
     var signable = function () { return forms_on().some(function (x) { return /Приход|ордер|Акт|опис|ведомост|Отчёт|Лист сборки/.test(x.label); }); };
-    var isX = function () { return st.out === 'save' && st.ftype === 'xls'; };
+    var isX = function () { return st.ftype === 'xls'; };
     var d = new Date(), ds = ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
     var fbase = function () { var f = forms_on()[0]; return (rec ? (!f || f.label === (forms[0] || title) ? title : f.label + ' ' + title) : title + ' ' + ds).replace(/[«»"№(),]/g, '').replace(/\s+/g, '_').replace(/_+/g, '_'); };
     var bg = D.createElement('div'); bg.className = 'tb-sheet-bg tb-win-bg';
-    var w = D.createElement('div'); w.className = 'tb-win'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', 'Поделиться');
+    var w = D.createElement('div'); w.className = 'tb-win'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', 'Печать и экспорт');
     w.innerHTML = '<div class="tb-win-l"><div class="tb-sh-head"><span class="tb-sh-doc" aria-hidden="true">' + IC.doc + '</span><span class="tb-sh-t"><b></b><span></span></span><button type="button" class="tb-sh-x" aria-label="Закрыть">×</button></div>' +
-      '<div class="tb-win-body"></div><div class="tb-win-foot"><button type="button" class="tb-win-cancel">Отмена</button><button type="button" class="tb-win-go"></button></div></div><div class="tb-win-r"><div class="tb-win-rh">Предварительный просмотр</div><div class="tb-prev"></div></div>';
+      '<div class="tb-win-body"></div></div><div class="tb-win-r"><div class="tb-win-rh">Предварительный просмотр</div><div class="tb-prev"></div><div class="tb-win-foot"><button type="button" class="tb-win-cancel">Отмена</button><span style="flex:1 1 auto"></span><button type="button" class="tb-win-go" data-act="go">Печать</button></div></div>';
     w.querySelector('.tb-sh-t b').textContent = title; w.querySelector('.tb-sh-t span').textContent = sub;
-    var body = w.querySelector('.tb-win-body'), prev = w.querySelector('.tb-prev'), go = w.querySelector('.tb-win-go');
+    var body = w.querySelector('.tb-win-body'), prev = w.querySelector('.tb-prev');
     function seg(label, list, cur, cb) { var g = D.createElement('div'); g.className = 'tb-fld'; g.innerHTML = '<span class="tb-lbl"></span><div class="tb-seg2" role="radiogroup"></div>'; g.querySelector('.tb-lbl').textContent = label; g.querySelector('[role]').setAttribute('aria-label', label);
       list.forEach(function (it) { var b = D.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); var v = it[0]; b.setAttribute('aria-checked', v === cur ? 'true' : 'false'); if (v === cur) b.className = 'on';
         b.innerHTML = (it[2] ? '<i aria-hidden="true">' + it[2] + '</i>' : '') + '<span></span>'; b.querySelector('span').textContent = it[1];
@@ -770,30 +815,58 @@ class Component extends DCLogic {
     function chk(label, key) { var g = D.createElement('label'); g.className = 'tb-chk'; var i = D.createElement('input'); i.type = 'checkbox'; i.checked = !!st[key]; i.addEventListener('change', function () { st[key] = i.checked; draw(); }); g.appendChild(i); var sp = D.createElement('span'); sp.textContent = label; g.appendChild(sp); return g; }
     function draw() {
       body.innerHTML = '';
-      body.appendChild(seg('Вывод', outs.map(function (o) { return [o[0], o[1], o[2]]; }), st.out, function (v) { st.out = v; draw(); }));
-      if (items.length) {
-        var pg = D.createElement('div'); pg.className = 'tb-fld'; pg.innerHTML = '<span class="tb-lbl">Состав</span>';
-        items.forEach(function (it) { var l = D.createElement('label'); l.className = 'tb-chk tb-chk2'; var i = D.createElement('input'); i.type = 'checkbox'; i.checked = it.on; if (it.fixed) i.disabled = true;
-          i.addEventListener('change', function () { it.on = i.checked; if (it.kind === 'form' && !forms_on().length) { it.on = true; i.checked = true; } draw(); });
-          l.appendChild(i); var sp = D.createElement('span'); sp.innerHTML = '<b></b>' + (it.desc ? '<small></small>' : ''); sp.querySelector('b').textContent = it.label; if (it.desc) sp.querySelector('small').textContent = it.desc; l.appendChild(sp); pg.appendChild(l); });
-        body.appendChild(pg);
+      var SHI = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7.5 7.5 12 3l4.5 4.5"></path><path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2"></path></svg>';
+      if (['print', 'save', 'share'].indexOf(st.out) < 0) st.out = 'print';
+      var bdg = st.lab && LBL === 'badges'; if (bdg) st.out = 'print';
+      body.appendChild(seg('Вывод', bdg ? [['print', 'Печать', IC.print]] : [['print', 'Печать', IC.print], ['save', 'Сохранить', IC.pdf], ['share', 'Поделиться', SHI]], st.out, function (v) { st.out = v; draw(); }));
+      if (st.out === 'print') st.ftype = 'pdf';
+      var gbtn = w.querySelector('[data-act=go]'); if (gbtn) gbtn.textContent = { print: 'Печать', save: 'Сохранить', share: 'Поделиться' }[st.out];
+      var pg = D.createElement('div'); pg.className = 'tb-fld'; pg.innerHTML = '<span class="tb-lbl">Печатная форма</span>';
+      var fs = items.filter(function (x) { return x.kind === 'form'; }), ex = items.filter(function (x) { return x.kind !== 'form' && x.kind !== 'labels'; }), lab = items.filter(function (x) { return x.kind === 'labels'; })[0];
+      var vis = lt && lt.tBodies[0] ? Array.prototype.filter.call(lt.tBodies[0].rows, function (tr) { return tr.style.display !== 'none'; }).length : 0;
+      function radio(label, desc, checked, pick) { var l = D.createElement('label'); l.className = 'tb-chk tb-chk2'; var i = D.createElement('input'); i.type = 'radio'; i.name = 'tbform'; i.checked = checked; i.addEventListener('change', pick); l.appendChild(i); var sp = D.createElement('span'); sp.innerHTML = '<b></b>' + (desc ? '<small></small>' : ''); sp.querySelector('b').textContent = label; if (desc) sp.querySelector('small').textContent = desc; l.appendChild(sp); pg.appendChild(l); }
+      if (!rec) radio(n ? 'Таблица — выбранные строки' : 'Таблица как на экране', (n ? 'строк: ' + n : 'строк: ' + vis) + ' · столбцов: ' + tableData(lt, false).head.length + ' — столбцы (⚙), фильтры, поиск и сортировка как сейчас', !st.lab, function () { st.lab = false; draw(); });
+      fs.forEach(function (it) { radio(it.label, it.desc, !st.lab && it.on, function () { st.lab = false; fs.forEach(function (x) { x.on = x === it; }); draw(); }); });
+      if (rec && lab && !fs.length) radio('Карточка', 'основные данные и выбранные части', !st.lab, function () { st.lab = false; draw(); });
+      if (lab) radio(lab.label, lab.desc, !!st.lab, function () { st.lab = true; draw(); });
+      if (ex.length && !st.lab) { var ah = D.createElement('span'); ah.className = 'tb-lbl'; ah.style.marginTop = '6px'; ah.textContent = fs.length ? 'Добавить' : 'Части'; pg.appendChild(ah);
+        ex.forEach(function (it) { var l = D.createElement('label'); l.className = 'tb-chk tb-chk2'; var i = D.createElement('input'); i.type = 'checkbox'; i.checked = it.on; if (it.fixed) i.disabled = true;
+          i.addEventListener('change', function () { it.on = i.checked; draw(); });
+          l.appendChild(i); var sp = D.createElement('span'); sp.innerHTML = '<b></b>'; sp.querySelector('b').textContent = it.label; l.appendChild(sp); pg.appendChild(l); }); }
+      body.appendChild(pg);
+      var h = D.createElement('span'); h.className = 'tb-hint';
+      if (st.lab) {
+        var kinds = LBL === 'places' ? [['Метка полки', '58 × 40', 'код места крупно и штрихкод'], ['Крупная метка', '100 × 70', 'для стеллажа издалека']] : [['Классика', '58 × 40', 'название, артикул, размер, цена, штрихкод'], ['Крупная цена', '58 × 40', 'цена крупно'], ['На коробку', '58 × 40', 'размер и место крупно'], ['Акция', '58 × 40', 'старая цена зачёркнута'], ['Образец на витрину', '58 × 60', 'материал, размеры в наличии'], ['С названием магазина', '58 × 60', 'название магазина сверху'], ['Компактная', '40 × 30', 'размер, цена, штрихкод'], ['Мини', '40 × 25', 'размер и штрихкод']];
+        if (!st.kind) st.kind = kinds[0][0];
+        var kg = D.createElement('div'); kg.className = 'tb-fld'; kg.innerHTML = '<span class="tb-lbl">Вид этикетки</span><div class="tb-kinds" role="radiogroup" aria-label="Вид этикетки"></div>';
+        kinds.forEach(function (k) { var ok = k[1] === '58 × 40', b = D.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', st.kind === k[0] ? 'true' : 'false'); if (st.kind === k[0]) b.className = 'on'; if (!ok) { b.disabled = true; b.title = 'Не подходит к бумаге 58 × 40 мм — сменить бумагу: «Настройки › Печать»'; }
+          b.innerHTML = '<b></b><i></i><small></small>'; b.querySelector('b').textContent = k[0]; b.querySelector('i').textContent = k[1] + ' мм'; b.querySelector('small').textContent = k[2];
+          b.addEventListener('click', function () { st.kind = k[0]; draw(); }); kg.querySelector('[role]').appendChild(b); });
+        if (!bdg) body.appendChild(kg);
+        if (LBL !== 'places' && btn.getAttribute('data-share-labels-qty') === 'doc') body.appendChild(seg('Количество этикеток', [['doc', 'По количеству в документе'], ['one', 'По одной на размер']], st.lq, function (v) { st.lq = v; draw(); }));
+        var base = rec ? tableData(recTable(sc), false).rows.length : (n || vis); st.lcnt = Math.max(1, base * (st.lq === 'doc' && btn.getAttribute('data-share-labels-qty') === 'doc' ? 2 : 1));
+        h.textContent = 'К печати: ' + st.lcnt + ' ' + (LBL === 'places' ? 'меток' : 'этикеток') + '. Бумага: термолента 58 × 40 мм · принтер этикеток — «Настройки › Печать». Поля на этикетке — там же, для каждого вида.';
+        if (bdg) { st.lcnt = rec ? 1 : (n || vis); h.textContent = 'Будет выпущено новых бейджей: ' + st.lcnt + '. Прежние бейджи этих сотрудников сразу перестанут работать. Бумага: термолента 58 × 40 мм.'; h.style.cssText = 'padding:12px;border-radius:10px;background:#FDF1E4;color:#8A4208;font-weight:600'; }
+      } else {
+        if (!tape() && !noxls && st.out !== 'print') body.appendChild(seg('Формат', [['pdf', 'PDF', IC.pdf], ['xls', 'Excel', IC.xls]], st.ftype, function (v) { st.ftype = v; draw(); }));
+        var cols = (rec ? tableData(recTable(sc), false) : tableData(lt, n > 0)).head.length;
+        st.orient = cols > 7 ? 'Альбомная' : 'Книжная';
+        h.textContent = tape() ? 'Лента 80 мм, чековый принтер — «Настройки › Печать». Принтер и копии — в окне печати системы.'
+          : isX() ? (rec ? 'Каждая часть — отдельным листом. Числа — числами, итоги — формулами.' : 'Один лист: столбцы и порядок как в таблице, числа — числами, итоги — формулами.')
+          : 'Ориентация выбрана сама: ' + st.orient.toLowerCase() + ' (столбцов: ' + cols + '). Поля — из «Настройки › Печать». Принтер и копии — в окне печати системы.';
       }
-      var set = D.createElement('div'); set.className = 'tb-set'; body.appendChild(set);
-      var paper = function () { return tape() ? ['Лента 80 мм', 'Лента 58 мм'] : ['А4', 'А5']; };
-      if (st.out === 'print') {
-        set.appendChild(inp('Принтер', tape() ? ['Принтер чеков · XPrinter 80 мм', 'Принтер А4 · HP LaserJet'] : ['Принтер А4 · HP LaserJet', 'Принтер чеков · XPrinter 80 мм'], 'select'));
-        var row = D.createElement('div'); row.className = 'tb-row2'; row.appendChild(inp('Копии', st.copies, 'number')); row.appendChild(inp('Формат', paper(), 'select')); set.appendChild(row);
-      } else if (st.out === 'save') {
-        if (!noxls) set.appendChild(seg('Тип файла', [['pdf', 'PDF'], ['xls', 'Excel']], st.ftype, function (v) { st.ftype = v; draw(); }));
-        set.appendChild(inp('Имя файла', fbase() + (isX() ? '.xlsx' : '.pdf')));
-        if (!isX()) set.appendChild(inp('Формат', paper(), 'select'));
-      } else if (st.out === 'wa') { set.appendChild(inp('Кому — номер WhatsApp ' + wa, '+7 701 234 56 78', 'tel')); var nt = D.createElement('span'); nt.className = 'tb-hint'; nt.textContent = 'Уйдёт файлом PDF с коротким сообщением.'; set.appendChild(nt); }
-      if (!isX() && !tape()) { set.appendChild(seg('Ориентация', [['Книжная', 'Книжная'], ['Альбомная', 'Альбомная']], st.orient, function (v) { st.orient = v; draw(); })); set.appendChild(seg('Поля', [['norm', 'Обычные'], ['narrow', 'Узкие'], ['bind', 'Для подшивки']], st.margin, function (v) { st.margin = v; draw(); })); var mh = D.createElement('span'); mh.className = 'tb-hint'; mh.textContent = { norm: '20 мм со всех сторон', narrow: '10 мм со всех сторон — больше строк на листе', bind: 'слева 30 мм, справа 10 мм, сверху и снизу 20 мм' }[st.margin]; set.appendChild(mh); set.appendChild(chk('Логотип и реквизиты магазина', 'logo')); if (signable()) set.appendChild(chk('Строки для подписей', 'sign')); }
-      if (isX()) { var h = D.createElement('span'); h.className = 'tb-hint'; h.textContent = rec ? 'Каждая отмеченная часть — отдельным листом.' : 'Столбцы и порядок — как сейчас в таблице (⚙).'; set.appendChild(h); }
-      var acts = sc.querySelectorAll('[data-share-act]');
-      if (acts.length) { var also = D.createElement('div'); also.className = 'tb-also'; also.innerHTML = '<span class="tb-lbl">Также</span>'; Array.prototype.forEach.call(acts, function (el) { var b = D.createElement('button'); b.type = 'button'; b.innerHTML = '<i aria-hidden="true">' + IC.tag + '</i><span></span>'; b.querySelector('span').textContent = el.getAttribute('data-share-act') + ' ›'; b.addEventListener('click', function () { closeShare(); el.click(); }); also.appendChild(b); }); body.appendChild(also); }
-      go.textContent = st.out === 'print' ? 'Печать' : st.out === 'wa' ? 'Отправить' : isX() ? 'Сохранить Excel' : 'Сохранить PDF';
+      body.appendChild(h);
       drawPrev();
+    }
+    function labPrev() {
+      var rows = rec ? tableData(recTable(sc), false).rows : tableData(lt, n > 0).rows, out = [], k = 0;
+      if (LBL === 'badges') { var bt = tableData(lt, n > 0), pi = bt.head.indexOf('Должность'), who = rec ? [[title, sub.split(' · ')[0]]] : bt.rows.map(function (x) { var po = pi >= 0 ? x[pi] : '', ri = bt.head.indexOf('Роль'); return [x[0], po && po !== '—' ? po : ri >= 0 ? x[ri] : '']; });
+        return '<div class="tb-labs">' + who.slice(0, 12).map(function (x) { return '<div class="tb-lab"><small>[НАЗВАНИЕ МАГАЗИНА]</small><b style="font-size:20px">' + esc(x[0].split(' ')[0]) + '</b><small>' + esc(x[1]) + '</small><span class="bc"></span></div>'; }).join('') + '</div>'; }
+      if (!rows.length) rows = [[title]];
+      for (var r = 0; r < rows.length && out.length < 12; r++) { var nm = String(rows[r][0] || title).split(' · ')[0], c = LBL === 'places' ? nm : nm.slice(0, 30);
+        out.push(LBL === 'places' ? '<div class="tb-lab pl"><b>' + esc(c) + '</b><span class="bc"></span><small>место хранения</small></div>'
+          : '<div class="tb-lab"><small>[НАЗВАНИЕ МАГАЗИНА]</small><b>' + esc(c) + '</b><div class="ln"><span class="sz">' + (37 + (r % 4)) + '</span><span class="pr">' + (st.kind === 'Акция' ? '<s>28 000</s> ' : '') + '24 000 ₸</span></div><span class="bc"></span></div>'); }
+      return '<div class="tb-labs">' + out.join('') + '</div>';
     }
     function tbl(dd) { return dd.rows.length ? '<table><tr>' + dd.head.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>' + dd.rows.map(function (r) { return '<tr>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' : '<p class="sb">Нет строк</p>'; }
     function xl(name, dd, first) { var L = 'ABCDEFGHIJKL'; return '<div class="tb-xl"><div class="tb-xl-n">Лист «' + esc(name) + '»</div><table><tr><th></th>' + dd.head.map(function (c, i) { return '<th>' + L[i] + '</th>'; }).join('') + '</tr>' + (first ? '<tr><td class="n">1</td><td colspan="' + Math.max(1, dd.head.length) + '"><b>' + esc(title) + '</b>' + (sub ? ' · ' + esc(sub) : '') + '</td></tr>' : '') + '<tr><td class="n">' + (first ? 2 : 1) + '</td>' + dd.head.map(function (c) { return '<td><b>' + esc(c) + '</b></td>'; }).join('') + '</tr>' + dd.rows.map(function (r, i) { return '<tr><td class="n">' + (i + (first ? 3 : 2)) + '</td>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>'; }
@@ -802,7 +875,7 @@ class Component extends DCLogic {
       var off = formLabel && /З-1|Инв-18|опись/.test(formLabel);
       return '<div class="tb-a4' + (st.orient === 'Альбомная' ? ' land' : '') + '">' + (st.logo ? '<div class="hd"><span class="lg">Лого</span><span><b>[НАЗВАНИЕ МАГАЗИНА]</b><br>ИИН/БИН ____________ · г. [ГОРОД]</span></div>' : '') +
         (off ? '<div class="fm">Приложение к приказу Министра финансов РК от 20.12.2012 № 562 · Форма ' + esc((formLabel.match(/З-1|Инв-18/) || ['Инв-3'])[0]) + '</div>' : '') + inner + '<div class="pg" style="margin-top:auto">' + ds + '</div></div>'; }
-    function drawPrev() {
+    function drawPrev() { if (st.lab) { prev.innerHTML = labPrev(); return; }
       var html = '', main = rec ? tableData(recTable(sc), false) : tableData(lt, n > 0), extra = '';
       on().forEach(function (it) { if (it.kind === 'table') it.d = tableData(tableByHead(it.re), false); });
       var tabs = on().filter(function (it) { return it.kind === 'table'; }), ph = on().some(function (it) { return it.kind === 'photos'; });
@@ -828,13 +901,14 @@ class Component extends DCLogic {
       var MG = { norm: [20, 20, 20, 20], narrow: [10, 10, 10, 10], bind: [20, 10, 20, 30] }[st.margin || 'norm'];
       Array.prototype.forEach.call(prev.querySelectorAll('.tb-a4'), function (pgEl) { var k = pgEl.offsetWidth / (st.orient === 'Альбомная' ? 297 : 210); if (k > 0) pgEl.style.padding = MG.map(function (m) { return Math.round(m * k) + 'px'; }).join(' '); });
     }
-    go.addEventListener('click', function () { var m = { print: 'Отправлено на печать: ', save: 'Сохранено: ', wa: 'Отправлено в WhatsApp: ' }[st.out]; var nm = st.out === 'save' ? fbase() + (isX() ? '.xlsx' : '.pdf') : on().map(function (x) { return x.label; }).join(', ') || title; closeShare(); toast(m + nm); });
+    Array.prototype.forEach.call(w.querySelectorAll('[data-act]'), function (b) { b.addEventListener('click', function () { var a = b.getAttribute('data-act'); if (a === 'go') a = st.out; if (st.lab && LBL === 'badges') { closeShare(); badgePin(); return; } var nm = (st.lab ? (LBL === 'places' ? 'Метки_' : 'Этикетки_') + ds : fbase()) + (isX() && !st.lab ? '.xlsx' : '.pdf'); closeShare(); toast(a === 'print' ? (tape() ? 'Чек отправлен на чековый принтер' : 'Открыто окно печати системы') : a === 'share' ? 'Открыто меню «Поделиться» системы: ' + nm : 'Открыто окно «Сохранить» системы: ' + nm); }); });
     w.querySelector('.tb-win-cancel').addEventListener('click', closeShare); w.querySelector('.tb-sh-x').addEventListener('click', closeShare);
     bg.addEventListener('mousedown', function (e) { if (e.target === bg) closeShare(); });
     bg.appendChild(w); D.body.appendChild(bg); sheet = bg; draw();
     var f0 = body.querySelector('button'); if (f0) f0.focus();
   }
   D.addEventListener('click', function (e) {
+    var lbx = e.target.closest && e.target.closest('[data-lblbtn]'); if (lbx) { e.preventDefault(); if (lbx.disabled) return; var sbx = scopeOf(lbx).querySelector('[data-share-labels]'); if (sbx) openShareWin(sbx, true); return; }
     var b = e.target.closest && e.target.closest('[data-share]'); if (!b) return;
     e.preventDefault(); openShareWin(b);
   });
@@ -887,7 +961,7 @@ class Component extends DCLogic {
           style: 'min-width:52px;min-height:42px;padding:0 10px;border-radius:8px;font:inherit;font-weight:700;' + (none ? 'border:1px solid #E4E4DF;background:#F6F6F3;color:#8A8A84;text-decoration:line-through;' : 'border:1px solid #0F6E66;background:#E3F1EF;color:#0A4F49;cursor:pointer;') };
       }) };
     });
-    var pays = [['cash','Наличные','F9'],['card','Карта','F10'],['mixed','Смешанная','F11']].map(function (p) {
+    var pays = [['cash','Наличные','F9'],['card','Карта','F10'],['qr','QR',''],['mixed','Смешанная','F11']].map(function (p) {
       var on = p[0] === st.pay;
       return { label: p[1], key: p[2], on: on ? 'true' : 'false', pick: function () { self.setState({ pay: p[0] }); },
         style: 'display:flex;justify-content:center;align-items:center;min-height:52px;padding:0 6px;border-radius:10px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;' + (on ? 'background:#E3F1EF;color:#0A4F49;border:2px solid #0F6E66;' : 'background:#FFFFFF;color:#1B1B19;border:1px solid #D6D6D0;') };
@@ -940,7 +1014,7 @@ class Component extends DCLogic {
     return {
       onShift: st.onShift.map(function (w) { return { name: w[0], note: w[1] }; }),
       addBadge: function () { var names = st.onShift.map(function (w) { return w[0]; }); var nx = ['Айгерим', 'Дана', 'Михаил'].filter(function (n) { return names.indexOf(n) < 0; })[0]; if (nx) self.setState({ onShift: st.onShift.concat([[nx, '09:58 · бейдж']]) }); },
-      shiftClosed: st.shift === 'closed', showUi: true, openClose: open('close'),
+      shiftClosed: st.shift === 'closed', showUi: true, openClose: open('close'), kMenuOn: !!st.kmenu, kMenuAria: st.kmenu ? 'true' : 'false', toggleKMenu: function () { self.setState({ kmenu: !st.kmenu }); }, closeKMenu: function () { self.setState({ kmenu: false }); }, kMenuKey: function (e) { if (e && e.key === 'Escape') self.setState({ kmenu: false }); }, menuCrew: function () { self.setState({ kmenu: false, modal: 'crew', crewAsk: '' }); }, menuClose: function () { self.setState({ kmenu: false, modal: 'close' }); }, menuReport: function () { self.setState({ kmenu: false, modal: 'report' }); }, showReport: st.modal === 'report', stopProp: function (e) { if (e && e.stopPropagation) e.stopPropagation(); }, shiftNo: st.shift === 'open' ? 'Смена № 4 с 10:00' : 'Смена закрыта', shiftCash: st.shift === 'open' ? 'В кассе ' + self.fmt(st.cash) : 'Откройте смену, чтобы продавать',
       shiftText: st.shift === 'open' ? 'Смена с 10:00 · в кассе ' + self.fmt(st.cash) : 'Смена закрыта',
       shiftOpen: st.shift === 'open',
       crewText: st.crew.filter(function (w) { return !w.to; }).map(function (w) { return w.name; }).join(', ') || 'никого',
@@ -973,7 +1047,7 @@ class Component extends DCLogic {
       payLabel: (ret ? 'Вернуть ' : 'Оплатить ') + self.fmt(total),
       payBtnStyle: 'display:flex;justify-content:center;align-items:center;gap:10px;min-height:76px;border-radius:12px;border:0;font:inherit;font-size:22px;font-weight:800;cursor:pointer;color:#FFFFFF;background:' + accent + ';',
       barStyle: 'flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:10px 14px;color:#FFFFFF;background:' + accent + ';',
-      modeTitle: ret ? 'РМК · ВОЗВРАТ' : 'РМК · ПРОДАЖА',
+      modeTitle: ret ? 'Касса · Возврат' : 'Касса',
       toast: st.toast, hasToast: !!st.toast,
       hist: hist, rc: rc, showReceipt: st.modal === 'receipt', backToHistory: function () { self.setState({ modal: 'history' }); },
       custNone: st.cust !== 'ok', custMiss: st.cust === 'miss', custOk: st.cust === 'ok', custNoneAll: st.cust !== 'ok',
@@ -1005,6 +1079,9 @@ renderVals() {
     if (a.k === 'hide') r['uiS_' + i] = (st.uiH || {})[i] ? 'display:none;' : a.style;
     if (a.k === 'panel') r['uiPv_' + i] = st.uiP === i; });
   var c = st.uiC != null ? A[st.uiC] : null, p = st.uiP != null ? A[st.uiP] : null;
+  var pay0 = r.pay; r.payDo = function () { pay0(); self.setState({ modal: '', pay: 'card' }); };
+  r.pay = function () { if (st.pay === 'qr' && st.mode !== 'return' && (st.lines || []).length) self.setState({ modal: 'ask' }); else pay0(); };
+  r.askOn = st.modal === 'ask'; r.askNo = function () { self.setState({ modal: '' }); }; r.mixNo = function () { self.setState({ pay: 'card' }); };
   r.uiToastOn = !!st.uiT; r.uiToast = st.uiT || '';
   r.uiConfOn = !!c; r.uiConfTitle = c ? c.title : ''; r.uiConfText = c ? c.text : ''; r.uiConfPin = c ? !!c.pin : false; r.uiConfOk = c ? (c.ok || 'Подтвердить') : '';
   r.uiConfBtn = 'flex:1 1 0;min-height:48px;border-radius:10px;border:0;font:inherit;font-size:15px;font-weight:700;cursor:pointer;color:#FFFFFF;background:' + (c && c.danger ? '#B4431F' : '#0F6E66') + ';';

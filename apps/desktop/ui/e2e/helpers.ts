@@ -117,9 +117,40 @@ async function pageCss(page: Page): Promise<string> {
   );
 }
 
-/** Снимок того, что уходит в печать: элемент `.uk-print-area` в режиме печати, `dotsPerMm` точек на мм. */
-export async function printShot(page: Page, selector: string, path: string, dotsPerMm: number): Promise<Buffer> {
-  const html = await page.locator(selector).first().evaluate((el) => el.outerHTML);
+/** Окно «Печать и экспорт» документа или карточки, сразу на форме «Этикетки товаров» (ADR-0049). */
+export async function openLabels(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Этикетки товаров" }).check();
+  return dialog;
+}
+
+/** После проведения прихода окно открывается само на этикетках («Спрашивать»); тесту они не нужны — закрыть. */
+export async function skipLabels(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radio", { name: "Этикетки товаров" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+}
+
+/** «Печать» в открытом окне: возвращает то, что ушло на принтер, — блок `.uk-print-area` вместе с размером страницы. */
+export async function printHtml(page: Page): Promise<string> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __printed: string };
+    w.__printed = "";
+    window.print = () => {
+      w.__printed = document.querySelector(".uk-print-area")?.outerHTML ?? "";
+    };
+  });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Печать", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: string }).__printed)).not.toBe("");
+  return page.evaluate(() => (window as unknown as { __printed: string }).__printed);
+}
+
+/** Снимок печати: первый элемент `selector` из `printHtml` в режиме печати, `dotsPerMm` точек на мм. */
+export async function printShot(page: Page, html: string, selector: string, path: string, dotsPerMm: number) {
   const css = await pageCss(page);
   const browser = page.context().browser();
   if (!browser) throw new Error("нет браузера для снимка печати");
@@ -132,7 +163,7 @@ export async function printShot(page: Page, selector: string, path: string, dots
   await tmp.route(url, (r) =>
     r.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: `<html><head><style>${css}</style></head><body style="margin:0;background:#fff"><div class="uk-print-area uk-print-area--thermal" style="display:block;position:static">${html}</div></body></html>`,
+      body: `<html><head><style>${css}</style></head><body style="margin:0;background:#fff">${html}</body></html>`,
     }),
   );
   await tmp.goto(url);
@@ -140,35 +171,7 @@ export async function printShot(page: Page, selector: string, path: string, dots
   // Снимок с запасным шрифтом — не печать программы: проверка, что Inter загружен.
   const inter = await tmp.evaluate(() => [...document.fonts].some((f) => f.family.replace(/"/g, "") === "Inter" && f.status === "loaded"));
   if (!inter) throw new Error("снимок печати: шрифт Inter не загрузился");
-  const shot = await tmp.locator(".uk-print-area > *").first().screenshot({ path, animations: "disabled" });
-  await tmp.close();
-  return shot;
-}
-
-/**
- * Пара этикетки «превью в макете | то, что уходит в печать» (ADR-0025): превью макета — 5 px на мм
- * (`docs/mockups/Labels/preview-<вид>.png`), печать — в том же масштабе. Нет снимка макета — только печать.
- */
-export async function labelPair(page: Page, kind: string, title: string, w: number, h: number, print: Buffer) {
-  if (!SHOTS) return;
-  const { readFileSync, existsSync, mkdirSync } = await import("node:fs");
-  const file = `../../../docs/mockups/Labels/preview-${kind}.png`;
-  if (!existsSync(file)) return;
-  const mock = readFileSync(file);
-  const browser = page.context().browser();
-  if (!browser) throw new Error("нет браузера для пары снимков");
-  mkdirSync("e2e/screenshots/pairs/Labels", { recursive: true });
-  const img = (b: Buffer) => `data:image/png;base64,${b.toString("base64")}`;
-  const mw = mock.readUInt32BE(16);
-  const mh = mock.readUInt32BE(20);
-  const tmp = await browser.newPage();
-  await tmp.setContent(
-    `<body style="margin:0;background:#3a3a36;font:600 15px system-ui;color:#fff">
-      <div style="padding:10px 16px">${title} · ${w} × ${h} мм · слева превью в макете, справа печать (5 px на мм)</div>
-      <div style="display:flex;gap:24px;align-items:flex-start;padding:0 16px 16px"><img src="${img(mock)}" width="${mw}" height="${mh}" style="background:#fff"><img src="${img(print)}" width="${w * 5}" height="${h * 5}" style="background:#fff;outline:1px dashed #999"></div>
-    </body>`,
-  );
-  await tmp.screenshot({ path: `e2e/screenshots/pairs/Labels/${kind}.png`, fullPage: true });
+  await tmp.locator(selector).first().screenshot({ path, animations: "disabled" });
   await tmp.close();
 }
 

@@ -353,7 +353,7 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-a4__logo { width: 34px; height: 20px; border-radius: var(--radius); background: var(--accent); color: var(--paper); font-size: var(--paper-text-7); display: flex; align-items: center; justify-content: center; }
 .uk-a4 h3 { margin: 8px 0 0; font-size: var(--paper-text-13); }
 .uk-a4__official { text-align: right; font-size: var(--paper-text-8); }
-.uk-a4__photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.uk-a4__photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .uk-a4__photos figure { margin: 0; break-inside: avoid; }
 .uk-a4__photos img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--paper-line); }
 .uk-a4__photos figcaption { margin-top: 4px; font-size: var(--paper-text-8); }
