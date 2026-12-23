@@ -16,6 +16,10 @@ const API_BASE = (process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(
 const ORIGIN = "http://tauri.localhost";
 const TEST = "Имитация отсутствия связи";
 
+// Адрес окна программы в Windows — настоящей загрузкой с сервера интерфейса, а не подменой ответа: у подменённой
+// страницы Chromium не знает, что она с этого же компьютера, и не пускает её к 127.0.0.1.
+test.use({ launchOptions: { args: ["--host-resolver-rules=MAP tauri.localhost:80 127.0.0.1:4173"] } });
+
 type Program = { page: Page; pc: string; close: () => Promise<void> };
 
 /** Запуск программы: сервер ПК (порт каждый раз новый), затем окно. Закрытие — окно, затем вход сервера ПК. */
@@ -46,9 +50,9 @@ async function start(context: BrowserContext, data: string): Promise<Program> {
       invoke: (cmd: string, args: Record<string, string | null> = {}) => Promise.resolve(commands[cmd]?.(args) ?? null),
     };
   }, pc);
-  await page.route(`${ORIGIN}/**`, async (route) => {
-    await route.fulfill({ response: await route.fetch({ url: route.request().url().replace(ORIGIN, "http://127.0.0.1:4173") }) });
-  });
+  // Причина отказа браузера (CORS, CSP, доступ к локальной сети) — в вывод теста.
+  page.on("console", (m) => m.type() === "error" && console.log(`окно: ${m.text()}`));
+  page.on("requestfailed", (r) => console.log(`окно: ${r.method()} ${r.url()} — ${r.failure()?.errorText ?? ""}`));
   await page.goto(`${ORIGIN}/`);
   const close = async () => {
     await page.close();
