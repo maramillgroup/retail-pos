@@ -107,7 +107,7 @@ import type { SupplierRow } from "./generated/SupplierRow";
 import type { UnitView } from "./generated/UnitView";
 import type { ZoneView } from "./generated/ZoneView";
 import type { Confirmation } from "./generated/Confirmation";
-import { tr } from "../i18n";
+import { lang, tr } from "../i18n";
 
 export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
@@ -240,7 +240,8 @@ export class RequestError extends Error {
 type Auth = { device?: string; session?: string };
 
 async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
-  const headers: Record<string, string> = {};
+  // Ошибки, уведомления и названия сервер отдаёт на языке программы (ADR-0048).
+  const headers: Record<string, string> = { "accept-language": lang() };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (auth.device) headers["x-device-token"] = auth.device;
   if (auth.session) headers["authorization"] = `Bearer ${auth.session}`;
@@ -520,7 +521,7 @@ export const api = {
     try {
       resp = await fetch(`${base}/api/v1/core/files`, {
         method: "POST",
-        headers: { authorization: `Bearer ${session}`, "content-type": file.type || "application/octet-stream" },
+        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": file.type || "application/octet-stream" },
         body: file,
       });
     } catch {
@@ -540,7 +541,7 @@ export const api = {
     try {
       resp = await fetch(`${base}/api/v1/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, {
         method: "POST",
-        headers: { authorization: `Bearer ${session}`, "content-type": "application/octet-stream" },
+        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": "application/octet-stream" },
         body: file,
       });
     } catch {

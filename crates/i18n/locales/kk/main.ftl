@@ -1,0 +1,682 @@
+# Сервер мен ДК бағдарламасының мәтіндері (ADR-0048). Аударма — нобай, терминдер — docs/strings/terms.md.
+
+
+## app_window.rs
+
+app-help-support = Қолдау қызметіне жазу — «Анықтама › Қолдау қызметіне жазу»
+app-name = Дүкен есебі
+menu-about = «Дүкен есебі» бағдарламасы туралы
+menu-hide = «Дүкен есебін» жасыру
+menu-hide-others = Қалғандарын жасыру
+menu-show-all = Барлығын көрсету
+menu-quit = «Дүкен есебін» аяқтау
+menu-edit = Түзету
+menu-undo = Болдырмау
+menu-redo = Қайталау
+menu-cut = Қиып алу
+menu-copy = Көшіру
+menu-paste = Қою
+menu-select-all = Барлығын таңдау
+menu-view = Көрініс
+menu-fullscreen = Толық экран
+menu-window = Терезе
+menu-minimize = Жию
+menu-zoom = Масштабты өзгерту
+menu-close-window = Терезені жабу
+menu-help = Анықтама
+menu-version = { $version } нұсқасы
+menu-send-journal = Журналды қолдау қызметіне жіберу
+menu-write-support = Қолдау қызметіне жазу
+
+## journal.rs
+
+support-bad-number = қолдау қызметінің нөмірі қате
+share-bad-phone = телефон нөмірі қате
+share-receipt-too-long = чек мәтіні тым ұзын
+
+## local_server.rs
+
+pc-server-start-failed = ДК сервері іске қосылмады: { $e }
+pc-server-no-output = ДК серверінен жауап жоқ
+pc-server-stopped = ДК сервері іске қосылу кезінде тоқтады
+pc-server-timeout = ДК сервері 2 минут ішінде жауап бермеді
+
+## printing.rs
+
+print-no-answer = Басып шығару жауап бермеді — қайталап көріңіз
+print-printer-not-found = «{ $name }» принтері табылмады — басқасын таңдаңыз
+print-window-not-found = Бағдарлама терезесі табылмады
+print-printer-unavailable = Принтер қолжетімсіз — қосулы әрі жалғанғанын тексеріңіз
+print-job-rejected = Принтер тапсырманы қабылдамады
+print-failed = Басып шығару мүмкін болмады: { $e }
+pdf-not-saved = PDF сақталмады — қайталап көріңіз
+pdf-not-saved-because = PDF сақталмады: { $e }
+pdf-unsupported = Бұл жүйеде PDF сақтау мүмкін емес
+
+## secret.rs
+
+secret-no-store = ОЖ қоймасы жоқ
+
+## share.rs
+
+share-unsupported = «Бөлісу» Mac және Windows бағдарламасында бар
+
+## contracts/api.rs
+
+receipt-thanks = Сатып алғаныңызға рақмет!
+
+## contracts/menu.rs
+
+section-pos = Касса
+section-home = Басты бет
+section-sales = Сату
+section-stock = Қойма
+section-money = Ақша
+section-analytics = Аналитика
+section-staff = Персонал
+section-assistant = Көмекші
+section-settings = Баптаулар
+
+## contracts/notify.rs
+
+event-pos-shift-diff-name = Ауысым айырмашылықпен жабылды
+event-pos-shift-diff-label = Ауысым айырмашылықпен жабылды, бастап
+event-pos-shift-open-name = Ауысым жабылмаған
+event-pos-shift-open-label = Ауысым мына уақытқа дейін жабылмаған:
+event-pos-return-name = Қайтару
+event-pos-return-label = Мынадан қымбат қайтару:
+event-pos-manual-discount-name = Қолмен жеңілдік
+event-pos-manual-discount-label = Мынадан көп қолмен жеңілдік:
+event-stock-negative-name = Қалдық минусқа кетті
+event-stock-negative-label = Қалдық минусқа кетті
+event-stock-low-name = Өлшем таусылып жатыр
+event-stock-low-label = Өлшем таусылып жатыр, қалғаны
+event-staff-wrong-pin-name = Қатарынан қате PIN-код
+event-staff-wrong-pin-label = Қатарынан қате PIN-код
+event-system-offline-name = Байланыс жоқ
+event-system-offline-label = Байланыс жоқ, мынадан ұзақ:
+event-system-backup-failed-name = Сақтық көшірме жасалмады
+event-system-backup-failed-label = Сақтық көшірме жасалмады
+event-system-printer-name = Принтер жауап бермейді
+event-system-printer-label = Принтер жауап бермейді
+event-system-export-ready-name = Жүктеп шығару дайын
+event-system-export-ready-label = Жүктеп шығару дайын
+
+## contracts/permissions.rs
+
+perm-home-view = Басты бетті ашу
+perm-home-profit = пайда мен маржаны көру
+perm-pos-sell = сату
+perm-pos-shift-open-close = ауысымды ашу және жабу, Z-есеп
+perm-pos-return = қайтаруды рәсімдеу
+perm-pos-cash-in-out = кіргізу және алу
+perm-pos-discount-manual = қолмен жеңілдік
+perm-pos-sell-no-stock = қалдықсыз сату
+perm-pos-discount-birthday = туған күн жеңілдігі
+perm-pos-customer-find = сатып алушыны телефоны бойынша тауып, чекке байланыстыру
+perm-sales-receipts-view = чектер тізімі мен карточкасы
+perm-sales-promos-manage = акцияларды құру және өзгерту
+perm-sales-customers-view = сатып алушылар тізімі мен карточкасы
+perm-sales-customers-delete = сатып алушының өтініші бойынша деректерін жою
+perm-sales-customers-edit-birthdate = туған күнін өзгерту
+perm-sales-orders-manage = онлайн тапсырыстар: құру, жинау, беру
+perm-stock-products-view = тауарлар мен қалдықтар
+perm-stock-products-view-cost = сатып алу бағасы мен өзіндік құнын көру
+perm-stock-products-edit = тауар карточкасын өзгерту
+perm-stock-receipt-draft = кіріс нобайын құру және түзету
+perm-stock-receipt-post = кірісті өткізу
+perm-stock-writeoff-draft = есептен шығару нобайы
+perm-stock-writeoff-post = есептен шығаруды өткізу
+perm-stock-inventory-count = орындар бойынша санау
+perm-stock-inventory-post = түгендеуді бастау және өткізу
+perm-stock-revalue-draft = қайта бағалау нобайын құру және түзету
+perm-stock-revalue-post = қайта бағалауды өткізу
+perm-stock-unpost = кез келген құжаттың өткізілуін болдырмау
+perm-stock-places-manage = сақтау орындары
+perm-stock-suppliers-manage = жеткізушілер
+perm-stock-labels-print = заттаңба басып шығару
+perm-money-cash-view = касса, ауысымдар
+perm-money-expenses-manage = шығыстар
+perm-money-profit-view = пайда мен шығын
+perm-money-month-close = айды жабу
+perm-analytics-view = есептер
+perm-analytics-view-cost = өзіндік құны мен маржасы бар есептер
+perm-staff-view = қызметкерлер тізімі
+perm-staff-edit = қызметкерлерді, төлем схемаларын қосу және өзгерту
+perm-staff-badges = бейдж басып шығару, PIN қалпына келтіру
+perm-staff-access-close = қызметкердің кіруін жабу
+perm-staff-timesheet-view = табель және есептелген төлемдер
+perm-staff-payroll-pay = төлеу, айды жабу
+perm-ai-chat = чатты пайдалану, нобайларды тапсыру
+perm-ai-dialogs-all = қызметкерлердің диалогтарын көру
+perm-ai-kb-edit = білім базасының мақалаларын қосу және өзгерту
+perm-ai-tickets-all = қызметкерлердің өтініштерін көру
+perm-settings-company = Компания, Басып шығару, Клиенттер, Байланыс және көшірмелер
+perm-settings-roles = Рөлдер мен құқықтар
+perm-settings-security = PIN және қорғаныс
+perm-settings-notify = Хабарлама баптаулары
+perm-settings-assistant = Көмекші: шектеулер
+perm-settings-backup-restore = көшірмені жүктеп алу, қалпына келтіру
+perm-settings-modules = дүкен модульдерін қосу және өшіру
+section-personal = Жеке
+perm-self-pin-change = өз PIN-кодын ауыстыру
+perm-self-look = Сыртқы көрініс (жеке баптаулар)
+
+## domain/barcode.rs
+
+barcode-charset = Штрихкод — латын әріптері, цифрлар және «-», бос орынсыз
+barcode-own-ean = «2»-ден басталатын код — 13 цифрлы өз EAN-13 коды
+barcode-check-digit = Штрихкодта қате: бақылау цифры сәйкес емес — қайта сканерлеңіз
+barcode-length = Штрихкод — 4-тен 32 таңбаға дейін
+
+## domain/money.rs
+
+domain-currency-unknown = белгісіз валюта коды: { $code }
+domain-currency-mismatch = әртүрлі валюта: { $a } және { $b }
+domain-money-overflow = сома шектен асып кетті
+domain-division-by-zero = нөлге бөлу
+
+## domain/pos.rs
+
+domain-receipt-empty = чекте тауар жоқ
+domain-qty-above-zero = саны нөлден көп болуы керек
+domain-price-negative = баға нөлден төмен бола алмайды
+domain-discount-range = жеңілдік нөлден төмен немесе жол сомасынан көп бола алмайды
+domain-payments-mismatch = төлемдер сомасы чек қорытындысына тең емес
+domain-received-less = қолма-қол төленетін сомадан аз алынды
+domain-payment-above-zero = төлем сомасы нөлден көп болуы керек
+
+## domain/pricing.rs
+
+domain-discount-percent = жеңілдік пайызы 0-ден 100-ге дейін болуы керек
+domain-discount-above-line = жеңілдік жол сомасынан көп
+domain-qty-must-be-positive = саны нөлден көп болуы керек
+domain-price-change-range = бағаны ең көбі 100 %-ға төмендетуге және ең көбі 1000 %-ға көтеруге болады
+
+## domain/sizes.rs
+
+sizes-none = Өлшем жоқ
+sizes-bad-size = «{ $s }» өлшемі түсініксіз
+sizes-bad-qty = «{ $s }» ішіндегі сан түсініксіз
+sizes-qty-range = «{ $s }»: саны 1-ден 999-ға дейін
+
+## domain/stock.rs
+
+domain-cost-negative = сатып алу бағасы теріс бола алмайды
+domain-stock-short = қалдық жеткіліксіз: бары { $available }, керегі { $requested }
+domain-batch-not-found = партия табылмады
+domain-batch-spent = кіріс партиясы жұмсалып қойған — өткізуді болдырмау мүмкін емес
+domain-no-batches = өзіндік құнын бағалау үшін партия жоқ
+domain-issue-not-found = бұл құжат бойынша шығару табылмады
+domain-return-too-many = сатылғаннан көп қайтарылып жатыр: сатылғаны { $sold }, қайтарылғаны { $returned }, қайтару { $requested }
+domain-delivery-no-lines = жеткізу құнын бөлетін жол жоқ
+
+## auth/pin.rs
+
+pin-four-digits = PIN-код — дәл 4 цифр
+pin-too-simple = PIN-код тым қарапайым: бірдей немесе қатар келетін цифрларды қолданбаңыз
+
+## auth/routes/mod.rs
+
+device-unlink-owner-only = Компьютерді тек иесі өз PIN-кодымен ажырата алады
+
+## auth/confirm.rs
+
+confirm-own-pin = Өз PIN-кодыңызбен растаңыз
+confirm-badge-foreign = Бейдж табылмады немесе басқа қызметкерге тиесілі
+confirm-no-right = Бұл қызметкердің әрекетті растауға құқығы жоқ
+confirm-employee-not-found = Қызметкер табылмады немесе уақытша PIN-кодын әлі ауыстырмаған
+badge-invalid = Бейдж табылмады немесе жарамсыз
+
+## auth/login.rs
+
+login-too-many = Әрекет тым көп. Бір минуттан кейін қайталаңыз
+login-too-many-wrong = Қате әрекет тым көп. { $minutes } мин кейін қайталаңыз
+login-wrong-password = E-mail немесе құпиясөз қате
+login-paused = 5 қате PIN-кодтан кейін кіру 5 минутқа тоқтатылды
+pin-same-as-current = Жаңа PIN-код ағымдағымен бірдей
+pin-changed-own = Өз PIN-кодын ауыстыру
+
+## auth/roles.rs
+
+role-name-length = Рөл атауы — 1-ден 40 таңбаға дейін
+role-exists = «{ $name }» рөлі бұрыннан бар
+confirm-own-pin-or-badge = Өз PIN-кодыңызбен немесе бейджіңізбен растаңыз
+role-unknown-permission = Белгісіз құқық «{ $code }»
+role-unknown-block = Басты беттің белгісіз блогы «{ $b }»
+role-owner-all = Иесінде барлық құқық бар — оларды алып тастауға болмайды
+role-own-roles-right = Өз рөліңізден «Рөлдер мен құқықтар» құқығын алып тастауға болмайды — әйтпесе рөлдерді өзгертетін ешкім қалмайды
+role-builtin-delete = Кіріктірілген рөл жойылмайды — оның атын өзгертуге болады
+role-in-use = Бұл рөл қызметкерлерде бар: { $users }. Алдымен олардың рөлін ауыстырыңыз
+
+## auth/staff.rs
+
+staff-name-length = Аты — 1-ден 60 таңбаға дейін
+staff-email-with-password = E-mail мен құпиясөз бірге беріледі
+staff-email-owner-only = E-mail және құпиясөзбен кіру — тек иесінде
+staff-password-length = Иесінің құпиясөзі — кемінде 10 таңба
+
+## catalog/locations.rs
+
+zone-name = Аймақ атауы
+zone-exists = { $l } аймағы бұрыннан бар
+zone-letter = Аймақ әрпі — бір латын әрпі A–Z
+zone-letters-taken = Аймақ әріптерінің бәрі бос емес
+rack-number-range = Стеллаж нөмірі — 1-ден 999-ға дейін
+shelf-count-range = Сөре саны — 0-ден 99-ға дейін
+location-note-length = Орын сипаттамасы — 60 таңбаға дейін
+location-exists = { $code } орны бұрыннан бар
+shelf-range = Сөре — 1-ден 99-ға дейін немесе бос
+location-unused-edit = Орын пайдаланылмайды — оны өзгертуге болмайды
+location-has-goods = Орында тауар жатыр — алдымен көшіріңіз
+location-already-unused = Орын енді пайдаланылмайды
+
+## catalog/mod.rs
+
+text-length-range = { $what } — 1-ден { $max } таңбаға дейін
+phone-format = { $what }: +7 701 123 45 67 пішіміндегі нөмір
+
+## catalog/products.rs
+
+gender-values = Жынысы: әйелдерге, ерлерге, унисекс немесе балаларға
+season-values = Маусым: қыс, күз-көктем, жаз немесе барлық маусым
+type-length = Түрі — 60 таңбаға дейін
+field-name = Атауы
+field-article = Артикул
+sale-price-negative = Сату бағасы теріс бола алмайды
+description-length = Сипаттама — 4000 таңбаға дейін
+sizes-required = Кемінде бір өлшем қосыңыз
+photo-max = Фото — ең көбі 4
+photo-not-found = Фото табылмады — қайта жүктеңіз
+category-not-found = Санат табылмады
+article-exists = «{ $article }» артикулды тауар бұрыннан бар
+barcode-taken = { $code } штрихкоды басқа тауарға байланған
+nkt-format = ҰТК коды: NTIN — 13–14 цифр, GTIN — 8, 13 немесе 14 цифр
+size-repeated = Өлшем қайталанады
+category-no-sizes = Бұл санаттағы тауарда өлшем жоқ — өлшемсіз бір нұсқа
+size-required-each = Әр жолда өлшемді көрсетіңіз
+size-not-in-scale = Өлшем санаттың өлшем торынан емес
+barcode-pool-empty = ішкі штрихкодтар таусылды
+audit-size-place = { $size } өлшемінің орны: { $was } → { $now }
+none = жоқ
+products-choose-range = 1-ден 1000-ға дейін тауар таңдаңыз
+audit-all-sizes-place = Барлық өлшемнің орны: { $place }
+draft-product-removed-empty = Нобай тауар кірістен алынды — жол қалмады
+draft-product-deleted = Нобай тауар кіріс нобайымен бірге жойылды
+draft-product-replaced = Нобай тауар түзетілген карточкамен ауыстырылды
+location-unused-choose = Орын пайдаланылмайды — басқасын таңдаңыз
+location-not-found = Орын табылмады
+audit-field-name = атауы
+audit-field-article = артикул
+audit-field-category = санаты
+audit-field-type = түрі
+audit-field-gender = жынысы
+audit-field-season = маусымы
+audit-field-color = түсі
+audit-field-material = материалы
+audit-field-brand = бренд
+audit-field-country = елі
+audit-field-attributes = сипаттары
+audit-field-description = сипаттамасы
+audit-field-place = орны
+photo = фото
+product-in-draft-receipt = Тауар әлі кіріс нобайында — ол кірісте өзгертіледі
+product-changed-elsewhere = Тауар басқа компьютерде өзгертілген — карточканы жаңартыңыз
+unit-unknown = Мұндай өлшем бірлігі жоқ
+product-size-not-found = Бұл тауарда өлшем табылмады
+product-size-exists = Тауарда мұндай өлшем бұрыннан бар
+draft-size-removed = Нобай қосқан өлшем нобаймен бірге алынды
+
+## catalog/suppliers.rs
+
+supplier-delay-negative = Төлемді кейінге қалдыру — кемінде 0 күн
+supplier-delivery-length = Жеткізу шарттары — 500 таңбаға дейін
+supplier-name = Жеткізуші атауы
+phone = Телефон
+supplier-bin-suffix = , БСН { $t }
+supplier-similar = Ұқсас жеткізуші бұрыннан бар: «{ $name }»{ $bin }. Соны таңдаңыз немесе басқа жеткізуші болса — «Бәрібір құру»
+supplier-in-use = Жеткізуші кірістерде немесе тауарларда бар — жоюға болмайды
+
+## core/company.rs
+
+store-name-length = Дүкен атауы — 1-ден 120 таңбаға дейін
+timezone-choose = Уақыт белдеуін тізімнен таңдаңыз
+address-length = Мекенжай — 200 таңбаға дейін
+default-gender-values = Жаңа тауарлардың жынысы: әйелдерге, ерлерге немесе толтырмау
+settings-store-region = Дүкен және өңір
+
+## core/country.rs
+
+bin-length = БСН немесе ЖСН — 12 цифр
+bin-zeros = БСН тек нөлдерден тұрмайды — құжаттардан тексеріңіз
+bin-check-digit = БСН қате: бақылау цифры сәйкес емес — құжаттардан тексеріңіз
+country-kz = Қазақстан
+currency-kzt = теңге
+currency-kzt-minor = тиын
+
+## core/devices.rs
+
+device-name-length = Компьютер атауы — 1-ден 60 таңбаға дейін
+device-platform-unknown = Құрылғының платформасы белгісіз
+device-series-exhausted = Дүкен кассаларына арналған чек сериялары таусылды
+device-unlinked = Компьютер дүкеннен ажыратылды
+
+## core/files.rs
+
+photo-format = Фотоны JPEG, PNG немесе WebP пішімінде жүктеңіз
+photo-size = Фото — 2 МБ дейін
+
+## core/prefs.rs
+
+pref-key-length = Баптау кілті — 1-ден { $max } таңбаға дейін
+pref-too-big = Баптау тым үлкен
+
+## core/settings.rs
+
+percent-decimals = Пайыздағы үтірден кейінгі таңба — 0, 1 немесе 2
+price-decimals = Бағадағы үтірден кейінгі таңба — 0, 1 немесе 2
+price-rounding = Бағаны дөңгелектеу — 1, 10 немесе 100 ₸ дейін
+receipt-footer-length = Чектің төменгі мәтіні — 200 таңбаға дейін
+receipt-text-size = Мәтін өлшемі — ұсақ, қалыпты немесе ірі
+date-time-format = %d.%m, %H:%M
+
+## core/support.rs
+
+journal-too-big = Журнал 512 КБ-тан үлкен
+
+## notify/services.rs
+
+shift-shortage = кем шығумен
+shift-surplus = артық шығумен
+notify-shift-diff = № { $number } ауысым { $kind } жабылды: { $sum }
+notify-closed-by = Жапқан: { $n }
+notify-reason = себебі: «{ $w }»
+date-iso-format = { $what }: күні ЖЖЖЖ-АА-КК
+period-from = Кезең, басталуы
+period-to = Кезең, аяқталуы
+notify-return = № { $no }‑В қайтару, сомасы { $sum }
+notify-return-reason = себебі: «{ $r }»
+notify-manual-discount = № { $no } чекте қолмен жеңілдік { $sum }
+notify-receipt-sum = чек сомасы { $sum }
+notify-negative = Қалдық минуста: { $name }, { $size }
+notify-after-sale = № { $no } чек бойынша сатудан кейін { $qty }
+notify-low = Өлшем таусылып жатыр: { $name }, { $size }
+notify-left = қалғаны { $qty }
+notify-wrong-pin = Қатарынан { $count } қате PIN-код: { $first }
+notify-login-paused = PIN-кодпен кіру тоқтатылды
+notify-not-from-pc = Бұл оқиғаны компьютердегі бағдарлама жібермейді
+notify-empty = Бос хабарлама
+notify-shift-opened = ашылған уақыты { $time }
+notify-offline-hours = Сервермен байланыс { $hours } сағаттан ұзақ жоқ
+notify-offline-minutes = Сервермен байланыс { $minutes } минуттан ұзақ жоқ
+notify-offline-text = Сатулар компьютерде сақталып жатыр, байланыс қалпына келгенде серверге жіберіледі
+notify-backup-failed = Компьютердегі базаның сақтық көшірмесі жасалмады
+notify-backup-text = Компьютер дискісіндегі бос орынды тексеріңіз
+
+## notify/settings.rs
+
+quiet-hours-format = Тыныш сағаттар: уақыты 00:00-ден 23:59-ға дейін
+event-unknown = Мұндай оқиға жоқ: { $code }
+event-bad-threshold = { $event }: шегі қате
+event-bad-level = { $event }: деңгейі қате
+
+## notify/telegram.rs
+
+telegram-not-configured = Серверде Telegram бапталмаған — иесі бот қосқаннан кейін қосуға болады
+telegram-linked = Дайын: дүкен хабарламалары осында келеді ({ $who }). Ажырату — бағдарламада: Баптаулар › Хабарламалар
+telegram-code-invalid = Код табылмады немесе ескірген. Бағдарламадан жаңасын алыңыз: Баптаулар › Хабарламалар › Telegram › Қосу
+telegram-send-code = Бағдарламадағы байланыстыру кодын жіберіңіз: Баптаулар › Хабарламалар › Telegram › Қосу
+telegram-digest = Хабарламалар: { $count }
+
+## pos/lists.rs
+
+month-format = Ай — ЖЖЖЖ-АА
+
+## pos/mod.rs
+
+receipt-empty = Чекте тауар жоқ
+qty-above-zero = Саны нөлден көп болуы керек
+price-below-zero = Баға нөлден төмен бола алмайды
+discount-line-range = Жеңілдік — 0-ден жол сомасына дейін
+payments-mismatch = Төлемдер сомасы чек қорытындысына тең емес
+received-less = Қолма-қол төленетін сомадан аз алынды
+payment-above-zero = Төлем сомасы нөлден көп болуы керек
+shift-not-open = Ауысым ашылмаған — ауысымды ашыңыз
+shift-start-cash = Бастапқы қолма-қол ақша нөлден кем болмауы керек
+shift-already-open = Бұл кассада ауысым ашық тұр
+seller-on-other-pos = Қызметкер басқа кассада ауысымда
+seller-already-on = Қызметкер ауысымда тұр
+seller-not-on = Қызметкер ауысымда жоқ
+receipt-lines-max = Чекте ең көбі { $max } жол болады
+product-not-found = Тауар табылмады
+discount-percent-range = Жеңілдік — 0-ден 100 %-ға дейін
+cash-part-range = Қолма-қол — 0-ден чек сомасына дейін
+fiscal-no-length = Фискалды чек № — 60 таңбаға дейін
+seller-from-shift = Сатушы — тек ауысымдағылардың бірі
+seller-choose = Сатушыны таңдаңыз: ауысымда бірнеше қызметкер бар
+name-with-size = { $name }, өлшем { $size }
+stock-missing-confirm = Қоймада жоқ: { $items }. Бәрібір сату керек пе?
+payment-method-values = Төлем тәсілі — қолма-қол немесе карта
+sale-receipt-not-found = Сату чегі табылмады
+return-reason-required = Қайтару себебін таңдаңыз
+reason-own-words = Себебін өз сөзіңізбен жазыңыз
+return-choose-lines = Қайтарылатынын таңдаңыз
+return-line-missing = Бұл жол сату чегінде жоқ
+return-line-max = «{ $name }», өлшем { $size }: ең көбі { $left } қайтаруға болады
+return-no-cash = Қайтару үшін кассада қолма-қол ақша жетпейді
+cash-move-kind = Кіргізу немесе алу
+sum-above-zero = Сома нөлден көп болуы керек
+note-length = Ескертпе — 300 таңбаға дейін
+reason-required = Себебін таңдаңыз
+reason-other-note = «Басқа» себебі — оны ескертпеде жазыңыз
+cash-out-max = Кассада барынан көп алуға болмайды: { $sum }
+sums-not-negative = Сомалар нөлден кем болмауы керек
+shift-held-receipts = Кейінге қалдырылған чектер: { $count } — оларды жойып, ауысымды жабу керек пе?
+shift-tomorrow-cash = Ертеңге қалатын ұсақ ақша саналғаннан көп болмауы керек
+shift-diff-reason = Айырмашылық — себебін көрсетіңіз
+reason-other-words = «Басқа» себебі — оны өз сөзіңізбен жазыңыз
+z-number-length = Z-есеп нөмірі — 40 таңбаға дейін
+fiscal-date-format = Чек күні — КК.АА.ЖЖЖЖ
+z-sum-negative = Z-есеп сомасы нөлден кем болмауы керек
+z-closed-shift-only = Z-есеп жабылған ауысымға жазылады
+
+## stock/repo/documents.rs
+
+mixed = Әртүрлі
+
+## stock/routes/mod.rs
+
+bad-size = Өлшем қате
+
+## stock/drafts.rs
+
+audit-doc-date = құжат күні
+audit-supplier = жеткізуші
+audit-supplier-doc-no = Жүкқұжат №
+audit-supplier-doc-date = жүкқұжат күні
+audit-comment = түсініктеме
+audit-was = { $line } (бұрын { $was })
+audit-new-product = { $name } (жаңа тауар)
+receipt-catalog-product-locked = Базадағы тауар карточкасы кірісте өзгертілмейді — тек өлшемдер, саны және бағалары
+unit-owner-chooses = Өлшем бірлігін тек иесі таңдайды
+cost-who-sets = Сатып алу бағасын иесі немесе басқарушы көрсетеді
+cost-price = Сатып алу бағасы
+sale-price = Сату бағасы
+cost-above-zero = Сатып алу бағасы нөлден жоғары болуы керек
+documents-max = Ең көбі 1000 құжат таңдаңыз
+document-posted-locked = Өткізілген құжат өзгертілмейді — алдымен өткізуді болдырмаңыз
+document-changed-elsewhere = Құжат басқа компьютерде өзгертілген. Оны қайта ашыңыз
+comment = Түсініктеме
+supplier-doc-no = Жеткізушінің жүкқұжат №
+supplier-doc-date = Жүкқұжат күні
+supplier-doc-date-future = Жүкқұжат күні бүгінгіден кеш бола алмайды
+document-lines-max = Құжатта ең көбі { $max } жол болады
+product-in-other-receipt = «{ $name }» әлі өткізілмеген басқа кірісте енгізілген
+document-line-duplicate = «{ $name }»{ $size } құжатта бар — жолдағы санын өзгертіңіз
+document-price-by-size = «{ $name }» өлшемдерінің сату бағасы әртүрлі — тауарға бір баға болады
+line-number = жол нөмірі
+line-comment = Жол түсініктемесі
+line-qty-above-zero = «{ $name }»{ $size }: саны нөлден көп болуы керек
+line-cost-above-zero = «{ $name }»: сатып алу бағасы нөлден жоғары болуы керек
+line-writeoff-reason = «{ $name }»: есептен шығару себебін көрсетіңіз
+reason-wrong-document = Себеп бұл құжатқа сәйкес емес
+defect-photo = ақау фотосы
+line-reason-words = «{ $name }»: себебін өз сөзіңізбен жазыңыз
+reason = Себебі
+line-new-price = «{ $name }»: жаңа бағасын көрсетіңіз
+line-new-price-above-zero = «{ $name }»: жаңа баға нөлден жоғары болуы керек
+new-price = Жаңа баға
+line-photo-max = «{ $name }»: { $what } — ең көбі 4
+price-negative = Баға теріс бола алмайды
+reduction-below-100 = Төмендету 100 %-дан аз болуы керек
+new-price-above-zero = Жаңа баға нөлден жоғары болуы керек
+new-price-or-percent = Жаңа бағаны немесе пайызды көрсетіңіз
+size-suffix = , өлшем { $s }
+
+## stock/import.rs
+
+import-save-xlsx = Файлды .xlsx пішімінде сақтаңыз
+import-not-xlsx = Файл .xlsx немесе .csv пішіміне ұқсамайды — оны .xlsx етіп сақтаңыз
+import-no-sheets = Файлда парақ жоқ
+import-sheet-unreadable = Файлдың бірінші парағын оқу мүмкін болмады
+import-empty = Файл бос — онда жол жоқ
+import-headers-only = Файлда тек тақырыптар бар — бірде-бір тауар жоқ
+import-too-many = Файлда { $rows } жол — ең көбі { $max } болады. Файлды бөліктерге бөліңіз
+audit-import-filled = Кірісті{ $no } өткізу кезінде Excel-ден толықтырылды
+rows-max = Ең көбі { $max } жол
+import-no-article = Артикул жоқ
+import-duplicate = { $first }-жолдың көшірмесі — біріктіру керек пе?
+import-article-in-draft = Артикул басқа кірістің нобайында енгізілген
+import-no-name = Атауы жоқ
+import-name-length = Атауы — 120 таңбаға дейін
+import-no-category = Санаты жоқ
+import-category-unknown = Мұндай санат жоқ: «{ $name }»
+import-from-catalog = Каталогта — «{ $name }»: тауар каталогтан алынады
+import-gender-values = Жынысы «{ $value }» — әйелдерге, ерлерге, унисекс немесе балаларға
+import-season-values = Маусымы «{ $value }» — қыс, күз-көктем, жаз немесе барлық маусым
+color = Түсі
+brand = Бренд
+material = Материалы
+country = Елі
+import-field-length = { $title } — 60 таңбадан ұзын болмауы керек
+import-attribute-length = «{ $name }» сипаты — атауы 60 таңбаға, мәні 200 таңбаға дейін
+import-no-size = өлшемсіз ×{ $n }
+import-category-no-sizes = Бұл санатта өлшем жоқ — санын көрсетіңіз: «3»
+import-size-qty-range = { $label } өлшемі: саны 1-ден { $max } дейін
+import-size-unknown = «{ $label }» өлшемі «{ $scale_name }» торында жоқ
+import-cost-not-number = Сатып алу бағасы «{ $value }» — сан емес
+import-cost-above-zero = Сатып алу бағасы нөлден жоғары болуы керек — немесе өрісті бос қалдырыңыз
+import-cost-max = Сатып алу бағасы — ең көбі 100 000 000 ₸
+import-price-not-number = Сату бағасы «{ $value }» — сан емес
+import-no-price = Сату бағасы жоқ
+import-price-above-zero = Сату бағасы нөлден жоғары болуы керек
+import-price-max = Сату бағасы — ең көбі 100 000 000 ₸
+import-price-below-cost = Сату бағасы сатып алу бағасынан төмен
+import-barcode-one-size = Штрихкод — тек бір өлшемге: қалғандары өз штрихкодын алады
+import-barcode-bad = «{ $code }» штрихкоды: { $error }
+import-barcode-taken = { $code } штрихкоды «{ $name }» тауарында бар
+import-barcode-repeated = { $code } штрихкоды { $first }-жолда бар
+import-nothing-ready = Дайын жол жоқ — қателерді түзетіңіз немесе басқа файл жүктеңіз
+import-receipt-too-many = Кірісте жол тым көп
+import-line-message = { $line }-жол: { $m }
+
+## stock/lookup.rs
+
+audit-header = тақырып: { $list }
+audit-added = қосылды: { $list }
+audit-removed = алынды: { $list }
+audit-qty = саны: { $list }
+audit-draft-changed = нобай өзгертілді
+labels-by-document = Заттаңбалар кіріс немесе қайта бағалау бойынша басылады
+labels-after-posting = Заттаңбалар өткізілгеннен кейін басылады
+labels-max = Бір жолда ең көбі 500 өлшем
+label-kind-unknown = Мұндай заттаңба түрі жоқ
+label-field-unknown = Заттаңбада мұндай өріс жоқ: { $bad }
+
+## stock/mod.rs
+
+doc-receipt = Кіріс
+doc-writeoff = Есептен шығару
+doc-revaluation = Қайта бағалау
+text-max = { $what } — { $max } таңбаға дейін
+date-unknown = { $what }: мұндай күн жоқ
+date-year-range = { $what }: жылы — 2000-нан 2100-ге дейін
+doc-date = Құжат күні
+doc-date-future = Құжат күні бүгінгіден кеш бола алмайды
+money-whole-tenge = { $what } — бүтін теңгемен, тиынсыз
+money-one-decimal = { $what } — үтірден кейін ең көбі 1 таңба
+value-negative = { $what } теріс бола алмайды
+unit-price-max = { $what } — бірлігіне ең көбі 100 000 000 ₸
+
+## stock/posting.rs
+
+document-already-posted = Құжат өткізіліп қойған
+document-no-lines = Құжатта жол жоқ
+line-revaluation-reason = { $name }қайта бағалау себебін көрсетіңіз
+unpost-this-revaluation = осы қайта бағалаудан
+unpost-this-receipt = осы кірістен
+unpost-price-back = «{ $name }» бағасы қайтады: { $now } → { $old }
+price-edited-in-card = бағасы карточкада түзетілген
+unpost-price-stays = «{ $name }» бағасы { $what } кейін өзгертілген ({ $by }) — { $price } қалады
+unpost-receipt-spent = Осы кірістегі тауар сатылған немесе есептен шығарылған — өткізуді болдырмауға болмайды
+document-not-posted = Құжат өткізілмеген
+unpost-reason-required = Өткізуді болдырмау себебін көрсетіңіз (500 таңбаға дейін)
+qty-too-big = Саны тым көп
+writeoff-short = Қалдық жетпейді: { $name } — бары { $available }, есептен шығарылатыны { $requested }
+
+## stock/product_card.rs
+
+category-change-locked = Тауар бойынша кіріс немесе сату болған — санатты тек өлшем торы бірдей санатқа ауыстыруға болады
+unit-owner-only = Өлшем бірлігін тек иесі өзгертеді
+size-remove-locked = { $size } өлшемін алып тастауға болмайды: ол бойынша кіріс немесе сату болған
+history-unposted = Өткізуді болдырмау
+history-price-changed = Бағаның өзгеруі
+audit-sizes-added = қосылған өлшемдер
+audit-sizes-removed = алынған өлшемдер
+audit-changed = өзгертілді: { $list }
+audit-size-removed = { $z } өлшемі алынды{ $why }
+history-product-created = Тауар құру
+history-product-changed = Тауарды өзгерту
+system-user = Жүйе
+doc-inventory = Түгендеу
+doc-sale = Сату
+doc-return = Қайтару
+document = Құжат
+
+## stock/products.rs
+
+days-without-sales = Сатусыз күндер нөлден көп болуы керек
+price-from-above-to = «Бастап» бағасы «дейін» бағасынан жоғары
+
+## stock/sales.rs
+
+sale-short = Қоймада жоқ: бары { $available }, сатылатыны { $requested }
+
+## sync/central.rs
+
+sync-rows-max = Пакетте ең көбі { $max } жол болады
+sync-table-rejected = { $table } кестесі ДК-ден қабылданбайды
+sync-bad-row = Пакет жолы қате
+
+## sync/local.rs
+
+sync-other-store = Осы компьютердің базасы басқа дүкенге байланысып қойған
+
+## platform/error.rs
+
+error-unauthorized = кіру керек
+error-device-unknown = компьютер тіркелмеген
+error-forbidden = Құқық жеткіліксіз. Иесіне хабарласыңыз
+error-not-found = табылмады
+error-wrong-pin = PIN-код қате
+error-locked = 5 қате PIN-кодтан кейін кіру тоқтатылды. { $minutes } мин кейін қайталаңыз
+error-confirm-required = Әрекетті бейджбен немесе PIN-кодпен растаңыз
+error-internal = Сервердің ішкі қатесі. Кейінірек қайталаңыз
+
+## Сандар мен сөздер
+
+qty-pairs = { $n } жұп
+import-loaded = Excel-ден жүктелді: { $rows } жол
+notify-shift-open = № { $number } ауысым { $time } дейін жабылмаған
+telegram-more = тағы { $count } — бағдарламада
+type-none = Түрі жоқ

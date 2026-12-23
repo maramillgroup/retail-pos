@@ -31,13 +31,13 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
     let store = ctx.device()?.store_id;
     let name = input.name.trim();
     if name.is_empty() || name.chars().count() > 120 {
-        return Err(AppError::Validation("Название магазина — от 1 до 120 символов".into()));
+        return Err(AppError::Validation(i18n::tr("store-name-length").into()));
     }
     let tax_id: String = input.tax_id.chars().filter(|c| !c.is_whitespace()).collect();
     // Пакет страны — не через `await`: проверки до запроса к базе.
     let tax_error = country::pack().tax_id_error(&tax_id);
     if !country::pack().region().timezones.iter().any(|z| z == &input.timezone) {
-        return Err(AppError::Validation("Выберите часовой пояс из списка".into()));
+        return Err(AppError::Validation(i18n::tr("timezone-choose").into()));
     }
     let address = input
         .address
@@ -46,16 +46,14 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
         .filter(|a| !a.is_empty())
         .map(str::to_owned);
     if address.as_deref().is_some_and(|a| a.chars().count() > 200) {
-        return Err(AppError::Validation("Адрес — до 200 символов".into()));
+        return Err(AppError::Validation(i18n::tr("address-length").into()));
     }
     if input
         .new_product_gender
         .as_deref()
         .is_some_and(|g| g != "female" && g != "male")
     {
-        return Err(AppError::Validation(
-            "Пол новых товаров: женский, мужской или не заполнять".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("default-gender-values").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let stored = repo::company(&mut tx, ctx.tenant_id, store)
@@ -85,7 +83,7 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
             action: Action::Update,
             confirmed_by: Confirmed::None,
             diff: Some(serde_json::json!({ "name": clean.name, "tax_id": clean.tax_id, "timezone": clean.timezone, "new_product_gender": clean.new_product_gender })),
-            comment: Some("Магазин и регион"),
+            comment: Some(i18n::tr("settings-store-region")),
         },
     )
     .await?;

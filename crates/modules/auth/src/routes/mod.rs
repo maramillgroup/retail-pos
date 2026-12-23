@@ -68,7 +68,7 @@ async fn unlink_device(
     tx.commit().await?;
     if !owner {
         return Err(platform::AppError::Validation(
-            "Отвязать компьютер может только владелец — его PIN-кодом".into(),
+            i18n::tr("device-unlink-owner-only").into(),
         ));
     }
     module_core::devices::unlink(&s.db, ctx.device()?).await?;

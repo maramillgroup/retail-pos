@@ -3,6 +3,7 @@ resolver = "3"
 exclude = ["apps/desktop/src-tauri", "third_party/postgresql_embedded"]
 members = [
     "crates/domain",
+    "crates/i18n",
     "crates/contracts",
     "crates/platform",
     "crates/modules/core",
@@ -30,6 +31,7 @@ publish = false
 
 [workspace.dependencies]
 domain = { path = "crates/domain" }
+i18n = { path = "crates/i18n" }
 contracts = { path = "crates/contracts" }
 platform = { path = "crates/platform" }
 module-core = { path = "crates/modules/core" }
@@ -68,6 +70,9 @@ subtle = "2"
 http-body-util = "0.1"
 ts-rs = { version = "10", features = ["uuid-impl"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
+# Тексты сервера на русском и казахском (ADR-0048).
+fluent-bundle = "0.16"
+unic-langid = "0.9"
 # Чтение .xlsx при загрузке прихода из Excel (ADR-0028).
 calamine = { version = "=0.39.0", default-features = false }
 # Отправка журнала ПК на сервер учёта (ADR-0044 п. 1).

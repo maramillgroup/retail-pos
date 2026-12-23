@@ -36,15 +36,15 @@ impl Section {
 
     pub fn title(self) -> &'static str {
         match self {
-            Section::Pos => "Касса",
-            Section::Home => "Главная",
-            Section::Sales => "Продажи",
-            Section::Stock => "Склад",
-            Section::Money => "Деньги",
-            Section::Analytics => "Аналитика",
-            Section::Staff => "Персонал",
-            Section::Assistant => "Помощник",
-            Section::Settings => "Настройки",
+            Section::Pos => i18n::tr("section-pos"),
+            Section::Home => i18n::tr("section-home"),
+            Section::Sales => i18n::tr("section-sales"),
+            Section::Stock => i18n::tr("section-stock"),
+            Section::Money => i18n::tr("section-money"),
+            Section::Analytics => i18n::tr("section-analytics"),
+            Section::Staff => i18n::tr("section-staff"),
+            Section::Assistant => i18n::tr("section-assistant"),
+            Section::Settings => i18n::tr("section-settings"),
         }
     }
 

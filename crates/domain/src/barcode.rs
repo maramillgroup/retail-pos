@@ -48,18 +48,18 @@ pub fn is_valid_gtin(code: &str) -> bool {
 pub fn factory_code(code: &str) -> Result<String, &'static str> {
     let c = code.trim();
     if c.chars().any(|ch| !(ch.is_ascii_alphanumeric() || ch == '-')) {
-        return Err("Штрихкод — латинские буквы, цифры и «-», без пробелов");
+        return Err(i18n::tr("barcode-charset"));
     }
     if c.bytes().all(|b| b.is_ascii_digit()) {
         if c.starts_with('2') && c.len() != 13 {
-            return Err("Код с «2» — свой EAN-13 из 13 цифр");
+            return Err(i18n::tr("barcode-own-ean"));
         }
         if matches!(c.len(), 8 | 12 | 13 | 14) && !is_valid_gtin(c) {
-            return Err("Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз");
+            return Err(i18n::tr("barcode-check-digit"));
         }
     }
     if !(4..=32).contains(&c.len()) {
-        return Err("Штрихкод — от 4 до 32 знаков");
+        return Err(i18n::tr("barcode-length"));
     }
     Ok(c.to_ascii_uppercase())
 }

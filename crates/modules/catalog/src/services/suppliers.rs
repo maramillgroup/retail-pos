@@ -10,11 +10,11 @@ use crate::repo::suppliers as r;
 
 fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {
     if s.payment_delay_days.is_some_and(|d| d < 0) {
-        return Err(AppError::Validation("Отсрочка платежа — не меньше 0 дней".into()));
+        return Err(AppError::Validation(i18n::tr("supplier-delay-negative").into()));
     }
     let delivery_terms = opt(s.delivery_terms.as_deref());
     if delivery_terms.as_deref().is_some_and(|t| t.chars().count() > 500) {
-        return Err(AppError::Validation("Условия доставки — до 500 символов".into()));
+        return Err(AppError::Validation(i18n::tr("supplier-delivery-length").into()));
     }
     // БИН/ИИН — по правилам страны: 12 цифр и контрольная цифра (пакет страны, ТЗ §3.9; замечание 7 к b1.3).
     let tax_id = opt(s.tax_id.as_deref()).map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>());
@@ -25,10 +25,10 @@ fn normalize(s: &SupplierInput) -> Result<SupplierInput, AppError> {
         return Err(AppError::Validation(e));
     }
     Ok(SupplierInput {
-        name: required(&s.name, 160, "Название поставщика")?,
+        name: required(&s.name, 160, i18n::tr("supplier-name"))?,
         tax_id,
         contact_name: opt(s.contact_name.as_deref()),
-        phone: phone(s.phone.as_deref(), "Телефон")?,
+        phone: phone(s.phone.as_deref(), i18n::tr("phone"))?,
         whatsapp: phone(s.whatsapp.as_deref(), "WhatsApp")?,
         city: opt(s.city.as_deref()),
         address: opt(s.address.as_deref()),
@@ -80,12 +80,17 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &SupplierInput) -> AppResult<Supp
     if !s.confirm_similar.unwrap_or(false)
         && let Some(x) = similar(&r::list(&mut tx).await?, &s)
     {
-        let bin = x.tax_id.as_deref().map(|t| format!(", БИН {t}")).unwrap_or_default();
+        let bin = x
+            .tax_id
+            .as_deref()
+            .map(|t| i18n::t!("supplier-bin-suffix", t = t))
+            .unwrap_or_default();
         // Без кавычек из названия: «"Обувь Опт"» читается плохо (замечание 59 к b1.2).
         let name = x.name.replace(['"', '«', '»', '“', '”'], "");
-        return Err(AppError::Conflict(format!(
-            "Похожий поставщик уже есть: «{}»{bin}. Выберите его или, если это другой поставщик, — «Создать всё равно»",
-            name.trim()
+        return Err(AppError::Conflict(i18n::t!(
+            "supplier-similar",
+            name = name.trim(),
+            bin = bin
         )));
     }
     r::insert(&mut tx, id, ctx.tenant_id, &s, by).await?;
@@ -118,9 +123,7 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
     {
         Ok(_) => {}
         Err(sqlx::Error::Database(d)) if d.code().as_deref() == Some("23503") => {
-            return Err(AppError::Validation(
-                "Поставщик есть в приходах или товарах — удалить нельзя".into(),
-            ));
+            return Err(AppError::Validation(i18n::tr("supplier-in-use").into()));
         }
         Err(e) => return Err(e.into()),
     }

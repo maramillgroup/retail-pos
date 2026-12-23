@@ -128,28 +128,26 @@ pub async fn edit(db: &Db, ctx: &Ctx, id: Uuid, input: &ProductEditInput) -> App
             .flatten();
         let new = module_catalog::category_scale(&mut tx, input.category_id)
             .await?
-            .ok_or_else(|| AppError::Validation("Категория не найдена".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("category-not-found").into()))?;
         if new != old {
-            return Err(AppError::Validation(
-                "По товару уже были приходы или продажи — категорию можно сменить только на категорию с той же размерной сеткой".into(),
-            ));
+            return Err(AppError::Validation(i18n::tr("category-change-locked").into()));
         }
     }
     tx.commit().await?;
 
     let unit_code = input.unit_code.clone().filter(|u| *u != card_unit);
     if unit_code.is_some() && !owner {
-        return Err(AppError::Validation("Единицу измерения меняет только владелец".into()));
+        return Err(AppError::Validation(i18n::tr("unit-owner-only").into()));
     }
     for sku in &input.remove_skus {
         let s = sizes
             .iter()
             .find(|s| s.sku_id == *sku)
-            .ok_or_else(|| AppError::Validation("Размер не найден у этого товара".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("product-size-not-found").into()))?;
         if s.used {
-            return Err(AppError::Validation(format!(
-                "Размер {} не убрать: по нему уже были приходы или продажи",
-                s.label.as_deref().unwrap_or("")
+            return Err(AppError::Validation(i18n::t!(
+                "size-remove-locked",
+                size = s.label.as_deref().unwrap_or("")
             )));
         }
     }
@@ -263,7 +261,7 @@ async fn events(
                 // Причина списания — в названии события с заглавной («Списание · Брак»), а не в «Комментарии»
                 // (замечание 22 к b1.5; ADR-0018 п. 2).
                 title: if reversal {
-                    "Отмена проведения".into()
+                    i18n::tr("history-unposted").into()
                 } else if reasons.is_empty() {
                     title.into()
                 } else {
@@ -293,9 +291,9 @@ async fn events(
                 at: p.at.to_rfc3339(),
                 kind: if revalue { "revalue".into() } else { "price".into() },
                 title: if revalue {
-                    "Переоценка".into()
+                    i18n::tr("doc-revaluation").into()
                 } else {
-                    "Изменение цены".into()
+                    i18n::tr("history-price-changed").into()
                 },
                 doc_id: p.doc_id,
                 document: match (p.doc_type.as_deref(), p.number) {
@@ -318,11 +316,14 @@ async fn events(
         let comment = c.diff.as_ref().and_then(|d| {
             let added = d.get("added_sizes").and_then(serde_json::Value::as_i64).unwrap_or(0);
             let removed = d.get("removed_sizes").and_then(serde_json::Value::as_i64).unwrap_or(0);
-            let parts: Vec<String> = [(added, "добавлено размеров"), (removed, "убрано размеров")]
-                .iter()
-                .filter(|(n, _)| *n > 0)
-                .map(|(n, t)| format!("{t}: {n}"))
-                .collect();
+            let parts: Vec<String> = [
+                (added, i18n::tr("audit-sizes-added")),
+                (removed, i18n::tr("audit-sizes-removed")),
+            ]
+            .iter()
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, t)| format!("{t}: {n}"))
+            .collect();
             // Смена места размера или всех размеров — «Место размера 38: A1 → A2» (замечание 233).
             let place = d.get("place").and_then(serde_json::Value::as_str).map(str::to_owned);
             // Какие поля карточки изменились — «изменено: название, цвет» (замечание 299).
@@ -336,12 +337,13 @@ async fn events(
                         .collect()
                 })
                 .unwrap_or_default();
-            let fields = (!fields.is_empty()).then(|| format!("изменено: {}", fields.join(", ")));
+            let fields = (!fields.is_empty()).then(|| i18n::t!("audit-changed", list = fields.join(", ")));
             // Размер, убранный программой (миграцией), — какой и почему (замечание 320).
             let removed_size = d.get("size").and_then(serde_json::Value::as_str).map(|z| {
-                format!(
-                    "убран размер {z}{}",
-                    c.comment.as_deref().map(|r| format!(": {r}")).unwrap_or_default()
+                i18n::t!(
+                    "audit-size-removed",
+                    z = z,
+                    why = c.comment.as_deref().map(|r| format!(": {r}")).unwrap_or_default()
                 )
             });
             let parts: Vec<String> = fields
@@ -359,9 +361,9 @@ async fn events(
                 at: c.at.to_rfc3339(),
                 kind: if created { "created".into() } else { "edited".into() },
                 title: if created {
-                    "Создание товара".into()
+                    i18n::tr("history-product-created").into()
                 } else {
-                    "Изменение товара".into()
+                    i18n::tr("history-product-changed").into()
                 },
                 doc_id: None,
                 doc_type: None,
@@ -369,7 +371,7 @@ async fn events(
                 sizes: String::new(),
                 qty: None,
                 author: if c.system {
-                    "Система".into()
+                    i18n::tr("system-user").into()
                 } else {
                     author(c.first_name, c.last_name)
                 },
@@ -385,13 +387,13 @@ async fn events(
 
 fn doc_title(doc_type: &str) -> &'static str {
     match doc_type {
-        "receipt" => "Приход",
-        "writeoff" => "Списание",
-        "revalue" => "Переоценка",
-        "inventory" => "Инвентаризация",
-        "pos_sale" => "Продажа",
-        "pos_return" => "Возврат",
-        _ => "Документ",
+        "receipt" => i18n::tr("doc-receipt"),
+        "writeoff" => i18n::tr("doc-writeoff"),
+        "revalue" => i18n::tr("doc-revaluation"),
+        "inventory" => i18n::tr("doc-inventory"),
+        "pos_sale" => i18n::tr("doc-sale"),
+        "pos_return" => i18n::tr("doc-return"),
+        _ => i18n::tr("document"),
     }
 }
 

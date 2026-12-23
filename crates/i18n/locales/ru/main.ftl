@@ -1,0 +1,690 @@
+# Тексты сервера и программы на ПК, которые видит сотрудник (ADR-0048). Тот же набор ключей — в locales/kk.
+
+
+## app_window.rs
+
+app-help-support = Написать в поддержку — «Справка › Написать в поддержку»
+app-name = Учёт магазина
+menu-about = О программе «Учёт магазина»
+menu-hide = Скрыть «Учёт магазина»
+menu-hide-others = Скрыть остальные
+menu-show-all = Показать все
+menu-quit = Завершить «Учёт магазина»
+menu-edit = Правка
+menu-undo = Отменить
+menu-redo = Повторить
+menu-cut = Вырезать
+menu-copy = Копировать
+menu-paste = Вставить
+menu-select-all = Выбрать всё
+menu-view = Вид
+menu-fullscreen = Во весь экран
+menu-window = Окно
+menu-minimize = Свернуть
+menu-zoom = Изменить масштаб
+menu-close-window = Закрыть окно
+menu-help = Справка
+menu-version = Версия { $version }
+menu-send-journal = Отправить журнал в поддержку
+menu-write-support = Написать в поддержку
+
+## journal.rs
+
+support-bad-number = неверный номер поддержки
+share-bad-phone = неверный номер телефона
+share-receipt-too-long = текст чека слишком длинный
+
+## local_server.rs
+
+pc-server-start-failed = сервер ПК не запустился: { $e }
+pc-server-no-output = нет вывода сервера ПК
+pc-server-stopped = сервер ПК остановился при запуске
+pc-server-timeout = сервер ПК не ответил за 2 минуты
+
+## printing.rs
+
+print-no-answer = Печать не ответила — попробуйте ещё раз
+print-printer-not-found = Принтер «{ $name }» не найден — выберите другой
+print-window-not-found = Окно программы не найдено
+print-printer-unavailable = Принтер недоступен — проверьте, что он включён и подключён
+print-job-rejected = Принтер не принял задание
+print-failed = Печать не удалась: { $e }
+pdf-not-saved = PDF не сохранился — попробуйте ещё раз
+pdf-not-saved-because = PDF не сохранился: { $e }
+pdf-unsupported = Сохранение PDF в этой системе не поддерживается
+
+## secret.rs
+
+secret-no-store = нет хранилища ОС
+
+## share.rs
+
+share-unsupported = «Поделиться» есть в программе для Mac и Windows
+
+## contracts/api.rs
+
+receipt-thanks = Спасибо за покупку!
+
+## contracts/menu.rs
+
+section-pos = Касса
+section-home = Главная
+section-sales = Продажи
+section-stock = Склад
+section-money = Деньги
+section-analytics = Аналитика
+section-staff = Персонал
+section-assistant = Помощник
+section-settings = Настройки
+
+## contracts/notify.rs
+
+event-pos-shift-diff-name = Смена закрыта с расхождением
+event-pos-shift-diff-label = Смена закрыта с расхождением от
+event-pos-shift-open-name = Смена не закрыта
+event-pos-shift-open-label = Смена не закрыта к
+event-pos-return-name = Возврат
+event-pos-return-label = Возврат дороже
+event-pos-manual-discount-name = Ручная скидка
+event-pos-manual-discount-label = Ручная скидка больше
+event-stock-negative-name = Остаток ушёл в минус
+event-stock-negative-label = Остаток ушёл в минус
+event-stock-low-name = Размер заканчивается
+event-stock-low-label = Размер заканчивается, осталось
+event-staff-wrong-pin-name = Неверный PIN-код подряд
+event-staff-wrong-pin-label = Неверный PIN-код подряд
+event-system-offline-name = Нет связи
+event-system-offline-label = Нет связи дольше
+event-system-backup-failed-name = Резервная копия не создана
+event-system-backup-failed-label = Резервная копия не создана
+event-system-printer-name = Принтер не отвечает
+event-system-printer-label = Принтер не отвечает
+event-system-export-ready-name = Выгрузка готова
+event-system-export-ready-label = Выгрузка готова
+
+## contracts/permissions.rs
+
+perm-home-view = открыть Главную
+perm-home-profit = видеть прибыль и маржу
+perm-pos-sell = продавать
+perm-pos-shift-open-close = открыть и закрыть смену, Z-отчёт
+perm-pos-return = оформить возврат
+perm-pos-cash-in-out = внесение и изъятие
+perm-pos-discount-manual = ручная скидка
+perm-pos-sell-no-stock = продажа без остатка
+perm-pos-discount-birthday = скидка ко дню рождения
+perm-pos-customer-find = найти покупателя по телефону и привязать к чеку
+perm-sales-receipts-view = список и карточка чеков
+perm-sales-promos-manage = создавать и менять акции
+perm-sales-customers-view = список и карточка покупателей
+perm-sales-customers-delete = удалить данные по просьбе покупателя
+perm-sales-customers-edit-birthdate = изменить дату рождения
+perm-sales-orders-manage = заказы онлайн: создать, собрать, выдать
+perm-stock-products-view = товары и остатки
+perm-stock-products-view-cost = видеть закупочную цену и себестоимость
+perm-stock-products-edit = изменить карточку товара
+perm-stock-receipt-draft = создать и править черновик прихода
+perm-stock-receipt-post = провести приход
+perm-stock-writeoff-draft = черновик списания
+perm-stock-writeoff-post = провести списание
+perm-stock-inventory-count = считать по местам
+perm-stock-inventory-post = начать и провести инвентаризацию
+perm-stock-revalue-draft = создать и править черновик переоценки
+perm-stock-revalue-post = провести переоценку
+perm-stock-unpost = отменить проведение любого документа
+perm-stock-places-manage = места хранения
+perm-stock-suppliers-manage = поставщики
+perm-stock-labels-print = печать этикеток
+perm-money-cash-view = касса, смены
+perm-money-expenses-manage = расходы
+perm-money-profit-view = прибыль и убытки
+perm-money-month-close = закрыть месяц
+perm-analytics-view = отчёты
+perm-analytics-view-cost = отчёты с себестоимостью и маржой
+perm-staff-view = список сотрудников
+perm-staff-edit = добавлять и изменять сотрудников, схемы оплаты
+perm-staff-badges = печатать бейджи, сбрасывать PIN
+perm-staff-access-close = закрывать доступ сотруднику
+perm-staff-timesheet-view = табель и начисления
+perm-staff-payroll-pay = выплатить, закрыть месяц
+perm-ai-chat = пользоваться чатом, поручать черновики
+perm-ai-dialogs-all = видеть диалоги сотрудников
+perm-ai-kb-edit = добавлять и менять статьи базы знаний
+perm-ai-tickets-all = видеть обращения сотрудников
+perm-settings-company = Компания, Печать, Клиенты, Связь и копии
+perm-settings-roles = Роли и права
+perm-settings-security = PIN и защита
+perm-settings-notify = Настройки уведомлений
+perm-settings-assistant = Помощник: лимиты
+perm-settings-backup-restore = скачать копию, восстановить
+perm-settings-modules = включить и выключить модули магазина
+section-personal = Личное
+perm-self-pin-change = сменить свой PIN
+perm-self-look = Внешний вид (личные настройки)
+
+## domain/barcode.rs
+
+barcode-charset = Штрихкод — латинские буквы, цифры и «-», без пробелов
+barcode-own-ean = Код с «2» — свой EAN-13 из 13 цифр
+barcode-check-digit = Штрихкод с ошибкой: не сходится контрольная цифра — отсканируйте ещё раз
+barcode-length = Штрихкод — от 4 до 32 знаков
+
+## domain/money.rs
+
+domain-currency-unknown = неизвестный код валюты: { $code }
+domain-currency-mismatch = разные валюты: { $a } и { $b }
+domain-money-overflow = переполнение суммы
+domain-division-by-zero = деление на ноль
+
+## domain/pos.rs
+
+domain-receipt-empty = в чеке нет товаров
+domain-qty-above-zero = количество — больше нуля
+domain-price-negative = цена не может быть меньше нуля
+domain-discount-range = скидка не может быть меньше нуля или больше суммы строки
+domain-payments-mismatch = сумма оплат не равна итогу чека
+domain-received-less = получено меньше, чем наличными к оплате
+domain-payment-above-zero = сумма оплаты — больше нуля
+
+## domain/pricing.rs
+
+domain-discount-percent = процент скидки должен быть от 0 до 100
+domain-discount-above-line = скидка больше суммы строки
+domain-qty-must-be-positive = количество должно быть больше нуля
+domain-price-change-range = цену можно снизить не больше чем на 100 % и поднять не больше чем на 1000 %
+
+## domain/sizes.rs
+
+sizes-none = Нет размеров
+sizes-bad-size = Не понятен размер «{ $s }»
+sizes-bad-qty = Не понятно количество в «{ $s }»
+sizes-qty-range = «{ $s }»: количество от 1 до 999
+
+## domain/stock.rs
+
+domain-cost-negative = закупочная цена не может быть отрицательной
+domain-stock-short = недостаточно остатка: есть { $available }, нужно { $requested }
+domain-batch-not-found = партия не найдена
+domain-batch-spent = партия прихода уже расходовалась — отмена проведения невозможна
+domain-no-batches = нет партий для оценки себестоимости
+domain-issue-not-found = выдача по этому документу не найдена
+domain-return-too-many = возвращается больше, чем было продано: продано { $sold }, уже возвращено { $returned }, возврат { $requested }
+domain-delivery-no-lines = доставку не к чему отнести
+
+## auth/pin.rs
+
+pin-four-digits = PIN-код — ровно 4 цифры
+pin-too-simple = Слишком простой PIN-код: не используйте одинаковые цифры или цифры подряд
+
+## auth/routes/mod.rs
+
+device-unlink-owner-only = Отвязать компьютер может только владелец — его PIN-кодом
+
+## auth/confirm.rs
+
+confirm-own-pin = Подтвердите своим PIN-кодом
+confirm-badge-foreign = Бейдж не найден или принадлежит другому сотруднику
+confirm-no-right = У этого сотрудника нет права подтвердить действие
+confirm-employee-not-found = Сотрудник не найден или ещё не сменил временный PIN
+badge-invalid = Бейдж не найден или не действует
+
+## auth/login.rs
+
+login-too-many = Слишком много попыток. Повторите через минуту
+login-too-many-wrong = Слишком много неверных попыток. Повторите через { $minutes } мин
+login-wrong-password = Неверный e-mail или пароль
+login-paused = Вход приостановлен на 5 минут после 5 неверных PIN-кодов
+pin-same-as-current = Новый PIN-код совпадает с текущим
+pin-changed-own = Смена своего PIN-кода
+
+## auth/roles.rs
+
+role-name-length = Название роли — от 1 до 40 символов
+role-exists = Роль «{ $name }» уже есть
+confirm-own-pin-or-badge = Подтвердите своим PIN-кодом или бейджем
+role-unknown-permission = Неизвестное право «{ $code }»
+role-unknown-block = Неизвестный блок Главной «{ $b }»
+role-owner-all = У владельца все права — их не снять
+role-own-roles-right = Нельзя снять у своей роли право «Роли и права» — иначе роли будет некому менять
+role-builtin-delete = Встроенную роль не удалить — её можно переименовать
+role-in-use = Роль у сотрудников: { $users }. Сначала смените им роль
+
+## auth/staff.rs
+
+staff-name-length = Имя — от 1 до 60 символов
+staff-email-with-password = E-mail и пароль задаются вместе
+staff-email-owner-only = Вход по e-mail и паролю — только у владельца
+staff-password-length = Пароль владельца — не короче 10 символов
+
+## catalog/locations.rs
+
+zone-name = Название зоны
+zone-exists = Зона { $l } уже есть
+zone-letter = Буква зоны — одна латинская буква A–Z
+zone-letters-taken = Все буквы зон заняты
+rack-number-range = Номер стеллажа — от 1 до 999
+shelf-count-range = Полок — от 0 до 99
+location-note-length = Описание места — до 60 символов
+location-exists = Место { $code } уже есть
+shelf-range = Полка — от 1 до 99 или пусто
+location-unused-edit = Место не используется — его нельзя изменить
+location-has-goods = На месте лежат товары — сначала переложите их
+location-already-unused = Место уже не используется
+
+## catalog/mod.rs
+
+text-length-range = { $what } — от 1 до { $max } символов
+phone-format = { $what }: номер в формате +7 701 123 45 67
+
+## catalog/products.rs
+
+gender-values = Пол: женское, мужское, унисекс или детское
+season-values = Сезон: зима, осень-весна, лето или всесезон
+type-length = Тип — до 60 символов
+field-name = Название
+field-article = Артикул
+sale-price-negative = Цена продажи не может быть отрицательной
+description-length = Описание — до 4000 символов
+sizes-required = Добавьте хотя бы один размер
+photo-max = Фото — не больше 4
+photo-not-found = Фото не найдено — загрузите его снова
+category-not-found = Категория не найдена
+article-exists = Товар с артикулом «{ $article }» уже есть
+barcode-taken = Штрихкод { $code } уже привязан к другому товару
+nkt-format = Код НКТ: NTIN — 13–14 цифр, GTIN — 8, 13 или 14 цифр
+size-repeated = Размер повторяется
+category-no-sizes = У товара этой категории нет размеров — один вариант без размера
+size-required-each = Укажите размер у каждой строки
+size-not-in-scale = Размер не из шкалы категории
+barcode-pool-empty = закончились внутренние штрихкоды
+audit-size-place = Место размера { $size }: { $was } → { $now }
+none = нет
+products-choose-range = Выберите от 1 до 1000 товаров
+audit-all-sizes-place = Место всех размеров: { $place }
+draft-product-removed-empty = Черновой товар убран из прихода — строк не осталось
+draft-product-deleted = Черновой товар удалён вместе с черновиком прихода
+draft-product-replaced = Черновой товар заменён исправленной карточкой
+location-unused-choose = Место не используется — выберите другое
+location-not-found = Место не найдено
+audit-field-name = название
+audit-field-article = артикул
+audit-field-category = категория
+audit-field-type = тип
+audit-field-gender = пол
+audit-field-season = сезон
+audit-field-color = цвет
+audit-field-material = материал
+audit-field-brand = бренд
+audit-field-country = страна
+audit-field-attributes = характеристики
+audit-field-description = описание
+audit-field-place = место
+photo = фото
+product-in-draft-receipt = Товар ещё в черновике прихода — его меняют в приходе
+product-changed-elsewhere = Товар уже изменили на другом компьютере — обновите карточку
+unit-unknown = Такой единицы измерения нет
+product-size-not-found = Размер не найден у этого товара
+product-size-exists = Такой размер у товара уже есть
+draft-size-removed = Размер, добавленный черновиком, убран вместе с черновиком
+
+## catalog/suppliers.rs
+
+supplier-delay-negative = Отсрочка платежа — не меньше 0 дней
+supplier-delivery-length = Условия доставки — до 500 символов
+supplier-name = Название поставщика
+phone = Телефон
+supplier-bin-suffix = , БИН { $t }
+supplier-similar = Похожий поставщик уже есть: «{ $name }»{ $bin }. Выберите его или, если это другой поставщик, — «Создать всё равно»
+supplier-in-use = Поставщик есть в приходах или товарах — удалить нельзя
+
+## core/company.rs
+
+store-name-length = Название магазина — от 1 до 120 символов
+timezone-choose = Выберите часовой пояс из списка
+address-length = Адрес — до 200 символов
+default-gender-values = Пол новых товаров: женский, мужской или не заполнять
+settings-store-region = Магазин и регион
+
+## core/country.rs
+
+bin-length = БИН или ИИН — 12 цифр
+bin-zeros = БИН из одних нулей не бывает — проверьте по документам
+bin-check-digit = БИН с ошибкой: не сходится контрольная цифра — проверьте по документам
+country-kz = Казахстан
+currency-kzt = тенге
+currency-kzt-minor = тиын
+
+## core/devices.rs
+
+device-name-length = Название компьютера — от 1 до 60 символов
+device-platform-unknown = Неизвестная платформа устройства
+device-series-exhausted = Закончились серии чеков для касс магазина
+device-unlinked = Компьютер отвязан от магазина
+
+## core/files.rs
+
+photo-format = Загрузите фото в формате JPEG, PNG или WebP
+photo-size = Фото — до 2 МБ
+
+## core/prefs.rs
+
+pref-key-length = Ключ настройки — от 1 до { $max } символов
+pref-too-big = Настройка слишком большая
+
+## core/settings.rs
+
+percent-decimals = Знаков у процента — 0, 1 или 2
+price-decimals = Знаков у цены — 0, 1 или 2
+price-rounding = Округление цены — до 1, 10 или 100 ₸
+receipt-footer-length = Текст внизу чека — до 200 знаков
+receipt-text-size = Размер текста — мелкий, обычный или крупный
+date-time-format = %d.%m в %H:%M
+
+## core/support.rs
+
+journal-too-big = Журнал больше 512 КБ
+
+## notify/services.rs
+
+shift-shortage = недостачей
+shift-surplus = излишком
+notify-shift-diff = Смена № { $number } закрыта с { $kind } { $sum }
+notify-closed-by = Закрыта: { $n }
+notify-reason = причина: «{ $w }»
+date-iso-format = { $what }: дата ГГГГ-ММ-ДД
+period-from = Период с
+period-to = Период по
+notify-return = Возврат № { $no }‑В на { $sum }
+notify-return-reason = причина: «{ $r }»
+notify-manual-discount = Ручная скидка { $sum } в чеке № { $no }
+notify-receipt-sum = сумма чека { $sum }
+notify-negative = Остаток в минусе: { $name }, { $size }
+notify-after-sale = { $qty } после продажи по чеку № { $no }
+notify-low = Размер заканчивается: { $name }, { $size }
+notify-left = осталось { $qty }
+notify-wrong-pin = { $count } неверных PIN-кодов подряд: { $first }
+notify-login-paused = Вход по PIN-коду приостановлен
+notify-not-from-pc = Это событие программа на компьютере не передаёт
+notify-empty = Пустое уведомление
+notify-shift-opened = открыта { $time }
+notify-offline-hours = Нет связи с сервером дольше { $hours } ч
+notify-offline-minutes = Нет связи с сервером дольше { $minutes } мин
+notify-offline-text = Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся
+notify-backup-failed = Резервная копия базы на компьютере не создана
+notify-backup-text = Проверьте свободное место на диске компьютера
+
+## notify/settings.rs
+
+quiet-hours-format = Тихие часы: время от 00:00 до 23:59
+event-unknown = Нет такого события: { $code }
+event-bad-threshold = { $event }: неверный порог
+event-bad-level = { $event }: неверный уровень
+
+## notify/telegram.rs
+
+telegram-not-configured = Telegram на сервере не настроен — подключить можно, когда владелец добавит бота
+telegram-linked = Готово: уведомления магазина будут приходить сюда ({ $who }). Отвязать — в программе: Настройки › Уведомления
+telegram-code-invalid = Код не найден или устарел. Получите новый в программе: Настройки › Уведомления › Telegram › Подключить
+telegram-send-code = Пришлите код привязки из программы: Настройки › Уведомления › Telegram › Подключить
+telegram-digest = Уведомлений: { $count }
+
+## pos/lists.rs
+
+month-format = Месяц — ГГГГ-ММ
+
+## pos/mod.rs
+
+receipt-empty = В чеке нет товаров
+qty-above-zero = Количество — больше нуля
+price-below-zero = Цена не может быть меньше нуля
+discount-line-range = Скидка — от 0 до суммы строки
+payments-mismatch = Сумма оплат не равна итогу чека
+received-less = Получено меньше, чем наличными к оплате
+payment-above-zero = Сумма оплаты — больше нуля
+shift-not-open = Смена не открыта — откройте смену
+shift-start-cash = Наличные на начало — не меньше нуля
+shift-already-open = Смена на этой кассе уже открыта
+seller-on-other-pos = Сотрудник уже на смене на другой кассе
+seller-already-on = Сотрудник уже на смене
+seller-not-on = Сотрудника нет на смене
+receipt-lines-max = В чеке — не больше { $max } строк
+product-not-found = Товар не найден
+discount-percent-range = Скидка — от 0 до 100 %
+cash-part-range = Наличными — от 0 до суммы чека
+fiscal-no-length = № фискального чека — до 60 символов
+seller-from-shift = Продавец — только из тех, кто на смене
+seller-choose = Выберите продавца: на смене несколько сотрудников
+name-with-size = { $name }, размер { $size }
+stock-missing-confirm = Нет на складе: { $items }. Продать всё равно?
+payment-method-values = Способ оплаты — наличные или карта
+sale-receipt-not-found = Чек продажи не найден
+return-reason-required = Выберите причину возврата
+reason-own-words = Напишите причину своими словами
+return-choose-lines = Выберите, что возвращают
+return-line-missing = Строки нет в чеке продажи
+return-line-max = «{ $name }», размер { $size }: вернуть можно не больше { $left }
+return-no-cash = В кассе не хватает наличных для возврата
+cash-move-kind = Внесение или изъятие
+sum-above-zero = Сумма — больше нуля
+note-length = Примечание — до 300 символов
+reason-required = Выберите причину
+reason-other-note = Причина «Другое» — напишите её в примечании
+cash-out-max = Изъять можно не больше, чем в кассе: { $sum }
+sums-not-negative = Суммы — не меньше нуля
+shift-held-receipts = Отложенных чеков: { $count } — удалить их и закрыть смену?
+shift-tomorrow-cash = Размен на завтра — не больше, чем посчитано
+shift-diff-reason = Расхождение — укажите причину
+reason-other-words = Причина «Другое» — напишите её своими словами
+z-number-length = Номер Z-отчёта — до 40 символов
+fiscal-date-format = Дата чека — ДД.ММ.ГГГГ
+z-sum-negative = Сумма Z-отчёта — не меньше нуля
+z-closed-shift-only = Z-отчёт дописывается в закрытой смене
+
+## stock/repo/documents.rs
+
+mixed = Разные
+
+## stock/routes/mod.rs
+
+bad-size = Неверный размер
+
+## stock/drafts.rs
+
+audit-doc-date = дата документа
+audit-supplier = поставщик
+audit-supplier-doc-no = № накладной
+audit-supplier-doc-date = дата накладной
+audit-comment = комментарий
+audit-was = { $line } (было { $was })
+audit-new-product = { $name } (новый товар)
+receipt-catalog-product-locked = Карточку товара из базы в приходе не меняют — только размеры, количество и цены
+unit-owner-chooses = Единицу измерения выбирает только владелец
+cost-who-sets = Закупочную цену указывает владелец или управляющий
+cost-price = Закупочная цена
+sale-price = Цена продажи
+cost-above-zero = Закупочная цена — больше нуля
+documents-max = Выберите не больше 1000 документов
+document-posted-locked = Проведённый документ не изменяется — сначала отмените проведение
+document-changed-elsewhere = Документ изменили на другом компьютере. Откройте его заново
+comment = Комментарий
+supplier-doc-no = № накладной поставщика
+supplier-doc-date = Дата накладной
+supplier-doc-date-future = Дата накладной не может быть позже сегодняшней
+document-lines-max = В документе — не больше { $max } строк
+product-in-other-receipt = «{ $name }» заведён в другом приходе, который ещё не проведён
+document-line-duplicate = «{ $name }»{ $size } уже есть в документе — измените количество в строке
+document-price-by-size = У «{ $name }» разные цены продажи по размерам — цена одна на товар
+line-number = номер строки
+line-comment = Комментарий строки
+line-qty-above-zero = «{ $name }»{ $size }: количество — больше нуля
+line-cost-above-zero = «{ $name }»: закупочная цена — больше нуля
+line-writeoff-reason = «{ $name }»: укажите причину списания
+reason-wrong-document = Причина не подходит для этого документа
+defect-photo = фото брака
+line-reason-words = «{ $name }»: напишите причину своими словами
+reason = Причина
+line-new-price = «{ $name }»: укажите новую цену
+line-new-price-above-zero = «{ $name }»: новая цена — больше нуля
+new-price = Новая цена
+line-photo-max = «{ $name }»: { $what } — не больше 4
+price-negative = Цена не может быть отрицательной
+reduction-below-100 = Снижение должно быть меньше 100 %
+new-price-above-zero = Новая цена должна быть больше нуля
+new-price-or-percent = Укажите новую цену или процент
+size-suffix = , размер { $s }
+
+## stock/import.rs
+
+import-save-xlsx = Сохраните файл в формате .xlsx
+import-not-xlsx = Файл не похож на .xlsx или .csv — сохраните его как .xlsx
+import-no-sheets = В файле нет листов
+import-sheet-unreadable = Не удалось прочитать первый лист файла
+import-empty = Файл пустой — в нём нет строк
+import-headers-only = В файле только заголовки — нет ни одного товара
+import-too-many = В файле { $rows } строк — можно не больше { $max }. Разделите файл на части
+audit-import-filled = Дополнено из Excel при проведении прихода{ $no }
+rows-max = Не больше { $max } строк
+import-no-article = Нет артикула
+import-duplicate = Дубль строки { $first } — объединить?
+import-article-in-draft = Артикул уже заведён в черновике другого прихода
+import-no-name = Нет названия
+import-name-length = Название — до 120 символов
+import-no-category = Нет категории
+import-category-unknown = Нет такой категории: «{ $name }»
+import-from-catalog = В каталоге — «{ $name }»: товар берётся из каталога
+import-gender-values = Пол «{ $value }» — женское, мужское, унисекс или детское
+import-season-values = Сезон «{ $value }» — зима, осень-весна, лето или всесезон
+color = Цвет
+brand = Бренд
+material = Материал
+country = Страна
+import-field-length = { $title } — не длиннее 60 знаков
+import-attribute-length = Характеристика «{ $name }» — название до 60 знаков, значение до 200
+import-no-size = без размера ×{ $n }
+import-category-no-sizes = У этой категории нет размеров — укажите количество: «3»
+import-size-qty-range = Размер { $label }: количество от 1 до { $max }
+import-size-unknown = Размера «{ $label }» нет в сетке «{ $scale_name }»
+import-cost-not-number = Закупочная цена «{ $value }» — не число
+import-cost-above-zero = Закупочная цена должна быть больше нуля — или оставьте поле пустым
+import-cost-max = Закупочная цена — не больше 100 000 000 ₸
+import-price-not-number = Цена продажи «{ $value }» — не число
+import-no-price = Нет цены продажи
+import-price-above-zero = Цена продажи должна быть больше нуля
+import-price-max = Цена продажи — не больше 100 000 000 ₸
+import-price-below-cost = Цена продажи ниже закупочной
+import-barcode-one-size = Штрихкод — только для одного размера: остальные получат свой
+import-barcode-bad = Штрихкод «{ $code }»: { $error }
+import-barcode-taken = Штрихкод { $code } уже у товара «{ $name }»
+import-barcode-repeated = Штрихкод { $code } уже в строке { $first }
+import-nothing-ready = Нет готовых строк — исправьте ошибки или загрузите другой файл
+import-receipt-too-many = В приходе слишком много строк
+import-line-message = Строка { $line }: { $m }
+
+## stock/lookup.rs
+
+audit-header = шапка: { $list }
+audit-added = добавлено: { $list }
+audit-removed = убрано: { $list }
+audit-qty = количество: { $list }
+audit-draft-changed = изменён черновик
+labels-by-document = Этикетки печатаются по приходу или переоценке
+labels-after-posting = Этикетки печатаются после проведения
+labels-max = Не больше 500 размеров за раз
+label-kind-unknown = Нет такого вида этикетки
+label-field-unknown = Нет такого поля этикетки: { $bad }
+
+## stock/mod.rs
+
+doc-receipt = Приход
+doc-writeoff = Списание
+doc-revaluation = Переоценка
+text-max = { $what } — до { $max } символов
+date-unknown = { $what }: такой даты нет
+date-year-range = { $what }: год — от 2000 до 2100
+doc-date = Дата документа
+doc-date-future = Дата документа не может быть позже сегодняшней
+money-whole-tenge = { $what } — в целых тенге, без тиынов
+money-one-decimal = { $what } — не больше 1 знака после запятой
+value-negative = { $what } не может быть отрицательной
+unit-price-max = { $what } — не больше 100 000 000 ₸ за единицу
+
+## stock/posting.rs
+
+document-already-posted = Документ уже проведён
+document-no-lines = В документе нет строк
+line-revaluation-reason = { $name }укажите причину переоценки
+unpost-this-revaluation = этой переоценки
+unpost-this-receipt = этого прихода
+unpost-price-back = Цена «{ $name }» вернётся: { $now } → { $old }
+price-edited-in-card = правка цены в карточке
+unpost-price-stays = Цену «{ $name }» после { $what } меняли ({ $by }) — останется { $price }
+unpost-receipt-spent = Товар из этого прихода уже продан или списан — отменить проведение нельзя
+document-not-posted = Документ не проведён
+unpost-reason-required = Укажите причину отмены проведения (до 500 символов)
+qty-too-big = Слишком большое количество
+writeoff-short = Не хватает остатка: { $name } — есть { $available }, списывается { $requested }
+
+## stock/product_card.rs
+
+category-change-locked = По товару уже были приходы или продажи — категорию можно сменить только на категорию с той же размерной сеткой
+unit-owner-only = Единицу измерения меняет только владелец
+size-remove-locked = Размер { $size } не убрать: по нему уже были приходы или продажи
+history-unposted = Отмена проведения
+history-price-changed = Изменение цены
+audit-sizes-added = добавлено размеров
+audit-sizes-removed = убрано размеров
+audit-changed = изменено: { $list }
+audit-size-removed = убран размер { $z }{ $why }
+history-product-created = Создание товара
+history-product-changed = Изменение товара
+system-user = Система
+doc-inventory = Инвентаризация
+doc-sale = Продажа
+doc-return = Возврат
+document = Документ
+
+## stock/products.rs
+
+days-without-sales = Дней без продаж — больше нуля
+price-from-above-to = Цена «от» больше цены «до»
+
+## stock/sales.rs
+
+sale-short = Нет на складе: есть { $available }, продаётся { $requested }
+
+## sync/central.rs
+
+sync-rows-max = В пакете — не больше { $max } строк
+sync-table-rejected = Таблица { $table } не принимается с ПК
+sync-bad-row = Неверная строка пакета
+
+## sync/local.rs
+
+sync-other-store = База этого компьютера уже связана с другим магазином
+
+## platform/error.rs
+
+error-unauthorized = требуется вход
+error-device-unknown = компьютер не зарегистрирован
+error-forbidden = Недостаточно прав. Обратитесь к владельцу
+error-not-found = не найдено
+error-wrong-pin = Неверный PIN-код
+error-locked = Вход приостановлен после 5 неверных PIN-кодов. Повторите через { $minutes } мин
+error-confirm-required = Подтвердите действие бейджем или PIN-кодом
+error-internal = Внутренняя ошибка сервера. Повторите позже
+
+## Числа и слова
+
+qty-pairs = { $n } { $n ->
+        [one] пара
+        [few] пары
+       *[other] пар
+    }
+import-loaded = Загружено из Excel: { $rows } { $rows ->
+        [one] строка
+        [few] строки
+       *[other] строк
+    }
+notify-shift-open = Смена № { $number } не закрыта к { $time }
+telegram-more = и ещё { $count } — в программе
+type-none = Без типа

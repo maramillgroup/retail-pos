@@ -86,8 +86,8 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                 let g = grants.iter().find(|(c, _, _)| c == d.permission.code());
                 contracts::api::RolePermissionView {
                     code: d.permission.code().to_owned(),
-                    section: d.section.to_owned(),
-                    title: d.title.to_owned(),
+                    section: d.section().to_owned(),
+                    title: d.title().to_owned(),
                     granted: g.is_some(),
                     require_pin: g.is_some_and(|(_, _, p)| *p),
                     scoped: d.scoped(),
@@ -114,7 +114,7 @@ pub const HOME_BLOCKS: &[&str] = &[
 fn role_name_checked(name: &str) -> AppResult<&str> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 40 {
-        return Err(AppError::Validation("Название роли — от 1 до 40 символов".into()));
+        return Err(AppError::Validation(i18n::tr("role-name-length").into()));
     }
     Ok(name)
 }
@@ -122,7 +122,7 @@ fn role_name_checked(name: &str) -> AppResult<&str> {
 fn unique_name(e: sqlx::Error, name: &str) -> AppError {
     match e {
         sqlx::Error::Database(d) if d.code().as_deref() == Some("23505") => {
-            AppError::Validation(format!("Роль «{name}» уже есть"))
+            AppError::Validation(i18n::t!("role-exists", name = name))
         }
         e => e.into(),
     }
@@ -138,7 +138,7 @@ pub async fn create_role(
     let name = role_name_checked(&req.name)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if repo::role_name_taken(&mut tx, name, None).await? {
-        return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
+        return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
     }
     let (blocks, grants) = match req.copy_from {
         Some(src) => {
@@ -198,7 +198,7 @@ pub async fn save_role(
         crate::services::confirm::confirm_by_any(db, ctx, Permission::SettingsRoles, req.confirmation.as_ref(), now)
             .await?;
     if who.user_id != by {
-        return Err(AppError::Validation("Подтвердите своим PIN-кодом или бейджем".into()));
+        return Err(AppError::Validation(i18n::tr("confirm-own-pin-or-badge").into()));
     }
     let name = role_name_checked(&req.name)?;
     let mut wanted: Vec<&PermissionDef> = Vec::new();
@@ -206,13 +206,13 @@ pub async fn save_role(
         let def = MATRIX
             .iter()
             .find(|d| d.permission.code() == code)
-            .ok_or_else(|| AppError::Validation(format!("Неизвестное право «{code}»")))?;
+            .ok_or_else(|| AppError::Validation(i18n::t!("role-unknown-permission", code = code)))?;
         if !wanted.iter().any(|w| w.permission == def.permission) {
             wanted.push(def);
         }
     }
     if let Some(b) = req.home_blocks.iter().find(|b| !HOME_BLOCKS.contains(&b.as_str())) {
-        return Err(AppError::Validation(format!("Неизвестный блок Главной «{b}»")));
+        return Err(AppError::Validation(i18n::t!("role-unknown-block", b = b)));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
@@ -222,16 +222,14 @@ pub async fn save_role(
             .iter()
             .any(|w| !old.iter().any(|(c, _, _)| c == w.permission.code()));
     if head.code == RoleCode::Owner.as_str() && changed {
-        return Err(AppError::Validation("У владельца все права — их не снять".into()));
+        return Err(AppError::Validation(i18n::tr("role-owner-all").into()));
     }
     let own = repo::user_role(&mut tx, by).await? == Some(role_id);
     if own && !wanted.iter().any(|w| w.permission == Permission::SettingsRoles) {
-        return Err(AppError::Validation(
-            "Нельзя снять у своей роли право «Роли и права» — иначе роли будет некому менять".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("role-own-roles-right").into()));
     }
     if head.name != name && repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
-        return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
+        return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
     }
     if head.name != name
         && let Err(e) = repo::rename_role(&mut tx, role_id, name, Some(by)).await
@@ -308,20 +306,16 @@ pub async fn delete_role(
         crate::services::confirm::confirm_by_any(db, ctx, Permission::SettingsRoles, req.confirmation.as_ref(), now)
             .await?;
     if who.user_id != by {
-        return Err(AppError::Validation("Подтвердите своим PIN-кодом или бейджем".into()));
+        return Err(AppError::Validation(i18n::tr("confirm-own-pin-or-badge").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     if head.code != "custom" {
-        return Err(AppError::Validation(
-            "Встроенную роль не удалить — её можно переименовать".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("role-builtin-delete").into()));
     }
     let users = repo::role_users(&mut tx, role_id).await?;
     if users > 0 {
-        return Err(AppError::Validation(format!(
-            "Роль у сотрудников: {users}. Сначала смените им роль"
-        )));
+        return Err(AppError::Validation(i18n::t!("role-in-use", users = users)));
     }
     let grants = repo::role_grants_full(&mut tx, role_id).await?;
     repo::delete_role(&mut tx, role_id).await?;
@@ -349,7 +343,7 @@ pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<
     let by = ctx.user()?;
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 40 {
-        return Err(AppError::Validation("Название роли — от 1 до 40 символов".into()));
+        return Err(AppError::Validation(i18n::tr("role-name-length").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let old = repo::role_name(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
@@ -357,13 +351,13 @@ pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<
         return Ok(());
     }
     if repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
-        return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
+        return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
     }
     match repo::rename_role(&mut tx, role_id, name, Some(by)).await {
         Ok(true) => {}
         Ok(false) => return Err(AppError::NotFound),
         Err(sqlx::Error::Database(d)) if d.code().as_deref() == Some("23505") => {
-            return Err(AppError::Validation(format!("Роль «{name}» уже есть")));
+            return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
         }
         Err(e) => return Err(e.into()),
     }

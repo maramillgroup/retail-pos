@@ -61,6 +61,33 @@ async fn health_is_public() {
 }
 
 #[tokio::test]
+async fn texts_follow_the_language_of_the_program() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let ask = async |lang: &str| {
+        let r = call(
+            &app,
+            "GET",
+            "/api/v1/auth/lock-screen/users",
+            &[("x-device-token", "none"), ("accept-language", lang)],
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+        r.body["message"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(ask("ru").await, "компьютер не зарегистрирован");
+    assert_eq!(
+        ask("kk").await,
+        i18n::with(i18n::Lang::Kk, || i18n::tr("error-device-unknown"))
+    );
+    assert_ne!(ask("kk").await, ask("ru").await);
+    // Незнакомый язык — русский.
+    assert_eq!(ask("en-US,en;q=0.9").await, ask("ru").await);
+    t.drop().await;
+}
+
+#[tokio::test]
 async fn owner_registers_device_then_logs_in_by_pin_and_must_change_temporary_pin() {
     let t = TestDb::new().await;
     let app = t.app();

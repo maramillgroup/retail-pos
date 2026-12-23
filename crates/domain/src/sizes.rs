@@ -29,10 +29,10 @@ pub enum SizesError {
 impl fmt::Display for SizesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SizesError::Empty => write!(f, "Нет размеров"),
-            SizesError::Bad(s) => write!(f, "Не понятен размер «{s}»"),
-            SizesError::BadCount(s) => write!(f, "Не понятно количество в «{s}»"),
-            SizesError::ZeroCount(s) => write!(f, "«{s}»: количество от 1 до 999"),
+            SizesError::Empty => f.write_str(i18n::tr("sizes-none")),
+            SizesError::Bad(s) => f.write_str(&i18n::t!("sizes-bad-size", s = s)),
+            SizesError::BadCount(s) => f.write_str(&i18n::t!("sizes-bad-qty", s = s)),
+            SizesError::ZeroCount(s) => f.write_str(&i18n::t!("sizes-qty-range", s = s)),
         }
     }
 }

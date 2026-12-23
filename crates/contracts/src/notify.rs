@@ -61,7 +61,6 @@ pub enum Recipients {
 pub struct EventDef {
     pub code: &'static str,
     pub section: Section,
-    pub name: &'static str,
     pub level: Level,
     /// Уровень закреплён — в настройках не меняется.
     pub pinned: bool,
@@ -69,10 +68,23 @@ pub struct EventDef {
     pub threshold: Option<i64>,
     pub threshold_unit: &'static str,
     pub recipients: Recipients,
-    /// Подпись в «Настройки › Уведомления» (с предлогом порога: «Возврат дороже»).
-    pub label: &'static str,
     /// Каналы по умолчанию: в программе, на компьютере (системное уведомление), в Telegram (макет SetNotify).
     pub channels: [bool; 3],
+}
+
+impl EventDef {
+    fn key(&self, part: &str) -> String {
+        format!("event-{}-{part}", self.code.replace(['.', '_'], "-"))
+    }
+
+    pub fn name(&self) -> &'static str {
+        i18n::tr(&self.key("name"))
+    }
+
+    /// Подпись в «Настройки › Уведомления» (с предлогом порога: «Возврат дороже»).
+    pub fn label(&self) -> &'static str {
+        i18n::tr(&self.key("label"))
+    }
 }
 
 const OWNER_MANAGER: &[RoleCode] = &[RoleCode::Owner, RoleCode::Manager];
@@ -82,133 +94,111 @@ pub const EVENTS: &[EventDef] = &[
     EventDef {
         code: "pos.shift_diff",
         section: Section::Pos,
-        name: "Смена закрыта с расхождением",
         level: Level::Error,
         pinned: true,
         threshold: Some(0),
         threshold_unit: "tiyn",
         recipients: Recipients::Roles(OWNER_MANAGER),
-        label: "Смена закрыта с расхождением от",
         channels: [true, true, true],
     },
     EventDef {
         code: "pos.shift_open",
         section: Section::Pos,
-        name: "Смена не закрыта",
         level: Level::Warning,
         pinned: false,
         threshold: Some(23 * 60),
         threshold_unit: "minute_of_day",
         recipients: Recipients::Roles(OWNER_MANAGER),
-        label: "Смена не закрыта к",
         channels: [true, false, false],
     },
     EventDef {
         code: "pos.return",
         section: Section::Pos,
-        name: "Возврат",
         level: Level::Warning,
         pinned: false,
         threshold: Some(2_000_000),
         threshold_unit: "tiyn",
         recipients: Recipients::Roles(OWNER_MANAGER),
-        label: "Возврат дороже",
         channels: [true, false, true],
     },
     EventDef {
         code: "pos.manual_discount",
         section: Section::Pos,
-        name: "Ручная скидка",
         level: Level::Warning,
         pinned: false,
         threshold: Some(500_000),
         threshold_unit: "tiyn",
         recipients: Recipients::Roles(OWNER_MANAGER),
-        label: "Ручная скидка больше",
         channels: [true, false, true],
     },
     EventDef {
         code: "stock.negative",
         section: Section::Stock,
-        name: "Остаток ушёл в минус",
         level: Level::Warning,
         pinned: false,
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::Roles(OWNER_MANAGER),
-        label: "Остаток ушёл в минус",
         channels: [true, false, false],
     },
     EventDef {
         code: "stock.low",
         section: Section::Stock,
-        name: "Размер заканчивается",
         level: Level::Info,
         pinned: false,
         threshold: Some(2),
         threshold_unit: "qty",
         recipients: Recipients::Roles(OWNER_MANAGER),
-        label: "Размер заканчивается, осталось",
         channels: [true, false, false],
     },
     EventDef {
         code: "staff.wrong_pin",
         section: Section::Staff,
-        name: "Неверный PIN-код подряд",
         level: Level::Error,
         pinned: false,
         threshold: Some(5),
         threshold_unit: "times",
         recipients: Recipients::Roles(&[RoleCode::Owner]),
-        label: "Неверный PIN-код подряд",
         channels: [true, true, true],
     },
     EventDef {
         code: "system.offline",
         section: Section::System,
-        name: "Нет связи",
         level: Level::Error,
         pinned: true,
         threshold: Some(60),
         threshold_unit: "minutes",
         recipients: Recipients::All,
-        label: "Нет связи дольше",
         channels: [true, true, true],
     },
     EventDef {
         code: "system.backup_failed",
         section: Section::System,
-        name: "Резервная копия не создана",
         level: Level::Error,
         pinned: false,
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::All,
-        label: "Резервная копия не создана",
         channels: [true, false, true],
     },
     EventDef {
         code: "system.printer",
         section: Section::System,
-        name: "Принтер не отвечает",
         level: Level::Warning,
         pinned: false,
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::All,
-        label: "Принтер не отвечает",
         channels: [true, true, false],
     },
     EventDef {
         code: "system.export_ready",
         section: Section::System,
-        name: "Выгрузка готова",
         level: Level::Info,
         pinned: false,
         threshold: None,
         threshold_unit: "",
         recipients: Recipients::Requester,
-        label: "Выгрузка готова",
         channels: [true, true, false],
     },
 ];
@@ -368,4 +358,16 @@ pub struct SaveNotifySettings {
     pub role_id: Uuid,
     pub events: Vec<NotifyEventInput>,
     pub mine: NotifyMineInput,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_event_has_a_name_and_a_label() {
+        for e in EVENTS {
+            assert!(e.name() != "—" && e.label() != "—", "{}", e.code);
+        }
+    }
 }

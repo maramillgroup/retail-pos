@@ -59,20 +59,20 @@ pub fn start(app: &AppHandle) {
             cmd.creation_flags(0x0800_0000);
         }
         let result = match cmd.spawn() {
-            Err(e) => Err(format!("сервер ПК не запустился: {e}")),
+            Err(e) => Err(i18n::t!("pc-server-start-failed", e = e)),
             Ok(mut child) => {
                 let out = child.stdout.take();
                 if let Ok(mut c) = st.child.lock() {
                     *c = Some(child);
                 }
                 match out {
-                    None => Err("нет вывода сервера ПК".to_owned()),
+                    None => Err(i18n::tr("pc-server-no-output").to_owned()),
                     Some(out) => BufReader::new(out)
                         .lines()
                         .map_while(Result::ok)
                         .find_map(|l| l.strip_prefix(LISTEN_MARK).map(|p| p.trim().to_owned()))
                         .map(|port| format!("http://127.0.0.1:{port}"))
-                        .ok_or_else(|| "сервер ПК остановился при запуске".to_owned()),
+                        .ok_or_else(|| i18n::tr("pc-server-stopped").to_owned()),
                 }
             }
         };
@@ -118,7 +118,7 @@ pub async fn local_api(app: AppHandle) -> Result<Option<String>, String> {
         match ready {
             Some(Ok(url)) => return Ok(Some(url)),
             Some(Err(e)) => return Err(e),
-            None if Instant::now() > until => return Err("сервер ПК не ответил за 2 минуты".into()),
+            None if Instant::now() > until => return Err(i18n::tr("pc-server-timeout").into()),
             None => tokio::time::sleep(Duration::from_millis(200)).await,
         }
     }

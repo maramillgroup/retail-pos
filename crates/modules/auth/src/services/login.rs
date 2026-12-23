@@ -47,16 +47,14 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
     let key = platform::files::sha256_hex(email.to_lowercase().as_bytes());
     let now = Utc::now();
     if global_fail(false) {
-        return Err(AppError::TooMany(
-            "Слишком много попыток. Повторите через минуту".into(),
-        ));
+        return Err(AppError::TooMany(i18n::tr("login-too-many").into()));
     }
     let mut tx = db.system_tx().await?;
     let (failed, locked) = repo::register_attempts(&mut tx, &key).await?;
     if let Some(until) = locked.filter(|u| *u > now) {
-        return Err(AppError::TooMany(format!(
-            "Слишком много неверных попыток. Повторите через {} мин",
-            minutes_left(until, now)
+        return Err(AppError::TooMany(i18n::t!(
+            "login-too-many-wrong",
+            minutes = minutes_left(until, now)
         )));
     }
     let owner = repo::owner_by_email(&mut tx, email).await?;
@@ -71,7 +69,7 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
             repo::record_register_failure(&mut tx, &key, if lock.is_some() { 0 } else { failed }, lock).await?;
             tx.commit().await?;
             global_fail(true);
-            return Err(AppError::Validation("Неверный e-mail или пароль".into()));
+            return Err(AppError::Validation(i18n::tr("login-wrong-password").into()));
         }
     };
     repo::reset_register_attempts(&mut tx, &key).await?;
@@ -190,7 +188,7 @@ pub(crate) async fn pin_attempt(
                 action: Action::Login,
                 confirmed_by: Confirmed::None,
                 diff: None,
-                comment: Some("Вход приостановлен на 5 минут после 5 неверных PIN-кодов"),
+                comment: Some(i18n::tr("login-paused")),
             },
         )
         .await?;
@@ -265,7 +263,7 @@ pub async fn change_pin(db: &Db, ctx: &Ctx, current: &str, new_pin: &str) -> App
         return Err(AppError::Validation(reason.into()));
     }
     if current == new_pin {
-        return Err(AppError::Validation("Новый PIN-код совпадает с текущим".into()));
+        return Err(AppError::Validation(i18n::tr("pin-same-as-current").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::Unauthorized)?;
@@ -284,7 +282,7 @@ pub async fn change_pin(db: &Db, ctx: &Ctx, current: &str, new_pin: &str) -> App
             action: Action::Update,
             confirmed_by: Confirmed::Pin,
             diff: None,
-            comment: Some("Смена своего PIN-кода"),
+            comment: Some(i18n::tr("pin-changed-own")),
         },
     )
     .await?;

@@ -171,7 +171,7 @@ struct ShiftDb {
 pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> {
     let month = q.month.as_deref().map(str::trim).filter(|m| !m.is_empty());
     if month.is_some_and(|m| chrono::NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").is_err()) {
-        return Err(AppError::Validation("Месяц — ГГГГ-ММ".into()));
+        return Err(AppError::Validation(i18n::tr("month-format").into()));
     }
     let text =
         q.q.as_deref()

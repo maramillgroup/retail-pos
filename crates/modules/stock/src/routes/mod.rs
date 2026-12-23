@@ -427,7 +427,7 @@ async fn labels_of(
         .skus
         .split(',')
         .filter(|x| !x.trim().is_empty())
-        .map(|x| Uuid::parse_str(x.trim()).map_err(|_| AppError::Validation("Неверный размер".into())))
+        .map(|x| Uuid::parse_str(x.trim()).map_err(|_| AppError::Validation(i18n::tr("bad-size").into())))
         .collect::<AppResult<Vec<Uuid>>>()?;
     Ok(Json(lookup::labels_of(&s.db, &ctx, &ids, q.by_stock).await?))
 }

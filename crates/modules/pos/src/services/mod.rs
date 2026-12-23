@@ -71,13 +71,13 @@ fn plural(n: usize, forms: [&'static str; 3]) -> &'static str {
 
 fn pos_err(e: PosError) -> AppError {
     AppError::Validation(match e {
-        PosError::Empty => "В чеке нет товаров".into(),
-        PosError::QtyNotPositive => "Количество — больше нуля".into(),
-        PosError::NegativePrice => "Цена не может быть меньше нуля".into(),
-        PosError::BadDiscount => "Скидка — от 0 до суммы строки".into(),
-        PosError::PaymentsMismatch => "Сумма оплат не равна итогу чека".into(),
-        PosError::CashShort => "Получено меньше, чем наличными к оплате".into(),
-        PosError::PaymentNotPositive => "Сумма оплаты — больше нуля".into(),
+        PosError::Empty => i18n::tr("receipt-empty").into(),
+        PosError::QtyNotPositive => i18n::tr("qty-above-zero").into(),
+        PosError::NegativePrice => i18n::tr("price-below-zero").into(),
+        PosError::BadDiscount => i18n::tr("discount-line-range").into(),
+        PosError::PaymentsMismatch => i18n::tr("payments-mismatch").into(),
+        PosError::CashShort => i18n::tr("received-less").into(),
+        PosError::PaymentNotPositive => i18n::tr("payment-above-zero").into(),
         PosError::Money(m) => m.to_string(),
     })
 }
@@ -148,7 +148,7 @@ fn summary(c: r::SummaryRow) -> CheckSummary {
 async fn need_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow> {
     r::open_shift(conn, ctx.device()?.device_id)
         .await?
-        .ok_or_else(|| AppError::Validation("Смена не открыта — откройте смену".into()))
+        .ok_or_else(|| AppError::Validation(i18n::tr("shift-not-open").into()))
 }
 
 /// Касса сейчас (ТЗ §9.1): смена, кто на смене, отложенные чеки, размен прошлой смены.
@@ -197,7 +197,7 @@ async fn state_in(conn: &mut PgConnection, device: Uuid) -> AppResult<PosState> 
 /// Открытие смены: наличные на начало, вошедший — на смене (ТЗ §9.1). На кассе одна открытая смена.
 pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult<PosState> {
     if input.cash_start < 0 {
-        return Err(AppError::Validation("Наличные на начало — не меньше нуля".into()));
+        return Err(AppError::Validation(i18n::tr("shift-start-cash").into()));
     }
     let by = ctx.user()?;
     let d = ctx.device()?;
@@ -212,7 +212,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if r::open_shift(&mut tx, d.device_id).await?.is_some() {
-        return Err(AppError::Validation("Смена на этой кассе уже открыта".into()));
+        return Err(AppError::Validation(i18n::tr("shift-already-open").into()));
     }
     let id = Uuid::now_v7();
     let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "shift").await?;
@@ -233,7 +233,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     }
     for who in &crew {
         if r::staff_open(&mut tx, who.user_id).await?.is_some() {
-            return Err(AppError::Validation("Сотрудник уже на смене на другой кассе".into()));
+            return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
         }
         r::start_staff(&mut tx, ctx.tenant_id, id, who.user_id, now, who.by.as_str()).await?;
         record(
@@ -284,7 +284,7 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     if r::staff_open(&mut tx, who.user_id).await?.is_some() {
-        return Err(AppError::Validation("Сотрудник уже на смене".into()));
+        return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
     }
     r::start_staff(&mut tx, ctx.tenant_id, shift.id, who.user_id, now, who.by.as_str()).await?;
     record(
@@ -309,7 +309,7 @@ pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<PosState>
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     if r::end_staff(&mut tx, shift.id, Some(user_id), now).await? == 0 {
-        return Err(AppError::Validation("Сотрудника нет на смене".into()));
+        return Err(AppError::Validation(i18n::tr("seller-not-on").into()));
     }
     record(
         &mut tx,
@@ -334,7 +334,7 @@ async fn price(
     lines: &[CartLineInput],
 ) -> AppResult<(QuoteView, Vec<CartLine>)> {
     if lines.len() > MAX_LINES {
-        return Err(AppError::Validation(format!("В чеке — не больше {MAX_LINES} строк")));
+        return Err(AppError::Validation(i18n::t!("receipt-lines-max", max = MAX_LINES)));
     }
     let store = ctx.device()?.store_id;
     let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
@@ -350,11 +350,11 @@ async fn price(
         let info = infos
             .iter()
             .find(|i| i.sku_id == l.sku_id && i.draft_doc_id.is_none())
-            .ok_or_else(|| AppError::Validation("Товар не найден".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("product-not-found").into()))?;
         let price = Money::new(info.sale_price, cur);
         let discount = match l.discount_bp {
             Some(bp) => pricing::percent_discount(price, i64::from(l.qty), bp, step)
-                .map_err(|_| AppError::Validation("Скидка — от 0 до 100 %".into()))?,
+                .map_err(|_| AppError::Validation(i18n::tr("discount-percent-range").into()))?,
             None => Money::new(l.discount, cur),
         };
         cart.push(CartLine {
@@ -430,7 +430,7 @@ pub async fn quote(db: &Db, ctx: &Ctx, input: &QuoteInput) -> AppResult<QuoteVie
     }
     if let Some(part) = input.cash_part {
         if part < 0 || part > q.total {
-            return Err(AppError::Validation("Наличными — от 0 до суммы чека".into()));
+            return Err(AppError::Validation(i18n::tr("cash-part-range").into()));
         }
         q.card_rest = Some(q.total - part);
     }
@@ -441,7 +441,7 @@ pub async fn quote(db: &Db, ctx: &Ctx, input: &QuoteInput) -> AppResult<QuoteVie
 pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> AppResult<CheckView> {
     let fiscal = input.fiscal_number.as_deref().map(str::trim).filter(|f| !f.is_empty());
     if fiscal.is_some_and(|f| f.chars().count() > 60) {
-        return Err(AppError::Validation("№ фискального чека — до 60 символов".into()));
+        return Err(AppError::Validation(i18n::tr("fiscal-no-length").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let c = r::check(&mut tx, id)
@@ -516,7 +516,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     if let Some(s) = input.seller_id
         && r::staff_open(&mut tx, s).await? != Some(shift.id)
     {
-        return Err(AppError::Validation("Продавец — только из тех, кто на смене".into()));
+        return Err(AppError::Validation(i18n::tr("seller-from-shift").into()));
     }
     // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317).
     let seller_id = match input.seller_id {
@@ -528,16 +528,14 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
                 [one] => Some(one.user_id),
                 [] => None,
                 _ => {
-                    return Err(AppError::Validation(
-                        "Выберите продавца: на смене несколько сотрудников".into(),
-                    ));
+                    return Err(AppError::Validation(i18n::tr("seller-choose").into()));
                 }
             }
         }
     };
     let fiscal = input.fiscal_number.as_deref().map(str::trim).filter(|f| !f.is_empty());
     if fiscal.is_some_and(|f| f.chars().count() > 60) {
-        return Err(AppError::Validation("№ фискального чека — до 60 символов".into()));
+        return Err(AppError::Validation(i18n::tr("fiscal-no-length").into()));
     }
     // Нехватка остатка — только с PIN сотрудника с правом «Продажа без остатка» (ADR-0038 п. 8).
     let mut approved: Option<Confirmer> = None;
@@ -546,7 +544,13 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
         let names: Vec<String> = q
             .shortages
             .iter()
-            .map(|s| format!("{}, размер {}", s.name, s.size_label.as_deref().unwrap_or("—")))
+            .map(|s| {
+                i18n::t!(
+                    "name-with-size",
+                    name = s.name,
+                    size = s.size_label.as_deref().unwrap_or("—")
+                )
+            })
             .collect();
         approved = Some(
             confirm_opt(
@@ -559,7 +563,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
             .await
             .map_err(|e| match e {
                 AppError::ConfirmRequired => {
-                    AppError::Validation(format!("Нет на складе: {}. Продать всё равно?", names.join("; ")))
+                    AppError::Validation(i18n::t!("stock-missing-confirm", items = names.join("; ")))
                 }
                 other => other,
             })?,
@@ -576,7 +580,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
                 let method = match p.method.as_str() {
                     "cash" => Ok(Method::Cash),
                     "card" => Ok(Method::Card),
-                    _ => Err(AppError::Validation("Способ оплаты — наличные или карта".into())),
+                    _ => Err(AppError::Validation(i18n::tr("payment-method-values").into())),
                 }?;
                 Ok(Payment {
                     method,
@@ -816,16 +820,16 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     let sale = r::check(&mut tx, input.original_check_id)
         .await?
         .filter(|c| c.kind == "sale" && c.status != "held" && c.store_id == d.store_id)
-        .ok_or_else(|| AppError::Validation("Чек продажи не найден".into()))?;
+        .ok_or_else(|| AppError::Validation(i18n::tr("sale-receipt-not-found").into()))?;
     let reason = r::reason_of(&mut tx, input.reason_id, "return")
         .await?
-        .ok_or_else(|| AppError::Validation("Выберите причину возврата".into()))?;
+        .ok_or_else(|| AppError::Validation(i18n::tr("return-reason-required").into()))?;
     let reason_text = input.reason_text.as_deref().map(str::trim).filter(|t| !t.is_empty());
     if reason == "другое" && reason_text.is_none() {
-        return Err(AppError::Validation("Напишите причину своими словами".into()));
+        return Err(AppError::Validation(i18n::tr("reason-own-words").into()));
     }
     if input.lines.is_empty() || input.lines.iter().all(|l| l.qty <= 0) {
-        return Err(AppError::Validation("Выберите, что возвращают".into()));
+        return Err(AppError::Validation(i18n::tr("return-choose-lines").into()));
     }
     let sold = r::lines(&mut tx, sale.id).await?;
     let mut rows = Vec::new();
@@ -834,13 +838,14 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
         let s = sold
             .iter()
             .find(|s| s.id == l.line_id)
-            .ok_or_else(|| AppError::Validation("Строки нет в чеке продажи".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("return-line-missing").into()))?;
         let left = calc::returnable(i64::from(s.qty), i64::from(s.returned_qty));
         if i64::from(l.qty) > left {
-            return Err(AppError::Validation(format!(
-                "«{}», размер {}: вернуть можно не больше {left}",
-                s.name,
-                s.size_label.as_deref().unwrap_or("—")
+            return Err(AppError::Validation(i18n::t!(
+                "return-line-max",
+                name = s.name,
+                size = s.size_label.as_deref().unwrap_or("—"),
+                left = left
             )));
         }
         let amount = calc::return_amount(
@@ -863,7 +868,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     let sums = r::shift_sums(&mut tx, shift.id).await?;
     let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
     if cash > drawer {
-        return Err(AppError::Validation("В кассе не хватает наличных для возврата".into()));
+        return Err(AppError::Validation(i18n::tr("return-no-cash").into()));
     }
     // Возврат — своя серия номеров (замечание 276).
     let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "return").await?;
@@ -965,14 +970,14 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     let kind = match input.kind.as_str() {
         "in" => "in",
         "out" => "out",
-        _ => return Err(AppError::Validation("Внесение или изъятие".into())),
+        _ => return Err(AppError::Validation(i18n::tr("cash-move-kind").into())),
     };
     if input.amount <= 0 {
-        return Err(AppError::Validation("Сумма — больше нуля".into()));
+        return Err(AppError::Validation(i18n::tr("sum-above-zero").into()));
     }
     let comment = input.comment.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if comment.is_some_and(|c| c.chars().count() > 300) {
-        return Err(AppError::Validation("Примечание — до 300 символов".into()));
+        return Err(AppError::Validation(i18n::tr("note-length").into()));
     }
     let now = Utc::now();
     let who = confirm_opt(db, ctx, Permission::PosCashInOut, input.confirmation.as_ref(), now).await?;
@@ -982,21 +987,16 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     let operation = if kind == "in" { "cash_in" } else { "cash_out" };
     let reason = r::reason_of(&mut tx, input.reason_id, operation)
         .await?
-        .ok_or_else(|| AppError::Validation("Выберите причину".into()))?;
+        .ok_or_else(|| AppError::Validation(i18n::tr("reason-required").into()))?;
     // «Другое» — своими словами в примечании (замечание 286).
     if reason == "другое" && comment.is_none() {
-        return Err(AppError::Validation(
-            "Причина «Другое» — напишите её в примечании".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("reason-other-note").into()));
     }
     if kind == "out" {
         let sums = r::shift_sums(&mut tx, shift.id).await?;
         let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
         if input.amount > drawer {
-            return Err(AppError::Validation(format!(
-                "Изъять можно не больше, чем в кассе: {}",
-                tenge(drawer)
-            )));
+            return Err(AppError::Validation(i18n::t!("cash-out-max", sum = tenge(drawer))));
         }
     }
     let user = who.user_id;
@@ -1080,7 +1080,7 @@ pub async fn report(db: &Db, ctx: &Ctx, counted: Option<i64>, z_sum: Option<i64>
 /// кассы; все на смене получают «окончание работы»; отложенные чеки — вопрос об удалении.
 pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResult<ShiftReport> {
     if input.cash_counted < 0 || input.cash_next < 0 {
-        return Err(AppError::Validation("Суммы — не меньше нуля".into()));
+        return Err(AppError::Validation(i18n::tr("sums-not-negative").into()));
     }
     let by = ctx.user()?;
     let now = Utc::now();
@@ -1089,35 +1089,28 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
     let id = shift.id;
     let sums = r::shift_sums(&mut tx, id).await?;
     if sums.held > 0 && !input.drop_held {
-        return Err(AppError::Validation(format!(
-            "Отложенных чеков: {} — удалить их и закрыть смену?",
-            sums.held
-        )));
+        return Err(AppError::Validation(i18n::t!("shift-held-receipts", count = sums.held)));
     }
     let expected = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
     let diff = input.cash_counted - expected;
     if input.cash_next > input.cash_counted {
-        return Err(AppError::Validation(
-            "Размен на завтра — не больше, чем посчитано".into(),
-        ));
+        return Err(AppError::Validation(i18n::tr("shift-tomorrow-cash").into()));
     }
     let comment = input.diff_comment.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if diff != 0 {
         let reason = input
             .diff_reason_id
-            .ok_or_else(|| AppError::Validation("Расхождение — укажите причину".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("shift-diff-reason").into()))?;
         let name = r::reason_of(&mut tx, reason, "cash_diff")
             .await?
-            .ok_or_else(|| AppError::Validation("Расхождение — укажите причину".into()))?;
+            .ok_or_else(|| AppError::Validation(i18n::tr("shift-diff-reason").into()))?;
         if name == "другое" && comment.is_none() {
-            return Err(AppError::Validation(
-                "Причина «Другое» — напишите её своими словами".into(),
-            ));
+            return Err(AppError::Validation(i18n::tr("reason-other-words").into()));
         }
     }
     let z_number = input.z_number.as_deref().map(str::trim).filter(|z| !z.is_empty());
     if z_number.is_some_and(|z| z.chars().count() > 40) {
-        return Err(AppError::Validation("Номер Z-отчёта — до 40 символов".into()));
+        return Err(AppError::Validation(i18n::tr("z-number-length").into()));
     }
     if input.drop_held {
         r::delete_held_of_shift(&mut tx, id).await?;
@@ -1201,7 +1194,7 @@ pub async fn search(db: &Db, ctx: &Ctx, q: &CheckSearch) -> AppResult<Vec<CheckS
     let date = match q.date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         Some(d) => Some(
             chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")
-                .map_err(|_| AppError::Validation("Дата чека — ДД.ММ.ГГГГ".into()))?,
+                .map_err(|_| AppError::Validation(i18n::tr("fiscal-date-format").into()))?,
         ),
         None => None,
     };
@@ -1220,14 +1213,14 @@ pub async fn search(db: &Db, ctx: &Ctx, q: &CheckSearch) -> AppResult<Vec<CheckS
 pub async fn set_z(db: &Db, ctx: &Ctx, shift_id: Uuid, input: &ZInput) -> AppResult<ShiftReport> {
     let z_number = input.z_number.as_deref().map(str::trim).filter(|z| !z.is_empty());
     if z_number.is_some_and(|z| z.chars().count() > 40) {
-        return Err(AppError::Validation("Номер Z-отчёта — до 40 символов".into()));
+        return Err(AppError::Validation(i18n::tr("z-number-length").into()));
     }
     if input.z_sum.is_some_and(|z| z < 0) {
-        return Err(AppError::Validation("Сумма Z-отчёта — не меньше нуля".into()));
+        return Err(AppError::Validation(i18n::tr("z-sum-negative").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if r::set_z(&mut tx, shift_id, input.z_sum, z_number).await? == 0 {
-        return Err(AppError::Validation("Z-отчёт дописывается в закрытой смене".into()));
+        return Err(AppError::Validation(i18n::tr("z-closed-shift-only").into()));
     }
     record(
         &mut tx,

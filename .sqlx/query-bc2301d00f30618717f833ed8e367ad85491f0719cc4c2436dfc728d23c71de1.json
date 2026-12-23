@@ -1,0 +1,180 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS \"supplier_name?\",\n                  COALESCE((SELECT string_agg(DISTINCT COALESCE(t.name, $14::text), ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id\n                            JOIN products p ON p.id = k.product_id LEFT JOIN product_types t ON t.id = p.type_id\n                            WHERE l.document_id = d.id), '') AS \"types!\",\n                  COALESCE((SELECT string_agg(DISTINCT p.name, ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id\n                            JOIN products p ON p.id = k.product_id WHERE l.document_id = d.id), '') AS \"products!\",\n                  COALESCE((SELECT string_agg(DISTINCT r.name, ', ') FROM document_lines l JOIN reasons r ON r.id = l.reason_id\n                            WHERE l.document_id = d.id), '') AS \"reasons!\",\n                  (SELECT count(DISTINCT l.reason_id) FROM document_lines l WHERE l.document_id = d.id) AS \"reason_count!\",\n                  d.total_qty, CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END AS \"total_cost!\", d.total_sale, d.total_sale_new,\n                  d.labels_printed_at IS NOT NULL AS \"labels_printed!\", d.source,\n                  u.first_name AS \"author_first?\", u.last_name AS \"author_last?\", d.created_at,\n                  (SELECT count(DISTINCT k.product_id) FROM document_lines l JOIN skus k ON k.id = l.sku_id\n                   WHERE l.document_id = d.id) AS \"product_count!\",\n                  COALESCE((SELECT jsonb_agg(jsonb_build_object('name', x.name, 'unit_code', x.unit_code, 'qty', x.qty)\n                                             ORDER BY x.qty DESC, x.name)\n                            FROM (SELECT COALESCE(t.name, $14::text) AS name, p.unit_code, sum(l.qty)::int AS qty\n                                  FROM document_lines l JOIN skus k ON k.id = l.sku_id\n                                  JOIN products p ON p.id = k.product_id LEFT JOIN product_types t ON t.id = p.type_id\n                                  WHERE l.document_id = d.id GROUP BY COALESCE(t.name, $14::text), p.unit_code) x), '[]'::jsonb) AS \"type_qty!\",\n                  COALESCE((SELECT jsonb_agg(jsonb_build_object('unit_code', x.unit_code, 'qty', x.qty) ORDER BY x.unit_code)\n                            FROM (SELECT p.unit_code, sum(l.qty)::int AS qty\n                                  FROM document_lines l JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id\n                                  WHERE l.document_id = d.id GROUP BY p.unit_code) x), '[]'::jsonb) AS \"qty_units!\",\n                  COALESCE((SELECT jsonb_agg(jsonb_build_object('name', x.name, 'sizes', x.sizes) ORDER BY x.first_line)\n                            FROM (SELECT min(y.first_line) AS first_line, y.name,\n                                         COALESCE(jsonb_agg(jsonb_build_object('label', y.label, 'qty', y.qty, 'pos', y.pos)\n                                                            ORDER BY y.pos) FILTER (WHERE y.label IS NOT NULL), '[]'::jsonb) AS sizes\n                                  FROM (SELECT p.id AS product_id, p.name, v.label, sum(l.qty) AS qty, min(l.line_no) AS first_line,\n                                               -- Место размера в сетке; полуразмер («38,5») считается, только если он есть у товара.\n                                               (SELECT count(*) FROM size_values w\n                                                WHERE w.scale_id = v.scale_id AND w.sort_order < v.sort_order\n                                                  AND (position(',' IN w.label) = 0\n                                                       OR EXISTS (SELECT 1 FROM skus k2\n                                                                  WHERE k2.product_id = p.id AND k2.size_value_id = w.id))) AS pos\n                                        FROM document_lines l JOIN skus k ON k.id = l.sku_id\n                                        JOIN products p ON p.id = k.product_id\n                                        LEFT JOIN size_values v ON v.id = k.size_value_id\n                                        WHERE l.document_id = d.id\n                                        GROUP BY p.id, p.name, v.id, v.label, v.scale_id, v.sort_order) y\n                                  GROUP BY y.product_id, y.name) x), '[]'::jsonb) AS \"items!\",\n                  (SELECT count(DISTINCT f) FROM document_lines l, unnest(l.photo_file_ids) f\n                   WHERE l.document_id = d.id) AS \"photo_count!\",\n                  -- Списание: поставщики партий (проведённое — из движений, черновик — старейшая партия с остатком);\n                  -- несколько — «Разные» (ADR-0018, замечание 63 к b1.2).\n                  (SELECT CASE WHEN count(DISTINCT x.sid) > 1 THEN $15::text ELSE max(x.name) END FROM (\n                       SELECT r.supplier_id AS sid, s2.name FROM stock_moves m\n                       JOIN batches b ON b.id = m.batch_id\n                       JOIN documents r ON r.id = b.receipt_doc_id\n                       LEFT JOIN suppliers s2 ON s2.id = r.supplier_id\n                       WHERE m.source_id = d.id AND NOT m.is_reversal\n                       UNION ALL\n                       SELECT r.supplier_id, s2.name FROM document_lines l\n                       CROSS JOIN LATERAL (SELECT b.receipt_doc_id FROM batches b\n                                           WHERE b.sku_id = l.sku_id AND b.store_id = d.store_id AND b.qty_left > 0\n                                           ORDER BY b.received_at, b.seq LIMIT 1) bb\n                       JOIN documents r ON r.id = bb.receipt_doc_id\n                       LEFT JOIN suppliers s2 ON s2.id = r.supplier_id\n                       WHERE l.document_id = d.id AND d.status = 'draft') x\n                   WHERE d.doc_type = 'writeoff') AS batch_suppliers\n           FROM documents d\n           LEFT JOIN suppliers s ON s.id = d.supplier_id\n           LEFT JOIN users u ON u.id = d.created_by\n           WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))\n           ORDER BY d.doc_date DESC, d.number DESC\n           LIMIT 500",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "doc_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "doc_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "supplier_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "types!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "products!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "reasons!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "reason_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "total_qty",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "total_cost!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 12,
+        "name": "total_sale",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 13,
+        "name": "total_sale_new",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "labels_printed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 15,
+        "name": "source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "author_first?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "author_last?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 18,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 19,
+        "name": "product_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 20,
+        "name": "type_qty!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 21,
+        "name": "qty_units!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 22,
+        "name": "items!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 23,
+        "name": "photo_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 24,
+        "name": "batch_suppliers",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Uuid",
+        "Bool",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int4",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      null,
+      false,
+      true,
+      null,
+      false,
+      false,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bc2301d00f30618717f833ed8e367ad85491f0719cc4c2436dfc728d23c71de1"
+}

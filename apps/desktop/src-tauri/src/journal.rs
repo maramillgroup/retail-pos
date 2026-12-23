@@ -59,7 +59,7 @@ pub fn log_read(app: AppHandle) -> Result<String, String> {
 #[tauri::command]
 pub fn open_support_chat(phone: String) -> Result<(), String> {
     if !(7..=15).contains(&phone.len()) || !phone.bytes().all(|b| b.is_ascii_digit()) {
-        return Err("неверный номер поддержки".into());
+        return Err(i18n::tr("support-bad-number").into());
     }
     let url = format!("https://wa.me/{phone}");
     #[cfg(target_os = "macos")]
@@ -75,10 +75,10 @@ pub fn open_support_chat(phone: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_whatsapp(phone: String, text: String) -> Result<(), String> {
     if !(7..=15).contains(&phone.len()) || !phone.bytes().all(|b| b.is_ascii_digit()) {
-        return Err("неверный номер телефона".into());
+        return Err(i18n::tr("share-bad-phone").into());
     }
     if text.chars().count() > 3000 {
-        return Err("текст чека слишком длинный".into());
+        return Err(i18n::tr("share-receipt-too-long").into());
     }
     let url = format!("https://wa.me/{phone}?text={}", percent_encode(&text));
     #[cfg(target_os = "macos")]

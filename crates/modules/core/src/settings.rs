@@ -29,10 +29,10 @@ pub async fn save_numbers(
     by: Uuid,
 ) -> AppResult<()> {
     if n.percent_decimals > 2 {
-        return Err(platform::AppError::Validation("Знаков у процента — 0, 1 или 2".into()));
+        return Err(platform::AppError::Validation(i18n::tr("percent-decimals").into()));
     }
     if n.price_decimals > 2 {
-        return Err(platform::AppError::Validation("Знаков у цены — 0, 1 или 2".into()));
+        return Err(platform::AppError::Validation(i18n::tr("price-decimals").into()));
     }
     // «Без тиынов» — всегда 0 знаков (прежний вид настройки присылает только `tiyn`).
     let decimals = if n.tiyn { n.price_decimals } else { 0 };
@@ -42,9 +42,7 @@ pub async fn save_numbers(
         ..*n
     };
     if ![100, 1000, 10000].contains(&n.revalue_step) {
-        return Err(platform::AppError::Validation(
-            "Округление цены — до 1, 10 или 100 ₸".into(),
-        ));
+        return Err(platform::AppError::Validation(i18n::tr("price-rounding").into()));
     }
     let v = serde_json::to_value(n).map_err(|e| platform::AppError::Internal(e.to_string()))?;
     put(conn, tenant_id, NUMBERS, &v, by).await
@@ -67,14 +65,10 @@ pub async fn save_receipt(
 ) -> AppResult<contracts::api::ReceiptSettings> {
     let footer = r.footer.trim().to_owned();
     if footer.chars().count() > 200 {
-        return Err(platform::AppError::Validation(
-            "Текст внизу чека — до 200 знаков".into(),
-        ));
+        return Err(platform::AppError::Validation(i18n::tr("receipt-footer-length").into()));
     }
     if !["s", "m", "l"].contains(&r.text_size.as_str()) {
-        return Err(platform::AppError::Validation(
-            "Размер текста — мелкий, обычный или крупный".into(),
-        ));
+        return Err(platform::AppError::Validation(i18n::tr("receipt-text-size").into()));
     }
     let r = contracts::api::ReceiptSettings { footer, ..r.clone() };
     let v = serde_json::to_value(&r).map_err(|e| platform::AppError::Internal(e.to_string()))?;
@@ -130,5 +124,7 @@ pub async fn tenant_offset(conn: &mut PgConnection) -> AppResult<chrono::FixedOf
 
 /// «20.12 в 22:13» — по часовому поясу магазина.
 pub fn local_text(at: chrono::DateTime<chrono::Utc>, offset: chrono::FixedOffset) -> String {
-    at.with_timezone(&offset).format("%d.%m в %H:%M").to_string()
+    at.with_timezone(&offset)
+        .format(i18n::tr("date-time-format"))
+        .to_string()
 }

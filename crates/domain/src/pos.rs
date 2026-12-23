@@ -29,19 +29,19 @@ pub struct CartTotals {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PosError {
-    #[error("в чеке нет товаров")]
+    #[error("{}", i18n::tr("domain-receipt-empty"))]
     Empty,
-    #[error("количество — больше нуля")]
+    #[error("{}", i18n::tr("domain-qty-above-zero"))]
     QtyNotPositive,
-    #[error("цена не может быть меньше нуля")]
+    #[error("{}", i18n::tr("domain-price-negative"))]
     NegativePrice,
-    #[error("скидка не может быть меньше нуля или больше суммы строки")]
+    #[error("{}", i18n::tr("domain-discount-range"))]
     BadDiscount,
-    #[error("сумма оплат не равна итогу чека")]
+    #[error("{}", i18n::tr("domain-payments-mismatch"))]
     PaymentsMismatch,
-    #[error("получено меньше, чем наличными к оплате")]
+    #[error("{}", i18n::tr("domain-received-less"))]
     CashShort,
-    #[error("сумма оплаты — больше нуля")]
+    #[error("{}", i18n::tr("domain-payment-above-zero"))]
     PaymentNotPositive,
     #[error(transparent)]
     Money(#[from] MoneyError),

@@ -8,8 +8,9 @@ pub mod seed;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::DefaultBodyLimit;
-use axum::middleware;
+use axum::extract::{DefaultBodyLimit, Request};
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use platform::http::{BoxFuture, inject_state};
 use platform::migrate::ModuleMigrations;
 use platform::module::Manifest;
@@ -112,6 +113,7 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
         .allow_headers([
             header::CONTENT_TYPE,
             header::AUTHORIZATION,
+            header::ACCEPT_LANGUAGE,
             HeaderName::from_static(DEVICE_HEADER),
         ])
         .max_age(Duration::from_secs(3600));
@@ -135,10 +137,22 @@ pub fn app(state: AppState) -> Router {
     router
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn_with_state(state.clone(), inject_state))
+        .layer(middleware::from_fn(language))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
         .with_state(state)
+}
+
+/// Тексты ответа — на языке сотрудника: его программа присылает в `Accept-Language` (ADR-0048).
+async fn language(req: Request, next: Next) -> Response {
+    let lang = req
+        .headers()
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(i18n::Lang::parse)
+        .unwrap_or(i18n::Lang::Ru);
+    i18n::scope(lang, next.run(req)).await
 }
 
 #[cfg(test)]

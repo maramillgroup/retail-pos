@@ -27,12 +27,12 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
     if let Some(d) = f.idle_days
         && d <= 0
     {
-        return Err(AppError::Validation("Дней без продаж — больше нуля".into()));
+        return Err(AppError::Validation(i18n::tr("days-without-sales").into()));
     }
     if let (Some(from), Some(to)) = (f.price_from, f.price_to)
         && from > to
     {
-        return Err(AppError::Validation("Цена «от» больше цены «до»".into()));
+        return Err(AppError::Validation(i18n::tr("price-from-above-to").into()));
     }
     let wanted: Vec<&str> = f
         .size

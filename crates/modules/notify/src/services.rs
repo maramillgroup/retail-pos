@@ -165,7 +165,7 @@ pub async fn demo(conn: &mut PgConnection, tenant: Uuid, day: &str) -> AppResult
             None,
             def,
             &format!("demo:{}:{day}", def.code),
-            &format!("Демо: {}", def.name),
+            &format!("Демо: {}", def.name()),
             "Пример для проверки уведомлений — не настоящее событие",
             "",
             None,
@@ -266,13 +266,21 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         return Ok(());
     }
     let kind = if diff < 0 {
-        "недостачей"
+        i18n::tr("shift-shortage")
     } else {
-        "излишком"
+        i18n::tr("shift-surplus")
     };
-    let title = format!("Смена № {} закрыта с {kind} {}", s.number, money_text(diff));
+    let title = i18n::t!(
+        "notify-shift-diff",
+        number = s.number,
+        kind = kind,
+        sum = money_text(diff)
+    );
     // «Закрыта: Дарья С.» — без «Закрыл(а)», имя с инициалом фамилии (замечание 353).
-    let mut sub = s.first_name.map(|n| format!("Закрыта: {n}")).unwrap_or_default();
+    let mut sub = s
+        .first_name
+        .map(|n| i18n::t!("notify-closed-by", n = n))
+        .unwrap_or_default();
     let why = match (s.reason, s.comment) {
         (_, Some(c)) if !c.trim().is_empty() => Some(c),
         (Some(r), _) => Some(r),
@@ -282,7 +290,7 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         if !sub.is_empty() {
             sub.push_str(" · ");
         }
-        sub.push_str(&format!("причина: «{w}»"));
+        sub.push_str(&i18n::t!("notify-reason", w = w));
     }
     create(
         conn,
@@ -325,11 +333,14 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
             .filter(|t| !t.is_empty())
             .map(|t| {
                 chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d")
-                    .map_err(|_| AppError::Validation(format!("{what}: дата ГГГГ-ММ-ДД")))
+                    .map_err(|_| AppError::Validation(i18n::t!("date-iso-format", what = what)))
             })
             .transpose()
     };
-    let (from, to) = (date(&q.from, "Период с")?, date(&q.to, "Период по")?);
+    let (from, to) = (
+        date(&q.from, i18n::tr("period-from"))?,
+        date(&q.to, i18n::tr("period-to"))?,
+    );
     let text =
         q.q.as_deref()
             .map(str::trim)
@@ -497,8 +508,11 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
         if let Some(def) = reg::event("pos.return") {
             let (threshold, _) = config(conn, c.tenant_id, def).await?;
             if c.total > threshold.unwrap_or(0) {
-                let title = format!("Возврат № {no}‑В на {}", money_text(c.total));
-                let sub = c.reason.map(|r| format!("причина: «{r}»")).unwrap_or_default();
+                let title = i18n::t!("notify-return", no = no, sum = money_text(c.total));
+                let sub = c
+                    .reason
+                    .map(|r| i18n::t!("notify-return-reason", r = r))
+                    .unwrap_or_default();
                 create(
                     conn,
                     c.tenant_id,
@@ -516,8 +530,8 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     } else if let Some(def) = reg::event("pos.manual_discount") {
         let (threshold, _) = config(conn, c.tenant_id, def).await?;
         if c.discount_total > threshold.unwrap_or(0) {
-            let title = format!("Ручная скидка {} в чеке № {no}", money_text(c.discount_total));
-            let sub = format!("сумма чека {}", money_text(c.total));
+            let title = i18n::t!("notify-manual-discount", sum = money_text(c.discount_total), no = no);
+            let sub = i18n::t!("notify-receipt-sum", sum = money_text(c.total));
             create(
                 conn,
                 c.tenant_id,
@@ -554,8 +568,8 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
         let size = k.size_label.clone().unwrap_or_else(|| "—".into());
         if k.qty < 0 {
             if let Some(def) = reg::event("stock.negative") {
-                let title = format!("Остаток в минусе: {}, {size}", k.name);
-                let sub = format!("{} после продажи по чеку № {no}", qty_text(k.qty));
+                let title = i18n::t!("notify-negative", name = k.name, size = size);
+                let sub = i18n::t!("notify-after-sale", qty = qty_text(k.qty), no = no);
                 create(
                     conn,
                     c.tenant_id,
@@ -574,8 +588,8 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
         {
             let (threshold, _) = config(conn, c.tenant_id, def).await?;
             if i64::from(k.qty) <= threshold.unwrap_or(2) {
-                let title = format!("Размер заканчивается: {}, {size}", k.name);
-                let sub = format!("осталось {}", qty_text(k.qty));
+                let title = i18n::t!("notify-low", name = k.name, size = size);
+                let sub = i18n::t!("notify-left", qty = qty_text(k.qty));
                 // Не чаще раза в день на размер.
                 create(
                     conn,
@@ -597,21 +611,8 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
 
 /// «2 пары», «−1 пара».
 fn qty_text(q: i32) -> String {
-    let n = q.unsigned_abs() % 100;
-    let word = if (11..=14).contains(&n) {
-        "пар"
-    } else {
-        match n % 10 {
-            1 => "пара",
-            2..=4 => "пары",
-            _ => "пар",
-        }
-    };
-    if q < 0 {
-        format!("−{} {word}", q.unsigned_abs())
-    } else {
-        format!("{q} {word}")
-    }
+    let text = i18n::t!("qty-pairs", n = q.unsigned_abs());
+    if q < 0 { format!("−{text}") } else { text }
 }
 
 /// «5 неверных PIN-кодов подряд: Айгерим» — когда счётчик дошёл до порога.
@@ -640,12 +641,8 @@ async fn pin_failed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     if count != threshold && !(locked && count < threshold) {
         return Ok(());
     }
-    let title = format!("{count} неверных PIN-кодов подряд: {first}");
-    let sub = if locked {
-        "Вход по PIN-коду приостановлен"
-    } else {
-        ""
-    };
+    let title = i18n::t!("notify-wrong-pin", count = count, first = first);
+    let sub = if locked { i18n::tr("notify-login-paused") } else { "" };
     let source = format!("{}:{user}:{}", def.code, chrono::Utc::now().format("%Y%m%d%H%M"));
     create(conn, tenant, None, def, &source, &title, sub, "user", Some(user)).await?;
     Ok(())
@@ -657,14 +654,12 @@ pub async fn client_event(db: &Db, ctx: &Ctx, event: &str, title: &str, sub: &st
     let def = match event {
         "system.printer" | "system.export_ready" => reg::event(event).ok_or(AppError::NotFound)?,
         _ => {
-            return Err(AppError::Validation(
-                "Это событие программа на компьютере не передаёт".into(),
-            ));
+            return Err(AppError::Validation(i18n::tr("notify-not-from-pc").into()));
         }
     };
     let title: String = title.trim().chars().take(200).collect();
     if title.is_empty() {
-        return Err(AppError::Validation("Пустое уведомление".into()));
+        return Err(AppError::Validation(i18n::tr("notify-empty").into()));
     }
     let sub: String = sub.trim().chars().take(300).collect();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -711,10 +706,17 @@ pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
         let (threshold, _) = config(&mut tx, s.tenant_id, def).await?;
         let at = threshold.unwrap_or(23 * 60);
         if i64::from(s.local_minute) >= at {
-            let title = format!("Смена № {} не закрыта к {:02}:{:02}", s.number, at / 60, at % 60);
+            let title = i18n::t!(
+                "notify-shift-open",
+                number = s.number,
+                time = format!("{:02}:{:02}", at / 60, at % 60)
+            );
             // По часовому поясу магазина, не UTC (замечание 360).
             let offset = module_core::settings::tenant_offset(&mut tx).await?;
-            let sub = format!("открыта {}", module_core::settings::local_text(s.opened_at, offset));
+            let sub = i18n::t!(
+                "notify-shift-opened",
+                time = module_core::settings::local_text(s.opened_at, offset)
+            );
             n += create(
                 &mut tx,
                 s.tenant_id,
@@ -745,11 +747,11 @@ pub async fn offline(db: &Db, tenant: Uuid, since: chrono::DateTime<chrono::Utc>
         return Ok(0);
     }
     let title = if minutes % 60 == 0 {
-        format!("Нет связи с сервером дольше {} ч", minutes / 60)
+        i18n::t!("notify-offline-hours", hours = minutes / 60)
     } else {
-        format!("Нет связи с сервером дольше {minutes} мин")
+        i18n::t!("notify-offline-minutes", minutes = minutes)
     };
-    let sub = "Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся";
+    let sub = i18n::tr("notify-offline-text");
     let n = create(
         &mut tx,
         tenant,
@@ -780,8 +782,8 @@ pub async fn backup_failed(db: &Db, tenant: Uuid) -> AppResult<usize> {
         None,
         def,
         &format!("{}:{today}", def.code),
-        "Резервная копия базы на компьютере не создана",
-        "Проверьте свободное место на диске компьютера",
+        i18n::tr("notify-backup-failed"),
+        i18n::tr("notify-backup-text"),
         "",
         None,
     )

@@ -48,13 +48,13 @@ impl From<Currency> for String {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MoneyError {
-    #[error("неизвестный код валюты: {0}")]
+    #[error("{}", i18n::t!("domain-currency-unknown", code = .0))]
     InvalidCurrency(String),
-    #[error("разные валюты: {0} и {1}")]
+    #[error("{}", i18n::t!("domain-currency-mismatch", a = .0, b = .1))]
     CurrencyMismatch(Currency, Currency),
-    #[error("переполнение суммы")]
+    #[error("{}", i18n::tr("domain-money-overflow"))]
     Overflow,
-    #[error("деление на ноль")]
+    #[error("{}", i18n::tr("domain-division-by-zero"))]
     DivisionByZero,
 }
 
