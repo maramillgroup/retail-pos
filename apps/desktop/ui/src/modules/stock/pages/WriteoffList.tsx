@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatDate,
   Button,
-  ColumnsMenu,
   DataTable,
   DOC_STATUS,
   DocStatus,
   FilterField,
   FilterPanel,
   formatMoney,
+  localDay,
   FoundLine,
   Pager,
   periodError,
@@ -16,7 +16,6 @@ import {
   plural,
   PlusButton,
   todayIso,
-  type Column,
   sortRows,
   ListScreen,
   filtersDiffer,
@@ -25,7 +24,7 @@ import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
-import { prefs, type ListView } from "../../../app/prefs";
+import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
@@ -104,8 +103,6 @@ function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
   };
 }
 
-const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({ order: columns.map((c) => c.key), hidden: [], perPage: 50 });
-
 export function WriteoffList({ env }: { env: StockEnv }) {
   const today = todayIso();
   const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today));
@@ -115,6 +112,8 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const link = useLink();
   const [panel, setPanel] = useState(false);
   const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters }), [filters]);
   const resetDraft = useMemo(() => {
     const d = defaultFilters(today);
     return { from: dmy(d.from), to: dmy(d.to), rest: d };
@@ -214,21 +213,21 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     setPanel(!panel);
   };
 
-  const columns: Column<DocumentSummary>[] = useMemo(
+  // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: себестоимость — с правом на закуп.
+  const known: ListColumn<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
-      { key: "reason", hideBelow: 640, title: tr("kit.reason"), wrap: true, minWidth: 120, render: (d) => reasonCell(d) },
-      // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
-      { key: "supplier", hideBelow: 1200, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "qty", title: tr("kit.quantity"), wrap: true, minWidth: 88, sortValue: (d) => d.total_qty, render: (d) => docQtyText(units, d) },
+      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, text: (d) => docNo(d.number), render: (d) => <b>{docNo(d.number)}</b> },
+      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, text: (d) => formatDate(d.doc_date) },
+      { key: "reason", hideBelow: 640, title: tr("kit.reason"), wrap: true, minWidth: 120, text: reasonCell },
       {
         key: "items",
-        // На ~1360 px не помещаются все столбцы — «Товары» и «Фото» (уже 1100 px области) прячутся первыми, «Статус», «Автор» и «›» видны (замечание 5 к b1.4).
-        hideBelow: 1100,
+        // На узком окне «Товары» прячутся первыми: «Статус» и «›» видны (замечание 5 к b1.4).
+        hideBelow: 1000,
         title: tr("common.goods"),
         wrap: true,
         minWidth: 196,
+        // В печати и Excel — все товары, не только первые три.
+        text: (d) => d.items.join(" · ") || "—",
         render: (d) =>
           d.items.length ? (
             <span className="uk-wo-items">
@@ -241,42 +240,31 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             "—"
           ),
       },
+      { key: "qty", title: tr("kit.quantity"), sortValue: (d) => d.total_qty, text: (d) => docQtyText(units, d), cell: (d) => d.total_qty },
+      // У черновика — расчёт сервера по самым старым партиям, как спишется при проведении (ADR-0018 п. 5).
       ...(seeCost
         ? [
             {
               key: "cost",
-              title: tr("kit.sum"),
+              title: tr("writeoff.cost"),
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
-              // У черновика — расчёт сервера по самым старым партиям, как спишется при проведении (ADR-0018 п. 5).
+              text: (d: DocumentSummary) => (d.total_cost === null ? "—" : minus(d.total_cost)),
               render: (d: DocumentSummary) => <b className="uk-wo-sum">{d.total_cost === null ? "—" : minus(d.total_cost)}</b>,
             },
           ]
         : []),
-      { key: "photo", hideBelow: 1100, title: tr("common.photo"), sortValue: (d) => d.photo_count, render: (d) => (d.photo_count ? tr("common.photo_count", { photoCount: d.photo_count }) : "—") },
-      {
-        key: "status",
-        title: tr("kit.status"),
-        render: (d) => <DocStatus status={d.status} />,
-      },
-      { key: "author", hideBelow: 760, title: tr("pages.author"), sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "status", title: tr("kit.status"), text: (d) => DOC_STATUS[d.status === "posted" ? "posted" : "draft"], render: (d) => <DocStatus status={d.status} /> },
+      // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
+      { key: "supplier", off: true, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", text: (d) => d.supplier_name ?? "—" },
+      { key: "price", off: true, title: tr("common.in_sale_prices"), sortValue: (d) => d.total_sale, text: (d) => formatMoney(d.total_sale) },
+      { key: "photo", off: true, title: tr("common.photo"), sortValue: (d) => d.photo_count, text: (d) => (d.photo_count ? tr("common.photo_count", { photoCount: d.photo_count }) : "—") },
+      { key: "author", off: true, title: tr("pages.author"), sortValue: (d) => d.author, text: (d) => d.author },
+      { key: "posted", off: true, title: tr("kit.posted"), sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
+      { key: "comment", off: true, title: tr("common.comment"), wrap: true, minWidth: 160, text: (d) => d.comment || "—" },
     ],
     [units, seeCost],
   );
-
-  const [view, setView] = useState<ListView>(() => {
-    const saved = prefs.listView(LIST);
-    const all = DEFAULT_VIEW(columns);
-    if (!saved) return all;
-    // Новые столбцы — в конец; исчезнувшие — убираются.
-    const order = [...saved.order.filter((k) => all.order.includes(k)), ...all.order.filter((k) => !saved.order.includes(k))];
-    return { order, hidden: saved.hidden.filter((k) => all.order.includes(k)), perPage: saved.perPage };
-  });
-  const saveView = (v: ListView | null) => {
-    const next = v ?? DEFAULT_VIEW(columns);
-    setView(next);
-    prefs.saveListView(LIST, v);
-    setPage(0);
-  };
+  const { columns, view, saveView, shown, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
   const rows = sortRows(data?.rows ?? [], columns, sort);
@@ -327,21 +315,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   };
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
-  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
-  // В печати и Excel — все товары списания, не только первые три.
-  const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
-    c.key === "no"
-      ? docNo(d.number)
-      : c.key === "items"
-        ? d.items.join(" · ") || "—"
-        : c.key === "status"
-          ? name(STATUSES, d.status)
-          : c.key === "cost"
-            ? d.total_cost === null
-              ? "—"
-              : minus(d.total_cost)
-            : String(c.render(d) ?? "");
   const subtitle = `${chosen.length ? tr("pages.selected_writeoffs") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6).
   const sheetTotal = shown.map((c, i) =>
@@ -385,17 +359,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
         filterCount: chips.length,
         filtersOpen: panel,
         onToggleFilters: openPanel,
-        columns: <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<DocumentSummary> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "no" }))}
-            order={view.order}
-            hidden={view.hidden}
-            perPage={view.perPage}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
-            onReset={() => saveView(null)}
-          />,
+        columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined,
@@ -457,9 +421,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
                   selected: chosen.length > 0,
                   fileName: fileBase,
                   table: {
-                    head: shown.map((c) => c.title),
-                    rows: sheetRows.map((d) => shown.map((c) => cellText(c, d))),
-                    cells: sheetRows.map((d) => shown.map((c) => (c.key === "qty" ? d.total_qty : cellText(c, d)))),
+                    ...sheet(sheetRows),
                     total: sheetTotal,
                     counted: sheetRows.map((d) => d.status === "posted"),
                     summary: sheetNote,

@@ -346,6 +346,10 @@ async fn shift_sale_return_cash_and_close() {
         (Some(1_200_000), Some("сходится"), Some(true))
     );
 
+    // «Продано за 30 дней» в списке товаров: 1 + 1 + 2 − возврат 1.
+    let goods = get(&app, &owner, "/api/v1/stock/catalog").await;
+    assert_eq!(goods.body["rows"][0]["sold_30"].as_i64(), Some(3), "{:?}", goods.body);
+
     // 274 / 324: «Продажи › Чеки» — продажи и возвраты за сегодня, отбор по типу, номеру и товару; «Деньги › Касса» —
     // смена с выручкой и наличными за вычетом возвратов.
     let list = get(&app, &owner, "/api/v1/pos/receipts?days=1").await;
@@ -358,6 +362,15 @@ async fn shift_sale_return_cash_and_close() {
     );
     assert_eq!(rows[0]["kind"], "return");
     assert_eq!(rows[0]["items"][0], "Ботильоны замша · 37");
+    // Столбцы задачи 4: количество, скидка, смена; прибыль — владельцу, у возврата со знаком минус.
+    assert_eq!((rows[0]["qty"].as_i64(), rows[0]["shift"].as_i64()), (Some(1), Some(1)));
+    assert!(rows[0]["profit"].as_i64().is_some_and(|p| p < 0), "{:?}", rows[0]);
+    let of_sales: i64 = rows
+        .iter()
+        .filter(|r| r["kind"] == "sale")
+        .filter_map(|r| r["discount"].as_i64())
+        .sum();
+    let profit: i64 = rows.iter().filter_map(|r| r["profit"].as_i64()).sum();
     let only_returns = get(&app, &owner, "/api/v1/pos/receipts?days=1&kind=return").await;
     assert_eq!(only_returns.body["rows"].as_array().unwrap().len(), 1);
     let by_no = get(&app, &owner, "/api/v1/pos/receipts?q=1&kind=sale").await;
@@ -382,6 +395,19 @@ async fn shift_sale_return_cash_and_close() {
             sh["status"].as_str()
         ),
         (Some(6_800_000), Some(0), Some(0), Some("closed"))
+    );
+    assert_eq!(
+        (
+            sh["checks"].as_i64(),
+            sh["avg_check"].as_i64(),
+            sh["card"].as_i64(),
+            sh["returns"].as_i64()
+        ),
+        (Some(3), Some(3_066_667), Some(6_800_000), Some(2_400_000))
+    );
+    assert_eq!(
+        (sh["discounts"].as_i64(), sh["profit"].as_i64()),
+        (Some(of_sales), Some(profit))
     );
     assert_eq!(shifts.body["current"], Value::Null);
     assert_eq!(shifts.body["month_count"].as_i64(), Some(1));
@@ -586,6 +612,22 @@ async fn mockup_staff_pay_column_linked_returns_percent_and_other() {
     assert_eq!(sale.status, StatusCode::OK, "{:?}", sale.body);
     let list = get(&app, &owner, "/api/v1/pos/checks").await;
     assert_eq!(list.body[0]["pay"], "mixed", "{:?}", list.body);
+
+    // Прибыль чеков и смен — только с правом «прибыль»: продавцу сервер её не отдаёт.
+    let (_, seller) = sign_in(&app, EMAIL, PASSWORD, sel.user_id, &sel.temporary_pin, SELLER_PIN).await;
+    let mine = get(&app, &seller, "/api/v1/pos/receipts?days=1").await;
+    if mine.status == StatusCode::OK {
+        for r in mine.body["rows"].as_array().unwrap() {
+            assert_eq!(r["profit"], Value::Null, "{r:?}");
+        }
+    }
+    let full = get(&app, &owner, "/api/v1/pos/receipts?days=1").await;
+    assert_eq!(
+        full.body["rows"][0]["profit"].as_i64(),
+        Some(4_800_000 - 2 * 1_200_000),
+        "{:?}",
+        full.body
+    );
 
     // 286: «Другое» без текста — нельзя; с текстом — возврат; 287: возврат виден в чеке продажи.
     let line = id(&sale.body["lines"][0]["id"]);

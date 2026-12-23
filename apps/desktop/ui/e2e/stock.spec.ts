@@ -341,9 +341,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход" }).click();
     const list = page.getByRole("table", { name: "Приходы" });
-    await expect(list).toContainText("Ботильоны 5 пар");
+    await expect(list).toContainText("Ботильоны замша, чёрные");
     await expect(list).toContainText("1 товар · 5 пар");
-    await expect(list).toContainText("Напечатаны");
     await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toHaveText(/^(Найдено|Всего): 1 приход · проведено 5 пар на 60\s000\s₸$/);
     await shots(page, "10-receipts");
 
@@ -506,12 +505,8 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(1)).toContainText("−12 000 ₸");
     await expect(row(1)).toContainText("Проведён");
     await expect(row(2)).toContainText("Утеря или кража");
-    await expect(row(2)).toContainText("Марина");
     await expect(row(3)).toContainText("Разные");
-    await expect(row(3)).toContainText("1 фото");
-    await expect(row(3)).toContainText("Татьяна");
     await expect(row(4)).toContainText("Туфли лодочки кожа, беж. · 36 × 2");
-    await expect(row(4)).toContainText("2 фото");
     await expect(row(4)).toContainText("−35 500 ₸");
     await expect(row(5)).toContainText("Подарок или для себя");
     await expect(row(5)).toContainText("и ещё 2");
@@ -762,14 +757,12 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(row(3)).toContainText("Полусапожки замша, чёрные · 36");
     await expect(row(3)).toContainText("−18 400 ₸");
     await expect(row(3)).toContainText("Черновик");
-    await expect(row(3)).toContainText("Марина");
     // № 2 — «× 2»; три размера подряд по одной паре — диапазоном (ADR-0021 п. 2).
     await expect(row(2)).toContainText("Залежался");
     await expect(row(2)).toContainText("Ботильоны лак, бордо · 36, 37 × 2");
     await expect(row(2)).toContainText("Ботильоны челси, коричн. · 38–40");
     await expect(row(2)).toContainText("−27 000 ₸");
     await expect(row(2)).toContainText("Проведён");
-    await expect(row(2)).toContainText("Дарья С.");
     await expect(row(1)).toContainText("Новая закупочная цена");
     await expect(row(1)).toContainText("Кроссовки кожа, белые · 36–39");
     await expect(row(1)).toContainText("+8 000 ₸");
@@ -1298,7 +1291,7 @@ test.describe.serial("склад: приход, этикетки, списани
     await expect(table.getByRole("row").filter({ hasText: demo.twoPlaces })).toContainText("A1, A2");
     await shots(page, "18d-products-place-column");
     await page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
-    await page.getByRole("button", { name: "По умолчанию" }).click();
+    await page.getByRole("button", { name: "Вернуть исходный вид" }).click();
     await page.keyboard.press("Escape");
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
     await expect(page.getByText("1–50 из")).toBeVisible();

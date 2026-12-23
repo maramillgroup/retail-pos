@@ -1,9 +1,10 @@
 //! Список товаров магазина (макет Products, ТЗ 9.4, ADR-0026): фильтры, «Заканчивается», «Без продаж» и итоги
 //! считаются здесь, а не в интерфейсе.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Duration, NaiveDate, Utc};
+use contracts::Permission;
 use contracts::stock::{
     ProductFilter, ProductList, ProductRow, ProductSizeQty, ProductTotals, QtyByUnit, SelectionInput,
 };
@@ -11,6 +12,8 @@ use platform::{AppError, AppResult, Ctx, Db};
 use serde::Deserialize;
 use uuid::Uuid;
 
+use super::drafts::markup_bp;
+use crate::repo::ledger::last_costs;
 use crate::repo::products as r;
 
 /// «Заканчивается»: всего 1–2 пары (штуки) в наличии; порог — настройкой на вехе В8 (ADR-0026 п. 4).
@@ -46,6 +49,13 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let found = r::list(&mut tx, store, q, q).await?;
+    let sold = r::sold_30(&mut tx, store).await?;
+    let costs = if ctx.granted.has(Permission::StockProductsViewCost) {
+        let ids: Vec<Uuid> = found.iter().map(|p| p.id).collect();
+        last_costs(&mut tx, store, &ids).await?
+    } else {
+        HashMap::new()
+    };
     tx.commit().await?;
 
     let today = Utc::now().date_naive();
@@ -86,7 +96,14 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
         } else {
             p.places
         };
+        let last_cost = costs.get(&p.id).copied();
         rows.push(ProductRow {
+            brand: p.brand.filter(|b| !b.is_empty()),
+            supplier: p.supplier,
+            sold_30: i32::try_from(sold.get(&p.id).copied().unwrap_or(0)).unwrap_or(0),
+            idle_days: idle_since.and_then(|d| i32::try_from((today - d).num_days().max(0)).ok()),
+            last_cost,
+            markup_bp: last_cost.and_then(|c| markup_bp(p.sale_price, c)),
             product_id: p.id,
             name: p.name,
             article: p.article,

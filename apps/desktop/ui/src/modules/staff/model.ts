@@ -30,12 +30,6 @@ export function loginTime(iso: string, now = new Date()): string {
   return days === 0 ? tr("staff.today_at", { hm }) : days === 1 ? tr("staff.yesterday_at", { hm }) : text;
 }
 
-/** День по местному времени: «гггг-мм-дд». */
-export function localDay(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 /** Последний вход: время и компьютер. */
 export const loginText = (e: Employee, now?: Date) => (e.login_at ? [loginTime(e.login_at, now), e.login_device].filter(Boolean).join(" · ") : "—");
 

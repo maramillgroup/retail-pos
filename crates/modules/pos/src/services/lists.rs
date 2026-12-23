@@ -25,6 +25,11 @@ struct ReceiptDb {
     seller_first: Option<String>,
     seller_last: Option<String>,
     pay: String,
+    qty: i64,
+    discount: i64,
+    cost: i64,
+    shift: Option<i32>,
+    fiscal_number: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -40,6 +45,7 @@ fn own_only(ctx: &Ctx, p: Permission) -> Option<Uuid> {
 
 /// «Продажи › Чеки»: проведённые продажи и возвраты магазина, новые сверху.
 pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<ReceiptList> {
+    let see_profit = ctx.granted.has(Permission::MoneyProfitView);
     let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let number = text.and_then(check_number_from_code);
     let like = text.filter(|_| number.is_none()).map(|t| format!("%{t}%"));
@@ -47,8 +53,11 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     let rows: Vec<ReceiptDb> = sqlx::query_as(
         "SELECT c.id, c.kind, c.number, c.at, c.total, su.first_name AS seller_first, su.last_name AS seller_last,
                 (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
-                 FROM pos_check_payments p WHERE p.check_id = c.id) AS pay
+                 FROM pos_check_payments p WHERE p.check_id = c.id) AS pay,
+                (SELECT coalesce(sum(l.qty), 0)::bigint FROM pos_check_lines l WHERE l.check_id = c.id) AS qty,
+                c.discount_total AS discount, c.cost_total AS cost, sh.number AS shift, c.fiscal_number
          FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id LEFT JOIN users su ON su.id = c.seller_id
+              LEFT JOIN shifts sh ON sh.id = c.shift_id
          WHERE c.status <> 'held'
            AND ($1::uuid IS NULL OR c.store_id = $1)
            AND ($2::int IS NULL OR (c.at AT TIME ZONE t.timezone)::date > (now() AT TIME ZONE t.timezone)::date - $2)
@@ -106,6 +115,11 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
                     })
                     .collect();
                 let more = mine.len().saturating_sub(ITEMS_SHOWN);
+                let profit = if r.kind == "return" {
+                    r.cost - r.total
+                } else {
+                    r.total - r.cost
+                };
                 ReceiptRow {
                     id: r.id,
                     kind: r.kind,
@@ -116,6 +130,11 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
                     seller: r.seller_first.map(|f| name(Some(f), r.seller_last)),
                     pay: r.pay,
                     total: r.total,
+                    qty: i32::try_from(r.qty).unwrap_or(i32::MAX),
+                    discount: r.discount,
+                    profit: see_profit.then_some(profit),
+                    shift: r.shift,
+                    fiscal_number: r.fiscal_number,
                 }
             })
             .collect(),
@@ -165,10 +184,16 @@ struct ShiftDb {
     cash_now: i64,
     staff: Vec<String>,
     month: String,
+    checks: i64,
+    sales: i64,
+    returns: i64,
+    discounts: i64,
+    profit: i64,
 }
 
 /// «Деньги › Касса»: смены магазина, новые сверху; плашки — открытая смена, наличные в кассе, смен за месяц.
 pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> {
+    let see_profit = ctx.granted.has(Permission::MoneyProfitView);
     let month = q.month.as_deref().map(str::trim).filter(|m| !m.is_empty());
     if month.is_some_and(|m| chrono::NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").is_err()) {
         return Err(AppError::Validation(i18n::tr("month-format").into()));
@@ -183,6 +208,12 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff,
                 coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total ELSE -c.total END)
                          FILTER (WHERE c.status <> 'held'), 0)::bigint AS revenue,
+                count(c.id) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale') AS checks,
+                coalesce(sum(c.total) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale'), 0)::bigint AS sales,
+                coalesce(sum(c.total) FILTER (WHERE c.status <> 'held' AND c.kind = 'return'), 0)::bigint AS returns,
+                coalesce(sum(c.discount_total) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale'), 0)::bigint AS discounts,
+                coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total - c.cost_total ELSE c.cost_total - c.total END)
+                         FILTER (WHERE c.status <> 'held'), 0)::bigint AS profit,
                 coalesce((SELECT sum(CASE WHEN c2.kind = 'sale' THEN p.amount ELSE -p.amount END)
                           FROM pos_checks c2 JOIN pos_check_payments p ON p.check_id = c2.id AND p.method = 'cash'
                           WHERE c2.shift_id = s.id AND c2.status <> 'held'), 0)::bigint AS cash,
@@ -216,6 +247,12 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         z_sum: s.z_sum,
         cash_diff: s.cash_diff,
         status: s.status.clone(),
+        checks: i32::try_from(s.checks).unwrap_or(i32::MAX),
+        avg_check: (s.checks > 0).then(|| (s.sales * 2 + s.checks) / (s.checks * 2)),
+        card: s.revenue - s.cash,
+        returns: s.returns,
+        discounts: s.discounts,
+        profit: see_profit.then_some(s.profit),
     };
     let current = all.iter().find(|s| s.status == "open");
     let cash_now = current.map(|s| s.cash_now);

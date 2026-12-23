@@ -17,6 +17,7 @@ import {
   formatDateTime,
   formatMoney,
   formatPhone,
+  localDay,
   plural,
   todayIso,
   type Column,
@@ -30,7 +31,7 @@ import { PrintExport } from "../print/PrintExport";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { EmployeePanel } from "./EmployeePanel";
 import { TempPin } from "./TempPin";
-import { CLOSE_REASONS, canClose, canEdit, canIssue, eventText, fullName, hoursText, localDay, loginText, nowText } from "./model";
+import { CLOSE_REASONS, canClose, canEdit, canIssue, eventText, fullName, hoursText, loginText, nowText } from "./model";
 import { tr, trForms } from "../../i18n";
 
 const CHECKS: [string, string, string] = trForms("common.check_forms");

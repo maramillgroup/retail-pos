@@ -404,9 +404,12 @@ pub struct SummaryRow {
     /// `[{"name","sizes":[{"label","qty","pos"}]}]` — текст ячейки собирает `drafts::item_text`.
     pub items: serde_json::Value,
     pub photo_count: i64,
-    /// Списание: поставщик партий или «Разные».
+    /// Списание, переоценка: поставщик партий или «Разные».
     pub batch_suppliers: Option<String>,
     pub reason_count: i64,
+    pub supplier_doc_no: Option<String>,
+    pub posted_at: Option<DateTime<Utc>>,
+    pub comment: Option<String>,
 }
 
 /// Фильтры списка; `None` — без фильтра.
@@ -445,6 +448,7 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                   d.total_qty, CASE WHEN d.doc_type = 'writeoff' AND d.status = 'draft' THEN stock_writeoff_estimate(d.id) ELSE d.total_cost END AS "total_cost!", d.total_sale, d.total_sale_new,
                   d.labels_printed_at IS NOT NULL AS "labels_printed!", d.source,
                   u.first_name AS "author_first?", u.last_name AS "author_last?", d.created_at,
+                  d.supplier_doc_no, d.posted_at, d.comment,
                   (SELECT count(DISTINCT k.product_id) FROM document_lines l JOIN skus k ON k.id = l.sku_id
                    WHERE l.document_id = d.id) AS "product_count!",
                   COALESCE((SELECT jsonb_agg(jsonb_build_object('name', x.name, 'unit_code', x.unit_code, 'qty', x.qty)
@@ -476,7 +480,8 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                                   GROUP BY y.product_id, y.name) x), '[]'::jsonb) AS "items!",
                   (SELECT count(DISTINCT f) FROM document_lines l, unnest(l.photo_file_ids) f
                    WHERE l.document_id = d.id) AS "photo_count!",
-                  -- Списание: поставщики партий (проведённое — из движений, черновик — старейшая партия с остатком);
+                  -- Поставщики партий: проведённое списание — из движений; черновик и переоценка, у которой движений
+                  -- нет, — старейшая партия с остатком;
                   -- несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
                   (SELECT CASE WHEN count(DISTINCT x.sid) > 1 THEN $15::text ELSE max(x.name) END FROM (
                        SELECT r.supplier_id AS sid, s2.name FROM stock_moves m
@@ -491,8 +496,8 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
                                            ORDER BY b.received_at, b.seq LIMIT 1) bb
                        JOIN documents r ON r.id = bb.receipt_doc_id
                        LEFT JOIN suppliers s2 ON s2.id = r.supplier_id
-                       WHERE l.document_id = d.id AND d.status = 'draft') x
-                   WHERE d.doc_type = 'writeoff') AS batch_suppliers
+                       WHERE l.document_id = d.id AND (d.status = 'draft' OR d.doc_type = 'revalue')) x
+                   WHERE d.doc_type IN ('writeoff', 'revalue')) AS batch_suppliers
            FROM documents d
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by
@@ -857,19 +862,48 @@ pub async fn supplier_stats(conn: &mut PgConnection, store_id: Uuid) -> AppResul
     .await?)
 }
 
+#[derive(sqlx::FromRow)]
+pub struct SupplierGoodsRow {
+    pub supplier_id: Uuid,
+    pub qty_in: i64,
+    pub qty_left: i64,
+    pub sold: i64,
+}
+
+/// Товар поставщиков по партиям их проведённых приходов: поступило, осталось, продано за вычетом возвратов.
+pub async fn supplier_goods(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<SupplierGoodsRow>> {
+    Ok(sqlx::query_as(
+        "SELECT d.supplier_id, sum(b.qty_in)::bigint AS qty_in, sum(b.qty_left)::bigint AS qty_left,
+                COALESCE(sum(m.sold), 0)::bigint AS sold
+         FROM batches b
+         JOIN documents d ON d.id = b.receipt_doc_id
+         LEFT JOIN (SELECT batch_id, -sum(qty) AS sold FROM stock_moves
+                    WHERE store_id = $1 AND source_type IN ('pos_sale', 'pos_return') AND batch_id IS NOT NULL
+                    GROUP BY batch_id) m ON m.batch_id = b.id
+         WHERE b.store_id = $1 AND d.status = 'posted' AND d.supplier_id IS NOT NULL
+         GROUP BY d.supplier_id",
+    )
+    .bind(store_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct PlaceStockRow {
     pub location_id: Uuid,
     pub products: i64,
     pub qty: i64,
+    pub amount: i64,
 }
 
 /// Что лежит на местах магазина: размеры с остатком по их местам (ADR-0036 п. 7: место — у размера).
 pub async fn place_stock(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<PlaceStockRow>> {
     Ok(sqlx::query_as!(
         PlaceStockRow,
-        r#"SELECT s.location_id AS "location_id!", count(DISTINCT s.product_id) AS "products!", COALESCE(sum(b.qty), 0)::bigint AS "qty!"
+        r#"SELECT s.location_id AS "location_id!", count(DISTINCT s.product_id) AS "products!", COALESCE(sum(b.qty), 0)::bigint AS "qty!",
+                  COALESCE(sum(b.qty * p.sale_price), 0)::bigint AS "amount!"
            FROM stock_balances b
            JOIN skus s ON s.id = b.sku_id
+           JOIN products p ON p.id = s.product_id
            WHERE b.store_id = $1 AND b.qty > 0 AND s.location_id IS NOT NULL
            GROUP BY s.location_id"#,
         store_id

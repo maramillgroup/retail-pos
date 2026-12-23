@@ -8,4 +8,8 @@ export type PlaceRow = { place: LocationView, zone_id: string, zone_letter: stri
 /**
  * Разных товаров с остатком.
  */
-products: number, qty: number, };
+products: number, qty: number, 
+/**
+ * Остаток на месте в ценах продажи.
+ */
+amount: number, };

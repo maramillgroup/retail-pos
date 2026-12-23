@@ -162,7 +162,7 @@ export const ru = {
   "kit.columns_hint": "Столбцы: показать, скрыть, порядок",
   "kit.always_shown": "всегда показан",
   "kit.rows_per_page": "Строк на странице",
-  "kit.by_default": "По умолчанию",
+  "kit.reset_view": "Вернуть исходный вид",
   "kit.search": "Поиск",
   "kit.more_hint": "Ещё: фильтры, столбцы, поделиться",
   "kit.filters_count": "Фильтры · {filterCount}",

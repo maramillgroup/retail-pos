@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   Button,
-  ColumnsMenu,
   DataTable,
   FilterField,
   FoundLine,
@@ -9,6 +8,7 @@ import {
   Icon,
   IconButton,
   ListScreen,
+  Pager,
   NOTIFY_SECTIONS,
   PeriodField,
   PickList,
@@ -17,15 +17,15 @@ import {
   formatDateTime,
   parseDmy,
   plural,
+  sortRows,
   todayIso,
-  type Column,
   type SortState,
   filtersDiffer,
 } from "@retail/ui-kit";
 import { api, RequestError, type NotificationList, type NotificationView } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useCrumbs } from "../../app/crumbs";
-import { useStoredView } from "../stock/receipt/ReceiptDoc";
+import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { objectHref } from "./notify";
 import { tr, trForms } from "../../i18n";
 
@@ -87,6 +87,12 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(DEFAULTS);
   const [draft, setDraft] = useState<Filters>(DEFAULTS);
+  const [page, setPage] = useState(0);
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => {
+    setDraft(filters);
+    setPage(0);
+  }, [filters, search]);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<NotificationList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,16 +138,15 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
     ...(filters.level ? [{ key: "level", label: label(LEVELS, filters.level), onRemove: () => setFilters({ ...filters, level: "" }) }] : []),
     ...(filters.status ? [{ key: "status", label: label(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
   ];
-  const rows = list?.items ?? [];
-  const unread = rows.filter((n) => !n.read).length;
   // Дата — жирная только у непрочитанных, как и текст (замечание 357).
-  const columns: Column<NotificationView>[] = [
-    { key: "at", title: tr("common.date_time"), plain: true, sortValue: (n) => n.at, render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
-    { key: "section", title: tr("notify.section"), sortValue: (n) => label(NOTIFY_SECTIONS, n.section), render: (n) => label(NOTIFY_SECTIONS, n.section) },
+  const known: ListColumn<NotificationView>[] = [
+    { key: "at", title: tr("common.date_time"), plain: true, sortValue: (n) => n.at, text: (n) => formatDateTime(n.at), render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
+    { key: "section", title: tr("notify.section"), sortValue: (n) => label(NOTIFY_SECTIONS, n.section), text: (n) => label(NOTIFY_SECTIONS, n.section) },
     {
       key: "title",
       title: tr("notify.notification"),
       wrap: true,
+      text: (n) => n.title,
       render: (n) => (
         <span className="uk-nt-cell">
           {n.read ? n.title : <b>{n.title}</b>}
@@ -149,10 +154,14 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
         </span>
       ),
     },
-    { key: "level", title: tr("kit.level"), sortValue: (n) => ["error", "warning", "info"].indexOf(n.level), render: (n) => <StatusPill kind={n.level === "error" ? "warn" : n.level === "info" ? "mute" : "info"}>{label(LEVELS, n.level)}</StatusPill> },
-    { key: "status", title: tr("kit.status"), sortValue: (n) => (n.read ? 1 : 0), render: (n) => (n.read ? tr("notify.read") : tr("kit.unread")) },
+    { key: "level", title: tr("kit.level"), sortValue: (n) => ["error", "warning", "info"].indexOf(n.level), text: (n) => label(LEVELS, n.level), render: (n) => <StatusPill kind={n.level === "error" ? "warn" : n.level === "info" ? "mute" : "info"}>{label(LEVELS, n.level)}</StatusPill> },
+    { key: "status", title: tr("kit.status"), sortValue: (n) => (n.read ? 1 : 0), text: (n) => (n.read ? tr("notify.read") : tr("kit.unread")) },
   ];
-  const [view, saveView] = useStoredView("notify.log", columns);
+  const { columns, view, saveView, menu } = useListColumns("notify.log", known, () => setPage(0));
+  // Сортировка — по всему списку, потом страница.
+  const rows = sortRows(list?.items ?? [], columns, sort);
+  const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
+  const unread = rows.filter((n) => !n.read).length;
   const chosen = rows.filter((n) => selected.has(n.id));
   const readChosen = () =>
     void Promise.all(chosen.filter((n) => !n.read).map((n) => api.readNotification(session, n.id)))
@@ -176,18 +185,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
           setOpen(!open);
         },
         // ⚙ столбцов — как в «Товарах»; «✓✓ Прочитать все» в журнале нет: выбор строк и «Отметить прочитанными» (макет NotifyLog).
-        columns: (
-          <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<NotificationView> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "at" }))}
-            order={view.order}
-            hidden={view.hidden}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
-            onReset={() => saveView(null)}
-          />
-        ),
+        columns: menu,
       }}
       filters={
         open && (
@@ -234,7 +232,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
       found={
         list && (
           <FoundLine
-            filtered
+            filtered={Boolean(search.trim()) || chips.length > 1 || filters.days !== "90"}
             count={`${rows.length} ${plural(rows.length, FORMS)}`}
             rest={[tr("notify.unread_count", { unread })]}
             selected={chosen.length ? [String(chosen.length)] : null}
@@ -267,15 +265,24 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
       <DataTable
         caption={tr("notify.all_notifications")}
         columns={columns}
-        rows={rows}
+        rows={pageRows}
         rowKey={(n) => n.id}
         rowLabel={(n) => n.title}
         order={view.order}
         hidden={view.hidden}
         sort={sort}
-        onSortChange={setSort}
+        onSortChange={(n) => {
+          setSort(n);
+          setPage(0);
+        }}
+        onReorder={(order) => saveView({ ...view, order })}
         selected={selected}
-        onSelect={setSelected}
+        onSelect={(next) => {
+          // Выбор на других страницах сохраняется.
+          const kept = [...selected].filter((id) => !pageRows.some((r) => r.id === id));
+          setSelected(new Set([...kept, ...next]));
+        }}
+        footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
         onRowClick={(n) => {
           void api.readNotification(session, n.id).finally(onChanged);
           const href = objectHref(n);

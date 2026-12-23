@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
-import { ColumnsMenu, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, PickList, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, todayIso, type Column, type SortState } from "@retail/ui-kit";
+import { DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, PickList, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/client";
 import { useLink } from "../../api/link";
+import { useListColumns, type ListColumn } from "../../app/listColumns";
+import { useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
-import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { tr, trForms } from "../../i18n";
 
+const LIST = "money.shifts";
+/** Текущий месяц хранится видом, без даты: в январе это будет январь (ADR-0031). */
+const NOW = "now";
 const SHIFTS: [string, string, string] = trForms("money.shift_forms");
 export const MONTHS = [tr("money.month_1"), tr("money.month_2"), tr("money.month_3"), tr("money.month_4"), tr("money.month_5"), tr("money.month_6"), tr("money.month_7"), tr("money.month_8"), tr("money.month_9"), tr("money.month_10"), tr("money.month_11"), tr("money.month_12")];
 export const MONTHS_IN = [tr("money.in_month_1"), tr("money.in_month_2"), tr("money.in_month_3"), tr("money.in_month_4"), tr("money.in_month_5"), tr("money.in_month_6"), tr("money.in_month_7"), tr("money.in_month_8"), tr("money.in_month_9"), tr("money.in_month_10"), tr("money.in_month_11"), tr("money.in_month_12")];
@@ -21,21 +25,26 @@ function monthOptions(now = new Date()): [string, string][] {
   return out;
 }
 
-const signedMoney = (n: number) => `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n))}`;
+const diffMoney = (n: number) => `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n))}`;
+/** Ноль в столбце «Возвраты», «Скидки» — «—» (макет Shifts). */
+const orDash = (n: number) => (n ? formatMoney(n) : "—");
+const profitMoney = (n: number) => (n < 0 ? `−${formatMoney(-n)}` : formatMoney(n));
 const hm = (iso: string | null) => (iso ? (formatDateTime(iso).split(", ")[1] ?? "") : "");
 
 /**
  * «Деньги › Касса» (макет Shifts; замечания 274 / 324): плашки «Сейчас», «В кассе наличными», «Смен в месяце», поиск
  * по дате и продавцу, «Фильтры» (Месяц), таблица смен; строка открывает смену (макет ShiftView). Действия с кассой —
- * в «Кассе».
+ * в «Кассе». Месяц, поиск и сортировка запоминаются для сотрудника; прибыль — столбцом ⚙ с правом.
  */
-export function Shifts({ session, storeName, onLock }: { session: string; storeName: string; onLock: (reason: string | null) => void }) {
+export function Shifts({ session, storeName, profit, onLock }: { session: string; storeName: string; profit: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const months = monthOptions();
   const current = months[0][0];
-  const [search, setSearch] = useState("");
-  const [month, setMonth] = useState(current);
-  const [draft, setDraft] = useState(current);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<{ month: string }>(LIST, () => ({ month: NOW }));
+  const month = filters.month === NOW ? current : filters.month;
+  const setMonth = (m: string) => setFilters({ month: m === current ? NOW : m });
+  const [draft, setDraft] = useState(month);
+  const [page, setPage] = useState(0);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<ShiftList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +52,11 @@ export function Shifts({ session, storeName, onLock }: { session: string; storeN
   const [tick, setTick] = useState(0);
   // ⚙ столбцов, сортировка и выбор строк — как в «Товарах» (замечание 370).
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [sort, setSort] = useState<SortState | null>(null);
+  // Окно фильтров показывает то, что применено (замечание 381).
+  useEffect(() => {
+    setDraft(month);
+    setPage(0);
+  }, [month, search]);
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
@@ -66,51 +79,51 @@ export function Shifts({ session, storeName, onLock }: { session: string; storeN
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, month, search, tick]);
-  const rows = list?.rows ?? [];
   const monthName = month ? months.find(([k]) => k === month)?.[1] ?? month : "";
   const chips = month ? [{ key: "month", label: monthName, onRemove: () => setMonth("") }] : [];
-  // «№ смены» — первым столбцом; пустое значение везде «—» (замечание 369).
-  const columns: Column<ShiftRowView>[] = [
-    { key: "no", title: tr("money.shift_number"), sortValue: (s) => s.number, render: (s) => <b>{`№ ${s.number}`}</b> },
-    { key: "date", title: tr("common.date"), sortValue: (s) => s.opened_at, render: (s) => formatDateTime(s.opened_at).split(",")[0].slice(0, 5) },
-    { key: "open", title: tr("money.opened"), render: (s) => hm(s.opened_at) },
-    { key: "close", title: tr("money.closed"), render: (s) => (s.closed_at ? hm(s.closed_at) : <StatusPill kind="ok">{tr("money.is_open")}</StatusPill>) },
-    { key: "staff", title: tr("money.sellers"), wrap: true, render: (s) => s.staff.join(", ") || "—" },
-    { key: "rev", title: tr("common.revenue"), align: "right", sortValue: (s) => s.revenue, render: (s) => formatMoney(s.revenue) },
-    { key: "cash", title: tr("common.cash"), align: "right", sortValue: (s) => s.cash, render: (s) => formatMoney(s.cash) },
-    { key: "z", title: tr("money.z_report"), align: "right", render: (s) => (s.z_sum === null ? "—" : formatMoney(s.z_sum)) },
+  // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»; пустое значение везде «—» (замечание 369).
+  const known: ListColumn<ShiftRowView>[] = [
+    { key: "no", title: "№", sortValue: (s) => s.number, text: (s) => `№ ${s.number}`, render: (s) => <b>{`№ ${s.number}`}</b> },
+    { key: "date", title: tr("common.date"), sortValue: (s) => s.opened_at, text: (s) => formatDateTime(s.opened_at).split(",")[0], render: (s) => formatDateTime(s.opened_at).split(",")[0].slice(0, 5) },
+    { key: "open", hideBelow: 640, title: tr("money.opened"), text: (s) => hm(s.opened_at) },
+    { key: "close", title: tr("money.closed"), text: (s) => (s.closed_at ? hm(s.closed_at) : tr("money.is_open")), render: (s) => (s.closed_at ? hm(s.closed_at) : <StatusPill kind="ok">{tr("money.is_open")}</StatusPill>) },
+    { key: "staff", hideBelow: 760, title: tr("money.sellers"), wrap: true, text: (s) => s.staff.join(", ") || "—" },
+    { key: "rev", title: tr("common.revenue"), align: "right", sortValue: (s) => s.revenue, text: (s) => formatMoney(s.revenue) },
+    { key: "cash", hideBelow: 640, title: tr("common.cash"), align: "right", sortValue: (s) => s.cash, text: (s) => formatMoney(s.cash) },
     {
       key: "diff",
       title: tr("common.difference"),
-      render: (s) =>
-        s.cash_diff === null || s.cash_diff === 0 ? (
-          "—"
-        ) : (
-          <StatusPill kind="warn">{signedMoney(s.cash_diff)}</StatusPill>
-        ),
+      sortValue: (s) => s.cash_diff ?? 0,
+      text: (s) => (s.cash_diff ? diffMoney(s.cash_diff) : "—"),
+      render: (s) => (s.cash_diff ? <StatusPill kind="warn">{diffMoney(s.cash_diff)}</StatusPill> : "—"),
     },
+    { key: "checks", off: true, title: tr("money.checks_count"), align: "right", sortValue: (s) => s.checks, text: (s) => String(s.checks), cell: (s) => s.checks },
+    { key: "avg", off: true, title: tr("money.avg_check"), align: "right", sortValue: (s) => s.avg_check ?? 0, text: (s) => orDash(s.avg_check ?? 0) },
+    { key: "card", off: true, title: tr("money.cashless"), align: "right", sortValue: (s) => s.card, text: (s) => formatMoney(s.card) },
+    { key: "returns", off: true, title: tr("common.returns"), align: "right", sortValue: (s) => s.returns, text: (s) => orDash(s.returns) },
+    { key: "discounts", off: true, title: tr("settings.discounts"), align: "right", sortValue: (s) => s.discounts, text: (s) => orDash(s.discounts) },
+    ...(profit
+      ? [{ key: "profit", off: true, title: tr("money.profit"), align: "right" as const, sortValue: (s: ShiftRowView) => s.profit ?? 0, text: (s: ShiftRowView) => (s.profit === null ? "—" : profitMoney(s.profit)) }]
+      : []),
+    { key: "z", off: true, title: tr("money.z_report"), align: "right", sortValue: (s) => s.z_sum ?? 0, text: (s) => (s.z_sum === null ? "—" : formatMoney(s.z_sum)) },
   ];
-  const [view, saveView] = useStoredView("money.shifts", columns);
+  const { columns, view, saveView, shown, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
+  // Сортировка — по всему списку, потом страница.
+  const rows = sortRows(list?.rows ?? [], columns, sort);
+  const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
-  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<ShiftRowView> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
-  const sheetRows = sortRows(chosen.length ? chosen : rows, columns, sort);
+  const sheetRows = chosen.length ? chosen : rows;
   const subtitle = chosen.length ? tr("money.shifts_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, SHIFTS) }), ...chips.map((c) => c.label)].join(" · ");
-  const cellText = (key: string, s: ShiftRowView): string =>
-    ({
-      no: `№ ${s.number}`,
-      date: formatDateTime(s.opened_at).split(",")[0],
-      open: hm(s.opened_at),
-      close: s.closed_at ? hm(s.closed_at) : tr("money.is_open"),
-      staff: s.staff.join(", ") || "—",
-      rev: formatMoney(s.revenue),
-      cash: formatMoney(s.cash),
-      z: s.z_sum === null ? "—" : formatMoney(s.z_sum),
-      diff: s.cash_diff ? signedMoney(s.cash_diff) : "—",
-    })[key] ?? "";
+  const sum = (of: (s: ShiftRowView) => number) => sheetRows.reduce((n, s) => n + of(s), 0);
   const totals: Record<string, string> = {
-    rev: formatMoney(sheetRows.reduce((n, s) => n + s.revenue, 0)),
-    cash: formatMoney(sheetRows.reduce((n, s) => n + s.cash, 0)),
-    z: formatMoney(sheetRows.reduce((n, s) => n + (s.z_sum ?? 0), 0)),
+    rev: formatMoney(sum((s) => s.revenue)),
+    cash: formatMoney(sum((s) => s.cash)),
+    checks: String(sum((s) => s.checks)),
+    card: formatMoney(sum((s) => s.card)),
+    returns: orDash(sum((s) => s.returns)),
+    discounts: orDash(sum((s) => s.discounts)),
+    profit: profitMoney(sum((s) => s.profit ?? 0)),
+    z: formatMoney(sum((s) => s.z_sum ?? 0)),
   };
   const now = list?.current;
   const mIdx = Number(month.slice(5, 7)) - 1;
@@ -144,18 +157,7 @@ export function Shifts({ session, storeName, onLock }: { session: string; storeN
           if (!open) setDraft(month);
           setOpen(!open);
         },
-        columns: (
-          <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<ShiftRowView> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "no" }))}
-            order={view.order}
-            hidden={view.hidden}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: view.perPage })}
-            onReset={() => saveView(null)}
-          />
-        ),
+        columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
       }}
@@ -180,7 +182,7 @@ export function Shifts({ session, storeName, onLock }: { session: string; storeN
       found={
         list && (
           <FoundLine
-            filtered
+            filtered={Boolean(search.trim()) || chips.length > 0}
             count={`${rows.length} ${plural(rows.length, SHIFTS)}`}
             rest={[tr("money.revenue_sum", { revenue: formatMoney(list.revenue) })]}
             selected={chosen.length ? [String(chosen.length), tr("money.revenue_sum", { revenue: formatMoney(chosen.reduce((n, r) => n + r.revenue, 0)) })] : null}
@@ -217,8 +219,7 @@ export function Shifts({ session, storeName, onLock }: { session: string; storeN
                 selected: chosen.length > 0,
                 fileName: tr("money.shifts_file", { today: dmy(todayIso()) }),
                 table: {
-                  head: shown.map((c) => c.title),
-                  rows: sheetRows.map((s) => shown.map((c) => cellText(c.key, s))),
+                  ...sheet(sheetRows),
                   total: shown.map((c, i) => totals[c.key] ?? (i === 0 ? tr("kit.total") : "")),
                 },
               }),
@@ -232,15 +233,24 @@ export function Shifts({ session, storeName, onLock }: { session: string; storeN
       <DataTable
         caption={tr("money.shifts")}
         columns={columns}
-        rows={rows}
+        rows={pageRows}
         rowKey={(s) => s.id}
         rowLabel={(s) => tr("common.shift_no", { shift: s.number })}
         order={view.order}
         hidden={view.hidden}
         sort={sort}
-        onSortChange={setSort}
+        onSortChange={(n) => {
+          setSort(n);
+          setPage(0);
+        }}
+        onReorder={(order) => saveView({ ...view, order })}
         selected={selected}
-        onSelect={setSelected}
+        onSelect={(next) => {
+          // Выбор на других страницах сохраняется.
+          const kept = [...selected].filter((id) => !pageRows.some((r) => r.id === id));
+          setSelected(new Set([...kept, ...next]));
+        }}
+        footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, SHIFTS)} onPage={setPage} />}
         onRowClick={(s) => {
           window.location.hash = `#/money/shifts/${s.id}`;
         }}

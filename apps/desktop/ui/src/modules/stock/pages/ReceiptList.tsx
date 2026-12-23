@@ -4,7 +4,6 @@ import {
   formatDate,
   SelectBox,
   Button,
-  ColumnsMenu,
   DataTable,
   dmy,
   DOC_STATUS,
@@ -12,6 +11,8 @@ import {
   FilterField,
   FilterPanel,
   formatMoney,
+  formatPercentBp,
+  localDay,
   FoundLine,
   Pager,
   parseDmy,
@@ -20,7 +21,6 @@ import {
   plural,
   PlusButton,
   todayIso,
-  type Column,
   sortRows,
   ListScreen,
   filtersDiffer,
@@ -29,9 +29,9 @@ import { useLink } from "../../../api/link";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
-import { prefs, type ListView } from "../../../app/prefs";
+import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, hashParam, stockHref, type Units, qtyText, unitsText, docQtyText, docListTotals } from "../kinds";
+import { KINDS, docNo, numSuffix, hashParam, itemNames, namesCell, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
 import { labelsOfDocs } from "../../print/model";
 import { PrintExport, listForm } from "../../print/PrintExport";
@@ -121,13 +121,6 @@ function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
   };
 }
 
-const DEFAULT_VIEW = (columns: Column<DocumentSummary>[]): ListView => ({
-  order: columns.map((c) => c.key),
-  // «Поставщик» виден по умолчанию (замечания 82, 120 к b1.6).
-  hidden: ["author"],
-  perPage: 50,
-});
-
 export function ReceiptList({ env }: { env: StockEnv }) {
   const today = todayIso();
   // «Приходы этого поставщика ›» из карточки поставщика: фильтр по нему за всё время.
@@ -143,6 +136,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const link = useLink();
   const [panel, setPanel] = useState(false);
   const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters }), [filters]);
   const resetDraft = useMemo(() => {
     const d = defaultFilters(today);
     return { from: dmy(d.from), to: dmy(d.to), rest: d };
@@ -242,71 +237,50 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     setPanel(!panel);
   };
 
-  const units_ = units;
-  const columns: Column<DocumentSummary>[] = useMemo(
+  // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: наценка — с правом на закуп.
+  const known: ListColumn<DocumentSummary>[] = useMemo(
     () => [
-      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, render: (d) => docNo(d.number) },
-      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, render: (d) => formatDate(d.doc_date) },
+      { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, text: (d) => docNo(d.number), render: (d) => <b>{docNo(d.number)}</b> },
+      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, text: (d) => formatDate(d.doc_date) },
+      { key: "supplier", hideBelow: 760, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", text: (d) => d.supplier_name ?? "—" },
       {
-        key: "types",
-        hideBelow: 1050,
-        title: tr("pages.product_types"),
+        key: "items",
+        hideBelow: 900,
+        title: tr("common.goods"),
         wrap: true,
-        // Не больше двух строк: три типа и «ещё N», весь список — в подсказке (замечания 82, 181).
-        minWidth: 240,
-        render: (d) => {
-          if (!d.type_qty.length) return "—";
-          const all = d.type_qty.map((t) => `${t.name} ${qtyText(units_, t.qty, t.unit_code)}`);
-          const shown = all.length > 3 ? [...all.slice(0, 3), tr("pages.more_count", { all: all.length - 3 })] : all;
-          return <span title={all.join(" · ")}>{shown.join(" · ")}</span>;
-        },
+        minWidth: 180,
+        // На экране коротко, полный перечень — в подсказке, печати и Excel.
+        text: (d) => itemNames(d.items).join(", ") || "—",
+        render: (d) => <span title={d.items.join("\n")}>{namesCell(d.items)}</span>,
       },
-      {
-        key: "qty",
-        title: tr("kit.quantity"),
-        // «3 товара · 12 пар» переносится по «·» на узком окне (замечание 188).
-        wrap: true,
-        minWidth: 100,
-        sortValue: (d) => d.total_qty,
-        render: (d) => docQtyText(units_, d),
-      },
+      { key: "qty", title: tr("kit.quantity"), sortValue: (d) => d.total_qty, text: (d) => docQtyText(units, d), cell: (d) => d.total_qty },
       ...(seeCost
         ? [
             {
               key: "cost",
+              // Прячется последней — когда «Количество» в одну строку не помещается в узкое окно.
+              hideBelow: 1,
               title: tr("common.purchase_sum"),
               sortValue: (d: DocumentSummary) => d.total_cost ?? 0,
+              text: (d: DocumentSummary) => (d.total_cost === null ? "—" : formatMoney(d.total_cost)),
               render: (d: DocumentSummary) => <b>{d.total_cost === null ? "—" : formatMoney(d.total_cost)}</b>,
             },
           ]
         : []),
-      { key: "price", hideBelow: 1200, title: tr("common.in_sale_prices"), sortValue: (d) => d.total_sale, render: (d) => formatMoney(d.total_sale) },
-      { key: "labels", hideBelow: 1050, title: tr("common.labels"), render: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? tr("pages.printed") : tr("pages.not_printed")) },
-      {
-        key: "status",
-        title: tr("kit.status"),
-        render: (d) => <DocStatus status={d.status} />,
-      },
-      { key: "supplier", hideBelow: 900, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", render: (d) => d.supplier_name ?? "—" },
-      { key: "author", hideBelow: 1200, title: tr("pages.author"), sortValue: (d) => d.author, render: (d) => d.author },
+      { key: "status", title: tr("kit.status"), text: (d) => DOC_STATUS[d.status === "posted" ? "posted" : "draft"], render: (d) => <DocStatus status={d.status} /> },
+      { key: "invoice", off: true, title: tr("receipt.invoice_no"), sortValue: (d) => d.supplier_doc_no ?? "", text: (d) => d.supplier_doc_no || "—" },
+      { key: "price", off: true, title: tr("common.in_sale_prices"), sortValue: (d) => d.total_sale, text: (d) => formatMoney(d.total_sale) },
+      ...(seeCost
+        ? [{ key: "markup", off: true, title: tr("common.markup"), sortValue: (d: DocumentSummary) => d.markup_bp ?? 0, text: (d: DocumentSummary) => (d.markup_bp === null ? "—" : formatPercentBp(d.markup_bp)) }]
+        : []),
+      { key: "labels", off: true, title: tr("common.labels"), text: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? tr("pages.printed") : tr("pages.not_printed")) },
+      { key: "author", off: true, title: tr("pages.author"), sortValue: (d) => d.author, text: (d) => d.author },
+      { key: "posted", off: true, title: tr("kit.posted"), sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
+      { key: "comment", off: true, title: tr("common.comment"), wrap: true, minWidth: 160, text: (d) => d.comment || "—" },
     ],
-    [units_, seeCost],
+    [units, seeCost],
   );
-
-  const [view, setView] = useState<ListView>(() => {
-    const saved = prefs.listView(LIST);
-    const all = DEFAULT_VIEW(columns);
-    if (!saved) return all;
-    // Новые столбцы — в конец; исчезнувшие — убираются.
-    const order = [...saved.order.filter((k) => all.order.includes(k)), ...all.order.filter((k) => !saved.order.includes(k))];
-    return { order, hidden: saved.hidden.filter((k) => all.order.includes(k)), perPage: saved.perPage };
-  });
-  const saveView = (v: ListView | null) => {
-    const next = v ?? DEFAULT_VIEW(columns);
-    setView(next);
-    prefs.saveListView(LIST, v);
-    setPage(0);
-  };
+  const { columns, view, saveView, shown, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
   const rows = sortRows(data?.rows ?? [], columns, sort);
@@ -355,15 +329,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   };
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
-  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<DocumentSummary> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
-  const cellText = (c: Column<DocumentSummary>, d: DocumentSummary): string =>
-    c.key === "status"
-      ? DOC_STATUS[d.status === "posted" ? "posted" : "draft"]
-      : // В печати и Excel — все типы целиком.
-        c.key === "types"
-        ? d.type_qty.map((t) => `${t.name} ${qtyText(units, t.qty, t.unit_code)}`).join(" · ") || "—"
-        : c.key === "cost" ? (d.total_cost === null ? "—" : formatMoney(d.total_cost)) : String(c.render(d) ?? "");
   const subtitle = `${chosen.length ? tr("pages.selected_receipts") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
@@ -413,17 +379,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         filterCount: chips.length,
         filtersOpen: panel,
         onToggleFilters: openPanel,
-        columns: <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<DocumentSummary> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "no" }))}
-            order={view.order}
-            hidden={view.hidden}
-            perPage={view.perPage}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
-            onReset={() => saveView(null)}
-          />,
+        columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: can(env, INFO.draft) && !creating ? (
@@ -506,8 +462,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
                   selected: chosen.length > 0,
                   fileName: fileBase,
                   table: {
-                    head: shown.map((c) => c.title),
-                    rows: sheetRows.map((d) => shown.map((c) => cellText(c, d))),
+                    ...sheet(sheetRows),
                     total: sheetTotal,
                     counted: sheetRows.map((d) => d.status === "posted"),
                     summary: sheetNote,

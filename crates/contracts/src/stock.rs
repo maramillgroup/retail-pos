@@ -254,6 +254,16 @@ pub struct DocumentSummary {
     pub items: Vec<String>,
     /// Списание: фото дефектов.
     pub photo_count: i32,
+    /// Приход: номер накладной поставщика.
+    pub supplier_doc_no: Option<String>,
+    pub posted_at: Option<String>,
+    pub comment: Option<String>,
+    /// Приход: наценка в сотых долях процента, если видна себестоимость.
+    #[ts(type = "number | null")]
+    pub markup_bp: Option<i64>,
+    /// Переоценка: изменение суммы в сотых долях процента.
+    #[ts(type = "number | null")]
+    pub change_bp: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -492,6 +502,10 @@ pub struct SupplierRow {
     pub year_cost: Option<i64>,
     /// Дата последнего проведённого прихода, `ГГГГ-ММ-ДД`.
     pub last_receipt: Option<String>,
+    /// Остаток его товара в магазине — по партиям его приходов.
+    pub stock_qty: i32,
+    /// Сколько продано из поступившего, в целых процентах; приходов не было — пусто.
+    pub sold_percent: Option<i32>,
 }
 
 /// «Найдено: 4 поставщика · закуп за год 4 812 000 ₸».
@@ -513,7 +527,7 @@ pub struct PlaceFilter {
     /// Код места или описание.
     pub q: Option<String>,
     pub zone_id: Option<Uuid>,
-    /// `with` — с товаром, `empty` — пустые.
+    /// `with` — с товаром, `empty` — пустые, `unused` — убранные из работы (без него их нет в списке).
     pub goods: Option<String>,
     /// `stale` — не проверялись больше 30 дней, `never` — ни разу.
     pub counted: Option<String>,
@@ -530,6 +544,9 @@ pub struct PlaceRow {
     /// Разных товаров с остатком.
     pub products: i32,
     pub qty: i32,
+    /// Остаток на месте в ценах продажи.
+    #[ts(type = "number")]
+    pub amount: i64,
 }
 
 /// «Мест: 21 · с товаром 9 · пустых 12».
@@ -614,6 +631,18 @@ pub struct ProductRow {
     pub amount: i64,
     /// Места размеров в наличии, а без остатка — место из карточки (ADR-0026 п. 2).
     pub places: Vec<String>,
+    pub brand: Option<String>,
+    pub supplier: Option<String>,
+    /// Продано за 30 дней за вычетом возвратов.
+    pub sold_30: i32,
+    /// Дней без продаж: от последней продажи, а без продаж — от первого прихода.
+    pub idle_days: Option<i32>,
+    /// Закупочная цена последней партии; без права или «закупка не указана» — пусто.
+    #[ts(type = "number | null")]
+    pub last_cost: Option<i64>,
+    /// Наценка к ней в сотых долях процента.
+    #[ts(type = "number | null")]
+    pub markup_bp: Option<i64>,
 }
 
 /// Список товаров с итогами: «Найдено: 248 товаров · 612 пар · на 12 240 000 ₸».

@@ -9,7 +9,7 @@ export type PlaceFilter = {
  */
 q: string | null, zone_id: string | null, 
 /**
- * `with` — с товаром, `empty` — пустые.
+ * `with` — с товаром, `empty` — пустые, `unused` — убранные из работы (без него их нет в списке).
  */
 goods: string | null, 
 /**

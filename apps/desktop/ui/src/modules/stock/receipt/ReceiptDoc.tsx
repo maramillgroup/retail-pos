@@ -43,7 +43,8 @@ import {
   type ZoneView,
 } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
-import { prefs, type ListView } from "../../../app/prefs";
+import { useListView } from "../../../app/listView";
+import type { ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
@@ -813,18 +814,5 @@ export function LineProduct({ session, line }: { session: string; line: Pick<Lin
 
 /** Вид таблицы (⚙): порядок и скрытые столбцы, запоминается на компьютере. */
 export function useStoredView<T>(key: string, columns: Column<T>[]): [ListView, (v: ListView | null) => void] {
-  const all = (): ListView => ({ order: columns.map((c) => c.key), hidden: [], perPage: 50 });
-  const [view, setView] = useState<ListView>(() => {
-    const saved = prefs.listView(key);
-    const d = all();
-    if (!saved) return d;
-    return { order: [...saved.order.filter((k) => d.order.includes(k)), ...d.order.filter((k) => !saved.order.includes(k))], hidden: saved.hidden, perPage: saved.perPage };
-  });
-  return [
-    view,
-    (v) => {
-      setView(v ?? all());
-      prefs.saveListView(key, v);
-    },
-  ];
+  return useListView(key, columns.map((c) => c.key), []);
 }

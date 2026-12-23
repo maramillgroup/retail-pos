@@ -1,7 +1,7 @@
 //! Доступ к PostgreSQL. Изоляция магазинов — row-level security по `app.tenant_id` (ТЗ 4.3, 6.1).
 //! Сервер работает под ролью `retail_app`; на неё действуют политики RLS.
 
-use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -18,9 +18,12 @@ impl Db {
     }
 
     pub async fn connect_with(url: &str, max_connections: u32) -> AppResult<Self> {
+        // Запросы программы короткие: компиляция запроса (JIT) дольше его самого, при устаревшей
+        // статистике таблиц — на секунды (ADR-0051 п. 7).
+        let options: PgConnectOptions = url.parse()?;
         let pool = PgPoolOptions::new()
             .max_connections(max_connections)
-            .connect(url)
+            .connect_with(options.options([("jit", "off")]))
             .await?;
         Ok(Db { pool })
     }

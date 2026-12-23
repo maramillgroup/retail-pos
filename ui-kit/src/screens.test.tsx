@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog } from "./confirm";
 import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
-import { DataTable, type Column } from "./table";
+import { DataTable, flexTableMin, type Column } from "./table";
 import { ExcelSheet, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice } from "./share";
 import { TopBar } from "./frame";
 import { buildXlsx, buildXlsxBook, cellText, tableSheet } from "./xlsx";
@@ -60,6 +60,27 @@ describe("строка инструментов списка (макет Receipt
     render(<FoundLine count="6 приходов" rest={["64 пары", "сумма закупа 1 051 000 ₸"]} selected={["1", "10 пар"]} />);
     expect(screen.getByRole("status").textContent).toBe("Найдено: 6 приходов · 64 пары · сумма закупа 1 051 000 ₸");
     expect(screen.getByText("Выбрано: 1 · 10 пар")).toBeTruthy();
+  });
+
+  it("421: «·» — в конце части, а не в начале перенесённой строки", () => {
+    const { container } = render(<FoundLine count="3 чека" rest={["6 пар", "на 90 000 ₸"]} />);
+    const parts = [...container.querySelectorAll(".uk-found__part")].map((p) => (p.textContent ?? "").trim());
+    expect(parts).toEqual(["Найдено: 3 чека ·", "6 пар ·", "на 90 000 ₸"]);
+  });
+
+  it("меню ⚙: «Строк на странице» и «Вернуть исходный вид» закреплены под перечнем", () => {
+    const reset = vi.fn();
+    const many = Array.from({ length: 15 }, (_, i) => ({ key: `c${i}`, title: `Столбец ${i}` }));
+    render(<ColumnsMenu columns={many} order={many.map((c) => c.key)} hidden={[]} perPage={50} onChange={() => {}} onReset={reset} />);
+    fireEvent.click(screen.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }));
+    const menu = screen.getByRole("dialog", { name: "Столбцы" });
+    expect(menu.querySelectorAll(".uk-cols__list .uk-cols__row").length).toBe(15);
+    const foot = menu.querySelector(".uk-cols__foot");
+    expect(foot?.contains(screen.getByRole("radio", { name: "50" }))).toBe(true);
+    const back = screen.getByRole("button", { name: "Вернуть исходный вид" });
+    expect(foot?.contains(back)).toBe(true);
+    fireEvent.click(back);
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 
   it("панель фильтров закрывается по Esc (ТЗ 8.8)", () => {
@@ -164,6 +185,16 @@ describe("таблица (макеты списков)", () => {
     rerender(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} selected={new Set(["1", "2"])} onSelect={sel} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все строки на странице" }));
     expect([...sel.mock.calls[1][0]]).toEqual([]);
+  });
+
+  it("378: наименьшая ширина таблицы оставляет «Товару» 160 px, остальное прокручивается", () => {
+    const flex: Column<Row>[] = [
+      { key: "no", title: "Товар", flex: true, render: (r) => r.no },
+      { key: "id", title: "Цена", width: 100, render: (r) => r.id },
+    ];
+    expect(flexTableMin(flex, false, false, 0)).toBe(260);
+    expect(flexTableMin(flex, false, false)).toBe(308);
+    expect(flexTableMin(flex, true, false)).toBe(352);
   });
 
   it("скрытые столбцы не выводятся, порядок — как задан", () => {

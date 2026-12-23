@@ -2,20 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SizePills,
   SelectBox,
-  ColumnsMenu,
   DataTable,
   FilterField,
   FilterPanel,
   FoundLine,
   Pager,
   formatMoney,
+  formatPercentBp,
   NumberField,
   numberError,
   parseMoney,
   type NumberRules,
   plural,
   todayIso,
-  type Column,
   sortRows,
   ListScreen,
   Button,
@@ -28,8 +27,8 @@ import {
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView, type ZoneView } from "../../../api/client";
+import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
-import { prefs, type ListView } from "../../../app/prefs";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS as SEASON_LIST, stockHref } from "../kinds";
 import { useServerTotals } from "../totals";
@@ -170,8 +169,11 @@ function ProductCellView({ session, row }: { session: string; row: ProductRow })
 
 export function Products({ env }: { env: StockEnv }) {
   const today = todayIso();
+  const seeCost = can(env, "stock.products.view_cost");
   const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULT);
   const [draft, setDraft] = useState<Filters>(filters);
+  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  useEffect(() => setDraft(filters), [filters]);
   const [draftCount, setDraftCount] = useState<number | null>(null);
   const [panel, setPanel] = useState(false);
   const [q, setQ] = useState(search);
@@ -266,44 +268,47 @@ export function Products({ env }: { env: StockEnv }) {
     setPanel(!panel);
   };
 
-  const columns: Column<ProductRow>[] = useMemo(
+  // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: закупочная цена и наценка — с правом.
+  const known: ListColumn<ProductRow>[] = useMemo(
     () => [
-      { key: "name", title: tr("kit.product"), wrap: true, minWidth: 160, sortValue: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
-      { key: "article", hideBelow: 1050, title: tr("common.article"), sortValue: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
-      // «Пол» — в ⚙, по умолчанию выключен (замечание 309).
-      { key: "gender", hideBelow: 1050, title: tr("common.gender"), sortValue: (r) => r.gender, render: (r) => GENDERS.find(([k]) => k === r.gender)?.[1] ?? "—" },
-      { key: "season", hideBelow: 1050, title: tr("common.season"), sortValue: (r) => r.season, render: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? r.season },
+      { key: "name", title: tr("kit.product"), wrap: true, minWidth: 160, sortValue: (r) => r.name, text: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
+      { key: "article", hideBelow: 1050, title: tr("common.article"), sortValue: (r) => r.article, text: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
+      { key: "category", hideBelow: 1050, title: tr("common.category"), sortValue: (r) => r.category, text: (r) => r.category || "—" },
       {
         key: "sizes",
         hideBelow: 640,
         title: tr("common.sizes_in_stock"),
         // Таблетки размеров — общая деталь ui-kit, в одну строку с «+N» (ответ 8 к b1.4). «В наличии» — только размеры
         // с остатком, без серых зачёркнутых (замечание 258); нет ни одного — «—».
+        text: (r) =>
+          r.sizes
+            .filter((z) => z.qty > 0)
+            .map((z) => sizeText(z.label, z.qty))
+            .join(" · ") || "—",
         render: (r) => {
           const have = r.sizes.filter((z) => z.qty > 0);
           return have.length ? <SizePills sizes={have.map((z) => ({ label: sizeText(z.label, z.qty) }))} /> : "—";
         },
       },
-      { key: "qty", title: tr("products.stock_left"), sortValue: (r) => r.qty, render: (r) => <b>{r.qty}</b> },
-      { key: "price", title: tr("kit.price"), sortValue: (r) => r.price, render: (r) => formatMoney(r.price) },
-      { key: "place", hideBelow: 900, title: tr("common.place"), sortValue: (r) => r.places.join(","), render: (r) => placesText(r.places) },
+      { key: "qty", title: tr("products.stock_left"), sortValue: (r) => r.qty, text: (r) => String(r.qty), render: (r) => <b>{r.qty}</b>, cell: (r) => r.qty },
+      { key: "price", title: tr("kit.price"), sortValue: (r) => r.price, text: (r) => formatMoney(r.price) },
+      { key: "gender", off: true, title: tr("common.gender"), sortValue: (r) => r.gender, text: (r) => GENDERS.find(([k]) => k === r.gender)?.[1] ?? "—" },
+      { key: "season", off: true, title: tr("common.season"), sortValue: (r) => r.season, text: (r) => SEASONS.find(([k]) => k === r.season)?.[2] ?? (r.season || "—") },
+      { key: "brand", off: true, title: tr("common.brand"), sortValue: (r) => r.brand ?? "", text: (r) => r.brand ?? "—" },
+      { key: "supplier", off: true, title: tr("common.supplier"), sortValue: (r) => r.supplier ?? "", text: (r) => r.supplier ?? "—" },
+      { key: "place", off: true, title: tr("common.place"), sortValue: (r) => r.places.join(","), text: (r) => placesText(r.places) },
+      { key: "sold_30", off: true, title: tr("products.sold_30"), align: "right", sortValue: (r) => r.sold_30, text: (r) => String(r.sold_30 || "—"), cell: (r) => r.sold_30 },
+      { key: "idle", off: true, title: tr("products.idle_days"), align: "right", sortValue: (r) => r.idle_days ?? -1, text: (r) => String(r.idle_days ?? "—"), cell: (r) => r.idle_days ?? "—" },
+      ...(seeCost
+        ? [
+            { key: "cost", off: true, title: tr("receipt.cost_price"), sortValue: (r: ProductRow) => r.last_cost ?? 0, text: (r: ProductRow) => (r.last_cost === null ? "—" : formatMoney(r.last_cost)) },
+            { key: "markup", off: true, title: tr("common.markup"), sortValue: (r: ProductRow) => r.markup_bp ?? 0, text: (r: ProductRow) => (r.markup_bp === null ? "—" : formatPercentBp(r.markup_bp)) },
+          ]
+        : []),
     ],
-    [session],
+    [session, seeCost],
   );
-  const defaultView = (): ListView => ({ order: columns.map((c) => c.key), hidden: ["place", "gender"], perPage: 50 });
-  const [view, setView] = useState<ListView>(() => {
-    const saved = prefs.listView(LIST);
-    const all = defaultView();
-    if (!saved) return all;
-    const order = [...saved.order.filter((k) => all.order.includes(k)), ...all.order.filter((k) => !saved.order.includes(k))];
-    // Новый столбец, выключенный по умолчанию, в сохранённом виде тоже выключен.
-    return { order, hidden: [...saved.hidden.filter((k) => all.order.includes(k)), ...all.hidden.filter((k) => !saved.order.includes(k))], perPage: saved.perPage };
-  });
-  const saveView = (v: ListView | null) => {
-    setView(v ?? defaultView());
-    prefs.saveListView(LIST, v);
-    setPage(0);
-  };
+  const { columns, view, saveView, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   // Сортировка — по всему списку, а не по странице: тот же порядок в таблице, печати и Excel (замечание 99 к b1.6).
   const rows = sortRows(data?.rows ?? [], columns, sort);
@@ -346,23 +351,7 @@ export function Products({ env }: { env: StockEnv }) {
     : null;
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
-  const shown = view.order.map((k) => columns.find((c) => c.key === k)).filter((c): c is Column<ProductRow> => Boolean(c) && !view.hidden.includes(c?.key ?? ""));
   const sheetRows = chosen.length ? chosen : rows;
-  const cellText = (c: Column<ProductRow>, r: ProductRow): string =>
-    c.key === "name"
-      ? r.name
-      : c.key === "article"
-        ? r.article
-        : c.key === "sizes"
-          ? r.sizes
-              .filter((z) => z.qty > 0)
-              .map((z) => sizeText(z.label, z.qty))
-              .join(" · ")
-          : c.key === "qty"
-            ? String(r.qty)
-            : c.key === "price"
-              ? formatMoney(r.price)
-              : String(c.render(r) ?? "");
   const subtitle = chosen.length ? tr("products.selected") : tr("products.whole_list_stock", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS), stock: filters.stock ? ` · ${name(STOCK, filters.stock)}` : "" });
 
   // Этикетки выбранных — по остатку, на каждую единицу (ADR-0049).
@@ -382,17 +371,7 @@ export function Products({ env }: { env: StockEnv }) {
         filterCount: chips.length,
         filtersOpen: panel,
         onToggleFilters: openPanel,
-        columns: <ColumnsMenu
-            columns={view.order
-              .map((k) => columns.find((c) => c.key === k))
-              .filter((c): c is Column<ProductRow> => Boolean(c))
-              .map((c) => ({ key: c.key, title: c.title, locked: c.key === "name" }))}
-            order={view.order}
-            hidden={view.hidden}
-            perPage={view.perPage}
-            onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
-            onReset={() => saveView(null)}
-          />,
+        columns: menu,
         onShare: () => setShare("table"),
         shareCount: chosen.length || undefined,
       }}
@@ -537,9 +516,7 @@ export function Products({ env }: { env: StockEnv }) {
                   selected: chosen.length > 0,
                   fileName: tr("products.list_file", { today: dmy(today) }),
                   table: {
-                    head: shown.map((c) => c.title),
-                    rows: sheetRows.map((r) => shown.map((c) => cellText(c, r))),
-                    cells: sheetRows.map((r) => shown.map((c) => (c.key === "qty" ? r.qty : cellText(c, r)))),
+                    ...sheet(sheetRows),
                     summary: sheetNote,
                   },
                 }),

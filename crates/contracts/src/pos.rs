@@ -444,6 +444,15 @@ pub struct ReceiptRow {
     pub pay: String,
     #[ts(type = "number")]
     pub total: i64,
+    /// Единиц товара в чеке.
+    pub qty: i32,
+    #[ts(type = "number")]
+    pub discount: i64,
+    /// Прибыль: сумма минус себестоимость, у возврата — со знаком минус; без права — пусто.
+    #[ts(type = "number | null")]
+    pub profit: Option<i64>,
+    pub shift: Option<i32>,
+    pub fiscal_number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -485,6 +494,21 @@ pub struct ShiftRowView {
     #[ts(type = "number | null")]
     pub cash_diff: Option<i64>,
     pub status: String,
+    /// Чеков продажи.
+    pub checks: i32,
+    /// Средний чек; продаж не было — пусто.
+    #[ts(type = "number | null")]
+    pub avg_check: Option<i64>,
+    /// Безналичные за смену: продажи минус возвраты.
+    #[ts(type = "number")]
+    pub card: i64,
+    #[ts(type = "number")]
+    pub returns: i64,
+    #[ts(type = "number")]
+    pub discounts: i64,
+    /// Прибыль за смену; без права — пусто.
+    #[ts(type = "number | null")]
+    pub profit: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

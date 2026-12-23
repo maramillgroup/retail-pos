@@ -497,6 +497,13 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
                         .map(item_text)
                         .collect(),
                     photo_count: i32::try_from(d.photo_count).unwrap_or(i32::MAX),
+                    supplier_doc_no: d.supplier_doc_no,
+                    posted_at: d.posted_at.map(|t| t.to_rfc3339()),
+                    comment: d.comment.filter(|c| !c.trim().is_empty()),
+                    markup_bp: (see_cost && is_receipt)
+                        .then(|| markup_bp(d.total_sale, d.total_cost))
+                        .flatten(),
+                    change_bp: d.total_sale_new.and_then(|new| change_bp(d.total_sale, new)),
                 }
             })
             .collect(),

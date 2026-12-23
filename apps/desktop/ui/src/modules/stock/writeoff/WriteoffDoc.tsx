@@ -446,7 +446,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "size", width: 96, hideBelow: 1, title: tr("kit.size"), render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
-      width: 130,
+      width: 80,
       title: tr("kit.quantity"),
       render: (l) => (
         <span className="uk-wo-qty">
@@ -469,7 +469,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "photo", width: 90, hideBelow: 900, title: tr("common.photo"), render: (l) => (l.photo_file_ids.length ? tr("common.photo_count", { photoCount: l.photo_file_ids.length }) : "—") },
     {
       key: "cost",
-      width: 170,
+      width: 120,
       title: tr("writeoff.cost"),
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).
@@ -487,7 +487,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     {
       key: "x",
       title: "",
-      width: 52,
+      width: 44,
       render: (l) =>
         editable ? (
           <IconButton label={tr("common.remove_line_size", { l: l.name, sizeLabel: l.size_label ?? "—" })}

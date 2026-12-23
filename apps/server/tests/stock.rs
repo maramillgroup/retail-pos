@@ -1089,7 +1089,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
         &app,
         &owner,
         "/api/v1/stock/receipts",
-        json!({ "doc_date": DATE, "supplier_id": supplier, "lines": [] }),
+        json!({ "doc_date": DATE, "supplier_id": supplier, "supplier_doc_no": "Н-15", "comment": "первая партия", "lines": [] }),
     )
     .await;
     assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
@@ -1146,6 +1146,33 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(row["receipts"], 1);
     assert_eq!(row["year_cost"], cost);
     assert_eq!(row["last_receipt"], posted.body["doc_date"]);
+    // Столбцы задачи 4 пакета b1.14: остаток его товара и «Распродано, %»; у поставщика без приходов доли нет.
+    assert_eq!(
+        (row["stock_qty"].as_i64(), row["sold_percent"].as_i64()),
+        (Some(3), Some(0))
+    );
+    let empty = all.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["supplier"]["name"] == "Сапоги Плюс")
+        .unwrap();
+    assert_eq!(
+        (empty["stock_qty"].as_i64(), &empty["sold_percent"]),
+        (Some(0), &Value::Null)
+    );
+    // Приход: № накладной, комментарий, время проведения и наценка 15 000 → 24 000 — 60 %.
+    let receipts = get(&app, &owner, "/api/v1/stock/receipts").await.body;
+    let rec = &receipts["rows"][0];
+    assert_eq!(
+        (
+            rec["supplier_doc_no"].as_str(),
+            rec["comment"].as_str(),
+            rec["markup_bp"].as_i64()
+        ),
+        (Some("Н-15"), Some("первая партия"), Some(6_000))
+    );
+    assert!(rec["posted_at"].is_string(), "{rec:?}");
 
     let none = get(&app, &owner, "/api/v1/stock/suppliers?receipts=none").await;
     assert_eq!(none.body["count"], 1);
@@ -1321,6 +1348,8 @@ async fn places_show_goods_and_are_edited_by_code() {
         .find(|p| p["place"]["code"] == "A1")
         .unwrap();
     assert_eq!((row["products"].as_i64(), row["qty"].as_i64()), (Some(1), Some(2)));
+    // «В ценах продажи»: 2 × 20 000 ₸.
+    assert_eq!(row["amount"].as_i64(), Some(4_000_000));
     assert_eq!(row["zone_name"], "Торговый зал");
     assert_eq!(row["place"]["description"], "у примерочной");
     let empty = get(&app, &owner, "/api/v1/stock/places?goods=empty").await;
@@ -1403,6 +1432,19 @@ async fn places_show_goods_and_are_edited_by_code() {
     )
     .await;
     assert_eq!(off.status, StatusCode::NO_CONTENT, "{:?}", off.body);
+    // 412: в списке его нет, а фильтр неиспользуемых мест показывает — оттуда его и возвращают.
+    let codes = |b: &Value| -> Vec<String> {
+        b["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["place"]["code"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let used = get(&app, &owner, "/api/v1/stock/places").await.body;
+    assert!(!codes(&used).contains(&"A2-1".to_owned()));
+    let unused = get(&app, &owner, "/api/v1/stock/places?goods=unused").await.body;
+    assert_eq!(codes(&unused), ["A2-1"]);
     let back = post(
         &app,
         &owner,
@@ -1782,6 +1824,15 @@ async fn revalue_list_line_reasons_suppliers_and_size_ranges() {
 
     // Список: «Разные» по строкам, размеры диапазоном, изменение в ценах продажи.
     let list = get(&app, &owner, "/api/v1/stock/revaluations").await.body;
+    let first = list["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| id(&x["id"]) == n1)
+        .unwrap();
+    // Проведённая переоценка: поставщик партий и «Изменение, %».
+    assert!(first["supplier_name"].is_string(), "{first:?}");
+    assert!(first["change_bp"].is_i64(), "{first:?}");
     assert_eq!(list["count"].as_i64(), Some(3));
     let row = |doc: Uuid| {
         list["rows"]
@@ -2654,6 +2705,18 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     );
     assert_eq!((b["qty"].as_i64(), b["amount"].as_i64()), (Some(3), Some(6_600_000)));
     assert_eq!(b["places"], json!(["A1"]));
+    // Столбцы задачи 4 пакета b1.14: продаж нет — ноль, дни считаются от прихода; закупки и наценки у продавца нет.
+    assert_eq!((b["sold_30"].as_i64(), b["idle_days"].as_i64()), (Some(0), Some(0)));
+    assert_eq!((&b["last_cost"], &b["markup_bp"]), (&Value::Null, &Value::Null));
+    let full = get(&app, &owner, "/api/v1/stock/catalog").await.body;
+    assert_eq!(
+        (
+            full["rows"][0]["last_cost"].as_i64(),
+            full["rows"][0]["markup_bp"].as_i64()
+        ),
+        (Some(1_000_000), Some(12_000))
+    );
+    assert_eq!(full["rows"][1]["idle_days"].as_i64(), Some(100));
     // Места размеров в наличии: 37 — с первого прихода (A1), 38 — со второго (A2).
     let sn = &all["rows"][1];
     assert_eq!(id(&sn["product_id"]), sneakers);
