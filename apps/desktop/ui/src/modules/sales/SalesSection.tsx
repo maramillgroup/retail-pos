@@ -8,7 +8,7 @@ import { tr } from "../../i18n";
  * Раздел «Продажи» (макет Trade): «Чеки»; «Акции», «Клиенты», «Заказы онлайн», «Каналы» — «скоро» (В3, этап 2).
  * Адрес чека — `#/sales/checks/<id>`.
  */
-export function SalesSection({ session, hash, permissions, onLock }: { session: string; hash: string; permissions: string[]; onLock: (reason: string | null) => void }) {
+export function SalesSection({ session, storeName, hash, permissions, onLock }: { session: string; storeName: string; hash: string; permissions: string[]; onLock: (reason: string | null) => void }) {
   const id = /^#\/sales\/checks\/([0-9a-f-]{36})/.exec(hash)?.[1] ?? null;
   const tabs: SectionTab[] = [
     { key: "checks", label: tr("sales.checks"), href: "#/sales" },
@@ -19,11 +19,11 @@ export function SalesSection({ session, hash, permissions, onLock }: { session: 
   ];
   useCrumbs([{ label: tr("common.sales") }, { label: tr("sales.checks") }], !id);
   if (!permissions.includes("sales.receipts.view")) return <EmptyState text={tr("sales.no_right_receipts")} />;
-  if (id) return <ReceiptScreen key={id} session={session} id={id} onLock={onLock} />;
+  if (id) return <ReceiptScreen key={id} session={session} storeName={storeName} id={id} onLock={onLock} />;
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("sales.sales_sections")} tabs={tabs} current="checks" />
-      <Receipts session={session} onLock={onLock} />
+      <Receipts session={session} storeName={storeName} onLock={onLock} />
     </section>
   );
 }

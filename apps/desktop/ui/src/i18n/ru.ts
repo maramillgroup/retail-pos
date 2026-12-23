@@ -1500,6 +1500,16 @@ export const ru = {
   "print.card": "Карточка",
   "print.card_desc": "основные данные и выбранные части",
   "print.nothing_in_stock": "Нет остатка — этикетки печатать не на что",
+  "sales.checks_selected": "Выбранные чеки",
+  "sales.checks_file": "Чеки_{today}",
+  "money.shifts_selected": "Выбранные смены",
+  "money.shifts_file": "Смены_{today}",
+  "print.check_desc": "как у покупателя",
+  "print.check_copy": "Копия чека",
+  "print.check_copy_desc": "с пометкой «копия»",
+  "print.copy_word": "копия",
+  "print.z_desc": "итоги смены, не фискальный документ",
+  "print.cash_desc": "внесения, изъятия и расчёт по программе",
 } as const;
 
 export type StringKey = keyof typeof ru;

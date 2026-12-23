@@ -668,9 +668,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "money" ? (
-            <MoneySection session={session} hash={hash} permissions={me.permissions} onLock={onLock} />
+            <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === "sales" ? (
-            <SalesSection session={session} hash={hash} permissions={me.permissions} onLock={onLock} />
+            <SalesSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text={tr("app.no_sections")} />
           ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
