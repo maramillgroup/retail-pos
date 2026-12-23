@@ -113,7 +113,8 @@ export function App() {
 
   useEffect(() => {
     if (phase.kind !== "lock") return;
-    leaveScreen();
+    // Заблокировали из кассы — после входа снова касса (замечание 433).
+    if (window.location.hash !== "#/pos") leaveScreen();
   }, [phase.kind]);
 
   switch (phase.kind) {

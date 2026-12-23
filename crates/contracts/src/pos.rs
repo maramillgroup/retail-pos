@@ -184,6 +184,18 @@ pub struct PaymentInput {
     pub cash_given: Option<i64>,
 }
 
+/// Подтверждение до применения (замечания 424, 434): бейдж или PIN-код проверяет сервер, пока открыто окно. Действует
+/// только на этот чек и показанные товары: у скидки — не больше подтверждённой суммы, без остатка — то же количество.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ApproveInput {
+    pub check_id: Uuid,
+    /// `discount` — ручная скидка, `no_stock` — продажа без остатка.
+    pub kind: String,
+    pub lines: Vec<CartLineInput>,
+    pub confirmation: Confirmation,
+}
+
 /// Чек продажи. `id` создаёт компьютер кассы: повторная отправка того же чека не создаёт второй (ADR-0038 п. 2).
 /// `hold` — «Покупатель пошёл примерять…»: чек отложен, без оплаты и без списания.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -196,9 +208,9 @@ pub struct CheckInput {
     pub payments: Vec<PaymentInput>,
     #[serde(default)]
     pub hold: bool,
-    /// Ручная скидка — PIN сотрудника с правом «ручная скидка».
+    /// Ручная скидка — PIN сотрудника с правом «ручная скидка», если она не подтверждена заранее (`ApproveInput`).
     pub discount_confirmation: Option<Confirmation>,
-    /// Продажа без остатка — PIN сотрудника с правом «Продажа без остатка».
+    /// Продажа без остатка — PIN сотрудника с правом «Продажа без остатка», если она не подтверждена заранее.
     pub no_stock_confirmation: Option<Confirmation>,
     /// Без модуля ККМ — № фискального чека внешней кассы, необязательно (ADR-0038 п. 6).
     pub fiscal_number: Option<String>,
@@ -248,6 +260,8 @@ pub struct CheckView {
     pub shift_number: i32,
     pub cashier: String,
     pub seller: Option<String>,
+    /// Продавец — для продолжения отложенного чека (замечание 435).
+    pub seller_id: Option<Uuid>,
     pub lines: Vec<CheckLineView>,
     pub payments: Vec<PaymentView>,
     #[ts(type = "number")]
@@ -278,6 +292,8 @@ pub struct CheckSummary {
     pub items: i32,
     #[ts(type = "number")]
     pub total: i64,
+    /// Кто пробил или набрал чек.
+    pub cashier: String,
     pub seller: Option<String>,
     /// Способ оплаты: `cash`, `card`, `mixed`; отложенный — пусто (столбец «Оплата» истории, макет RMK).
     pub pay: String,

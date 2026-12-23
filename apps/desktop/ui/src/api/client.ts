@@ -33,6 +33,7 @@ import type { StaffOnShift } from "./generated/StaffOnShift";
 import type { QuoteView } from "./generated/QuoteView";
 import type { CartLineView } from "./generated/CartLineView";
 import type { Shortage } from "./generated/Shortage";
+import type { ApproveInput } from "./generated/ApproveInput";
 import type { CheckInput } from "./generated/CheckInput";
 import type { CheckView } from "./generated/CheckView";
 import type { CheckLineView } from "./generated/CheckLineView";
@@ -475,6 +476,8 @@ export const api = {
     request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null }),
   setFiscal: (session: string, id: string, fiscalNumber: string | null) =>
     request<CheckView>("POST", `/pos/checks/${id}/fiscal`, { session }, { fiscal_number: fiscalNumber }),
+  /** Ручная скидка или продажа без остатка: бейдж или PIN-код и право проверяет сервер до применения (ADR-0054). */
+  approve: (session: string, body: ApproveInput) => request<undefined>("POST", "/pos/approvals", { session }, body),
   createCheck: (session: string, body: CheckInput) => request<CheckView>("POST", "/pos/checks", { session }, body),
   shiftChecks: (session: string) => request<CheckSummary[]>("GET", "/pos/checks", { session }),
   posCheck: (session: string, id: string) => request<CheckView>("GET", `/pos/checks/${id}`, { session }),

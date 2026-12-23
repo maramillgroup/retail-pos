@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { finishShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -7,12 +7,6 @@ import { readSeed } from "./seed";
  * нажатие открывает смену и отмечает прочитанным; строка нового уведомления (задача 2). В кассе колокольчика нет.
  */
 const seed = readSeed();
-
-
-/** «Закрыть смену» — значок на полосе кассы (ТЗ ревизии 255, замечание 326). */
-async function menuCloseShift(page: Page) {
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Закрыть смену" }).click();
-}
 
 async function enter(page: Page) {
   await page.goto("/");
@@ -53,10 +47,7 @@ test("уведомление «Смена закрыта с расхождени
   await expect(close.getByText(/излишек/)).toBeVisible();
   await pick(close, "Причина расхождения", "Ошибка сдачи");
   await close.getByRole("button", { name: "Закрыть смену" }).click();
-  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
-  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
-  if (await held.isVisible().catch(() => false)) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
-  const done = page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ });
+  const done = await finishShift(page);
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   await done.getByRole("button", { name: "Готово" }).click();
 

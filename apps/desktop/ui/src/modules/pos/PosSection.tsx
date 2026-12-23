@@ -63,10 +63,12 @@ import {
 import { hhmm } from "./time";
 import { CheckTape, checkNo, lineTitle } from "./CheckTape";
 import { useReceiptLook } from "./receiptLook";
+import { flushHeld, holdLater } from "./autoHold";
 import {
   api,
   RequestError,
   type CartLineInput,
+  type CheckInput,
   type CheckLineView,
   type CheckSummary,
   type CheckView,
@@ -118,6 +120,7 @@ type Modal =
   | { kind: "cash" }
   | { kind: "close" }
   | { kind: "crew" }
+  | { kind: "start" }
   | { kind: "discount"; sku: string }
   | { kind: "nostock" }
   | { kind: "return"; check: CheckView }
@@ -169,9 +172,12 @@ export function PosSection(env: PosEnv) {
   const [pos, setPos] = useState<PosState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<ReasonView[]>([]);
+  const [refused, setRefused] = useState<string | null>(null);
   const load = useCallback(async () => {
     setError(null);
     try {
+      // Чек, отложенный при выходе или блокировке, — уже в «Отложенных» (замечания 431, 432).
+      setRefused(await flushHeld(env.session));
       setPos(await api.posState(env.session));
     } catch (e) {
       setError(errText(env, e, tr("pos.load_failed")));
@@ -188,14 +194,14 @@ export function PosSection(env: PosEnv) {
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
   if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={setPos} />;
-  return <Sale env={env} pos={pos} setPos={setPos} reasons={reasons} />;
+  return <Sale env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
 }
 
 /**
  * Поле «Отсканируйте бейдж или введите PIN-код» (макет RMK, 52 px): скан бейджа — сразу; PIN — после выбора, чей он
- * (сотрудники этой кассы, как на экране входа).
+ * (сотрудники этой кассы, как на экране входа). `only` — PIN-код этого сотрудника, без выбора; `okLabel` — кнопка.
  */
-function BadgeField({ onBy, skip }: { onBy: (by: Confirmation) => Promise<void>; skip: string[] }) {
+function BadgeField({ onBy, skip, only, okLabel }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; only?: string; okLabel?: string }) {
   const [v, setV] = useState("");
   const [who, setWho] = useState<LockScreenUser[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -213,6 +219,7 @@ function BadgeField({ onBy, skip }: { onBy: (by: Confirmation) => Promise<void>;
     const t = v.trim().toUpperCase();
     if (BADGE.test(t)) return run({ by: "badge", code: t });
     if (/^\d{4}$/.test(t)) {
+      if (only) return run({ by: "pin", pin: t, user_id: only });
       try {
         setWho((await api.lockScreenUsers(prefs.deviceToken() ?? "")).filter((u) => !skip.includes(u.user_id)));
       } catch {
@@ -244,6 +251,11 @@ function BadgeField({ onBy, skip }: { onBy: (by: Confirmation) => Promise<void>;
           void submit();
         }}
       />
+      {okLabel && (
+        <PosButton kind="go" onClick={() => void submit()}>
+          {okLabel}
+        </PosButton>
+      )}
       {who && (
         <>
           <PosLabel>{tr("pos.whose_pin")}</PosLabel>
@@ -341,16 +353,27 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
   );
 }
 
-interface CartLine extends CartLineInput {
-  /** Чем подтверждена ручная скидка строки. */
-  by?: Confirmation;
-}
+/** Товары и количество, которых не хватает: подтверждение действует только на них (замечание 434). */
+const shortKey = (q: QuoteView) => q.shortages.map((s) => `${s.sku_id}:${s.need}`).join();
 
-function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPos: (p: PosState) => void; reasons: ReasonView[] }) {
+function Sale({
+  env,
+  pos,
+  setPos,
+  reasons,
+  refused,
+}: {
+  env: PosEnv;
+  pos: PosState;
+  setPos: (p: PosState) => void;
+  reasons: ReasonView[];
+  /** Почему сервер не отложил набранный раньше чек. */
+  refused: string | null;
+}) {
   const shift = pos.shift;
   const rules = moneyRules(useNumbers());
   const link = useLink();
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const [lines, setLines] = useState<CartLineInput[]>([]);
   const [quote, setQuote] = useState<QuoteView | null>(null);
   const [checkId, setCheckId] = useState<string>(() => crypto.randomUUID());
   const [seller, setSeller] = useState<string>("");
@@ -359,8 +382,9 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
   const [part, setPart] = useState("");
   const [modal, setModal] = useState<Modal | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [noStock, setNoStock] = useState<Confirmation | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(refused ? { kind: "error", text: `${tr("pos.hold_failed")}: ${refused}` } : null);
+  /** Нехватка, которую сервер уже подтвердил для этого чека (`shortKey`). */
+  const [noStock, setNoStock] = useState("");
   const [q, setQ] = useState("");
   const [found, setFound] = useState<StockProduct[]>([]);
   const [searching, setSearching] = useState<"" | "busy" | "none">("");
@@ -389,12 +413,40 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
     if (lines.length === 0) setNotice((n) => (n?.kind === "ok" ? null : n));
   }, [lines.length]);
 
-  // Один на смене — он и продавец; ушёл со смены — продавец снимается.
+  // Вошедший на смене один — он и продавец; чужое имя само не подставляется (замечание 429); ушёл со смены — продавец
+  // снимается.
+  const onShift = pos.staff.some((s) => s.user_id === env.me.user_id);
+  const ownSeller = onShift && pos.staff.length === 1 ? env.me.user_id : "";
   useEffect(() => {
-    if (pos.staff.length === 1) setSeller(pos.staff[0].user_id);
+    if (ownSeller) setSeller(ownSeller);
     else if (seller && !pos.staff.some((s) => s.user_id === seller)) setSeller("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos.staff]);
+  // Не отмечен на смене — продавать нельзя: касса предлагает «Начать работу» (замечание 429).
+  useEffect(() => {
+    if (!onShift) setModal((m) => m ?? { kind: "start" });
+  }, [onShift]);
+
+  const checkInput = (payments: CheckInput["payments"], hold: boolean): CheckInput => ({
+    id: checkId,
+    seller_id: seller || null,
+    lines,
+    payments,
+    hold,
+    discount_confirmation: null,
+    no_stock_confirmation: null,
+    fiscal_number: null,
+  });
+  // Замок, автоблокировка, смена пользователя, «←» — непустой чек уходит в «Отложенные» (замечания 431, 432).
+  const draft = useRef<CheckInput | null>(null);
+  draft.current = lines.length > 0 ? checkInput([], true) : null;
+  const paying = useRef<Promise<unknown> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (draft.current) holdLater(env.session, draft.current, paying.current);
+    },
+    [env.session],
+  );
 
   // Чек — расчёт сервера при каждом изменении; смешанная — остаток картой тоже сервер.
   useEffect(() => {
@@ -405,11 +457,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .quote(
-          env.session,
-          lines.map(({ sku_id, qty, discount }) => ({ sku_id, qty, discount })),
-          { cash_part: pay === "mixed" ? partT : null },
-        )
+        .quote(env.session, lines, { cash_part: pay === "mixed" ? partT : null })
         .then((r) => {
           if (live) setQuote(r);
         })
@@ -465,7 +513,6 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       if (i < 0) return [...ls, { sku_id: sku, qty: 1, discount: 0 }];
       return ls.map((l, k) => (k === i ? { ...l, qty: l.qty + 1 } : l));
     });
-    setNoStock(null);
     setQ("");
     setFound([]);
     setNotice({ kind: "ok", text: tr("pos.added", { label }) });
@@ -513,9 +560,11 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
   const reset = () => {
     // Новый чек — без строки «Добавлено: …» от прежнего (замечание 363).
     setNotice(null);
+    // Продавец продолженного чека — только этого чека.
+    if (pos.held.some((h) => h.id === checkId)) setSeller(ownSeller);
     setLines([]);
     setQuote(null);
-    setNoStock(null);
+    setNoStock("");
     setPart("");
     setCheckId(crypto.randomUUID());
   };
@@ -523,43 +572,47 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
 
   const payNow = () => {
     if (!quote || lines.length === 0) return;
-    // Двое и больше на смене — без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
-    if (pos.staff.length >= 2 && !seller) {
-      setSellerErr(tr("pos.choose_seller"));
+    if (!onShift) return setModal({ kind: "start" });
+    // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
+    if (!seller) {
+      setSellerErr(pos.staff.length >= 2 ? tr("pos.choose_seller") : tr("pos.choose_seller_one"));
       document.getElementById("pos-seller")?.focus();
       return;
     }
     if (pay === "mixed" && (partT === null || partT <= 0 || partT >= quote.total))
       return setNotice({ kind: "error", text: tr("pos.mixed_enter_cash") });
-    if (quote.shortages.length > 0 && !noStock) return setModal({ kind: "nostock" });
+    if (quote.shortages.length > 0 && noStock !== shortKey(quote)) return setModal({ kind: "nostock" });
     setModal({ kind: "pay" });
   };
-  const hold = async () => {
-    if (lines.length === 0) return;
+  const hold = async (): Promise<boolean> => {
+    if (lines.length === 0) return true;
     try {
-      await api.createCheck(env.session, {
-        id: checkId,
-        seller_id: seller || null,
-        lines: lines.map(({ sku_id, qty, discount }) => ({ sku_id, qty, discount })),
-        payments: [],
-        hold: true,
-        discount_confirmation: null,
-        no_stock_confirmation: null,
-        fiscal_number: null,
-      });
+      await api.createCheck(env.session, checkInput([], true));
       reset();
       await refresh();
       setModal(null);
       setToast(tr("pos.check_held"));
+      return true;
     } catch (e) {
       setNotice({ kind: "error", text: errText(env, e, tr("pos.hold_failed")) ?? "" });
+      return false;
     }
   };
+  // Смену закрывают с набранным чеком — он уходит в «Отложенные», и окно спросит о нём, а не потеряет.
+  const closeShift = async () => {
+    if (await hold()) setModal({ kind: "close" });
+    else setModal(null);
+  };
   const resume = async (s: CheckSummary) => {
+    if (!onShift) return setModal({ kind: "start" });
     try {
       const c = await api.posCheck(env.session, s.id);
-      if (lines.length) await hold();
-      setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: 0 })));
+      if (!(await hold())) return setModal(null);
+      // Скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
+      setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount, discount_bp: null })));
+      setSeller(c.seller_id === null ? ownSeller : pos.staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
+      setSellerErr(null);
+      setNoStock("");
       setCheckId(c.id);
       setModal(null);
       setToast(tr("pos.held_opened"));
@@ -642,14 +695,14 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
               <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
               <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />
               <PosBarIcon icon="lock" label={tr("pos.lock_till")} onClick={() => env.onLock(tr("pos.till_locked"))} />
-              {can("pos.shift.open_close") && <PosBarIcon icon="exit" label={tr("pos.close_shift")} onClick={() => setModal({ kind: "close" })} />}
+              {can("pos.shift.open_close") && <PosBarIcon icon="exit" label={tr("pos.close_shift")} onClick={() => void closeShift()} />}
             </span>
             <PosMenu
               items={[
                 { text: tr("pos.shift_crew"), onClick: () => setModal({ kind: "crew" }) },
                 { text: tr("pos.shift_report"), onClick: () => setModal({ kind: "report" }) },
                 { text: tr("pos.lock_till"), onClick: () => env.onLock(tr("pos.till_locked")) },
-                ...(can("pos.shift.open_close") ? [{ text: tr("pos.close_shift"), danger: true, separated: true, onClick: () => setModal({ kind: "close" }) }] : []),
+                ...(can("pos.shift.open_close") ? [{ text: tr("pos.close_shift"), danger: true, separated: true, onClick: () => void closeShift() }] : []),
               ]}
             />
           </>
@@ -760,16 +813,15 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
           rules={rules}
           onClose={() => setModal(null)}
           onPaid={async (pays) => {
-            const c = await api.createCheck(env.session, {
-              id: checkId,
-              seller_id: seller || null,
-              lines: lines.map(({ sku_id, qty, discount }) => ({ sku_id, qty, discount })),
-              payments: pays,
-              hold: false,
-              discount_confirmation: lines.find((l) => l.by)?.by ?? null,
-              no_stock_confirmation: noStock,
-              fiscal_number: null,
-            });
+            const sent = api.createCheck(env.session, checkInput(pays, false));
+            paying.current = sent;
+            const c = await sent
+              .catch((e: unknown) => {
+                // Остаток или цена изменились — пересчитать: окно подтверждения спросит снова (замечание 434).
+                setLines((ls) => [...ls]);
+                throw e;
+              })
+              .finally(() => (paying.current = undefined));
             reset();
             setNotice(null);
             await refresh();
@@ -784,7 +836,13 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
           text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: lineTitle(s), have: Math.max(s.have, 0), need: s.need })).join("; ") })}
           okLabel={tr("pos.sell")}
           onConfirm={async (by) => {
-            setNoStock(confirmation(by));
+            await api.approve(env.session, {
+              check_id: checkId,
+              kind: "no_stock",
+              lines: quote.shortages.map((s) => ({ sku_id: s.sku_id, qty: s.need, discount: 0, discount_bp: null })),
+              confirmation: confirmation(by),
+            });
+            setNoStock(shortKey(quote));
             setModal({ kind: "pay" });
           }}
           onClose={() => setModal(null)}
@@ -798,8 +856,11 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
           name={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
           rules={rules}
           onClose={() => setModal(null)}
-          onApply={(amount, by) => {
-            setLines((ls) => ls.map((x) => (x.sku_id === modal.sku ? { ...x, discount: amount, by } : x)));
+          onApply={async (amount, by) => {
+            // PIN-код и право проверяет сервер, пока окно открыто; отказ — в окне, чек не меняется (замечание 424).
+            const qty = lines.find((x) => x.sku_id === modal.sku)?.qty ?? 1;
+            await api.approve(env.session, { check_id: checkId, kind: "discount", lines: [{ sku_id: modal.sku, qty, discount: amount, discount_bp: null }], confirmation: confirmation(by) });
+            setLines((ls) => ls.map((x) => (x.sku_id === modal.sku ? { ...x, discount: amount } : x)));
             setModal(null);
           }}
         />
@@ -817,7 +878,7 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
               <PosItem
                 key={h.id}
                 title={tr("pos.held_at", { at: hhmm(h.at), total: formatMoney(h.total) })}
-                sub={`${h.items} ${plural(h.items, PAIR_FORMS)}${h.seller ? tr("pos.seller_suffix", { seller: h.seller }) : ""}`}
+                sub={`${h.items} ${plural(h.items, PAIR_FORMS)}${tr("pos.held_by", { cashier: h.cashier })}${h.seller ? tr("pos.seller_suffix", { seller: h.seller }) : ""}`}
                 action={
                   <>
                     {/* Удалить отложенный — с подтверждением (замечание 362). */}
@@ -891,6 +952,16 @@ function Sale({ env, pos, setPos, reasons }: { env: PosEnv; pos: PosState; setPo
       )}
       {modal?.kind === "close" && <CloseDialog env={env} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => void refresh()} />}
       {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onClose={() => setModal(null)} />}
+      {modal?.kind === "start" && (
+        <StartDialog
+          env={env}
+          onClose={() => setModal(null)}
+          onDone={(p) => {
+            setPos(p);
+            setModal(null);
+          }}
+        />
+      )}
       {modal?.kind === "report" && <ReportDialog env={env} onClose={() => setModal(null)} />}
       {toast && <PosToast message={toast} onDone={() => setToast(null)} />}
     </>
@@ -1141,12 +1212,12 @@ function DiscountDialog({
   onApply,
 }: {
   env: PosEnv;
-  lines: CartLine[];
+  lines: CartLineInput[];
   sku: string;
   name: string;
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
-  onApply: (amount: number, by: Confirmation) => void;
+  onApply: (amount: number, by: ConfirmBy) => Promise<void>;
 }) {
   const [how, setHow] = useState<"sum" | "pct">("sum");
   const [value, setValue] = useState("");
@@ -1204,7 +1275,7 @@ function DiscountDialog({
         title={tr("pos.manual_discount")}
         text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
         okLabel={tr("pos.apply")}
-        onConfirm={async (by) => onApply(amount, confirmation(by))}
+        onConfirm={(by) => onApply(amount, by)}
         onClose={onClose}
       />
     );
@@ -1918,6 +1989,24 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
       <PosNote>{tr("pos.start_work_hint")}</PosNote>
       <BadgeField skip={pos.staff.map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
       <PosNote small>{tr("pos.timesheet_hint")}</PosNote>
+    </PosModal>
+  );
+}
+
+/** «Начать работу» (замечание 429): вошедший не отмечен на смене — свой бейдж или PIN-код, после этого можно продавать. */
+function StartDialog({ env, onClose, onDone }: { env: PosEnv; onClose: () => void; onDone: (p: PosState) => void }) {
+  return (
+    <PosModal title={tr("pos.start_work")} width={520} onClose={onClose}>
+      <PosNote>{tr("pos.not_on_shift", { name: env.me.display_name })}</PosNote>
+      <BadgeField
+        skip={[]}
+        only={env.me.user_id}
+        okLabel={tr("pos.start_work")}
+        onBy={async (by) => {
+          if (by.by === "badge" && (await api.identifyStaff(env.session, by)).user_id !== env.me.user_id) throw new Error(tr("pos.badge_of_other"));
+          onDone(await api.addStaff(env.session, by));
+        }}
+      />
     </PosModal>
   );
 }

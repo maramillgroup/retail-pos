@@ -237,3 +237,34 @@ export async function docMenu(page: Page, item: string) {
   await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
+
+/** «Закрыть смену» — значок на полосе кассы (ТЗ ревизии 255, замечание 326). */
+export async function menuCloseShift(page: Page) {
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Закрыть смену" }).click();
+}
+
+/** «Закрыть смену» нажато: без Z-отчёта, отложенные чеки удаляются. Возвращает окно «Смена № N закрыта». */
+export async function finishShift(page: Page): Promise<Locator> {
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
+  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
+  const done = page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ });
+  await expect(held.or(done)).toBeVisible();
+  if (await held.isVisible()) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
+  await expect(done).toBeVisible();
+  return done;
+}
+
+/**
+ * Закрыть смену этого компьютера без расхождения. Сотрудник не может быть на двух сменах, а кто не на смене, не продаёт
+ * (замечание 429): сценарий, открывший смену, закрывает её за собой.
+ */
+export async function closeShift(page: Page) {
+  await menuCloseShift(page);
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  await expect(expected).toBeVisible();
+  await close.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await (await finishShift(page)).getByRole("button", { name: "Готово" }).click();
+}
