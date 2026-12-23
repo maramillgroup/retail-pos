@@ -54,7 +54,6 @@
   --shadow-rmk: 0 6px 16px rgba(198, 40, 40, 0.28);
   /* Тени и затемнения (решение заказчика к b1.7: без цветов вне токенов). */
   --on-dark-hover: rgba(255, 255, 255, 0.12);
-  --wa-att: rgba(255, 255, 255, 0.6);
   /* Печать — цвета бумаги, одинаковые в обеих темах (§8.2: печать из тех же токенов). */
   --paper: #ffffff;
   --paper-ink: #1b1b19;
@@ -91,9 +90,6 @@
   --excel-name-ink: #1b5e20;
   --excel-name-bg: #f1f7f1;
   --excel-name-line: #d7e4d7;
-  --wa-bg: #e5ddd5;
-  --wa-bubble: #dcf8c6;
-  --wa-file: #a3341c;
 
   --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   /* Шкала текста §8.2: 12 / 13 / 14 / 16 / 22 / 24–32. Других размеров нет. */

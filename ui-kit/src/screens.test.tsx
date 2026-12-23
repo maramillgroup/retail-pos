@@ -2,9 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog } from "./confirm";
 import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
 import { DataTable, type Column } from "./table";
-import { ShareDialog, ShareSheet } from "./share";
+import { ExcelSheet, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice } from "./share";
 import { TopBar } from "./frame";
-import { buildXlsx } from "./xlsx";
+import { buildXlsx, buildXlsxBook, cellText, tableSheet } from "./xlsx";
 import { formatPhone, phoneError, phoneText } from "./format";
 import { code128Modules } from "./barcode";
 import { PhotoViewer } from "./sizes";
@@ -222,52 +222,101 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
   });
 });
 
-describe("«Поделиться» (макет ReceiptList, 05-share)", () => {
-  const sheet = (s: Parameters<typeof ShareSheet>[0]["settings"]) => (
-    <ShareSheet settings={s} storeName="Магазин" storeLine="г. Астана" title="Приходы" subtitle="Весь список" head={["№"]} rows={[["№ 13"]]} date="24.11.2026" />
-  );
-
-  it("329: одно окно — «Печать · Поделиться · Сохранить»; Excel — лист с буквами столбцов; печать — всегда лист PDF", () => {
+describe("окно «Печать и экспорт» (ADR-0049)", () => {
+  const book = [tableSheet({ name: "Приход", header: ["№"], rows: [["№ 13"]] }), tableSheet({ name: "История изменений", header: ["Действие"], rows: [["Проведение"]] })];
+  const preview = (c: PrintChoice) =>
+    c.file === "xlsx" ? (
+      <ExcelSheet sheets={book} />
+    ) : (
+      <ShareSheet
+        settings={{ orientation: "portrait", margins: "normal", logo: true, signatures: true }}
+        storeName="Магазин"
+        storeLine="г. Астана"
+        title="Приходы"
+        subtitle="Весь список"
+        head={["№"]}
+        rows={[["№ 13"]]}
+        date="24.11.2026"
+      />
+    );
+  const open = (p: Partial<Parameters<typeof PrintExportDialog>[0]> = {}) => {
     const done = vi.fn();
-    render(<ShareDialog title="Приходы" subtitle="Весь список" defaultFileName="Приходы" canExcel preview={sheet} onDone={done} onClose={() => {}} />);
-    expect(screen.getByRole("button", { name: "Печать" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Поделиться" })).toBeTruthy();
+    const close = vi.fn();
+    render(
+      <PrintExportDialog
+        title="Приход № 13"
+        subtitle="20.11.2026"
+        forms={[
+          { key: "form", title: "Приход", kind: "sheet" },
+          { key: "z1", title: "Приходный ордер (З-1)", kind: "sheet" },
+          { key: "labels", title: "Этикетки товаров", kind: "labels" },
+        ]}
+        parts={[{ key: "hist", label: "История изменений" }]}
+        preview={preview}
+        onDone={done}
+        onClose={close}
+        {...p}
+      />,
+    );
+    return { done, close };
+  };
+
+  it("329: главная кнопка называется как «Вывод»; «Формат» — только у файла; печать — всегда лист", () => {
+    const { done } = open();
+    expect(screen.queryByRole("radiogroup", { name: "Формат" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Печать" }));
+    expect(done.mock.calls[0][0]).toEqual({ output: "print", file: "pdf", form: "form", parts: [] });
+    fireEvent.click(screen.getByRole("radio", { name: "Сохранить" }));
     fireEvent.click(screen.getByRole("radio", { name: "Excel" }));
-    expect(screen.getByText("Лист «Приходы»")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Печать" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    expect(done.mock.calls[0][0]).toMatchObject({ output: "save", file: "xlsx", fileName: "Приходы.xlsx" });
-    fireEvent.click(screen.getByRole("button", { name: "Поделиться" }));
-    expect(done.mock.calls[1][0]).toMatchObject({ output: "share", file: "xlsx", fileName: "Приходы.xlsx" });
+    expect(done.mock.calls[1][0]).toMatchObject({ output: "save", file: "xlsx" });
+    fireEvent.click(screen.getByRole("radio", { name: "Печать" }));
     fireEvent.click(screen.getByRole("button", { name: "Печать" }));
     expect(done.mock.calls[2][0]).toMatchObject({ output: "print", file: "pdf" });
   });
 
-  it("печатную форму нельзя снять последней", () => {
-    render(
-      <ShareDialog
-        title="Приход № 13"
-        subtitle=""
-        defaultFileName="Приход_13"
-        canExcel
-        parts={[
-          { key: "form", label: "Приход", on: true, form: true },
-          { key: "hist", label: "История изменений" },
-        ]}
-        preview={sheet}
-        onDone={() => {}}
-        onClose={() => {}}
-      />,
-    );
-    const form = screen.getByRole("checkbox", { name: "Приход" }) as HTMLInputElement;
-    // 297: последний бланк неактивен — галочка не расходится с превью.
-    expect(form.disabled).toBe(true);
-    fireEvent.click(form);
-    expect(form.checked).toBe(true);
-    const hist = screen.getByRole("checkbox", { name: "История изменений" }) as HTMLInputElement;
-    fireEvent.click(hist);
-    expect(hist.checked).toBe(true);
-    fireEvent.click(hist);
-    expect(hist.checked).toBe(false);
+  it("форма — одна из списка; у этикеток нет «Формата» и «Добавить»", () => {
+    const { done } = open();
+    fireEvent.click(screen.getByRole("radio", { name: "Сохранить" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "История изменений" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Приходный ордер (З-1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    expect(done.mock.calls[0][0]).toMatchObject({ form: "z1", parts: ["hist"] });
+    fireEvent.click(screen.getByRole("radio", { name: "Этикетки товаров" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Формат" })).toBeNull();
+  });
+
+  it("недоступная форма не выбирается и объясняет почему; начальная форма — заданная", () => {
+    open({ initialForm: "labels", forms: [{ key: "form", title: "Приход", kind: "sheet", disabled: "Нет строк" }, { key: "labels", title: "Этикетки товаров", kind: "labels" }] });
+    expect((screen.getByRole("radio", { name: "Приход" }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("Нет строк")).toBeTruthy();
+    expect((screen.getByRole("radio", { name: "Этикетки товаров" }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("закреплённая часть карточки всегда в составе; Esc закрывает; крестика нет", () => {
+    const { done, close } = open({ parts: [{ key: "card", label: "Карточка — основные данные", locked: true }], partsLabel: "Части" });
+    expect((screen.getByRole("checkbox", { name: "Карточка — основные данные" }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Печать" }));
+    expect(done.mock.calls[0][0].parts).toEqual(["card"]);
+    expect(screen.queryByRole("button", { name: "Закрыть" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(close).toHaveBeenCalled();
+  });
+
+  it("предпросмотр Excel: буквы столбцов, номера строк, вкладка на каждую часть", () => {
+    render(<ExcelSheet sheets={book} />);
+    expect(screen.getByRole("columnheader", { name: "A" })).toBeTruthy();
+    expect(screen.getByText("№ 13")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "История изменений" }));
+    expect(screen.getByText("Проведение")).toBeTruthy();
+    expect(screen.queryByText("№ 13")).toBeNull();
+  });
+
+  it("ориентация — по числу столбцов: до 7 — книжная", () => {
+    expect(sheetOrientation(7)).toBe("portrait");
+    expect(sheetOrientation(8)).toBe("landscape");
   });
 });
 
@@ -310,7 +359,49 @@ describe("выгрузка в Excel (ТЗ 10.5)", () => {
     expect(text).toContain('<c r="B2" s="2"><v>7500.5</v></c>');
     expect(text).toContain('<c r="B3" s="2"><v>-1000</v></c>');
     expect(text).toContain("Итого");
-    expect(text).toContain('<c r="B4" s="2"><v>6500.5</v></c>');
+    expect(text).toContain('<c r="B4" s="6"><f>SUM(B2:B3)</f><v>6500.5</v></c>');
+  });
+
+  const xmlOf = (sheet: Parameters<typeof tableSheet>[0]) => new TextDecoder().decode(buildXlsxBook([tableSheet(sheet)]));
+
+  it("даты и проценты — числами со своим форматом, шапка закреплена", () => {
+    const text = xmlOf({ name: "Смены", header: ["Дата", "Открыта", "Наценка"], rows: [["24.11.2026", "24.11.2026, 12:00", "25 %"]] });
+    expect(text).toContain('<c r="A2" s="3"><v>46350</v></c>');
+    expect(text).toContain('<c r="B2" s="4"><v>46350.5</v></c>');
+    expect(text).toContain('<c r="C2" s="5"><v>25</v></c>');
+    expect(text).toContain('<pane ySplit="1" topLeftCell="A2"');
+  });
+
+  it("черновики в «Итого» не входят; артикул остаётся текстом", () => {
+    const sheet = tableSheet({
+      name: "Приходы",
+      title: "Приходы",
+      header: ["№", "Сумма закупа"],
+      rows: [
+        ["№ 1", "100 ₸"],
+        ["Черновик", "900 ₸"],
+        ["№ 3", "20 ₸"],
+      ],
+      total: ["Итого", "120 ₸"],
+      counted: [true, false, true],
+    });
+    const text = new TextDecoder().decode(buildXlsxBook([sheet]));
+    expect(text).toContain("<f>SUM(B3,B5)</f><v>120</v>");
+    expect(cellText(sheet.rows[3][1])).toMatch(/^120\s₸$/);
+    expect(xmlOf({ name: "Товары", header: ["Артикул"], rows: [["00123"]] })).toContain('<t xml:space="preserve">00123</t>');
+  });
+
+  it("листы с одинаковыми и запрещёнными именами получают разные допустимые имена", () => {
+    const s = (name: string) => ({ name, header: ["№"], rows: [] });
+    const text = new TextDecoder().decode(buildXlsxBook([s("Приход 1/2"), s("Приход 1/2")]));
+    expect(text).toContain('name="Приход 1 2"');
+    expect(text).toContain('name="Приход 1 2 2"');
+  });
+
+  it("фото — снимком в первом столбце своей строки", () => {
+    const text = new TextDecoder().decode(buildXlsxBook([{ name: "Фото", header: ["Фото", "Товар"], rows: [[null, "Ботинки"]], images: [{ row: 0, jpeg: new Uint8Array([1, 2]), src: "" }] }]));
+    expect(text).toContain("xl/media/image1_1.jpeg");
+    expect(text).toContain("<xdr:row>1</xdr:row>");
   });
 });
 
