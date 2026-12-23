@@ -203,6 +203,12 @@ test("384: 640 px — меню само не выезжает при сужен�
           tick();
         }),
     );
+  // Мышь на пункте меню, затем на значке меню.
+  await nav.getByRole("link", { name: "Склад" }).hover();
+  await page.setViewportSize({ width: 640, height: 800 });
+  await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "hidden");
+  expect(await watch()).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 900, height: 800 });
   await menu.hover();
   await page.setViewportSize({ width: 640, height: 800 });
   await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "hidden");

@@ -123,10 +123,12 @@ test("177, 163: меню «Значки» — подсказка общего в
   expect(await tipShown(item)).toBe(true);
   const side = await item.evaluate((n) => {
     const r = n.getBoundingClientRect();
-    return { left: parseFloat(getComputedStyle(n, "::after").left), width: r.width };
+    const tip = getComputedStyle(n, "::after");
+    // Подсказка — `fixed`: положение от края окна плюс сдвиг (замечание 419).
+    return { left: parseFloat(tip.left) + new DOMMatrix(tip.transform).m41, right: r.right };
   });
   // Справа от значка, не поверх соседнего снизу.
-  expect(side.left).toBeGreaterThanOrEqual(side.width);
+  expect(side.left).toBeGreaterThanOrEqual(side.right);
   // Скрытое меню: наведение на значок меню выдвигает его — подсказки значка нет.
   await toggle.click();
   await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "hidden");

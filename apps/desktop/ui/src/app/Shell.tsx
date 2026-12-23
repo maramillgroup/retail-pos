@@ -179,10 +179,10 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
   // кнопкой (замечания 37, 315). Сдвиг вёрстки даёт «уход» и «приход» курсора без движения — он не в счёт: считается
   // только настоящее движение, дальше нескольких пикселей от первой точки. Пока запрет — у оболочки
   // `data-just-toggled`: по нему же выключено и раскрытие меню через CSS.
-  const armHover = () => {
+  const armHover = (from: { x: number; y: number } | null = null) => {
     justToggled.current = true;
     document.querySelector(".uk-shell")?.setAttribute("data-just-toggled", "");
-    let origin: { x: number; y: number } | null = null;
+    let origin = from;
     const off = (e: MouseEvent) => {
       if (!origin) {
         origin = { x: e.clientX, y: e.clientY };
@@ -196,8 +196,14 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     };
     window.addEventListener("mousemove", off);
   };
-  // Окно сузили или вышли из кассы — значок меню оказывается под неподвижной мышью: меню само не выезжает, ждёт
-  // настоящего движения (замечание 384).
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const on = (e: MouseEvent) => (mouse.current = { x: e.clientX, y: e.clientY });
+    window.addEventListener("mousemove", on, true);
+    return () => window.removeEventListener("mousemove", on, true);
+  }, []);
+  // Окно сузили или вышли из кассы, а мышь стоит на месте значка меню или самого меню: оно само не выезжает, ждёт
+  // настоящего движения (замечание 384). Мышь в другом месте — наведение работает сразу.
   const inPos = section === "pos";
   const before = useRef({ narrow, inPos });
   useLayoutEffect(() => {
@@ -206,7 +212,12 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
     const narrowed = narrow && !was.narrow;
     if (!narrowed && !(was.inPos && !inPos)) return;
     setPeek(false);
-    armHover();
+    const at = mouse.current;
+    const on = (sel: string) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      return Boolean(at && r && at.x <= r.width + Math.max(r.left, 0) && at.y >= r.top && at.y <= r.bottom);
+    };
+    if (on("[data-menu-toggle]") || on(".uk-sb__nav")) armHover(at);
     if (!narrowed) return;
     const shell = document.querySelector(".uk-shell");
     shell?.setAttribute("data-no-slide", "");
