@@ -6,8 +6,8 @@ use axum::extract::{Path, Query, State};
 use contracts::Permission;
 use contracts::inventory::{
     InventoryAdd, InventoryFilter, InventoryFound, InventoryList, InventoryPlaceInput, InventoryRecount,
-    InventoryRegrade, InventoryRelease, InventoryReviewConfirm, InventoryReviewList, InventoryScan, InventorySheetRow,
-    InventorySku, InventoryStart, InventoryView,
+    InventoryRegrade, InventoryRelease, InventoryRestart, InventoryReviewConfirm, InventoryReviewList, InventoryScan,
+    InventorySheetRow, InventorySku, InventoryStart, InventoryView,
 };
 use contracts::stock::PostRequest;
 use platform::{Access, AppResult, AppState, Ctx, Routes};
@@ -111,8 +111,8 @@ async fn done(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> View
     Ok(Json(s::done(&a.db, &ctx, id).await?))
 }
 
-async fn start(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<PostRequest>) -> View {
-    Ok(Json(s::start(&a.db, &ctx, id, b.confirmation.as_ref()).await?))
+async fn start(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventoryRestart>) -> View {
+    Ok(Json(s::start(&a.db, &ctx, id, &b).await?))
 }
 
 async fn cancel(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<PostRequest>) -> View {
