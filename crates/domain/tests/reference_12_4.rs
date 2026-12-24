@@ -133,6 +133,7 @@ fn reference_data_set_12_4() {
         returns: refund,
         sales_cost: sale_cost,
         returns_cost: return_cost,
+        without_cost: Money::zero(Currency::KZT),
         delivery_to_cogs: delivery.to_cogs,
         expenses: month_expenses,
         writeoffs: writeoff.checked_add(shortage).unwrap(),
