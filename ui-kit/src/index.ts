@@ -8,7 +8,8 @@ import { installTips } from "./tips";
 
 installTips();
 
-export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
+export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant, type KpiItem } from "./components";
+export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRows, FeedList, HeatMap, ReportBar, ShareBars, SizeTiles, type Bar, type FeedItem, type HeatCell, type ShareItem } from "./charts";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinBox, PinEntry, initPinPad, pinPush } from "./pin";

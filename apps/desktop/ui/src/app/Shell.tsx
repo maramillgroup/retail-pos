@@ -42,7 +42,8 @@ import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
-import { HomeNotify } from "../modules/notify/HomeNotify";
+import { AnalyticsSection } from "../modules/analytics/AnalyticsSection";
+import { Home } from "../modules/analytics/Home";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
@@ -710,12 +711,9 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           ) : section === "pos" ? (
             <PosSection session={session} me={me} onLock={onLock} />
           ) : section === "home" ? (
-            <>
-              <HomeNotify session={session} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
-              <div className="uk-card">
-                <EmptyState text={SECTION_PLAN.home} />
-              </div>
-            </>
+            <Home session={session} permissions={me.permissions} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
+          ) : section === "analytics" ? (
+            <AnalyticsSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : (
             <div className="uk-card">
               <EmptyState text={section === "staff" ? tr("app.timesheet_placeholder") : SECTION_PLAN[section]} />

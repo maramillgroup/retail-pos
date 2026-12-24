@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BUTTON_KINDS, Checkbox, ChoiceTile, Pill, Segmented } from "./buttons";
 import { CardScreen } from "./card-screen";
-import { Banner, Button, EmptyState, ErrorBanner, IconButton, SelectBox, Skeleton, TextField } from "./components";
+import { BarChart, CardRow, ChartCard, ChartLegend, FeedList, HeatMap, ShareBars, SizeTiles } from "./charts";
+import { Banner, Button, EmptyState, ErrorBanner, IconButton, KpiCards, SelectBox, Skeleton, TextField } from "./components";
 import { ConfirmDialog } from "./confirm";
 import { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
 import { SectionTabs } from "./frame";
@@ -113,6 +114,7 @@ const PARTS = [
   ["dialogs", "Окна"],
   ["pos", "Касса"],
   ["notify", "Уведомления"],
+  ["charts", "Диаграммы"],
 ] as const;
 type Part = (typeof PARTS)[number][0];
 
@@ -186,6 +188,7 @@ export function KitShowcase() {
       {part === "dialogs" && <DialogDemo />}
       {part === "pos" && <PosDemo />}
       {part === "notify" && <NotifyDemo />}
+      {part === "charts" && <ChartsDemo />}
     </div>
   );
 }
@@ -1350,6 +1353,42 @@ function NotifyDemo() {
         />
       )}
       <NotifyHomeBlock items={all.filter((n) => n.unread)} unread={unread} loading={false} logHref="#" onOpen={(n) => setRead((r) => [...r, n.id])} />
+    </Block>
+  );
+}
+
+/** «Главная» и «Аналитика» (ADR-0071; макеты Main, Analytics): показатели, столбики, полосы, тепловая карта, плитки. */
+function ChartsDemo() {
+  const days = [42, 0, 103, 57, 0, 190, 76];
+  return (
+    <Block title="Показатели и диаграммы">
+      <KpiCards
+        dense
+        label="Показатели"
+        items={[
+          { label: "Выручка", value: "184 500 ₸", change: { text: "▲ 12 %", tone: "good" } },
+          { label: "Возвраты", value: "3 %", change: { text: "▲ 0,8 п. п.", tone: "bad" } },
+        ]}
+      />
+      <CardRow kind="wide">
+        <ChartCard title="Выручка по часам" aside={<ChartLegend now="Сегодня" before="Прошлая пятница" />}>
+          <BarChart soft label="Выручка по часам" bars={days.map((v, i) => ({ key: String(i), label: String(i + 11), value: v, before: 60, strong: i === 6, text: `${i + 11}:00 — ${v} 000 ₸` }))} />
+        </ChartCard>
+        <ChartCard title="Последние события">
+          <FeedList label="Последние события" items={[{ key: "1", time: "17:40", title: "Продажа · чек № 418", sub: "Айгерим · 3 товара", value: "54 800 ₸" }, { key: "2", time: "16:15", title: "Возврат · чек № 415", sub: "Дана", value: "−19 000 ₸", negative: true }]} />
+        </ChartCard>
+      </CardRow>
+      <CardRow kind="equal">
+        <ChartCard title="По категориям">
+          <ShareBars label="По категориям" items={[{ key: "1", label: "Ботильоны", value: "890 000 ₸", percent: 100 }, { key: "2", label: "Сайт", value: "7 %", percent: 7, alt: true }]} />
+        </ChartCard>
+        <ChartCard title="Когда покупают">
+          <HeatMap caption="Когда покупают" head={["10", "11", "12", "13", "14"]} rows={[{ key: "1", label: "Пн", cells: [0, 1, 2, 3, 4].map((level) => ({ level, text: `насыщенность ${level}` })) }]} />
+        </ChartCard>
+        <ChartCard title="Размеры">
+          <SizeTiles label="Размеры" items={[1, 2, 3, 4].map((level) => ({ key: String(level), title: String(35 + level), lines: [`продано ${level * 10}`, "осталось 4"], level }))} />
+        </ChartCard>
+      </CardRow>
     </Block>
   );
 }
