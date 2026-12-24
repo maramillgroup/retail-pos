@@ -1,7 +1,7 @@
 //! Публичный API кассы для «Денег» (ТЗ §3.7: в кассовые операции пишет только `pos`; ADR-0067, вопрос 162): расход
 //! «из кассы» — изъятие в открытой смене этого компьютера.
 
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use module_auth::Confirmer;
 use platform::{AppError, AppResult, Ctx};
 use sqlx::PgConnection;
@@ -9,6 +9,23 @@ use uuid::Uuid;
 
 use super::{need_shift, tenge};
 use crate::repo as r;
+
+/// Строка «Расход исправлен после закрытия» в отчёте смены: сколько на деле ушло на расход и сколько было изъято.
+pub(super) fn correction_row(o: &super::CashRow) -> Option<contracts::pos::CashMove> {
+    Some(contracts::pos::CashMove {
+        at: o.corrected_at?.to_rfc3339(),
+        to: None,
+        what: i18n::tr("shift-expense-corrected").into(),
+        who: super::name(o.corrected_first.clone(), o.corrected_last.clone()),
+        reason: i18n::t!(
+            "shift-expense-corrected-from",
+            old = tenge(o.amount),
+            what = o.comment.clone().unwrap_or_else(|| o.reason.clone())
+        ),
+        amount: o.corrected_amount?,
+        balance: true,
+    })
+}
 
 /// Наличные в кассе этого компьютера; `None` — смена закрыта.
 pub async fn cash_now(conn: &mut PgConnection, device: Uuid) -> AppResult<Option<i64>> {
@@ -68,19 +85,60 @@ pub async fn take(
     Ok(id)
 }
 
-/// Изъятие расхода можно вернуть: его смена открыта на этом компьютере.
-pub async fn can_return(conn: &mut PgConnection, ctx: &Ctx, op: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM cash_operations o JOIN shifts s ON s.id = o.shift_id
-                        WHERE o.id = $1 AND s.status = 'open' AND s.device_id = $2)",
+/// Смена, из которой взяли деньги на расход.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Till {
+    /// Открыта на этом компьютере: изъятие можно вернуть или переписать.
+    Open,
+    /// Открыта на другом компьютере.
+    Elsewhere,
+    /// Закрыта: наличные пересчитаны, изъятие больше не меняется — только [`correct`].
+    Closed,
+}
+
+pub async fn till(conn: &mut PgConnection, ctx: &Ctx, op: Uuid) -> AppResult<Till> {
+    let shift: Option<(String, Uuid)> = sqlx::query_as(
+        "SELECT s.status, s.device_id FROM cash_operations o JOIN shifts s ON s.id = o.shift_id WHERE o.id = $1",
     )
     .bind(op)
-    .bind(ctx.device_id)
-    .fetch_one(conn)
+    .fetch_optional(conn)
+    .await?;
+    Ok(match shift {
+        Some((status, device)) if status == "open" && Some(device) == ctx.device_id => Till::Open,
+        Some((status, _)) if status == "open" => Till::Elsewhere,
+        _ => Till::Closed,
+    })
+}
+
+/// Изъятие расхода в уже закрытой смене и его день по часам магазина — даже если расход потом записали не из кассы.
+pub async fn closed_op(conn: &mut PgConnection, expense: Uuid) -> AppResult<Option<(Uuid, NaiveDate)>> {
+    Ok(sqlx::query_as(
+        "SELECT o.id, (o.at AT TIME ZONE t.timezone)::date
+         FROM cash_operations o JOIN shifts s ON s.id = o.shift_id JOIN tenants t ON t.id = o.tenant_id
+         WHERE o.expense_id = $1 AND s.status <> 'open' ORDER BY o.at DESC LIMIT 1",
+    )
+    .bind(expense)
+    .fetch_optional(conn)
     .await?)
 }
 
-/// Убрать изъятие исправленного или удалённого расхода (после [`can_return`]); след остаётся в журнале расхода.
+/// Поправка после закрытия смены: изъятие, итоги и расхождение смены остаются, исправленная сумма видна рядом.
+/// Вернули прежнюю сумму — поправки нет.
+pub async fn correct(conn: &mut PgConnection, op: Uuid, amount: i64, by: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE cash_operations SET corrected_amount = nullif($2, amount),
+                corrected_at = CASE WHEN amount <> $2 THEN now() END, corrected_by = CASE WHEN amount <> $2 THEN $3 END
+         WHERE id = $1 AND coalesce(corrected_amount, amount) <> $2",
+    )
+    .bind(op)
+    .bind(amount)
+    .bind(by)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Убрать изъятие исправленного или удалённого расхода (смена открыта, [`Till::Open`]); след остаётся в журнале расхода.
 pub async fn give_back(conn: &mut PgConnection, op: Uuid) -> AppResult<()> {
     sqlx::query("DELETE FROM cash_operations WHERE id = $1 AND expense_id IS NOT NULL")
         .bind(op)

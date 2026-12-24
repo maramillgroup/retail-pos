@@ -85,7 +85,7 @@ export function localDay(iso: string): string {
 /** Наценка из сотых долей процента: 10000 → «100 %». */
 export function formatPercentBp(bp: number): string {
   const v = Math.round(bp / 10) / 10;
-  return `${String(v).replace(".", ",")}${NBSP}%`;
+  return `${String(v).replace(".", ",").replace("-", "−")}${NBSP}%`;
 }
 
 /** Изменение цены в процентах со знаком: 500 → «+5 %», −2000 → «−20 %». */

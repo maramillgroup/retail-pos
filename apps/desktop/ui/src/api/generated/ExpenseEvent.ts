@@ -5,4 +5,8 @@ export type ExpenseEvent = { at: string,
 /**
  * `create` / `update` / `delete`.
  */
-action: string, author: string | null, changes: Array<ExpenseChange>, };
+action: string, author: string | null, 
+/**
+ * Исправлен после закрытия смены, из которой взяли деньги.
+ */
+after_shift: boolean, changes: Array<ExpenseChange>, };

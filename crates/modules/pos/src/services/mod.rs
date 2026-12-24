@@ -1790,6 +1790,10 @@ struct CashRow {
     comment: Option<String>,
     first_name: String,
     last_name: Option<String>,
+    corrected_amount: Option<i64>,
+    corrected_at: Option<DateTime<Utc>>,
+    corrected_first: Option<String>,
+    corrected_last: Option<String>,
 }
 
 /// Смена целиком: итоги, наличные за смену, чеки (макет ShiftView; переход из уведомления, ADR-0046).
@@ -1811,9 +1815,10 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     let ops: Vec<CashRow> = sqlx::query_as(
         "SELECT o.at, o.kind, o.amount,
                 rs.name || coalesce(' · ' || w.first_name || coalesce(' ' || left(w.last_name, 1) || '.', ''), '') AS reason,
-                o.comment, u.first_name, u.last_name
+                o.comment, u.first_name, u.last_name, o.corrected_amount, o.corrected_at,
+                k.first_name AS corrected_first, k.last_name AS corrected_last
          FROM cash_operations o JOIN reasons rs ON rs.id = o.reason_id JOIN users u ON u.id = o.user_id
-              LEFT JOIN users w ON w.id = o.staff_id
+              LEFT JOIN users w ON w.id = o.staff_id LEFT JOIN users k ON k.id = o.corrected_by
          WHERE o.shift_id = $1 ORDER BY o.at",
     )
     .bind(id)
@@ -1877,6 +1882,8 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             balance: false,
         });
     }
+    // Расход исправили после закрытия: итоги смены прежние, поправка — отдельной строкой в конце (ADR-0067, вопрос 163).
+    let corrections: Vec<CashMove> = ops.iter().filter_map(expenses::correction_row).collect();
     for o in ops {
         let reason = match o.comment.filter(|c| !c.trim().is_empty()) {
             Some(c) => format!("{} · {c}", o.reason),
@@ -1930,6 +1937,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             });
         }
     }
+    cash.extend(corrections);
     let diff_reason = match (close.reason, close.comment) {
         (_, Some(c)) if !c.trim().is_empty() => Some(c),
         (r, _) => r,

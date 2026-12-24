@@ -22,6 +22,14 @@ without_cost: number, gross: number,
  */
 gross_margin_bp: number | null, expenses: Array<ProfitExpense>, expenses_total: number, writeoffs: number, net: number, net_margin_bp: number | null, 
 /**
+ * Чеков продажи и скидки в них.
+ */
+checks: number, discounts: number, 
+/**
+ * Выручка на один чек (ТЗ §7.4); пусто — чеков нет.
+ */
+avg_check: number | null, 
+/**
  * Когда закрыт (RFC 3339); пусто — открыт.
  */
 closed_at: string | null, };

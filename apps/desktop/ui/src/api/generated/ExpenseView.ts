@@ -6,4 +6,8 @@ export type ExpenseView = { row: ExpenseRow, version: number,
 /**
  * Почему расход нельзя изменить или удалить; пусто — можно.
  */
-locked: string | null, history: Array<ExpenseEvent>, };
+locked: string | null, 
+/**
+ * Деньги взяты из уже закрытой смены: владелец исправит, итоги смены не изменятся.
+ */
+after_shift: boolean, history: Array<ExpenseEvent>, };
