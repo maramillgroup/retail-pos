@@ -8,4 +8,8 @@ export type OpenShiftInput = { cash_start: number,
 /**
  * Другие сотрудники — бейджем или PIN в окне открытия смены (макет RMK; ADR-0041).
  */
-staff: Array<Confirmation>, };
+staff: Array<Confirmation>, 
+/**
+ * Если магазин подтверждает открытие и закрытие смены («PIN и защита», ADR-0068).
+ */
+confirmation: Confirmation | null, };

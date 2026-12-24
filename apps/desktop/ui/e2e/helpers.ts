@@ -256,17 +256,30 @@ export async function finishShift(page: Page): Promise<Locator> {
 }
 
 /**
+ * «Готово» в окне закрытой смены: программа блокируется («PIN и защита», ADR-0068) — тот же сотрудник входит снова и
+ * попадает в кассу.
+ */
+export async function leaveShift(page: Page, pin = "4821") {
+  await page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
+  await expect(page.getByText("Смена закрыта", { exact: true })).toBeVisible();
+  await typePin(page, pin);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("button", { name: "Открыть смену" })).toBeVisible();
+}
+
+/**
  * Закрыть смену этого компьютера без расхождения. Сотрудник не может быть на двух сменах, а кто не на смене, не продаёт
  * (замечание 429): сценарий, открывший смену, закрывает её за собой.
  */
-export async function closeShift(page: Page) {
+export async function closeShift(page: Page, pin?: string) {
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
   await close.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
   await close.getByRole("button", { name: "Закрыть смену" }).click();
-  await (await finishShift(page)).getByRole("button", { name: "Готово" }).click();
+  await finishShift(page);
+  await leaveShift(page, pin);
 }
 
 /** Запросы к серверу от имени сотрудника (вход по бейджу) — подготовить данные, не проходя экраны. */

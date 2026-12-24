@@ -39,6 +39,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_pos::MANIFEST,
         module_sync::MANIFEST,
         module_notify::MANIFEST,
+        module_backup::MANIFEST,
         module_money::MANIFEST,
         module_staff::MANIFEST,
         module_search::MANIFEST,
@@ -64,6 +65,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_notify::migrations(),
         module_money::migrations(),
         module_staff::migrations(),
+        module_backup::migrations(),
         module_billing::migrations(),
         module_fx::migrations(),
         module_storefront::migrations(),
@@ -114,6 +116,12 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
     with_cors(app(state), origins)
 }
 
+/// То же с резервными копиями магазинов — рабочий сервер учёта.
+pub fn app_with_backups(state: AppState, origins: &[String], backups: module_backup::Backups) -> Router {
+    let router = module_backup::nest_into(modules(), module_backup::Place::Server(backups));
+    with_cors(finish(router, state), origins)
+}
+
 fn with_cors(router: Router, origins: &[String]) -> Router {
     let allowed: Vec<HeaderValue> = origins.iter().filter_map(|o| HeaderValue::from_str(o).ok()).collect();
     let cors = CorsLayer::new()
@@ -131,8 +139,13 @@ fn with_cors(router: Router, origins: &[String]) -> Router {
 
 /// HTTP-приложение сервера ПК: маршруты сервера учёта и обмен с ним (`/api/v1/sync/local`) — с теми же CORS и языком.
 pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: module_sync::net::Net) -> Router {
+    let place = module_backup::Place::Pc {
+        owner: owner.clone(),
+        net: net.clone(),
+    };
+    let router = module_backup::nest_into(modules(), place);
     with_cors(
-        finish(module_sync::local::nest_into(modules(), owner, net), state),
+        finish(module_sync::local::nest_into(router, owner, net), state),
         origins,
     )
 }

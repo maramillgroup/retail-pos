@@ -9,6 +9,7 @@ members = [
     "crates/modules/core",
     "crates/modules/auth",
     "crates/modules/catalog",
+    "crates/modules/backup",
     "crates/modules/stock",
     "crates/modules/pos",
     "crates/modules/sync",
@@ -46,6 +47,7 @@ module-sync = { path = "crates/modules/sync" }
 module-money = { path = "crates/modules/money" }
 module-staff = { path = "crates/modules/staff" }
 module-search = { path = "crates/modules/search" }
+module-backup = { path = "crates/modules/backup" }
 module-notify = { path = "crates/modules/notify" }
 module-billing = { path = "crates/modules/billing" }
 module-fx = { path = "crates/modules/fx" }
@@ -82,7 +84,16 @@ unic-langid = "0.9"
 # Чтение .xlsx при загрузке прихода из Excel (ADR-0028).
 calamine = { version = "=0.39.0", default-features = false }
 # Отправка журнала ПК на сервер учёта (ADR-0044 п. 1).
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+
+# Резервные копии (ADR-0068): архив, шифрование частями, временный файл, отдача файла потоком.
+aes-gcm = { version = "0.10", features = ["stream"] }
+futures-util = { version = "0.3", default-features = false }
+tempfile = "3"
+# «Выгрузить все данные» — файлы Excel; строки пишутся сразу на диск.
+rust_xlsxwriter = { version = "0.107", default-features = false, features = ["constant_memory"] }
+tokio-util = { version = "0.7", features = ["io"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

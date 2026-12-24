@@ -132,3 +132,25 @@ pub async fn not_settled(conn: &mut PgConnection, store: Uuid, since: DateTime<U
     .fetch_optional(conn)
     .await?)
 }
+
+/// Компьютер магазина перед восстановлением из копии (ADR-0068) — на сервере учёта.
+#[derive(sqlx::FromRow)]
+pub struct Computer {
+    pub name: String,
+    pub silent: bool,
+    pub shift_open: bool,
+    pub pending: i64,
+}
+
+/// Действующие компьютеры компании, которые выходили на связь за последние 30 дней.
+pub async fn computers(conn: &mut PgConnection) -> AppResult<Vec<Computer>> {
+    Ok(sqlx::query_as(
+        "SELECT l.name, l.seen_at < now() - make_interval(secs => $1) AS silent, l.shift_open, l.pending
+         FROM device_links l JOIN devices d ON d.id = l.device_id AND d.revoked_at IS NULL
+         WHERE l.seen_at > now() - make_interval(days => $2) ORDER BY l.name, l.device_id",
+    )
+    .bind(SILENT_SECS)
+    .bind(GONE_DAYS)
+    .fetch_all(conn)
+    .await?)
+}

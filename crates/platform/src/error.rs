@@ -32,6 +32,9 @@ pub enum AppError {
     /// Полную инвентаризацию не начать: касса с открытой сменой без связи. Владелец может начать под свою ответственность.
     #[error("{0}")]
     RegistersOffline(String),
+    /// Данные магазина восстановлены из копии: компьютер должен загрузить их заново (ADR-0068).
+    #[error("{}", i18n::tr("error-data-restored"))]
+    DataRestored,
     #[error("{}", i18n::tr("error-confirm-required"))]
     ConfirmRequired,
     /// Неверный PIN в окне подтверждения: не 401, чтобы приложение не завершало сессию.
@@ -60,6 +63,7 @@ impl AppError {
             AppError::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             AppError::RegistersOffline(_) => (StatusCode::CONFLICT, "registers_offline"),
+            AppError::DataRestored => (StatusCode::CONFLICT, "data_restored"),
             AppError::ConfirmRequired => (StatusCode::PRECONDITION_REQUIRED, "confirm_required"),
             AppError::ConfirmWrongPin => (StatusCode::UNPROCESSABLE_ENTITY, "wrong_pin"),
             AppError::Config(_) | AppError::Db(_) | AppError::Migrate(_) | AppError::Internal(_) => {

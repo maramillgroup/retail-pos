@@ -2,6 +2,7 @@ pub mod authz;
 pub mod confirm;
 pub mod login;
 pub mod roles;
+pub mod security;
 pub mod staff;
 
 /// «Айгерим С.» — имя и первая буква фамилии.
