@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT code FROM barcodes WHERE kind = 'internal' ORDER BY length(code) DESC, code DESC LIMIT 1",
+  "query": "SELECT code FROM barcodes WHERE kind = 'internal' AND code LIKE '2' || lpad(node_no()::text, 3, '0') || '%' ORDER BY length(code) DESC, code DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -16,5 +16,5 @@
       false
     ]
   },
-  "hash": "97dceef1f523816130ddde62b768614601f94e74f3a5554e0267033252bd9503"
+  "hash": "cf8560e189541a2ab3e6f58b6f0d905e83aeb2dd308ed4312456ed15e6d9bcdc"
 }

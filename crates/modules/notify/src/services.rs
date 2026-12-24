@@ -17,6 +17,10 @@ const CHECK_CREATED: &str = "pos.check.created";
 const PIN_FAILED: &str = "auth.pin_failed";
 /// Событие шины: новый заказ онлайн (модуль sales).
 const ORDER_CREATED: &str = "sales.order.created";
+const RETURN_TWICE: &str = "pos.return.twice";
+const PRICE_CONFLICT: &str = "catalog.price.conflict";
+const WENT_NEGATIVE: &str = "stock.balance.negative";
+const SYNC_HELD: &str = "sync.operation.held";
 
 /// Подписчики шины событий (outbox) модуля.
 pub fn handlers() -> Vec<Handler> {
@@ -31,6 +35,10 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
         CHECK_CREATED => check_created(conn, payload).await,
         PIN_FAILED => pin_failed(conn, payload).await,
         ORDER_CREATED => order_created(conn, payload).await,
+        RETURN_TWICE => return_twice(conn, payload).await,
+        PRICE_CONFLICT => price_conflict(conn, payload).await,
+        WENT_NEGATIVE => went_negative(conn, payload).await,
+        SYNC_HELD => sync_held(conn, payload).await,
         _ => Ok(()),
     }
 }
@@ -275,7 +283,7 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
     };
     let title = i18n::t!(
         "notify-shift-diff",
-        number = s.number,
+        number = contracts::numbering::text(s.number),
         kind = kind,
         sum = money_text(diff)
     );
@@ -509,7 +517,7 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     else {
         return Ok(());
     };
-    let no = c.number.map(|n| n.to_string()).unwrap_or_default();
+    let no = c.number.map(contracts::numbering::text).unwrap_or_default();
     if c.kind == "return" {
         if let Some(def) = reg::event("pos.return") {
             let (threshold, _) = config(conn, c.tenant_id, def).await?;
@@ -658,6 +666,147 @@ async fn pin_failed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     Ok(())
 }
 
+/// По одной строке чека вернули больше, чем продали: возврат сделали на двух компьютерах (вопрос 130).
+async fn return_twice(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(line), Some(def)) = (uuid_of(payload, "line_id"), reg::event("pos.return_twice")) else {
+        return Ok(());
+    };
+    let back = payload.get("returned").and_then(Value::as_i64).unwrap_or(0);
+    let Some((tenant, store, check, number, name, sold)): Option<(Uuid, Uuid, Uuid, i32, String, i32)> =
+        sqlx::query_as(
+            "SELECT l.tenant_id, c.store_id, c.id, coalesce(c.number, 0), p.name, l.qty FROM pos_check_lines l
+             JOIN pos_checks c ON c.id = l.check_id JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
+             WHERE l.id = $1",
+        )
+        .bind(line)
+        .fetch_optional(&mut *conn)
+        .await?
+    else {
+        return Ok(());
+    };
+    let title = i18n::t!("notify-return-twice", name = name);
+    let no = contracts::numbering::text(number);
+    let sub = i18n::t!("notify-return-twice-text", no = no, sold = sold, back = back);
+    let source = format!("{}:{line}", def.code);
+    create(
+        conn,
+        tenant,
+        Some(store),
+        def,
+        &source,
+        &title,
+        &sub,
+        "check",
+        Some(check),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Цену товара изменили на двух компьютерах, не зная друг о друге (вопрос 128).
+async fn price_conflict(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let price = |k: &str| payload.get(k).and_then(Value::as_i64);
+    let (Some(product), Some(now), Some(other), Some(def)) = (
+        uuid_of(payload, "product_id"),
+        price("now"),
+        price("other"),
+        reg::event("stock.price_conflict"),
+    ) else {
+        return Ok(());
+    };
+    let Some((tenant, name)): Option<(Uuid, String)> =
+        sqlx::query_as("SELECT tenant_id, name FROM products WHERE id = $1")
+            .bind(product)
+            .fetch_optional(&mut *conn)
+            .await?
+    else {
+        return Ok(());
+    };
+    let title = i18n::t!("notify-price-conflict", name = name);
+    let sub = i18n::t!(
+        "notify-price-conflict-text",
+        now = money_text(now),
+        other = money_text(other)
+    );
+    let source = format!(
+        "{}:{product}:{now}:{other}:{}",
+        def.code,
+        chrono::Utc::now().format("%Y%m%d%H%M")
+    );
+    create(conn, tenant, None, def, &source, &title, &sub, "product", Some(product)).await?;
+    Ok(())
+}
+
+/// Остаток ушёл в минус, когда соединились продажи двух компьютеров (ТЗ §3.3). Узнают все компьютеры сразу, поэтому
+/// источник — вариант и день: уведомление остаётся одно.
+async fn went_negative(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(sku), Some(def)) = (uuid_of(payload, "sku_id"), reg::event("stock.negative")) else {
+        return Ok(());
+    };
+    let Some((tenant, store, product, name, size, qty)): Option<(Uuid, Uuid, Uuid, String, Option<String>, i32)> =
+        sqlx::query_as(
+            "SELECT b.tenant_id, b.store_id, p.id, p.name, v.label, b.qty FROM stock_balances b
+             JOIN skus k ON k.id = b.sku_id JOIN products p ON p.id = k.product_id
+             LEFT JOIN size_values v ON v.id = k.size_value_id WHERE b.sku_id = $1 AND b.qty < 0",
+        )
+        .bind(sku)
+        .fetch_optional(&mut *conn)
+        .await?
+    else {
+        return Ok(());
+    };
+    let offset = module_core::settings::tenant_offset(&mut *conn).await?;
+    let today = chrono::Utc::now().with_timezone(&offset).date_naive();
+    let title = i18n::t!("notify-negative", name = name, size = size.unwrap_or_default());
+    let sub = i18n::t!("notify-after-sync", qty = qty_text(qty));
+    let source = format!("{}:{sku}:sync:{today}", def.code);
+    create(
+        conn,
+        tenant,
+        Some(store),
+        def,
+        &source,
+        &title,
+        &sub,
+        "product",
+        Some(product),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Сервер учёта не принял операцию с этого компьютера (ADR-0063) — владельцу, не чаще раза в день.
+async fn sync_held(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(device), Some(def)) = (uuid_of(payload, "device_id"), reg::event("system.sync_held")) else {
+        return Ok(());
+    };
+    let Some((tenant, name)): Option<(Uuid, String)> =
+        sqlx::query_as("SELECT tenant_id, name FROM devices WHERE id = $1")
+            .bind(device)
+            .fetch_optional(&mut *conn)
+            .await?
+    else {
+        return Ok(());
+    };
+    let offset = module_core::settings::tenant_offset(&mut *conn).await?;
+    let today = chrono::Utc::now().with_timezone(&offset).date_naive();
+    let source = format!("{}:{device}:{today}", def.code);
+    let sub = i18n::t!("notify-sync-held-text", name = name);
+    create(
+        conn,
+        tenant,
+        None,
+        def,
+        &source,
+        i18n::tr("notify-sync-held"),
+        &sub,
+        "",
+        None,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Событие, о котором сообщает программа на компьютере (принтер не отвечает, выгрузка готова) — только эти два.
 pub async fn client_event(db: &Db, ctx: &Ctx, event: &str, title: &str, sub: &str) -> AppResult<()> {
     let user = ctx.user()?;
@@ -718,7 +867,7 @@ pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
         if i64::from(s.local_minute) >= at {
             let title = i18n::t!(
                 "notify-shift-open",
-                number = s.number,
+                number = contracts::numbering::text(s.number),
                 time = format!("{:02}:{:02}", at / 60, at % 60)
             );
             // По часовому поясу магазина, не UTC (замечание 360).
@@ -761,7 +910,7 @@ async fn order_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
         return Ok(());
     };
     let source = format!("{}:{id}", def.code);
-    let title = i18n::t!("notify-order-new", no = number);
+    let title = i18n::t!("notify-order-new", no = contracts::numbering::text(number));
     let sub = i18n::t!("notify-order-goods", qty = qty, sum = money_text(total));
     create(conn, tenant, Some(store), def, &source, &title, &sub, "order", Some(id)).await?;
     sqlx::query("DELETE FROM notifications WHERE source = $1 AND user_id = $2")
@@ -801,7 +950,7 @@ pub async fn check_orders(db: &Db) -> AppResult<usize> {
             send.push((
                 short,
                 format!("{}:{}:{}", short.code, o.order_id, o.local_date),
-                i18n::t!("notify-order-short", no = o.number),
+                i18n::t!("notify-order-short", no = contracts::numbering::text(o.number)),
                 i18n::tr("notify-order-short-text"),
             ));
         }
@@ -810,7 +959,11 @@ pub async fn check_orders(db: &Db) -> AppResult<usize> {
             send.push((
                 late,
                 format!("{}:{}", late.code, o.order_id),
-                i18n::t!("notify-order-waiting", no = o.number, days = o.days),
+                i18n::t!(
+                    "notify-order-waiting",
+                    no = contracts::numbering::text(o.number),
+                    days = o.days
+                ),
                 i18n::tr("notify-order-waiting-text"),
             ));
         }

@@ -25,6 +25,7 @@ import {
 } from "@retail/ui-kit";
 import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type PromoPrice, type References, type ZoneView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { noText } from "../../../app/docNumber";
 import { can, errorText, type StockEnv } from "../env";
 import { openDraftOf } from "../drafts";
 import { GENDERS, KIND_BY_TYPE, SEASONS, hashParam, stockHref } from "../kinds";
@@ -283,7 +284,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             kind="warn"
             action={
               <a className="uk-inv-link" href={stockHref("inventory", r.inventory_id)}>
-                {tr("inventory.title", { n: r.inventory_number })} ›
+                {tr("inventory.title", { n: noText(r.inventory_number) })} ›
               </a>
             }
           >

@@ -6,6 +6,7 @@ import { settingsTabs } from "../modules/settings/tabs";
 import { stockTabs } from "../modules/stock/StockSection";
 import { KIND_BY_TYPE, KINDS, stockHref } from "../modules/stock/kinds";
 import { STATUS_PILL, STATUS_TEXT } from "../modules/stock/inventory/text";
+import { noText } from "./docNumber";
 
 /** Общий поиск (ТЗ §9.10, ADR-0056): что показать и куда вести. Данные и права на них — с сервера. */
 
@@ -93,7 +94,7 @@ export function hitRow(h: SearchHit): SearchRow {
       return {
         ...row,
         icon: "doc",
-        title: `${kind ? KINDS[kind].title : tr("common.inventory")} № ${h.number}`,
+        title: `${kind ? KINDS[kind].title : tr("common.inventory")} № ${noText(h.number)}`,
         sub: dots([h.at && dmy(h.at), ...h.notes]),
         // Проведён — обычное состояние, отметки не нужно.
         pill: status === "posted" || !STATUS_TEXT[status] ? undefined : { kind: STATUS_PILL[status], text: STATUS_TEXT[status] },

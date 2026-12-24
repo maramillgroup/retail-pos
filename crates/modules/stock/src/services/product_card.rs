@@ -279,7 +279,7 @@ async fn events(
                 },
                 doc_id: Some(doc_id),
                 doc_type: Some(first.doc_type.clone()),
-                document: Some(format!("{title} № {}", first.number)),
+                document: Some(format!("{title} № {}", contracts::numbering::text(first.number))),
                 sizes: size_range(&order, &labels),
                 qty: Some(list.iter().map(|m| m.qty).sum()),
                 author: author(first.first_name.clone(), first.last_name.clone()),
@@ -310,7 +310,7 @@ async fn events(
                 },
                 doc_id: p.doc_id,
                 document: match (p.doc_type.as_deref(), p.number) {
-                    (Some(t), Some(n)) => Some(format!("{} № {n}", doc_title(t))),
+                    (Some(t), Some(n)) => Some(format!("{} № {}", doc_title(t), contracts::numbering::text(n))),
                     _ => None,
                 },
                 doc_type: p.doc_type,
@@ -333,7 +333,9 @@ async fn events(
                 title: i18n::tr("history-unposted").into(),
                 doc_id: Some(u.doc_id),
                 doc_type: Some("revalue".into()),
-                document: u.number.map(|n| format!("{} № {n}", i18n::tr("doc-revaluation"))),
+                document: u
+                    .number
+                    .map(|n| format!("{} № {}", i18n::tr("doc-revaluation"), contracts::numbering::text(n))),
                 sizes: String::new(),
                 qty: None,
                 author: author(u.first_name, u.last_name),

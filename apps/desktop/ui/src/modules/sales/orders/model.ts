@@ -1,5 +1,6 @@
 import { formatPhone, plural } from "@retail/ui-kit";
 import type { OrderGoods, OrderLineView, OrderRow, OrderView } from "../../../api/client";
+import { noText } from "../../../app/docNumber";
 import { tr, trForms, type StringKey } from "../../../i18n";
 import type { PrintForm } from "../../print/PrintExport";
 
@@ -26,7 +27,7 @@ export const isActive = (status: string) => status in TONES;
 
 const ORDER_FORMS: [string, string, string] = trForms("orders.forms");
 export const ordersCount = (n: number) => `${n} ${plural(n, ORDER_FORMS)}`;
-export const orderNo = (n: number) => `№ ${n}`;
+export const orderNo = (n: number) => `№ ${noText(n)}`;
 export const orderHref = (id: string) => `#/sales/orders/${id}`;
 
 /** «Туфли, 37; Сандалии, 38 × 2». */
@@ -76,7 +77,7 @@ export function orderForms(v: OrderView, at: string, money: (n: number) => strin
         rows: v.lines.map((l) => [l.name, l.article, l.size ?? "—", String(l.qty), money(l.price), l.discount ? money(l.discount) : "—", money(l.amount)]),
         total: [tr("kit.total"), "", "", String(o.qty), "", v.discount ? money(v.discount) : "", money(o.total)],
       },
-      fileName: `${tr("orders.order")} ${o.number}`,
+      fileName: `${tr("orders.order")} ${noText(o.number)}`,
     },
     {
       key: "pick",
@@ -89,7 +90,7 @@ export function orderForms(v: OrderView, at: string, money: (n: number) => strin
         head: [tr("common.place"), tr("kit.product"), tr("common.article"), tr("kit.size"), tr("kit.qty"), tr("orders.picked")],
         rows: byPlace(v.lines).map((l) => [l.place ?? "—", l.name, l.article, l.size ?? "—", String(l.qty), "☐"]),
       },
-      fileName: `${tr("orders.pick_list")} ${o.number}`,
+      fileName: `${tr("orders.pick_list")} ${noText(o.number)}`,
     },
   ];
 }

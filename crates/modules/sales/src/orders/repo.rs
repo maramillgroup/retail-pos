@@ -15,9 +15,10 @@ pub async fn lock_store(conn: &mut PgConnection, store: Uuid) -> AppResult<()> {
     Ok(())
 }
 
+/// Следующий номер заказа: у каждого компьютера свой счёт (ADR-0063).
 pub async fn next_number(conn: &mut PgConnection, tenant: Uuid, store: Uuid) -> AppResult<i32> {
     Ok(sqlx::query_scalar(
-        "INSERT INTO order_counters (tenant_id, store_id, node, last) VALUES ($1, $2, 0, 1)
+        "INSERT INTO order_counters (tenant_id, store_id, node, last) VALUES ($1, $2, node_no(), 1)
          ON CONFLICT (store_id, node) DO UPDATE SET last = order_counters.last + 1
          RETURNING node * 1000000 + last",
     )

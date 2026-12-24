@@ -20,8 +20,18 @@ pub(crate) async fn for_sale(conn: &mut PgConnection, store: Uuid, id: Uuid) -> 
         return refuse(i18n::tr("order-not-found").into());
     };
     match order.status.as_str() {
-        "issued" => return refuse(i18n::t!("order-already-issued", no = order.number)),
-        "cancelled" => return refuse(i18n::t!("order-is-cancelled", no = order.number)),
+        "issued" => {
+            return refuse(i18n::t!(
+                "order-already-issued",
+                no = contracts::numbering::text(order.number)
+            ));
+        }
+        "cancelled" => {
+            return refuse(i18n::t!(
+                "order-is-cancelled",
+                no = contracts::numbering::text(order.number)
+            ));
+        }
         _ => {}
     }
     let lines = repo::lines(conn, id).await?;

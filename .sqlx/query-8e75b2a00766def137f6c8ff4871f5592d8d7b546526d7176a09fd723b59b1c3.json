@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pos_counters (tenant_id, store_id, kind, node, last) VALUES ($1, $2, $3, node_no(), 1)\n           ON CONFLICT (store_id, kind, node) DO UPDATE SET last = pos_counters.last + 1\n           RETURNING node * 1000000 + last AS \"number!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8e75b2a00766def137f6c8ff4871f5592d8d7b546526d7176a09fd723b59b1c3"
+}

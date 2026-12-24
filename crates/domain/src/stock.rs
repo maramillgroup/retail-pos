@@ -509,6 +509,29 @@ pub fn split_proportionally(amount: Money, weights: &[Money]) -> StockResult<Vec
     Ok(parts)
 }
 
+/// Партия варианта: сколько пришло и сколько осталось по её движениям (приход минус выдачи плюс возвраты).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CountedBatch {
+    pub qty_in: i64,
+    pub by_moves: i64,
+}
+
+/// Остатки партий одного варианта по движениям нескольких компьютеров, в порядке FIFO (ADR-0063). Два компьютера без
+/// связи могли продать одну и ту же пару: перерасход партии берётся из следующих, как если бы продажи шли на одном
+/// компьютере; чего не хватило совсем — остаётся минусом в остатке варианта.
+pub fn left_by_moves(batches: &[CountedBatch]) -> Vec<i64> {
+    let mut over: i64 = batches.iter().map(|b| (-b.by_moves).max(0)).sum();
+    batches
+        .iter()
+        .map(|b| {
+            let left = b.by_moves.clamp(0, b.qty_in);
+            let take = over.min(left);
+            over -= take;
+            left - take
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -879,6 +902,25 @@ mod tests {
         assert_eq!(
             split_proportionally(Money::new(10, K), &[Money::new(0, K)]),
             Err(StockError::NothingToAllocate)
+        );
+    }
+
+    #[test]
+    fn batches_counted_from_moves_of_several_computers() {
+        let left = |b: &[(i64, i64)]| {
+            left_by_moves(
+                &b.iter()
+                    .map(|&(qty_in, by_moves)| CountedBatch { qty_in, by_moves })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(left(&[(5, 2), (3, 3)]), [2, 3], "обычный остаток");
+        assert_eq!(left(&[(5, -1), (3, 3)]), [0, 2], "перерасход первой партии — из второй");
+        assert_eq!(left(&[(1, -1)]), [0], "последняя пара продана дважды");
+        assert_eq!(
+            left(&[(5, 6)]),
+            [5],
+            "вернули дважды: больше пришедшего в партии не бывает"
         );
     }
 }

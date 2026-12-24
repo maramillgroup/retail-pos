@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
+use contracts::numbering;
 use contracts::orders::{
     CHANNELS, DELIVERIES, OrderCancelInput, OrderCheck, OrderEvent, OrderGoods, OrderInput, OrderLineInput,
     OrderLineView, OrderPaidInput, OrderPick, OrderQuery, OrderQuote, OrderQuoteInput, OrderQuoteLine, OrderRow,
@@ -102,7 +103,8 @@ fn fits(q: &str, r: &OrderRow) -> bool {
     let q = q.trim_start_matches('№').trim();
     if !q.chars().any(char::is_alphabetic) {
         let phone = r.contact_phone.as_deref().unwrap_or("");
-        return q == r.number.to_string() || country::phone_tail(q).is_some_and(|t| phone.contains(t.as_str()));
+        return numbering::parse(q).is_some_and(|n| numbering::matches(r.number, n))
+            || country::phone_tail(q).is_some_and(|t| phone.contains(t.as_str()));
     }
     let mut words = vec![r.contact_name.as_deref().unwrap_or("")];
     words.extend(r.goods.iter().map(|g| g.name.as_str()));
@@ -401,8 +403,14 @@ async fn active(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<repo:
         .await?
         .ok_or(AppError::NotFound)?;
     match o.status.as_str() {
-        "issued" => Err(AppError::Validation(i18n::t!("order-already-issued", no = o.number))),
-        "cancelled" => Err(AppError::Validation(i18n::t!("order-is-cancelled", no = o.number))),
+        "issued" => Err(AppError::Validation(i18n::t!(
+            "order-already-issued",
+            no = numbering::text(o.number)
+        ))),
+        "cancelled" => Err(AppError::Validation(i18n::t!(
+            "order-is-cancelled",
+            no = numbering::text(o.number)
+        ))),
         _ => Ok(o),
     }
 }
@@ -610,7 +618,10 @@ pub fn handlers() -> Vec<Handler> {
 /// Данные покупателя удаляют: контакты в его заказах — тоже. Невыданный заказ сначала выдают или отменяют.
 pub(crate) async fn erase_of_customer(conn: &mut PgConnection, customer: Uuid) -> AppResult<()> {
     if let Some(no) = repo::active_of(&mut *conn, customer).await? {
-        return Err(AppError::Validation(i18n::t!("customer-has-order", no = no)));
+        return Err(AppError::Validation(i18n::t!(
+            "customer-has-order",
+            no = numbering::text(no)
+        )));
     }
     repo::erase_of_customer(conn, customer).await
 }

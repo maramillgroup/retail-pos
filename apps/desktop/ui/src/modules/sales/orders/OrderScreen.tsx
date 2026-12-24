@@ -21,6 +21,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type OrderLineView, type OrderView, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
 import { PrintExport } from "../../print/PrintExport";
 import { stockHref } from "../../stock/kinds";
@@ -195,10 +196,10 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
                 tr("orders.issued_by"),
                 permissions.includes("sales.receipts.view") ? (
                   <a key="check" className="uk-inv-link" href={`#/sales/checks/${d.check.id}`}>
-                    {tr("orders.check_no", { no: d.check.number ?? "—", total: formatMoney(d.check.total) })}
+                    {tr("orders.check_no", { no: noText(d.check.number) || "—", total: formatMoney(d.check.total) })}
                   </a>
                 ) : (
-                  tr("orders.check_no", { no: d.check.number ?? "—", total: formatMoney(d.check.total) })
+                  tr("orders.check_no", { no: noText(d.check.number) || "—", total: formatMoney(d.check.total) })
                 ),
               ] as [string, ReactNode],
             ]

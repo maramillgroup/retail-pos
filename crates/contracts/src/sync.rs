@@ -1,6 +1,7 @@
 //! Обмен ПК с сервером учёта (ТЗ §3.3; ADR-0044 п. 1): база на ПК записывает каждое изменение строки в журнал в той же
 //! транзакции; журнал уходит на сервер пакетами, сервер применяет строки как есть.
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -14,6 +15,15 @@ pub struct SyncRow {
     pub op: String,
     pub pk: Value,
     pub row: Option<Value>,
+    /// Операция на ПК (номер транзакции): строки одной операции сервер применяет вместе. Прежние ПК не присылают.
+    #[serde(default)]
+    pub tx: Option<i64>,
+    /// Какие поля изменила правка: сервер соединяет их с правками других ПК. Пусто — строка целиком.
+    #[serde(default)]
+    pub cols: Option<Vec<String>>,
+    /// Время правки по часам ПК.
+    #[serde(default)]
+    pub at: Option<DateTime<Utc>>,
 }
 
 /// Пакет изменений с ПК. `batch_id` — `client_uuid` пакета: повторная отправка того же пакета не применяется второй раз.
@@ -21,6 +31,12 @@ pub struct SyncRow {
 pub struct PushInput {
     pub batch_id: Uuid,
     pub rows: Vec<SyncRow>,
+    /// Время отправки по часам ПК: сервер узнаёт, насколько они спешат или отстают.
+    #[serde(default)]
+    pub sent_at: Option<DateTime<Utc>>,
+    /// До какого места ПК уже получил чужие изменения.
+    #[serde(default)]
+    pub pulled: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,6 +44,16 @@ pub struct PushResult {
     pub applied: i32,
     /// Пакет уже был принят раньше — ничего не применено.
     pub duplicate: bool,
+    /// Операции, которые сервер не смог применить: ПК откладывает их и повторяет, остальные уже приняты.
+    #[serde(default)]
+    pub failed: Vec<PushFailed>,
+}
+
+/// Операция ПК, не принятая сервером.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushFailed {
+    pub tx: i64,
+    pub error: String,
 }
 
 /// Начальная копия данных магазина для базы ПК.
@@ -36,6 +62,9 @@ pub struct Snapshot {
     pub tenant_id: Uuid,
     pub device_id: Uuid,
     pub tables: Vec<SnapshotTable>,
+    /// С какого места забирать изменения дальше; прежний сервер их не выдаёт.
+    #[serde(default)]
+    pub cursor: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,12 +73,51 @@ pub struct SnapshotTable {
     pub rows: Vec<Value>,
 }
 
+/// Чужая строка для ПК: `row` пуст — строку удалили.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PulledRow {
+    pub tbl: String,
+    pub pk: Value,
+    pub row: Option<Value>,
+}
+
+/// Изменения магазина, сделанные не на этом ПК, после места `after`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pull {
+    pub rows: Vec<PulledRow>,
+    pub cursor: i64,
+    /// Есть ещё — забирать сразу.
+    pub more: bool,
+}
+
+/// С какого места забирать изменения.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct PullQuery {
+    pub after: i64,
+}
+
+/// «Продолжить здесь»: забрать документ, начатый на другом ПК (вопрос 129).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TakeInput {
+    pub document_id: Uuid,
+}
+
+/// Файлы, о содержимом которых ПК спрашивает сервер учёта; ответ — те, которых у него нет.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FilesInput {
+    pub ids: Vec<Uuid>,
+}
+
 /// ПК раз в несколько секунд сообщает о себе серверу учёта (ADR-0062).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PresenceInput {
     pub shift_open: bool,
     /// Номер полной инвентаризации, которая идёт на этом ПК.
     pub full_number: Option<i32>,
+    /// Записей ещё не передано на сервер.
+    #[serde(default)]
+    pub pending: i64,
 }
 
 /// Другой компьютер магазина — ответ сервера учёта.
@@ -60,6 +128,8 @@ pub struct Presence {
     pub silent_secs: f64,
     pub shift_open: bool,
     pub full_number: Option<i32>,
+    #[serde(default)]
+    pub pending: i64,
 }
 
 /// Связать базу ПК с сервером: адрес сервера и токен этого компьютера (после регистрации).
