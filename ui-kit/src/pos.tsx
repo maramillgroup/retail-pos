@@ -494,6 +494,7 @@ export function PosModal({
   aside,
   children,
   center,
+  view,
 }: {
   title: string;
   width?: 480 | 520 | 560 | 640 | 900;
@@ -504,6 +505,8 @@ export function PosModal({
   aside?: ReactNode;
   children: ReactNode;
   center?: boolean;
+  /** Окно просмотра, ввода нет: щелчок мимо закрывает его. Остальные закрывают только кнопка и Esc (замечание 444). */
+  view?: boolean;
 }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -524,7 +527,7 @@ export function PosModal({
       prev?.focus();
     };
   }, []);
-  const backdrop = useBackdropClose(onClose);
+  const backdrop = useBackdropClose(view ? onClose : undefined);
   return (
     <div className="uk-rmk__scrim" {...backdrop}>
       <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
