@@ -144,12 +144,17 @@ export function scrollToFirstError(root: ParentNode = document): void {
   // Курсор переносится на следующем кадре; если человек за это время сам перешёл в другое поле и печатает там —
   // не перехватывать: иначе набранное уходит в поле с ошибкой.
   const was = document.activeElement;
-  requestAnimationFrame(() => {
+  // Форма, которая перед проверкой ждала ответ сервера, рисует ошибки позже первого кадра — подождать их (до 0,5 с).
+  let frames = 30;
+  const find = () => {
     const now = document.activeElement;
     if (now !== was && now instanceof HTMLElement && now.matches("input, textarea, select, [contenteditable]")) return;
     // Первое сверху, где бы ошибка ни стояла: у поля формы, в таблице размеров, у цены переоценки (замечание 407).
     const row = root.querySelector('.uk-sp__field--err, .uk-field--err, .uk-numf--err, [data-field-error], [aria-invalid="true"]');
-    if (!row) return;
+    if (!row) {
+      if (--frames > 0) requestAnimationFrame(find);
+      return;
+    }
     row.scrollIntoView({ block: "center", behavior: "smooth" });
     const field =
       (row.matches("input, select, textarea, button") ? (row as HTMLElement) : null) ??
@@ -157,5 +162,6 @@ export function scrollToFirstError(root: ParentNode = document): void {
       row.querySelector<HTMLElement>(".uk-stepper__input") ??
       row.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, button");
     field?.focus({ preventScroll: true });
-  });
+  };
+  requestAnimationFrame(find);
 }

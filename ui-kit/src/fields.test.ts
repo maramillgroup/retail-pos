@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { scrollToFirstError } from "./fields";
 import { QTY_RULES, moneyRules, numberError, numberText, parseMoneyField, parseNumber, percentRules, DEFAULT_NUMBERS } from "./number";
 
 const money = moneyRules(DEFAULT_NUMBERS);
@@ -32,5 +33,25 @@ describe("общее числовое поле (замечание 1 к b1.3)", 
   it("процент — с минусом, знаков из настроек", () => {
     expect(parseNumber("-12,5", pct)).toBe(-12.5);
     expect(numberError("-12,555", pct)).toBe("Не больше 2 знаков после запятой");
+  });
+});
+
+describe("курсор к первой ошибке", () => {
+  it("ошибка нарисована позже первого кадра (форма ждала ответ сервера) — курсор всё равно в поле", async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const root = document.createElement("div");
+    root.innerHTML = "<input>";
+    document.body.append(root);
+    const input = root.querySelector("input") as HTMLInputElement;
+    input.scrollIntoView = () => {};
+    scrollToFirstError(root);
+    await frame();
+    await frame();
+    expect(document.activeElement).not.toBe(input);
+    input.setAttribute("aria-invalid", "true");
+    await frame();
+    await frame();
+    expect(document.activeElement).toBe(input);
+    root.remove();
   });
 });

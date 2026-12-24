@@ -43,6 +43,8 @@ test.afterEach(async ({ page }, info) => {
 async function openShift(page: Page) {
   await go(page, "#/pos");
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
+  // Окно открылось и слушает сканер: курсор окно ставит вместе с этим.
+  await expect(dlg.getByRole("button", { name: "‹ На главную" })).toBeFocused();
   await scanCode(page, seed.users["Татьяна"].badge);
   await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
   await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
@@ -240,6 +242,7 @@ test("429: не на смене — касса предлагает «Начат
   await page.getByRole("button", { name: /^Оплатить / }).click();
   const start = page.getByRole("dialog", { name: "Начать работу" });
   const field = start.getByLabel("PIN-код");
+  await expect(field).toBeFocused();
   await scanCode(page, seed.users["Татьяна"].badge);
   await expect(start.getByRole("alert")).toContainText("бейдж другого сотрудника");
   // Заново вошли в кассу — предложение сразу.
