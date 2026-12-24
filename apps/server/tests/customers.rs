@@ -395,7 +395,7 @@ async fn new_rules_need_new_consent() {
     t.drop().await;
 }
 
-/// Приход двух размеров по 24 000 ₸, открытая смена. Возвращает размеры и причину возврата.
+/// Приёмка двух размеров по 24 000 ₸, открытая смена. Возвращает размеры и причину возврата.
 async fn goods(s: &Shop) -> (Uuid, Uuid, Uuid) {
     let refs = s.get(&s.owner, "catalog/references").await.body;
     let by_name = |list: &Value, name: &str| {
@@ -607,8 +607,19 @@ async fn data_is_erased_when_retention_ends() {
         v.sort();
         v
     };
-    // «Пока не попросит удалить» — не стирается ничего.
-    s.save(json!({ "retention_months": null })).await;
+    // Отбор «давно не покупал»: по последней покупке, без покупок — от регистрации.
+    for (months, expected) in [(12, vec![ids[0]]), (36, vec![ids[0]]), (60, vec![])] {
+        let list = s
+            .get(&s.owner, &format!("sales/customers?idle_months={months}"))
+            .await
+            .body;
+        let found: Vec<Uuid> = list["rows"].as_array().unwrap().iter().map(|r| id(&r["id"])).collect();
+        assert_eq!(found, expected, "{months}");
+    }
+    // Сначала срока нет: данные сами не стираются (решение владельца, вопрос 150).
+    let settings = s.get(&s.owner, "sales/customers/settings").await.body["settings"].clone();
+    assert_eq!(settings["retention_months"], Value::Null);
+    assert!(!settings["rules_text"].as_str().unwrap().contains("3 года"));
     module_sales::customers::erase_expired(&t.db).await.unwrap();
     assert_eq!(left().await.len(), 3);
     s.save(json!({ "retention_months": 36 })).await;

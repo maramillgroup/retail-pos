@@ -8,9 +8,9 @@ import { SettingsTabs } from "./tabs";
 
 const OFF: FormField = { ask: false, required: false };
 const KEEP: [string, string][] = [
+  ["", tr("customers.keep_forever")],
   ["36", tr("customers.keep_3")],
   ["60", tr("customers.keep_5")],
-  ["", tr("customers.keep_forever")],
 ];
 
 /**

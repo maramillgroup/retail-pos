@@ -41,7 +41,7 @@ fn defaults() -> CustomerSettings {
         marketing: true,
         rules_text: RULES_DRAFT.trim().to_owned(),
         rules_version: None,
-        retention_months: Some(36),
+        retention_months: None,
         signup_message: i18n::tr("customers-invite-message").to_owned(),
     }
 }

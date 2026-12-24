@@ -18,6 +18,10 @@ birthday: string | null,
  */
 purchases: string | null, 
 /**
+ * Не покупал столько месяцев и дольше; кто ещё не покупал — считается от регистрации.
+ */
+idle_months: number | null, 
+/**
  * `yes` — получал в этом году, `no` — не получал.
  */
 birthday_discount: string | null, 
