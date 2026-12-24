@@ -103,7 +103,8 @@ export function eventRow(e: HomeEvent): { title: string; sub: string; value?: st
   if (e.kind === "sale" || e.kind === "return") {
     const goods = e.qty === null ? null : `${e.qty} ${plural(e.qty, trForms("common.product_forms"))}`;
     return {
-      title: tr(e.kind === "sale" ? "home.event_sale" : "home.event_return", { number }),
+      // Номер возврата — как на чеке и в «Чеках»: «7‑В» (замечание 494).
+      title: tr(e.kind === "sale" ? "home.event_sale" : "home.event_return", { number: e.kind === "return" && e.number !== null ? tr("pos.return_no", { n: number }) : number }),
       sub: [e.who, goods].filter(Boolean).join(" · "),
       value: e.amount === null ? undefined : formatMoney(e.amount),
       negative: e.kind === "return",

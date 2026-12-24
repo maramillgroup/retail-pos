@@ -27,7 +27,7 @@ import { noText } from "../../app/docNumber";
 import { useCrumbs } from "../../app/crumbs";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useListState } from "../../app/listState";
+import { useAnswered, useListState } from "../../app/listState";
 import { replaceHash } from "../../app/nav";
 import { detectPlatform } from "../../app/prefs";
 import { useAttachments, useFileTiles } from "./attach";
@@ -78,6 +78,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
   const [tick, setTick] = useState(0);
   // Из чата («Позвать человека») форма открывается сразу, с перепиской.
   const [fresh, setFresh] = useState<string | null>(() => takeHanded("ticket"));
+  const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
     setDraft(filters);
     setPage(0);
@@ -90,6 +91,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
         .then((r) => {
           if (!live) return;
           setList(r);
+          answered();
           setError(null);
         })
         .catch((e: unknown) => {
@@ -102,7 +104,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
       live = false;
       window.clearTimeout(t);
     };
-  }, [session, filters, search, tick, onLock]);
+  }, [session, filters, search, tick, onLock, answered]);
   const authors: [string, string][] = (list?.authors ?? []).map((a) => [a.id, a.name]);
   const any: [string, string] = ["", tr("kit.all")];
   const chips = [
@@ -192,6 +194,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
       error={error}
       onRetry={() => setTick((n) => n + 1)}
       loading={list === null}
+      stale={stale}
       loadingLabel={tr("assistant.tickets_loading")}
       empty={rows.length === 0}
       filtered={filtered}

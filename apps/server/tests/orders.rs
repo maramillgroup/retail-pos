@@ -186,6 +186,13 @@ impl Shop {
         (z["qty"].as_i64().unwrap(), z["reserved"].as_i64().unwrap())
     }
 
+    /// Первая причина операции, кроме «другое».
+    fn any_reason(&self, operation: &str) -> Value {
+        let list = self.refs["reasons"].as_array().unwrap();
+        let hit = |r: &&Value| r["operation"] == operation && r["name"] != "другое";
+        list.iter().find(hit).unwrap()["id"].clone()
+    }
+
     fn reason(&self, name: &str) -> Value {
         let list = self.refs["reasons"].as_array().unwrap();
         list.iter()
@@ -327,12 +334,8 @@ async fn picking_by_scan_and_by_line() {
     // Другой размер или товар — отказ.
     let other = shop.receipt("Сандалии", "SN-003", 300_000, 700_000).await;
     let wrong = json!({ "code": code(other.sku).await, "line_id": null, "picked": null });
-    shop.refused(
-        &path(&o, "pick"),
-        wrong,
-        "Не та коробка: Сандалии, 37. Этого размера в заказе нет",
-    )
-    .await;
+    shop.refused(&path(&o, "pick"), wrong, "Размер не из этого заказа: Сандалии, 37")
+        .await;
     let line = json!({ "code": null, "line_id": v["lines"][1]["id"], "picked": 1 });
     shop.act(&o, "pick", line).await;
     let v = shop.act(&o, "status", json!({ "status": "assembled" })).await;
@@ -443,6 +446,47 @@ async fn paid_order_is_issued_whole_and_by_card() {
     shop.t.drop().await;
 }
 
+/// Замечание 484: выданный чеком заказ — оплачен; вернули товар — возврат, частичный или полный.
+#[tokio::test]
+async fn payment_follows_the_check_and_returns() {
+    let shop = Shop::new().await;
+    let o = shop.order(json!([item(&shop.boots, 2)])).await;
+    let numbers = async |paid: &str| {
+        let r = shop.get(&format!("{ORDERS}?paid={paid}")).await;
+        r.as_array().unwrap().len()
+    };
+    assert_eq!(o["order"]["payment"], "unpaid");
+    assert_eq!((numbers("yes").await, numbers("no").await), (0, 1));
+
+    // В чек добавили товар не из заказа: его возврат оплату заказа не меняет.
+    let lines = json!([item(&shop.boots, 2), item(&shop.bag, 1)]);
+    let c = shop.ok(CHECKS, check(lines, "cash", 5_800_000, Some(&o))).await;
+    let v = shop.card(&o).await;
+    assert_eq!(v["order"]["payment"], "paid");
+    assert_eq!(v["paid_at"], v["check"]["at"]);
+    assert_eq!((numbers("yes").await, numbers("no").await), (1, 0));
+
+    let line = |g: &Goods| {
+        let lines = c["lines"].as_array().unwrap();
+        lines.iter().find(|l| id(&l["sku_id"]) == g.sku).unwrap()["id"].clone()
+    };
+    let back = async |line: Value| {
+        let body = json!({ "id": Uuid::now_v7(), "original_check_id": c["id"], "lines": [{ "line_id": line, "qty": 1 }],
+            "reason_id": shop.any_reason("return"), "reason_text": null, "confirmation": pin(PIN) });
+        shop.ok("/api/v1/pos/returns", body).await;
+        shop.card(&o).await["order"]["payment"].clone()
+    };
+    assert_eq!(back(line(&shop.bag)).await, "paid");
+    assert_eq!(back(line(&shop.boots)).await, "part_returned");
+    let found = (numbers("yes").await, numbers("no").await, numbers("returned").await);
+    assert_eq!(found, (1, 0, 1));
+    assert_eq!(back(line(&shop.boots)).await, "returned");
+    let found = (numbers("yes").await, numbers("no").await, numbers("returned").await);
+    assert_eq!(found, (0, 0, 1));
+    assert_eq!(shop.card(&o).await["order"]["status"], "issued");
+    shop.t.drop().await;
+}
+
 #[tokio::test]
 async fn cancelled_order_frees_goods_and_held_check() {
     let shop = Shop::new().await;
@@ -516,8 +560,8 @@ async fn shortage_goes_to_the_later_order() {
         got,
         [
             ("orders.short", "Не хватает товара для заказа № 2"),
-            ("orders.waiting", "Заказ № 1 ждёт 4 дня"),
-            ("orders.waiting", "Заказ № 2 ждёт 4 дня"),
+            ("orders.waiting", "Заказ № 1 ожидает выдачи 4 дня"),
+            ("orders.waiting", "Заказ № 2 ожидает выдачи 4 дня"),
         ]
     );
     shop.t.drop().await;

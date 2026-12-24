@@ -113,7 +113,7 @@ fn day_in(month: NaiveDate, day: i16) -> NaiveDate {
     (1..=day).rev().find_map(|d| month.with_day(d)).unwrap_or(month)
 }
 
-/// «Пора внести»: день оплаты наступил, расход за месяц не внесён и не пропущен; закрытые месяцы не напоминаются.
+/// «Ежемесячный расход»: день оплаты наступил, расход за месяц не внесён и не пропущен; закрытые месяцы не напоминаются.
 async fn due(conn: &mut PgConnection, store: Uuid, today: NaiveDate) -> AppResult<Vec<ExpenseDue>> {
     let done: HashSet<(Uuid, NaiveDate)> = r::plan_done(&mut *conn, store).await?.into_iter().collect();
     let plans = r::plans(&mut *conn, store).await?;
@@ -656,7 +656,7 @@ pub async fn skip(db: &Db, ctx: &Ctx, p: &PlanMonth) -> AppResult<()> {
     Ok(())
 }
 
-/// «Больше не напоминать».
+/// «Отключить напоминание».
 pub async fn stop(db: &Db, ctx: &Ctx, plan: Uuid) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let n = sqlx::query("UPDATE expense_plans SET stopped_at = now() WHERE id = $1 AND stopped_at IS NULL")

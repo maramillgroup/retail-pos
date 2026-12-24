@@ -109,7 +109,7 @@ test("«Печать»: форма приёмки по умолчанию — с
   const before = await api<Record<string, unknown>>("GET", "/core/settings/print");
   await go(page, "#/settings/print");
   await expect(page.getByRole("checkbox", { name: "Копия чека для магазина при возврате" })).toBeChecked();
-  await pick(page, "Форма сразу: Приёмка", "Приходный ордер (З-1)");
+  await pick(page, "Форма по умолчанию: Приёмка", "Приходный ордер (З-1)");
   const docs = page.locator(".uk-set-card", { has: page.getByRole("heading", { name: "Документы на А4" }) });
   await docs.getByRole("button", { name: "Сохранить" }).click();
   await expect(docs.getByText("Сохранено")).toBeVisible();

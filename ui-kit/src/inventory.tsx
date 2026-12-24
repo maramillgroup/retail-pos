@@ -42,7 +42,7 @@ export interface GuideStep {
 /** Порядок счёта: «бейдж → метка места → товары»; текущее действие выделено. */
 export function GuideCards({ label, items }: { label: string; items: GuideStep[] }) {
   return (
-    <section className="uk-guide" aria-label={label}>
+    <section className={items.length === 4 ? "uk-guide uk-guide--four" : "uk-guide"} aria-label={label}>
       {items.map((g, i) => (
         <button
           key={g.key}

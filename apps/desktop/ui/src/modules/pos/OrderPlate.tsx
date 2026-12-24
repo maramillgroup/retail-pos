@@ -15,7 +15,7 @@ export function OrderPlate({ order, onDrop }: { order: CheckOrder; onDrop: () =>
               {tr("orders.order_no", { no: orderNo(order.number) })}
             </a>
           </b>
-          <small>{[formatMoney(order.total), order.paid ? tr("orders.paid") : tr("pos.order_unpaid")].join(" · ")}</small>
+          <small>{[formatMoney(order.total), order.paid ? tr("orders.payment_paid") : tr("pos.order_unpaid")].join(" · ")}</small>
         </span>
         <PosButton kind="plain" small onClick={onDrop}>
           {tr("kit.remove")}

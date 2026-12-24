@@ -274,6 +274,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-ds__tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 /* Подсказка справа — текст, а не кнопка: своего отступа у него нет (замечание 482). */
 .uk-ds__tools > .uk-text-soft:last-child { padding-right: var(--space-3); }
+.uk-ds__tools > .uk-pill:last-child { margin-right: var(--space-3); }
 .uk-ds__text { padding: var(--space-3) var(--space-4); }
 .uk-ds__empty { padding: var(--space-7); text-align: center; color: var(--muted); font-size: var(--text-14); }
 .uk-dt { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: var(--space-2) var(--space-9); padding: var(--space-4) var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); font-size: var(--text-14); }
@@ -308,7 +309,8 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-sp__row { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .uk-sp__label { flex: 0 0 176px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-sp__req { color: var(--danger); margin-left: 4px; }
-.uk-sp__row > input, .uk-sp__row > select, .uk-sp__row > textarea { flex: 1 1 auto; min-height: 44px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); min-width: 0; color: var(--ink); box-sizing: border-box; }
+/* Галочка в строке — своего размера, без рамки поля (замечание 485). */
+.uk-sp__row > input:not(:where([type="checkbox"])), .uk-sp__row > select, .uk-sp__row > textarea { flex: 1 1 auto; min-height: 44px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); min-width: 0; color: var(--ink); box-sizing: border-box; }
 .uk-sp__row > select { appearance: none; padding-right: var(--space-10); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 16px 16px; cursor: pointer; }
 .uk-sp__section { display: flex; flex-direction: column; gap: var(--space-3); }
 .uk-sp__section-head { display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
@@ -493,12 +495,14 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-sp__row--wide { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 /* Поле начинается там же, где у остальных строк панели (замечание 251). */
 .uk-sp__row--wide > .uk-sp__label { flex-basis: 176px; }
-.uk-sp__row--wide > input, .uk-sp__row--wide > textarea, .uk-sp__row--wide > select { flex: 1 1 300px; }
+.uk-sp__row--wide > input:not(:where([type="checkbox"])), .uk-sp__row--wide > textarea, .uk-sp__row--wide > select { flex: 1 1 300px; }
 .uk-sp__row--wide > textarea { min-height: 84px; padding: var(--space-2) var(--space-3); }
+/* Список — рядом с подписью, как остальные поля (замечание 490). */
+.uk-sp__field .uk-sp__row--wide > .uk-pick { flex: 1 1 300px; width: auto; }
 .uk-sp__link { align-self: flex-start; font-size: var(--text-14); font-weight: 600; color: var(--accent-ink); text-decoration: none; }
 .uk-sp__link:hover { text-decoration: underline; }
 /* Поля панелей — как в макетах: 44 px плюс рамка (у макетов content-box), выпадающие списки — 44 px. */
-.uk-sp__row > input, .uk-sp__charrow input { min-height: 46px; }
+.uk-sp__row > input:not(:where([type="checkbox"])), .uk-sp__charrow input { min-height: 46px; }
 /* Метка места (макет Places): штрихкод 150 × 44, подпись моноширинным шрифтом 11 px. */
 .uk-code128 { display: inline-flex; flex-direction: column; align-items: center; gap: var(--space-1); color: var(--ink); }
 .uk-code128__text { font-family: var(--font-mono); font-size: var(--text-12); }
@@ -989,6 +993,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__btn { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--radius); font: inherit; font-size: var(--rmk-text-15); font-weight: 700; cursor: pointer; }
 .uk-rmk__btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .uk-rmk__btn--go { min-height: 52px; background: var(--accent); color: var(--on-accent); font-size: var(--text-16); }
+.uk-rmk__btn--danger, .uk-rmk__btn--danger:disabled { min-height: 52px; background: var(--danger-strong); color: var(--on-danger); font-size: var(--text-16); opacity: 1; }
 .uk-rmk__btn--soft { min-height: 44px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-soft-ink); }
 .uk-rmk__btn--plain { background: var(--key); color: var(--ink); font-weight: 600; }
 .uk-rmk__btn--return { background: var(--rmk-return); color: var(--on-rmk); }
@@ -1028,6 +1033,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__bills { display: flex; flex-wrap: wrap; gap: 8px; }
 .uk-rmk__bills button { min-height: 48px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--rmk-text-15); font-weight: 700; cursor: pointer; }
 .uk-rmk__ask { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid var(--accent); border-radius: var(--radius-lg); background: var(--row-hover); }
+.uk-rmk__ask[data-danger] { border-color: var(--danger); }
 .uk-rmk__ask-text { font-size: var(--rmk-text-17); font-weight: 700; }
 .uk-rmk__scrim[data-top] { z-index: 42; }
 .uk-rmk__confirm { padding: 24px; gap: 16px; }
@@ -1240,6 +1246,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-steps__num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--neutral-soft); font-size: var(--text-13); font-weight: 700; }
 .uk-steps__item[aria-current] .uk-steps__num { background: var(--accent); color: var(--on-accent); }
 .uk-guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+/* Четыре шага заказа — в один ряд, как в макете (замечание 487). */
+.uk-guide--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .uk-guide--four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .uk-guide__card { display: flex; align-items: center; gap: var(--space-3); min-height: 72px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); font: inherit; text-align: left; }
 .uk-guide__card:not(:disabled) { cursor: pointer; }
 .uk-guide__card--active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-soft-ink); }
@@ -1250,7 +1259,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-guide__text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .uk-guide__text b { font-size: var(--text-16); font-weight: 700; }
 .uk-guide__text small { font-size: var(--text-13); }
-@media (max-width: 760px) { .uk-guide { grid-template-columns: minmax(0, 1fr); } .uk-guide__card { min-height: 56px; } }
+@media (max-width: 760px) { .uk-guide, .uk-guide--four { grid-template-columns: minmax(0, 1fr); } .uk-guide__card { min-height: 56px; } }
 .uk-curplace { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; color: var(--muted); font-size: var(--text-14); }
 .uk-curplace b { color: var(--ink); font-size: var(--text-24); font-weight: 800; }
 .uk-dsbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); }

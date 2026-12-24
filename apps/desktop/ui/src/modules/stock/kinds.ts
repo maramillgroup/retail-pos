@@ -1,5 +1,5 @@
 import { plural } from "@retail/ui-kit";
-import type { DocKind, UnitView } from "../../api/client";
+import type { DocKind, StockSku, UnitView } from "../../api/client";
 import { noText } from "../../app/docNumber";
 import { tr, trForms } from "../../i18n";
 
@@ -117,6 +117,9 @@ export const GENDERS: [string, string][] = [
   ["unisex", tr("stock.gender_unisex")],
   ["kids", tr("stock.gender_kids")],
 ];
+
+/** Сколько размера можно продать: остаток без отложенного для заказов онлайн (ТЗ §7.2). */
+export const freeOf = (s: Pick<StockSku, "qty" | "reserved">) => Math.max(0, s.qty - s.reserved);
 
 export const SEASONS: [string, string][] = [
   ["winter", tr("stock.season_winter")],

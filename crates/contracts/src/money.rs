@@ -68,7 +68,7 @@ pub struct ExpenseCategory {
     pub is_system: bool,
 }
 
-/// «Пора внести»: повторяющийся расход, который в этом месяце ещё не внесли и не пропустили.
+/// «Ежемесячный расход»: повторяющийся расход, который в этом месяце ещё не внесли и не пропустили.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ExpenseDue {
@@ -162,7 +162,7 @@ pub struct ExpenseInput {
     /// «Повторять каждый месяц» (только новый расход).
     #[serde(default)]
     pub repeat: bool,
-    /// Внесён из «Пора внести».
+    /// Внесён из «Ежемесячный расход».
     pub plan: Option<PlanMonth>,
     /// PIN-код или бейдж — если платили из кассы.
     pub confirmation: Option<Confirmation>,

@@ -126,6 +126,13 @@ test("заказ онлайн: оформить, собрать, выдать ч
 
   await go(page, `#${card}`);
   await expect(head).toContainText("Выдан");
+  // Замечание 484: чек пробит — заказ оплачен.
+  await expect(head).toContainText("Оплачен");
+  await expect(head).not.toContainText("Не оплачен");
+  // Замечание 487: четыре шага — в один ряд.
+  const tops = await page.getByRole("region", { name: "Шаги заказа" }).getByRole("button").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+  expect(tops).toHaveLength(4);
+  expect(new Set(tops).size).toBe(1);
   // Запись в истории делает обработчик события чека — через несколько секунд.
   await expect(async () => {
     await go(page, "#/sales/orders");

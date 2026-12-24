@@ -23,7 +23,8 @@ export function ListScreen({
   onRetry,
   offline,
   denied,
-  loading,
+  loading: first,
+  stale,
   loadingLabel,
   empty,
   filtered,
@@ -50,6 +51,8 @@ export function ListScreen({
   /** Нет права на раздел (§8.6). */
   denied?: boolean;
   loading: boolean;
+  /** Данные — ответ на прежние фильтры или поиск: «Пока нет» и «0» по ним не показываются (замечание 493). */
+  stale?: boolean;
   /** «Загрузка поставщиков» — для чтения с экрана. */
   loadingLabel: string;
   /** Строк нет (с учётом поиска и фильтров). */
@@ -66,6 +69,7 @@ export function ListScreen({
   /** Панели и окна экрана. */
   after?: ReactNode;
 }) {
+  const loading = first || Boolean(stale && empty && !filtered);
   return (
     <>
       {lead && <PageLead>{lead}</PageLead>}
@@ -73,7 +77,7 @@ export function ListScreen({
       {filters}
       {/* Без таблеток полосы нет — ни при открытии, ни после снятия последней (замечания 55, 264). */}
       {!error && !denied && chips.length > 0 && <FilterChips chips={chips} />}
-      {!error && !denied && found}
+      {!error && !denied && !(loading && !first) && found}
       {notice}
       {denied ? (
         <div className="uk-table-wrap">

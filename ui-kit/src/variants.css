@@ -655,7 +655,9 @@ div.imp-step { cursor: default; }
 .uk-feed li + li { border-top: 1px solid var(--line-soft); }
 .uk-feed__row { display: flex; align-items: baseline; gap: var(--space-3); min-height: 44px; padding: var(--space-2) 0; color: var(--ink); font-size: var(--text-14); text-decoration: none; box-sizing: border-box; }
 a.uk-feed__row:hover { background: var(--row-hover); }
+/* Ширина — под «20.12 22:13»: текст у всех строк начинается на одной линии (замечание 494). */
 .uk-feed__time { flex: 0 0 auto; min-width: 40px; color: var(--muted); font-size: var(--text-13); }
+.uk-feed--days .uk-feed__time { min-width: 76px; }
 .uk-feed__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .uk-feed__text b { font-weight: 600; overflow-wrap: anywhere; }
 .uk-feed__text small { color: var(--muted); font-size: var(--text-13); }

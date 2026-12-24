@@ -306,11 +306,10 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
           ) : (
             <>
               <input type="search" className="uk-fp__input uk-promo-search" aria-label={tr("promos.find_goods")} placeholder={tr("common.search_placeholder")} value={q} onChange={(e) => setQ(e.target.value)} />
-              {picked.size > 0 && (
-                <Button variant="text" onClick={() => setPicked(new Set())}>
-                  {tr("promos.clear_picked")}
-                </Button>
-              )}
+              {/* Кнопка на месте всегда: с первым выбранным товаром список не сдвигается (замечание 492). */}
+              <Button variant="text" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>
+                {tr("promos.clear_picked")}
+              </Button>
               {list.length > 0 && (
                 <ul className="uk-promo-goods" aria-label={tr("promos.goods")}>
                   {list.slice(0, SHOWN).map((g) => (

@@ -10,6 +10,6 @@ q: string | null, from: string | null, to: string | null, channel: string | null
  */
 status: string | null, 
 /**
- * `yes` / `no`.
+ * `yes` / `no` / `returned` — был возврат, полный или частичный.
  */
 paid: string | null, };

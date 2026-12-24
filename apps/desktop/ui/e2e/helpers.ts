@@ -250,7 +250,7 @@ export async function finishShift(page: Page): Promise<Locator> {
   const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
   const done = page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ });
   await expect(held.or(done)).toBeVisible();
-  if (await held.isVisible()) await held.getByRole("button", { name: "Удалить и закрыть" }).click();
+  if (await held.isVisible()) await held.getByRole("button", { name: "Удалить чеки и закрыть смену" }).click();
   await expect(done).toBeVisible();
   return done;
 }

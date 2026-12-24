@@ -43,6 +43,8 @@ pub struct OrderRow {
     /// С учётом чека: выдан, как только проведён чек, даже если событие ещё не разобрано.
     pub status: String,
     pub paid_at: Option<DateTime<Utc>>,
+    /// Считается по чеку выдачи и возвратам, а не хранится: на другом компьютере ответ тот же (замечание 484).
+    pub payment: String,
     pub total: i64,
     pub cancel_reason: Option<String>,
     pub version: i32,
@@ -66,7 +68,14 @@ pub async fn orders(
     Ok(sqlx::query_as(
         "SELECT o.id, o.number, o.created_at, o.channel, o.customer_id, o.contact_name, o.contact_phone, o.delivery_kind,
                 o.delivery_address, o.comment, CASE WHEN c.id IS NULL THEN o.status ELSE 'issued' END AS status,
-                o.paid_at, o.total, o.cancel_reason, o.version,
+                o.paid_at,
+                CASE WHEN c.id IS NULL THEN CASE WHEN o.paid_at IS NULL THEN 'unpaid' ELSE 'paid' END
+                     ELSE (SELECT CASE WHEN coalesce(sum(x.returned_qty), 0) = 0 THEN 'paid'
+                                       WHEN sum(x.returned_qty) < sum(x.qty) THEN 'part_returned' ELSE 'returned' END
+                           FROM pos_check_lines x
+                           WHERE x.check_id = c.id
+                             AND x.sku_id IN (SELECT l.sku_id FROM order_lines l WHERE l.order_id = o.id)) END AS payment,
+                o.total, o.cancel_reason, o.version,
                 CASE WHEN u.id IS NOT NULL THEN concat_ws(' ', u.first_name, u.last_name) END AS author,
                 c.id AS check_id, c.number AS check_number, c.at AS check_at, c.total AS check_total,
                 EXISTS (SELECT 1 FROM order_shortages s WHERE s.order_id = o.id) AS short,

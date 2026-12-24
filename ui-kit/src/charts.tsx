@@ -212,7 +212,7 @@ export interface FeedItem {
 /** Лента: «На смене» и «Последние события»; строка с адресом открывает свой документ. */
 export function FeedList({ label, items }: { label: string; items: FeedItem[] }) {
   return (
-    <ul className="uk-feed" aria-label={label}>
+    <ul className={items.some((f) => (f.time?.length ?? 0) > 5) ? "uk-feed uk-feed--days" : "uk-feed"} aria-label={label}>
       {items.map((f) => {
         const body = (
           <>

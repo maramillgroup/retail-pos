@@ -104,7 +104,7 @@ test("акция: создать, этикетка, касса сама даёт
   await page.getByRole("button", { name: "Применить акцию" }).click();
   const dlg = page.getByRole("dialog", { name: "Акции к чеку" });
   await expect(dlg).toContainText(NAME);
-  await expect(dlg).toContainText("применилась сама");
+  await expect(dlg).toContainText("применена автоматически");
   await page.keyboard.press("Escape");
   const total = page.getByRole("status", { name: /^Итого: / });
   const paid = money(((await total.getAttribute("aria-label")) ?? "").replace("Итого:", ""));

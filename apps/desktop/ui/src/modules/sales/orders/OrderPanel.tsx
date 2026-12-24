@@ -22,6 +22,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type OrderQuote, type OrderView, type StockProduct, type StockSku } from "../../../api/client";
 import { tr } from "../../../i18n";
+import { freeOf } from "../../stock/kinds";
 import { CHANNELS, DELIVERIES } from "./model";
 
 interface Line {
@@ -31,8 +32,6 @@ interface Line {
   size: string | null;
   qty: number;
 }
-
-const freeOf = (s: StockSku) => Math.max(0, s.qty - s.reserved);
 
 /**
  * «Новый заказ» и «Изменить заказ» (ТЗ §9.3; ADR-0072). Цены, скидки акций и свободный остаток считает сервер; товар
