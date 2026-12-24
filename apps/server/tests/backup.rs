@@ -642,7 +642,11 @@ async fn everything_is_exported_to_excel() {
     assert_eq!(sum(&goods, "Цена продажи"), price);
 
     let receipts = sheet(&zip, "Приёмки.xlsx");
-    assert!(receipts.iter().any(|r| r["Статус"] == calamine::Data::String("Проведён".into())));
+    assert!(
+        receipts
+            .iter()
+            .any(|r| r["Статус"] == calamine::Data::String("Проведён".into()))
+    );
     assert!(
         matches!(receipts[0]["Дата"], calamine::Data::DateTime(_)),
         "{:?}",

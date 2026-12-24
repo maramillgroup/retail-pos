@@ -770,10 +770,8 @@ backup-unknown-file = Это не резервная копия программ
 backup-foreign = Эта копия другого магазина
 backup-newer = Копия сделана более новой версией программы: сначала обновите программу
 backup-blocked = Восстановить нельзя: сначала закройте смены и дождитесь отправки данных со всех компьютеров
-backup-busy = Сервер уже делает или восстанавливает копию. Подождите минуту и повторите
 backup-too-large = Файл больше 1 ГБ
 backup-no-link = Нет связи с сервером: копии хранятся на нём
-backup-restored = Данные восстановлены из копии от { $at }
 
 # Выгрузка всех данных в Excel (ADR-0068)
 export-book-products = Товары и остатки
@@ -929,3 +927,21 @@ export-action-view-pd = Просмотр личных данных
 export-confirmed-badge = Бейдж
 export-confirmed-pin = PIN-код
 export-confirmed-none = Не требовалось
+
+# «PIN и защита» (ADR-0068)
+security-unknown = Такого значения в «PIN и защите» нет
+security-title = PIN и защита
+
+# «Компания»: контакты и реквизиты (ADR-0068)
+work-hours-format = Часы работы: время открытия и закрытия, например 10:00 и 20:00
+text-too-long = { $what } — до { $max } символов
+instagram-format = Instagram — имя аккаунта латиницей, например my_shop
+legal-form-choose = Выберите форму: ИП или ТОО
+vat-rate-required = Укажите ставку НДС — от 0 до 100 %
+iban-format = Номер счёта с ошибкой: проверьте, что он введён полностью
+bic-format = БИК банка — 8 или 11 латинских букв и цифр
+city-required = Укажите город
+city = Город
+legal-name = Наименование
+bank-name = Банк
+settings-company-details = Контакты и реквизиты

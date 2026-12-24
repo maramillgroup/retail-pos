@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import {
   SelectBox,
-  ConfirmDialog,
   PickList,
   SizePills,
   MoneyInput,
@@ -29,6 +28,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
 import { tr, trForms } from "../../../i18n";
+import { ActionConfirm } from "../../../app/security";
 
 /**
  * Панель «Изменить товар» (макет Product 05-edit, ADR-0027): фото, данные, характеристики, описание, размеры «от —
@@ -478,7 +478,7 @@ export function ProductEdit({
         <span className="uk-sp__note">{tr("products.price_live")}</span>
       </PanelSection>
       {confirm && (
-        <ConfirmDialog
+        <ActionConfirm group="price"
           variant="pin"
           title={tr("products.change_sale_price")}
           text={`${formatMoney(c.sale_price)} → ${formatMoney(priceT ?? c.sale_price)}`}

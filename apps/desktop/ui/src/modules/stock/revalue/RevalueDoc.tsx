@@ -42,6 +42,7 @@ import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "
 import { PrintExport } from "../../print/PrintExport";
 import { docParts, labelsOfDocs } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
+import { ActionConfirm } from "../../../app/security";
 
 /**
  * Черновик переоценки (макет RevalueDoc; ТЗ 9.4; ADR-0021, ADR-0022): товары целиком — все размеры с остатком,
@@ -675,7 +676,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "unpost" && (
-        <ConfirmDialog
+        <ActionConfirm group="unpost"
           title={tr("revalue.unpost_question")}
           text={[tr("revalue.unpost_text"), ...unpostNotes].join(" ")}
           okLabel={tr("common.unpost")}
@@ -687,7 +688,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title={tr("revalue.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_change !== null ? tr("revalue.change_line", { totalChange: doc.total_change > 0 ? "+" : "", totalChange2: formatMoney(doc.total_change) }) : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ActionConfirm group="price" variant="pin" title={tr("revalue.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_change !== null ? tr("revalue.change_line", { totalChange: doc.total_change > 0 ? "+" : "", totalChange2: formatMoney(doc.total_change) }) : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
         <ConfirmDialog title={tr("revalue.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("revalue.delete_draft_text")} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />

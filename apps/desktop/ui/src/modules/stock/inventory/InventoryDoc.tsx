@@ -37,6 +37,7 @@ import { ReviewStep } from "./ReviewStep";
 import { StartConfirm } from "./StartConfirm";
 import { inventoryForms, type InventorySheets } from "./forms";
 import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, useUnits } from "./text";
+import { ActionConfirm } from "../../../app/security";
 
 /**
  * «Инвентаризация № 8» (макеты InventoryDoc, InventoryReport; ADR-0052): шаги «Счёт по местам → Сверка → Отчёт».
@@ -306,7 +307,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} okLabel={tr("kit.confirm")} danger={false} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
           )}
           {release && (
-            <ConfirmDialog
+            <ActionConfirm group="inventory"
               variant="pin"
               title={tr("inventory.release_question", { place: release.code })}
               text={tr("inventory.release_text", { name: release.by ?? "" })}
@@ -324,10 +325,10 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             />
           )}
           {dialog === "cancel" && (
-            <ConfirmDialog title={tr("inventory.cancel_question")} text={tr("inventory.cancel_text")} okLabel={tr("inventory.cancel")} onConfirm={confirmed("cancel", tr("inventory.cancelled"))} onClose={() => setDialog(null)} />
+            <ActionConfirm group="inventory" title={tr("inventory.cancel_question")} text={tr("inventory.cancel_text")} okLabel={tr("inventory.cancel")} onConfirm={confirmed("cancel", tr("inventory.cancelled"))} onClose={() => setDialog(null)} />
           )}
           {dialog === "post" && review && (
-            <ConfirmDialog
+            <ActionConfirm group="inventory"
               variant="pin"
               title={tr("inventory.post")}
               text={

@@ -786,16 +786,16 @@ pub async fn backup_failed(db: &Db, tenant: Uuid, on_pc: bool) -> AppResult<usiz
         None,
         def,
         &format!("{}:{today}", def.code),
-        i18n::tr(if on_pc {
-            "notify-backup-failed"
+        if on_pc {
+            i18n::tr("notify-backup-failed")
         } else {
-            "notify-backup-server-failed"
-        }),
-        i18n::tr(if on_pc {
-            "notify-backup-text"
+            i18n::tr("notify-backup-server-failed")
+        },
+        if on_pc {
+            i18n::tr("notify-backup-text")
         } else {
-            "notify-backup-server-text"
-        }),
+            i18n::tr("notify-backup-server-text")
+        },
         "",
         None,
     )

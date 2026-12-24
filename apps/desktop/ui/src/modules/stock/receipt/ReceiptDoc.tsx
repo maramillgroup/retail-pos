@@ -58,6 +58,7 @@ import { ProductView } from "./ProductView";
 import { PrintExport } from "../../print/PrintExport";
 import { docParts, labelsOfDocs } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
+import { ActionConfirm } from "../../../app/security";
 
 /**
  * Приход (макеты Receipt и ReceiptDone; ТЗ 7.1, 9.4; ADR-0013, ADR-0015): шапка со строкой «дата · поставщик ·
@@ -731,7 +732,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog
+        <ActionConfirm group="receipt"
           variant="pin"
           title={tr("receipt.post_receipt")}
           // Что проводим — одной строкой (замечание 103 к b1.6).
@@ -749,7 +750,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "unpost" && (
-        <ConfirmDialog
+        <ActionConfirm group="unpost"
           title={tr("receipt.unpost_question")}
           text={[tr("receipt.unpost_text"), ...unpostNotes].join(" ")}
           okLabel={tr("common.unpost")}
