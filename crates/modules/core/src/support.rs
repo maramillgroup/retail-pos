@@ -74,7 +74,10 @@ async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
             Some("revalue") => "Переоценка",
             _ => "Документ",
         };
-        let number = r.number.map_or_else(|| "без номера".to_owned(), |n| format!("№ {n}"));
+        let number = r.number.map_or_else(
+            || "без номера".to_owned(),
+            |n| format!("№ {}", contracts::numbering::text(n)),
+        );
         let code: String = r
             .user_id
             .map(|u| u.simple().to_string())

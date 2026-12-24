@@ -1,5 +1,6 @@
 import { ColumnsMenu, DataTable, DocSection, DoneBanner, KpiCards, dmy, localDay, plural } from "@retail/ui-kit";
 import type { InventoryView } from "../../../api/client";
+import { noText } from "../../../app/docNumber";
 import { tr, trForms } from "../../../i18n";
 import { can, type StockEnv } from "../env";
 import { stockHref, unitsText, type Units } from "../kinds";
@@ -46,7 +47,7 @@ export function ReportStep({ env, doc, units }: { env: StockEnv; doc: InventoryV
             {doc.writeoffs.map((w) => (
               <span key={w.id}>
                 {" "}
-                {tr("inventory.done_writeoff")} <a href={stockHref("writeoffs", w.id)}>{tr("pages.writeoff_doc", { d: ` № ${w.number}` })}</a>
+                {tr("inventory.done_writeoff")} <a href={stockHref("writeoffs", w.id)}>{tr("pages.writeoff_doc", { d: ` № ${noText(w.number)}` })}</a>
               </span>
             ))}
           </>

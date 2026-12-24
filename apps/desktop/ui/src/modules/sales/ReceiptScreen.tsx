@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Banner, CardScreen, DataTable, DocActions, DocHeader, DocSection, DocTotals, Skeleton, StatusPill, formatDateTime, formatMoney, plural, dmy, todayIso, type Column } from "@retail/ui-kit";
 import { api, RequestError, type CheckEvent, type CheckLineView, type CheckView } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
+import { noText } from "../../app/docNumber";
 import { CheckTape } from "../pos/CheckTape";
 import { useReceiptLook } from "../pos/receiptLook";
 import { PrintExport } from "../print/PrintExport";
@@ -84,13 +85,13 @@ export function ReceiptScreen({ session, storeName, id, canReturn, customers, on
         [tr("sales.customer"), buyer],
         [tr("sales.channel"), tr("sales.store")],
         // Смена и исходный чек — ссылками (замечание 368).
-        [tr("common.shift"), <a href={`#/money/shifts/${c.shift_id}`}>{tr("common.shift_no", { shift: c.shift_number })}</a>],
+        [tr("common.shift"), <a href={`#/money/shifts/${c.shift_id}`}>{tr("common.shift_no", { shift: noText(c.shift_number) })}</a>],
         [tr("sales.fiscal_check"), c.fiscal_number ?? "—"],
         ...(ret
           ? ([
               [
                 tr("sales.by_check"),
-                c.original_check_id && c.original_number !== null ? <a href={`#/sales/checks/${c.original_check_id}`}>{tr("sales.by_check_no", { originalNumber: c.original_number })}</a> : "—",
+                c.original_check_id && c.original_number !== null ? <a href={`#/sales/checks/${c.original_check_id}`}>{tr("sales.by_check_no", { originalNumber: noText(c.original_number) })}</a> : "—",
               ],
               [tr("common.return_reason"), c.return_reason ? cap(c.return_reason) : "—"],
             ] as [string, ReactNode][])

@@ -25,6 +25,7 @@ import {
   Button,
 } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
+import { noText } from "../../../app/docNumber";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
@@ -281,7 +282,7 @@ export function ProductEdit({
       )}
     </PanelRow>
   );
-  const batches = data.batches.map((b) => tr("products.batch_line", { b: b.number, unitCost: b.cost_known ? formatMoney(b.unit_cost) : tr("common.cost_not_set"), qty: b.qty, forms: plural(b.qty, forms) })).join(", ");
+  const batches = data.batches.map((b) => tr("products.batch_line", { b: noText(b.number), unitCost: b.cost_known ? formatMoney(b.unit_cost) : tr("common.cost_not_set"), qty: b.qty, forms: plural(b.qty, forms) })).join(", ");
 
   return (
     <FormPanel

@@ -94,7 +94,7 @@ pub async fn checks(conn: &mut PgConnection, store: Uuid, f: &CheckFilter<'_>, l
         "SELECT c.id, c.kind, c.number, c.at, c.total, u.first_name, u.last_name, count(*) OVER () AS found
          FROM pos_checks c LEFT JOIN users u ON u.id = c.seller_id
          WHERE c.store_id = $1 AND c.status <> 'held' AND c.kind = ANY($2::text[])
-           AND ($3::int IS NULL OR c.number = $3)
+           AND ($3::int IS NULL OR number_is(c.number, $3))
            AND ($4::text IS NULL OR app_match(concat_ws(' ', u.first_name, u.last_name), '', $4))
            AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5)
          ORDER BY c.at DESC LIMIT $6",
@@ -141,7 +141,7 @@ pub async fn documents(
                LEFT JOIN suppliers s ON s.id = d.supplier_id
                LEFT JOIN reasons r ON r.id = d.reason_id
                WHERE d.store_id = $1 AND d.doc_type = ANY($2::text[]) AND d.number IS NOT NULL
-                 AND ($3::int IS NULL OR d.number = $3)
+                 AND ($3::int IS NULL OR number_is(d.number, $3))
                  AND ($4::text IS NULL OR app_match(concat_ws(' ', s.name, r.name), '', $4))) x
          WHERE x.place <= $5
          ORDER BY x.doc_date DESC, x.created_at DESC",

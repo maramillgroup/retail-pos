@@ -8,9 +8,12 @@
 //! поэтому и повтор строки не создаёт дубля.
 
 pub mod central;
+pub mod feed;
+pub mod files;
 pub mod local;
 mod module;
 pub mod net;
+pub mod pull;
 mod routes;
 pub mod tables;
 
