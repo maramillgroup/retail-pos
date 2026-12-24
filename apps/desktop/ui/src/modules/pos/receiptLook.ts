@@ -19,7 +19,7 @@ export function useReceiptLook(session: string): [ReceiptLook | null, (r: Receip
     void api
       .receiptSettings(session)
       .then((r) => live && setSettings(r))
-      .catch(() => live && setSettings({ footer: "", text_size: "m", logo_file_id: null }));
+      .catch(() => live && setSettings({ footer: "", text_size: "m", logo_file_id: null, return_copy: true }));
     return () => {
       live = false;
     };

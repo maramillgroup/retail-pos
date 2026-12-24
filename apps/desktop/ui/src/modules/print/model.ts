@@ -14,6 +14,7 @@ export const DEFAULT_PRINT: PrintSettings = {
   logo: true,
   signatures: true,
   margins: "normal",
+  a4_forms: {},
 };
 
 /** Этикетка с ценой по действующей акции (ADR-0065). */

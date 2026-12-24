@@ -23,6 +23,7 @@ module-stock = { workspace = true }
 module-sales = { workspace = true }
 module-pos = { workspace = true }
 module-sync = { workspace = true }
+module-backup = { workspace = true }
 module-staff = { workspace = true }
 module-search = { workspace = true }
 module-notify = { workspace = true }
@@ -54,6 +55,8 @@ local-bundled = ["local", "postgresql_embedded/bundled"]
 
 [dev-dependencies]
 domain = { workspace = true }
+calamine = { workspace = true }
+zip = { workspace = true }
 
 [lints]
 workspace = true

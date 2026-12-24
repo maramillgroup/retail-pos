@@ -213,6 +213,36 @@ function LabelsCard({
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
+/** Документы с несколькими печатными формами: первая в списке — по умолчанию. */
+const DOC_FORMS: { doc: string; title: string; forms: [string, string][] }[] = [
+  {
+    doc: "receipt",
+    title: tr("common.receipt"),
+    forms: [
+      ["form", tr("common.receipt")],
+      ["order", tr("print.receipt_order")],
+    ],
+  },
+  {
+    doc: "inventory",
+    title: tr("settings.inventory"),
+    forms: [
+      ["report", tr("inventory.report")],
+      ["sheet", tr("inventory.sheet")],
+      ["act", tr("inventory.act")],
+      ["inv18", tr("inventory.inv18")],
+    ],
+  },
+  {
+    doc: "shift",
+    title: tr("settings.shift"),
+    forms: [
+      ["z", tr("money.z_report")],
+      ["cash", tr("money.cash_for_shift")],
+    ],
+  },
+];
+
 function DocsCard({ saved, canEdit, onSave }: { saved: PrintSettings; canEdit: boolean; onSave: (patch: Partial<PrintSettings>) => Promise<void> }) {
   const [patch, setPatch] = useState<Partial<PrintSettings>>({});
   const s = { ...saved, ...patch };
@@ -243,6 +273,18 @@ function DocsCard({ saved, canEdit, onSave }: { saved: PrintSettings; canEdit: b
           onChange={(v) => edit({ margins: v })}
         />
       </SettingsRow>
+      <SettingsNote>{tr("settings.default_forms_hint")}</SettingsNote>
+      {DOC_FORMS.map(({ doc, title, forms }) => (
+        <SettingsRow key={doc} label={title}>
+          <PickList
+            label={tr("settings.default_form_of", { doc: title })}
+            disabled={!canEdit}
+            value={s.a4_forms[doc] ?? forms[0][0]}
+            options={forms}
+            onChange={(v) => edit({ a4_forms: { ...s.a4_forms, [doc]: v } })}
+          />
+        </SettingsRow>
+      ))}
       <SaveFoot canEdit={canEdit} changed={JSON.stringify(s) !== JSON.stringify(saved)} onSave={save} />
     </SettingsCard>
   );

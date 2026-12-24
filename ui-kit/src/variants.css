@@ -122,6 +122,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
   .uk-print-area--sheet .uk-a4 + .uk-a4 { break-before: page; }
   .uk-print-area--sheet .uk-a4.uk-poster { font-size: var(--print-poster-a4); }
   .uk-print-area--sheet .uk-a4.uk-poster--a5 { font-size: var(--print-poster-a5); }
+  /* Чек и копия для магазина — разными лентами. */
+  .uk-print-area--receipt > * + * { break-before: page; }
 }
 
 /* Метка места (ADR-0016, ADR-0049): крупный код места, описание и Code128; в мм, как этикетка. */

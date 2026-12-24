@@ -59,6 +59,19 @@ pub struct OpenShiftInput {
     /// Другие сотрудники — бейджем или PIN в окне открытия смены (макет RMK; ADR-0041).
     #[serde(default)]
     pub staff: Vec<Confirmation>,
+    /// Если магазин подтверждает открытие и закрытие смены («PIN и защита», ADR-0068).
+    #[serde(default)]
+    pub confirmation: Option<Confirmation>,
+}
+
+/// «Удаление товара из чека» с подтверждением («PIN и защита», ADR-0068) — запись в журнал действий.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RemoveLineInput {
+    pub check_id: Uuid,
+    pub sku_id: Uuid,
+    pub qty: i32,
+    pub confirmation: Confirmation,
 }
 
 /// Кто это: бейдж или PIN сотрудника → имя (окно открытия смены, бейдж в поле скана — продавец; ADR-0041).
@@ -482,6 +495,8 @@ pub struct CloseShiftInput {
     /// Отложенные чеки при закрытии смены удаляются (ТЗ §9.1 «вопрос об удалении»).
     #[serde(default)]
     pub drop_held: bool,
+    #[serde(default)]
+    pub confirmation: Option<Confirmation>,
 }
 
 /// Итоги смены для окна закрытия и для отчёта.

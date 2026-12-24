@@ -9,12 +9,18 @@ pub trait CountryPack {
     /// Страна и валюта для экрана «Компания» и знака суммы (замечания 35, 36, 64 к b1.6): в экранах «₸» и «тиын»
     /// не вписаны.
     fn region(&self) -> contracts::api::RegionInfo;
+    /// Формы организации: коды `tenants.legal_form`.
+    fn legal_forms(&self) -> &'static [&'static str];
 }
 
 /// Казахстан.
 pub struct Kz;
 
 impl CountryPack for Kz {
+    fn legal_forms(&self) -> &'static [&'static str] {
+        &["kz_ip", "kz_too"]
+    }
+
     /// БИН/ИИН — 12 цифр и верная контрольная цифра (веса 1–11, при остатке 10 — веса 3–11, 1, 2).
     fn tax_id_error(&self, value: &str) -> Option<String> {
         let d: Vec<u32> = value.chars().filter_map(|c| c.to_digit(10)).collect();
@@ -69,6 +75,21 @@ impl CountryPack for Kz {
 /// Пакет страны магазина. Этап 1 — только Казахстан.
 pub fn pack() -> &'static dyn CountryPack {
     &Kz
+}
+
+/// Номер счёта IBAN: две буквы страны, контрольные цифры, остаток от деления на 97 — 1 (ISO 13616). В Казахстане —
+/// 20 знаков.
+pub fn iban_ok(v: &str) -> bool {
+    let shape = v.is_ascii()
+        && (15..=34).contains(&v.len())
+        && v.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
+        && v.bytes().take(2).all(|b| b.is_ascii_uppercase())
+        && (!v.starts_with("KZ") || v.len() == 20);
+    let rest = v.chars().skip(4).chain(v.chars().take(4)).try_fold(0u32, |r, c| {
+        let d = c.to_digit(36)?;
+        Some(if d < 10 { r * 10 + d } else { r * 100 + d } % 97)
+    });
+    shape && rest == Some(1)
 }
 
 /// Телефон в формате E.164: «+» и 7–15 цифр (ТЗ 6.1). Казахстанские 8 701 … и 701 … приводятся к +7 701 …
@@ -131,6 +152,20 @@ mod tests {
         }
         assert_eq!(phone_tail("44 33").as_deref(), Some("4433"));
         assert_eq!(phone_tail("433"), None);
+    }
+
+    #[test]
+    fn iban_checksum() {
+        // Примеры из реестра ISO 13616.
+        assert!(iban_ok("KZ86125KZT5004100100") && iban_ok("GB29NWBK60161331926819"));
+        for bad in [
+            "KZ86125KZT5004100101",
+            "KZ86125KZT500410010",
+            "86125KZT5004100100KZ",
+            "",
+        ] {
+            assert!(!iban_ok(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -384,6 +384,29 @@ pub async fn erase_of_customer(conn: &mut PgConnection, customer: Uuid) -> AppRe
     Ok(())
 }
 
+/// Заказы магазина, из которых личные данные уже стёрты: восстановление из копии должно стереть их снова.
+pub async fn erased(conn: &mut PgConnection, tenant: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM orders WHERE tenant_id = $1 AND anonymized_at IS NOT NULL")
+            .bind(tenant)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+/// После загрузки копии: стереть данные в заказах `ids` и в заказах покупателей, которых удалили по просьбе.
+pub async fn erase_again(conn: &mut PgConnection, tenant: Uuid, ids: &[Uuid]) -> AppResult<()> {
+    sqlx::query(&format!(
+        "{ERASE} WHERE tenant_id = $1 AND anonymized_at IS NULL
+         AND (id = ANY($2) OR customer_id IN (SELECT id FROM customers WHERE tenant_id = $1 AND anonymized_at IS NOT NULL))"
+    ))
+    .bind(tenant)
+    .bind(ids)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn erase(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
     sqlx::query(&format!("{ERASE} WHERE id = $1 AND anonymized_at IS NULL"))
         .bind(id)

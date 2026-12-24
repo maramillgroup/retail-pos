@@ -1019,8 +1019,8 @@ pub async fn offline(db: &Db, tenant: Uuid, since: chrono::DateTime<chrono::Utc>
     Ok(n)
 }
 
-/// «Резервная копия не создана» — сервер ПК не смог сделать ежедневную копию базы (раз в сутки).
-pub async fn backup_failed(db: &Db, tenant: Uuid) -> AppResult<usize> {
+/// «Резервная копия не создана» — ежедневную копию не смог сделать компьютер или сервер учёта (раз в сутки).
+pub async fn backup_failed(db: &Db, tenant: Uuid, on_pc: bool) -> AppResult<usize> {
     let Some(def) = reg::event("system.backup_failed") else {
         return Ok(0);
     };
@@ -1033,8 +1033,16 @@ pub async fn backup_failed(db: &Db, tenant: Uuid) -> AppResult<usize> {
         None,
         def,
         &format!("{}:{today}", def.code),
-        i18n::tr("notify-backup-failed"),
-        i18n::tr("notify-backup-text"),
+        if on_pc {
+            i18n::tr("notify-backup-failed")
+        } else {
+            i18n::tr("notify-backup-server-failed")
+        },
+        if on_pc {
+            i18n::tr("notify-backup-text")
+        } else {
+            i18n::tr("notify-backup-server-text")
+        },
         "",
         None,
     )

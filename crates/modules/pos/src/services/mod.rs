@@ -8,9 +8,9 @@ use contracts::orders::OrderTerms;
 use contracts::pos::{
     ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckCustomer, CheckEvent, CheckInput,
     CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck,
-    OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, ReturnInput, ReturnLineInput,
-    ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift,
-    StaffPerson, ZInput,
+    OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, RemoveLineInput, ReturnInput,
+    ReturnLineInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput,
+    StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -220,6 +220,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
             crew.push(who);
         }
     }
+    let confirmed = confirm_opt(db, ctx, Permission::PosShiftOpenClose, input.confirmation.as_ref(), now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if r::open_shift(&mut tx, d.device_id).await?.is_some() {
         return Err(AppError::Validation(i18n::tr("shift-already-open").into()));
@@ -263,7 +264,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         "shifts",
         id,
         Action::Create,
-        Confirmed::None,
+        confirmed.by,
         serde_json::json!({ "number": number, "cash_start": input.cash_start }),
     )
     .await?;
@@ -570,6 +571,16 @@ pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> Ap
     .await?;
     tx.commit().await?;
     view(db, ctx, id).await
+}
+
+/// Товар убрали из набираемого чека с подтверждением сотрудника на кассе: сам чек ещё на компьютере, остаётся запись.
+pub async fn remove_line(db: &Db, ctx: &Ctx, input: &RemoveLineInput) -> AppResult<()> {
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let diff = serde_json::json!({ "removed_sku": input.sku_id, "qty": input.qty, "approved_by": who.user_id });
+    record(&mut tx, ctx, "pos_checks", input.check_id, Action::Delete, who.by, diff).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 async fn confirm_opt(
@@ -1565,6 +1576,7 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
     }
     let by = ctx.user()?;
     let now = Utc::now();
+    let confirmed = confirm_opt(db, ctx, Permission::PosShiftOpenClose, input.confirmation.as_ref(), now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     let id = shift.id;
@@ -1620,7 +1632,7 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
         "shifts",
         id,
         Action::Update,
-        Confirmed::None,
+        confirmed.by,
         serde_json::json!({ "closed": true, "number": shift.number, "expected": expected, "counted": input.cash_counted,
             "diff": diff, "z_sum": input.z_sum }),
     )

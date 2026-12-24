@@ -10,8 +10,8 @@ use serde_json::Value;
 use sqlx::{Connection, PgConnection, Row};
 use uuid::Uuid;
 
-use crate::feed;
 use crate::tables::{self, Shape};
+use crate::{data, feed};
 
 /// Не больше строк в одном пакете: пакет применяется одной транзакцией.
 pub const MAX_ROWS: usize = 2000;
@@ -256,13 +256,10 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
     if input.rows.len() > MAX_ROWS {
         return Err(AppError::Validation(i18n::t!("sync-rows-max", max = MAX_ROWS)));
     }
-    let tenant = d.tenant_id.to_string();
     let mut tx = db.tenant_tx(d.tenant_id).await?;
     // Компьютеры одного магазина — по очереди: иначе два пакета с одним товаром ждали бы друг друга.
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sync:' || $1, 0))")
-        .bind(&tenant)
-        .execute(&mut *tx)
-        .await?;
+    data::lock(&mut tx, d.tenant_id).await?;
+    data::check_epoch(&mut tx, d.tenant_id, input.epoch).await?;
     let seen: Option<Option<Value>> = sqlx::query_scalar("SELECT errors FROM sync_batches WHERE id = $1")
         .bind(input.batch_id)
         .fetch_optional(&mut *tx)
@@ -363,20 +360,15 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
     let d = ctx.device()?;
     // Место берётся до чтения: изменённое во время чтения придёт ещё раз, а не потеряется.
     let cursor = feed::number(db, d.tenant_id).await?;
-    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let mut tx = db.tenant_snapshot(d.tenant_id).await?;
+    let epoch = data::epoch(&mut tx, d.tenant_id).await?;
     let mut out = Vec::new();
     for t in tables::PUSHED
         .iter()
         .chain(tables::COUNTED)
         .chain(tables::SNAPSHOT_ONLY)
     {
-        let tq = tables::quote(t);
-        let sql = if *t == "tenants" {
-            format!("SELECT to_jsonb(x) AS r FROM {tq} x WHERE x.id = $1")
-        } else {
-            format!("SELECT to_jsonb(x) AS r FROM {tq} x WHERE x.tenant_id = $1")
-        };
-        let rows: Vec<Value> = sqlx::query(&sql)
+        let rows: Vec<Value> = sqlx::query(&data::select_rows(t))
             .bind(d.tenant_id)
             .fetch_all(&mut *tx)
             .await?
@@ -393,6 +385,7 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
         tenant_id: d.tenant_id,
         device_id: d.device_id,
         tables: out,
+        epoch,
         cursor: Some(cursor),
     })
 }
@@ -401,6 +394,7 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
 pub async fn presence(db: &Db, ctx: &Ctx, input: &PresenceInput) -> AppResult<Vec<Presence>> {
     let d = ctx.device()?;
     let mut tx = db.tenant_tx(d.tenant_id).await?;
+    data::check_epoch(&mut tx, d.tenant_id, input.epoch).await?;
     let name: String = sqlx::query_scalar("SELECT name FROM devices WHERE id = $1")
         .bind(d.device_id)
         .fetch_one(&mut *tx)

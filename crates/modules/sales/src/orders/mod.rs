@@ -6,6 +6,7 @@ mod routes;
 mod sale;
 mod services;
 
+pub use repo::{erase_again, erased};
 pub(crate) use routes::routes;
 pub(crate) use sale::for_sale;
 pub use services::handlers;
