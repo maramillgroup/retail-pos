@@ -44,9 +44,12 @@ export function useScanner(onScan: (code: string) => void, enabled = true, accep
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       // Набор в поле (поиск, фильтры, панель правки) — не скан (ADR-0027 п. 6).
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      // Поле PIN-кода — исключение: курсор в нём стоит сразу, а бейдж подтверждает сканом (ТЗ 4.3).
+      const pin = t?.dataset?.scan === "badge";
+      if (t && !pin && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       const code = buf.push(e.key, e.timeStamp || performance.now());
-      if (code && (!take.current || take.current(code))) {
+      // Четыре знака в поле PIN-кода — сам PIN-код, набранный быстро, а не бейдж.
+      if (code && !(pin && code.length <= 4) && (!take.current || take.current(code))) {
         // Enter сканера не должен дойти до других обработчиков (например, «Войти» на клавиатуре PIN).
         e.preventDefault();
         e.stopImmediatePropagation();

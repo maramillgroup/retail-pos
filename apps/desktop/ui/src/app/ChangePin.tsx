@@ -50,6 +50,8 @@ export function ChangePinForm({
   // остальное — у нового PIN-кода.
   const [{ error, at }, setProblem] = useState<{ error: string | null; at: PinField }>({ error: null, at: "next" });
   const [busy, setBusy] = useState(false);
+  // Полей три, а цифры на экране (если включены) — одни, у поля с курсором.
+  const [active, setActive] = useState<PinField>(knownCurrent === null ? "current" : "next");
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -81,10 +83,10 @@ export function ChangePinForm({
   return (
     <form className="uk-pin-form" onSubmit={submit}>
       {knownCurrent === null && (
-        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={setCurrent} autoFocus error={at === "current" ? error : null} />
+        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={setCurrent} autoFocus active={active === "current"} onFocus={() => setActive("current")} error={at === "current" ? error : null} />
       )}
-      <PinRow label={tr("app.new_pin")} value={next} onChange={setNext} autoFocus={knownCurrent !== null} error={at === "next" ? error : null} />
-      <PinRow label={tr("app.new_pin_again")} value={repeat} onChange={setRepeat} error={at === "repeat" ? error : null} />
+      <PinRow label={tr("app.new_pin")} value={next} onChange={setNext} autoFocus={knownCurrent !== null} active={active === "next"} onFocus={() => setActive("next")} error={at === "next" ? error : null} />
+      <PinRow label={tr("app.new_pin_again")} value={repeat} onChange={setRepeat} active={active === "repeat"} onFocus={() => setActive("repeat")} error={at === "repeat" ? error : null} />
       <span className="uk-field__hint">
         {tr("app.pin_hint")}
       </span>
@@ -115,15 +117,31 @@ export function ForcedPinChange(props: { session: string; knownCurrent: string |
   );
 }
 
-/** Подпись и поле PIN — как в остальных окнах PIN (четыре точки). */
-function PinRow({ label, value, onChange, autoFocus, error }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; error?: string | null }) {
+/** Подпись и поле PIN — как в остальных окнах PIN (четыре кружка). */
+function PinRow({
+  label,
+  value,
+  onChange,
+  autoFocus,
+  active,
+  onFocus,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  autoFocus?: boolean;
+  active: boolean;
+  onFocus: () => void;
+  error?: string | null;
+}) {
   const id = useId();
   return (
     <div className={error ? "uk-field uk-field--err" : "uk-field"}>
       <label className="uk-field__label" htmlFor={id}>
         {label}
       </label>
-      <PinEntry place="dialog" id={id} value={value} onChange={onChange} autoFocus={autoFocus} />
+      <PinEntry place="dialog" id={id} value={value} onChange={onChange} autoFocus={autoFocus} onFocus={onFocus} active={active} />
       {/* Место под ошибку есть всегда — окно не прыгает. */}
       <span className={error ? "uk-field__error" : "uk-field__hint"} role={error ? "alert" : undefined}>
         {error ?? ""}

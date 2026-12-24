@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Banner,
   Button,
   ErrorBanner,
+  PIN_LENGTH,
   PinEntry,
   Select,
   Skeleton,
@@ -42,6 +43,17 @@ export function LockScreen({
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const pinRef = useRef<HTMLInputElement>(null);
+  // Сотрудник выбран — курсор в поле PIN-кода; цифра, набранная мимо полей, тоже попадает в него.
+  useEffect(() => {
+    if (!selected) return;
+    pinRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (/^\d$/.test(e.key) && document.activeElement === document.body) pinRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -68,7 +80,7 @@ export function LockScreen({
   };
 
   const submitPin = async () => {
-    if (!selected || pin.length !== 4 || busy) return;
+    if (!selected || pin.length !== PIN_LENGTH || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -127,8 +139,11 @@ export function LockScreen({
             </div>
           )}
           {error && <Banner kind="error">{error}</Banner>}
-          {/* PIN — один компонент на всё приложение; на входе цифры всегда (ADR-0036 п. 2). */}
-          <PinEntry place="entry" value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={busy || !selected} />
+          {/* PIN — один вид на всё приложение; на входе цифры открыты сразу (ADR-0059). */}
+          <PinEntry place="entry" inputRef={pinRef} value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={!selected} />
+          <Button variant="primary" size="lg" block disabled={busy || !selected || pin.length !== PIN_LENGTH} onClick={() => void submitPin()}>
+            {tr("kit.enter")}
+          </Button>
           {onCancel && (
             <Button variant="text" onClick={onCancel}>
               {tr("kit.cancel")}
