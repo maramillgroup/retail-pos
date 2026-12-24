@@ -12,10 +12,10 @@ ADR-0038). Склад — через публичный API `module-stock` (`ser
 | `shift_staff` | кто на смене (источник табеля); одна открытая запись на сотрудника |
 | `pos_counters` | номера смен и чеков магазина |
 | `pos_checks` | чеки продажи и возврата; `id` создаёт компьютер (повторная отправка — тот же чек), номер — сервер; `held` — отложенный |
-| `pos_check_lines` | строки: цена, ручная скидка, сумма, себестоимость FIFO, возвращено; продажа без остатка — кто одобрил |
+| `pos_check_lines` | строки: цена, скидка, её вид и акция (ADR-0065), сумма, себестоимость FIFO, возвращено; продажа без остатка — кто одобрил |
 | `pos_check_payments` | наличные (получено, сдача) и карта; смешанная — две строки |
 | `pos_approvals` | подтверждения ручной скидки и продажи без остатка до оплаты: чек, товар, сумма или количество, кто подтвердил (ADR-0054) |
-| `cash_operations` | внесение и изъятие с причиной и PIN |
+| `cash_operations` | внесение и изъятие с причиной и PIN; `staff_id` — кому выдан аванс (ADR-0070) |
 
 ## Маршруты `/api/v1/pos`
 
@@ -24,7 +24,9 @@ ADR-0038). Склад — через публичный API `module-stock` (`ser
 | `GET /state`, `POST /quote`, `POST /approvals`, `POST /checks`, `GET /checks`, `GET /checks/{id}`, `POST /checks/{id}/delete-held`, `POST /staff`, `POST /staff/{user}/end` | `pos.sell` |
 | `POST /shifts/open`, `GET /shifts/current/report`, `POST /shifts/current/close` | `pos.shift.open_close` |
 | `POST /returns` | `pos.return` (PIN) |
+| `GET /cash-ops/payees` | `pos.cash_in_out` |
 | `POST /cash-ops` | `pos.cash_in_out` (PIN) |
+| `GET /promos`, `GET /promos/{id}` — продажи по акциям за вычетом возвратов | `sales.promos.manage` |
 
 `POST /approvals` проверяет подтверждение до применения; PIN-код не хранится. Ручная скидка — PIN сотрудника с `pos.discount.manual`; продажа без остатка — PIN сотрудника с `pos.sell.no_stock`
 (владелец и управляющий, ADR-0038 п. 8).

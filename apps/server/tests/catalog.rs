@@ -127,8 +127,9 @@ async fn new_store_gets_default_references() {
             "Аксессуары"
         ]
     );
-    // 25 причин ТЗ 7.6 и «другое» для списания (ADR-0019 п. 2), возврата, расхождения, внесения и изъятия (замечание 286).
-    assert_eq!(r["reasons"].as_array().unwrap().len(), 30);
+    // 25 причин ТЗ 7.6 и «другое» для списания (ADR-0019 п. 2), возврата, расхождения, внесения и изъятия (замечание 286);
+    // 5 причин отмены заказа (ADR-0072).
+    assert_eq!(r["reasons"].as_array().unwrap().len(), 35);
     let writeoffs = r["expense_categories"]
         .as_array()
         .unwrap()

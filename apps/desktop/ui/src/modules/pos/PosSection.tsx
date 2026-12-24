@@ -11,6 +11,7 @@ import {
   PosCard,
   PosChoice,
   PosConfirm,
+  latinText,
   PosError,
   PosDateField,
   PosField,
@@ -25,6 +26,8 @@ import {
   PosNote,
   PosNotice,
   PosPay,
+  PosPromo,
+  PosChecks,
   PosPayMethods,
   PosQty,
   PosResult,
@@ -50,6 +53,7 @@ import {
   StatusPill,
   formatDateTime,
   formatMoney,
+  formatPercentBp,
   moneyRules,
   openWhatsApp,
   parseMoneyField,
@@ -67,7 +71,9 @@ import {
 } from "@retail/ui-kit";
 import { noHas, noText, parseNo } from "../../app/docNumber";
 import { hhmm } from "./time";
-import { CheckTape, checkNo, lineTitle } from "./CheckTape";
+import { CustomerPlate } from "./CustomerPlate";
+import { OrderPlate } from "./OrderPlate";
+import { CheckTape, checkNo, lineTitle, promoText } from "./CheckTape";
 import { useReceiptLook } from "./receiptLook";
 import { flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
 import {
@@ -75,13 +81,16 @@ import {
   RequestError,
   type CartLineInput,
   type CheckInput,
+  type CheckOrder,
   type CheckLineView,
   type CheckSummary,
   type CheckView,
   type Confirmation,
+  type CustomerFound,
   type LockScreenUser,
   type Me,
   type PosState,
+  type CashPayees,
   type QuoteView,
   type ReasonView,
   type ReturnQuote,
@@ -89,10 +98,12 @@ import {
   type StaffPerson,
   type StockProduct,
 } from "../../api/client";
+import { isPlaceLabel, noBarcodeText } from "../../app/scan";
 import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
 import { setHashQuietly } from "../../app/nav";
+import { hashParam } from "../stock/kinds";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { tr, trForms } from "../../i18n";
@@ -131,6 +142,7 @@ type Modal =
   | { kind: "crew" }
   | { kind: "start" }
   | { kind: "discount"; sku: string }
+  | { kind: "promo" }
   | { kind: "remove"; sku: string }
   | { kind: "nostock" }
   | { kind: "return"; check: CheckView }
@@ -416,8 +428,13 @@ function Sale({
   const link = useLink();
   const [lines, setLines] = useState<CartLineInput[]>([]);
   const [quote, setQuote] = useState<QuoteView | null>(null);
+  /** «День рождения» — только кнопкой; проверяет и считает сервер. */
+  const [birthday, setBirthday] = useState(false);
   const [checkId, setCheckId] = useState<string>(() => crypto.randomUUID());
   const [seller, setSeller] = useState<string>("");
+  const [customer, setCustomer] = useState<CustomerFound | null>(null);
+  /** Заказ онлайн, который выдают этим чеком (ADR-0072). */
+  const [order, setOrder] = useState<CheckOrder | null>(null);
   const [sellerErr, setSellerErr] = useState<string | null>(null);
   const [pay, setPay] = useState<Pay>("cash");
   const [part, setPart] = useState("");
@@ -454,7 +471,9 @@ function Sale({
   const [dropHeld, setDropHeld] = useState<CheckSummary | null>(null);
   // Чек опустел — «Добавлено: …» больше не к чему (замечание 363); ошибки остаются.
   useEffect(() => {
-    if (lines.length === 0) setNotice((n) => (n?.kind === "ok" ? null : n));
+    if (lines.length > 0) return;
+    setNotice((n) => (n?.kind === "ok" ? null : n));
+    setOrder(null);
   }, [lines.length]);
 
   // Вошедший на смене один — он и продавец; чужое имя само не подставляется (замечание 429); ушёл со смены — продавец
@@ -477,6 +496,24 @@ function Sale({
       .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, tr("pos.check_open_failed")) ?? "" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // «Выдать в кассе» из карточки заказа (ADR-0072): товар, покупатель и цены заказа — сразу в чеке.
+  useEffect(() => {
+    const id = hashParam(window.location.hash, "order");
+    if (!id) return;
+    setHashQuietly("#/pos");
+    api
+      .order(env.session, id)
+      .then(async (v) => {
+        const buyer = v.customer_id && can("pos.customer.find") ? await api.foundCustomer(env.session, v.customer_id).catch(() => null) : null;
+        setLines(v.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: 0, discount_bp: null })));
+        setOrder({ id, number: v.order.number, paid: v.order.paid, total: v.order.total });
+        setCustomer(buyer);
+        // Деньги за оплаченный заказ уже получены безналично.
+        if (v.order.paid) setPay("card");
+      })
+      .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, tr("pos.order_failed")) ?? "" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Не отмечен на смене — продавать нельзя: касса предлагает «Начать работу» (замечание 429).
   useEffect(() => {
     if (!onShift) setModal((m) => m ?? { kind: "start" });
@@ -485,6 +522,7 @@ function Sale({
   const checkInput = (payments: CheckInput["payments"], hold: boolean): CheckInput => ({
     id: checkId,
     seller_id: seller || null,
+    customer_id: customer?.id ?? null,
     lines,
     payments,
     hold,
@@ -493,6 +531,8 @@ function Sale({
     fiscal_number: null,
     typed_by: null,
     typed_at: null,
+    birthday,
+    order_id: order?.id ?? null,
   });
   // Замок, автоблокировка, смена пользователя, «←» — непустой чек уходит в «Отложенные» (замечания 431, 432).
   const draft = useRef<CheckInput | null>(null);
@@ -508,7 +548,7 @@ function Sale({
   // Программу могут закрыть в любой момент — набранное хранится на компьютере (вопрос 118, ADR-0061).
   useEffect(() => {
     keepDraft(env.me.user_id, draft.current);
-  }, [lines, seller, checkId, env.me.user_id]);
+  }, [lines, seller, customer, checkId, birthday, order, env.me.user_id]);
 
   // Наличная часть «Смешанной» — больше нуля и меньше суммы чека; ошибка у поля и уходит, как только сумма верна
   // (замечание 382).
@@ -525,11 +565,11 @@ function Sale({
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .quote(env.session, lines, { cash_part: partSent })
+        .quote(env.session, lines, { cash_part: partSent, customer_id: customer?.id, birthday, order_id: order?.id })
         .catch((e: unknown) => {
           // Чек стал меньше введённой наличной части — посчитать без неё: ошибка будет у поля.
           if (partSent === null || !(e instanceof RequestError) || e.status !== 422) throw e;
-          return api.quote(env.session, lines);
+          return api.quote(env.session, lines, { customer_id: customer?.id, birthday, order_id: order?.id });
         })
         .then((r) => {
           if (!live) return;
@@ -543,7 +583,7 @@ function Sale({
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, partSent, env.session]);
+  }, [lines, partSent, customer, birthday, order, env.session]);
 
   // Поиск товара по названию или артикулу — список под полем скана (макет RMK).
   useEffect(() => {
@@ -644,7 +684,7 @@ function Sale({
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
       // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
-      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: tr("pos.barcode_missing", { code }), until: "action" });
+      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: noBarcodeText(code, tr("pos.barcode_missing", { code })), until: "action" });
     }
   };
   // «Штрихкод не найден» — до следующего действия (замечание 387).
@@ -657,6 +697,9 @@ function Sale({
     // Продавец продолженного чека — только этого чека.
     if (pos.held.some((h) => h.id === checkId)) setSeller(ownSeller);
     setLines([]);
+    setBirthday(false);
+    setCustomer(null);
+    setOrder(null);
     setQuote(null);
     setNoStock("");
     setPart("");
@@ -682,7 +725,7 @@ function Sale({
   }, [env.session, stopped, setPos]);
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
-  const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].discount === l.discount);
+  const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].manual === l.discount) && (quote.birthday?.applied ?? false) === (birthday && (quote.birthday?.available ?? false));
   const [payWaits, setPayWaits] = useState(false);
   useEffect(() => setPayWaits(false), [lines]);
   useEffect(() => {
@@ -725,14 +768,26 @@ function Sale({
     if (await hold()) setModal({ kind: "close" });
     else setModal(null);
   };
+  // Покупатель отложенного чека; без права искать покупателей — только имя, чтобы чек его не потерял.
+  const heldCustomer = async (c: CheckView): Promise<CustomerFound | null> => {
+    if (!c.customer || c.customer.name === null) return null;
+    const { id, name } = c.customer;
+    const short: CustomerFound = { id, first_name: name, last_name: null, phone_tail: "", birthday: null, sizes: [] };
+    return can("pos.customer.find") ? api.foundCustomer(env.session, id).catch(() => short) : short;
+  };
   const resume = async (s: CheckSummary) => {
     if (!onShift) return setModal({ kind: "start" });
     try {
       const c = await api.posCheck(env.session, s.id);
+      const kept = await heldCustomer(c);
       if (!(await hold())) return setModal(null);
-      // Скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
-      setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount, discount_bp: null })));
+      // Акции считаются заново, ручная скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
+      setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount_kind === "manual" ? l.discount : 0, discount_bp: null })));
+      setBirthday(c.lines.some((l) => l.discount_kind === "birthday"));
       setSeller(c.seller_id === null ? ownSeller : pos.staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
+      setCustomer(kept);
+      setOrder(c.order);
+      if (c.order?.paid) setPay("card");
       setSellerErr(null);
       setNoStock("");
       setCheckId(c.id);
@@ -782,7 +837,9 @@ function Sale({
     const t = q.trim();
     // Пустое поле — Enter оплачивает (ADR-0041).
     if (!t) return payNow();
-    if (/^\d{6,}$/.test(t) || BADGE.test(t.toUpperCase())) return void scan(t);
+    // Сканер в русской раскладке набирает бейдж и метку места русскими буквами (замечание 468).
+    const latin = latinText(t);
+    if (/^\d{6,}$/.test(t) || BADGE.test(latin.toUpperCase()) || (found.length === 0 && isPlaceLabel(t))) return void scan(latin);
     const only = found.length === 1 ? found[0].skus.filter((s) => s.qty > 0) : [];
     if (only.length === 1) add(only[0].sku_id, `${found[0].name} · ${only[0].size_label ?? "—"}`);
   };
@@ -801,7 +858,8 @@ function Sale({
       short: v && v.stock < l.qty ? tr("pos.short_line", { qty: l.qty, stock: Math.max(v.stock, 0) }) : undefined,
       qty: l.qty,
       price: formatMoney(v?.price ?? 0),
-      disc: l.discount > 0 ? `−${formatMoney(l.discount)}` : "",
+      disc: v && v.discount > 0 ? `−${formatMoney(v.discount)}` : "",
+      promo: v ? promoText(v) : undefined,
       sum: formatMoney(v?.amount ?? 0),
     };
   });
@@ -901,12 +959,38 @@ function Sale({
               />
               {sellerErr && <PosError>{sellerErr}</PosError>}
             </PosCard>
+            {order && <OrderPlate order={order} onDrop={reset} />}
+            {(customer || can("pos.customer.find")) && (
+              <CustomerPlate
+                key={checkId}
+                session={env.session}
+                customer={customer}
+                onPick={(c) => {
+                  setCustomer(c);
+                  // Скидка ко дню рождения — этого покупателя: другому её применяют заново.
+                  setBirthday(false);
+                  scanRef.current?.focus();
+                }}
+                onError={(e, fallback) => errText(env, e, fallback)}
+              />
+            )}
             <PosCard>
               {/* «Позиций» — строки чека (замечание 280). */}
               <PosRow label={tr("pos.positions")} value={String(lines.length)} />
               <PosRow label={tr("kit.discount")} value={quote && quote.discount_total > 0 ? `−${formatMoney(quote.discount_total)}` : formatMoney(0)} />
+              {quote?.promos.map((p) => (
+                <PosPromo
+                  key={p.id}
+                  name={p.name}
+                  note={`${p.id === quote.birthday?.promo_id ? tr("pos.promo_by_hand") : tr("pos.promo_auto")} · −${formatMoney(p.discount)}`}
+                  onRemove={p.id === quote.birthday?.promo_id ? () => setBirthday(false) : undefined}
+                />
+              ))}
               <PosTotal label={tr("kit.total")} value={formatMoney(total)} />
             </PosCard>
+            <PosButton kind="soft" disabled={!quote || lines.length === 0} onClick={() => setModal({ kind: "promo" })}>
+              {tr("pos.apply_promo")}
+            </PosButton>
             <PosPayMethods
               value={pay}
               onChange={setPay}
@@ -950,6 +1034,9 @@ function Sale({
           method={pay}
           quote={quote}
           lines={lines}
+          customerId={customer?.id ?? null}
+          orderId={order?.id ?? null}
+          birthday={birthday}
           part={partT}
           rules={rules}
           onClose={() => setModal(null)}
@@ -975,7 +1062,7 @@ function Sale({
       {modal?.kind === "nostock" && quote && (
         <PosConfirm
           title={tr("pos.not_in_stock")}
-          text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: lineTitle(s), have: Math.max(s.have, 0), need: s.need })).join("; ") })}
+          text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: lineTitle(s), have: Math.max(s.have, 0), need: s.need }) + (s.reserved > 0 ? ` (${tr("orders.reserved_hint", { count: s.reserved }).toLowerCase()})` : "")).join("; ") })}
           okLabel={tr("pos.sell")}
           onConfirm={async (by) => {
             await api.approve(env.session, {
@@ -983,10 +1070,24 @@ function Sale({
               kind: "no_stock",
               lines: quote.shortages.map((s) => ({ sku_id: s.sku_id, qty: s.need, discount: 0, discount_bp: null })),
               confirmation: confirmation(by),
+              order_id: order?.id ?? null,
             });
             setNoStock(shortKey(quote));
             setModal({ kind: "pay" });
           }}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.kind === "promo" && quote && (
+        <PromoDialog
+          quote={quote}
+          canBirthday={can("pos.discount.birthday")}
+          canManual={can("pos.discount.manual")}
+          onBirthday={() => {
+            setBirthday(true);
+            setModal(null);
+          }}
+          onManual={(sku) => setModal({ kind: "discount", sku })}
           onClose={() => setModal(null)}
         />
       )}
@@ -1008,6 +1109,9 @@ function Sale({
         <DiscountDialog
           env={env}
           lines={lines}
+          customerId={customer?.id ?? null}
+          orderId={order?.id ?? null}
+          birthday={birthday}
           sku={modal.sku}
           name={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
           rules={rules}
@@ -1019,7 +1123,7 @@ function Sale({
           onApply={async (amount, by) => {
             // PIN-код и право проверяет сервер, пока окно открыто; отказ — в окне, чек не меняется (замечание 424).
             const qty = lines.find((x) => x.sku_id === modal.sku)?.qty ?? 1;
-            await api.approve(env.session, { check_id: checkId, kind: "discount", lines: [{ sku_id: modal.sku, qty, discount: amount, discount_bp: null }], confirmation: confirmation(by) });
+            await api.approve(env.session, { check_id: checkId, kind: "discount", lines: [{ sku_id: modal.sku, qty, discount: amount, discount_bp: null }], confirmation: confirmation(by), order_id: order?.id ?? null });
             setLines((ls) => ls.map((x) => (x.sku_id === modal.sku ? { ...x, discount: amount } : x)));
             setModal(null);
           }}
@@ -1153,6 +1257,9 @@ function PayDialog({
   method,
   quote,
   lines,
+  customerId,
+  orderId,
+  birthday,
   part,
   rules,
   onClose,
@@ -1162,6 +1269,9 @@ function PayDialog({
   method: Pay;
   quote: QuoteView;
   lines: CartLineInput[];
+  customerId: string | null;
+  orderId: string | null;
+  birthday: boolean;
   part: number | null;
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
@@ -1178,7 +1288,7 @@ function PayDialog({
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .quote(env.session, lines, { cash_given: givenT, cash_part: method === "mixed" ? part : null })
+        .quote(env.session, lines, { cash_given: givenT, cash_part: method === "mixed" ? part : null, customer_id: customerId, birthday, order_id: orderId })
         .then((q) => {
           if (!live) return;
           setCalc(q);
@@ -1374,6 +1484,9 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
 function DiscountDialog({
   env,
   lines,
+  customerId,
+  orderId,
+  birthday,
   sku,
   name,
   rules,
@@ -1383,6 +1496,9 @@ function DiscountDialog({
 }: {
   env: PosEnv;
   lines: CartLineInput[];
+  customerId: string | null;
+  orderId: string | null;
+  birthday: boolean;
   sku: string;
   name: string;
   rules: ReturnType<typeof moneyRules>;
@@ -1426,10 +1542,17 @@ function DiscountDialog({
         .quote(
           env.session,
           lines.map((x) => (x.sku_id === sku ? { ...p, qty: x.qty } : { sku_id: x.sku_id, qty: x.qty, discount: x.discount })),
+          { customer_id: customerId, birthday, order_id: orderId },
         )
         .then((q) => {
           if (!live) return;
-          setAmount(q.lines.find((x) => x.sku_id === sku)?.discount ?? null);
+          const line = q.lines.find((x) => x.sku_id === sku);
+          // Действует наибольшая скидка: меньше акции — просить PIN-код незачем (ADR-0065).
+          if (line?.promo_name && line.manual <= line.discount) {
+            setWait(false);
+            return setErr(tr("pos.promo_larger", { name: line.promo_name, sum: formatMoney(line.discount) }));
+          }
+          setAmount(line?.manual ?? null);
           setErr(null);
         })
         .catch((e: unknown) => {
@@ -1509,6 +1632,55 @@ function DiscountDialog({
           {tr("pos.next_pin")}
         </PosButton>
       </div>
+    </PosModal>
+  );
+}
+
+/**
+ * «Акции к чеку» (макет RMK): что применилось само, «День рождения» с проверками галочками и ручная скидка на товар.
+ * Условия и суммы — от сервера.
+ */
+function PromoDialog({ quote, canBirthday, canManual, onBirthday, onManual, onClose }: { quote: QuoteView; canBirthday: boolean; canManual: boolean; onBirthday: () => void; onManual: (sku: string) => void; onClose: () => void }) {
+  const b = quote.birthday;
+  const auto = quote.promos.filter((p) => p.id !== b?.promo_id);
+  return (
+    <PosModal title={tr("pos.promos_for_check")} width={560} onClose={onClose}>
+      <PosLabel>{tr("pos.applied_auto")}</PosLabel>
+      {auto.length === 0 && <PosNote small>{tr("pos.no_auto_promos")}</PosNote>}
+      {auto.map((p) => (
+        <PosPromo key={p.id} name={p.name} note={`${tr("pos.promo_auto")} · −${formatMoney(p.discount)}`} />
+      ))}
+      {((b && canBirthday) || canManual) && <PosLabel>{tr("pos.apply_by_hand")}</PosLabel>}
+      {b && canBirthday && (
+        <>
+          <PosItem title={`${b.name} · −${formatPercentBp(b.percent_bp)}`} sub={tr("pos.birthday_rules", { days: b.window_days })} />
+          {b.customer ? (
+            <PosChecks
+              items={[
+                { ok: b.in_window, text: tr("pos.birthday_in_window", { days: b.window_days }) },
+                { ok: b.signed_up, text: tr("pos.birthday_signed_up", { days: b.signup_days }) },
+                { ok: b.unused, text: tr("pos.birthday_unused") },
+              ]}
+            />
+          ) : (
+            <PosNote small>{tr("pos.birthday_needs_customer")}</PosNote>
+          )}
+          {!b.applied && (
+            <PosButton kind="go" disabled={!b.available} onClick={onBirthday}>
+              {tr("pos.apply")}
+            </PosButton>
+          )}
+        </>
+      )}
+      {canManual && (
+        <>
+          <PosNote small>{tr("pos.manual_discount_hint")}</PosNote>
+          {quote.lines.map((l) => (
+            <PosItem key={l.sku_id} title={lineTitle(l)} sub={`${l.qty} × ${formatMoney(l.price)}`} onOpen={() => onManual(l.sku_id)} />
+          ))}
+        </>
+      )}
+      <PosNote small>{tr("pos.discounts_not_summed")}</PosNote>
     </PosModal>
   );
 }
@@ -1620,7 +1792,7 @@ function CheckDialog({
       render: (l) => (
         <span className="uk-rmk__item">
           <b>{lineTitle(l)}</b>
-          {l.discount > 0 && <small>{tr("pos.discount_word")} {formatMoney(l.discount)}</small>}
+          {l.discount > 0 && <small>{[`${tr("pos.discount_word")} ${formatMoney(l.discount)}`, promoText(l)].filter(Boolean).join(" · ")}</small>}
           {l.returned_qty > 0 && <small>{tr("pos.returned_word")} {l.returned_qty}</small>}
         </span>
       ),
@@ -1653,6 +1825,7 @@ function CheckDialog({
               ret ? tr("pos.return_for_check", { originalNumber: noText(c.original_number) }) : tr("common.sale"),
               formatDateTime(c.at),
               ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : []),
+              ...(c.customer ? [tr("pos.customer_named", { name: c.customer.name ?? tr("customers.erased") })] : []),
               tr("pos.cashier_named", { cashier: c.cashier }),
               ...(c.return_reason ? [tr("pos.reason_named", { returnReason: c.return_reason })] : []),
             ]}
@@ -1880,6 +2053,13 @@ function CashDialog({
   const [comment, setComment] = useState("");
   const [ask, setAsk] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
+  // Аванс или зарплата — кому выдали: сумма вычтется из «К выплате» (ADR-0070).
+  const [payees, setPayees] = useState<CashPayees | null>(null);
+  const [payee, setPayee] = useState("");
+  useEffect(() => {
+    api.cashPayees(env.session).then(setPayees, () => setPayees(null));
+  }, [env.session]);
+  const salary = kind === "out" && Boolean(payees?.reasons.includes(reason));
   const id = useMemo(() => crypto.randomUUID(), []);
   const list = reasons.filter((r) => r.operation === (kind === "in" ? "cash_in" : "cash_out"));
   const other = list.find((r) => r.id === reason)?.name === REASON_OTHER;
@@ -1890,6 +2070,7 @@ function CashDialog({
     else if (kind === "out" && v > drawer) e.amount = tr("pos.withdraw_max", { drawer: formatMoney(drawer) });
     if (!reason) e.reason = tr("kit.choose_reason");
     else if (other && !comment.trim()) e.comment = tr("pos.other_reason_note");
+    if (salary && !payee) e.payee = tr("pos.choose_payee");
     setErrs(e);
     if (Object.keys(e).length === 0) setAsk(true);
   };
@@ -1901,7 +2082,7 @@ function CashDialog({
         title={kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
         onConfirm={async (by) => {
-          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, comment: comment.trim() || null, confirmation: confirmation(by) });
+          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, staff_id: salary ? payee : null, comment: comment.trim() || null, confirmation: confirmation(by) });
           onDone(p, kind === "in" ? tr("pos.cash_in_done", { v: formatMoney(v) }) : tr("pos.cash_out_done", { v: formatMoney(v) }));
         }}
         onClose={() => setAsk(false)}
@@ -1948,6 +2129,24 @@ function CashDialog({
         }}
       />
       <PosError>{errs.reason}</PosError>
+      {salary && payees && (
+        <>
+          <PosLabel htmlFor="pos-cash-payee">{tr("pos.payee")}</PosLabel>
+          <PickList
+            id="pos-cash-payee"
+            label={tr("pos.payee")}
+            value={payee}
+            placeholder={tr("pos.choose_payee")}
+            options={payees.people.map((p) => [p.user_id, p.name])}
+            invalid={Boolean(errs.payee)}
+            onChange={(x) => {
+              setPayee(x);
+              clear("payee");
+            }}
+          />
+          <PosError>{errs.payee}</PosError>
+        </>
+      )}
       <PosField
         label={tr("pos.note")}
         size={44}
@@ -2286,8 +2485,12 @@ function StartDialog({ env, onClose, onDone }: { env: PosEnv; onClose: () => voi
 function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: CheckView) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const [date, setDate] = useState("");
+  const [phone, setPhone] = useState("");
   const [list, setList] = useState<CheckSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Телефон покупателя — от четырёх последних цифр (ТЗ §9.1).
+  const byPhone = env.me.permissions.includes("pos.customer.find");
+  const tail = phone.replace(/\D/g, "").length >= 4 ? phone : null;
   const open = async (id: string) => {
     try {
       onOpen(await api.posCheck(env.session, id));
@@ -2308,14 +2511,14 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
     const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(date.trim());
     const no = parseNo(text);
     // «2-» ещё не номер — ждём следующую цифру, а не показываем все чеки подряд.
-    if (CHECK_CODE.test(n) || (n ? no === null : !m)) {
+    if (CHECK_CODE.test(n) || (n ? no === null : !m && !tail)) {
       setList(null);
       return;
     }
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .searchChecks(env.session, { number: no, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null })
+        .searchChecks(env.session, { number: no, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null, phone: tail })
         .then((r) => live && setList(r))
         .catch((e: unknown) => live && setErr(errText(env, e, tr("pos.check_find_failed"))));
     }, 200);
@@ -2324,13 +2527,13 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, date]);
+  }, [text, date, tail]);
   const enter = () => {
     const n = text.trim().replace(/\D/g, "");
     if (CHECK_CODE.test(n)) return void byCode(n);
     if (date.trim() && dateError(date)) return;
     if (list && list.length > 0) return void open(list[0].id);
-    if (!n && !date.trim()) setErr(tr("pos.enter_or_scan_check"));
+    if (!n && !date.trim() && !tail) setErr(tr("pos.enter_or_scan_check"));
   };
   useEnter(enter);
   useScanner((code) => void byCode(code));
@@ -2357,6 +2560,20 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
           setErr(null);
         }}
       />
+      {byPhone && (
+        <PosField
+          label={tr("pos.customer_phone")}
+          size={48}
+          inputMode="tel"
+          autoComplete="off"
+          placeholder={tr("pos.phone_tail_hint")}
+          value={phone}
+          onChange={(e) => {
+            setPhone(e.target.value.replace(/[^\d+ ]/g, ""));
+            setErr(null);
+          }}
+        />
+      )}
       {list !== null &&
         (list.length === 0 ? (
           <PosNote>{tr("pos.no_checks_found")}</PosNote>

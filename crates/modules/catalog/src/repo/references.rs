@@ -15,8 +15,13 @@ pub async fn setup_defaults(conn: &mut PgConnection, tenant_id: Uuid) -> AppResu
          ON CONFLICT (tenant_id, operation, name) DO NOTHING",
         tenant_id
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    // Причины отмены заказа (ADR-0072).
+    sqlx::query("SELECT catalog_order_reasons($1)")
+        .bind(tenant_id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

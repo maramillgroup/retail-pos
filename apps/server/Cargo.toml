@@ -20,13 +20,16 @@ module-core = { workspace = true }
 module-auth = { workspace = true }
 module-catalog = { workspace = true }
 module-stock = { workspace = true }
+module-sales = { workspace = true }
 module-pos = { workspace = true }
 module-sync = { workspace = true }
+module-analytics = { workspace = true }
 module-money = { workspace = true }
 module-backup = { workspace = true }
 module-staff = { workspace = true }
 module-search = { workspace = true }
 module-notify = { workspace = true }
+module-assistant = { workspace = true }
 module-billing = { workspace = true }
 module-fx = { workspace = true }
 module-storefront = { workspace = true }

@@ -7,6 +7,7 @@ import {
   PrintExportDialog,
   Segmented,
   ShareSheet,
+  Stepper,
   XLSX_MIME,
   buildXlsxBook,
   labelPaper,
@@ -33,7 +34,7 @@ import { tr, trForms } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
 import { BadgeView, LabelView, PlaceLabelView } from "../stock/labels/LabelView";
 import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, sheetFor, type LabelKindKey, type PlaceKindKey } from "../stock/labels/kinds";
-import { DEFAULT_PRINT, labelCount, labelRows, safeFileName, type LabelDoc } from "./model";
+import { DEFAULT_PRINT, labelCount, labelKey, labelQty, labelRows, safeFileName, type LabelDoc } from "./model";
 
 /**
  * Окно «Печать и экспорт» программы (макет «Печать и экспорт», ADR-0049): списки, документы и карточки отдают сюда
@@ -105,8 +106,19 @@ export type LabelSource =
   /** Бейджи: каждая печать выпускает новые коды, прежние сразу отключаются (ADR-0050). */
   | { kind: "badges"; people: { id: string; name: string; position: string }[]; onIssued?: () => void };
 
-type Form = PrintForm | TapeForm;
+/** Готовый лист без таблицы: табличка с QR-кодом для кассы. Файлом — только PDF. */
+export interface PosterForm {
+  key: string;
+  title: string;
+  desc?: string;
+  fileName: string;
+  size: "A4" | "A5";
+  poster: ReactNode;
+}
+
+type Form = PrintForm | TapeForm | PosterForm;
 const isTape = (f: Form): f is TapeForm => "tape" in f;
+const isPoster = (f: Form): f is PosterForm => "poster" in f;
 
 const LABELS = "labels";
 const NO_PARTS: PrintPart[] = [];
@@ -179,6 +191,10 @@ export function PrintExport({
   const [kindKey, setKind] = useState<LabelKindKey | null>(null);
   const [placeKey, setPlaceKind] = useState<PlaceKindKey | null>(null);
   const [each, setEach] = useState(false);
+  /** Количество, исправленное вручную (замечание 472), и строки, где набрано неверное число. */
+  const [own, setOwn] = useState<Record<string, number>>({});
+  const [preset, setPreset] = useState(0);
+  const [badQty, setBadQty] = useState<Record<string, boolean>>({});
   const [asking, setAsking] = useState<PrintChoice | null>(null);
   const [job, setJob] = useState<PrintChoice | null>(null);
   const [issued, setIssued] = useState<Badge[] | null>(null);
@@ -214,8 +230,9 @@ export function PrintExport({
   const paper = prefs.labelPaper();
   const printer = prefs.labelPrinter();
 
-  // Вид: выбранный в окне, у переоценки со скидкой — «Акция», иначе из настроек; не подошёл к бумаге — первый подходящий.
-  const promo = docs?.some((d) => d.items.some((i) => i.old_price !== null)) ?? false;
+  // Вид: выбранный в окне, у переоценки со скидкой и товаров акции — «Акция», иначе из настроек; не подошёл к бумаге — первый подходящий.
+  const items = docs?.flatMap((d) => d.items) ?? [];
+  const promo = items.some((i) => i.old_price !== null) || (items.length > 0 && items.every((i) => i.promo_price !== undefined));
   const wanted = kindOf(kindKey ?? (promo ? "promo" : (set.label_kind as LabelKindKey)));
   const kind = fitsPaper(wanted, paper) ? wanted : (LABEL_KINDS.find((k) => fitsPaper(k, paper)) ?? wanted);
   const wantedPlace = PLACE_KINDS.find((k) => k.key === (placeKey ?? set.place_kind)) ?? PLACE_KINDS[0];
@@ -226,7 +243,8 @@ export function PrintExport({
   const sheet = paper.startsWith("a4") ? sheetFor(size) : null;
   const fields = fieldsOf(kind, saved, set.label_shop);
   const mode = priceMode(kind, fields, set.label_price);
-  const total = labels?.kind === "badges" ? labels.people.length : labels?.kind === "places" ? labels.places.length : labelCount(docs ?? [], each);
+  const chosen = useMemo(() => labelQty(docs ?? [], each, own), [docs, each, own]);
+  const total = labels?.kind === "badges" ? labels.people.length : labels?.kind === "places" ? labels.places.length : labelCount(chosen);
 
   const labelNodes = (frame: boolean, max?: number): ReactNode[] => {
     if (labels?.kind === "badges") {
@@ -236,11 +254,11 @@ export function PrintExport({
     if (labels?.kind === "places") {
       return (max ? labels.places.slice(0, max) : labels.places).map((p) => <PlaceLabelView key={p.id} place={p} kind={placeKind} desc={set.place_desc} barcode={set.place_barcode} frame={frame} />);
     }
-    const rows: LabelItem[] = labelRows(docs ?? [], each, max);
+    const rows: LabelItem[] = labelRows(chosen, max);
     return rows.map((r, i) => <LabelView key={i} item={r} kind={kind} fields={fields} mode={mode} storeName={storeName} frame={frame} />);
   };
 
-  const options: PrintFormOption[] = forms.map((f) => ({ key: f.key, title: f.title, desc: f.desc, kind: isTape(f) ? "tape" : "sheet" }));
+  const options: PrintFormOption[] = forms.map((f) => ({ key: f.key, title: f.title, desc: f.desc, kind: isTape(f) || isPoster(f) ? "tape" : "sheet" }));
   if (labels) {
     options.push(
       labels.kind === "badges"
@@ -337,7 +355,7 @@ export function PrintExport({
 
   const start = (c: PrintChoice) => {
     const f = formOf(c);
-    if (f && !isTape(f) && c.output !== "print" && c.file === "xlsx") {
+    if (f && !isTape(f) && !isPoster(f) && c.output !== "print" && c.file === "xlsx") {
       void (async () => {
         try {
           const jpegs = new Map<string, Uint8Array>();
@@ -376,7 +394,7 @@ export function PrintExport({
       record(job);
       if (f) {
         const tape = prefs.receiptTape();
-        const p = isTape(f) ? { widthMm: tape, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] } : sheetPaper("A4", look(f, job).orientation, look(f, job).margins);
+        const p = isTape(f) ? { widthMm: tape, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] } : isPoster(f) ? sheetPaper(f.size, "portrait", "normal") : sheetPaper("A4", look(f, job).orientation, look(f, job).margins);
         if (isTape(f) && job.output === "print") {
           printPage(undefined, p, prefs.receiptPrinter())
             .then((r) => r !== "cancelled" && cb.current.onPrinted?.())
@@ -398,7 +416,7 @@ export function PrintExport({
               await api.placeLabelsPrinted(session, src.places.map((x) => x.id));
               src.onPrinted?.();
             }
-            for (const d of docs ?? []) if (d.id) await api.labelsPrinted(session, d.id, labelCount([d], each), printer);
+            for (const d of chosen) if (d.id && labelCount([d]) > 0) await api.labelsPrinted(session, d.id, labelCount([d]), printer);
             cb.current.onPrinted?.();
           }
         } catch (e) {
@@ -419,6 +437,14 @@ export function PrintExport({
         <PrintArea className="uk-print-area--receipt">
           <style>{`@page { size: ${prefs.receiptTape()}mm 200mm; margin: 0; }`}</style>
           {f.tape}
+        </PrintArea>
+      );
+    }
+    if (f && isPoster(f)) {
+      return (
+        <PrintArea className="uk-print-area--sheet">
+          <style>{`@page { size: ${f.size} portrait; margin: ${PAGE_MARGIN.normal}; }`}</style>
+          {f.poster}
         </PrintArea>
       );
     }
@@ -488,19 +514,46 @@ export function PrintExport({
                     : LABEL_KINDS.map((k) => kindButton(k, k.key === kind.key, () => setKind(k.key)))}
                 </div>
               </div>
-              {labels.kind === "goods" && labels.byDoc && (
+              {labels.kind === "goods" && chosen.length > 0 && (
                 <div className="uk-sh__field">
                   <span className="uk-sh__lbl">{tr("print.label_qty")}</span>
                   <Segmented
                     label={tr("print.label_qty")}
-                    value={each ? 1 : 0}
+                    value={Object.keys(own).length > 0 ? -1 : each ? 1 : 0}
                     options={[
-                      [0, tr("print.qty_doc")],
+                      [0, tr(labels.byDoc ? "print.qty_doc" : "print.qty_stock")],
                       [1, tr("print.qty_each")],
                     ]}
-                    onChange={(v) => setEach(v === 1)}
+                    onChange={(v) => {
+                      setEach(v === 1);
+                      setOwn({});
+                      setBadQty({});
+                      setPreset((n) => n + 1);
+                    }}
                     noDirty
                   />
+                  <div key={preset} className="uk-sh__qty" role="group" aria-label={tr("print.qty_by_size")}>
+                    {chosen.flatMap((d, n) =>
+                      d.items.map((i, k) => {
+                        const key = labelKey(n, k);
+                        const name = [i.name, i.size_label].filter(Boolean).join(" · ");
+                        return (
+                          <div key={key} className="uk-sh__qty-row">
+                            <span className="uk-sh__qty-name" title={name}>
+                              {i.name}
+                            </span>
+                            {i.size_label && <b className="uk-num">{i.size_label}</b>}
+                            <Stepper
+                              label={name}
+                              value={i.qty}
+                              onChange={(v) => setOwn((o) => ({ ...o, [key]: v }))}
+                              onInvalid={(bad) => setBadQty((b) => ({ ...b, [key]: bad }))}
+                            />
+                          </div>
+                        );
+                      }),
+                    )}
+                  </div>
                 </div>
               )}
             </>
@@ -513,6 +566,7 @@ export function PrintExport({
           }
           const f = formOf(c);
           if (!f) return null;
+          if (isPoster(f)) return tr("print.poster_hint", { size: f.size });
           if (isTape(f)) return tr("print.tape_hint", { tape: prefs.receiptTape() });
           if (c.output !== "print" && c.file === "xlsx") return f.stamp ? tr("print.excel_list_hint") : tr("print.excel_doc_hint");
           return tr("print.pdf_hint", {
@@ -522,7 +576,7 @@ export function PrintExport({
           });
         }}
         warning={(c) => (c.form !== LABELS ? null : !sizeFits ? tr("print.kind_no_paper", { paper: paperTitle(paper) }) : badges ? tr("print.badges_warning", { total }) : null)}
-        disabled={(c) => settings === null || (c.form === LABELS ? total === 0 || !sizeFits : photosPending(c))}
+        disabled={(c) => settings === null || (c.form === LABELS ? total === 0 || !sizeFits || Object.values(badQty).some(Boolean) : photosPending(c))}
         preview={(c) => {
           if (c.form === LABELS) {
             return (
@@ -534,6 +588,7 @@ export function PrintExport({
           const f = formOf(c);
           if (!f) return null;
           if (isTape(f)) return f.tape;
+          if (isPoster(f)) return f.poster;
           return c.output !== "print" && c.file === "xlsx" ? <ExcelSheet sheets={book(f, c)} /> : sheets(f, c, PREVIEW_MAX);
         }}
         onDone={(c) => (c.form === LABELS && (badges || total > CONFIRM_FROM) ? setAsking(c) : start(c))}

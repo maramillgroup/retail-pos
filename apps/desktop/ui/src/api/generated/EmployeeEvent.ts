@@ -6,7 +6,8 @@ import type { EmployeeChange } from "./EmployeeChange";
  */
 export type EmployeeEvent = { at: string, 
 /**
- * `create` / `update` / `pin_reset` / `pin_change` / `badge` / `close` / `open`.
+ * `create` / `update` / `pin_reset` / `pin_change` / `badge` / `close` / `open`; зарплата — `scheme` /
+ * `scheme_delete` / `timesheet` / `pay_cancel` (только с правом на табель всех).
  */
 event: string, author: string, 
 /**

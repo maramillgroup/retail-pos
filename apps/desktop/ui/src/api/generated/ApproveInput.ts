@@ -10,4 +10,4 @@ export type ApproveInput = { check_id: string,
 /**
  * `discount` — ручная скидка, `no_stock` — продажа без остатка.
  */
-kind: string, lines: Array<CartLineInput>, confirmation: Confirmation, };
+kind: string, lines: Array<CartLineInput>, confirmation: Confirmation, order_id: string | null, };

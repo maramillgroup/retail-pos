@@ -20,4 +20,6 @@
   пары — `delivery_to_cogs`, неделимый остаток — `delivery_residual`.
 - Прибыль считает `domain::pnl`. Закрытый месяц показывается из `month_closings.pnl_snapshot`; документы и расходы этого
   месяца не меняются.
+- Валовая прибыль за любые дни — `services::gross`: ею пользуются «Главная» и «Аналитика» (ADR-0071).
+- Выплату зарплаты записывает модуль `staff` через `services::payroll`: расход с `source = 'payroll'`, отменяется там же (ADR-0070).
 - Событий outbox нет. История расхода — `audit_log`, `entity = expenses`.

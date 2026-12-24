@@ -42,7 +42,8 @@ import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
-import { HomeNotify } from "../modules/notify/HomeNotify";
+import { AnalyticsSection } from "../modules/analytics/AnalyticsSection";
+import { Home } from "../modules/analytics/Home";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
@@ -52,7 +53,11 @@ import { setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
-import { scanOpensCard } from "./scan";
+import { AssistantSection } from "../modules/assistant/AssistantSection";
+import { AssistantSettingsPage, ASSISTANT_SETTINGS_HASH } from "../modules/assistant/AssistantSettingsPage";
+import { rememberScreen } from "../modules/assistant/Tickets";
+import { isPlaceLabel, noBarcodeText, scanOpensCard } from "./scan";
+import { listHref } from "./searchModel";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 import { tr } from "../i18n";
 
@@ -323,6 +328,11 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
       })
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) onLock(null);
+        // Товара с таким кодом нет, а это метка места — открыть место, а не заводить товар (замечания 473, 474).
+        else if (e instanceof RequestError && e.status === 404 && isPlaceLabel(code)) {
+          if (["stock.receipt.draft", "stock.receipt.post"].some((p) => me.permissions.includes(p))) window.location.hash = listHref("places", code.toUpperCase());
+          else setToast(noBarcodeText(code, ""));
+        }
         // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
         // Коды «2…» из 13 цифр выдаёт сама программа — товар с таким кодом не создаётся (замечание 115 к b1.6).
         else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft") && !/^2\d{12}$/.test(code)) setUnknownCode(code);
@@ -416,6 +426,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
       live = false;
     };
   }, [ntOpen, ntTab, ntSection, session, ntTick]);
+  // «Технические данные» обращения — экран, с которого пришли в «Помощника» (макет Tickets): только название раздела.
+  useEffect(() => {
+    if (section && section !== "assistant") rememberScreen(titles.get(section) ?? "");
+  });
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
 
   // «Справка» (замечания 31, 74 к b1.2): журнал — на наш сервер, чат — WhatsApp поддержки, если номер задан на сервере.
@@ -703,13 +717,24 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
                 onLock={onLock}
               />
             </SettingsAccess.Provider>
+          ) : hash.startsWith(ASSISTANT_SETTINGS_HASH) && me.permissions.includes("settings.assistant") ? (
+            <SettingsAccess.Provider value={me.permissions}>
+              <AssistantSettingsPage
+                session={session}
+                company={me.permissions.includes("settings.company")}
+                roles={me.permissions.includes("settings.roles")}
+                onLock={onLock}
+              />
+            </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "money" ? (
             <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
+          ) : section === "assistant" ? (
+            <AssistantSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "sales" ? (
-            <SalesSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
-          ) : section === "staff" && me.permissions.includes("staff.view") ? (
+            <SalesSection session={session} me={me} hash={hash} onLock={onLock} />
+          ) : section === "staff" ? (
             <StaffSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text={tr("app.no_sections")} />
@@ -720,15 +745,12 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
           ) : section === "pos" ? (
             <PosSection session={session} me={me} onLock={onLock} />
           ) : section === "home" ? (
-            <>
-              <HomeNotify session={session} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
-              <div className="uk-card">
-                <EmptyState text={SECTION_PLAN.home} />
-              </div>
-            </>
+            <Home session={session} permissions={me.permissions} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
+          ) : section === "analytics" ? (
+            <AnalyticsSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : (
             <div className="uk-card">
-              <EmptyState text={section === "staff" ? tr("app.timesheet_placeholder") : SECTION_PLAN[section]} />
+              <EmptyState text={SECTION_PLAN[section]} />
             </div>
           )}
           </Fragment>

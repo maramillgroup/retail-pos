@@ -27,6 +27,7 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
         .into_iter()
         .map(|b| (b.sku_id, b.qty))
         .collect();
+    let reserved = ledger::reserved(&mut tx, store, &skus, None).await?;
     // Последняя закупочная и средняя себестоимость остатка — по праву (ADR-0022 п. 4, замечание 7 к b1.2).
     let (costs, last): (HashMap<Uuid, i64>, HashMap<Uuid, i64>) = if ctx.granted.has(Permission::StockProductsViewCost)
     {
@@ -47,6 +48,7 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
                 .into_iter()
                 .map(|s| StockSku {
                     qty: qty.get(&s.sku_id).copied().unwrap_or(0),
+                    reserved: reserved.get(&s.sku_id).copied().unwrap_or(0),
                     sku_id: s.sku_id,
                     size_value_id: s.size_value_id,
                     size_label: s.size_label,

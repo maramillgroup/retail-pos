@@ -37,6 +37,10 @@ jobs:
       - name: Токена Telegram-бота нет в репозитории
         if: success() || failure()
         run: "! git grep -nIE '[0-9]{8,10}:[A-Za-z0-9_-]{35}' -- ."
+      # Ключи служб ИИ — там же (ADR-0069): Claude — sk-ant-…, Yandex Cloud — AQVN….
+      - name: Ключей ИИ нет в репозитории
+        if: success() || failure()
+        run: "! git grep -nIE 'sk-ant-[A-Za-z0-9_-]{20}|AQVN[A-Za-z0-9_-]{30}' -- ."
       # Новые уязвимости ловятся сразу, без страницы Dependabot: критичные, высокие и без уровня (.cargo/audit.toml).
       - name: Уязвимости Rust (cargo audit — сервер и приложение ПК)
         if: success() || failure()
@@ -53,20 +57,12 @@ jobs:
   server-test:
     name: Сервер — тесты и покрытие domain
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_OWNER_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/postgres
       TEST_APP_DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
       - name: Роли PostgreSQL (infra/db/roles.sql)
         env:
           PGPASSWORD: postgres
@@ -112,15 +108,6 @@ jobs:
   e2e:
     name: Сквозные тесты — действия, без снимков (Playwright)
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       MIGRATE_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/retail_e2e
       DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_e2e
@@ -131,6 +118,7 @@ jobs:
       VITE_API_BASE: http://127.0.0.1:8080
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
 
       - name: База и роли
         env:

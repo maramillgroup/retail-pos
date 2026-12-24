@@ -5,10 +5,11 @@
 //! каналам роли и тихим часам сотрудника. В тексте — только заголовок и строка уведомления, телефоны маскируются.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use contracts::notify::TelegramCode;
+use platform::http::BoxFuture;
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -84,6 +85,13 @@ impl Telegram {
         }
     }
 
+    /// Вызов Bot API для других модулей (обращения в поддержку, ADR-0069).
+    pub async fn request(&self, method: &str, body: &Value) -> AppResult<Value> {
+        self.call(method, body)
+            .await
+            .map_err(|e| AppError::Internal(format!("telegram {method}: {e:?}")))
+    }
+
     async fn send(&self, chat: i64, text: &str) -> Result<(), CallError> {
         self.call("sendMessage", &json!({ "chat_id": chat, "text": text }))
             .await
@@ -99,8 +107,12 @@ enum CallError {
     Rejected(u16),
 }
 
+/// Кто ещё разбирает сообщения бота, раньше кодов привязки: `true` — сообщение его. Опрашивать Telegram может только
+/// один получатель, поэтому другие модули подключаются сюда.
+pub type Hook = Arc<dyn for<'a> Fn(&'a Db, &'a Telegram, &'a Value) -> BoxFuture<'a, AppResult<bool>> + Send + Sync>;
+
 /// Запуск на сервере учёта: имя бота, приём кодов привязки, отправка уведомлений.
-pub fn start(db: Db, tg: Telegram) {
+pub fn start(db: Db, tg: Telegram, hook: Option<Hook>) {
     tokio::spawn(async move {
         match tg.call("getMe", &json!({})).await {
             Ok(me) => {
@@ -114,7 +126,7 @@ pub fn start(db: Db, tg: Telegram) {
         tokio::spawn(async move {
             let mut offset = 0_i64;
             loop {
-                if let Err(e) = poll_once(&poll_db, &poll_tg, &mut offset, 25).await {
+                if let Err(e) = poll_with(&poll_db, &poll_tg, &mut offset, 25, hook.as_ref()).await {
                     tracing::warn!(error = %e, "telegram: сообщения боту не получены");
                     tokio::time::sleep(Duration::from_secs(10)).await;
                 }
@@ -199,16 +211,30 @@ pub async fn bind(db: &Db, code: &str, chat: i64, name: &str) -> AppResult<Optio
 
 /// Сообщения боту: код привязки (`/start 482913` или просто `482913`) — привязка и ответ.
 pub async fn poll_once(db: &Db, tg: &Telegram, offset: &mut i64, wait: u64) -> AppResult<()> {
+    poll_with(db, tg, offset, wait, None).await
+}
+
+pub async fn poll_with(db: &Db, tg: &Telegram, offset: &mut i64, wait: u64, hook: Option<&Hook>) -> AppResult<()> {
     let updates = tg
         .call(
             "getUpdates",
-            &json!({ "offset": *offset, "timeout": wait, "allowed_updates": ["message"] }),
+            &json!({ "offset": *offset, "timeout": wait, "allowed_updates": ["message", "callback_query"] }),
         )
         .await
         .map_err(|e| AppError::Internal(format!("telegram getUpdates: {e:?}")))?;
     for u in updates.as_array().into_iter().flatten() {
         if let Some(id) = u.get("update_id").and_then(Value::as_i64) {
             *offset = (*offset).max(id + 1);
+        }
+        if let Some(hook) = hook {
+            match hook(db, tg, u).await {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "telegram: сообщение не обработано");
+                    continue;
+                }
+            }
         }
         let Some(msg) = u.get("message") else { continue };
         let Some(chat) = msg.pointer("/chat/id").and_then(Value::as_i64) else {

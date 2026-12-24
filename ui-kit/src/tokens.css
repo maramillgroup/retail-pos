@@ -68,11 +68,15 @@
   --paper-text-9: 9px;
   --paper-text-11: 11px;
   --paper-text-13: 13px;
+  --paper-poster-a4: 15px;
+  --paper-poster-a5: 10.5px;
   /* Печать (§8.2; решение заказчика к b1.7): шрифты, размеры и цифры одной ширины — для листов, PDF, этикеток и меток. */
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
   --print-digits: tabular-nums;
   --print-text: 9pt;
   --print-table: 8pt;
+  --print-poster-a4: 16pt;
+  --print-poster-a5: 11pt;
   --print-place-s: 22pt;
   --print-place-l: 36pt;
   /* Этикетка — в мм, как в превью макета (ADR-0025). */

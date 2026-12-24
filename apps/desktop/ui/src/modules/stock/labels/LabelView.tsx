@@ -17,7 +17,7 @@ export function LabelView({
   storeName,
   frame = false,
 }: {
-  item: LabelItem;
+  item: LabelItem & { promo_price?: number };
   kind: LabelKind;
   fields: LabelField[];
   mode: PriceMode;
@@ -29,7 +29,11 @@ export function LabelView({
   const season = SEASONS.find(([k]) => k === item.season)?.[1].toLowerCase() ?? "";
   const meta = [on("sku") ? tr("common.article_short", { article: item.article }) : "", on("color") ? (item.color ?? "") : "", on("season") ? season : ""].filter(Boolean).join(" · ");
   // «Цена по акции»: «было» из переоценки — старая цена зачёркнута; нет «было» — обычная цена (ADR-0025 п. 3).
-  const showOld = mode === "sale" && item.old_price !== null && item.old_price !== item.price;
+  // Действует акция — цена по ней, зачёркнута обычная (ADR-0065).
+  const promo = mode === "sale" ? item.promo_price : undefined;
+  const price = promo ?? item.price;
+  const old = promo !== undefined ? item.price : mode === "sale" ? item.old_price : null;
+  const showOld = old !== null && old !== price;
   const showPrice = mode !== "none";
   const cls = ["uk-lbl", `uk-lbl--${kind.key}`, frame ? "uk-lbl--frame" : "", kind.vertical ? "uk-lbl--vertical" : ""].filter(Boolean).join(" ");
   return (
@@ -44,8 +48,8 @@ export function LabelView({
         {on("place") && item.location_code && <span className="uk-lbl__place">{item.location_code}</span>}
         {showPrice && (
           <span className="uk-lbl__prices">
-            {showOld && <s className="uk-lbl__old">{formatMoney(item.old_price ?? 0)}</s>}
-            <span className={kind.price === "big" ? "uk-lbl__price uk-lbl__price--big" : "uk-lbl__price"}>{formatMoney(item.price)}</span>
+            {showOld && <s className="uk-lbl__old">{formatMoney(old)}</s>}
+            <span className={kind.price === "big" ? "uk-lbl__price uk-lbl__price--big" : "uk-lbl__price"}>{formatMoney(price)}</span>
           </span>
         )}
       </div>

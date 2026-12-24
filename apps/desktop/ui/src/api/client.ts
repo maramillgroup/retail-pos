@@ -2,7 +2,46 @@
 import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import { withForms, withSecurity, type ServerMe } from "./older";
+import type { Customer } from "./generated/Customer";
+import type { CustomerErase } from "./generated/CustomerErase";
+import type { CustomerFound } from "./generated/CustomerFound";
+import type { CustomerInput } from "./generated/CustomerInput";
+import type { CustomerList } from "./generated/CustomerList";
+import type { CustomerPurchase } from "./generated/CustomerPurchase";
+import type { CustomerEvent } from "./generated/CustomerEvent";
+import type { CustomerQuery } from "./generated/CustomerQuery";
+import type { CustomerScale } from "./generated/CustomerScale";
+import type { CustomerSettings } from "./generated/CustomerSettings";
+import type { CustomerSettingsView } from "./generated/CustomerSettingsView";
+import type { CustomerSize } from "./generated/CustomerSize";
+import type { CustomerView } from "./generated/CustomerView";
+import type { CheckOrder } from "./generated/CheckOrder";
+import type { OrderCancelInput } from "./generated/OrderCancelInput";
+import type { OrderGoods } from "./generated/OrderGoods";
+import type { OrderInput } from "./generated/OrderInput";
+import type { OrderLineView } from "./generated/OrderLineView";
+import type { OrderPaidInput } from "./generated/OrderPaidInput";
+import type { OrderPick } from "./generated/OrderPick";
+import type { OrderQuery } from "./generated/OrderQuery";
+import type { OrderQuote } from "./generated/OrderQuote";
+import type { OrderQuoteInput } from "./generated/OrderQuoteInput";
+import type { OrderRow } from "./generated/OrderRow";
+import type { OrderStatusInput } from "./generated/OrderStatusInput";
+import type { OrderView } from "./generated/OrderView";
+import type { FormField } from "./generated/FormField";
+import type { SignupInvite } from "./generated/SignupInvite";
 import type { ApiError } from "./generated/ApiError";
+import type { CashPayees } from "./generated/CashPayees";
+import type { PayEntry } from "./generated/PayEntry";
+import type { PayInput } from "./generated/PayInput";
+import type { PayLine } from "./generated/PayLine";
+import type { PayScheme } from "./generated/PayScheme";
+import type { PayrollReopen } from "./generated/PayrollReopen";
+import type { Timesheet } from "./generated/Timesheet";
+import type { TimesheetDay } from "./generated/TimesheetDay";
+import type { TimesheetDayView } from "./generated/TimesheetDayView";
+import type { TimesheetFixInput } from "./generated/TimesheetFixInput";
+import type { TimesheetRow } from "./generated/TimesheetRow";
 import type { NumberSettings } from "./generated/NumberSettings";
 import type { OutputInput } from "./generated/OutputInput";
 import type { PrintSettings } from "./generated/PrintSettings";
@@ -38,6 +77,16 @@ import type { ProductList } from "./generated/ProductList";
 import type { PosState } from "./generated/PosState";
 import type { ShiftView } from "./generated/ShiftView";
 import type { StaffOnShift } from "./generated/StaffOnShift";
+import type { PromoInput } from "./generated/PromoInput";
+import type { PromoKind } from "./generated/PromoKind";
+import type { PromoRow } from "./generated/PromoRow";
+import type { PromoView } from "./generated/PromoView";
+import type { PromoEvent } from "./generated/PromoEvent";
+import type { PromoGoods } from "./generated/PromoGoods";
+import type { PromoPreview } from "./generated/PromoPreview";
+import type { PromoPrice } from "./generated/PromoPrice";
+import type { PromoSales } from "./generated/PromoSales";
+import type { PromoSalesView } from "./generated/PromoSalesView";
 import type { QuoteView } from "./generated/QuoteView";
 import type { CartLineView } from "./generated/CartLineView";
 import type { Shortage } from "./generated/Shortage";
@@ -75,6 +124,22 @@ import type { ExpenseReceipt } from "./generated/ExpenseReceipt";
 import type { ExpenseRow } from "./generated/ExpenseRow";
 import type { ExpenseView } from "./generated/ExpenseView";
 import type { PlanMonth } from "./generated/PlanMonth";
+import type { AnalyticsQuery } from "./generated/AnalyticsQuery";
+import type { GoodsReport } from "./generated/GoodsReport";
+import type { GoodsRow } from "./generated/GoodsRow";
+import type { HomeEvent } from "./generated/HomeEvent";
+import type { HomeView } from "./generated/HomeView";
+import type { IdleRow } from "./generated/IdleRow";
+import type { Metric } from "./generated/Metric";
+import type { OverviewReport } from "./generated/OverviewReport";
+import type { SalesKpi } from "./generated/SalesKpi";
+import type { SellerRow } from "./generated/SellerRow";
+import type { SellersReport } from "./generated/SellersReport";
+import type { ShareRow } from "./generated/ShareRow";
+import type { SizesReport } from "./generated/SizesReport";
+import type { Span } from "./generated/Span";
+import type { StockReport } from "./generated/StockReport";
+import type { ChartPoint } from "./generated/ChartPoint";
 import type { ProfitMonth } from "./generated/ProfitMonth";
 import type { ProfitReport } from "./generated/ProfitReport";
 import type { CashMove } from "./generated/CashMove";
@@ -167,10 +232,84 @@ import type { InventorySheetRow } from "./generated/InventorySheetRow";
 import type { InventoryStart } from "./generated/InventoryStart";
 import type { InventoryTurn } from "./generated/InventoryTurn";
 import type { InventoryView } from "./generated/InventoryView";
+import type { AiDialogEdit } from "./generated/AiDialogEdit";
+import type { AiDialogRow } from "./generated/AiDialogRow";
+import type { AiDialogView } from "./generated/AiDialogView";
+import type { AiFile } from "./generated/AiFile";
+import type { AiMessageInput } from "./generated/AiMessageInput";
+import type { AiMessageView } from "./generated/AiMessageView";
+import type { AiSource } from "./generated/AiSource";
+import type { AssistantSettings } from "./generated/AssistantSettings";
+import type { AssistantSettingsView } from "./generated/AssistantSettingsView";
+import type { AssistantState } from "./generated/AssistantState";
+import type { KbArticle } from "./generated/KbArticle";
+import type { KbArticleInput } from "./generated/KbArticleInput";
+import type { KbList } from "./generated/KbList";
+import type { NewTicket } from "./generated/NewTicket";
+import type { SpeechText } from "./generated/SpeechText";
+import type { TicketFilter } from "./generated/TicketFilter";
+import type { TicketList } from "./generated/TicketList";
+import type { TicketReply } from "./generated/TicketReply";
+import type { TicketRow } from "./generated/TicketRow";
+import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
 export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
+  AiDialogRow,
+  AiDialogView,
+  AiFile,
+  AiMessageView,
+  AiSource,
+  AssistantSettings,
+  AssistantSettingsView,
+  AssistantState,
+  KbArticle,
+  KbArticleInput,
+  KbList,
+  NewTicket,
+  TicketFilter,
+  TicketList,
+  TicketRow,
+  TicketView,
+  PromoInput,
+  PromoKind,
+  PromoRow,
+  PromoView,
+  PromoEvent,
+  PromoGoods,
+  PromoPreview,
+  PromoPrice,
+  PromoSales,
+  PromoSalesView,
+  Customer,
+  CustomerErase,
+  CustomerFound,
+  CustomerInput,
+  CustomerList,
+  CustomerPurchase,
+  CustomerEvent,
+  CustomerQuery,
+  CustomerScale,
+  CustomerSettings,
+  CustomerSettingsView,
+  CustomerSize,
+  CustomerView,
+  CheckOrder,
+  OrderCancelInput,
+  OrderGoods,
+  OrderInput,
+  OrderLineView,
+  OrderPaidInput,
+  OrderPick,
+  OrderQuery,
+  OrderQuote,
+  OrderQuoteInput,
+  OrderRow,
+  OrderStatusInput,
+  OrderView,
+  FormField,
+  SignupInvite,
   SearchHit,
   SearchResult,
   Employee,
@@ -181,6 +320,14 @@ export type {
   EmployeeEvent,
   EmployeeChange,
   EmployeeInput,
+  CashPayees,
+  PayEntry,
+  PayLine,
+  PayScheme,
+  Timesheet,
+  TimesheetDay,
+  TimesheetDayView,
+  TimesheetRow,
   NewEmployee,
   TemporaryPin,
   StaffConfirm,
@@ -241,6 +388,22 @@ export type {
   ExpenseRow,
   ExpenseView,
   PlanMonth,
+  AnalyticsQuery,
+  GoodsReport,
+  GoodsRow,
+  HomeEvent,
+  HomeView,
+  IdleRow,
+  Metric,
+  OverviewReport,
+  SalesKpi,
+  SellerRow,
+  SellersReport,
+  ShareRow,
+  SizesReport,
+  Span,
+  StockReport,
+  ChartPoint,
   ProfitMonth,
   ProfitReport,
   StaffPerson,
@@ -395,10 +558,42 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
   return data as T;
 }
 
+/** Файл телом запроса: фото, PDF, Excel, запись голоса. */
+async function sendBytes<T>(session: string, path: string, body: Blob, type: string): Promise<T> {
+  let resp: Response;
+  try {
+    resp = await fetch(`${base}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": type },
+      body,
+    });
+  } catch {
+    throw new RequestError(0, "offline", tr("app.offline_check_internet"));
+  }
+  const text = await resp.text();
+  // Файл больше предела сервер отклоняет сам, без кода и текста ошибки.
+  if (resp.status === 413) throw new RequestError(413, "error", tr("app.file_over_2mb"));
+  const data: unknown = text ? JSON.parse(text) : null;
+  if (!resp.ok) {
+    const e = (data ?? {}) as Partial<ApiError>;
+    throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
+  }
+  return data as T;
+}
+
 /** Последние ответы чтения — только в памяти, на время работы программы; у каждого сотрудника свои. */
 const lastGet = new Map<string, unknown>();
 const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ?? ""} ${path}`;
 const basePath = (path: string) => `${path.split("?")[0]}?*`;
+
+/** Вкладка «Аналитики» → её отчёт. */
+export interface AnalyticsReports {
+  overview: OverviewReport;
+  goods: GoodsReport;
+  stock: StockReport;
+  sizes: SizesReport;
+  sellers: SellersReport;
+}
 
 /** Запрос с файлом в теле или в ответе: копии магазина и выгрузка в Excel. */
 async function transfer(path: string, session: string, body: BodyInit, type: string): Promise<Response> {
@@ -490,6 +685,13 @@ export const api = {
     request<ProfitReport>("POST", `/money/months/${month}/close`, { session }, { confirmation }),
   reopenMonth: (session: string, month: string, reason: string, confirmation: Confirmation) =>
     request<ProfitReport>("POST", `/money/months/${month}/reopen`, { session }, { reason, confirmation }),
+  /** «Главная» (ТЗ §9.2; ADR-0071): блоки по роли и правам. */
+  home: (session: string, period: "day" | "week" | "month") => request<HomeView>("GET", `/home?period=${period}`, { session }),
+  /** Отчёты «Аналитики» (ТЗ §9.6). */
+  analytics: <K extends keyof AnalyticsReports>(session: string, report: K, q: Partial<AnalyticsQuery>) => {
+    const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
+    return request<AnalyticsReports[K]>("GET", `/analytics/${report}?${p.toString()}`, { session });
+  },
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   /** «Деньги › Касса» — смены (замечания 274 / 324). */
@@ -602,16 +804,26 @@ export const api = {
   },
   setShiftZ: (session: string, shiftId: string, z: { z_sum: number | null; z_number: string | null }) =>
     request<ShiftReport>("POST", `/pos/shifts/${shiftId}/z`, { session }, z),
-  searchChecks: (session: string, q: { number: number | null; date: string | null }) => {
-    const p = [q.number != null ? `number=${q.number}` : "", q.date ? `date=${q.date}` : ""].filter(Boolean).join("&");
+  searchChecks: (session: string, q: { number: number | null; date: string | null; phone: string | null }) => {
+    const p = [q.number != null ? `number=${q.number}` : "", q.date ? `date=${q.date}` : "", q.phone ? `phone=${encodeURIComponent(q.phone)}` : ""].filter(Boolean).join("&");
     return request<CheckSummary[]>("GET", `/pos/checks/search${p ? `?${p}` : ""}`, { session });
   },
   checkByCode: (session: string, code: string) => request<CheckView>("GET", `/pos/checks/by-code/${encodeURIComponent(code)}`, { session }),
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
   addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
   endStaff: (session: string, userId: string) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, {}),
-  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null } = {}) =>
-    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null }),
+  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean; order_id?: string | null } = {}) =>
+    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false, order_id: pay.order_id ?? null }),
+  /** Акции (ТЗ §9.3; ADR-0065); продажи по акциям — касса. */
+  promos: (session: string) => request<PromoRow[]>("GET", "/sales/promos", { session }),
+  promo: (session: string, id: string) => request<PromoView>("GET", `/sales/promos/${id}`, { session }),
+  createPromo: (session: string, body: PromoInput) => request<PromoView>("POST", "/sales/promos", { session }, body),
+  updatePromo: (session: string, id: string, body: PromoInput) => request<PromoView>("POST", `/sales/promos/${id}`, { session }, body),
+  previewPromo: (session: string, body: PromoInput) => request<PromoPreview>("POST", "/sales/promos/preview", { session }, body),
+  finishPromo: (session: string, id: string, confirmation: Confirmation) => request<PromoView>("POST", `/sales/promos/${id}/finish`, { session }, { confirmation }),
+  promoPrices: (session: string, products: string[]) => request<PromoPrice[]>("POST", "/sales/promo-prices", { session }, { products }),
+  promoSales: (session: string) => request<PromoSales[]>("GET", "/pos/promos", { session }),
+  promoSalesOf: (session: string, id: string) => request<PromoSalesView>("GET", `/pos/promos/${id}`, { session }),
   setFiscal: (session: string, id: string, fiscalNumber: string | null) =>
     request<CheckView>("POST", `/pos/checks/${id}/fiscal`, { session }, { fiscal_number: fiscalNumber }),
   /** Ручная скидка или продажа без остатка: бейдж или PIN-код и право проверяет сервер до применения (ADR-0054). */
@@ -626,6 +838,8 @@ export const api = {
   /** Сколько и чем вернуть — до подтверждения (замечание 417). */
   quoteReturn: (session: string, body: ReturnQuoteInput) => request<ReturnQuote>("POST", "/pos/returns/quote", { session }, body),
   returnCheck: (session: string, body: ReturnInput) => request<CheckView>("POST", "/pos/returns", { session }, body),
+  /** Причины изъятия, у которых выбирают сотрудника, и сотрудники (ADR-0070). */
+  cashPayees: (session: string) => request<CashPayees>("GET", "/pos/cash-ops/payees", { session }),
   cashOp: (session: string, body: CashOpInput) => request<PosState>("POST", "/pos/cash-ops", { session }, body),
   /** Итоги выбранных товаров при тех же фильтрах — считает сервер (замечание 227). */
   productTotals: (session: string, f: Partial<ProductFilter>, ids: string[]) => {
@@ -658,6 +872,20 @@ export const api = {
   disablePlace: (session: string, id: string) => request<undefined>("POST", `/catalog/locations/${id}/disable`, { session }, {}),
   placeLabelsPrinted: (session: string, ids: string[]) => request<undefined>("POST", "/catalog/locations/labels-printed", { session }, { ids }),
   // Персонал (ADR-0050): временный PIN-код и новые бейджи сервер отдаёт один раз.
+  /** «Табель и зарплата» (ТЗ §9.7; ADR-0070); месяц «ГГГГ-ММ», пусто — текущий. */
+  timesheet: (session: string, month: string) => request<Timesheet>("GET", `/staff/timesheet${month ? `?month=${month}` : ""}`, { session }),
+  timesheetDay: (session: string, user: string, day: string) => request<TimesheetDayView>("GET", `/staff/timesheet/${user}/${day}`, { session }),
+  fixTimesheetDay: (session: string, user: string, day: string, body: TimesheetFixInput) => request<undefined>("POST", `/staff/timesheet/${user}/${day}`, { session }, body),
+  savePayScheme: (session: string, user: string, body: PayScheme) => request<undefined>("POST", `/staff/employees/${user}/schemes`, { session }, body),
+  deletePayScheme: (session: string, user: string, id: string) => request<undefined>("POST", `/staff/employees/${user}/schemes/${id}/delete`, { session }, {}),
+  /** Выплата, премия или удержание. */
+  payEntry: (session: string, body: PayInput) => request<undefined>("POST", "/staff/payroll/entries", { session }, body),
+  cancelPayEntry: (session: string, id: string, confirmation: Confirmation) =>
+    request<undefined>("POST", `/staff/payroll/entries/${id}/cancel`, { session }, { confirmation } satisfies StaffConfirm),
+  closePayroll: (session: string, month: string, confirmation: Confirmation) =>
+    request<Timesheet>("POST", `/staff/payroll/months/${month}/close`, { session }, { confirmation } satisfies StaffConfirm),
+  reopenPayroll: (session: string, month: string, reason: string, confirmation: Confirmation) =>
+    request<Timesheet>("POST", `/staff/payroll/months/${month}/reopen`, { session }, { reason, confirmation } satisfies PayrollReopen),
   employees: (session: string) => request<EmployeeList>("GET", "/staff/employees", { session }),
   employee: (session: string, id: string) => request<EmployeeView>("GET", `/staff/employees/${id}`, { session }),
   createEmployee: (session: string, body: EmployeeInput) => request<NewEmployee>("POST", "/staff/employees", { session }, body),
@@ -668,6 +896,37 @@ export const api = {
   openAccess: (session: string, id: string, confirmation: Confirmation) =>
     request<TemporaryPin>("POST", `/staff/employees/${id}/open`, { session }, { confirmation } satisfies StaffConfirm),
   issueBadges: (session: string, body: BadgesRequest) => request<Badge[]>("POST", "/staff/badges", { session }, body),
+  // Покупатели (ADR-0066): список, карточка, поиск на кассе, приглашение и настройки.
+  customers: (session: string, q: Partial<CustomerQuery> = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
+    const qs = p.toString();
+    return request<CustomerList>("GET", `/sales/customers${qs ? `?${qs}` : ""}`, { session });
+  },
+  customer: (session: string, id: string) => request<CustomerView>("GET", `/sales/customers/${id}`, { session }),
+  updateCustomer: (session: string, id: string, body: CustomerInput) => request<undefined>("POST", `/sales/customers/${id}`, { session }, body),
+  eraseCustomer: (session: string, id: string, confirmation: Confirmation) =>
+    request<undefined>("POST", `/sales/customers/${id}/erase`, { session }, { confirmation } satisfies CustomerErase),
+  findCustomers: (session: string, phone: string) => request<CustomerFound[]>("GET", `/sales/customers/find?phone=${encodeURIComponent(phone)}`, { session }),
+  foundCustomer: (session: string, id: string) => request<CustomerFound>("GET", `/sales/customers/find/${id}`, { session }),
+  signupInvite: (session: string) => request<SignupInvite>("GET", "/sales/customers/invite", { session }),
+  customerSettings: (session: string) => request<CustomerSettingsView>("GET", "/sales/customers/settings", { session }),
+  saveCustomerSettings: (session: string, body: CustomerSettings) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
+  // Заказы онлайн (ADR-0072).
+  orders: (session: string, q: Partial<OrderQuery> = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+    const qs = p.toString();
+    return request<OrderRow[]>("GET", `/sales/orders${qs ? `?${qs}` : ""}`, { session });
+  },
+  order: (session: string, id: string) => request<OrderView>("GET", `/sales/orders/${id}`, { session }),
+  quoteOrder: (session: string, body: OrderQuoteInput) => request<OrderQuote>("POST", "/sales/orders/quote", { session }, body),
+  createOrder: (session: string, body: OrderInput) => request<OrderView>("POST", "/sales/orders", { session }, body),
+  updateOrder: (session: string, id: string, body: OrderInput) => request<OrderView>("POST", `/sales/orders/${id}`, { session }, body),
+  setOrderStatus: (session: string, id: string, body: OrderStatusInput) => request<OrderView>("POST", `/sales/orders/${id}/status`, { session }, body),
+  pickOrder: (session: string, id: string, body: OrderPick) => request<OrderView>("POST", `/sales/orders/${id}/pick`, { session }, body),
+  setOrderPaid: (session: string, id: string, body: OrderPaidInput) => request<OrderView>("POST", `/sales/orders/${id}/paid`, { session }, body),
+  cancelOrder: (session: string, id: string, body: OrderCancelInput) => request<OrderView>("POST", `/sales/orders/${id}/cancel`, { session }, body),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
   documents: (session: string, kind: DocKind, filter: Partial<DocumentFilter> = {}) => {
@@ -736,45 +995,10 @@ export const api = {
     request<DocumentView>("POST", `/stock/receipts/${id}/products/${productId}`, { session }, body),
 
   /** Фото (ТЗ 9.4): тело — сам файл; ответ — id файла. */
-  uploadFile: async (session: string, file: Blob): Promise<FileRef> => {
-    let resp: Response;
-    try {
-      resp = await fetch(`${base}/api/v1/core/files`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": file.type || "application/octet-stream" },
-        body: file,
-      });
-    } catch {
-      throw new RequestError(0, "offline", tr("app.offline_check_internet"));
-    }
-    const text = await resp.text();
-    const data: unknown = text ? JSON.parse(text) : null;
-    if (!resp.ok) {
-      const e = (data ?? {}) as Partial<ApiError>;
-      throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
-    }
-    return data as FileRef;
-  },
+  uploadFile: (session: string, file: Blob) => sendBytes<FileRef>(session, "/core/files", file, file.type || "application/octet-stream"),
   /** Загрузка прихода из Excel (ADR-0028): файл телом запроса — заголовки, поля по ним и строки как в файле. */
-  importFile: async (session: string, receiptId: string, file: File): Promise<ImportFile> => {
-    let resp: Response;
-    try {
-      resp = await fetch(`${base}/api/v1/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": "application/octet-stream" },
-        body: file,
-      });
-    } catch {
-      throw new RequestError(0, "offline", tr("app.offline_check_internet"));
-    }
-    const text = await resp.text();
-    const data: unknown = text ? JSON.parse(text) : null;
-    if (!resp.ok) {
-      const e = (data ?? {}) as Partial<ApiError>;
-      throw new RequestError(resp.status, e.code ?? "error", resp.status === 413 ? tr("app.file_over_2mb") : (e.message ?? tr("app.server_error_status", { status: resp.status })));
-    }
-    return data as ImportFile;
-  },
+  importFile: (session: string, receiptId: string, file: File) =>
+    sendBytes<ImportFile>(session, `/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, file, "application/octet-stream"),
   importCheck: (session: string, receiptId: string, rows: ImportRowInput[]) =>
     request<ImportCheck>("POST", `/stock/receipts/${receiptId}/import/check`, { session }, { rows }),
   importApply: (session: string, receiptId: string, body: ImportApplyInput) =>
@@ -785,4 +1009,44 @@ export const api = {
     if (!resp.ok) throw new RequestError(resp.status, "error", tr("common.photo_not_loaded"));
     return URL.createObjectURL(await resp.blob());
   },
+
+  /** Содержимое файла — для «Сохранить». */
+  fileBytes: async (session: string, id: string): Promise<Uint8Array> => {
+    const resp = await fetch(`${base}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });
+    if (!resp.ok) throw new RequestError(resp.status, "error", tr("app.server_error_status", { status: resp.status }));
+    return new Uint8Array(await resp.arrayBuffer());
+  },
+  /** Помощник (ТЗ §9.8; ADR-0069): диалоги, вложения, голос. */
+  assistant: (session: string) => request<AssistantState>("GET", "/assistant/state", { session }),
+  aiDialogs: (session: string, q: string) => request<AiDialogRow[]>("GET", `/assistant/dialogs${q ? `?q=${encodeURIComponent(q)}` : ""}`, { session }),
+  aiDialog: (session: string, id: string) => request<AiDialogView>("GET", `/assistant/dialogs/${id}`, { session }),
+  newAiDialog: (session: string, kind: "chat" | "receipt") => request<AiDialogView>("POST", "/assistant/dialogs", { session }, { kind }),
+  editAiDialog: (session: string, id: string, edit: AiDialogEdit) => request<undefined>("POST", `/assistant/dialogs/${id}`, { session }, edit),
+  deleteAiDialog: (session: string, id: string) => request<undefined>("POST", `/assistant/dialogs/${id}/delete`, { session }, {}),
+  askAssistant: (session: string, id: string, body: AiMessageInput) => request<AiDialogView>("POST", `/assistant/dialogs/${id}/messages`, { session }, body),
+  rateAnswer: (session: string, id: string, rating: number | null) => request<undefined>("POST", `/assistant/messages/${id}/rating`, { session }, { rating }),
+  /** Файл к сообщению или обращению: фото или PDF до 2 МБ. */
+  attachFile: (session: string, file: Blob, name: string) => sendBytes<AiFile>(session, `/assistant/files?q=${encodeURIComponent(name)}`, file, file.type),
+  speechText: (session: string, wav: Blob) => sendBytes<SpeechText>(session, "/assistant/speech", wav, "audio/wav"),
+  /** База знаний. */
+  kb: (session: string, q: string) => request<KbList>("GET", `/assistant/kb${q ? `?q=${encodeURIComponent(q)}` : ""}`, { session }),
+  kbArticle: (session: string, key: string) => request<KbArticle>("GET", `/assistant/kb/${key}`, { session }),
+  saveKbArticle: (session: string, key: string | null, body: KbArticleInput) => request<KbArticle>("POST", `/assistant/kb${key ? `/${key}` : ""}`, { session }, body),
+  /** Своя статья удаляется, изменённая статья программы — возвращается к исходной. */
+  deleteKbArticle: (session: string, key: string) => request<undefined>("POST", `/assistant/kb/${key}/delete`, { session }, {}),
+  voteKbArticle: (session: string, key: string, helpful: boolean | null) => request<undefined>("POST", `/assistant/kb/${key}/vote`, { session }, { helpful }),
+  /** Обращения в поддержку. */
+  tickets: (session: string, f: TicketFilter) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v));
+    const qs = p.toString();
+    return request<TicketList>("GET", `/assistant/tickets${qs ? `?${qs}` : ""}`, { session });
+  },
+  ticket: (session: string, id: string) => request<TicketView>("GET", `/assistant/tickets/${id}`, { session }),
+  newTicket: (session: string, body: NewTicket) => request<TicketView>("POST", "/assistant/tickets", { session }, body),
+  replyTicket: (session: string, id: string, body: TicketReply) => request<TicketView>("POST", `/assistant/tickets/${id}/messages`, { session }, body),
+  assistantSettings: (session: string) => request<AssistantSettingsView>("GET", "/assistant/settings", { session }),
+  saveAssistantSettings: (session: string, body: AssistantSettings) => request<undefined>("POST", "/assistant/settings", { session }, body),
+  /** Сомнительные строки прихода из накладной проверены — подсветка снимается. */
+  linesChecked: (session: string, id: string, skuIds: string[]) => request<DocumentView>("POST", `/stock/receipts/${id}/checked`, { session }, { sku_ids: skuIds }),
 };

@@ -51,7 +51,7 @@ export class ScanBuffer {
  * Слушает сканер на всём окне; поля ввода не перехватываются. `accept` — берёт ли этот обработчик код: если нет, скан не перехватывается и достаётся другим (общий сканер окна
  * уступает сканерам документов, этикеток и окон подтверждения). `minLength` — самый короткий код: метка места «LA2» — 3 знака.
  */
-export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean, minLength = 4) {
+export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean, minLength = 3) {
   const take = useRef(accept);
   take.current = accept;
   const cb = useRef(onScan);

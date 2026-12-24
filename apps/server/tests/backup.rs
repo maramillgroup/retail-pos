@@ -76,6 +76,27 @@ async fn shop() -> Shop {
     let (tenant, owner, seller) = (s.tenant_id, o.user_id, who(RoleCode::Seller).user_id);
     let pin = filled.owner_pin;
     let auth = login(&app, &device, owner, &pin).await;
+    // Акция на один товар; начнётся нескоро, чтобы не менять цены в чеках.
+    let product: Uuid = sqlx::query_scalar("SELECT id FROM products WHERE tenant_id = $1 ORDER BY article LIMIT 1")
+        .bind(tenant)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let promo = json!({ "name": "Весна", "kind": "percent", "percent_bp": 1250, "money": null, "check_from": null,
+        "window_days": null, "signup_days": null, "starts_on": "2099-03-01", "ends_on": null, "all_products": false,
+        "products": [product], "version": null });
+    let made = post(&app, &auth, "sales/promos", promo).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    // Заказ онлайн покупателя Айжан.
+    let sku: Uuid = sqlx::query_scalar("SELECT sku_id FROM stock_balances WHERE tenant_id = $1 AND qty > 0 LIMIT 1")
+        .bind(tenant)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let order = json!({ "id": Uuid::now_v7(), "version": null, "channel": "phone", "contact_name": "Айжан", "contact_phone": "+77000000001", "delivery": "pickup",
+        "address": null, "comment": "Позвонить вечером", "paid": false, "lines": [{ "sku_id": sku, "qty": 1 }] });
+    let made = post(&app, &auth, "sales/orders", order).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
     Shop {
         t,
         dir,
@@ -202,6 +223,9 @@ async fn spoil(s: &Shop) {
         "UPDATE stock_balances SET qty = 99 WHERE tenant_id = $1",
         "DELETE FROM price_history WHERE tenant_id = $1",
         "DELETE FROM batch_deliveries WHERE tenant_id = $1",
+        "DELETE FROM payroll_entries WHERE tenant_id = $1",
+        "DELETE FROM pay_schemes WHERE tenant_id = $1",
+        "DELETE FROM timesheet_days WHERE tenant_id = $1",
         "DELETE FROM expenses WHERE tenant_id = $1",
         "UPDATE tenants SET name = 'Другое имя', status = 'suspended' WHERE id = $1",
         "INSERT INTO roles (id, tenant_id, code, name, home_blocks) SELECT gen_random_uuid(), $1, 'custom', 'Лишняя роль', '{}'",
@@ -263,6 +287,38 @@ async fn shop_is_restored_exactly_and_numbers_do_not_go_back() {
     }
     let e = s.post("money/expenses", expense).await;
     assert!(e.status.is_success(), "{:?}", e.body);
+
+    // Зарплата: схема, исправленный день и выплата, связанная с расходом.
+    let user: Uuid = sqlx::query_scalar(
+        "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.tenant_id = $1 AND r.code = 'seller' LIMIT 1",
+    )
+    .bind(s.tenant)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    let mut pay = s.confirm();
+    for (k, v) in [
+        ("id", json!(Uuid::now_v7())),
+        ("user_id", json!(user)),
+        ("month", json!(today.format("%Y-%m").to_string())),
+        ("kind", json!("pay")),
+        ("amount", json!(100_000)),
+        ("method", json!("bank")),
+    ] {
+        pay[k] = v;
+    }
+    let mut day = s.confirm();
+    day["fix"] = json!({ "kind": "sick", "reason": "справка" });
+    let scheme = json!({ "id": Uuid::now_v7(), "valid_from": today, "shift_rate": 500_000, "percent_base": "own",
+                         "goods_categories": [] });
+    for (path, body) in [
+        (format!("staff/employees/{user}/schemes"), scheme),
+        (format!("staff/timesheet/{user}/{today}"), day),
+        ("staff/payroll/entries".to_owned(), pay),
+    ] {
+        let r = s.post(&path, body).await;
+        assert!(r.status.is_success(), "{path}: {:?}", r.body);
+    }
 
     let was = all_rows(&s.t.owner, s.tenant).await;
     let id = s.create().await;
@@ -339,6 +395,79 @@ const PNG: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8,
     6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89,
 ];
+
+/// Восстановление из более старой копии не возвращает данные, удалённые по просьбе покупателя, и не теряет покупателя,
+/// который зарегистрировался после копии (ADR-0066).
+#[tokio::test]
+async fn erased_customer_does_not_come_back_from_a_copy() {
+    let s = shop().await;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM customers WHERE tenant_id = $1 AND first_name = 'Айжан'")
+        .bind(s.tenant)
+        .fetch_one(&s.t.owner)
+        .await
+        .unwrap();
+    let copy = s.create().await;
+    // Заказ покупателя отменён после копии, затем данные стёрты: в заказ из копии они тоже не возвращаются.
+    let order: Uuid = sqlx::query_scalar("SELECT id FROM orders WHERE customer_id = $1")
+        .bind(id)
+        .fetch_one(&s.t.owner)
+        .await
+        .unwrap();
+    let reason: Uuid = sqlx::query_scalar(
+        "SELECT id FROM reasons WHERE tenant_id = $1 AND operation = 'order_cancel' ORDER BY id LIMIT 1",
+    )
+    .bind(s.tenant)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    let cancel = json!({ "reason_id": reason, "text": null });
+    let r = s.post(&format!("sales/orders/{order}/cancel"), cancel).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    sqlx::query("UPDATE order_counters SET last = last + 7 WHERE tenant_id = $1")
+        .bind(s.tenant)
+        .execute(&s.t.owner)
+        .await
+        .unwrap();
+    let r = s.post(&format!("sales/customers/{id}/erase"), s.confirm()).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    sqlx::query(
+        "INSERT INTO customers (id, tenant_id, phone, first_name, registered_at, source)
+         VALUES ($1, $2, '+77000000005', 'Новая', now(), 'qr')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(s.tenant)
+    .execute(&s.t.owner)
+    .await
+    .unwrap();
+    let r = s.post(&format!("backup/{copy}/restore"), s.confirm()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let row: (bool, Option<String>, Option<String>, i64) = sqlx::query_as(
+        "SELECT anonymized_at IS NOT NULL, phone, first_name,
+                (SELECT count(*) FROM customer_consents WHERE customer_id = c.id AND (ip IS NOT NULL OR user_agent IS NOT NULL))
+         FROM customers c WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    assert_eq!(row, (true, None, None, 0));
+    let kept: (Option<String>, Option<String>, Option<String>, i32) = sqlx::query_as(
+        "SELECT o.contact_name, o.contact_phone, o.comment, c.last FROM orders o
+         JOIN order_counters c ON c.store_id = o.store_id WHERE o.id = $1",
+    )
+    .bind(order)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        kept,
+        (None, None, None, 8),
+        "данные вернулись в заказ или номера пошли назад"
+    );
+    let others = "SELECT count(*) FROM customers WHERE tenant_id = $1 AND phone IS NOT NULL";
+    assert_eq!(number(&s.t.owner, others, s.tenant).await, 4);
+    s.finish().await;
+}
 
 #[tokio::test]
 async fn downloaded_file_is_encrypted_and_only_own_file_is_accepted() {
@@ -703,6 +832,58 @@ async fn everything_is_exported_to_excel() {
         matches!(receipts[0]["Дата"], calamine::Data::DateTime(_)),
         "{:?}",
         receipts[0]["Дата"]
+    );
+    let customers = sheet(&zip, "Покупатели.xlsx");
+    let aizhan = customers
+        .iter()
+        .find(|r| r["Покупатель"] == calamine::Data::String("Тестова Айжан".into()))
+        .unwrap();
+    let text = |col: &str| aizhan[col].to_string();
+    assert_eq!(
+        (
+            customers.len(),
+            text("Телефон"),
+            text("Размер"),
+            text("Сообщения об акциях")
+        ),
+        (4, "+77000000001".to_owned(), "37".to_owned(), "Согласен".to_owned())
+    );
+    let promos = sheet(&zip, "Акции.xlsx");
+    let text = |col: &str| promos[0][col].to_string();
+    assert_eq!(
+        (
+            promos.len(),
+            text("Акция"),
+            text("Вид акции"),
+            text("Скидка, %"),
+            text("Товары")
+        ),
+        (
+            1,
+            "Весна".to_owned(),
+            "Скидка в процентах".to_owned(),
+            "12,5".to_owned(),
+            "Выбранные".to_owned()
+        )
+    );
+    assert!(!text("Артикулы").is_empty());
+    let orders = sheet(&zip, "Заказы онлайн.xlsx");
+    let text = |col: &str| orders[0][col].to_string();
+    assert_eq!(
+        (
+            orders.len(),
+            text("Канал"),
+            text("Статус заказа"),
+            text("Покупатель"),
+            text("Получение")
+        ),
+        (
+            1,
+            "Телефон".to_owned(),
+            "Новый".to_owned(),
+            "Айжан".to_owned(),
+            "Самовывоз".to_owned()
+        )
     );
     let staff = sheet(&zip, "Сотрудники.xlsx");
     assert_eq!(staff.len(), 3);

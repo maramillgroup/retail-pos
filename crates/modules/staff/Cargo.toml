@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Модуль staff: карточки сотрудников, бейджи и временные PIN-коды."
+description = "Модуль staff: карточки сотрудников, бейджи и временные PIN-коды, табель и зарплата."
 
 [dependencies]
 i18n = { workspace = true }
@@ -13,6 +13,8 @@ contracts = { workspace = true }
 platform = { workspace = true }
 module-core = { workspace = true }
 module-auth = { workspace = true }
+module-money = { workspace = true }
+domain = { workspace = true }
 axum = { workspace = true }
 sqlx = { workspace = true }
 serde = { workspace = true }

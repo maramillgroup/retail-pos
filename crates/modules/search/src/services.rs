@@ -3,7 +3,7 @@
 
 use contracts::Permission;
 use contracts::search::{SearchGroup, SearchHit, SearchMore, SearchResult};
-use platform::text::matches_words;
+use platform::text::{matches_label, matches_words};
 use platform::{AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -65,6 +65,9 @@ pub async fn search(db: &Db, ctx: &Ctx, q: &str) -> AppResult<SearchResult> {
     if long && sees_receipts(ctx) {
         groups.push(Some(suppliers(&mut tx, &p).await?));
         groups.push(Some(places(&mut tx, store, &p).await?));
+    }
+    if long && ctx.granted.has(Permission::SalesCustomersView) {
+        groups.push(Some(customers(&mut tx, &p).await?));
     }
     if long && ctx.granted.has(Permission::StaffView) {
         groups.push(Some(staff(&mut tx, &p).await?));
@@ -296,7 +299,7 @@ async fn places(conn: &mut PgConnection, store: Uuid, p: &Parsed) -> AppResult<S
         for z in module_catalog::places_list(conn, store).await? {
             for l in z.locations.into_iter().filter(|l| !l.disabled) {
                 let fields = [Some(l.code.as_str()), l.description.as_deref()];
-                if l.label_code.eq_ignore_ascii_case(&p.text) || matches_words(fields.into_iter().flatten(), &p.text) {
+                if matches_label(&l.label_code, &p.text) || matches_words(fields.into_iter().flatten(), &p.text) {
                     hits.push(SearchHit {
                         kind: "place".to_owned(),
                         id: l.id,
@@ -313,6 +316,27 @@ async fn places(conn: &mut PgConnection, store: Uuid, p: &Parsed) -> AppResult<S
     let found = hits.len();
     hits.truncate(SHOWN);
     Ok(group("places", hits, found, &p.text))
+}
+
+async fn customers(conn: &mut PgConnection, p: &Parsed) -> AppResult<SearchGroup> {
+    let mut rows = module_sales::customers::people(conn).await?;
+    rows.retain(|c| {
+        let fields = [Some(c.first_name.as_str()), c.last_name.as_deref()];
+        person_fits(p, &fields, Some(&c.phone))
+    });
+    let found = rows.len();
+    let hits = rows
+        .into_iter()
+        .take(SHOWN)
+        .map(|c| SearchHit {
+            kind: "customer".to_owned(),
+            id: c.id,
+            name: full_name(Some(c.first_name), c.last_name),
+            notes: vec![c.phone],
+            ..SearchHit::default()
+        })
+        .collect();
+    Ok(group("customers", hits, found, person_query(p)))
 }
 
 async fn staff(conn: &mut PgConnection, p: &Parsed) -> AppResult<SearchGroup> {

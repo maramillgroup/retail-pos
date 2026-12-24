@@ -15,7 +15,7 @@ pub struct SearchResult {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SearchGroup {
-    /// `products`, `checks`, `documents`, `suppliers`, `places`, `staff`.
+    /// `products`, `checks`, `documents`, `suppliers`, `places`, `customers`, `staff`.
     pub kind: String,
     pub hits: Vec<SearchHit>,
     /// Списки, в которых найдено больше, чем показано.
@@ -26,7 +26,7 @@ pub struct SearchGroup {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SearchMore {
-    /// `products`, `checks`, `receipt`, `writeoff`, `revalue`, `inventory`, `suppliers`, `places`, `staff`.
+    /// `products`, `checks`, `receipt`, `writeoff`, `revalue`, `inventory`, `suppliers`, `places`, `customers`, `staff`.
     pub list: String,
     pub q: String,
 }
@@ -34,16 +34,16 @@ pub struct SearchMore {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SearchHit {
-    /// `product`, `sale`, `return`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `employee`.
+    /// `product`, `sale`, `return`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `customer`, `employee`.
     pub kind: String,
     pub id: Uuid,
     /// Размер, чей штрихкод отсканирован.
     pub sku_id: Option<Uuid>,
     /// Номер чека или документа.
     pub number: Option<i32>,
-    /// Название товара или поставщика, код места, имя сотрудника; у чеков и документов пусто.
+    /// Название товара или поставщика, код места, имя покупателя или сотрудника; у чеков и документов пусто.
     pub name: String,
-    /// Что под названием: артикул и тип, поставщик документа, контакт, описание места, должность.
+    /// Что под названием: артикул и тип, поставщик документа, контакт, описание места, телефон покупателя, должность.
     pub notes: Vec<String>,
     /// Размеры товара в наличии.
     pub sizes: Vec<String>,

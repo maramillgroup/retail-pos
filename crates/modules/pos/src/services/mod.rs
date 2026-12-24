@@ -3,11 +3,14 @@
 use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
+use contracts::discounts::{AppliedDiscount, CartDiscount, DiscountCart, DiscountKind, DiscountLine};
+use contracts::orders::OrderTerms;
 use contracts::pos::{
-    ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckEvent, CheckInput, CheckLineView,
-    CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView,
-    PosState, QuoteInput, QuoteView, RemoveLineInput, ReturnInput, ReturnLineInput, ReturnQuote, ReturnQuoteInput,
-    ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
+    ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckCustomer, CheckEvent, CheckInput,
+    CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck,
+    OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, RemoveLineInput, ReturnInput,
+    ReturnLineInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput,
+    StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -15,7 +18,7 @@ use domain::{Currency, Money};
 use module_auth::Confirmer;
 use module_core::audit::{self, Action, Confirmed};
 use module_stock::services::sales::{self, ReturnLine, SaleLine};
-use platform::http::DeviceCtx;
+use platform::http::{DeviceCtx, Discounts};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -24,6 +27,8 @@ use crate::repo as r;
 
 pub mod expenses;
 pub mod lists;
+pub mod payees;
+pub mod promos;
 
 /// Событие шины: чек проведён (ТЗ §3.6 `pos.check.created`).
 const CHECK_CREATED: &str = "pos.check.created";
@@ -334,26 +339,51 @@ pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<PosState>
     Ok(s)
 }
 
-/// Корзина по расчёту сервера: цены из каталога, скидки, итог, нехватка остатка.
+/// Корзина по расчёту сервера; `applied` — откуда скидка каждой строки.
+struct Priced {
+    view: QuoteView,
+    applied: Vec<AppliedDiscount>,
+    order: Option<OrderTerms>,
+}
+
+impl Priced {
+    /// Строки, где действует ручная скидка: только ей нужно подтверждение.
+    fn by_hand(&self) -> Vec<&CartLineView> {
+        let manual = |a: &AppliedDiscount| a.kind == Some(DiscountKind::Manual);
+        let lines = self.view.lines.iter().zip(&self.applied);
+        lines.filter(|(_, a)| manual(a)).map(|(l, _)| l).collect()
+    }
+}
+
+/// Чей чек, нажата ли скидка ко дню рождения и какой заказ онлайн выдают.
+#[derive(Default)]
+struct Buyer {
+    customer_id: Option<Uuid>,
+    birthday: bool,
+    order_id: Option<Uuid>,
+}
+
+/// Цены из каталога, скидки (акции считает `sales`), итог, нехватка остатка.
 async fn price(
     conn: &mut PgConnection,
     ctx: &Ctx,
+    discounts: &Discounts,
     cur: Currency,
     lines: &[CartLineInput],
-) -> AppResult<(QuoteView, Vec<CartLine>)> {
+    buyer: Buyer,
+) -> AppResult<Priced> {
+    if buyer.birthday && !ctx.granted.has(Permission::PosDiscountBirthday) {
+        return Err(AppError::Forbidden);
+    }
     if lines.len() > MAX_LINES {
         return Err(AppError::Validation(i18n::t!("receipt-lines-max", max = MAX_LINES)));
     }
     let store = ctx.device()?.store_id;
     let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
     let infos = module_catalog::sku_infos(&mut *conn, &skus).await?;
-    let mut cart = Vec::with_capacity(lines.len());
     // Скидка процентом — до целого тенге или тиына по «Числам и округлению» (ADR-0033).
-    let step = if lines.iter().any(|l| l.discount_bp.is_some()) {
-        module_core::settings::numbers(&mut *conn).await?.price_step()
-    } else {
-        1
-    };
+    let step = module_core::settings::numbers(&mut *conn).await?.price_step();
+    let mut asked = Vec::with_capacity(lines.len());
     for l in lines {
         let info = infos
             .iter()
@@ -365,24 +395,66 @@ async fn price(
                 .map_err(|_| AppError::Validation(i18n::tr("discount-percent-range").into()))?,
             None => Money::new(l.discount, cur),
         };
-        cart.push(CartLine {
-            qty: i64::from(l.qty),
-            price,
-            discount,
-        });
+        asked.push((
+            info.product_id,
+            CartLine {
+                qty: i64::from(l.qty),
+                price,
+                discount,
+            },
+        ));
+    }
+    let mut cart: Vec<CartLine> = asked.iter().map(|(_, l)| *l).collect();
+    // Количество и ручные скидки проверены до акций.
+    calc::price_cart(cur, &cart).map_err(pos_err)?;
+    let ask = DiscountCart {
+        currency: cur.as_str().to_owned(),
+        step,
+        lines: asked
+            .iter()
+            .zip(lines)
+            .map(|((product_id, l), line)| DiscountLine {
+                sku_id: line.sku_id,
+                product_id: *product_id,
+                qty: l.qty,
+                price: l.price.amount(),
+                manual: l.discount.amount(),
+            })
+            .collect(),
+        customer_id: buyer.customer_id,
+        birthday: buyer.birthday,
+        store_id: store,
+        order_id: buyer.order_id,
+    };
+    let CartDiscount {
+        lines: applied,
+        birthday,
+        order,
+    } = discounts.apply(&mut *conn, &ask).await?;
+    if applied.len() != cart.len() {
+        return Err(AppError::Internal("скидок не столько, сколько строк".into()));
+    }
+    for (l, a) in cart.iter_mut().zip(&applied) {
+        l.discount = Money::new(a.discount, cur);
+        if let Some(price) = a.price {
+            l.price = Money::new(price, cur);
+        }
     }
     let totals = calc::price_cart(cur, &cart).map_err(pos_err)?;
     let short = sales::shortages(
         conn,
         store,
         &lines.iter().map(|l| (l.sku_id, l.qty)).collect::<Vec<_>>(),
+        buyer.order_id,
     )
     .await?;
-    let stock = sales::balances(conn, store, &skus).await?;
+    let stock = sales::free(conn, store, &skus, buyer.order_id).await?;
     let views = lines
         .iter()
         .zip(&totals.lines)
-        .map(|(l, p)| {
+        .zip(&applied)
+        .zip(ask.lines.iter().zip(&cart))
+        .map(|(((l, p), a), (asked, priced))| {
             let info = infos.iter().find(|i| i.sku_id == l.sku_id);
             CartLineView {
                 sku_id: l.sku_id,
@@ -391,29 +463,55 @@ async fn price(
                 size_label: info.and_then(|i| i.size_label.clone()),
                 barcode: None,
                 qty: l.qty,
-                price: info.map_or(0, |i| i.sale_price),
+                price: priced.price.amount(),
                 discount: p.discount.amount(),
+                discount_kind: a.kind.map(|k| k.code().to_owned()),
+                promo_name: a.promo_name.clone(),
                 amount: p.amount.amount(),
-                stock: stock.iter().find(|(s, _)| *s == l.sku_id).map_or(0, |(_, q)| *q),
+                stock: stock.iter().find(|f| f.sku_id == l.sku_id).map_or(0, |f| f.qty),
+                manual: asked.manual,
             }
         })
         .collect();
     let shortages = short
         .into_iter()
-        .map(|(sku, have, need)| {
-            let info = infos.iter().find(|i| i.sku_id == sku);
+        .map(|s| {
+            let info = infos.iter().find(|i| i.sku_id == s.sku_id);
             Shortage {
-                sku_id: sku,
+                sku_id: s.sku_id,
                 name: info.map(|i| i.name.clone()).unwrap_or_default(),
                 size_label: info.and_then(|i| i.size_label.clone()),
-                have,
-                need,
+                have: s.have,
+                need: s.need,
+                reserved: s.reserved,
             }
         })
         .collect();
-    Ok((
-        QuoteView {
+    let mut promos: Vec<QuotePromo> = Vec::new();
+    for a in &applied {
+        let (Some(id), Some(name)) = (a.promo_id, &a.promo_name) else {
+            continue;
+        };
+        match promos.iter_mut().find(|p| p.id == id) {
+            Some(p) => p.discount += a.discount,
+            None => promos.push(QuotePromo {
+                id,
+                name: name.clone(),
+                discount: a.discount,
+            }),
+        }
+    }
+    Ok(Priced {
+        view: QuoteView {
             lines: views,
+            promos,
+            birthday,
+            order: order.as_ref().map(|o| CheckOrder {
+                id: o.id,
+                number: o.number,
+                paid: o.paid,
+                total: o.total,
+            }),
             subtotal: totals.subtotal.amount(),
             discount_total: totals.discount_total.amount(),
             total: totals.total.amount(),
@@ -421,15 +519,21 @@ async fn price(
             change: None,
             card_rest: None,
         },
-        cart,
-    ))
+        applied,
+        order,
+    })
 }
 
 /// Расчёт корзины — для экрана: суммы, скидки, итог, остатки (ADR-0038 п. 9).
-pub async fn quote(db: &Db, ctx: &Ctx, input: &QuoteInput) -> AppResult<QuoteView> {
+pub async fn quote(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &QuoteInput) -> AppResult<QuoteView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
-    let (mut q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    let buyer = Buyer {
+        customer_id: input.customer_id,
+        birthday: input.birthday,
+        order_id: input.order_id,
+    };
+    let mut q = price(&mut tx, ctx, discounts, cur, &input.lines, buyer).await?.view;
     tx.commit().await?;
     // Окно оплаты: сдача с полученного и остаток картой — тоже сервер (ADR-0038 п. 9).
     let cash = input.cash_part.unwrap_or(q.total);
@@ -541,7 +645,7 @@ const NO_STOCK: &str = "no_stock";
 
 /// Ручная скидка или продажа без остатка — подтверждение до применения (замечания 424, 434): бейдж или PIN-код и право
 /// проверяются здесь, а чек потом проходит без них. PIN-код не хранится.
-pub async fn approve(db: &Db, ctx: &Ctx, input: &ApproveInput) -> AppResult<()> {
+pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveInput) -> AppResult<()> {
     let (kind, permission) = match input.kind.as_str() {
         DISCOUNT => (DISCOUNT, Permission::PosDiscountManual),
         NO_STOCK => (NO_STOCK, Permission::PosSellNoStock),
@@ -552,7 +656,15 @@ pub async fn approve(db: &Db, ctx: &Ctx, input: &ApproveInput) -> AppResult<()> 
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     need_shift(&mut tx, ctx).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
-    let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    let buyer = Buyer {
+        order_id: input.order_id,
+        ..Buyer::default()
+    };
+    let mut q = price(&mut tx, ctx, discounts, cur, &input.lines, buyer).await?.view;
+    // Подтверждают ту скидку, которую просят, даже если сейчас на товаре больше акция: она может закончиться раньше чека.
+    for l in &mut q.lines {
+        l.discount = l.manual;
+    }
     if kind == DISCOUNT {
         check_discount_limit(&mut tx, who.user_id, &q.lines.iter().collect::<Vec<_>>(), cur).await?;
     }
@@ -645,7 +757,7 @@ async fn typed(
 
 /// Чек продажи (ТЗ §9.1): оплата проверена сервером, товар списан по партиям, событие — в outbox. Повторная
 /// отправка того же `id` возвращает уже проведённый чек (ADR-0038 п. 2). `hold` — отложенный чек без оплаты.
-pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<CheckView> {
+pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &CheckInput) -> AppResult<CheckView> {
     let cashier = ctx.user()?;
     let d = ctx.device()?;
     let now = Utc::now();
@@ -667,7 +779,52 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
         return Err(AppError::Validation(i18n::tr("cashier-not-on-shift").into()));
     }
     let cur = currency(&mut tx, ctx.tenant_id).await?;
-    let (q, _) = price(&mut tx, ctx, cur, &input.lines).await?;
+    let customer_id = r::known_customer(&mut tx, input.customer_id).await?;
+    let buyer = Buyer {
+        customer_id,
+        birthday: input.birthday,
+        order_id: input.order_id,
+    };
+    let priced = match price(&mut tx, ctx, discounts, cur, &input.lines, buyer).await {
+        // Заказ успели отменить или изменить: набранное не теряется, откладывается обычным чеком.
+        Err(AppError::Validation(_)) if input.hold && input.order_id.is_some() => {
+            let buyer = Buyer {
+                customer_id,
+                birthday: input.birthday,
+                order_id: None,
+            };
+            price(&mut tx, ctx, discounts, cur, &input.lines, buyer).await?
+        }
+        other => other?,
+    };
+    let q = &priced.view;
+    if let Some(o) = priced.order.as_ref().filter(|o| !o.started && !input.hold) {
+        return Err(AppError::Validation(i18n::t!(
+            "order-no-goods",
+            no = contracts::numbering::text(o.number)
+        )));
+    }
+    if let Some(o) = priced.order.as_ref().filter(|o| o.paid && !input.hold) {
+        let card: i64 = input
+            .payments
+            .iter()
+            .filter(|p| p.method == "card")
+            .map(|p| p.amount)
+            .sum();
+        if !o.complete {
+            return Err(AppError::Validation(i18n::t!(
+                "order-paid-complete",
+                no = contracts::numbering::text(o.number)
+            )));
+        }
+        if card < o.total {
+            return Err(AppError::Validation(i18n::t!(
+                "order-paid-card",
+                no = contracts::numbering::text(o.number),
+                sum = tenge(o.total)
+            )));
+        }
+    }
     // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317). Отложенный чек
     // не теряется, если продавец уже закончил работу: продавца выберут заново.
     let seller_id = match input.seller_id {
@@ -693,7 +850,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     // (ADR-0054) или вместе с чеком.
     let mut discounted_by: Option<Confirmer> = None;
     let mut approved: Option<Confirmer> = None;
-    let discounted: Vec<&CartLineView> = q.lines.iter().filter(|l| l.discount > 0).collect();
+    let discounted = priced.by_hand();
     if !input.hold && !(discounted.is_empty() && q.shortages.is_empty()) {
         let known = r::approvals(&mut tx, input.id).await?;
         // Пар стало меньше — та же сумма может превысить предел подтвердившего: тогда скидку задают ещё раз.
@@ -794,6 +951,15 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     } else {
         (cashier, now)
     };
+    // Пока шла оплата, заказ могли выдать или отменить на другой кассе.
+    if let Some(o) = priced.order.as_ref().filter(|_| !input.hold)
+        && !r::order_waits(&mut tx, o.id).await?
+    {
+        return Err(AppError::Validation(i18n::t!(
+            "order-closed-meanwhile",
+            no = contracts::numbering::text(o.number)
+        )));
+    }
     // Продолженный отложенный чек: прежняя запись заменяется в той же транзакции — при ошибке он остаётся отложенным.
     r::delete_held(&mut tx, input.id).await?;
     r::insert_check(
@@ -818,9 +984,18 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
             total: q.total,
             fiscal_number: fiscal,
             currency: cur.as_str(),
+            customer_id,
+            order_id: priced.order.as_ref().map(|o| o.id),
+            channel: priced.order.as_ref().map_or("store", |o| o.channel.as_str()),
         },
     )
     .await?;
+    if let Some(customer) = customer_id
+        && !input.hold
+        && priced.applied.iter().any(|a| a.kind == Some(DiscountKind::Birthday))
+    {
+        discounts.birthday_used(&mut tx, customer).await?;
+    }
     let short: Vec<Uuid> = q.shortages.iter().map(|s| s.sku_id).collect();
     let mut sale_lines = Vec::with_capacity(q.lines.len());
     for (i, l) in q.lines.iter().enumerate() {
@@ -837,6 +1012,8 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
                 qty: l.qty,
                 price: l.price,
                 discount: l.discount,
+                discount_kind: priced.applied.get(i).and_then(|a| a.kind).map(DiscountKind::code),
+                promotion_id: priced.applied.get(i).and_then(|a| a.promo_id),
                 amount: l.amount,
                 original_line_id: None,
                 no_stock_approved_by: if no_stock {
@@ -932,8 +1109,10 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
     let payments = r::payments(conn, id).await?;
     let returns = r::returns_of(conn, id).await?;
     let history = r::history(conn, id).await?;
+    let order = r::order_of(conn, id).await?;
     let change = payments.iter().filter_map(|p| p.change).sum();
     Ok(CheckView {
+        order,
         id: c.id,
         kind: c.kind,
         number: c.number,
@@ -944,6 +1123,10 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         cashier: name(Some(c.cashier_first), c.cashier_last),
         seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
         seller_id: c.seller_id,
+        customer: c.customer_id.map(|id| CheckCustomer {
+            id,
+            name: c.customer_first.map(|f| name(Some(f), c.customer_last)),
+        }),
         lines: lines
             .into_iter()
             .map(|l| CheckLineView {
@@ -955,6 +1138,8 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
                 qty: l.qty,
                 price: l.price,
                 discount: l.discount_amount,
+                discount_kind: l.discount_kind,
+                promo_name: l.promo_name,
                 amount: l.amount,
                 returned_qty: l.returned_qty,
             })
@@ -1199,6 +1384,9 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
             total: total.amount(),
             fiscal_number: fiscal,
             currency: cur.as_str(),
+            customer_id: sale.customer_id,
+            order_id: None,
+            channel: "store",
         },
     )
     .await?;
@@ -1220,6 +1408,8 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
                 qty: *qty,
                 price: price + i64::from(rest > 0),
                 discount: if rest > 0 { i64::from(*qty) - rest } else { 0 },
+                discount_kind: None,
+                promotion_id: None,
                 amount: amount.amount(),
                 original_line_id: Some(s.id),
                 no_stock_approved_by: None,
@@ -1296,6 +1486,7 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     if reason == "другое" && comment.is_none() {
         return Err(AppError::Validation(i18n::tr("reason-other-note").into()));
     }
+    let payee = payees::check(&mut tx, input).await?;
     if kind == "out" {
         let sums = r::shift_sums(&mut tx, shift.id).await?;
         let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
@@ -1319,6 +1510,9 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     )
     .await?
     {
+        if let Some(payee) = payee {
+            payees::set(&mut tx, input.id, payee).await?;
+        }
         record(
             &mut tx,
             ctx,
@@ -1493,7 +1687,7 @@ pub async fn by_code(db: &Db, ctx: &Ctx, code: &str) -> AppResult<CheckView> {
     Ok(v)
 }
 
-/// Чеки продажи для возврата — по номеру и дате (ТЗ §9.1; по телефону — В3).
+/// Чеки продажи для возврата — по номеру, дате и телефону покупателя (ТЗ §9.1).
 pub async fn search(db: &Db, ctx: &Ctx, q: &CheckSearch) -> AppResult<Vec<CheckSummary>> {
     let store = ctx.device()?.store_id;
     let date = match q.date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
@@ -1503,8 +1697,15 @@ pub async fn search(db: &Db, ctx: &Ctx, q: &CheckSearch) -> AppResult<Vec<CheckS
         ),
         None => None,
     };
+    let phone = match q.phone.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => Some(
+            module_core::country::phone_tail(p)
+                .ok_or_else(|| AppError::Validation(i18n::tr("customer-phone-short").into()))?,
+        ),
+        None => None,
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let list = r::search_sales(&mut tx, store, q.number, date)
+    let list = r::search_sales(&mut tx, store, q.number, date, phone.as_deref())
         .await?
         .into_iter()
         .map(summary)
@@ -1608,8 +1809,11 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     .fetch_one(&mut *tx)
     .await?;
     let ops: Vec<CashRow> = sqlx::query_as(
-        "SELECT o.at, o.kind, o.amount, rs.name AS reason, o.comment, u.first_name, u.last_name
+        "SELECT o.at, o.kind, o.amount,
+                rs.name || coalesce(' · ' || w.first_name || coalesce(' ' || left(w.last_name, 1) || '.', ''), '') AS reason,
+                o.comment, u.first_name, u.last_name
          FROM cash_operations o JOIN reasons rs ON rs.id = o.reason_id JOIN users u ON u.id = o.user_id
+              LEFT JOIN users w ON w.id = o.staff_id
          WHERE o.shift_id = $1 ORDER BY o.at",
     )
     .bind(id)

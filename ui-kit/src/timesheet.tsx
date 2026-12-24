@@ -1,0 +1,133 @@
+import type { ReactNode } from "react";
+
+export interface TimesheetCell {
+  /** Что в клетке: часы «9,5», «Б», «О»; пусто — в этот день не работал. */
+  text: string;
+  tone?: "work" | "mark";
+  /** Время исправлено вручную. */
+  fixed?: boolean;
+  /** Для чтения с экрана: «Айгерим, 03.12.2026: 9,5 ч». */
+  label: string;
+}
+
+/**
+ * Табель месяца (макет Timesheet): сотрудники × дни, выходные — цветом, справа итоги. Клетка — кнопка, она открывает
+ * день; день, который ещё не наступил, не нажимается.
+ */
+export function TimesheetGrid({
+  caption,
+  nameTitle,
+  days,
+  totals,
+  rows,
+  onCell,
+}: {
+  caption: string;
+  nameTitle: string;
+  days: { key: string; title: string; weekend: boolean; future: boolean }[];
+  /** Заголовки итогов: «Смен», «Часов». */
+  totals: string[];
+  rows: { key: string; name: string; cells: TimesheetCell[]; totals: string[] }[];
+  onCell: (row: string, day: string) => void;
+}) {
+  return (
+    <div className="uk-table-wrap">
+      <table className="uk-table uk-ts" aria-label={caption}>
+        <thead>
+          <tr>
+            <th scope="col">{nameTitle}</th>
+            {days.map((d) => (
+              <th key={d.key} scope="col" className="uk-ts__day" data-weekend={d.weekend || undefined}>
+                {d.title}
+              </th>
+            ))}
+            {totals.map((t) => (
+              <th key={t} scope="col" className="uk-ts__sum">
+                {t}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <th scope="row">{r.name}</th>
+              {days.map((d, i) => {
+                const c = r.cells[i];
+                return (
+                  <td key={d.key} className="uk-ts__day">
+                    {c && (
+                      <button type="button" className="uk-ts__cell" data-tone={c.tone} data-fixed={c.fixed || undefined} aria-label={c.label} disabled={d.future} onClick={() => onCell(r.key, d.key)}>
+                        {c.text}
+                      </button>
+                    )}
+                  </td>
+                );
+              })}
+              {r.totals.map((t, i) => (
+                <td key={totals[i]} className="uk-ts__sum">
+                  {i === 0 ? <b>{t}</b> : t}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Начисления слева и «Расчёт за ноябрь» справа (макет Timesheet); на узком окне — друг под другом. */
+export function PayLayout({ main, aside }: { main: ReactNode; aside: ReactNode }) {
+  return (
+    <div className="uk-payl">
+      <div className="uk-payl__main">{main}</div>
+      {aside}
+    </div>
+  );
+}
+
+/** «Расчёт за ноябрь»: из чего сложилась сумма, «К выплате» и действия. */
+export function PaySlip({
+  title,
+  name,
+  lines,
+  total,
+  empty,
+  actions,
+}: {
+  title: string;
+  name: string;
+  lines: { key: string; label: string; sum: string; action?: ReactNode }[];
+  total: { label: string; sum: string };
+  /** Вместо строк, когда начислений нет. */
+  empty: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <aside className="uk-slip" aria-label={title}>
+      <div>
+        <div className="uk-slip__title">{title}</div>
+        <div className="uk-slip__name">{name}</div>
+      </div>
+      {lines.length === 0 ? (
+        <p className="uk-slip__title">{empty}</p>
+      ) : (
+        <ul className="uk-slip__lines">
+          {lines.map((l) => (
+            <li key={l.key}>
+              <span className="uk-slip__label">{l.label}</span>
+              <span className="uk-slip__sum">{l.sum}</span>
+              {l.action}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="uk-slip__total">
+        <span>{total.label}</span>
+        <b>{total.sum}</b>
+      </div>
+      {actions}
+    </aside>
+  );
+}

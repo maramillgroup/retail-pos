@@ -11,6 +11,7 @@ import {
   DocStatus,
   DocTotals,
   DoneBanner,
+  LineDoubt,
   ErrorBanner,
   formatMoney,
   formatPercentBp,
@@ -43,6 +44,7 @@ import {
   type SupplierView,
   type ZoneView,
 } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { useCrumbs } from "../../../app/crumbs";
 import { useListView } from "../../../app/listView";
 import type { ListView } from "../../../app/prefs";
@@ -80,6 +82,8 @@ interface Line extends ExistingLine {
   amount: number | null;
   /** Закупочная цена не указана (загрузка из Excel, ADR-0028 п. 4). */
   cost_unknown?: boolean;
+  /** Приход по фото: в чём распознавание не уверено (ADR-0069). */
+  doubt?: string | null;
 }
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -99,6 +103,7 @@ function linesFrom(d: DocumentView): Line[] {
     location_id: l.location_id,
     amount: l.amount,
     cost_unknown: l.cost_unknown,
+    doubt: l.doubt,
   }));
 }
 
@@ -352,7 +357,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           const b = await api.barcode(env.session, code);
           setPanel({ kind: "add", scan: { productId: b.product_id, skuId: b.sku_id } });
         } catch {
-          setNote(tr("receipt.barcode_create_plus", { code }));
+          setNote(noBarcodeText(code, tr("receipt.barcode_create_plus", { code })));
         }
       })();
     },
@@ -425,6 +430,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });
 
+  /** «Проверено» — подсветка снимается, строки не меняются (ADR-0069). */
+  const checked = async (skus: string[]) => {
+    try {
+      await flush();
+      adopt(await api.linesChecked(env.session, id, skus));
+    } catch (e) {
+      setSaveError(errorText(env, e, tr("common.save_failed")));
+    }
+  };
+
   const post = async (by: ConfirmBy) => {
     await flush();
     const d = await api.postDocument(env.session, "receipts", id, confirmation(by));
@@ -471,8 +486,15 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // ⚙ столбцы позиций и истории — у каждого свой вид, запоминается.
   // Без права «видеть себестоимость» закупки нет ни в столбцах, ни в ⚙, ни в печати (замечания 132, 135 к b1.6).
   const seeCost = can(env, "stock.products.view_cost");
+  const doubtful = lines.filter((l) => l.doubt);
   const lineColumns: Column<Line>[] = ([
-    { key: "product", title: tr("kit.product"), flex: true, render: (l) => <LineProduct session={env.session} line={l} /> },
+    { key: "product", title: tr("kit.product"), flex: true, render: (l) => (
+        <>
+          <LineProduct session={env.session} line={l} />
+          {l.doubt && <LineDoubt text={l.doubt} okLabel={tr("assistant.checked")} onOk={editable ? () => void checked([l.sku_id]) : undefined} />}
+        </>
+      ),
+    },
     { key: "size", width: 80, title: tr("kit.size"), render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     { key: "qty", width: 100, title: tr("kit.quantity"), render: (l) => <b>{l.qty}</b> },
     // §8.5 (замечание 24 к b1.5): на узкой области второстепенные столбцы прячутся первыми — «Место», потом
@@ -604,6 +626,15 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         </DoneBanner>
       )}
       {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>{tr("receipt.posted_note")}</DoneBanner>}
+      {draft && doubtful.length > 0 && (
+        <Banner kind="warn" action={editable ? (
+                <Button variant="secondary" onClick={() => void checked(doubtful.map((l) => l.sku_id))}>
+                  {tr("assistant.checked_all")}
+                </Button>
+              ) : undefined}>
+          {tr("assistant.doubts", { n: doubtful.length })}
+        </Banner>
+      )}
       {saveError && (
         <ErrorBanner
           message={saveState === "conflict" ? tr("receipt.reload_receipt", { saveError }) : saveError}
@@ -648,6 +679,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
             order={lineView.order}
             hidden={lineView.hidden}
             minWidth={520}
+            rowTone={(l) => (l.doubt ? "warn" : undefined)}
           />
         )}
       </DocSection>

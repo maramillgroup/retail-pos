@@ -2,7 +2,7 @@
 
 export type SearchHit = { 
 /**
- * `product`, `sale`, `return`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `employee`.
+ * `product`, `sale`, `return`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `customer`, `employee`.
  */
 kind: string, id: string, 
 /**
@@ -14,11 +14,11 @@ sku_id: string | null,
  */
 number: number | null, 
 /**
- * Название товара или поставщика, код места, имя сотрудника; у чеков и документов пусто.
+ * Название товара или поставщика, код места, имя покупателя или сотрудника; у чеков и документов пусто.
  */
 name: string, 
 /**
- * Что под названием: артикул и тип, поставщик документа, контакт, описание места, должность.
+ * Что под названием: артикул и тип, поставщик документа, контакт, описание места, телефон покупателя, должность.
  */
 notes: Array<string>, 
 /**

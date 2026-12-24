@@ -101,9 +101,15 @@ export function watchLocalSync(read: () => Promise<{ linked: boolean; online: bo
   window.setInterval(() => void tick(), 5000);
 }
 
-/** Проверить связь сейчас, не дожидаясь очередной проверки. */
-export function recheckLink() {
-  void recheck();
+/**
+ * Выход в сеть закрыли или открыли: проверять связь каждые полсекунды, пока она не станет такой, не дольше 10 с. Одной
+ * проверки мало — сервер ПК сначала заканчивает начатый обмен.
+ */
+export async function recheckLink(offline: boolean) {
+  for (let i = 0; i < 20 && state.offline !== offline; i++) {
+    await new Promise((ok) => window.setTimeout(ok, 500));
+    await recheck();
+  }
 }
 
 /** Связь сейчас и время последнего ответа сервера — для плашки «Нет связи — данные на 13:49». */
