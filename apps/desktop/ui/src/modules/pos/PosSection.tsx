@@ -2059,22 +2059,29 @@ function CashDialog({
   useEffect(() => {
     api.cashPayees(env.session).then(setPayees, () => setPayees(null));
   }, [env.session]);
-  const salary = kind === "out" && Boolean(payees?.reasons.includes(reason));
+  const paysStaff = (p: CashPayees | null) => kind === "out" && Boolean(p?.reasons.includes(reason));
+  const salary = paysStaff(payees);
   const id = useMemo(() => crypto.randomUUID(), []);
   const list = reasons.filter((r) => r.operation === (kind === "in" ? "cash_in" : "cash_out"));
   const other = list.find((r) => r.id === reason)?.name === REASON_OTHER;
   const v = parseMoneyField(amount, rules);
-  const next = () => {
+  const next = async () => {
+    // Список ещё не пришёл — дождаться: иначе изъятие на зарплату ушло бы без сотрудника.
+    let who = payees;
+    if (kind === "out" && !who) {
+      who = await api.cashPayees(env.session).catch(() => null);
+      setPayees(who);
+    }
     const e: Record<string, string> = {};
     if (v === null || v <= 0) e.amount = tr("pos.enter_sum");
     else if (kind === "out" && v > drawer) e.amount = tr("pos.withdraw_max", { drawer: formatMoney(drawer) });
     if (!reason) e.reason = tr("kit.choose_reason");
     else if (other && !comment.trim()) e.comment = tr("pos.other_reason_note");
-    if (salary && !payee) e.payee = tr("pos.choose_payee");
+    if (paysStaff(who) && !payee) e.payee = tr("pos.choose_payee");
     setErrs(e);
     if (Object.keys(e).length === 0) setAsk(true);
   };
-  useEnter(next, !ask);
+  useEnter(() => void next(), !ask);
   if (ask && v !== null)
     return (
       <PosActionConfirm
