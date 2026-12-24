@@ -78,6 +78,11 @@ if [ -n "$exe" ]; then
   powershell -NoProfile -ExecutionPolicy Bypass -File infra/desktop/check-local-server.ps1 \
     -Exe "$(cygpath -w "$PWD/$out/retail-server-$target$exe")" -Data "$(cygpath -w "$(mktemp -d -p "$(cygpath -u "${RUNNER_TEMP:-$TMP}")")")" -Upgrade
 fi
-# Архив внутри сервера — урезанный: файл сервера меньше исходного архива PostgreSQL.
-size=$(wc -c < "$out/retail-server-$target$exe")
-if [ "$size" -gt 80000000 ]; then echo "Сервер на ПК $size байт — урезанная PostgreSQL не попала внутрь" >&2; exit 1; fi
+# Архив внутри сервера — урезанный, байт в байт. По размеру файла не узнать: сервер растёт вместе с программой.
+"$(command -v python3 || command -v python)" - "$archive" "$out/retail-server-$target$exe" <<'PY'
+import sys
+
+archive, server = (open(p, "rb").read() for p in sys.argv[1:3])
+if archive not in server:
+    sys.exit("Урезанная PostgreSQL не попала внутрь сервера ПК")
+PY
