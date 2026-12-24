@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { localApi, setPinPadInDialogs } from "@retail/ui-kit";
+import { initPinPad, localApi } from "@retail/ui-kit";
 
 import { connectLocalServer } from "./api/client";
 import { App } from "./app/App";
@@ -9,7 +9,7 @@ import { prefs } from "./app/prefs";
 
 // Журнал ошибок на компьютере — с первой секунды (замечание 74 к b1.2).
 installJournal(__APP_VERSION__);
-setPinPadInDialogs(prefs.pinPad());
+initPinPad(prefs.pinPad(), prefs.savePinPad);
 
 // Без автозамены и проверки правописания macOS в полях (артикулы, штрихкоды, поиск — «крот ×», «неттакого»;
 // замечание 8 к b1.3): ставится каждому полю, как только в него попадает курсор.

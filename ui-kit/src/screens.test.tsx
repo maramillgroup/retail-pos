@@ -243,6 +243,18 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, "пересорт");
   });
 
+  it("бейдж подтверждает сканом, хотя курсор стоит в поле PIN-кода; быстро набранный PIN-код — не бейдж (447)", async () => {
+    const ok = vi.fn().mockResolvedValue(undefined);
+    render(<ConfirmDialog title="Провести" okLabel="Провести" onConfirm={ok} onClose={() => {}} />);
+    const field = screen.getByLabelText("PIN-код");
+    expect(document.activeElement).toBe(field);
+    const type = (code: string) => [...code, "Enter"].forEach((key) => fireEvent.keyDown(field, { key }));
+    type("4821");
+    expect(ok).not.toHaveBeenCalled();
+    type("B7K2M9Q4X1A3");
+    await vi.waitFor(() => expect(ok).toHaveBeenCalledWith({ by: "badge", code: "B7K2M9Q4X1A3" }, ""));
+  });
+
   it("щелчок мимо: окно с PIN-кодом или причиной остаётся, простой вопрос закрывается (444)", () => {
     const miss = () => {
       const bg = screen.getByRole("dialog").parentElement as HTMLElement;

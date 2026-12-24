@@ -548,7 +548,7 @@ export function PosModal({
 }
 
 /**
- * Поле кассы: подпись над полем; `size` — 52 (суммы, 20 px жирный), `badge` (52 px, 17 px — бейдж или PIN), 48 или
+ * Поле кассы: подпись над полем; `size` — 52 (суммы, 20 px жирный), 48 или
  * 44 px; `strong` — подпись 14 px жирная (окна смены); ошибка — под полем, место под неё есть всегда.
  */
 export function PosField({
@@ -562,7 +562,7 @@ export function PosField({
   ...input
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label: string;
-  size?: 44 | 48 | 52 | "badge";
+  size?: 44 | 48 | 52;
   error?: string | null;
   hideLabel?: boolean;
   strong?: boolean;
