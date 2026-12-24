@@ -3,6 +3,12 @@
 param([string]$Exe)
 $ErrorActionPreference = "Stop"
 $image = "mcr.microsoft.com/windows/servercore:ltsc2025"
+# На машине сборки служба Docker есть, но может быть не запущена.
+Get-Service docker | Format-List Name, Status, StartType | Out-String | Write-Host
+if ((Get-Service docker).Status -ne "Running") {
+    Set-Service docker -StartupType Manual
+    Start-Service docker
+}
 foreach ($i in 1..3) {
     docker pull --quiet $image
     if ($LASTEXITCODE -eq 0) { break }
