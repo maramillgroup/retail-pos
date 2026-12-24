@@ -20,7 +20,7 @@ import {
   type ConfirmBy,
   type MoreItem,
 } from "@retail/ui-kit";
-import { api, RequestError, type HistoryEntry, type InventoryStep, type InventoryView } from "../../../api/client";
+import { api, RequestError, type HistoryEntry, type InventoryPlace, type InventoryStep, type InventoryView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { showNotice } from "../../../app/notice";
@@ -31,6 +31,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { stockHref, unitsText } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { CountStep, type RunStep } from "./CountStep";
+import { Handovers } from "./Handovers";
 import { ReportStep } from "./ReportStep";
 import { ReviewStep } from "./ReviewStep";
 import { inventoryForms, type InventorySheets } from "./forms";
@@ -57,6 +58,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const [fail, setFail] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Window | null>(null);
+  const [release, setRelease] = useState<InventoryPlace | null>(null);
   const [manual, setManual] = useState(false);
   const [sheets, setSheets] = useState<InventorySheets | null>(null);
   const envRef = useRef(env);
@@ -152,13 +154,14 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   );
 
   /** Шаг с бейджем или PIN-кодом: ошибку показывает окно и остаётся открытым. */
-  const confirmed = (step: InventoryStep, say?: string) => async (by: ConfirmBy) => {
+  const confirmed = (step: InventoryStep, say?: string, body: object = {}) => async (by: ConfirmBy) => {
     await queue.current;
     const old = docRef.current;
-    const next = await api.inventoryStep(session, id, step, { confirmation: confirmation(by) });
+    const next = await api.inventoryStep(session, id, step, { ...body, confirmation: confirmation(by) });
     adopt(next);
     setFail(null);
     setDialog(null);
+    setRelease(null);
     setNote(say ?? (old && countNote(units, old, next)));
     void loadHistory();
   };
@@ -168,7 +171,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     void (BADGE.test(badge) ? run("counter", { confirmation: { by: "badge", code: badge } }) : run("scan", { code }));
   };
   // Метка места короче штрихкода: «LA2».
-  useScanner(scan, counting && !dialog && !manual && !sheets, undefined, 3);
+  useScanner(scan, counting && !dialog && !release && !manual && !sheets, undefined, 3);
 
   const title = doc ? tr("inventory.title", { n: doc.number }) : tr("common.inventory");
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.inventory"), href: stockHref("inventory") }, { label: title }]);
@@ -264,9 +267,10 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               {note}
             </div>
           )}
-          {status === "counting" && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onManual={setManual} />}
+          {status === "counting" && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
           {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
           {status === "posted" && <ReportStep env={env} doc={doc} units={units} />}
+          <Handovers doc={doc} units={units} />
         </>
       }
       history={
@@ -298,6 +302,16 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
         <>
           {dialog === "counter" && (
             <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} okLabel={tr("kit.confirm")} danger={false} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
+          )}
+          {release && (
+            <ConfirmDialog
+              variant="pin"
+              title={tr("inventory.release_question", { place: release.code })}
+              text={tr("inventory.release_text", { name: release.by ?? "" })}
+              okLabel={tr("inventory.release")}
+              onConfirm={confirmed("release", tr("inventory.note_released", { place: release.code }), { location_id: release.location_id, user_id: release.by_id })}
+              onClose={() => setRelease(null)}
+            />
           )}
           {dialog === "start" && (
             <ConfirmDialog

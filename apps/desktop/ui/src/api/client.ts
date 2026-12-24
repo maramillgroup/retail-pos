@@ -146,6 +146,7 @@ import type { InventoryReviewRow } from "./generated/InventoryReviewRow";
 import type { InventoryRow } from "./generated/InventoryRow";
 import type { InventorySheetRow } from "./generated/InventorySheetRow";
 import type { InventoryStart } from "./generated/InventoryStart";
+import type { InventoryTurn } from "./generated/InventoryTurn";
 import type { InventoryView } from "./generated/InventoryView";
 import { lang, tr } from "../i18n";
 
@@ -270,11 +271,12 @@ export type {
   InventoryReviewRow,
   InventoryRow,
   InventorySheetRow,
+  InventoryTurn,
   InventoryView,
 };
 
 /** Шаги инвентаризации: счёт, сверка, проведение. */
-export type InventoryStep = "counter" | "place" | "scan" | "add" | "remove" | "undo" | "done" | "finish" | "recount" | "regrade" | "start" | "cancel" | "post";
+export type InventoryStep = "counter" | "place" | "release" | "scan" | "add" | "remove" | "undo" | "done" | "finish" | "recount" | "regrade" | "start" | "cancel" | "post";
 
 /** Вид складского документа и его путь в API. */
 export type DocKind = "receipts" | "writeoffs" | "revaluations";

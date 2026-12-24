@@ -198,12 +198,13 @@ pub struct Count {
     pub counted_by: Uuid,
     pub started_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
+    pub released_by: Option<Uuid>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
 }
 
 const COUNT: &str = "SELECT c.id, c.document_id, c.location_id, l.code, c.counted_by, c.started_at, c.finished_at,
-        u.first_name, u.last_name
+        c.released_by, u.first_name, u.last_name
     FROM inventory_counts c JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.counted_by";
 
 /// Действующие счёты мест документов.
@@ -283,6 +284,44 @@ pub async fn finish_count(conn: &mut PgConnection, id: Uuid, at: DateTime<Utc>) 
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Место освобождено: попытка кончается последним сканированием и не учитывается.
+pub async fn release_count(conn: &mut PgConnection, id: Uuid, by: Uuid, at: DateTime<Utc>) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE inventory_counts SET voided = true, released_at = $2, released_by = $3,
+             finished_at = COALESCE((SELECT max(scanned_at) FROM inventory_scans WHERE count_id = $1), $2)
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(at)
+    .bind(by)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Освобождённые попытки документа — по порядку.
+pub async fn released(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<Count>> {
+    Ok(sqlx::query_as(&format!(
+        "{COUNT} WHERE c.document_id = $1 AND c.released_at IS NOT NULL ORDER BY c.attempt"
+    ))
+    .bind(doc)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Имена сотрудников по id.
+pub async fn names(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> AppResult<HashMap<Uuid, (Option<String>, Option<String>)>> {
+    let rows: Vec<(Uuid, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT id, first_name, last_name FROM users WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(conn)
+            .await?;
+    Ok(rows.into_iter().map(|(id, first, last)| (id, (first, last))).collect())
 }
 
 pub async fn delete_count(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {

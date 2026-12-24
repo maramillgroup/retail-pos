@@ -11,9 +11,9 @@ use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::inventory::{
-    DocLink, InventoryAdd, InventoryCurrent, InventoryDiff, InventoryFilter, InventoryFound, InventoryLine,
-    InventoryList, InventoryMoved, InventoryPlace, InventoryRecount, InventoryRegrade, InventoryReview, InventoryRow,
-    InventorySheetRow, InventoryStart, InventoryView, PlaceRef,
+    DocLink, InventoryAdd, InventoryCurrent, InventoryDiff, InventoryFilter, InventoryFound, InventoryHandover,
+    InventoryLine, InventoryList, InventoryMoved, InventoryPlace, InventoryRecount, InventoryRegrade, InventoryRelease,
+    InventoryReview, InventoryRow, InventorySheetRow, InventoryStart, InventoryTurn, InventoryView, PlaceRef,
 };
 use contracts::stock::{PersonRef, QtyByUnit};
 use module_core::audit::{Action, Confirmed};
@@ -240,7 +240,8 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
     let spots = spots(conn, d.store_id).await?;
     let done = r::latest(conn, &[id]).await?;
     let open = r::open_counts(conn, &[id]).await?;
-    let ids: Vec<Uuid> = done.iter().chain(&open).map(|c| c.id).collect();
+    let released = r::released(conn, id).await?;
+    let ids: Vec<Uuid> = done.iter().chain(&open).chain(&released).map(|c| c.id).collect();
     let qty = r::count_qty(conn, &ids).await?;
     let qty_of = |count: Uuid| {
         by_unit(
@@ -267,6 +268,8 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
             (Some(o), _) => ("busy", Some(o)),
             (None, Some(c)) => ("done", Some(c)),
             (None, None) if d.kind == "full" && !s.disabled && d.status != "posted" => ("todo", None),
+            // Освобождённое место частичной ждёт следующего сотрудника.
+            (None, None) if counting && released.iter().any(|c| c.location_id == s.id) => ("todo", None),
             (None, None) => continue,
         };
         places.push(InventoryPlace {
@@ -275,8 +278,37 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
             state: state.to_owned(),
             qty: count.map(|c| qty_of(c.id)).unwrap_or_default(),
             by: count.map(|c| person(&c.first_name, &c.last_name)),
+            by_id: count.map(|c| c.counted_by),
         });
     }
+    let bosses: Vec<Uuid> = released.iter().filter_map(|c| c.released_by).collect();
+    let bosses = r::names(conn, &bosses).await?;
+    let turn = |c: &Count| InventoryTurn {
+        name: person(&c.first_name, &c.last_name),
+        from: c.started_at.to_rfc3339(),
+        to: c.finished_at.map(|t| t.to_rfc3339()),
+        released: c.released_by.is_some(),
+        released_by: c
+            .released_by
+            .and_then(|u| bosses.get(&u))
+            .map(|(first, last)| person(first, last)),
+        qty: sees_review(ctx).then(|| qty_of(c.id)),
+    };
+    let handovers = spots
+        .iter()
+        .filter(|s| released.iter().any(|c| c.location_id == s.id))
+        .map(|s| InventoryHandover {
+            location_id: s.id,
+            code: s.code.clone(),
+            turns: released
+                .iter()
+                .chain(&done)
+                .chain(&open)
+                .filter(|c| c.location_id == s.id)
+                .map(turn)
+                .collect(),
+        })
+        .collect();
     let current = match mine {
         Some(m) => Some(current(conn, d.store_id, m, qty_of(m.id)).await?),
         None => None,
@@ -325,6 +357,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
         places_done: len32(done.len()),
         places_total: len32(places.len()),
         places,
+        handovers,
         qty: total,
         counter: counter.map(|c| PersonRef {
             id: c.user_id,
@@ -807,6 +840,30 @@ pub async fn place(db: &Db, ctx: &Ctx, id: Uuid, location: Uuid) -> AppResult<In
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = in_status(&mut tx, ctx, id, "counting").await?;
     open_place(&mut tx, ctx, &d, location).await?;
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// Освободить место: сотрудник ушёл, не закончив счёт. Посчитанное им не учитывается, но остаётся в отметке о смене
+/// сотрудника; место снова «не начато». Ничего не отсканировано — попытка просто снимается, прежний счёт места в силе.
+pub async fn release(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRelease) -> AppResult<InventoryView> {
+    let by = confirmed(db, ctx, input.confirmation.as_ref()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    in_status(&mut tx, ctx, id, "counting").await?;
+    let count = r::open_counts(&mut tx, &[id])
+        .await?
+        .into_iter()
+        .find(|c| c.location_id == input.location_id && c.counted_by == input.user_id)
+        .ok_or_else(|| AppError::Conflict(i18n::tr("inventory-place-not-busy").to_owned()))?;
+    if r::found(&mut tx, &[count.id]).await?.is_empty() {
+        r::delete_count(&mut tx, count.id).await?;
+    } else {
+        r::release_count(&mut tx, count.id, ctx.user()?, now_micros()).await?;
+    }
+    let name = person(&count.first_name, &count.last_name);
+    let text = i18n::t!("inventory-audit-released", place = count.code, name = name);
+    note(&mut tx, ctx, id, by, &text).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)

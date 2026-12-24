@@ -521,6 +521,93 @@ async fn two_people_count_different_places() {
     x.t.drop().await;
 }
 
+/// Сотрудник не закончил место: его освобождает тот, кто проводит, следующий считает заново, а отметка хранит обоих.
+#[tokio::test]
+async fn released_place_is_counted_again_by_another() {
+    let x = Shop::new().await;
+    let p = x.start("partial").await;
+    ok(&x.app, &x.seller, &format!("{p}/counter"), pin(SELLER_PIN)).await;
+    let v = ok(&x.app, &x.seller, &format!("{p}/place"), json!({ "location_id": x.a1 })).await;
+    let seller = v["counter"]["id"].clone();
+    ok(
+        &x.app,
+        &x.seller,
+        &format!("{p}/add"),
+        json!({ "sku_id": x.boots37, "qty": 9 }),
+    )
+    .await;
+    let release = |user: &Value, code: &str| {
+        let mut b = pin(code);
+        b["location_id"] = json!(x.a1);
+        b["user_id"] = user.clone();
+        b
+    };
+    let path = format!("{p}/release");
+    // Сам сотрудник без права проведения, без PIN-кода и «считает уже другой» — нельзя.
+    let r = post(&x.app, &x.seller, &path, release(&seller, SELLER_PIN)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let mut no_pin = release(&seller, PIN);
+    no_pin["confirmation"] = Value::Null;
+    assert_ne!(post(&x.app, &x.owner, &path, no_pin).await.status, StatusCode::OK);
+    let other = release(&json!(Uuid::now_v7()), PIN);
+    assert_eq!(post(&x.app, &x.owner, &path, other).await.status, StatusCode::CONFLICT);
+
+    let v = ok(&x.app, &x.owner, &path, release(&seller, PIN)).await;
+    assert_eq!(
+        (&v["places"][0]["state"], &v["places_done"]),
+        (&json!("todo"), &json!(0))
+    );
+    let turn = &v["handovers"][0]["turns"][0];
+    assert_eq!((&turn["released"], &turn["qty"][0]["qty"]), (&json!(true), &json!(9)));
+    assert!(turn["to"].is_string() && turn["released_by"].is_string());
+    // Прежний сотрудник больше не добавляет товар на это место и не видит посчитанного: счёт — вслепую.
+    let late = post(
+        &x.app,
+        &x.seller,
+        &format!("{p}/add"),
+        json!({ "sku_id": x.boots37, "qty": 1 }),
+    )
+    .await;
+    assert_eq!(late.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let blind = get(&x.app, &x.seller, &p).await.body;
+    assert_eq!(blind["handovers"][0]["turns"][0]["qty"], Value::Null);
+
+    // Следующий считает с нуля; в итоге — только его счёт, в отметке — оба по порядку.
+    let all = [(x.boots37, 2), (x.boots38, 3), (x.sneakers37, 2), (x.sneakers38, 2)];
+    x.count(&p, x.a1, &all).await;
+    let v = x.act(&p, "finish", json!({})).await;
+    assert_eq!(v["review"]["rows"], json!([]));
+    let v = x.act(&p, "post", pin(PIN)).await;
+    let turns = v["handovers"][0]["turns"].as_array().unwrap();
+    assert_eq!(turns.len(), 2);
+    assert_eq!(
+        (&turns[1]["released"], &turns[1]["qty"][0]["qty"]),
+        (&json!(false), &json!(9))
+    );
+    assert_ne!(turns[0]["name"], turns[1]["name"]);
+    x.t.drop().await;
+}
+
+/// Готовое место открыли заново и ничего не отсканировали: после освобождения прежний счёт в силе.
+#[tokio::test]
+async fn released_empty_place_keeps_previous_count() {
+    let x = Shop::new().await;
+    let p = x.start("partial").await;
+    let v = x.count(&p, x.a1, &[(x.boots37, 2)]).await;
+    let owner = v["counter"]["id"].clone();
+    x.act(&p, "place", json!({ "location_id": x.a1 })).await;
+    let mut b = pin(PIN);
+    b["location_id"] = json!(x.a1);
+    b["user_id"] = owner;
+    let v = x.act(&p, "release", b).await;
+    assert_eq!(
+        (&v["places"][0]["state"], &v["places_done"]),
+        (&json!("done"), &json!(1))
+    );
+    assert_eq!(v["handovers"], json!([]));
+    x.t.drop().await;
+}
+
 /// «Пересчитать выбранные»: место снова «не начато», прошлый счёт заменяется новым.
 #[tokio::test]
 async fn recount_replaces_place() {
