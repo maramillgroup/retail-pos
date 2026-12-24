@@ -1,7 +1,7 @@
 //! Список, карточка, поиск на кассе, удаление данных. Кто что меняет (ADR-0066, вопрос 153): имя, размеры, пожелания и
 //! отказ от рассылки — с правом на список покупателей; телефон и дату рождения — владелец с PIN-кодом.
 
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{Datelike, Months, NaiveDate, Utc};
 use contracts::Permission;
 use contracts::customers::{
     Customer, CustomerErase, CustomerEvent, CustomerFound, CustomerInput, CustomerList, CustomerPurchase,
@@ -93,6 +93,14 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &CustomerQuery) -> AppResult<CustomerLi
     let mut rows = repo::customers(&mut tx, None).await?;
     let scales = settings::scales(&mut tx).await?;
     tx.commit().await?;
+    let idle_since = q
+        .idle_months
+        .map(|m| {
+            today
+                .checked_sub_months(Months::new(m))
+                .ok_or(AppError::Validation(i18n::tr("staff-date-format").into()))
+        })
+        .transpose()?;
     let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let wants = |f: &Option<String>, have: bool| match f.as_deref() {
         Some("yes") => have,
@@ -110,6 +118,11 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &CustomerQuery) -> AppResult<CustomerLi
                 _ => true,
             }
             && wants(&q.purchases, r.purchases > 0)
+            && idle_since.is_none_or(|d| {
+                r.last_purchase_at
+                    .map_or(registered, |t| t.with_timezone(&offset).date_naive())
+                    <= d
+            })
             && wants(
                 &q.birthday_discount,
                 r.last_birthday_discount_at.is_some_and(|d| d.year() == today.year()),
@@ -143,14 +156,12 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CustomerView> {
         .pop()
         .ok_or(AppError::NotFound)?;
     let today = today(&mut tx).await?;
-    let (rules_version, rules_accepted) = repo::rules_of(&mut tx, id).await?;
     let out = CustomerView {
         city: row.city.clone(),
         email: row.email.clone(),
         preferences: row.preferences.clone(),
         source: row.source.clone(),
-        rules_version,
-        rules_accepted,
+        rules_version: repo::rules_of(&mut tx, id).await?,
         last_birthday_discount_at: row.last_birthday_discount_at.map(iso),
         scales: settings::scales(&mut tx).await?,
         purchases: repo::purchases(&mut tx, id)
@@ -343,7 +354,7 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &CustomerInput) -> AppResul
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     repo::update(&mut tx, id, &new, by).await?;
     if old.marketing && !b.marketing {
-        let (version, _) = repo::rules_of(&mut tx, id).await?;
+        let version = repo::rules_of(&mut tx, id).await?;
         let consent = Consent {
             kind: "marketing",
             granted: false,
@@ -414,7 +425,6 @@ async fn looked_up(db: &Db, ctx: &Ctx, tail: Option<&str>, id: Option<Uuid>) -> 
                         })
                     })
                     .collect(),
-                rules_accepted: r.rules_accepted,
             }
         })
         .collect())

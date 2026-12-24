@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiAs, closeShift, docMenu, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** Покупатели (ADR-0066): регистрация со своего телефона, список и карточка, плашка в кассе, новая версия правил, удаление. */
+/** Покупатели (ADR-0066): регистрация со своего телефона, список и карточка, плашка в кассе, новый текст правил, удаление. */
 const seed = readSeed();
 const badge = seed.users["Дарья"].badge;
 // Номер, которого в базе ещё нет, — тест можно повторить на той же базе.
@@ -84,7 +84,7 @@ test("«Настройки › Покупатели»: черновик прав
   await wishes.setChecked(!before);
   // Город и e-mail — необязательные поля, магазин включает их сам.
   for (const name of ["Город", "E-mail"]) await page.getByRole("checkbox", { name: `Спрашивать: ${name}` }).setChecked(true);
-  await pick(page, "Хранить данные покупателя", "5 лет после последней покупки");
+  await pick(page, "Хранить данные покупателя", "Удалять через 5 лет без покупок");
   const message = page.getByLabel("Сообщение со ссылкой");
   const text = await message.inputValue();
   await message.fill("Приходите к нам");
@@ -98,7 +98,7 @@ test("«Настройки › Покупатели»: черновик прав
   const { settings } = await call<{ settings: { preferences: { ask: boolean; required: boolean }; retention_months: number | null } }>("GET", "/sales/customers/settings");
   expect(settings.retention_months).toBe(60);
   expect(settings.preferences.ask).toBe(!before);
-  await call("POST", "/sales/customers/settings", { ...settings, preferences: { ask: before, required: false }, retention_months: 36 });
+  await call("POST", "/sales/customers/settings", { ...settings, preferences: { ask: before, required: false }, retention_months: null });
 });
 
 test("покупатель регистрируется по ссылке, находится в списке, на кассе и в чеке; данные удаляются по просьбе", async ({ page }) => {
@@ -152,6 +152,13 @@ test("покупатель регистрируется по ссылке, на�
   await page.getByRole("button", { name: "Показать", exact: true }).click();
   await expect(table).toHaveCount(0);
   await page.getByRole("button", { name: /Покупки: были покупки/ }).click();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  // «Давно не покупал»: только что зарегистрированного в отборе нет.
+  await page.getByRole("button", { name: /^Фильтры/ }).click();
+  await pick(page, "Давно не покупал", "Год и дольше");
+  await page.getByRole("button", { name: "Показать", exact: true }).click();
+  await expect(table).toHaveCount(0);
+  await page.getByRole("button", { name: /Давно не покупал: год и дольше/ }).click();
   await table.getByRole("link", { name: `${last} Вера` }).click();
   await expect(page.getByRole("heading", { name: `${last} Вера` })).toBeVisible();
   await expect(page.getByText(/Регистрация по ссылке .*Согласие на сообщения об акциях и скидках: да\./)).toBeVisible();
@@ -199,24 +206,16 @@ test("покупатель регистрируется по ссылке, на�
   await expect(plate).toContainText(`${last} Вера`);
   await expect(plate).toContainText("день рождения 14 мая");
 
-  // Новая версия правил — касса показывает QR, покупатель принимает со своего телефона.
+  // Новая версия правил ничего не останавливает: касса находит покупателя, и продажа идёт как обычно.
   const call = await apiAs(page, badge);
   const view = await call<{ settings: { rules_text: string }; invite: { path: string } }>("GET", "/sales/customers/settings");
   await call("POST", "/sales/customers/settings", { ...view.settings, rules_text: `${view.settings.rules_text}\nПроверка ${tail}.` });
   await plate.getByRole("button", { name: "Убрать" }).click();
   await number.fill(tail);
   await number.press("Enter");
-  await page.getByRole("button", { name: "Показать QR новых правил" }).click();
-  const rules = page.getByRole("dialog", { name: "Новые правила программы" });
-  await expect(rules.getByRole("img")).toBeVisible();
+  await expect(plate).toContainText(`${last} Вера`);
   const [found] = await call<{ id: string }[]>("GET", `/sales/customers/find?phone=${tail}`);
-  await phone.goto(`${link.split("?")[0]}?c=${found.id}`);
-  await phone.getByLabel(/^С правилами программы/).check();
-  await phone.getByRole("button", { name: "Принять правила" }).click();
-  await expect(phone.getByRole("heading", { name: "Готово!" })).toBeVisible();
   await phone.context().close();
-  await rules.getByRole("button", { name: "Закрыть" }).click();
-  await expect(page.getByRole("button", { name: "Показать QR новых правил" })).toHaveCount(0);
 
   const shoes = await goods(call);
   await page.getByLabel("Сканер или поиск товара").fill(shoes);

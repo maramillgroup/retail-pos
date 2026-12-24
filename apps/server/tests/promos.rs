@@ -474,22 +474,7 @@ async fn birthday_by_button_once_and_only_without_other_promo() {
     let on_bag = json!({ "percent_bp": 1000, "all_products": false, "products": [shop.bag.product] });
     shop.promo("Балетки", "percent", on_bag).await;
 
-    // Правила не приняты — скидки нет.
-    let q = shop.ok(quote, ask(true, Some(customer))).await;
-    let b = &q["birthday"];
-    assert_eq!(
-        (
-            &b["in_window"],
-            &b["signed_up"],
-            &b["unused"],
-            &b["rules_accepted"],
-            &b["applied"]
-        ),
-        (&json!(true), &json!(true), &json!(true), &json!(false), &json!(false))
-    );
-    assert_eq!(discounts(&q), of(&[(0, ""), (100_000, "promo")]));
-
-    accept_rules(&shop, customer).await;
+    // Согласия на действующий текст правил нет — скидке это не мешает (вопрос 152).
     // Сама не применяется; по кнопке — только на товар без другой акции, хотя 15 % больше 10 %.
     let q = shop.ok(quote, ask(false, Some(customer))).await;
     assert_eq!(
@@ -525,29 +510,6 @@ async fn birthday_by_button_once_and_only_without_other_promo() {
         (&json!(false), &json!(false))
     );
     shop.t.drop().await;
-}
-
-/// Согласие на действующую версию правил.
-async fn accept_rules(shop: &Shop, customer: Uuid) {
-    let tenant = shop.s.tenant_id;
-    sqlx::query(
-        "INSERT INTO settings (tenant_id, key, value) VALUES ($1, 'customers', '{\"rules_version\": \"1\"}')
-         ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value",
-    )
-    .bind(tenant)
-    .execute(&shop.t.owner)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO customer_consents (id, tenant_id, customer_id, kind, granted, rules_version, at)
-         VALUES ($1, $2, $3, 'pd_processing', true, '1', now())",
-    )
-    .bind(Uuid::now_v7())
-    .bind(tenant)
-    .bind(customer)
-    .execute(&shop.t.owner)
-    .await
-    .unwrap();
 }
 
 #[tokio::test]

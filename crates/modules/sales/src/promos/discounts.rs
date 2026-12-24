@@ -163,7 +163,7 @@ async fn birthday(
         .as_ref()
         .map(|i| i.registered_at.with_timezone(&offset).date_naive());
     let checks = check(day, info.as_ref(), registered, p.window_days, p.signup_days);
-    let available = checks.in_window && checks.signed_up && checks.unused && checks.rules_accepted;
+    let available = checks.in_window && checks.signed_up && checks.unused;
     Ok(Some(BirthdayOffer {
         promo_id: p.id,
         name: p.name.clone(),
@@ -174,7 +174,6 @@ async fn birthday(
         in_window: checks.in_window,
         signed_up: checks.signed_up,
         unused: checks.unused,
-        rules_accepted: checks.rules_accepted,
         available,
         applied: available && cart.birthday,
     }))
@@ -185,7 +184,6 @@ struct Checks {
     in_window: bool,
     signed_up: bool,
     unused: bool,
-    rules_accepted: bool,
 }
 
 fn check(
@@ -207,7 +205,6 @@ fn check(
             (Some(last), Some(b)) => (last - b).num_days().abs() > 180,
             (last, _) => last.is_none(),
         },
-        rules_accepted: info.rules_accepted,
     }
 }
 
@@ -237,7 +234,6 @@ mod tests {
             birth_date: Some(d(birth)),
             registered_at: Utc::now(),
             last_birthday_discount_at: last.map(d),
-            rules_accepted: true,
         };
         let c = check(d(day), Some(&info), Some(d(registered)), 7, 30);
         (c.in_window, c.signed_up, c.unused)

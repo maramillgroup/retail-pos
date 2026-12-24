@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use contracts::Permission;
 use contracts::customers::{
     CustomerErase, CustomerFound, CustomerInput, CustomerList, CustomerQuery, CustomerSettings, CustomerSettingsView,
-    CustomerView, RulesInput, SignupForm, SignupInput, SignupInvite,
+    CustomerView, SignupForm, SignupInput, SignupInvite,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -45,7 +45,6 @@ pub(crate) fn public_routes() -> Routes {
     Routes::new()
         .get("/signup/{code}", Access::Public, signup_form)
         .post("/signup/{code}", Access::Public, sign_up)
-        .post("/signup/{code}/rules/{id}", Access::Public, accept_rules)
 }
 
 async fn list(State(st): State<AppState>, ctx: Ctx, Query(q): Query<CustomerQuery>) -> AppResult<Json<CustomerList>> {
@@ -116,16 +115,6 @@ async fn sign_up(
     Json(b): Json<SignupInput>,
 ) -> AppResult<StatusCode> {
     signup::register(&st.db, &code, &client(&headers), &b).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn accept_rules(
-    State(st): State<AppState>,
-    Path((code, id)): Path<(String, Uuid)>,
-    headers: HeaderMap,
-    Json(b): Json<RulesInput>,
-) -> AppResult<StatusCode> {
-    signup::accept_rules(&st.db, &code, id, &client(&headers), &b).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

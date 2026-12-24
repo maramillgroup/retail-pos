@@ -752,7 +752,7 @@ function Sale({
   const heldCustomer = async (c: CheckView): Promise<CustomerFound | null> => {
     if (!c.customer || c.customer.name === null) return null;
     const { id, name } = c.customer;
-    const short: CustomerFound = { id, first_name: name, last_name: null, phone_tail: "", birthday: null, sizes: [], rules_accepted: true };
+    const short: CustomerFound = { id, first_name: name, last_name: null, phone_tail: "", birthday: null, sizes: [] };
     return can("pos.customer.find") ? api.foundCustomer(env.session, id).catch(() => short) : short;
   };
   const resume = async (s: CheckSummary) => {
@@ -1609,7 +1609,6 @@ function PromoDialog({ quote, canBirthday, canManual, onBirthday, onManual, onCl
                 { ok: b.in_window, text: tr("pos.birthday_in_window", { days: b.window_days }) },
                 { ok: b.signed_up, text: tr("pos.birthday_signed_up", { days: b.signup_days }) },
                 { ok: b.unused, text: tr("pos.birthday_unused") },
-                { ok: b.rules_accepted, text: tr("pos.birthday_rules_accepted") },
               ]}
             />
           ) : (

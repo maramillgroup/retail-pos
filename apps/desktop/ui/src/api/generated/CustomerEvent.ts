@@ -6,7 +6,7 @@
  */
 export type CustomerEvent = { at: string, 
 /**
- * `register`, `update`, `rules` — покупатель принял новую версию правил.
+ * `register` / `update`.
  */
 event: string, 
 /**
