@@ -10,7 +10,8 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
 use platform::http::{BoxFuture, inject_state};
 use platform::migrate::ModuleMigrations;
 use platform::module::Manifest;
@@ -59,8 +60,8 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_auth::migrations(),
         module_catalog::migrations(),
         module_stock::migrations(),
-        module_sales::migrations(),
         module_pos::migrations(),
+        module_sales::migrations(),
         module_sync::migrations(),
         module_notify::migrations(),
         module_staff::migrations(),
@@ -141,9 +142,25 @@ pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: 
 /// axum, чтобы не измениться незаметно при обновлении библиотеки.
 pub const BODY_LIMIT: usize = module_core::files::MAX_BYTES;
 
-/// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`.
+/// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`, страница регистрации покупателя — `/reg/<код>`.
 pub fn app(state: AppState) -> Router {
-    finish(modules(), state)
+    let router = module_sales::public_routes().nest_into(modules(), "public");
+    finish(router.route("/reg/{code}", get(signup_page)), state)
+}
+
+/// Страница одна для всех магазинов: анкету и правила она запрашивает сама.
+async fn signup_page() -> impl IntoResponse {
+    (
+        [
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_FRAME_OPTIONS, "DENY"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+            ),
+        ],
+        Html(include_str!("../../signup/index.html")),
+    )
 }
 
 fn modules() -> Router<AppState> {

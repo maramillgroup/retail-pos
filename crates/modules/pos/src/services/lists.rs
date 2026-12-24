@@ -24,6 +24,9 @@ struct ReceiptDb {
     total: i64,
     seller_first: Option<String>,
     seller_last: Option<String>,
+    customer_id: Option<Uuid>,
+    customer_first: Option<String>,
+    customer_last: Option<String>,
     pay: String,
     qty: i64,
     discount: i64,
@@ -52,12 +55,13 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows: Vec<ReceiptDb> = sqlx::query_as(
         "SELECT c.id, c.kind, c.number, c.at, c.total, su.first_name AS seller_first, su.last_name AS seller_last,
+                c.customer_id, cs.first_name AS customer_first, cs.last_name AS customer_last,
                 (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
                  FROM pos_check_payments p WHERE p.check_id = c.id) AS pay,
                 (SELECT coalesce(sum(l.qty), 0)::bigint FROM pos_check_lines l WHERE l.check_id = c.id) AS qty,
                 c.discount_total AS discount, c.cost_total AS cost, sh.number AS shift, c.fiscal_number
          FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id LEFT JOIN users su ON su.id = c.seller_id
-              LEFT JOIN shifts sh ON sh.id = c.shift_id
+              LEFT JOIN shifts sh ON sh.id = c.shift_id LEFT JOIN customers cs ON cs.id = c.customer_id
          WHERE c.status <> 'held'
            AND ($1::uuid IS NULL OR c.store_id = $1)
            AND ($2::int IS NULL OR (c.at AT TIME ZONE t.timezone)::date > (now() AT TIME ZONE t.timezone)::date - $2)
@@ -128,6 +132,10 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
                     items: mine.into_iter().take(ITEMS_SHOWN).collect(),
                     more: i32::try_from(more).unwrap_or(i32::MAX),
                     seller: r.seller_first.map(|f| name(Some(f), r.seller_last)),
+                    customer: r.customer_id.map(|_| match r.customer_first {
+                        Some(f) => name(Some(f), r.customer_last),
+                        None => i18n::tr("customer-erased").to_owned(),
+                    }),
                     pay: r.pay,
                     total: r.total,
                     qty: i32::try_from(r.qty).unwrap_or(i32::MAX),

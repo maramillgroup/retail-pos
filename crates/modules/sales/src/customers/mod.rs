@@ -1,15 +1,20 @@
-//! Покупатели (ТЗ §4.4, §6.6, §9.3; ADR-0066).
+//! Покупатели (ТЗ §4.4, §6.6, §9.3; ADR-0066). Покупателя создаёт только он сам на странице регистрации сервера;
+//! сотрудники смотрят и правят карточку, касса находит его по телефону.
 
 mod repo;
+mod routes;
+mod services;
+mod settings;
+mod signup;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use platform::{AppResult, Routes};
+use platform::AppResult;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-pub(crate) fn routes(r: Routes) -> Routes {
-    r
-}
+pub use repo::{Person, people};
+pub(crate) use routes::{public_routes, routes};
+pub use services::{erase_expired, spawn_retention};
 
 /// Что нужно для скидки ко дню рождения (ТЗ §7.5).
 #[derive(Debug, Clone, sqlx::FromRow)]

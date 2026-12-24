@@ -13,6 +13,7 @@ contracts = { workspace = true }
 platform = { workspace = true }
 module-catalog = { workspace = true }
 module-pos = { workspace = true }
+module-sales = { workspace = true }
 axum = { workspace = true }
 sqlx = { workspace = true }
 serde = { workspace = true }

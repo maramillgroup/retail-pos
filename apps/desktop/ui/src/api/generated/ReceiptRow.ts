@@ -7,7 +7,11 @@ export type ReceiptRow = { id: string, kind: string, number: number | null, at: 
 /**
  * Позиций в чеке больше показанных.
  */
-more: number, seller: string | null, pay: string, total: number, 
+more: number, seller: string | null, 
+/**
+ * Покупатель; данные удалены — так и написано.
+ */
+customer: string | null, pay: string, total: number, 
 /**
  * Единиц товара в чеке.
  */

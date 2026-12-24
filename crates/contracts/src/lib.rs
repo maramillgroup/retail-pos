@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod catalog;
+pub mod customers;
 pub mod events;
 pub mod inventory;
 pub mod menu;

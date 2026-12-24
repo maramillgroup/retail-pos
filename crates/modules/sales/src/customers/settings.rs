@@ -1,0 +1,193 @@
+//! «Настройки › Покупатели» (ТЗ §9.9 `customers.*`; макет SetCustomers): анкета, правила и согласия, срок хранения,
+//! приглашение. Действующий текст правил — в настройках, прежние — в журнале действий: по ним видно, с чем именно
+//! покупатель согласился.
+
+use std::collections::BTreeMap;
+
+use chrono::Utc;
+use contracts::customers::{CustomerScale, CustomerSettings, CustomerSettingsView, FormField, SignupInvite};
+use module_core::audit::{self, Action, Confirmed};
+use module_core::settings as store;
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::repo;
+
+const KEY: &str = "customers";
+/// Сроки хранения на выбор, месяцев (ADR-0066, вопрос 150).
+const RETENTION: [i32; 2] = [36, 60];
+const RULES_MAX: usize = 20_000;
+/// Черновик правил: владелец правит его и сохраняет, до этого регистрация закрыта.
+const RULES_DRAFT: &str = include_str!("rules_draft.txt");
+
+const ASK: FormField = FormField {
+    ask: true,
+    required: true,
+};
+const SKIP: FormField = FormField {
+    ask: false,
+    required: false,
+};
+
+fn defaults() -> CustomerSettings {
+    CustomerSettings {
+        last_name: ASK,
+        birth_date: ASK,
+        preferences: SKIP,
+        sizes: BTreeMap::new(),
+        marketing: true,
+        rules_text: RULES_DRAFT.trim().to_owned(),
+        rules_version: None,
+        retention_months: Some(36),
+        signup_message: i18n::tr("customers-invite-message").to_owned(),
+    }
+}
+
+pub async fn read(conn: &mut PgConnection) -> AppResult<CustomerSettings> {
+    match store::get(conn, KEY).await? {
+        Some(v) => serde_json::from_value(v).map_err(|e| AppError::Internal(e.to_string())),
+        None => Ok(defaults()),
+    }
+}
+
+pub async fn scales(conn: &mut PgConnection) -> AppResult<Vec<CustomerScale>> {
+    Ok(repo::scales(conn)
+        .await?
+        .into_iter()
+        .map(|s| CustomerScale {
+            id: s.id,
+            name: s.name,
+            values: s.values,
+        })
+        .collect())
+}
+
+pub async fn invite(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<SignupInvite> {
+    let s = read(conn).await?;
+    Ok(SignupInvite {
+        path: format!("/reg/{}", repo::signup_code(conn, tenant_id).await?),
+        open: s.rules_version.is_some(),
+        message: s.signup_message.replace("[магазин]", &repo::shop(conn).await?.0),
+    })
+}
+
+pub async fn invite_view(db: &Db, ctx: &Ctx) -> AppResult<SignupInvite> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let out = invite(&mut tx, ctx.tenant_id).await?;
+    tx.commit().await?;
+    Ok(out)
+}
+
+pub async fn view(db: &Db, ctx: &Ctx) -> AppResult<CustomerSettingsView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let out = CustomerSettingsView {
+        settings: read(&mut tx).await?,
+        scales: scales(&mut tx).await?,
+        invite: invite(&mut tx, ctx.tenant_id).await?,
+    };
+    tx.commit().await?;
+    Ok(out)
+}
+
+fn field(f: FormField) -> FormField {
+    FormField {
+        ask: f.ask,
+        required: f.ask && f.required,
+    }
+}
+
+/// Сохранить. Новый текст правил — новая версия по дню магазина: «2026-12-24», второй раз за день — «2026-12-24.2».
+/// Присланная версия не читается.
+pub async fn save(db: &Db, ctx: &Ctx, input: &CustomerSettings) -> AppResult<CustomerSettingsView> {
+    let by = ctx.user()?;
+    let refuse = |key: &str| Err(AppError::Validation(i18n::tr(key).into()));
+    let rules_text = input.rules_text.trim().replace("\r\n", "\n");
+    if rules_text.is_empty() || rules_text.chars().count() > RULES_MAX {
+        return refuse("customers-rules-length");
+    }
+    if input.retention_months.is_some_and(|m| !RETENTION.contains(&m)) {
+        return refuse("customers-retention-values");
+    }
+    let signup_message = input.signup_message.trim().to_owned();
+    if signup_message.chars().count() > 500 || !signup_message.contains("[ссылка]") {
+        return refuse("customers-message-link");
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let old = read(&mut tx).await?;
+    let known = scales(&mut tx).await?;
+    let new_rules = old.rules_version.is_none() || old.rules_text != rules_text;
+    let rules_version = if new_rules {
+        let today = Utc::now().with_timezone(&store::tenant_offset(&mut tx).await?);
+        Some(next_version(
+            old.rules_version.as_deref(),
+            &today.format("%Y-%m-%d").to_string(),
+        ))
+    } else {
+        old.rules_version.clone()
+    };
+    let new = CustomerSettings {
+        last_name: field(input.last_name),
+        birth_date: field(input.birth_date),
+        preferences: field(input.preferences),
+        sizes: input
+            .sizes
+            .iter()
+            .filter(|(id, f)| f.ask && known.iter().any(|s| s.id == **id))
+            .map(|(id, f)| (*id, field(*f)))
+            .collect(),
+        marketing: input.marketing,
+        rules_text,
+        rules_version,
+        retention_months: input.retention_months,
+        signup_message,
+    };
+    if new != old {
+        let value = serde_json::to_value(&new).map_err(|e| AppError::Internal(e.to_string()))?;
+        store::put(&mut tx, ctx.tenant_id, KEY, &value, by).await?;
+        let mut diff = value;
+        if !new_rules && let Some(o) = diff.as_object_mut() {
+            o.remove("rules_text");
+        }
+        audit::record(
+            &mut tx,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: Some(by),
+                device_id: ctx.device_id,
+                entity: "customer_settings",
+                entity_id: ctx.tenant_id,
+                action: Action::Update,
+                confirmed_by: Confirmed::None,
+                diff: Some(diff),
+                comment: None,
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    view(db, ctx).await
+}
+
+fn next_version(old: Option<&str>, today: &str) -> String {
+    match old.and_then(|v| v.strip_prefix(today)) {
+        None => today.to_owned(),
+        Some(rest) => {
+            let n: u32 = rest.strip_prefix('.').and_then(|n| n.parse().ok()).unwrap_or(1);
+            format!("{today}.{}", n + 1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_version;
+
+    #[test]
+    fn versions_by_day() {
+        assert_eq!(next_version(None, "2026-12-24"), "2026-12-24");
+        assert_eq!(next_version(Some("2026-12-01"), "2026-12-24"), "2026-12-24");
+        assert_eq!(next_version(Some("2026-12-24"), "2026-12-24"), "2026-12-24.2");
+        assert_eq!(next_version(Some("2026-12-24.2"), "2026-12-24"), "2026-12-24.3");
+    }
+}
