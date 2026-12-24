@@ -399,3 +399,70 @@ pub async fn last_prices(conn: &mut PgConnection, products: &[Uuid], price_error
     .fetch_all(conn)
     .await?)
 }
+
+/// Доставка на единицу партии — в её себестоимость и в себестоимость остатка (ТЗ §7.3).
+pub async fn add_unit_extra(conn: &mut PgConnection, batch: Uuid, extra: i64) -> AppResult<()> {
+    if extra == 0 {
+        return Ok(());
+    }
+    sqlx::query("UPDATE batches SET unit_extra = unit_extra + $2 WHERE id = $1")
+        .bind(batch)
+        .bind(extra)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE stock_balances s SET cost_amount = s.cost_amount + b.qty_left * $2, updated_at = now()
+         FROM batches b WHERE b.id = $1 AND s.store_id = b.store_id AND s.sku_id = b.sku_id AND b.qty_left > 0",
+    )
+    .bind(batch)
+    .bind(extra)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Месяц даты закрыт (ТЗ §6.7 `month_closings`, модуль money): документы месяца не проводятся и не отменяются.
+pub async fn month_closed(conn: &mut PgConnection, store: Uuid, date: chrono::NaiveDate) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM month_closings WHERE store_id = $1 AND month = date_trunc('month', $2::date)::date)",
+    )
+    .bind(store)
+    .bind(date)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// К приёмке привязана доставка.
+pub async fn has_delivery(conn: &mut PgConnection, receipt: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM batch_deliveries d JOIN batches b ON b.id = d.batch_id WHERE b.receipt_doc_id = $1)",
+    )
+    .bind(receipt)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Доставка на единицу партии, привязанная после продажи: её доля на проданное уже в себестоимости продаж, поэтому пара
+/// возвращается по нынешней себестоимости партии (ТЗ §7.3, ADR-0067).
+pub async fn delivery_after_sale(conn: &mut PgConnection, batch: Uuid, check: Uuid, line: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(sum(unit_extra), 0)::bigint FROM batch_deliveries
+         WHERE batch_id = $1 AND at > (SELECT max(at) FROM stock_moves WHERE source_id = $2 AND source_line_id = $3 AND qty < 0)",
+    )
+    .bind(batch)
+    .bind(check)
+    .bind(line)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// После списания к приёмке его товара привязали доставку: часть её уже отнесена на списанные пары.
+pub async fn delivery_after_writeoff(conn: &mut PgConnection, doc: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM documents d JOIN stock_moves m ON m.source_id = d.id AND m.at = d.posted_at
+                        JOIN batch_deliveries e ON e.batch_id = m.batch_id AND e.at > m.at WHERE d.id = $1)",
+    )
+    .bind(doc)
+    .fetch_one(conn)
+    .await?)
+}

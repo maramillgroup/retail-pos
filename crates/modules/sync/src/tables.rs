@@ -34,6 +34,7 @@ pub const PUSHED: &[&str] = &[
     "document_lines",
     "doc_counters",
     "batches",
+    "batch_deliveries",
     "stock_moves",
     "stock_balances",
     "inventory_counters",
@@ -56,6 +57,10 @@ pub const PUSHED: &[&str] = &[
     "notify_role_events",
     "notify_user_prefs",
     "staff_profiles",
+    "expenses",
+    "expense_plans",
+    "expense_plan_months",
+    "month_closings",
 ];
 
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).

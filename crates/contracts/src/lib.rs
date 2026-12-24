@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod events;
 pub mod inventory;
 pub mod menu;
+pub mod money;
 pub mod notify;
 pub mod permissions;
 pub mod pos;

@@ -816,3 +816,114 @@ async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
     central.drop().await;
     local_db.drop().await;
 }
+
+/// «Деньги» без связи (ADR-0067): расход из кассы, доставка к приёмке, исправление, удаление и повтор — на ПК; после
+/// обмена на сервере то же до тиына. Месяц закрывается только при связи и когда всё передано.
+#[tokio::test]
+async fn offline_expenses_reach_the_server_and_month_closes_only_online() {
+    let central = TestDb::new().await;
+    let local_db = TestDb::new().await;
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let capp = central.app();
+    let (device, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let up = TestUpstream {
+        app: capp.clone(),
+        token: device.clone(),
+        online: AtomicBool::new(true),
+    };
+    let input = BootstrapInput {
+        upstream: "http://test".into(),
+        device_token: device.clone(),
+    };
+    local::bootstrap(&local_db.owner, &up, &input).await.unwrap();
+    up.online.store(false, Ordering::SeqCst);
+    let lapp = local_app(&local_db).await;
+    let login = call(
+        &lapp,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &device)],
+        Some(json!({ "user_id": o.user_id, "pin": PIN })),
+    )
+    .await;
+    let auth = format!("Bearer {}", login.body["session_token"].as_str().unwrap());
+    let ok = async |path: &str, body: Value| -> Value {
+        let r = post(&lapp, &auth, path, body).await;
+        assert!(r.status.is_success(), "{path}: {:?}", r.body);
+        r.body
+    };
+    let get = async |path: &str| call(&lapp, "GET", path, &[("authorization", &auth)], None).await.body;
+
+    let refs = get("/api/v1/catalog/references").await;
+    let by = |list: &Value, key: &str, v: &str| list.as_array().unwrap().iter().find(|x| x[key] == v).unwrap().clone();
+    let sizes = by(&refs["size_scales"], "name", "Обувь RU")["values"].clone();
+    let d = ok("/api/v1/stock/receipts", json!({ "doc_date": DATE, "lines": [] })).await;
+    let receipt = d["id"].as_str().unwrap().to_owned();
+    ok(
+        &format!("/api/v1/stock/receipts/{receipt}/products"),
+        json!({ "version": d["version"], "name": "Ботильоны", "article": "A-1",
+            "category_id": by(&refs["categories"], "name", "Обувь")["id"], "type_name": "Ботильоны", "gender": "female",
+            "season": "demi", "unit_cost": 1_200_000, "sale_price": 2_400_000,
+            "sizes": [{ "size_value_id": by(&sizes, "label", "37")["id"], "qty": 3 }] }),
+    )
+    .await;
+    ok(&format!("/api/v1/stock/receipts/{receipt}/post"), confirm()).await;
+    ok("/api/v1/pos/shifts/open", json!({ "cash_start": 5_000_000 })).await;
+
+    let categories = get("/api/v1/money/expenses").await["categories"].clone();
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")
+            .bind(s.tenant_id)
+            .fetch_one(&central.owner)
+            .await
+            .unwrap();
+    let expense = |category: &str, amount: i64, method: &str| {
+        json!({ "id": Uuid::now_v7(), "category_id": by(&categories, "name", category)["id"], "amount": amount,
+            "date": today, "method": method, "confirmation": { "by": "pin", "pin": PIN } })
+    };
+    let mut delivery = expense("Доставка", 400_001, "bank");
+    delivery["receipt_id"] = json!(receipt);
+    ok("/api/v1/money/expenses", delivery).await;
+    ok("/api/v1/money/expenses", expense("Реклама", 300_000, "cash")).await;
+    let gone = ok("/api/v1/money/expenses", expense("Реклама", 200_000, "cash")).await;
+    let mut rent = expense("Аренда", 900_000, "bank");
+    rent["repeat"] = json!(true);
+    ok("/api/v1/money/expenses", rent).await;
+
+    // Первая передача, затем удаление: и оно доходит до сервера.
+    up.online.store(true, Ordering::SeqCst);
+    local::push_all(&local_db.owner, &up).await.unwrap();
+    assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+    let gone = gone["row"]["id"].as_str().unwrap();
+    ok(&format!("/api/v1/money/expenses/{gone}/delete"), confirm()).await;
+
+    let close = "/api/v1/money/months/2026-11/close";
+    let refused = post(&lapp, &auth, close, confirm()).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        refused.body["message"].as_str().unwrap().contains("при связи"),
+        "{:?}",
+        refused.body
+    );
+    local::push_all(&local_db.owner, &up).await.unwrap();
+    assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM expenses")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, 3);
+    // Всё передано и связь есть: дальше решает уже сам месяц, а не связь.
+    sqlx::query("UPDATE sync_state SET last_ok_at = now(), offline_since = NULL")
+        .execute(&local_db.owner)
+        .await
+        .unwrap();
+    let r = post(&lapp, &auth, close, confirm()).await;
+    assert!(
+        !r.body["message"].as_str().unwrap().contains("при связи"),
+        "{:?}",
+        r.body
+    );
+    central.drop().await;
+    local_db.drop().await;
+}

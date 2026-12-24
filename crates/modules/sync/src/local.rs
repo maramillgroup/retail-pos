@@ -422,6 +422,24 @@ pub fn spawn_pusher(owner: PgPool, net: Net) {
     });
 }
 
+/// Программа на этом компьютере на связи и всё передала на сервер учёта. На самом сервере учёта — всегда `true`.
+/// Нужно действиям, которым требуется связь: закрытие месяца (ADR-0067, вопрос 164).
+pub async fn settled(conn: &mut PgConnection) -> AppResult<bool> {
+    let online: Option<bool> = sqlx::query_scalar(
+        "SELECT coalesce(last_ok_at > now() - make_interval(secs => $1), false) AND offline_since IS NULL FROM sync_state",
+    )
+    .bind(ONLINE_WINDOW_SECS as f64)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match online {
+        None => Ok(true),
+        Some(false) => Ok(false),
+        Some(true) => Ok(!sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM sync_log)")
+            .fetch_one(conn)
+            .await?),
+    }
+}
+
 #[derive(Clone)]
 struct LocalState {
     owner: PgPool,

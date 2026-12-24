@@ -40,6 +40,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_sync::MANIFEST,
         module_notify::MANIFEST,
         module_staff::MANIFEST,
+        module_money::MANIFEST,
         module_search::MANIFEST,
         module_nkt::MANIFEST,
         module_marking::MANIFEST,
@@ -62,6 +63,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_sync::migrations(),
         module_notify::migrations(),
         module_staff::migrations(),
+        module_money::migrations(),
         module_billing::migrations(),
         module_fx::migrations(),
         module_storefront::migrations(),
@@ -154,6 +156,7 @@ fn modules() -> Router<AppState> {
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
     router = module_staff::routes().nest_into(router, "staff");
+    router = module_money::routes().nest_into(router, "money");
     module_search::routes().nest_into(router, "search")
 }
 
