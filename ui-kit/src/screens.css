@@ -323,7 +323,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-cf__title { margin: 0; font-size: var(--text-22); font-weight: 700; }
 .uk-cf--pin .uk-cf__title { font-size: var(--text-22); }
 .uk-cf__text { font-size: var(--text-14); color: var(--ink-2); line-height: 1.5; }
-.uk-cf__pinbox { display: flex; flex-direction: column; gap: var(--space-1); align-items: center; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--ground); }
+.uk-cf__pinbox { display: flex; flex-direction: column; gap: var(--space-2); align-items: center; }
 .uk-cf__hint { font-size: var(--text-14); color: var(--ink-2); }
 .uk-cf__reason { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; text-align: left; }
 .uk-cf__label { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
@@ -641,21 +641,17 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 
 /* «Изменения не сохранены. Закрыть?» — полоса под шапкой панели (замечание 15 к b1.2). */
 
-/* Поле PIN — четыре точки поверх невидимого поля (замечание 23 к b1.2). */
-.uk-pin-input { position: relative; display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 200px; min-height: 56px; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); background: var(--surface); box-sizing: border-box; }
+/* Поле PIN — четыре кружка без рамки поверх невидимого поля (ADR-0077; замечание 23 к b1.2). */
+.uk-pin-input { position: relative; display: inline-flex; align-items: center; justify-content: center; align-self: center; min-height: 44px; padding: 0 var(--space-6); border-radius: var(--radius-pill); }
 .uk-pin-input[data-disabled] { opacity: 0.5; }
-.uk-pin-input:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.uk-pin-input:focus-within { background: var(--accent-soft); }
+.uk-pin-input:focus-within .uk-pin-dot[data-next="true"] { border-color: var(--accent-ink); }
+.uk-pin-input[data-invalid] .uk-pin-dot, .uk-pin-input[data-invalid]:focus-within .uk-pin-dot[data-next="true"] { border-color: var(--danger); }
 .uk-pin-input__field { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: var(--text-16); cursor: text; }
 .uk-pin-input .uk-pin-dots { pointer-events: none; }
-/* Кнопка «клавиатура» — отдельно от поля (замечание 449). */
-.uk-pin-row { display: inline-flex; align-items: center; justify-content: center; align-self: center; gap: var(--space-2); max-width: 100%; }
-.uk-pin-row .uk-pin-input { flex: 0 1 200px; min-width: 0; }
-.uk-pin-toggle { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 64px; min-height: 56px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink-2); cursor: pointer; }
-.uk-pin-toggle:hover:not(:disabled) { background: var(--neutral-soft); }
-.uk-pin-toggle:disabled { opacity: 0.5; cursor: default; }
-.uk-pin-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
-.uk-pin-keys { display: flex; flex-direction: column; gap: var(--space-2); }
-.uk-pin-keys__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.uk-pin-toggle { flex: 0 0 auto; align-self: center; }
+.uk-pin-keys { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+.uk-pin-field { align-items: center; text-align: center; }
 /* Открытые цифры на невысоком экране: окно прокручивается, кнопки остаются доступны. */
 @media (max-height: 760px) { .uk-cf { max-height: 100%; overflow-y: auto; } }
 

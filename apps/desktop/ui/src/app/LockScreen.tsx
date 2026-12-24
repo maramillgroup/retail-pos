@@ -140,7 +140,7 @@ export function LockScreen({
           )}
           {error && <Banner kind="error">{error}</Banner>}
           {/* PIN — один вид на всё приложение; на входе цифры открыты сразу (ADR-0059). */}
-          <PinEntry place="entry" inputRef={pinRef} value={pin} onChange={setPin} onSubmit={() => void submitPin()} disabled={!selected} />
+          <PinEntry place="entry" inputRef={pinRef} value={pin} invalid={error !== null} onChange={setPin} onSubmit={() => void submitPin()} disabled={!selected} />
           <Button variant="primary" size="lg" block disabled={busy || !selected || pin.length !== PIN_LENGTH} onClick={() => void submitPin()}>
             {tr("kit.enter")}
           </Button>

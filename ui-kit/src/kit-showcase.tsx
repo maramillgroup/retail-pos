@@ -821,7 +821,7 @@ function EntryDemo() {
         ) : state === "change" ? (
           <EntryScreen brand={false} title="Задайте свой PIN-код" lead="Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.">
             <div className="uk-card uk-form-card">
-              <div className="uk-field">
+              <div className="uk-field uk-pin-field">
                 <span className="uk-field__label">Новый PIN-код</span>
                 <PinEntry place="dialog" label="Новый PIN-код" value={pin} onChange={setPin} />
               </div>
@@ -847,7 +847,7 @@ function EntryDemo() {
                 />
               </div>
               {state === "error" && <Banner kind="error">Неверный PIN-код</Banner>}
-              <PinEntry place="entry" value={pin} onChange={setPin} onSubmit={() => setPin("")} />
+              <PinEntry place="entry" invalid={state === "error"} value={pin} onChange={setPin} onSubmit={() => setPin("")} />
               <Button variant="primary" size="lg" block disabled={pin.length !== 4} onClick={() => setPin("")}>
                 Войти
               </Button>

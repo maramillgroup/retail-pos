@@ -163,11 +163,11 @@ function PinRow({
 }) {
   const id = useId();
   return (
-    <div className={error ? "uk-field uk-field--err" : "uk-field"}>
+    <div className={error ? "uk-field uk-field--err uk-pin-field" : "uk-field uk-pin-field"}>
       <label className="uk-field__label" htmlFor={id}>
         {label}
       </label>
-      <PinEntry place="dialog" id={id} value={value} onChange={onChange} autoFocus={autoFocus} onFocus={onFocus} inputRef={inputRef} onSubmit={onEnter} keys={false} />
+      <PinEntry place="dialog" id={id} value={value} invalid={Boolean(error)} onChange={onChange} autoFocus={autoFocus} onFocus={onFocus} inputRef={inputRef} onSubmit={onEnter} keys={false} />
       {/* Место под ошибку есть всегда — окно не прыгает. */}
       <span className={error ? "uk-field__error" : "uk-field__hint"} role={error ? "alert" : undefined}>
         {error ?? ""}

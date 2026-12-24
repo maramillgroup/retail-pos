@@ -82,16 +82,19 @@ h1, h2, h3 { margin: 0; }
 }
 
 /* PIN: точки и клавиатура (экран блокировки, окно подтверждения). */
-.uk-pin-dots { display: flex; gap: var(--space-3); justify-content: center; padding: var(--space-1) 0; }
-.uk-pin-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); }
+.uk-pin-dots { display: flex; gap: var(--space-5); justify-content: center; }
+.uk-pin-dot { box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); }
 .uk-pin-dot[data-on="true"] { border-color: var(--accent); background: var(--accent); }
-.uk-pinpad { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.uk-pinpad { --pin-key: 68px; display: grid; grid-template-columns: repeat(3, var(--pin-key)); justify-content: center; gap: var(--space-3) var(--space-5); }
+.uk-pinpad[data-place="dialog"] { --pin-key: 56px; gap: var(--space-2) var(--space-5); }
 .uk-pinpad__key {
-  min-height: 64px; border: 0; border-radius: var(--radius-lg);
-  background: var(--key); color: var(--ink); font: inherit; font-size: var(--text-24); font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; height: var(--pin-key); padding: 0; border: 0; border-radius: 50%;
+  background: var(--key); color: var(--ink); font: inherit; font-size: var(--text-24); font-weight: 500; cursor: pointer;
 }
-.uk-pinpad[data-place="dialog"] .uk-pinpad__key { min-height: 48px; }
-.uk-pinpad__key:hover:not(:disabled) { background: var(--line); }
+.uk-pinpad__key--erase { background: transparent; }
+.uk-pinpad__key:hover:not(:disabled) { background: var(--accent-soft); }
+.uk-pinpad__key:active:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.uk-pinpad__key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .uk-pinpad__key:disabled { opacity: 0.5; cursor: default; }
 
 /* Сообщения и состояния (8.6). */
