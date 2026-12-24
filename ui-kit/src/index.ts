@@ -60,7 +60,7 @@ export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToF
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
-export { CurrentPlace, GuideCards, PlaceTiles, ProgressBar, SectionBar, StepFoot, StepNav, type GuideStep, type PlaceTile, type StepItem } from "./inventory";
+export { CurrentPlace, GuideCards, NextStep, PlaceTiles, ProgressBar, SectionBar, StepFoot, StepNav, type GuideStep, type PlaceTile, type StepItem } from "./inventory";
 export { LeaveGuardHost, confirmLeave, useLeaveGuard } from "./leave";
 export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";

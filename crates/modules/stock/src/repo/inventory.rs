@@ -115,14 +115,14 @@ pub async fn set_status(conn: &mut PgConnection, id: Uuid, status: &str, by: Uui
     Ok(())
 }
 
-/// Начатые инвентаризации магазина, кроме `except`: номер и вид.
+/// Начатые инвентаризации магазина, кроме `except`: документ, номер и вид.
 pub async fn running(
     conn: &mut PgConnection,
     store: Uuid,
     except: Option<Uuid>,
-) -> AppResult<Vec<(i32, Option<String>)>> {
+) -> AppResult<Vec<(Uuid, i32, Option<String>)>> {
     Ok(sqlx::query_as(
-        "SELECT COALESCE(number, 0), inventory_kind FROM documents
+        "SELECT id, COALESCE(number, 0), inventory_kind FROM documents
          WHERE store_id = $1 AND doc_type = 'inventory' AND status IN ('counting', 'review')
            AND ($2::uuid IS NULL OR id <> $2)
          ORDER BY number",

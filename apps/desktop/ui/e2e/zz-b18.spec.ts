@@ -624,7 +624,7 @@ test("211: товар без остатка — в карточке «0 пар»
   await expect(page.getByRole("region", { name: "Фото и данные" })).toContainText("Остаток0 пар");
   const revalue = page.locator(".uk-dh").getByRole("button", { name: "Переоценить" });
   await expect(revalue).toBeDisabled();
-  await expect(revalue).toHaveAttribute("data-tip", "Нет остатка — переоценивать нечего");
+  await expect(revalue).toHaveAttribute("data-tip", "Нет остатка, переоценка невозможна");
 });
 
 async function excelScreen(page: Page) {
@@ -645,7 +645,7 @@ test("213, 218–221: загрузка из Excel — кнопки шагов, �
   await page.getByLabel("Файл приёмки").setInputFiles({ name: "проверка.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
   const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
   if (await map.isVisible().catch(() => false)) await map.getByRole("button", { name: "Проверить строки" }).click();
-  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Что будет" }) });
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Результат" }) });
   await expect(table).toBeVisible();
   // 217: пустой строки нет; 214: цена 0 — ошибка.
   await expect(page.getByRole("radio", { name: /^С ошибками · 2$/ })).toBeVisible();

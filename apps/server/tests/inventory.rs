@@ -115,7 +115,8 @@ impl Shop {
         let v = ok(&self.app, &self.owner, INV, b).await;
         assert_eq!(v["status"], "counting");
         let path = format!("{INV}/{}", id(&v["id"]));
-        ok(&self.app, &self.owner, &format!("{path}/counter"), pin(PIN)).await;
+        // Кто начал, тот и считает: второй раз не спрашивают (замечание 450).
+        assert_ne!(v["counter"], Value::Null);
         path
     }
 
@@ -513,11 +514,30 @@ async fn two_people_count_different_places() {
         "{sheet:?}"
     );
 
+    // 480: незаконченная мешает полной — программа узнаёт об этом до PIN-кода; частичной не мешает.
+    let ask = async |kind: &str| {
+        get(&x.app, &x.owner, &format!("{INV}/can-start?kind={kind}"))
+            .await
+            .body
+    };
+    let b = ask("full").await;
+    assert!(
+        b["message"].as_str().unwrap().contains("Не закончена инвентаризация"),
+        "{b}"
+    );
+    assert!(p.ends_with(b["document"]["id"].as_str().unwrap()));
+    assert_eq!(ask("partial").await, Value::Null);
+    let own = p.rsplit('/').next().unwrap();
+    let r = get(&x.app, &x.owner, &format!("{INV}/can-start?kind=full&except={own}")).await;
+    assert_eq!(r.body, Value::Null);
+
     // «Отменить счёт» стирает посчитанное; черновик начинается заново или удаляется.
     let v = x.act(&p, "cancel", pin(PIN)).await;
     assert_eq!((&v["status"], &v["places_done"]), (&json!("draft"), &json!(0)));
+    assert_eq!(v["counter"], Value::Null);
     let v = x.act(&p, "start", pin(PIN)).await;
     assert_eq!(v["status"], "counting");
+    assert_ne!(v["counter"], Value::Null);
     x.act(&p, "cancel", pin(PIN)).await;
     x.act(&p, "delete", json!({})).await;
     assert_eq!(get(&x.app, &x.owner, &p).await.status, StatusCode::NOT_FOUND);
