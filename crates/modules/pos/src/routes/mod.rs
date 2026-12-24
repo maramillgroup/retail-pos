@@ -9,12 +9,14 @@ use contracts::pos::{
     OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ReturnQuote,
     ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
+use contracts::promos::{PromoSales, PromoSalesView};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
 use crate::services as s;
 
 const SELL: Access = Access::Permission(Permission::PosSell);
+const PROMOS: Access = Access::Permission(Permission::SalesPromosManage);
 const SHIFT: Access = Access::Permission(Permission::PosShiftOpenClose);
 
 pub fn routes() -> Routes {
@@ -45,6 +47,8 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SalesReceiptsView),
             receipt,
         )
+        .get("/promos", PROMOS, promo_sales)
+        .get("/promos/{id}", PROMOS, promo_sales_view)
         .get("/shifts", Access::Permission(Permission::MoneyCashView), shifts)
         .post("/checks/{id}/delete-held", SELL, delete_held)
         .post("/checks/{id}/fiscal", SELL, set_fiscal)
@@ -102,17 +106,17 @@ async fn end_staff(State(st): State<AppState>, ctx: Ctx, Path(user): Path<Uuid>)
 }
 
 async fn quote(State(st): State<AppState>, ctx: Ctx, Json(b): Json<QuoteInput>) -> AppResult<Json<QuoteView>> {
-    Ok(Json(s::quote(&st.db, &ctx, &b).await?))
+    Ok(Json(s::quote(&st.db, &ctx, st.discounts.as_ref(), &b).await?))
 }
 
 /// Подтверждение ручной скидки или продажи без остатка до оплаты (замечания 424, 434).
 async fn approve(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ApproveInput>) -> AppResult<StatusCode> {
-    s::approve(&st.db, &ctx, &b).await?;
+    s::approve(&st.db, &ctx, st.discounts.as_ref(), &b).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CheckInput>) -> AppResult<Json<CheckView>> {
-    Ok(Json(s::create_check(&st.db, &ctx, &b).await?))
+    Ok(Json(s::create_check(&st.db, &ctx, st.discounts.as_ref(), &b).await?))
 }
 
 async fn shift_checks(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<CheckSummary>>> {
@@ -200,4 +204,17 @@ async fn receipt(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> 
 /// «Деньги › Касса» — смены (макет Shifts; замечания 274 / 324).
 async fn shifts(State(st): State<AppState>, ctx: Ctx, Query(q): Query<ShiftQuery>) -> AppResult<Json<ShiftList>> {
     Ok(Json(s::lists::shifts(&st.db, &ctx, &q).await?))
+}
+
+/// Продажи по всем акциям магазина — столбцы списка «Акции».
+async fn promo_sales(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<PromoSales>>> {
+    Ok(Json(s::promos::sales(&st.db, &ctx).await?))
+}
+
+async fn promo_sales_view(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<PromoSalesView>> {
+    Ok(Json(s::promos::view(&st.db, &ctx, id).await?))
 }

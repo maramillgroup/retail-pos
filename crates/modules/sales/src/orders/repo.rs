@@ -302,14 +302,22 @@ pub async fn cancel(conn: &mut PgConnection, id: Uuid, reason: &str, by: Uuid) -
     Ok(())
 }
 
+#[derive(Debug, Clone, FromRow)]
+pub struct Issued {
+    pub order_id: Uuid,
+    pub tenant_id: Uuid,
+    pub cashier_id: Uuid,
+    pub device_id: Uuid,
+}
+
 /// Проведён чек выдачи: заказ выдан — кем, когда и каким чеком. `None` — чек без заказа или заказ уже закрыт.
-pub async fn issue_by_check(conn: &mut PgConnection, check: Uuid) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar(
+pub async fn issue_by_check(conn: &mut PgConnection, check: Uuid) -> AppResult<Option<Issued>> {
+    Ok(sqlx::query_as(
         "UPDATE orders o SET status = 'issued', check_id = c.id, issued_at = c.at, updated_at = now(),
                 updated_by = c.cashier_id, version = o.version + 1
          FROM pos_checks c
          WHERE c.id = $1 AND c.kind = 'sale' AND c.status <> 'held' AND o.id = c.order_id AND o.status <> 'issued'
-         RETURNING o.id",
+         RETURNING o.id AS order_id, o.tenant_id, c.cashier_id, c.device_id",
     )
     .bind(check)
     .fetch_optional(conn)

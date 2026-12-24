@@ -45,6 +45,16 @@ import type { ProductList } from "./generated/ProductList";
 import type { PosState } from "./generated/PosState";
 import type { ShiftView } from "./generated/ShiftView";
 import type { StaffOnShift } from "./generated/StaffOnShift";
+import type { PromoInput } from "./generated/PromoInput";
+import type { PromoKind } from "./generated/PromoKind";
+import type { PromoRow } from "./generated/PromoRow";
+import type { PromoView } from "./generated/PromoView";
+import type { PromoEvent } from "./generated/PromoEvent";
+import type { PromoGoods } from "./generated/PromoGoods";
+import type { PromoPreview } from "./generated/PromoPreview";
+import type { PromoPrice } from "./generated/PromoPrice";
+import type { PromoSales } from "./generated/PromoSales";
+import type { PromoSalesView } from "./generated/PromoSalesView";
 import type { QuoteView } from "./generated/QuoteView";
 import type { CartLineView } from "./generated/CartLineView";
 import type { Shortage } from "./generated/Shortage";
@@ -167,6 +177,16 @@ import { lang, tr } from "../i18n";
 
 export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
+  PromoInput,
+  PromoKind,
+  PromoRow,
+  PromoView,
+  PromoEvent,
+  PromoGoods,
+  PromoPreview,
+  PromoPrice,
+  PromoSales,
+  PromoSalesView,
   Customer,
   CustomerErase,
   CustomerFound,
@@ -552,8 +572,18 @@ export const api = {
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
   addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
   endStaff: (session: string, userId: string) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, {}),
-  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null } = {}) =>
-    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null }),
+  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean } = {}) =>
+    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false }),
+  /** Акции (ТЗ §9.3; ADR-0065); продажи по акциям — касса. */
+  promos: (session: string) => request<PromoRow[]>("GET", "/sales/promos", { session }),
+  promo: (session: string, id: string) => request<PromoView>("GET", `/sales/promos/${id}`, { session }),
+  createPromo: (session: string, body: PromoInput) => request<PromoView>("POST", "/sales/promos", { session }, body),
+  updatePromo: (session: string, id: string, body: PromoInput) => request<PromoView>("POST", `/sales/promos/${id}`, { session }, body),
+  previewPromo: (session: string, body: PromoInput) => request<PromoPreview>("POST", "/sales/promos/preview", { session }, body),
+  finishPromo: (session: string, id: string, confirmation: Confirmation) => request<PromoView>("POST", `/sales/promos/${id}/finish`, { session }, { confirmation }),
+  promoPrices: (session: string, products: string[]) => request<PromoPrice[]>("POST", "/sales/promo-prices", { session }, { products }),
+  promoSales: (session: string) => request<PromoSales[]>("GET", "/pos/promos", { session }),
+  promoSalesOf: (session: string, id: string) => request<PromoSalesView>("GET", `/pos/promos/${id}`, { session }),
   setFiscal: (session: string, id: string, fiscalNumber: string | null) =>
     request<CheckView>("POST", `/pos/checks/${id}/fiscal`, { session }, { fiscal_number: fiscalNumber }),
   /** Ручная скидка или продажа без остатка: бейдж или PIN-код и право проверяет сервер до применения (ADR-0054). */

@@ -6,7 +6,6 @@ import { dropHeld, flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
 const input: CheckInput = {
   id: "c1",
   seller_id: null,
-  customer_id: null,
   lines: [{ sku_id: "s1", qty: 1, discount: 500, discount_bp: null }],
   payments: [],
   hold: true,
@@ -15,6 +14,8 @@ const input: CheckInput = {
   fiscal_number: null,
   typed_by: null,
   typed_at: null,
+  customer_id: null,
+  birthday: false,
 };
 /** Тот же чек с именем и временем набравшего. */
 const typed: CheckInput = { ...input, typed_by: "u1", typed_at: "2026-12-24T09:40:00.000Z" };

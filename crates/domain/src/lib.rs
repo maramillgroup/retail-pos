@@ -6,6 +6,7 @@ pub mod money;
 pub mod pnl;
 pub mod pos;
 pub mod pricing;
+pub mod promo;
 pub mod sizes;
 pub mod stock;
 

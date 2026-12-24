@@ -16,10 +16,13 @@ export const DEFAULT_PRINT: PrintSettings = {
   margins: "normal",
 };
 
+/** Этикетка с ценой по действующей акции (ADR-0065). */
+export type PromoLabel = LabelItem & { promo_price?: number };
+
 /** Этикетки одного документа (`id`) или товаров без документа. */
 export interface LabelDoc {
   id: string | null;
-  items: LabelItem[];
+  items: PromoLabel[];
 }
 
 /** Сколько этикеток: по количеству или по одной на размер. */
@@ -28,8 +31,8 @@ export function labelCount(docs: LabelDoc[], each: boolean): number {
 }
 
 /** Этикетки по порядку; `max` — только первые, для предпросмотра. */
-export function labelRows(docs: LabelDoc[], each: boolean, max = Infinity): LabelItem[] {
-  const out: LabelItem[] = [];
+export function labelRows(docs: LabelDoc[], each: boolean, max = Infinity): PromoLabel[] {
+  const out: PromoLabel[] = [];
   for (const d of docs) {
     for (const i of d.items) {
       for (let n = each ? 1 : i.qty; n > 0; n--) {
@@ -46,10 +49,18 @@ export function safeFileName(name: string): string {
   return name.replace(/[«»"“”№(),<>:/\\|?*]/g, "").trim().replace(/\s+/g, "_");
 }
 
+/** Цена по акции — к этикеткам товаров, на которые акция действует сейчас. */
+async function withPromo(session: string, items: LabelItem[]): Promise<PromoLabel[]> {
+  const ids = [...new Set(items.map((i) => i.product_id))];
+  if (ids.length === 0) return items;
+  const prices = new Map((await api.promoPrices(session, ids)).map((p) => [p.product_id, p.price]));
+  return items.map((i) => ({ ...i, promo_price: prices.get(i.product_id) }));
+}
+
 /** Этикетки проведённых документов — каждый отмечается в своей истории. */
 export async function labelsOfDocs(session: string, ids: string[]): Promise<LabelDoc[]> {
   const out: LabelDoc[] = [];
-  for (const id of ids) out.push({ id, items: await api.labels(session, id) });
+  for (const id of ids) out.push({ id, items: await withPromo(session, await api.labels(session, id)) });
   return out;
 }
 
@@ -57,7 +68,7 @@ export async function labelsOfDocs(session: string, ids: string[]): Promise<Labe
 export async function labelsOfSkus(session: string, ids: string[]): Promise<LabelDoc[]> {
   const items: LabelItem[] = [];
   for (let i = 0; i < ids.length; i += 100) items.push(...(await api.labelsOf(session, ids.slice(i, i + 100), true)));
-  return [{ id: null, items }];
+  return [{ id: null, items: await withPromo(session, items) }];
 }
 
 /** Дополнения документа: «История изменений» и «Фото товаров» — по одному снимку на товар. */

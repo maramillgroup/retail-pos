@@ -2,6 +2,7 @@
 //! pos_check_payments, pos_approvals, cash_operations. Имена сотрудников и товаров — только для показа (чтение, как в stock).
 
 use chrono::{DateTime, Utc};
+use contracts::pos::CheckOrder;
 use platform::AppResult;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -230,6 +231,8 @@ pub struct LineRow {
     pub qty: i32,
     pub price: i64,
     pub discount_amount: i64,
+    pub discount_kind: Option<String>,
+    pub promo_name: Option<String>,
     pub amount: i64,
     pub returned_qty: i32,
 }
@@ -239,11 +242,13 @@ pub async fn lines(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<Lin
         LineRow,
         r#"SELECT l.id, l.sku_id, p.name, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,
-                  l.qty, l.price, l.discount_amount, l.amount, l.returned_qty
+                  l.qty, l.price, l.discount_amount, l.discount_kind, pr.name AS "promo_name?", l.amount,
+                  l.returned_qty
            FROM pos_check_lines l
            JOIN skus k ON k.id = l.sku_id
            JOIN products p ON p.id = k.product_id
            LEFT JOIN size_values v ON v.id = k.size_value_id
+           LEFT JOIN promotions pr ON pr.id = l.promotion_id
            WHERE l.check_id = $1
            ORDER BY l.line_no"#,
         check_id
@@ -290,6 +295,33 @@ pub struct NewCheck<'a> {
     pub fiscal_number: Option<&'a str>,
     pub currency: &'a str,
     pub customer_id: Option<Uuid>,
+    pub order_id: Option<Uuid>,
+    pub channel: &'a str,
+}
+
+/// Заказ онлайн, выданный чеком: таблица модуля `sales`, здесь только чтение.
+pub async fn order_of(conn: &mut PgConnection, check: Uuid) -> AppResult<Option<CheckOrder>> {
+    let found: Option<(Uuid, i32, bool, i64)> = sqlx::query_as(
+        "SELECT o.id, o.number, o.paid_at IS NOT NULL, o.total
+         FROM pos_checks c JOIN orders o ON o.id = c.order_id WHERE c.id = $1",
+    )
+    .bind(check)
+    .fetch_optional(conn)
+    .await?;
+    Ok(found.map(|(id, number, paid, total)| CheckOrder { id, number, paid, total }))
+}
+
+/// Заказ ещё не выдан и не отменён; до конца транзакции его никто не изменит.
+pub async fn order_waits(conn: &mut PgConnection, order: Uuid) -> AppResult<bool> {
+    let open: Option<bool> = sqlx::query_scalar(
+        "SELECT o.status NOT IN ('issued', 'cancelled')
+                AND NOT EXISTS (SELECT 1 FROM pos_checks c WHERE c.order_id = o.id AND c.kind = 'sale' AND c.status <> 'held')
+         FROM orders o WHERE o.id = $1 FOR UPDATE",
+    )
+    .bind(order)
+    .fetch_optional(conn)
+    .await?;
+    Ok(open.unwrap_or(false))
 }
 
 /// Действующий покупатель или `None`, если его данные удалены.
@@ -302,12 +334,15 @@ pub async fn known_customer(conn: &mut PgConnection, id: Option<Uuid>) -> AppRes
     )
 }
 
+/// Канал возврата — как у чека продажи.
 pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResult<()> {
     sqlx::query!(
         r#"INSERT INTO pos_checks (id, tenant_id, store_id, shift_id, device_id, kind, number, at, status, cashier_id,
                                    seller_id, original_check_id, return_reason_id, return_reason_text, subtotal,
-                                   discount_total, total, fiscal_number, currency, customer_id, synced_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now())"#,
+                                   discount_total, total, fiscal_number, currency, customer_id, order_id, channel,
+                                   synced_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
+                   coalesce((SELECT o.channel FROM pos_checks o WHERE o.id = $12), $22), now())"#,
         c.id,
         c.tenant_id,
         c.store_id,
@@ -327,30 +362,34 @@ pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResul
         c.total,
         c.fiscal_number,
         c.currency,
-        c.customer_id
+        c.customer_id,
+        c.order_id,
+        c.channel
     )
     .execute(conn)
     .await?;
     Ok(())
 }
 
-pub struct NewLine {
+pub struct NewLine<'a> {
     pub id: Uuid,
     pub line_no: i16,
     pub sku_id: Uuid,
     pub qty: i32,
     pub price: i64,
     pub discount: i64,
+    pub discount_kind: Option<&'a str>,
+    pub promotion_id: Option<Uuid>,
     pub amount: i64,
     pub original_line_id: Option<Uuid>,
     pub no_stock_approved_by: Option<Uuid>,
 }
 
-pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, check_id: Uuid, l: &NewLine) -> AppResult<()> {
+pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, check_id: Uuid, l: &NewLine<'_>) -> AppResult<()> {
     sqlx::query!(
         r#"INSERT INTO pos_check_lines (id, tenant_id, check_id, line_no, sku_id, qty, price, discount_amount,
-                                        discount_kind, amount, original_line_id, no_stock_approved_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"#,
+                                        discount_kind, promotion_id, amount, original_line_id, no_stock_approved_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)"#,
         l.id,
         tenant_id,
         check_id,
@@ -359,7 +398,8 @@ pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, check_id: Uui
         l.qty,
         l.price,
         l.discount,
-        (l.discount > 0).then_some("manual"),
+        l.discount_kind,
+        l.promotion_id,
         l.amount,
         l.original_line_id,
         l.no_stock_approved_by

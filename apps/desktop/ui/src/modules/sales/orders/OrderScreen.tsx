@@ -15,7 +15,6 @@ import {
   ToolButton,
   formatDateTime,
   formatMoney,
-  phoneText,
   openWhatsApp,
   useScanner,
   type Column,
@@ -165,7 +164,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setOpen("share") },
                 ...(live && o.status !== "assembled" && canSell ? [{ icon: "pos" as const, label: tr("orders.issue"), href: `#/pos?order=${id}` }] : []),
                 ...(live ? [{ icon: "money" as const, label: tr(o.paid ? "orders.unmark_paid" : "orders.mark_paid"), onClick: () => void run(() => api.setOrderPaid(session, id, { paid: !o.paid })) }] : []),
-                ...(o.contact_phone ? [{ icon: "whatsapp" as const, label: tr("orders.write_whatsapp"), onClick: () => void openWhatsApp(phoneText(o.contact_phone ?? ""), tr("orders.whatsapp_text", { store: storeName, no: orderNo(o.number), status: statusText(o.status).toLowerCase(), total: formatMoney(o.total) })) }] : []),
+                ...(o.contact_phone ? [{ icon: "whatsapp" as const, label: tr("orders.write_whatsapp"), onClick: () => void openWhatsApp((o.contact_phone ?? "").replace(/\D/g, ""), tr("orders.whatsapp_text", { store: storeName, no: orderNo(o.number), status: statusText(o.status).toLowerCase(), total: formatMoney(o.total) })) }] : []),
                 ...(live ? [{ icon: "trash" as const, label: tr("orders.cancel"), danger: true, popup: "dialog" as const, onClick: () => void askCancel() }] : []),
               ]}
             />

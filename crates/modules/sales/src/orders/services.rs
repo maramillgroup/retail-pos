@@ -20,8 +20,8 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::pricing;
 use super::repo::{self, Fields, LineRow, NewLine, NewOrder};
+use crate::promos;
 
 const CHECK_CREATED: &str = "pos.check.created";
 /// Новый заказ — для уведомления сотрудникам.
@@ -233,17 +233,9 @@ async fn price(
         };
         goods.push((i.product_id, i64::from(l.qty), i.sale_price));
     }
-    let found = pricing::for_goods(&mut *conn, cur, &goods).await?;
-    let free = stock::free(conn, store, &skus, None).await?;
+    let found = promos::for_goods(&mut *conn, cur, &goods).await?;
     // Свой резерв правке не мешает.
-    let own: HashMap<Uuid, i32> = match order {
-        Some(id) => repo::lines(conn, id)
-            .await?
-            .into_iter()
-            .map(|l| (l.sku_id, l.qty))
-            .collect(),
-        None => HashMap::new(),
-    };
+    let free = stock::free(conn, store, &skus, order).await?;
     let mut quote = OrderQuote {
         lines: Vec::with_capacity(lines.len()),
         discount: 0,
@@ -257,9 +249,7 @@ async fn price(
             .and_then(|m| m.checked_sub(Money::new(d.discount, cur)))
             .map_err(|e| AppError::Validation(e.to_string()))?
             .amount();
-        let f = free.iter().find(|f| f.sku_id == l.sku_id);
-        let mine = own.get(&l.sku_id).copied().unwrap_or(0);
-        let left = f.map_or(0, |f| free_with(f.stock, f.reserved, mine));
+        let left = free.iter().find(|f| f.sku_id == l.sku_id).map_or(0, |f| f.qty.max(0));
         if left < l.qty
             && let Some(i) = infos.get(&l.sku_id)
         {
@@ -296,11 +286,6 @@ async fn price(
         lines: out,
         missing,
     })
-}
-
-/// Свободно для заказа, у которого самого уже отложено `mine`.
-fn free_with(stock: i32, reserved: i32, mine: i32) -> i32 {
-    (stock - (reserved - mine)).max(0)
 }
 
 pub async fn quote(db: &Db, ctx: &Ctx, b: &OrderQuoteInput) -> AppResult<OrderQuote> {
@@ -600,7 +585,23 @@ pub fn handlers() -> Vec<Handler> {
                 .and_then(Value::as_str)
                 .and_then(|v| Uuid::parse_str(v).ok());
             if let Some(id) = check {
-                repo::issue_by_check(conn, id).await?;
+                if let Some(i) = repo::issue_by_check(&mut *conn, id).await? {
+                    audit::record(
+                        conn,
+                        audit::Entry {
+                            tenant_id: i.tenant_id,
+                            user_id: Some(i.cashier_id),
+                            device_id: Some(i.device_id),
+                            entity: "orders",
+                            entity_id: i.order_id,
+                            action: Action::Update,
+                            confirmed_by: Confirmed::None,
+                            diff: Some(json!({ "event": "issued" })),
+                            comment: None,
+                        },
+                    )
+                    .await?;
+                }
             }
             Ok(())
         })
@@ -635,15 +636,6 @@ pub(crate) async fn erase_expired(db: &Db) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn own_reserve_does_not_block_edit() {
-        // На складе 3, отложено 3, из них 2 — этим заказом: ему доступно 2.
-        assert_eq!(free_with(3, 3, 2), 2);
-        assert_eq!(free_with(3, 0, 0), 3);
-        assert_eq!(free_with(1, 2, 0), 0);
-        assert_eq!(free_with(-1, 0, 0), 0);
-    }
 
     #[test]
     fn repeated_size_is_one_line() {

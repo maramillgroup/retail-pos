@@ -145,6 +145,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
     ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section })),
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),
     ...(name("sales") && can("sales.receipts.view") ? [{ title: tr("sales.checks"), path: name("sales"), href: "#/sales", icon: "sales" as const }] : []),
+    ...(name("sales") && can("sales.promos.manage") ? [{ title: tr("sales.promos"), path: name("sales"), href: "#/sales/promos", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.customers.view") ? [{ title: tr("common.customers"), path: name("sales"), href: "#/sales/customers", icon: "sales" as const }] : []),
     ...(name("money") && can("money.cash.view") ? [{ title: tr("kit.till"), path: name("money"), href: "#/money", icon: "money" as const }] : []),
     ...(name("staff") && can("staff.view") ? [{ title: tr("settings.employees"), path: name("staff"), href: "#/staff", icon: "staff" as const }] : []),

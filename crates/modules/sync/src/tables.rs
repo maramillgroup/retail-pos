@@ -58,6 +58,8 @@ pub const PUSHED: &[&str] = &[
     "staff_profiles",
     "customers",
     "customer_consents",
+    "promotions",
+    "promotion_items",
     "orders",
     "order_lines",
     "order_counters",

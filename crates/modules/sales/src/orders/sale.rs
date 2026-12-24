@@ -1,54 +1,38 @@
 //! Заказ в чеке кассы: цена и скидка — те, что назвали покупателю в день заказа (ADR-0072 п. 3).
 
+use contracts::discounts::{AppliedDiscount, DiscountKind};
 use contracts::orders::OrderTerms;
 use platform::{AppError, AppResult};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::repo::{self, LineRow};
+use super::repo::{self, LineRow, OrderRow};
 
 pub(crate) struct OrderSale {
-    pub terms: OrderTerms,
+    order: OrderRow,
     lines: Vec<LineRow>,
 }
 
 /// Невыданный заказ — для чека выдачи.
 pub(crate) async fn for_sale(conn: &mut PgConnection, store: Uuid, id: Uuid) -> AppResult<OrderSale> {
     let refuse = |text: String| Err(AppError::Validation(text));
-    let Some(o) = repo::orders(&mut *conn, store, Some(id), None, None).await?.pop() else {
+    let Some(order) = repo::orders(&mut *conn, store, Some(id), None, None).await?.pop() else {
         return refuse(i18n::tr("order-not-found").into());
     };
-    match o.status.as_str() {
-        "issued" => return refuse(i18n::t!("order-already-issued", no = o.number)),
-        "cancelled" => return refuse(i18n::t!("order-is-cancelled", no = o.number)),
+    match order.status.as_str() {
+        "issued" => return refuse(i18n::t!("order-already-issued", no = order.number)),
+        "cancelled" => return refuse(i18n::t!("order-is-cancelled", no = order.number)),
         _ => {}
     }
     let lines = repo::lines(conn, id).await?;
-    Ok(OrderSale {
-        terms: OrderTerms {
-            id,
-            number: o.number,
-            channel: o.channel,
-            paid: o.paid_at.is_some(),
-            total: o.total,
-            complete: false,
-        },
-        lines,
-    })
-}
-
-/// Условия строки чека по заказу.
-pub(crate) struct AgreedLine {
-    pub price: i64,
-    pub discount: i64,
-    pub promo_id: Option<Uuid>,
-    pub promo_name: Option<String>,
+    Ok(OrderSale { order, lines })
 }
 
 impl OrderSale {
-    /// Строка чека с товаром заказа; `None` — товар добавили в кассе, он продаётся по обычной цене. Взяли меньше, чем
-    /// заказали, — скидка на взятое. `in_cart` — сколько этого размера во всём чеке.
-    pub fn line(&self, sku: Uuid, qty: i64, in_cart: i64) -> AppResult<Option<AgreedLine>> {
+    /// Условия строки чека с товаром заказа; `None` — товар добавили в кассе, он продаётся по обычной цене. Взяли
+    /// меньше, чем заказали, — скидка на взятое. Ручная скидка `manual` действует, если она больше, но не в оплаченном
+    /// заказе: деньги за него уже получены. `in_cart` — сколько этого размера во всём чеке.
+    pub fn line(&self, sku: Uuid, qty: i64, manual: i64, in_cart: i64) -> AppResult<Option<AppliedDiscount>> {
         let Some(l) = self.lines.iter().find(|l| l.sku_id == sku) else {
             return Ok(None);
         };
@@ -61,17 +45,34 @@ impl OrderSale {
                 qty = ordered
             )));
         }
-        Ok(Some(AgreedLine {
-            price: l.price,
-            discount: share(l.discount, qty, ordered),
+        let price = Some(l.price);
+        let discount = share(l.discount, qty, ordered);
+        if manual > discount && self.order.paid_at.is_none() {
+            return Ok(Some(AppliedDiscount {
+                discount: manual,
+                kind: Some(DiscountKind::Manual),
+                price,
+                ..AppliedDiscount::default()
+            }));
+        }
+        Ok(Some(AppliedDiscount {
+            discount,
+            kind: (discount > 0).then_some(DiscountKind::Promo),
             promo_id: l.promotion_id,
             promo_name: l.promo_name.clone(),
+            price,
         }))
     }
 
-    /// В чеке весь заказ целиком.
-    pub fn covered(&self, cart: impl Fn(Uuid) -> i64) -> bool {
-        self.lines.iter().all(|l| cart(l.sku_id) == i64::from(l.qty))
+    pub fn terms(&self, in_cart: impl Fn(Uuid) -> i64) -> OrderTerms {
+        OrderTerms {
+            id: self.order.id,
+            number: self.order.number,
+            channel: self.order.channel.clone(),
+            paid: self.order.paid_at.is_some(),
+            total: self.order.total,
+            complete: self.lines.iter().all(|l| in_cart(l.sku_id) == i64::from(l.qty)),
+        }
     }
 }
 

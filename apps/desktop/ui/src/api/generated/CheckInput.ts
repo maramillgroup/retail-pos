@@ -28,4 +28,8 @@ typed_by: string | null, typed_at: string | null,
 /**
  * Покупатель (ТЗ §9.1; ADR-0066). Удалённый или неизвестный продаже не мешает — чек будет без покупателя.
  */
-customer_id: string | null, };
+customer_id: string | null, 
+/**
+ * Применить скидку ко дню рождения.
+ */
+birthday: boolean, };

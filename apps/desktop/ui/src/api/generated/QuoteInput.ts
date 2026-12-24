@@ -13,4 +13,8 @@ cash_part: number | null,
 /**
  * Покупатель чека: от него зависят персональные скидки.
  */
-customer_id: string | null, };
+customer_id: string | null, 
+/**
+ * Применить скидку ко дню рождения.
+ */
+birthday: boolean, };

@@ -76,8 +76,6 @@ pub async fn shortages(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Free {
     pub sku_id: Uuid,
-    /// На складе вместе с отложенным.
-    pub stock: i32,
     pub qty: i32,
     pub reserved: i32,
 }
@@ -105,7 +103,6 @@ pub async fn free(
         let reserved = held.get(id).copied().unwrap_or(0);
         out.push(Free {
             sku_id: *id,
-            stock,
             qty: if stock <= 0 { stock } else { (stock - reserved).max(0) },
             reserved,
         });

@@ -314,6 +314,8 @@ export interface PosLine {
   qty: number;
   price: string;
   disc: string;
+  /** Откуда скидка: «акция «Осень»» — под названием. */
+  promo?: string;
   sum: string;
 }
 
@@ -375,6 +377,7 @@ export function PosLines({
                 <span className="uk-rmk__item">
                   <b>{l.name}</b>
                   <small>{l.code}</small>
+                  {l.promo && <span className="uk-rmk__promo">{l.promo}</span>}
                   {l.short && <span className="uk-rmk__short">{l.short}</span>}
                   {!l.short && <span className="uk-rmk__narrow">{l.stockText}</span>}
                   <span className="uk-rmk__disc-n">{disc(l)}</span>
@@ -424,6 +427,37 @@ export function PosRow({ label, value, strong }: { label: ReactNode; value: Reac
       <span>{label}</span>
       <span>{value}</span>
     </div>
+  );
+}
+
+/** Акция в чеке: название, сколько дала; применённую вручную убирает «×» (макет RMK). */
+export function PosPromo({ name, note, onRemove }: { name: string; note: string; onRemove?: () => void }) {
+  return (
+    <div className="uk-rmk__promorow">
+      <span>{name}</span>
+      <span>
+        {note}
+        {onRemove && (
+          <button type="button" className="uk-rmk__x" aria-label={tr("kit.cancel_promo", { name })} onClick={onRemove}>
+            ×
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Проверки персональной скидки галочками: пройдена — «✓», нет — «×» красным (макет RMK, «Акции к чеку»). */
+export function PosChecks({ items }: { items: { ok: boolean; text: string }[] }) {
+  return (
+    <ul className="uk-rmk__checks">
+      {items.map((i) => (
+        <li key={i.text} data-ok={i.ok ? "true" : "false"}>
+          <span aria-hidden="true">{i.ok ? "✓" : "×"}</span> {i.text}
+          {!i.ok && <span className="uk-visually-hidden"> — {tr("kit.check_failed")}</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -867,6 +901,8 @@ export interface ReceiptLine {
   qty: number;
   price: string;
   discount?: string;
+  /** Акция, по которой дана скидка, — строкой под расчётом. */
+  promo?: string;
   amount: string;
 }
 
@@ -922,6 +958,7 @@ export function CheckReceipt({
             </span>
             <b>{l.amount}</b>
           </div>
+          {l.promo && <div className="uk-rcpt__promo">{l.promo}</div>}
         </div>
       ))}
       <div className="uk-rcpt__rule" />

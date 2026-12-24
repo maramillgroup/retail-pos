@@ -48,6 +48,16 @@ pub struct Pnl {
     pub net_profit: Money,
 }
 
+/// Маржа в сотых долях процента: `(продажи − себестоимость) / продажи`; `None`, если продаж нет.
+pub fn margin_bp(sales: Money, cost: Money) -> Result<Option<i64>, MoneyError> {
+    if sales.is_zero() {
+        return Ok(None);
+    }
+    Ok(Some(
+        sales.checked_sub(cost)?.mul_div_round(10_000, sales.amount())?.amount(),
+    ))
+}
+
 /// Формулы ТЗ 7.4.
 pub fn compute(t: &PeriodTotals) -> Result<Pnl, MoneyError> {
     let revenue = t.sales.checked_sub(t.returns)?;
@@ -56,11 +66,7 @@ pub fn compute(t: &PeriodTotals) -> Result<Pnl, MoneyError> {
         .checked_sub(t.returns_cost)?
         .checked_add(t.delivery_to_cogs)?;
     let gross_profit = revenue.checked_sub(cogs)?;
-    let gross_margin_bp = if revenue.is_zero() {
-        None
-    } else {
-        Some(gross_profit.mul_div_round(10_000, revenue.amount())?.amount())
-    };
+    let gross_margin_bp = margin_bp(revenue, cogs)?;
     let net_profit = gross_profit.checked_sub(t.expenses)?.checked_sub(t.writeoffs)?;
     Ok(Pnl {
         revenue,
