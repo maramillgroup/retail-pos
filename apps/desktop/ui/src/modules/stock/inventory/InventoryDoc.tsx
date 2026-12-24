@@ -22,6 +22,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type HistoryEntry, type InventoryPlace, type InventoryStep, type InventoryView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { noText } from "../../../app/docNumber";
 import { replaceHash } from "../../../app/nav";
 import { showNotice } from "../../../app/notice";
 import { tr } from "../../../i18n";
@@ -36,6 +37,7 @@ import { ReportStep } from "./ReportStep";
 import { ReviewStep } from "./ReviewStep";
 import { StartConfirm } from "./StartConfirm";
 import { inventoryForms, type InventorySheets } from "./forms";
+import { Elsewhere } from "../Elsewhere";
 import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, useUnits } from "./text";
 
 /**
@@ -173,9 +175,9 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     void (BADGE.test(badge) ? run("counter", { confirmation: { by: "badge", code: badge } }) : run("scan", { code }));
   };
   // Метка места короче штрихкода: «LA2».
-  useScanner(scan, counting && !dialog && !release && !manual && !sheets, undefined, 3);
+  useScanner(scan, counting && !doc?.elsewhere && !dialog && !release && !manual && !sheets, undefined, 3);
 
-  const title = doc ? tr("inventory.title", { n: doc.number }) : tr("common.inventory");
+  const title = doc ? tr("inventory.title", { n: noText(doc.number) }) : tr("common.inventory");
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.inventory"), href: stockHref("inventory") }, { label: title }]);
 
   const histColumns: Column<HistoryEntry>[] = [
@@ -192,6 +194,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const full = doc.kind === "full";
   const { status, review } = doc;
+  // Начата на другом компьютере — здесь только просмотр (ADR-0063).
+  const away = doc.elsewhere !== null && status !== "posted";
   const open = status === "counting" || status === "review";
   const step = status === "posted" ? "report" : status === "review" ? "review" : "count";
   const left = full && doc.places_done < doc.places_total;
@@ -210,13 +214,13 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteInventory(session, id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     replaceHash(stockHref("inventory"));
-    showNotice(tr("inventory.deleted", { n: doc.number }));
+    showNotice(tr("inventory.deleted", { n: noText(doc.number) }));
   };
 
   const actions: (MoreItem & { popup?: "dialog" })[] = [
     { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => void share() },
-    ...(decides && open ? [{ icon: "xCircle" as const, label: tr("inventory.cancel"), danger: true, onClick: () => setDialog("cancel") }] : []),
-    ...(decides && status === "draft" ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
+    ...(decides && open && !away ? [{ icon: "xCircle" as const, label: tr("inventory.cancel"), danger: true, onClick: () => setDialog("cancel") }] : []),
+    ...(decides && status === "draft" && !away ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
   ];
   const missing = review?.rows.filter((r) => r.kind === "shortage") ?? [];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
@@ -230,7 +234,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           meta={metaText(doc)}
           actions={
             <DocActions
-              primary={decides && status === "draft" && <ToolButton icon="checkCircle" kind="primary" label={tr("inventory.start")} text={tr("inventory.start")} onClick={() => setDialog("start")} />}
+              primary={decides && !away && status === "draft" && <ToolButton icon="checkCircle" kind="primary" label={tr("inventory.start")} text={tr("inventory.start")} onClick={() => setDialog("start")} />}
               items={actions}
             />
           }
@@ -238,6 +242,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       banners={
         <>
+          {away && doc.elsewhere && <Elsewhere env={env} id={id} name={doc.elsewhere} mayTake onTaken={load} />}
           {open && (
             <Banner kind={full ? "warn" : "info"}>
               <strong>{tr(full ? "inventory.banner_full_strong" : "inventory.banner_partial_strong")}</strong> {tr(full ? "inventory.banner_full" : "inventory.banner_partial")}
@@ -249,8 +254,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             <StepNav
               current={step}
               items={[
-                { key: "count", label: tr("inventory.step_count"), disabled: status === "posted" || (status === "review" && !decides) },
-                { key: "review", label: tr("inventory.review"), disabled: status === "posted" || (status === "counting" && (!decides || left || doc.places_done === 0)), hint: left && status === "counting" ? tr("inventory.places_left", { n: doc.places_total - doc.places_done }) : undefined },
+                { key: "count", label: tr("inventory.step_count"), disabled: away || status === "posted" || (status === "review" && !decides) },
+                { key: "review", label: tr("inventory.review"), disabled: away || status === "posted" || (status === "counting" && (!decides || left || doc.places_done === 0)), hint: left && status === "counting" ? tr("inventory.places_left", { n: doc.places_total - doc.places_done }) : undefined },
                 { key: "report", label: tr("inventory.report"), disabled: status !== "posted", hint: status === "posted" ? undefined : tr("inventory.after_post") },
               ]}
               onStep={(k) => {
@@ -269,8 +274,10 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               {note}
             </div>
           )}
-          {status === "counting" && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
-          {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
+          <fieldset className="uk-plain-fieldset" disabled={away}>
+            {status === "counting" && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
+            {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
+          </fieldset>
           {status === "posted" && <ReportStep env={env} doc={doc} units={units} />}
           <Handovers doc={doc} units={units} />
         </>
@@ -353,7 +360,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             />
           )}
           {dialog === "delete" && (
-            <ConfirmDialog title={tr("inventory.delete_question", { n: doc.number })} text={tr("inventory.delete_text")} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+            <ConfirmDialog title={tr("inventory.delete_question", { n: noText(doc.number) })} text={tr("inventory.delete_text")} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
           )}
           {sheets && (
             <PrintExport

@@ -23,14 +23,18 @@ pub struct Link<'a> {
     pub silent_secs: f64,
     pub shift_open: bool,
     pub full_number: Option<i32>,
+    /// Записей ещё не передано на сервер.
+    pub pending: i64,
 }
 
 pub async fn save(conn: &mut PgConnection, l: &Link<'_>) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO device_links (device_id, tenant_id, store_id, name, own, seen_at, shift_open, full_number)
-         VALUES ($1, $2, $3, $4, $5, now() - make_interval(secs => $6), $7, $8)
+        "INSERT INTO device_links (device_id, tenant_id, store_id, name, own, seen_at, shift_open, full_number,
+                                   pending)
+         VALUES ($1, $2, $3, $4, $5, now() - make_interval(secs => $6), $7, $8, $9)
          ON CONFLICT (device_id) DO UPDATE SET store_id = EXCLUDED.store_id, name = EXCLUDED.name, own = EXCLUDED.own,
-             seen_at = EXCLUDED.seen_at, shift_open = EXCLUDED.shift_open, full_number = EXCLUDED.full_number",
+             seen_at = EXCLUDED.seen_at, shift_open = EXCLUDED.shift_open, full_number = EXCLUDED.full_number,
+             pending = EXCLUDED.pending",
     )
     .bind(l.device_id)
     .bind(l.tenant_id)
@@ -40,6 +44,7 @@ pub async fn save(conn: &mut PgConnection, l: &Link<'_>) -> AppResult<()> {
     .bind(l.silent_secs)
     .bind(l.shift_open)
     .bind(l.full_number)
+    .bind(l.pending)
     .execute(conn)
     .await?;
     Ok(())
@@ -52,13 +57,15 @@ pub struct Other {
     pub silent_secs: f64,
     pub shift_open: bool,
     pub full_number: Option<i32>,
+    /// Записей ещё не передано на сервер.
+    pub pending: i64,
 }
 
 /// Остальные действующие компьютеры магазина — на сервере учёта.
 pub async fn others(conn: &mut PgConnection, store: Uuid, device: Uuid) -> AppResult<Vec<Other>> {
     Ok(sqlx::query_as(
         "SELECT l.device_id, l.name, EXTRACT(EPOCH FROM now() - l.seen_at)::float8 AS silent_secs, l.shift_open,
-                l.full_number
+                l.full_number, l.pending
          FROM device_links l JOIN devices d ON d.id = l.device_id AND d.revoked_at IS NULL
          WHERE l.store_id = $1 AND l.device_id <> $2 ORDER BY l.device_id",
     )

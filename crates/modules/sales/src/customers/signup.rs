@@ -15,9 +15,9 @@ use super::repo::{self, Consent};
 use super::services::{Form, clean};
 use super::settings;
 
-/// Анкет с одного адреса в час (ТЗ §9.3) и всех обращений — чтобы не подбирали, чей телефон уже зарегистрирован.
-const REGISTRATIONS_PER_HOUR: i64 = 5;
-const ATTEMPTS_PER_HOUR: i64 = 30;
+/// Регистраций с одного адреса в час, если `RETAIL_SIGNUP_PER_HOUR` не задан (ТЗ §9.3). Wi-Fi магазина и мобильный оператор
+/// дают многим покупателям один адрес, поэтому предел с запасом на день распродажи.
+const REGISTRATIONS_PER_HOUR: i64 = 60;
 /// Наименьший возраст (ТЗ §9.3; уточняет юрист).
 const MIN_AGE: i32 = 14;
 
@@ -83,12 +83,21 @@ fn age(birth: NaiveDate, today: NaiveDate) -> i32 {
     today.year() - birth.year() - i32::from(!had)
 }
 
-/// Проверка частоты обращений. Без адреса (сервер не за Caddy) все посетители считаются одним.
+fn per_hour(setting: Option<&str>) -> i64 {
+    setting
+        .and_then(|v| v.trim().parse().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(REGISTRATIONS_PER_HOUR)
+}
+
+/// Проверка частоты обращений. Отказов — столько же, сколько регистраций, но считаются они отдельно: так не подбирают, чей
+/// телефон уже зарегистрирован, а ошибки в анкетах не отнимают места у покупателей. Без адреса (сервер не за Caddy) все посетители считаются одним.
 async fn limit(db: &Db, ip: IpAddr) -> AppResult<()> {
     let mut tx = db.system_tx().await?;
-    let (all, registered) = repo::attempts(&mut tx, ip).await?;
+    let (failed, registered) = repo::attempts(&mut tx, ip).await?;
     tx.commit().await?;
-    if all >= ATTEMPTS_PER_HOUR || registered >= REGISTRATIONS_PER_HOUR {
+    let limit = per_hour(std::env::var("RETAIL_SIGNUP_PER_HOUR").ok().as_deref());
+    if failed >= limit || registered >= limit {
         return Err(AppError::TooMany(i18n::tr("signup-too-many").into()));
     }
     Ok(())
@@ -208,6 +217,14 @@ async fn log(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, action: Action,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn limit_from_server_setting() {
+        assert_eq!(per_hour(Some("200")), 200);
+        for bad in [None, Some(""), Some("0"), Some("-5"), Some("много")] {
+            assert_eq!(per_hour(bad), 60, "{bad:?}");
+        }
+    }
 
     #[test]
     fn full_years() {

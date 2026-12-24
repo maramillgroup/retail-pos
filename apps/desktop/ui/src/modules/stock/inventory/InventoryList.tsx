@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, DataTable, FilterField, FilterPanel, FoundLine, ListScreen, Pager, PeriodField, PlusButton, StatusPill, dmy, filtersDiffer, localDay, parseDmy, periodError, plural, sortRows, todayIso } from "@retail/ui-kit";
 import { api, type InventoryFilter, type InventoryList as Data, type InventoryRow } from "../../../api/client";
 import { useLink } from "../../../api/link";
+import { noText } from "../../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { threeMonths, useListState } from "../../../app/listState";
 import { tr } from "../../../i18n";
@@ -298,7 +299,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
           rows={pageRows}
           rowKey={(d) => d.id}
           rowHref={(d) => stockHref("inventory", d.id)}
-          rowLabel={(d) => tr("inventory.title", { n: d.number })}
+          rowLabel={(d) => tr("inventory.title", { n: noText(d.number) })}
           selected={selected}
           onSelect={(s) => {
             // «Выбрать все» на странице не снимает выбор на других страницах.

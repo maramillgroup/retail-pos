@@ -1,7 +1,7 @@
 //! Какие таблицы копируются и как их строки применяются (ADR-0044 п. 1). Имена таблиц — только из этих списков:
 //! в SQL они подставляются лишь после проверки по списку.
 
-use platform::AppResult;
+use platform::{AppError, AppResult};
 use sqlx::{PgConnection, Row};
 
 /// Таблицы магазина, изменения которых уходят с ПК на сервер (на них стоит триггер `sync_capture`, миграция 220001).
@@ -35,7 +35,6 @@ pub const PUSHED: &[&str] = &[
     "doc_counters",
     "batches",
     "stock_moves",
-    "stock_balances",
     "inventory_counters",
     "inventory_counts",
     "inventory_scans",
@@ -62,6 +61,9 @@ pub const PUSHED: &[&str] = &[
     "promotion_items",
 ];
 
+/// Считаются по движениям на каждом компьютере (ADR-0063): есть в начальной копии, с ПК не принимаются.
+pub const COUNTED: &[&str] = &["stock_balances"];
+
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).
 pub const SNAPSHOT_ONLY: &[&str] = &["devices", "tenant_modules", "subscriptions", "invoices"];
 
@@ -72,6 +74,7 @@ pub const NOT_COPIED: &[&str] = &[
     "support_logs",
     "sync_batches",
     "sync_state",
+    "sync_feed",
     // Связь компьютеров (ADR-0062): на сервере и на каждом ПК — своя.
     "device_links",
     "storefront_settings",
@@ -82,8 +85,31 @@ pub const NOT_COPIED: &[&str] = &[
     "notify_telegram_sent",
 ];
 
+/// Ошибка самих данных: повтор сразу не поможет, а остальным строкам она не мешает. Прочее (связь с базой, взаимная
+/// блокировка) — ошибка всей передачи, её повторяют целиком.
+pub fn is_data_error(e: &AppError) -> bool {
+    match e {
+        AppError::Validation(_) => true,
+        AppError::Db(sqlx::Error::Database(d)) => d.code().is_some_and(|c| c.starts_with("22") || c.starts_with("23")),
+        _ => false,
+    }
+}
+
+/// Ошибка для журнала — без значений строк: в них могут быть имена и телефоны.
+pub fn error_text(e: &AppError) -> String {
+    match e {
+        AppError::Db(sqlx::Error::Database(x)) => format!(
+            "{} {} {}",
+            x.code().unwrap_or_default(),
+            x.table().unwrap_or_default(),
+            x.constraint().unwrap_or_default()
+        ),
+        _ => e.to_string(),
+    }
+}
+
 pub fn known(t: &str) -> bool {
-    PUSHED.contains(&t) || SNAPSHOT_ONLY.contains(&t)
+    PUSHED.contains(&t) || COUNTED.contains(&t) || SNAPSHOT_ONLY.contains(&t)
 }
 
 pub fn quote(id: &str) -> String {
@@ -167,6 +193,22 @@ pub async fn upsert(conn: &mut PgConnection, t: &str, s: &Shape, row: &serde_jso
             .join(", ");
         format!("DO UPDATE SET ({cols}) = ROW({ex})")
     };
+    // Одно и то же уведомление могли создать два компьютера: остаётся первое.
+    if t == "notifications" {
+        let cols = rest.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", ");
+        let ex = rest
+            .iter()
+            .map(|c| format!("r.{}", quote(c)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "WITH r AS (SELECT * FROM jsonb_populate_record(NULL::{tq}, $1)),
+                  old AS (UPDATE {tq} t SET ({cols}) = ROW({ex}) FROM r WHERE t.id = r.id RETURNING 1)
+             INSERT INTO {tq} ({all}) SELECT {all} FROM r WHERE NOT EXISTS (SELECT FROM old) ON CONFLICT DO NOTHING"
+        );
+        sqlx::query(&sql).bind(row).execute(conn).await?;
+        return Ok(());
+    }
     let overriding = if s.identity.is_empty() {
         ""
     } else {
@@ -177,6 +219,102 @@ pub async fn upsert(conn: &mut PgConnection, t: &str, s: &Shape, row: &serde_jso
     );
     sqlx::query(&sql).bind(row).execute(conn).await?;
     Ok(())
+}
+
+/// Записать только поля `cols` уже существующей строки; `false` — строки нет.
+pub async fn update(
+    conn: &mut PgConnection,
+    t: &str,
+    s: &Shape,
+    row: &serde_json::Value,
+    cols: &[String],
+) -> AppResult<bool> {
+    let set: Vec<String> = s
+        .columns
+        .iter()
+        .filter(|c| cols.contains(c) && !s.pk.contains(c) && !s.identity.contains(c))
+        .map(|c| quote(c))
+        .collect();
+    let tq = quote(t);
+    let cond =
+        s.pk.iter()
+            .map(|c| format!("t.{0} = r.{0}", quote(c)))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+    let sql = if set.is_empty() || !s.can_update {
+        format!("SELECT 1 FROM {tq} t, jsonb_populate_record(NULL::{tq}, $1) r WHERE {cond}")
+    } else {
+        let from = set.iter().map(|c| format!("r.{c}")).collect::<Vec<_>>().join(", ");
+        format!(
+            "UPDATE {tq} t SET ({}) = ROW({from}) FROM jsonb_populate_record(NULL::{tq}, $1) r WHERE {cond} RETURNING 1",
+            set.join(", ")
+        )
+    };
+    Ok(sqlx::query(&sql).bind(row).fetch_optional(conn).await?.is_some())
+}
+
+/// Строка таблицы по ключу.
+pub async fn read(
+    conn: &mut PgConnection,
+    t: &str,
+    s: &Shape,
+    pk: &serde_json::Value,
+) -> AppResult<Option<serde_json::Value>> {
+    let tq = quote(t);
+    let cond =
+        s.pk.iter()
+            .map(|c| format!("t.{0} = r.{0}", quote(c)))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+    let sql = format!("SELECT to_jsonb(t) FROM {tq} t, jsonb_populate_record(NULL::{tq}, $1) r WHERE {cond}");
+    Ok(sqlx::query_scalar(&sql).bind(pk).fetch_optional(conn).await?)
+}
+
+/// Строка с пустыми ссылками на то, чего на сервере уже нет, — только там, где база и сама очищает ссылку при удалении
+/// (`ON DELETE SET NULL`): партию удалили на одном компьютере, пока на другом из неё продавали.
+pub async fn without_lost_refs(
+    conn: &mut PgConnection,
+    t: &str,
+    row: &serde_json::Value,
+) -> AppResult<serde_json::Value> {
+    let refs = sqlx::query(
+        "SELECT a.attname::text AS child, c.confrelid::regclass::text AS parent, p.attname::text AS key
+         FROM pg_constraint c
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+         JOIN pg_attribute p ON p.attrelid = c.confrelid AND p.attnum = c.confkey[1]
+         WHERE c.contype = 'f' AND c.confdeltype = 'n' AND cardinality(c.conkey) = 1 AND c.conrelid = $1::regclass",
+    )
+    .bind(t)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut out = row.clone();
+    for r in refs {
+        let child: String = r.get("child");
+        let Some(id) = row.get(&child).and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let sql = format!(
+            "SELECT EXISTS (SELECT 1 FROM {} WHERE {} = $1::uuid)",
+            r.get::<String, _>("parent"),
+            quote(&r.get::<String, _>("key"))
+        );
+        let there: bool = sqlx::query_scalar(&sql).bind(id).fetch_one(&mut *conn).await?;
+        if !there {
+            out[&child] = serde_json::Value::Null;
+        }
+    }
+    Ok(out)
+}
+
+/// Строка штрихкода — основной, а у этого размера основной уже другой.
+pub async fn other_primary(conn: &mut PgConnection, row: &serde_json::Value) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM barcodes b WHERE ($1 ->> 'is_primary')::boolean AND b.is_primary
+                          AND b.sku_id = ($1 ->> 'sku_id')::uuid AND b.code <> $1 ->> 'code')",
+    )
+    .bind(row)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// Удалить строку по ключу (JSON только с колонками ключа).

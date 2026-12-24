@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, ListScreen, Pager, PickList, StatusPill, formatMoney, plural, sortRows, dmy, todayIso, formatDateTime, filtersDiffer } from "@retail/ui-kit";
 import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/client";
 import { useLink } from "../../api/link";
+import { noText } from "../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
@@ -43,7 +44,7 @@ const CHECKS: [string, string, string] = trForms("common.check_forms");
 const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
 
 /** «№ 418», возврат — своя серия «№ 412‑В» (замечание 276). */
-export const receiptNo = (kind: string, n: number | null) => `№ ${n ?? ""}${kind === "return" ? tr("common.return_suffix") : ""}`;
+export const receiptNo = (kind: string, n: number | null) => `№ ${noText(n)}${kind === "return" ? tr("common.return_suffix") : ""}`;
 
 /** Сумма чека: возврат — с минусом. */
 const signed = (r: ReceiptRow, n: number) => (r.kind === "return" ? -n : n);
@@ -146,7 +147,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
     ...(profit
       ? [{ key: "profit", off: true, title: tr("money.profit"), align: "right" as const, sortValue: (r: ReceiptRow) => r.profit ?? 0, text: (r: ReceiptRow) => (r.profit === null ? "—" : signedMoney(r.profit)) }]
       : []),
-    { key: "shift", off: true, title: tr("money.shift_number"), sortValue: (r) => r.shift ?? 0, text: (r) => (r.shift === null ? "—" : `№ ${r.shift}`) },
+    { key: "shift", off: true, title: tr("money.shift_number"), sortValue: (r) => r.shift ?? 0, text: (r) => (r.shift === null ? "—" : `№ ${noText(r.shift)}`) },
     { key: "fiscal", off: true, title: tr("sales.fiscal_no"), text: (r) => r.fiscal_number ?? "—" },
   ];
   const { columns, view, saveView, shown, menu, sheet } = useListColumns(LIST, known, () => setPage(0));

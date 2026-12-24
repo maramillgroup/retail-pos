@@ -77,8 +77,9 @@ pub async fn insert_device(
     by: Uuid,
 ) -> AppResult<()> {
     sqlx::query!(
-        r#"INSERT INTO devices (id, tenant_id, store_id, name, platform, app_version, token_hash, receipt_series, created_by, updated_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)"#,
+        r#"INSERT INTO devices (id, tenant_id, store_id, name, platform, app_version, token_hash, receipt_series, number, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+                   (SELECT COALESCE(max(number), 0) + 1 FROM devices WHERE store_id = $3), $9, $9)"#,
         id, tenant_id, store_id, name, platform, app_version, token_hash, series, by
     )
     .execute(conn)

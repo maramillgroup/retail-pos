@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id, b.store_id, b.sku_id, b.qty_in, b.qty_left, COALESCE(sum(m.qty), 0)::bigint AS \"by_moves!\"\n           FROM batches b\n           LEFT JOIN stock_moves m ON m.store_id = b.store_id AND m.sku_id = b.sku_id AND m.batch_id = b.id\n           WHERE b.sku_id = ANY($1)\n           GROUP BY b.id\n           ORDER BY b.received_at, b.seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "store_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "sku_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "qty_in",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "qty_left",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "by_moves!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "7fd687c986ba864c2d2d628efdf87589b5aeb87f656a8cd7934ffcf04243233f"
+}

@@ -6,12 +6,12 @@ use platform::AppResult;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// Следующий номер смены или чека магазина (без пропусков при откате транзакции).
+/// Следующий номер смены или чека: у каждого компьютера свой счёт (ADR-0063; без пропусков при откате транзакции).
 pub async fn next_number(conn: &mut PgConnection, tenant_id: Uuid, store_id: Uuid, kind: &str) -> AppResult<i32> {
     Ok(sqlx::query_scalar!(
-        r#"INSERT INTO pos_counters (tenant_id, store_id, kind, last) VALUES ($1, $2, $3, 1)
-           ON CONFLICT (store_id, kind) DO UPDATE SET last = pos_counters.last + 1
-           RETURNING last"#,
+        r#"INSERT INTO pos_counters (tenant_id, store_id, kind, node, last) VALUES ($1, $2, $3, node_no(), 1)
+           ON CONFLICT (store_id, kind, node) DO UPDATE SET last = pos_counters.last + 1
+           RETURNING node * 1000000 + last AS "number!""#,
         tenant_id,
         store_id,
         kind
@@ -174,6 +174,7 @@ pub async fn end_staff(
 pub struct CheckHead {
     pub id: Uuid,
     pub store_id: Uuid,
+    pub device_id: Uuid,
     pub shift_id: Uuid,
     pub shift_number: i32,
     pub kind: String,
@@ -200,7 +201,7 @@ pub struct CheckHead {
 pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckHead>> {
     Ok(sqlx::query_as!(
         CheckHead,
-        r#"SELECT c.id, c.store_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
+        r#"SELECT c.id, c.store_id, c.device_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
                   cu.first_name AS cashier_first, cu.last_name AS cashier_last,
                   c.seller_id, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   c.original_check_id, o.number AS "original_number?",
@@ -391,6 +392,32 @@ pub async fn set_cost_total(conn: &mut PgConnection, id: Uuid) -> AppResult<()> 
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// «Возвращено» по строкам возвратов: два компьютера могли вернуть по одной строке, не зная друг о друге (вопрос 130).
+/// Ответ — строки, где вернули больше проданного, и сколько вернули.
+pub async fn recount_returned(conn: &mut PgConnection, lines: &[Uuid]) -> AppResult<Vec<(Uuid, i64)>> {
+    let rows: Vec<(Uuid, i32, i64)> = sqlx::query_as(
+        "SELECT l.id, l.qty, coalesce(sum(b.qty), 0)::bigint FROM pos_check_lines l
+         LEFT JOIN pos_check_lines b ON b.original_line_id = l.id
+         WHERE l.id = ANY($1) GROUP BY l.id, l.qty",
+    )
+    .bind(lines)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut over = Vec::new();
+    for (id, sold, back) in rows {
+        let returned = i32::try_from(back).unwrap_or(sold).min(sold);
+        sqlx::query("UPDATE pos_check_lines SET returned_qty = $2 WHERE id = $1 AND returned_qty <> $2")
+            .bind(id)
+            .bind(returned)
+            .execute(&mut *conn)
+            .await?;
+        if back > i64::from(sold) {
+            over.push((id, back));
+        }
+    }
+    Ok(over)
 }
 
 pub async fn add_returned(conn: &mut PgConnection, line_id: Uuid, qty: i32) -> AppResult<()> {
@@ -674,7 +701,8 @@ pub async fn set_fiscal(conn: &mut PgConnection, id: Uuid, fiscal: Option<&str>)
 /// Чек продажи магазина по номеру (скан штрихкода чека, поиск для возврата).
 pub async fn sale_by_number(conn: &mut PgConnection, store_id: Uuid, number: i32) -> AppResult<Option<Uuid>> {
     Ok(sqlx::query_scalar!(
-        "SELECT id FROM pos_checks WHERE store_id = $1 AND kind = 'sale' AND number = $2 AND status <> 'held'",
+        "SELECT id FROM pos_checks WHERE store_id = $1 AND kind = 'sale' AND number_is(number, $2) AND status <> 'held'
+         ORDER BY number = $2 DESC, at DESC LIMIT 1",
         store_id,
         number
     )
@@ -701,11 +729,11 @@ pub async fn search_sales(
            FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id
            JOIN tenants t ON t.id = c.tenant_id
            WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'
-             AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')
+             AND ($2::int IS NULL OR number_starts(c.number, $2))
              AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)
              AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM customers cs WHERE cs.id = c.customer_id
                                                 AND cs.phone LIKE '%' || $4::text))
-           ORDER BY (c.number = $2) DESC NULLS LAST, c.at DESC
+           ORDER BY number_is(c.number, $2) DESC NULLS LAST, c.at DESC
            LIMIT 100"#,
         store_id,
         number,

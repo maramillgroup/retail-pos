@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id, c.store_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,\n                  cu.first_name AS cashier_first, cu.last_name AS cashier_last,\n                  c.seller_id, su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  c.original_check_id, o.number AS \"original_number?\",\n                  COALESCE(c.return_reason_text, rr.name) AS return_reason,\n                  c.subtotal, c.discount_total, c.total, c.fiscal_number,\n                  c.customer_id, cs.first_name AS \"customer_first?\", cs.last_name AS \"customer_last?\"\n           FROM pos_checks c\n           JOIN shifts s ON s.id = c.shift_id\n           JOIN users cu ON cu.id = c.cashier_id\n           LEFT JOIN users su ON su.id = c.seller_id\n           LEFT JOIN pos_checks o ON o.id = c.original_check_id\n           LEFT JOIN reasons rr ON rr.id = c.return_reason_id\n           LEFT JOIN customers cs ON cs.id = c.customer_id\n           WHERE c.id = $1",
+  "query": "SELECT c.id, c.store_id, c.device_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,\n                  cu.first_name AS cashier_first, cu.last_name AS cashier_last,\n                  c.seller_id, su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  c.original_check_id, o.number AS \"original_number?\",\n                  COALESCE(c.return_reason_text, rr.name) AS return_reason,\n                  c.subtotal, c.discount_total, c.total, c.fiscal_number,\n                  c.customer_id, cs.first_name AS \"customer_first?\", cs.last_name AS \"customer_last?\"\n           FROM pos_checks c\n           JOIN shifts s ON s.id = c.shift_id\n           JOIN users cu ON cu.id = c.cashier_id\n           LEFT JOIN users su ON su.id = c.seller_id\n           LEFT JOIN pos_checks o ON o.id = c.original_check_id\n           LEFT JOIN reasons rr ON rr.id = c.return_reason_id\n           LEFT JOIN customers cs ON cs.id = c.customer_id\n           WHERE c.id = $1",
   "describe": {
     "columns": [
       {
@@ -15,106 +15,111 @@
       },
       {
         "ordinal": 2,
-        "name": "shift_id",
+        "name": "device_id",
         "type_info": "Uuid"
       },
       {
         "ordinal": 3,
+        "name": "shift_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
         "name": "shift_number",
         "type_info": "Int4"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "kind",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "number",
         "type_info": "Int4"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "status",
         "type_info": "Text"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "cashier_first",
         "type_info": "Text"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "cashier_last",
         "type_info": "Text"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "seller_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "seller_first?",
         "type_info": "Text"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "seller_last?",
         "type_info": "Text"
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "original_check_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "original_number?",
         "type_info": "Int4"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "return_reason",
         "type_info": "Text"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "subtotal",
         "type_info": "Int8"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "discount_total",
         "type_info": "Int8"
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "total",
         "type_info": "Int8"
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "fiscal_number",
         "type_info": "Text"
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "customer_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "customer_first?",
         "type_info": "Text"
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "customer_last?",
         "type_info": "Text"
       }
@@ -125,6 +130,7 @@
       ]
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -150,5 +156,5 @@
       true
     ]
   },
-  "hash": "0f799eb6e3ffd2d3836105b6e26dd358bf75d0641f406c88c915cc922da841c4"
+  "hash": "fc0f94cf6e816c8a1081f7837211e3513e229e2de2974f0ae5c53687d462bd0a"
 }

@@ -1,5 +1,6 @@
 import { CheckReceipt, formatDateTime, formatMoney } from "@retail/ui-kit";
 import type { CheckLineView, CheckView } from "../../api/client";
+import { noText } from "../../app/docNumber";
 import { prefs } from "../../app/prefs";
 import { tr } from "../../i18n";
 import type { ReceiptLook } from "./receiptLook";
@@ -31,7 +32,7 @@ export function CheckTape({ check, store, look, copy = false, fiscal = "" }: { c
 
 /** Номер чека: продажа — «418», возврат — своя серия «2‑В» (замечание 276). */
 export function checkNo(kind: string, n: number | null): string {
-  return n === null ? "" : kind === "return" ? tr("pos.return_no", { n }) : String(n);
+  return n === null ? "" : kind === "return" ? tr("pos.return_no", { n: noText(n) }) : noText(n);
 }
 
 /** Штрихкод номера чека продажи: «99» + номер из 10 цифр (ADR-0040 п. 2). */

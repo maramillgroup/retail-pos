@@ -18,7 +18,11 @@ total_change: number | null,
 /**
  * Приход: наценка в сотых долях процента (`(продажа − закуп) / закуп`), если видна себестоимость.
  */
-markup_bp: number | null, posted_at: string | null, unposted_at: string | null, unpost_reason: string | null, labels_printed_at: string | null, 
+markup_bp: number | null, posted_at: string | null, unposted_at: string | null, unpost_reason: string | null, 
+/**
+ * Документ начат на другом компьютере — его название: менять и проводить там или «Продолжить здесь» (вопрос 129).
+ */
+elsewhere: string | null, labels_printed_at: string | null, 
 /**
  * Последнее сохранение — «Сохранено · 17:52».
  */

@@ -236,20 +236,36 @@ async fn customer_registers_on_public_page() {
 }
 
 #[tokio::test]
-async fn five_registrations_per_hour_from_one_address() {
+async fn registrations_per_hour_from_one_address() {
     let t = TestDb::new().await;
     let s = Shop::new(&t).await;
     let (page, version) = s.open().await;
     let phone = |n: usize| with(form(&version), json!({ "phone": format!("+7 701 000 00 {n:02}") }));
-    for n in 0..5 {
+    let earlier = async |ip: &str, registered: bool, n: i32| {
+        sqlx::query("INSERT INTO signup_attempts (ip, registered) SELECT $1::inet, $2 FROM generate_series(1, $3)")
+            .bind(ip)
+            .bind(registered)
+            .bind(n)
+            .execute(&t.owner)
+            .await
+            .unwrap();
+    };
+    // Wi-Fi магазина: с одного адреса — больше пяти покупателей подряд.
+    for n in 0..7 {
         // Левая часть заголовка — от самого посетителя, она ничего не меняет.
         let r = s.sign_up(&page, &format!("1.1.1.{n}, 10.0.0.1"), &phone(n)).await;
         assert_eq!(r.status, StatusCode::NO_CONTENT, "{n}: {:?}", r.body);
     }
-    let sixth = s.sign_up(&page, "10.0.0.1", &phone(5)).await;
-    assert_eq!(sixth.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", sixth.body);
+    // До предела — 60 в час, другой адрес не страдает.
+    earlier("10.0.0.1", true, 52).await;
     assert_eq!(
-        s.sign_up(&page, "10.0.0.2", &phone(5)).await.status,
+        s.sign_up(&page, "10.0.0.1", &phone(7)).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let over = s.sign_up(&page, "10.0.0.1", &phone(8)).await;
+    assert_eq!(over.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", over.body);
+    assert_eq!(
+        s.sign_up(&page, "10.0.0.2", &phone(8)).await.status,
         StatusCode::NO_CONTENT
     );
     sqlx::query("UPDATE signup_attempts SET at = at - interval '2 hours'")
@@ -257,15 +273,14 @@ async fn five_registrations_per_hour_from_one_address() {
         .await
         .unwrap();
     assert_eq!(
-        s.sign_up(&page, "10.0.0.1", &phone(6)).await.status,
+        s.sign_up(&page, "10.0.0.1", &phone(9)).await.status,
         StatusCode::NO_CONTENT
     );
-    // И подбор чужих телефонов: 30 обращений в час.
-    for _ in 0..29 {
-        let r = s.sign_up(&page, "10.0.0.1", &phone(6)).await;
-        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    let more = s.sign_up(&page, "10.0.0.1", &phone(6)).await;
+    // Подбор чужих телефонов: 60 отказов в час.
+    earlier("10.0.0.1", false, 59).await;
+    let taken = s.sign_up(&page, "10.0.0.1", &phone(9)).await;
+    assert_eq!(taken.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let more = s.sign_up(&page, "10.0.0.1", &phone(9)).await;
     assert_eq!(more.status, StatusCode::TOO_MANY_REQUESTS);
     t.drop().await;
 }
