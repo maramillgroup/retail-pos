@@ -715,7 +715,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
           ) : section === "money" ? (
             <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === "sales" ? (
-            <SalesSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
+            <SalesSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "staff" ? (
             <StaffSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === null ? (

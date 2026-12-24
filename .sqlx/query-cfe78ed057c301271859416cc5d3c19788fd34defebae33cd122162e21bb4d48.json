@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id, l.sku_id, p.name, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,\n                  l.qty, l.price, l.discount_amount, l.amount, l.returned_qty\n           FROM pos_check_lines l\n           JOIN skus k ON k.id = l.sku_id\n           JOIN products p ON p.id = k.product_id\n           LEFT JOIN size_values v ON v.id = k.size_value_id\n           WHERE l.check_id = $1\n           ORDER BY l.line_no",
+  "query": "SELECT l.id, l.sku_id, p.name, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,\n                  l.qty, l.price, l.discount_amount, l.discount_kind, pr.name AS \"promo_name?\", l.amount,\n                  l.returned_qty\n           FROM pos_check_lines l\n           JOIN skus k ON k.id = l.sku_id\n           JOIN products p ON p.id = k.product_id\n           LEFT JOIN size_values v ON v.id = k.size_value_id\n           LEFT JOIN promotions pr ON pr.id = l.promotion_id\n           WHERE l.check_id = $1\n           ORDER BY l.line_no",
   "describe": {
     "columns": [
       {
@@ -45,11 +45,21 @@
       },
       {
         "ordinal": 8,
+        "name": "discount_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "promo_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
         "name": "amount",
         "type_info": "Int8"
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "returned_qty",
         "type_info": "Int4"
       }
@@ -68,9 +78,11 @@
       false,
       false,
       false,
+      true,
+      false,
       false,
       false
     ]
   },
-  "hash": "7cd9b3994376c7ff71ba0c7cf140cb7b631ee6a535e0b6d4d56fdafddec0af93"
+  "hash": "cfe78ed057c301271859416cc5d3c19788fd34defebae33cd122162e21bb4d48"
 }

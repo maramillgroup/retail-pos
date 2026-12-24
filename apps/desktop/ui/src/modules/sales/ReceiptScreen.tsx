@@ -3,7 +3,7 @@ import { Banner, CardScreen, DataTable, DocActions, DocHeader, DocSection, DocTo
 import { api, RequestError, type CheckEvent, type CheckLineView, type CheckView } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
 import { noText } from "../../app/docNumber";
-import { CheckTape } from "../pos/CheckTape";
+import { CheckTape, promoText } from "../pos/CheckTape";
 import { useReceiptLook } from "../pos/receiptLook";
 import { PrintExport } from "../print/PrintExport";
 import { CONFIRM_TEXT, shortDateTime } from "../stock/receipt/ReceiptDoc";
@@ -42,7 +42,7 @@ export function ReceiptScreen({ session, storeName, id, canReturn, customers, on
   const ret = c.kind === "return";
   const pairs = c.lines.reduce((n, l) => n + l.qty, 0);
   const cols: Column<CheckLineView>[] = [
-    { key: "name", title: tr("kit.product"), wrap: true, render: (l) => l.name },
+    { key: "name", title: tr("kit.product"), wrap: true, render: (l) => (l.promo_name ? <span className="uk-nt-cell"><span>{l.name}</span><small>{promoText(l)}</small></span> : l.name) },
     { key: "size", title: tr("kit.size"), render: (l) => <b>{l.size_label ?? "—"}</b> },
     { key: "qty", title: tr("kit.qty"), align: "right", render: (l) => String(l.qty) },
     { key: "price", title: tr("kit.price"), align: "right", render: (l) => formatMoney(l.price) },

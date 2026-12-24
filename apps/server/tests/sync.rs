@@ -2512,3 +2512,77 @@ async fn customers_reach_every_computer_and_erased_stay_erased() {
     a.db.drop().await;
     b.db.drop().await;
 }
+
+/// Акции (ADR-0065): созданная на одном компьютере действует на другом; состав, название и досрочное завершение,
+/// изменённые без связи на разных компьютерах, соединяются.
+#[tokio::test]
+async fn promotions_reach_every_computer() {
+    let (central, a, b, tenant) = two_linked().await;
+    let one = receipt(&a.app, &a.auth, "Туфли", "P-1", 5).await.body["lines"][0].clone();
+    let two = receipt(&a.app, &a.auth, "Сапоги", "P-2", 5).await.body["lines"][0].clone();
+    let body = |name: &str, products: Value, version: Value| {
+        json!({ "name": name, "kind": "percent", "percent_bp": 1000, "money": null, "check_from": null,
+                "window_days": null, "signup_days": null, "starts_on": "2026-01-01", "ends_on": null,
+                "all_products": false, "products": products, "version": version })
+    };
+    let made = post(
+        &a.app,
+        &a.auth,
+        "/api/v1/sales/promos",
+        body("Осень", json!([one["product_id"]]), Value::Null),
+    )
+    .await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    let promo = made.body["promo"]["id"].as_str().unwrap().to_owned();
+    a.meet().await;
+    b.meet().await;
+
+    let quote = |sku: &Value| json!({ "lines": [{ "sku_id": sku, "qty": 1 }] });
+    let discount = |r: &common::Resp| r.body["lines"][0]["discount"].as_i64().unwrap();
+    let q = post(&b.app, &b.auth, "/api/v1/pos/quote", quote(&one["sku_id"])).await;
+    assert_eq!(q.status, StatusCode::OK, "{:?}", q.body);
+    assert!(discount(&q) > 0, "скидка действует на другом компьютере");
+    let q = post(&b.app, &b.auth, "/api/v1/pos/quote", quote(&two["sku_id"])).await;
+    assert_eq!(discount(&q), 0, "товар не в акции");
+
+    // Без связи: A меняет название и состав, B завершает акцию.
+    let path = format!("/api/v1/sales/promos/{promo}");
+    let changed = post(
+        &a.app,
+        &a.auth,
+        &path,
+        body(
+            "Зима",
+            json!([two["product_id"]]),
+            made.body["promo"]["version"].clone(),
+        ),
+    )
+    .await;
+    assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    let finished = post(&b.app, &b.auth, &format!("{path}/finish"), confirm()).await;
+    assert_eq!(finished.status, StatusCode::OK, "{:?}", finished.body);
+    for _ in 0..2 {
+        a.meet().await;
+        b.meet().await;
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for pool in [&central.owner, &a.db.owner, &b.db.owner] {
+        let row: (String, bool, String) = sqlx::query_as(
+            "SELECT p.name, p.archived_at IS NOT NULL, string_agg(i.product_id::text, ',')
+             FROM promotions p JOIN promotion_items i ON i.promotion_id = p.id WHERE p.id = $1::uuid GROUP BY p.id",
+        )
+        .bind(&promo)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            row,
+            ("Зима".to_owned(), true, two["product_id"].as_str().unwrap().to_owned())
+        );
+    }
+    let q = post(&a.app, &a.auth, "/api/v1/pos/quote", quote(&two["sku_id"])).await;
+    assert_eq!(discount(&q), 0, "завершённая акция не действует нигде");
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}

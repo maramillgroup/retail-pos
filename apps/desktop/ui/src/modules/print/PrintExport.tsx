@@ -230,8 +230,9 @@ export function PrintExport({
   const paper = prefs.labelPaper();
   const printer = prefs.labelPrinter();
 
-  // Вид: выбранный в окне, у переоценки со скидкой — «Акция», иначе из настроек; не подошёл к бумаге — первый подходящий.
-  const promo = docs?.some((d) => d.items.some((i) => i.old_price !== null)) ?? false;
+  // Вид: выбранный в окне, у переоценки со скидкой и товаров акции — «Акция», иначе из настроек; не подошёл к бумаге — первый подходящий.
+  const items = docs?.flatMap((d) => d.items) ?? [];
+  const promo = items.some((i) => i.old_price !== null) || (items.length > 0 && items.every((i) => i.promo_price !== undefined));
   const wanted = kindOf(kindKey ?? (promo ? "promo" : (set.label_kind as LabelKindKey)));
   const kind = fitsPaper(wanted, paper) ? wanted : (LABEL_KINDS.find((k) => fitsPaper(k, paper)) ?? wanted);
   const wantedPlace = PLACE_KINDS.find((k) => k.key === (placeKey ?? set.place_kind)) ?? PLACE_KINDS[0];

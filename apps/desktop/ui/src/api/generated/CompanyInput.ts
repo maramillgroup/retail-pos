@@ -7,4 +7,4 @@ export type CompanyInput = { name: string, tax_id: string, address: string | nul
 /**
  * «Пол новых товаров»: `female`, `male` или `None` — не заполнять.
  */
-new_product_gender?: string | null, };
+new_product_gender: string | null, };

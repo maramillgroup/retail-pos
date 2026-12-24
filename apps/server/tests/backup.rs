@@ -76,6 +76,17 @@ async fn shop() -> Shop {
     let (tenant, owner, seller) = (s.tenant_id, o.user_id, who(RoleCode::Seller).user_id);
     let pin = filled.owner_pin;
     let auth = login(&app, &device, owner, &pin).await;
+    // Акция на один товар; начнётся нескоро, чтобы не менять цены в чеках.
+    let product: Uuid = sqlx::query_scalar("SELECT id FROM products WHERE tenant_id = $1 ORDER BY article LIMIT 1")
+        .bind(tenant)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let promo = json!({ "name": "Весна", "kind": "percent", "percent_bp": 1250, "money": null, "check_from": null,
+        "window_days": null, "signup_days": null, "starts_on": "2099-03-01", "ends_on": null, "all_products": false,
+        "products": [product], "version": null });
+    let made = post(&app, &auth, "sales/promos", promo).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
     Shop {
         t,
         dir,
@@ -793,6 +804,25 @@ async fn everything_is_exported_to_excel() {
         ),
         (4, "+77000000001".to_owned(), "37".to_owned(), "Согласен".to_owned())
     );
+    let promos = sheet(&zip, "Акции.xlsx");
+    let text = |col: &str| promos[0][col].to_string();
+    assert_eq!(
+        (
+            promos.len(),
+            text("Акция"),
+            text("Вид акции"),
+            text("Скидка, %"),
+            text("Товары")
+        ),
+        (
+            1,
+            "Весна".to_owned(),
+            "Скидка в процентах".to_owned(),
+            "12,5".to_owned(),
+            "Выбранные".to_owned()
+        )
+    );
+    assert!(!text("Артикулы").is_empty());
     let staff = sheet(&zip, "Сотрудники.xlsx");
     assert_eq!(staff.len(), 3);
     assert!(

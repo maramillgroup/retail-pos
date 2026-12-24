@@ -264,6 +264,8 @@ export const kk: Record<KitKey, string> = {
   "kit.less_of": "Азайту: {l}",
   "kit.more_of": "Көбейту: {l}",
   "kit.remove_from_check": "Чектен алып тастау: {l}",
+  "kit.cancel_promo": "Акцияны алып тастау: {name}",
+  "kit.check_failed": "шарт орындалмаған",
   "kit.change_discount": "Жеңілдікті өзгерту: {l}, {disc}",
   "kit.payment_method": "Төлем тәсілі",
   "kit.quick_sums": "Жылдам сомалар",

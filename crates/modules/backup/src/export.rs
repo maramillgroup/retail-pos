@@ -155,6 +155,27 @@ const BOOKS: &[Book] = &[
               FROM customers c WHERE c.anonymized_at IS NULL ORDER BY c.registered_at, c.id",
     },
     Book {
+        name: "promotions",
+        cols: &[
+            ("promotion", Text),
+            ("promo-kind", Code("promo")),
+            ("percent", Text),
+            ("promo-money", Money),
+            ("check-from", Money),
+            ("starts-on", Date),
+            ("ends-on", Date),
+            ("finished-at", Time),
+            ("scope", Code("scope")),
+            ("articles", Text),
+        ],
+        sql: "SELECT ARRAY[p.name, p.kind, replace((p.percent_bp / 100.0)::float8::text, '.', ','), p.money::text,
+                     p.check_from::text, p.starts_on::text, p.ends_on::text,
+                     to_char(p.archived_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), p.scope,
+                     (SELECT string_agg(g.article, ', ' ORDER BY g.article) FROM promotion_items i
+                      JOIN products g ON g.id = i.product_id WHERE i.promotion_id = p.id)]
+              FROM promotions p ORDER BY p.starts_on, p.created_at, p.id",
+    },
+    Book {
         name: "staff",
         cols: &[
             ("employee", Text),

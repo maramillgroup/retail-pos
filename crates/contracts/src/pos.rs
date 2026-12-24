@@ -132,6 +132,9 @@ pub struct QuoteInput {
     /// Покупатель чека: от него зависят персональные скидки.
     #[serde(default)]
     pub customer_id: Option<Uuid>,
+    /// Применить скидку ко дню рождения.
+    #[serde(default)]
+    pub birthday: bool,
 }
 
 /// Строка корзины после расчёта сервера.
@@ -148,16 +151,59 @@ pub struct CartLineView {
     pub price: i64,
     #[ts(type = "number")]
     pub discount: i64,
+    /// Откуда скидка: `promo`, `birthday`, `manual`; без скидки — пусто.
+    pub discount_kind: Option<String>,
+    pub promo_name: Option<String>,
     #[ts(type = "number")]
     pub amount: i64,
     /// Остаток на складе сейчас — «последняя штука», «ещё 2», «нет на складе».
     pub stock: i32,
+    /// Ручная скидка, которую просят на строку; больше неё акция — действует акция.
+    #[ts(type = "number")]
+    pub manual: i64,
+}
+
+/// Скидка ко дню рождения (ТЗ §7.5): действующая акция и проверки — в кассе они показываются галочками.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BirthdayOffer {
+    pub promo_id: Uuid,
+    pub name: String,
+    #[ts(type = "number")]
+    pub percent_bp: i64,
+    pub window_days: i16,
+    pub signup_days: i16,
+    /// Покупатель выбран; без него остальные проверки не пройдены.
+    pub customer: bool,
+    /// Сегодня не дальше `window_days` от дня рождения.
+    pub in_window: bool,
+    /// В базе не меньше `signup_days` дней.
+    pub signed_up: bool,
+    /// К этому дню рождения скидки ещё не было.
+    pub unused: bool,
+    /// Все проверки пройдены.
+    pub available: bool,
+    /// Нажато «Применить», и проверки пройдены.
+    pub applied: bool,
+}
+
+/// Акция в чеке и сколько она дала.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QuotePromo {
+    pub id: Uuid,
+    pub name: String,
+    #[ts(type = "number")]
+    pub discount: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct QuoteView {
     pub lines: Vec<CartLineView>,
+    /// Применённые акции: «Осенние ботильоны −10%».
+    pub promos: Vec<QuotePromo>,
+    pub birthday: Option<BirthdayOffer>,
     #[ts(type = "number")]
     pub subtotal: i64,
     #[ts(type = "number")]
@@ -239,6 +285,9 @@ pub struct CheckInput {
     /// Покупатель (ТЗ §9.1; ADR-0066). Удалённый или неизвестный продаже не мешает — чек будет без покупателя.
     #[serde(default)]
     pub customer_id: Option<Uuid>,
+    /// Применить скидку ко дню рождения.
+    #[serde(default)]
+    pub birthday: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -254,6 +303,9 @@ pub struct CheckLineView {
     pub price: i64,
     #[ts(type = "number")]
     pub discount: i64,
+    /// Откуда скидка: `promo`, `birthday`, `manual`; без скидки — пусто.
+    pub discount_kind: Option<String>,
+    pub promo_name: Option<String>,
     #[ts(type = "number")]
     pub amount: i64,
     /// Уже возвращено по строке продажи.

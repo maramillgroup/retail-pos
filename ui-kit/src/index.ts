@@ -47,7 +47,7 @@ export {
   type MoreItem,
   type PlusItem,
 } from "./list";
-export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
+export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading, StatTiles } from "./document";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
@@ -93,6 +93,8 @@ export {
   PosModal,
   PosNote,
   PosPay,
+  PosPromo,
+  PosChecks,
   PosPayMethods,
   PosResult,
   PosResults,
