@@ -5,7 +5,7 @@ import type { Seed } from "./seed";
 /**
  * Демо-переоценки для пар «макет | программа» экрана RevalueList — по образцу макета, через API сервера.
  *
- * Приход № 3 («Обувь Опт»: кроссовки 36–39, ботильоны лак 36 и 37 × 2, челси 38–40) и приход № 4
+ * Приёмка № 3 («Обувь Опт»: кроссовки 36–39, ботильоны лак 36 и 37 × 2, челси 38–40) и приёмка № 4
  * («Сапоги Плюс»: сапоги 38 и 40, полусапожки 36) — товары переоценок; их нет в других документах сценария.
  * Переоценка — на весь товар (ADR-0022 п. 2), поэтому у товаров только те размеры, что в переоценках.
  * № 1 — Дарья, «Новая закупочная цена», +8 000 ₸, проведена; № 2 — Дарья, «Залежался», −27 000 ₸, проведена;
@@ -49,7 +49,7 @@ export async function addDemoRevaluations(page: Page, seed: Seed) {
   const places = ((await call(req, "GET", "/stock/places", { session: daria })).rows as Json[]).map((r) => r.place as Json).filter((p) => !p.disabled);
   const place = (code: string, i: number) => ((places.find((p) => p.code === code) ?? places[i % Math.max(places.length, 1)])?.id as string | undefined) ?? null;
 
-  // Приход от поставщика: товары [название, артикул, тип, закупка, продажа, размеры, место]; проведён.
+  // Приёмка от поставщика: товары [название, артикул, тип, закупка, продажа, размеры, место]; проведён.
   const skus: Record<string, string> = {};
   type Extra = { color: string; material: string; brand: string };
   const receipt = async (from: string, goods: [string, string, string, number, number, [string, number][], (string | null)?, Extra?][]) => {

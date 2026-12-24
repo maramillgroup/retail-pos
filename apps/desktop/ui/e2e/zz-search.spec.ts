@@ -27,7 +27,7 @@ const results = (page: Page) => page.getByRole("listbox", { name: "Резуль�
 const group = (page: Page, name: string) => results(page).getByRole("group", { name, exact: true });
 const crumbs = (page: Page) => page.getByRole("navigation", { name: "Где вы" });
 
-/** Свои данные: 6 похожих товаров в прошлогоднем приходе, поставщик и место. */
+/** Свои данные: 6 похожих товаров в прошлогодней приёмке, поставщик и место. */
 async function data(page: Page) {
   const call = await apiAs(page, seed.users["Дарья"].badge);
   const mark = String(Date.now() % 1_000_000).padStart(6, "0");
@@ -67,7 +67,7 @@ test("423: товары, документ, поставщик, место и «�
   // Ctrl K — курсор в поле; пустое поле — быстрые действия.
   await page.keyboard.press("Control+k");
   await expect(field(page)).toBeFocused();
-  await expect(group(page, "Быстрые действия").getByRole("option")).toHaveText([/Продажа/, /Новый приход/, /Новое списание/]);
+  await expect(group(page, "Быстрые действия").getByRole("option")).toHaveText([/Продажа/, /Новая приёмка/, /Новое списание/]);
 
   // Товар: размеры в наличии, место, цена; первый выбран — Enter открывает карточку.
   await field(page).fill(`мокасины ${d.mark}`);
@@ -87,10 +87,10 @@ test("423: товары, документ, поставщик, место и «�
   await expect(page.getByPlaceholder("Поиск: название, артикул или скан штрихкода")).toHaveValue(`мокасины ${d.mark}`);
   await expect(page.getByRole("table", { name: "Товары" }).locator("tbody tr")).toHaveCount(6);
 
-  // Приход прошлого года — по номеру с видом и по поставщику.
-  await field(page).fill(`приход ${d.number}`);
-  await group(page, "Документы").getByRole("option", { name: new RegExp(`^Приход № ${d.number}\\b`) }).click();
-  await expect(crumbs(page).getByText(`Приход № ${d.number}`)).toBeVisible();
+  // Приёмка прошлого года — по номеру с видом и по поставщику.
+  await field(page).fill(`приёмка ${d.number}`);
+  await group(page, "Документы").getByRole("option", { name: new RegExp(`^Приёмка № ${d.number}\\b`) }).click();
+  await expect(crumbs(page).getByText(`Приёмка № ${d.number}`)).toBeVisible();
 
   // Поставщик и место открываются карточкой; закрыли — «Назад» её не открывает снова.
   await field(page).fill(d.supplier.name);

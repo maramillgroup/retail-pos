@@ -7,13 +7,13 @@ const seed = readSeed();
 /**
  * Приёмка вехи В1 (ТЗ §12.1, §12.4, §12.6 шаги 4–5): сквозной сценарий под тремя ролями на одном товаре
  * эталонного набора — «Ботильоны эталон», арт. A-124.
- * Владелец: приход вручную 37 × 2, 38 × 2 по 12 000 ₸ → этикетки. Управляющий: приход из Excel (A-124 37 × 1 по
+ * Владелец: приёмка вручную 37 × 2, 38 × 2 по 12 000 ₸ → этикетки. Управляющий: приёмка из Excel (A-124 37 × 1 по
  * 14 000 ₸ и новый товар) → скан → списание 38 × 1 (брак) → уценка до 22 000 ₸. Продавец: видит товар без закупочной,
- * правки и уценки нет. Владелец: отмена прихода № 1 запрещена (партия расходовалась), отмена прихода из Excel → остаток
+ * правки и уценки нет. Владелец: отмена приёмки № 1 запрещена (партия расходовалась), отмена приёмки из Excel → остаток
  * 37 × 2, 38 × 1 на 36 000 ₸. Сверка в базе — docs/acceptance/b1-reconcile.sql (CI «Приёмка В1»).
  * Файл идёт последним (zz-): нумерация документов в stock.spec считается с чистой базы.
  */
-test.describe.serial("приёмка В1: приход → этикетки → скан → списание → переоценка → отмена, три роли", () => {
+test.describe.serial("приёмка В1: приёмка → этикетки → скан → списание → переоценка → отмена, три роли", () => {
   let page: Page;
   let manualNo = 0;
   let excelNo = 0;
@@ -45,8 +45,8 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.getByLabel("PIN-код").fill(pin);
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    // После прихода окно печати открывается само на этикетках (ADR-0049).
-    if (title === "Провести приход") await skipLabels(page);
+    // После приёмки окно печати открывается само на этикетках (ADR-0049).
+    if (title === "Провести приёмку") await skipLabels(page);
     else await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText(done);
   };
@@ -66,13 +66,13 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   });
 
-  test("владелец: приход вручную 37 × 2, 38 × 2 по 12 000 ₸ — проведён, 4 пары на 48 000 ₸; этикетки", async () => {
+  test("владелец: приёмка вручную 37 × 2, 38 × 2 по 12 000 ₸ — проведён, 4 пары на 48 000 ₸; этикетки", async () => {
     await stock("receipts");
-    await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+    await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
     // Номер — при первом сохранении с товаром (замечание 34 к b1.2).
-    await expect(page.getByRole("heading", { level: 1, name: "Новый приход", exact: true })).toBeVisible();
-    const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
+    await expect(page.getByRole("heading", { level: 1, name: "Новая приёмка", exact: true })).toBeVisible();
+    const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
     await pick(head, "Поставщик", "Обувь Опт");
     await head.getByLabel("№ накладной").fill("ЭТ-124");
     await head.getByRole("button", { name: "Сохранить" }).click();
@@ -89,18 +89,18 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     for (const size of ["37", "37", "38", "38"]) await more(size).click();
     await panel.getByLabel("Закупочная цена, за ед.").fill("12000");
     await panel.getByLabel("Цена продажи").fill("24000");
-    await panel.getByRole("button", { name: "Добавить в приход · 4" }).click();
+    await panel.getByRole("button", { name: "Добавить в приёмку · 4" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const totals = page.getByRole("region", { name: "Итоги" });
     await expect(totals).toContainText("Количество: 4");
     await expect(totals).toContainText("Сумма закупа: 48 000 ₸");
-    const heading = page.getByRole("heading", { level: 1, name: /^Приход № \d+$/ });
+    const heading = page.getByRole("heading", { level: 1, name: /^Приёмка № \d+$/ });
     await expect(heading).toBeVisible();
     manualNo = Number((await heading.innerText()).replace(/\D/g, ""));
-    await post("Провести приход", "4821", "Проведён");
+    await post("Провести приёмку", "4821", "Проведён");
     await shots(page, "b1-01-receipt-manual-posted");
 
-    // Этикетки по приходу: 4 штуки (по одной на пару), печать отмечается в документе.
+    // Этикетки по приёмке: 4 штуки (по одной на пару), печать отмечается в документе.
     // Термопринтер (Xprinter через драйвер системы): страница = этикетка, поля 0. Для 58×40 и 40×30 — PDF печати:
     // размер каждой страницы в мм, страниц столько, сколько этикеток, содержимое не выходит за край.
     const { writeFileSync, mkdirSync } = await import("node:fs");
@@ -150,20 +150,20 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await expect(page.getByRole("table", { name: "История документа" })).toContainText("4 этикетки");
   });
 
-  test("старший продавец: приход из Excel — A-124 37 × 1 по 14 000 ₸ и новый товар; скан размера открывает карточку", async () => {
+  test("старший продавец: приёмка из Excel — A-124 37 × 1 по 14 000 ₸ и новый товар; скан размера открывает карточку", async () => {
     await switchTo("Марина");
     await stock("receipts");
-    await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
-    await expect(crumbs()).toHaveText("Склад›Приход›Новый приход›Из Excel");
+    await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Новая приёмка из Excel" }).click();
+    await expect(crumbs()).toHaveText("Склад›Приёмка›Новая приёмка›Из Excel");
     const csv = ["Артикул;Название;Категория;Размеры;Закупочная цена;Цена продажи", `${article};${name};Обувь;37;14000;24000`, "A-125;Туфли эталон;Обувь;36, 36,5;10000;20000"].join("\n");
-    await page.getByLabel("Файл прихода").setInputFiles({ name: "приход_эталон.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+    await page.getByLabel("Файл приёмки").setInputFiles({ name: "приёмка_эталон.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
     await expect(page.getByText(/^\d+ готов/)).toHaveText(/^2 готовы.* · 0 с ошибками$/);
     await shots(page, "b1-03-excel-check");
-    await page.getByRole("button", { name: "Добавить 2 строки в приход" }).click();
-    await expect(crumbs()).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    await page.getByRole("button", { name: "Добавить 2 строки в приёмку" }).click();
+    await expect(crumbs()).toHaveText(/^Склад›Приёмка›Приёмка № \d+$/);
     excelNo = Number((await page.getByRole("heading", { level: 1 }).innerText()).replace(/\D/g, ""));
-    await post("Провести приход", "7395", "Проведён");
+    await post("Провести приёмку", "7395", "Проведён");
     await shots(page, "b1-04-receipt-excel-posted");
 
     // Скан штрихкода размера 37 на любом экране открывает карточку товара (ADR-0027 п. 6).
@@ -172,7 +172,7 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     await expect(sizes.getByRole("row").filter({ hasText: /^37/ })).toContainText("3");
     const code = (await sizes.getByRole("row").filter({ hasText: /^37/ }).locator(".uk-prod-code").innerText()).trim();
     await stock("receipts");
-    await expect(crumbs()).toHaveText("Склад›Приход");
+    await expect(crumbs()).toHaveText("Склад›Приёмка");
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await scanCode(page, code);
     await expect(crumbs()).toHaveText(`Склад›Товары›${name}`);
@@ -221,28 +221,28 @@ test.describe.serial("приёмка В1: приход → этикетки → 
     for (const b of ["Изменить", "Переоценить"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
     await shots(page, "b1-08-seller-card");
     await stock("receipts");
-    await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: `Приход № ${excelNo}`, exact: true }).click();
+    await page.getByRole("table", { name: "Приёмки" }).getByRole("link", { name: `Приёмка № ${excelNo}`, exact: true }).click();
     await expect(page.getByRole("button", { name: "Отменить проведение" })).toHaveCount(0);
   });
 
-  test("владелец: отмена прихода № 1 запрещена, отмена прихода из Excel — остаток 37 × 2, 38 × 1 на 36 000 ₸", async () => {
+  test("владелец: отмена приёмки № 1 запрещена, отмена приёмки из Excel — остаток 37 × 2, 38 × 1 на 36 000 ₸", async () => {
     await switchTo("Дарья");
     const open = async (no: number) => {
       await stock("receipts");
-      await page.getByRole("table", { name: "Приходы" }).getByRole("link", { name: `Приход № ${no}`, exact: true }).click();
-      await expect(crumbs()).toHaveText(`Склад›Приход›Приход № ${no}`);
+      await page.getByRole("table", { name: "Приёмки" }).getByRole("link", { name: `Приёмка № ${no}`, exact: true }).click();
+      await expect(crumbs()).toHaveText(`Склад›Приёмка›Приёмка № ${no}`);
     };
-    // §12.4 шаг 8: партия прихода расходовалась (списание 38) — отменить нельзя, окно говорит сразу.
+    // §12.4 шаг 8: партия приёмки расходовалась (списание 38) — отменить нельзя, окно говорит сразу.
     await open(manualNo);
     await docMenu(page, "Отменить проведение");
-    const blocked = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
-    await expect(blocked.getByRole("alert")).toHaveText("Товар из этого прихода уже продан или списан — отменить проведение нельзя");
+    const blocked = page.getByRole("dialog", { name: "Отменить проведение приёмки?" });
+    await expect(blocked.getByRole("alert")).toHaveText("Товар из этой приёмки уже продан или списан — отменить проведение нельзя");
     await shots(page, "b1-09-unpost-blocked");
     await blocked.getByRole("button", { name: "Закрыть" }).click();
 
     await open(excelNo);
     await docMenu(page, "Отменить проведение");
-    const cancel = page.getByRole("dialog", { name: "Отменить проведение прихода?" });
+    const cancel = page.getByRole("dialog", { name: "Отменить проведение приёмки?" });
     await pick(cancel, /^Причина отмены/, "Ошибка в количестве");
     await cancel.getByLabel("PIN-код").fill("4821");
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
