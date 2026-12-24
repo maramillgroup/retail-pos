@@ -249,6 +249,13 @@ fn moved_skus(rows: &[&SyncRow]) -> impl Iterator<Item = Uuid> {
         .filter_map(|r| r.row.as_ref()?.get("sku_id")?.as_str()?.parse().ok())
 }
 
+/// Партии, у которых среди строк изменилась доставка (ADR-0067). Партия — в ключе: у удалённой строки есть только он.
+pub(crate) fn delivered_batch(tbl: &str, pk: &Value) -> Option<Uuid> {
+    (tbl == "batch_deliveries")
+        .then(|| pk.get("batch_id")?.as_str()?.parse().ok())
+        .flatten()
+}
+
 /// Пакет с ПК: каждая операция применяется целиком или не применяется совсем; непринятые возвращаются в `failed` и
 /// остальным не мешают. Пакет с уже принятым `batch_id` не применяется. Остатки пересчитываются по движениям.
 pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult> {
@@ -288,6 +295,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
     let mut shapes: HashMap<String, Shape> = HashMap::new();
     let mut failed: Vec<PushFailed> = Vec::new();
     let mut skus: HashSet<Uuid> = HashSet::new();
+    let mut delivered: HashSet<Uuid> = HashSet::new();
     let mut applied = 0;
     for (id, rows) in operations(&input.rows) {
         let mut part = tx.begin().await?;
@@ -305,6 +313,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
                 part.commit().await?;
                 applied += rows.len();
                 skus.extend(moved_skus(&rows));
+                delivered.extend(rows.iter().filter_map(|r| delivered_batch(&r.tbl, &r.pk)));
                 returned.extend(returned_lines(&rows));
             }
             Err(e) if !old_pc && tables::is_data_error(&e) => {
@@ -317,9 +326,8 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
         }
     }
     sent_by(&mut tx, None).await?;
-    let mut skus: Vec<Uuid> = skus.into_iter().collect();
-    skus.sort_unstable();
-    module_stock::services::recount::recount(&mut tx, &skus).await?;
+    let delivered: Vec<Uuid> = delivered.into_iter().collect();
+    module_stock::services::recount::recount_with(&mut tx, skus.into_iter().collect(), &delivered).await?;
     let returned: Vec<Uuid> = returned.into_iter().collect();
     for (line, back) in module_pos::recount_returned(&mut tx, &returned).await? {
         let about = serde_json::json!({ "line_id": line, "returned": back });

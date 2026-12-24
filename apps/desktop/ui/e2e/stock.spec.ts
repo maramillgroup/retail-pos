@@ -444,9 +444,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await pair(page, "WriteoffDoc", "06-confirm-post");
     await dialog.getByLabel("PIN-код").fill("4821");
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    // Проведённое списание по макету WriteoffDone (ADR-0020): до В5 — без «Деньги › Расходы».
+    // Проведённое списание по макету WriteoffDone (ADR-0020, ADR-0067): со ссылкой на «Деньги › Расходы».
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
-    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены." })).toHaveText(/^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Остатки уменьшены\.$/);
+    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены" })).toHaveText(/^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Остатки уменьшены, сумма записана в Деньги › Расходы\.$/);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText("1 фото");
@@ -485,7 +485,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await doneView.getByRole("button", { name: "Закрыть" }).last().click();
     await docMenu(page, "Отменить проведение");
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение списания?" });
-    await expect(unpostDlg).toContainText("Остатки вернутся к прежним, документ станет черновиком.");
+    await expect(unpostDlg).toContainText("Товары вернутся на склад, сумма уйдёт из расходов, документ станет черновиком.");
     await expect(unpostDlg.getByLabel(/^Причина отмены/)).toBeVisible();
     await pair(page, "WriteoffDone", "05-confirm-unpost");
     await unpostDlg.getByRole("button", { name: "Отмена" }).click();

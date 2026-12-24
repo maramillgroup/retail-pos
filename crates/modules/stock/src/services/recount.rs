@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::repo::ledger as reg;
 
-/// Пересчитать `stock_balances` и `batches.qty_left` вариантов по `stock_moves` в текущей транзакции. Строки
+/// Пересчитать `stock_balances`, `batches.qty_left` и `batches.unit_extra` вариантов по `stock_moves` в текущей транзакции. Строки
 /// блокируются до пересчёта: проведение на самом сервере в это время ждёт.
 pub async fn recount(conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<()> {
     if skus.is_empty() {
@@ -35,5 +35,16 @@ pub async fn recount(conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<()> {
             }
         }
     }
+    reg::extras_by_deliveries(conn, skus).await?;
     reg::balances_by_moves(conn, skus).await
+}
+
+/// То же и для партий, у которых изменилась доставка: `batches` — их id (ADR-0067).
+pub async fn recount_with(conn: &mut PgConnection, mut skus: Vec<Uuid>, batches: &[Uuid]) -> AppResult<()> {
+    if !batches.is_empty() {
+        skus.extend(reg::skus_of_batches(conn, batches).await?);
+    }
+    skus.sort_unstable();
+    skus.dedup();
+    recount(conn, &skus).await
 }

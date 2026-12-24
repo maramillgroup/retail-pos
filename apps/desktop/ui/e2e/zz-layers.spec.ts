@@ -111,7 +111,8 @@ test.describe.serial("слои и нажатия", () => {
     await page.evaluate(() => {
       window.location.hash = "#/stock/products";
     });
-    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("3713");
+    // Одного «3713» мало: те же цифры бывают в метках времени товаров из других тестов (zz-search).
+    await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("3713 замша");
     await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText(/^(Найдено|Всего): 1 товар/);
     await page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first().click();
     await page.getByRole("button", { name: "Изменить", exact: true }).click();

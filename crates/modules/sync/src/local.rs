@@ -547,6 +547,10 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     let (tenant_id, store_id): (Uuid, Uuid) = (me.get("tenant_id"), me.get("store_id"));
     let name: String = me.get("name");
     let mut tx = owner.begin().await?;
+    sqlx::query("UPDATE sync_state SET links_at = $1 WHERE id = 1")
+        .bind(chrono::Utc::now())
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM device_links").execute(&mut *tx).await?;
     links::save(
         &mut tx,
@@ -637,23 +641,23 @@ pub async fn upstream_of(owner: &PgPool, net: &Net) -> AppResult<Option<HttpUpst
     .transpose()
 }
 
-/// Один обмен: отправить своё, забрать чужое, узнать о других компьютерах. Без связи — ошибка; чужое и состояние
-/// компьютеров своей отправке не мешают.
+/// Один обмен: отправить своё, узнать о других компьютерах, забрать чужое. Чужое — после вести о них: всё, что они к ней
+/// передали, придёт (`settled`). Без связи — ошибка; чужое и состояние компьютеров своей отправке не мешают.
 async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     push_all(owner, up).await?;
-    match crate::pull::pull_all(owner, up).await {
-        Err(AppError::DataRestored) => return Err(AppError::DataRestored),
-        Err(e) => tracing::info!(error = %e, "sync: чужие изменения не получены"),
-        Ok(_) => {}
-    }
     match presence_once(owner, up).await {
-        Err(AppError::DataRestored) => Err(AppError::DataRestored),
+        Err(AppError::DataRestored) => return Err(AppError::DataRestored),
         // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
+        Err(e) => tracing::debug!(error = %e, "sync: состояние компьютеров не получено"),
+        Ok(()) => {}
+    }
+    match crate::pull::pull_all(owner, up).await {
+        Err(AppError::DataRestored) => Err(AppError::DataRestored),
         Err(e) => {
-            tracing::debug!(error = %e, "sync: состояние компьютеров не получено");
+            tracing::info!(error = %e, "sync: чужие изменения не получены");
             Ok(())
         }
-        Ok(()) => Ok(()),
+        Ok(_) => Ok(()),
     }
 }
 
@@ -699,6 +703,35 @@ pub fn spawn_pusher(owner: PgPool, net: Net, keep: Keep) {
             }
         }
     });
+}
+
+/// Данные магазина собраны все (закрытие месяца: ADR-0067, вопрос 164).
+pub enum Settled {
+    Yes,
+    /// Этот компьютер без связи, не всё передал или не всё получил.
+    NotHere,
+    /// Другой компьютер магазина после `since` не был на связи или не всё передал — его название.
+    Other(String),
+}
+
+/// Всё ли до `since` (конец закрываемого месяца) передано и получено всеми компьютерами магазина. На сервере учёта проверяются только компьютеры магазина.
+pub async fn settled(conn: &mut PgConnection, store: Uuid, since: chrono::DateTime<chrono::Utc>) -> AppResult<Settled> {
+    let here: Option<bool> = sqlx::query_scalar(
+        "SELECT coalesce(last_ok_at > now() - make_interval(secs => $1) AND offline_since IS NULL
+                         AND pulled_at >= links_at, false)
+                AND NOT EXISTS (SELECT FROM sync_log) AND NOT EXISTS (SELECT FROM sync_missed)
+         FROM sync_state",
+    )
+    .bind(ONLINE_WINDOW_SECS as f64)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if here == Some(false) {
+        return Ok(Settled::NotHere);
+    }
+    Ok(match links::not_settled(conn, store, since).await? {
+        Some(name) => Settled::Other(name),
+        None => Settled::Yes,
+    })
 }
 
 #[derive(Clone)]
