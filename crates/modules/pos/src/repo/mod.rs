@@ -308,7 +308,12 @@ pub async fn order_of(conn: &mut PgConnection, check: Uuid) -> AppResult<Option<
     .bind(check)
     .fetch_optional(conn)
     .await?;
-    Ok(found.map(|(id, number, paid, total)| CheckOrder { id, number, paid, total }))
+    Ok(found.map(|(id, number, paid, total)| CheckOrder {
+        id,
+        number,
+        paid,
+        total,
+    }))
 }
 
 /// Заказ ещё не выдан и не отменён; до конца транзакции его никто не изменит.

@@ -1294,3 +1294,12 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__cust-text small { color: var(--muted); font-size: var(--text-13); }
 .uk-rmk__find { display: flex; align-items: flex-start; gap: 8px; }
 .uk-rmk__find > :first-child { flex: 1 1 auto; min-width: 0; }
+
+/* Заказ онлайн (ADR-0072): товары в панели и отметка сборки. */
+.uk-ord-lines { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); list-style: none; }
+.uk-ord-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); font-size: var(--text-14); }
+.uk-ord-lines li + li { border-top: 1px solid var(--line-soft); }
+.uk-ord-lines b { overflow-wrap: anywhere; }
+.uk-ord-sum { min-width: 72px; text-align: right; white-space: nowrap; }
+.uk-ord-short { color: var(--danger); }
+.uk-ord-pick { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }

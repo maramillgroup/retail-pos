@@ -72,6 +72,7 @@ impl OrderSale {
             paid: self.order.paid_at.is_some(),
             total: self.order.total,
             complete: self.lines.iter().all(|l| in_cart(l.sku_id) == i64::from(l.qty)),
+            started: self.lines.iter().any(|l| in_cart(l.sku_id) > 0),
         }
     }
 }

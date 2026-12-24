@@ -7,9 +7,10 @@ use contracts::discounts::{AppliedDiscount, CartDiscount, DiscountCart, Discount
 use contracts::orders::OrderTerms;
 use contracts::pos::{
     ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckCustomer, CheckEvent, CheckInput,
-    CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput,
-    PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, ReturnInput, ReturnLineInput, ReturnQuote,
-    ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
+    CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck,
+    OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, ReturnInput, ReturnLineInput,
+    ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift,
+    StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -781,13 +782,25 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
         other => other?,
     };
     let q = &priced.view;
+    if let Some(o) = priced.order.as_ref().filter(|o| !o.started && !input.hold) {
+        return Err(AppError::Validation(i18n::t!("order-no-goods", no = o.number)));
+    }
     if let Some(o) = priced.order.as_ref().filter(|o| o.paid && !input.hold) {
-        let card: i64 = input.payments.iter().filter(|p| p.method == "card").map(|p| p.amount).sum();
+        let card: i64 = input
+            .payments
+            .iter()
+            .filter(|p| p.method == "card")
+            .map(|p| p.amount)
+            .sum();
         if !o.complete {
             return Err(AppError::Validation(i18n::t!("order-paid-complete", no = o.number)));
         }
         if card < o.total {
-            return Err(AppError::Validation(i18n::t!("order-paid-card", no = o.number, sum = tenge(o.total))));
+            return Err(AppError::Validation(i18n::t!(
+                "order-paid-card",
+                no = o.number,
+                sum = tenge(o.total)
+            )));
         }
     }
     // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317). Отложенный чек

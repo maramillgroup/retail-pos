@@ -223,4 +223,6 @@ pub struct OrderTerms {
     pub total: i64,
     /// В чеке весь заказ целиком.
     pub complete: bool,
+    /// В чеке есть хотя бы один товар заказа.
+    pub started: bool,
 }

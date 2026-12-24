@@ -82,12 +82,7 @@ pub struct Free {
 
 /// Свободные остатки размеров — по одному на каждый из `skus`. Отрицательный остаток резерв не увеличивает: свободно
 /// столько, сколько на складе, а если всё отложено — ноль.
-pub async fn free(
-    conn: &mut PgConnection,
-    store: Uuid,
-    skus: &[Uuid],
-    order: Option<Uuid>,
-) -> AppResult<Vec<Free>> {
+pub async fn free(conn: &mut PgConnection, store: Uuid, skus: &[Uuid], order: Option<Uuid>) -> AppResult<Vec<Free>> {
     let have: HashMap<Uuid, i32> = reg::balances(&mut *conn, store, skus)
         .await?
         .into_iter()

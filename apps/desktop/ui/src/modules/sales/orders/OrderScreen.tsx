@@ -89,7 +89,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
   const step = STEPS.indexOf(o.status);
   const at = formatDateTime(o.at);
   const paid = d.paid_at ? tr("orders.paid_at", { at: formatDateTime(d.paid_at) }) : paidText(false);
-  const history = (event: string) => d.history.filter((h) => h.event === event).at(-1);
+  const history = (event: string) => d.history.find((h) => h.event === event);
   const stepNote = (key: string) => {
     const e = history(key === "new" ? "create" : key);
     return e ? [formatDateTime(e.at), e.author].filter(Boolean).join(" · ") : key === "assembling" || key === "assembled" ? pickedText(d.lines) : tr("orders.by_check");

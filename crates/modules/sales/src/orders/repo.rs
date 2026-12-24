@@ -367,7 +367,8 @@ pub async fn active_of(conn: &mut PgConnection, customer: Uuid) -> AppResult<Opt
     .await?)
 }
 
-const ERASE: &str = "UPDATE orders SET contact_name = NULL, contact_phone = NULL, delivery_address = NULL, comment = NULL,
+const ERASE: &str =
+    "UPDATE orders SET contact_name = NULL, contact_phone = NULL, delivery_address = NULL, comment = NULL,
         anonymized_at = now(), updated_at = now(), version = version + 1";
 
 /// Контакты во всех заказах покупателя — и в тех, что записаны на его телефон до регистрации.

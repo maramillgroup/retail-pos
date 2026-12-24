@@ -824,3 +824,47 @@ promo-goods = Выберите товары для акции или включ�
 promo-finished = Акция уже завершена
 promo-kind-fixed = Вид акции не меняется — завершите её и создайте новую
 promo-changed = Акцию уже изменили — откройте её заново
+event-orders-new-name = Новый заказ онлайн
+event-orders-new-label = Новый заказ онлайн
+event-orders-short-name = Не хватает товара для заказа
+event-orders-short-label = Не хватает товара для заказа
+event-orders-waiting-name = Заказ не забирают
+event-orders-waiting-label = Заказ не забирают дольше
+notify-order-new = Новый заказ № { $no }
+notify-order-goods = Товаров: { $qty }, на { $sum }
+notify-order-short = Не хватает товара для заказа № { $no }
+notify-order-short-text = Товар продали или списали. Проверьте остаток и предупредите покупателя
+notify-order-waiting = Заказ № { $no } ждёт { $days } { $days ->
+        [one] день
+        [few] дня
+       *[other] дней
+    }
+notify-order-waiting-text = Товар всё это время отложен. Напомните покупателю или отмените заказ
+order-not-found = Заказ не найден
+order-already-issued = Заказ № { $no } уже выдан
+order-is-cancelled = Заказ № { $no } отменён
+order-closed-meanwhile = Заказ № { $no } уже выдали или отменили на другой кассе
+order-changed-elsewhere = Заказ уже изменили — откройте его заново
+order-channel = Выберите канал заказа
+order-delivery = Выберите способ получения
+order-name-required = Введите имя покупателя
+order-phone-required = Введите телефон покупателя
+order-address-required = Введите адрес доставки
+order-address-length = Адрес — до 300 символов
+order-comment-length = Комментарий — до 300 символов
+order-reason-length = Причина — до 200 символов
+order-empty = Добавьте товар в заказ
+order-too-big = В заказе — до { $lines } строк, до { $qty } штук в строке
+order-free-left = { $name }, { $size } — свободно { $have }
+order-not-enough = Свободного товара не хватает: { $items }
+order-line-missing = Этого товара в заказе нет
+order-line-over = { $name }, { $size }: в заказе только { $qty }. Лишнее уберите из чека
+order-code-unknown = Штрихкод { $code } не найден
+order-wrong-box = Не та коробка: { $name }, { $size }. Этого размера в заказе нет
+order-picked-already = { $name }, { $size } — уже собрано полностью
+order-not-picked = Сначала соберите весь товар заказа
+order-status = Неизвестный статус заказа
+order-paid-complete = Заказ № { $no } оплачен: в чеке должен быть весь его товар
+order-paid-card = Заказ № { $no } уже оплачен безналично: в чеке нужна оплата картой не меньше { $sum }
+customer-has-order = У покупателя есть невыданный заказ № { $no }. Сначала выдайте или отмените его
+order-no-goods = В чеке нет товара заказа № { $no }. Уберите заказ из чека или добавьте его товар

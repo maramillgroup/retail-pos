@@ -209,12 +209,7 @@ struct Priced {
 }
 
 /// Цены каталога, скидки действующих акций и свободный остаток.
-async fn price(
-    conn: &mut PgConnection,
-    ctx: &Ctx,
-    lines: &[OrderLineInput],
-    order: Option<Uuid>,
-) -> AppResult<Priced> {
+async fn price(conn: &mut PgConnection, ctx: &Ctx, lines: &[OrderLineInput], order: Option<Uuid>) -> AppResult<Priced> {
     let lines = merged(lines)?;
     let store = ctx.device()?.store_id;
     let code = module_core::tenants::currency(&mut *conn, ctx.tenant_id).await?;
@@ -516,9 +511,13 @@ pub async fn pick(db: &Db, ctx: &Ctx, id: Uuid, b: &OrderPick) -> AppResult<Orde
         (None, None) => return refuse(i18n::tr("order-line-missing")),
     };
     repo::set_picked(&mut tx, line, picked).await?;
-    let ready = lines
-        .iter()
-        .all(|l| if l.id == line { picked == l.qty } else { l.picked == l.qty });
+    let ready = lines.iter().all(|l| {
+        if l.id == line {
+            picked == l.qty
+        } else {
+            l.picked == l.qty
+        }
+    });
     if old.status == "new" || (old.status == ASSEMBLED && !ready) {
         repo::set_status(&mut tx, id, ASSEMBLING, by).await?;
         log(&mut tx, ctx, id, Action::Update, json!({ "event": ASSEMBLING })).await?;
@@ -584,24 +583,24 @@ pub fn handlers() -> Vec<Handler> {
                 .get("check_id")
                 .and_then(Value::as_str)
                 .and_then(|v| Uuid::parse_str(v).ok());
-            if let Some(id) = check {
-                if let Some(i) = repo::issue_by_check(&mut *conn, id).await? {
-                    audit::record(
-                        conn,
-                        audit::Entry {
-                            tenant_id: i.tenant_id,
-                            user_id: Some(i.cashier_id),
-                            device_id: Some(i.device_id),
-                            entity: "orders",
-                            entity_id: i.order_id,
-                            action: Action::Update,
-                            confirmed_by: Confirmed::None,
-                            diff: Some(json!({ "event": "issued" })),
-                            comment: None,
-                        },
-                    )
-                    .await?;
-                }
+            if let Some(id) = check
+                && let Some(i) = repo::issue_by_check(&mut *conn, id).await?
+            {
+                audit::record(
+                    conn,
+                    audit::Entry {
+                        tenant_id: i.tenant_id,
+                        user_id: Some(i.cashier_id),
+                        device_id: Some(i.device_id),
+                        entity: "orders",
+                        entity_id: i.order_id,
+                        action: Action::Update,
+                        confirmed_by: Confirmed::None,
+                        diff: Some(json!({ "event": "issued" })),
+                        comment: None,
+                    },
+                )
+                .await?;
             }
             Ok(())
         })

@@ -137,6 +137,7 @@ export function WriteoffPanel({
               size_label: k.size_label,
               barcode: k.barcodes.find((b) => b.is_primary)?.code ?? k.barcodes[0]?.code ?? null,
               qty: 0,
+              reserved: 0,
             })),
           };
           if (live) setProduct(p);

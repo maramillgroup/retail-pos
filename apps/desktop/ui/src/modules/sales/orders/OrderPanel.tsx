@@ -69,7 +69,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
   };
   const setLines = (change: (lines: Line[]) => Line[]) => {
     setF((x) => ({ ...x, lines: change(x.lines) }));
-    setErrs(({ lines: _, ...rest }) => rest);
+    setErrs((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== "lines")));
     setError(null);
   };
   const add = (p: Pick<StockProduct, "name" | "article">, s: Pick<StockSku, "sku_id" | "size_label">) =>

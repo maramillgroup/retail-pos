@@ -2,6 +2,7 @@
 import type { CheckCustomer } from "./CheckCustomer";
 import type { CheckEvent } from "./CheckEvent";
 import type { CheckLineView } from "./CheckLineView";
+import type { CheckOrder } from "./CheckOrder";
 import type { LinkedCheck } from "./LinkedCheck";
 import type { PaymentView } from "./PaymentView";
 
@@ -13,7 +14,7 @@ shift_id: string, shift_number: number, cashier: string, seller: string | null,
 /**
  * Продавец — для продолжения отложенного чека (замечание 435).
  */
-seller_id: string | null, customer: CheckCustomer | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, 
+seller_id: string | null, customer: CheckCustomer | null, order: CheckOrder | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, 
 /**
  * Возврат: номер чека продажи; продажа: номера возвратов по ней.
  */

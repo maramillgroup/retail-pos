@@ -42,7 +42,13 @@ async fn apply(conn: &mut PgConnection, cart: &DiscountCart) -> AppResult<CartDi
         None => None,
     };
     // Товар заказа — по условиям дня заказа: сегодняшние акции на него не действуют (ADR-0072 п. 3).
-    let in_cart = |sku: Uuid| cart.lines.iter().filter(|l| l.sku_id == sku).map(|l| l.qty).sum::<i64>();
+    let in_cart = |sku: Uuid| {
+        cart.lines
+            .iter()
+            .filter(|l| l.sku_id == sku)
+            .map(|l| l.qty)
+            .sum::<i64>()
+    };
     let agreed: Vec<Option<AppliedDiscount>> = cart
         .lines
         .iter()
@@ -79,20 +85,20 @@ async fn apply(conn: &mut PgConnection, cart: &DiscountCart) -> AppResult<CartDi
     let found = promo::apply(&lines, &promos, cart.step).map_err(|e| AppError::Validation(e.to_string()))?;
     let name = |id: Uuid| active.iter().find(|p| p.id == id).map(|p| p.name.clone());
     let mut found = found.into_iter().map(|d| {
-            let (kind, promo_id) = match d.source {
-                Source::None => (None, None),
-                Source::Promo(id) => (Some(DiscountKind::Promo), Some(id)),
-                Source::Birthday(id) => (Some(DiscountKind::Birthday), Some(id)),
-                Source::Manual => (Some(DiscountKind::Manual), None),
-            };
-            AppliedDiscount {
-                discount: d.discount.amount(),
-                kind,
-                promo_id,
-                promo_name: promo_id.and_then(name),
-                price: None,
-            }
-        });
+        let (kind, promo_id) = match d.source {
+            Source::None => (None, None),
+            Source::Promo(id) => (Some(DiscountKind::Promo), Some(id)),
+            Source::Birthday(id) => (Some(DiscountKind::Birthday), Some(id)),
+            Source::Manual => (Some(DiscountKind::Manual), None),
+        };
+        AppliedDiscount {
+            discount: d.discount.amount(),
+            kind,
+            promo_id,
+            promo_name: promo_id.and_then(name),
+            price: None,
+        }
+    });
     let lines = agreed
         .into_iter()
         .map(|a| a.or_else(|| found.next()).unwrap_or_default())

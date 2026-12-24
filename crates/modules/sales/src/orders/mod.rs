@@ -8,5 +8,5 @@ mod services;
 
 pub(crate) use routes::routes;
 pub(crate) use sale::for_sale;
-pub(crate) use services::{erase_expired, erase_of_customer, has_active};
 pub use services::handlers;
+pub(crate) use services::{erase_expired, erase_of_customer, has_active};

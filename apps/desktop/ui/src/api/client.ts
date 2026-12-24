@@ -14,6 +14,19 @@ import type { CustomerSettings } from "./generated/CustomerSettings";
 import type { CustomerSettingsView } from "./generated/CustomerSettingsView";
 import type { CustomerSize } from "./generated/CustomerSize";
 import type { CustomerView } from "./generated/CustomerView";
+import type { CheckOrder } from "./generated/CheckOrder";
+import type { OrderCancelInput } from "./generated/OrderCancelInput";
+import type { OrderGoods } from "./generated/OrderGoods";
+import type { OrderInput } from "./generated/OrderInput";
+import type { OrderLineView } from "./generated/OrderLineView";
+import type { OrderPaidInput } from "./generated/OrderPaidInput";
+import type { OrderPick } from "./generated/OrderPick";
+import type { OrderQuery } from "./generated/OrderQuery";
+import type { OrderQuote } from "./generated/OrderQuote";
+import type { OrderQuoteInput } from "./generated/OrderQuoteInput";
+import type { OrderRow } from "./generated/OrderRow";
+import type { OrderStatusInput } from "./generated/OrderStatusInput";
+import type { OrderView } from "./generated/OrderView";
 import type { FormField } from "./generated/FormField";
 import type { SignupInvite } from "./generated/SignupInvite";
 import type { ApiError } from "./generated/ApiError";
@@ -200,6 +213,19 @@ export type {
   CustomerSettingsView,
   CustomerSize,
   CustomerView,
+  CheckOrder,
+  OrderCancelInput,
+  OrderGoods,
+  OrderInput,
+  OrderLineView,
+  OrderPaidInput,
+  OrderPick,
+  OrderQuery,
+  OrderQuote,
+  OrderQuoteInput,
+  OrderRow,
+  OrderStatusInput,
+  OrderView,
   FormField,
   SignupInvite,
   SearchHit,
@@ -572,8 +598,8 @@ export const api = {
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
   addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
   endStaff: (session: string, userId: string) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, {}),
-  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean } = {}) =>
-    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false }),
+  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean; order_id?: string | null } = {}) =>
+    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false, order_id: pay.order_id ?? null }),
   /** Акции (ТЗ §9.3; ADR-0065); продажи по акциям — касса. */
   promos: (session: string) => request<PromoRow[]>("GET", "/sales/promos", { session }),
   promo: (session: string, id: string) => request<PromoView>("GET", `/sales/promos/${id}`, { session }),
@@ -656,6 +682,21 @@ export const api = {
   signupInvite: (session: string) => request<SignupInvite>("GET", "/sales/customers/invite", { session }),
   customerSettings: (session: string) => request<CustomerSettingsView>("GET", "/sales/customers/settings", { session }),
   saveCustomerSettings: (session: string, body: CustomerSettings) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
+  // Заказы онлайн (ADR-0072).
+  orders: (session: string, q: Partial<OrderQuery> = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+    const qs = p.toString();
+    return request<OrderRow[]>("GET", `/sales/orders${qs ? `?${qs}` : ""}`, { session });
+  },
+  order: (session: string, id: string) => request<OrderView>("GET", `/sales/orders/${id}`, { session }),
+  quoteOrder: (session: string, body: OrderQuoteInput) => request<OrderQuote>("POST", "/sales/orders/quote", { session }, body),
+  createOrder: (session: string, body: OrderInput) => request<OrderView>("POST", "/sales/orders", { session }, body),
+  updateOrder: (session: string, id: string, body: OrderInput) => request<OrderView>("POST", `/sales/orders/${id}`, { session }, body),
+  setOrderStatus: (session: string, id: string, body: OrderStatusInput) => request<OrderView>("POST", `/sales/orders/${id}/status`, { session }, body),
+  pickOrder: (session: string, id: string, body: OrderPick) => request<OrderView>("POST", `/sales/orders/${id}/pick`, { session }, body),
+  setOrderPaid: (session: string, id: string, body: OrderPaidInput) => request<OrderView>("POST", `/sales/orders/${id}/paid`, { session }, body),
+  cancelOrder: (session: string, id: string, body: OrderCancelInput) => request<OrderView>("POST", `/sales/orders/${id}/cancel`, { session }, body),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
   documents: (session: string, kind: DocKind, filter: Partial<DocumentFilter> = {}) => {
