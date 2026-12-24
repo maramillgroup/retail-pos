@@ -144,6 +144,8 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CustomerView> {
     let today = today(&mut tx).await?;
     let (rules_version, rules_accepted) = repo::rules_of(&mut tx, id).await?;
     let out = CustomerView {
+        city: row.city.clone(),
+        email: row.email.clone(),
         preferences: row.preferences.clone(),
         source: row.source.clone(),
         rules_version,
@@ -222,7 +224,21 @@ pub struct Form<'a> {
     pub phone: &'a str,
     pub birth_date: Option<&'a str>,
     pub sizes: Sizes,
+    pub city: Option<&'a str>,
+    pub email: Option<&'a str>,
     pub preferences: Option<&'a str>,
+}
+
+/// «имя@сервер.зона» без пробелов: доходит ли письмо, узнать можно только отправкой.
+fn is_email(v: &str) -> bool {
+    let Some((name, host)) = v.split_once('@') else {
+        return false;
+    };
+    !name.is_empty()
+        && !v.contains(char::is_whitespace)
+        && !host.contains('@')
+        && host.split('.').count() > 1
+        && host.split('.').all(|part| !part.is_empty())
 }
 
 pub fn clean(f: &Form<'_>, scales: &[CustomerScale], today: NaiveDate) -> AppResult<Fields> {
@@ -253,12 +269,18 @@ pub fn clean(f: &Form<'_>, scales: &[CustomerScale], today: NaiveDate) -> AppRes
         }
         sizes.insert(id.to_string(), json!(value));
     }
+    let email = text(f.email, 254, i18n::tr("customer-email-invalid"))?;
+    if email.as_deref().is_some_and(|v| !is_email(v)) {
+        return refuse(i18n::tr("customer-email-invalid"));
+    }
     Ok(Fields {
         first_name,
         last_name: text(f.last_name, 60, i18n::tr("staff-last-name-length"))?,
         phone,
         birth_date,
         sizes: Value::Object(sizes),
+        city: text(f.city, 60, i18n::tr("customer-city-length"))?,
+        email,
         preferences: text(f.preferences, 500, i18n::tr("customer-preferences-length"))?,
     })
 }
@@ -279,6 +301,8 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &CustomerInput) -> AppResul
             phone: &b.phone,
             birth_date: b.birth_date.as_deref(),
             sizes: b.sizes.clone(),
+            city: b.city.as_deref(),
+            email: b.email.as_deref(),
             preferences: b.preferences.as_deref(),
         },
         &scales,
@@ -297,6 +321,8 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &CustomerInput) -> AppResul
         ("phone", old.phone != new.phone),
         ("birth_date", old.birth_date != new.birth_date),
         ("sizes", old.sizes != new.sizes),
+        ("city", old.city != new.city),
+        ("email", old.email != new.email),
         ("preferences", old.preferences != new.preferences),
         ("marketing", old.marketing != b.marketing),
     ]

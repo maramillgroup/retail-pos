@@ -4,7 +4,11 @@ import type { FormField } from "./FormField";
 /**
  * «Настройки › Покупатели» (ТЗ §9.9 `customers.*`). Телефон и имя спрашиваются всегда.
  */
-export type CustomerSettings = { last_name: FormField, birth_date: FormField, preferences: FormField, 
+export type CustomerSettings = { last_name: FormField, birth_date: FormField, 
+/**
+ * Город и e-mail включают, когда они нужны: для онлайн-заказов и электронного чека.
+ */
+city: FormField, email: FormField, preferences: FormField, 
 /**
  * Размеры — по шкалам магазина; шкалы, которой здесь нет, в анкете нет.
  */

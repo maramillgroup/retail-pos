@@ -51,6 +51,8 @@ pub async fn form(db: &Db, code: &str) -> AppResult<SignupForm> {
         test: std::env::var("RETAIL_DEV_SERVER").is_ok_and(|v| v == "1"),
         last_name: s.last_name,
         birth_date: s.birth_date,
+        city: s.city,
+        email: s.email,
         preferences: s.preferences,
         scales: scales
             .into_iter()
@@ -143,6 +145,8 @@ async fn save(db: &Db, tenant_id: Uuid, who: &Client, b: &SignupInput) -> AppRes
             .filter(|(id, _)| s.sizes.get(id).is_some_and(|f| f.ask))
             .map(|(id, v)| (*id, v.clone()))
             .collect(),
+        city: b.city.as_deref().filter(|_| s.city.ask),
+        email: b.email.as_deref().filter(|_| s.email.ask),
         preferences: b.preferences.as_deref().filter(|_| s.preferences.ask),
     };
     let today = now.with_timezone(&tenant_offset(&mut tx).await?).date_naive();
@@ -150,6 +154,8 @@ async fn save(db: &Db, tenant_id: Uuid, who: &Client, b: &SignupInput) -> AppRes
     let chosen = f.sizes.as_object();
     let missing = (s.last_name.required && f.last_name.is_none())
         || (s.birth_date.required && f.birth_date.is_none())
+        || (s.city.required && f.city.is_none())
+        || (s.email.required && f.email.is_none())
         || (s.preferences.required && f.preferences.is_none())
         || s.sizes
             .iter()

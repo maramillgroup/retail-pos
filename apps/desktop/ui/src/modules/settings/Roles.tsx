@@ -62,7 +62,7 @@ const PARTS: Record<string, [string, string[]][]> = {
   ],
   sales: [
     [tr("settings.checks_and_orders"), ["sales.receipts.view", "sales.orders.manage"]],
-    [tr("settings.customers_and_promos"), ["sales.customers.view", "sales.customers.delete", "sales.customers.edit_birthdate", "sales.promos.manage"]],
+    [tr("settings.customers_and_promos"), ["sales.customers.view", "sales.customers.edit", "sales.customers.delete", "sales.customers.edit_birthdate", "sales.promos.manage"]],
   ],
   stock: [
     [tr("common.goods"), ["stock.products.view", "stock.products.view_cost", "stock.products.edit", "stock.labels.print", "stock.places.manage", "stock.suppliers.manage"]],

@@ -58,6 +58,8 @@ pub struct CustomerRow {
     pub phone: String,
     pub birth_date: Option<NaiveDate>,
     pub sizes: Value,
+    pub city: Option<String>,
+    pub email: Option<String>,
     pub preferences: Option<String>,
     pub registered_at: DateTime<Utc>,
     pub source: String,
@@ -85,8 +87,8 @@ pub async fn customers(conn: &mut PgConnection, id: Option<Uuid>) -> AppResult<V
                     count(*) FILTER (WHERE kind = 'return') AS returns, max(at) FILTER (WHERE bought) AS last_at
              FROM k GROUP BY customer_id
          )
-         SELECT c.id, c.first_name, c.last_name, c.phone, c.birth_date, c.sizes, c.preferences, c.registered_at,
-                c.source, c.last_birthday_discount_at,
+         SELECT c.id, c.first_name, c.last_name, c.phone, c.birth_date, c.sizes, c.city, c.email, c.preferences,
+                c.registered_at, c.source, c.last_birthday_discount_at,
                 coalesce((SELECT m.granted FROM customer_consents m WHERE m.customer_id = c.id AND m.kind = 'marketing'
                           ORDER BY m.at DESC, m.id DESC LIMIT 1), false) AS marketing,
                 coalesce(p.purchases, 0) AS purchases, coalesce(p.total, 0) AS total, coalesce(p.returns, 0) AS returns,
@@ -214,6 +216,8 @@ pub struct Fields {
     pub phone: String,
     pub birth_date: Option<NaiveDate>,
     pub sizes: Value,
+    pub city: Option<String>,
+    pub email: Option<String>,
     pub preferences: Option<String>,
 }
 
@@ -228,8 +232,8 @@ pub async fn insert(
 ) -> AppResult<bool> {
     let done = sqlx::query(
         "INSERT INTO customers (id, tenant_id, phone, last_name, first_name, birth_date, sizes, preferences,
-                                registered_at, source)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (tenant_id, phone) DO NOTHING",
+                                registered_at, source, city, email)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (tenant_id, phone) DO NOTHING",
     )
     .bind(id)
     .bind(tenant_id)
@@ -241,6 +245,8 @@ pub async fn insert(
     .bind(&f.preferences)
     .bind(at)
     .bind(source)
+    .bind(&f.city)
+    .bind(&f.email)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() == 1)
@@ -259,7 +265,8 @@ pub async fn phone_taken(conn: &mut PgConnection, phone: &str, except: Uuid) -> 
 pub async fn update(conn: &mut PgConnection, id: Uuid, f: &Fields, by: Uuid) -> AppResult<()> {
     sqlx::query(
         "UPDATE customers SET phone = $2, last_name = $3, first_name = $4, birth_date = $5, sizes = $6,
-                preferences = $7, updated_at = now(), updated_by = $8, version = version + 1
+                preferences = $7, city = $9, email = $10, updated_at = now(), updated_by = $8,
+                version = version + 1
          WHERE id = $1",
     )
     .bind(id)
@@ -270,6 +277,8 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, f: &Fields, by: Uuid) -> 
     .bind(&f.sizes)
     .bind(&f.preferences)
     .bind(by)
+    .bind(&f.city)
+    .bind(&f.email)
     .execute(conn)
     .await?;
     Ok(())
@@ -279,7 +288,8 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, f: &Fields, by: Uuid) -> 
 pub async fn erase(conn: &mut PgConnection, id: Uuid, by: Option<Uuid>) -> AppResult<bool> {
     let done = sqlx::query(
         "UPDATE customers SET phone = NULL, last_name = NULL, first_name = NULL, birth_date = NULL, sizes = '{}',
-                preferences = NULL, anonymized_at = now(), updated_at = now(), updated_by = $2, version = version + 1
+                city = NULL, email = NULL, preferences = NULL, anonymized_at = now(), updated_at = now(),
+                updated_by = $2, version = version + 1
          WHERE id = $1 AND anonymized_at IS NULL",
     )
     .bind(id)

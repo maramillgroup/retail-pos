@@ -7,7 +7,7 @@ import type { CustomerScale } from "./CustomerScale";
 /**
  * Карточка покупателя.
  */
-export type CustomerView = { customer: Customer, preferences: string | null, 
+export type CustomerView = { customer: Customer, city: string | null, email: string | null, preferences: string | null, 
 /**
  * `qr` / `link`.
  */

@@ -18,6 +18,7 @@ author: string | null,
  */
 confirmed_by: string, 
 /**
- * `first_name`, `last_name`, `phone`, `birth_date`, `sizes`, `preferences`, `marketing`.
+ * `first_name`, `last_name`, `phone`, `birth_date`, `sizes`, `city`, `email`, `preferences`,
+ * `marketing`.
  */
 fields: Array<string>, };

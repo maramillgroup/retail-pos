@@ -34,6 +34,8 @@ fn defaults() -> CustomerSettings {
     CustomerSettings {
         last_name: ASK,
         birth_date: ASK,
+        city: SKIP,
+        email: SKIP,
         preferences: SKIP,
         sizes: BTreeMap::new(),
         marketing: true,
@@ -129,6 +131,8 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CustomerSettings) -> AppResult<Cus
     let new = CustomerSettings {
         last_name: field(input.last_name),
         birth_date: field(input.birth_date),
+        city: field(input.city),
+        email: field(input.email),
         preferences: field(input.preferences),
         sizes: input
             .sizes

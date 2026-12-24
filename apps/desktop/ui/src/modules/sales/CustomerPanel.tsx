@@ -16,6 +16,8 @@ export function CustomerPanel({ session, view, canPrivate, onSaved, onClose }: {
     first: c.first_name,
     phone: formatPhone(c.phone),
     birth: c.birth_date ? dmy(c.birth_date) : "",
+    city: view.city ?? "",
+    email: view.email ?? "",
     note: view.preferences ?? "",
     sizes: c.sizes,
     marketing: c.marketing,
@@ -39,6 +41,8 @@ export function CustomerPanel({ session, view, canPrivate, onSaved, onClose }: {
       phone: f.phone === initial.phone ? c.phone : phoneText(f.phone),
       birth_date: f.birth === initial.birth ? c.birth_date : parseDmy(f.birth, BIRTH_FROM) || null,
       sizes: f.sizes,
+      city: f.city.trim() || null,
+      email: f.email.trim() || null,
       preferences: f.note.trim() || null,
       marketing: f.marketing,
       confirmation,
@@ -94,6 +98,12 @@ export function CustomerPanel({ session, view, canPrivate, onSaved, onClose }: {
             )}
           </PanelRow>
         ))}
+        <PanelRow label={tr("customers.city")} wide>
+          {(id) => <CountedInput id={id} value={f.city} maxLength={60} onChange={(v) => set({ city: v })} />}
+        </PanelRow>
+        <PanelRow label={tr("customers.email")} wide>
+          {(id) => <input id={id} inputMode="email" maxLength={254} value={f.email} onChange={(e) => set({ email: e.target.value })} />}
+        </PanelRow>
         <label className="uk-set-chk">
           <Checkbox label={tr("customers.marketing")} checked={f.marketing} disabled={!c.marketing} onChange={() => set({ marketing: !f.marketing })} />
           {tr("customers.marketing")}

@@ -22,7 +22,11 @@ const SETTINGS: Access = Access::Permission(Permission::SettingsCompany);
 pub(crate) fn routes(r: Routes) -> Routes {
     r.get("/customers", VIEW, list)
         .get("/customers/{id}", VIEW, view)
-        .post("/customers/{id}", VIEW, update)
+        .post(
+            "/customers/{id}",
+            Access::Permission(Permission::SalesCustomersEdit),
+            update,
+        )
         .post(
             "/customers/{id}/erase",
             Access::Permission(Permission::SalesCustomersDelete),

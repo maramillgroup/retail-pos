@@ -112,6 +112,8 @@ function show(f) {
   const last = text({ autocomplete: 'family-name' });
   const first = text({ autocomplete: 'given-name' });
   const birth = text({ inputMode: 'numeric', placeholder: lang === 'ru' ? 'дд.мм.гггг' : 'кк.аа.жжжж', maxLength: 10 });
+  const city = text({ autocomplete: 'address-level2' });
+  const email = text({ inputMode: 'email', autocomplete: 'email', maxLength: 254 });
   const wishes = el('textarea', { maxLength: 500 });
   const trap = text({ tabIndex: -1, autocomplete: 'off' });
   const sizes = f.scales.map((s) => [s, el('select', {}, el('option', { value: '' }, t('choose')),
@@ -131,6 +133,8 @@ function show(f) {
     field(t('first-name'), first, true),
     f.birth_date.ask ? field(t('birth-date'), birth, f.birth_date.required, t('birth-hint')) : null,
     ...sizes.map(([s, input]) => field(`${t('size')}: ${s.name}`, input, s.required)),
+    f.city.ask ? field(t('city'), city, f.city.required) : null,
+    f.email.ask ? field(t('email'), email, f.email.required) : null,
     f.preferences.ask ? field(t('preferences'), wishes, f.preferences.required) : null,
     el('div', { className: 'trap', 'aria-hidden': 'true' }, trap),
   ];
@@ -146,7 +150,7 @@ function show(f) {
       if (customer) await send('/rules/' + encodeURIComponent(customer), terms);
       else await send('', { ...terms, phone: phone.value, first_name: first.value, last_name: last.value,
         birth_date: isoDate(birth.value), sizes: Object.fromEntries(sizes.filter(([, i]) => i.value).map(([s, i]) => [s.id, i.value])),
-        preferences: wishes.value, marketing: news.checked, source: query.get('s') === 'link' ? 'link' : 'qr', website: trap.value });
+        city: city.value, email: email.value, preferences: wishes.value, marketing: news.checked, source: query.get('s') === 'link' ? 'link' : 'qr', website: trap.value });
       put(el('div', { className: 'done', role: 'status' }, el('span', { 'aria-hidden': 'true' }, '✓'), el('h1', {}, t('done')),
         el('p', {}, t(customer ? 'accepted-text' : 'done-text'))));
       scrollTo(0, 0);
