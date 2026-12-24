@@ -63,20 +63,6 @@ fn tenge(v: i64) -> String {
     format!("{sign}{out}\u{a0}₸")
 }
 
-/// «1 чек», «2 чека», «5 чеков».
-fn plural(n: usize, forms: [&'static str; 3]) -> &'static str {
-    let (a, b) = (n % 100, n % 10);
-    if (11..=14).contains(&a) {
-        forms[2]
-    } else if b == 1 {
-        forms[0]
-    } else if (2..=4).contains(&b) {
-        forms[1]
-    } else {
-        forms[2]
-    }
-}
-
 fn pos_err(e: PosError) -> AppError {
     AppError::Validation(match e {
         PosError::Empty => i18n::tr("receipt-empty").into(),
@@ -1746,21 +1732,6 @@ pub async fn set_z(db: &Db, ctx: &Ctx, shift_id: Uuid, input: &ZInput) -> AppRes
     Ok(rep)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::check_number_from_code;
-
-    #[test]
-    fn check_code_to_number() {
-        assert_eq!(check_number_from_code("990000000123"), Some(123));
-        assert_eq!(check_number_from_code("417"), Some(417));
-        // Штрихкод товара (13 цифр) — не номер чека.
-        assert_eq!(check_number_from_code("2000000000428"), None);
-        assert_eq!(check_number_from_code("abc"), None);
-        assert_eq!(check_number_from_code("0"), None);
-    }
-}
-
 #[derive(sqlx::FromRow)]
 struct ShiftClose {
     closed_at: Option<DateTime<Utc>>,
@@ -1850,7 +1821,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     let mut cash = vec![CashMove {
         at: started.to_rfc3339(),
         to: None,
-        what: "Начало смены".into(),
+        what: i18n::tr("shift-move-start").into(),
         who: opener,
         reason: String::new(),
         amount: start,
@@ -1862,7 +1833,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
         cash.push(CashMove {
             at: first.at.to_rfc3339(),
             to: (n > 1).then(|| last.at.to_rfc3339()),
-            what: format!("Продажи наличными · {n} {}", plural(n, ["чек", "чека", "чеков"])),
+            what: i18n::t!("shift-move-sales", n = n),
             who: String::new(),
             reason: String::new(),
             amount: sales.iter().map(|c| c.amount).sum(),
@@ -1873,9 +1844,9 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
         cash.push(CashMove {
             at: c.at.to_rfc3339(),
             to: None,
-            what: format!(
-                "Возврат наличными · чек № {}‑В",
-                c.number.map(contracts::numbering::text).unwrap_or_default()
+            what: i18n::t!(
+                "shift-move-return",
+                number = c.number.map(contracts::numbering::text).unwrap_or_default()
             ),
             who: c
                 .first_name
@@ -1905,9 +1876,9 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             what: if !what.is_empty() {
                 what
             } else if o.kind == "in" {
-                "Внесение".into()
+                i18n::tr("export-cash-in").into()
             } else {
-                "Изъятие".into()
+                i18n::tr("export-cash-out").into()
             },
             who: name(Some(o.first_name), o.last_name),
             reason,
@@ -1923,7 +1894,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
         cash.push(CashMove {
             at: at.clone(),
             to: None,
-            what: "Должно быть в кассе".into(),
+            what: i18n::tr("shift-move-expected").into(),
             who: String::new(),
             reason: String::new(),
             amount: report.cash_expected,
@@ -1934,16 +1905,16 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             cash.push(CashMove {
                 at,
                 to: None,
-                what: "Посчитано при закрытии".into(),
+                what: i18n::tr("shift-move-counted").into(),
                 who: close
                     .closed_first
                     .clone()
                     .map(|f| name(Some(f), close.closed_last.clone()))
                     .unwrap_or_default(),
                 reason: match diff {
-                    0 => "сходится".into(),
-                    d if d < 0 => format!("недостача {}", tenge(-d)),
-                    d => format!("излишек {}", tenge(d)),
+                    0 => i18n::tr("shift-move-match").into(),
+                    d if d < 0 => i18n::t!("shift-move-shortage", sum = tenge(-d)),
+                    d => i18n::t!("shift-move-surplus", sum = tenge(d)),
                 },
                 amount: counted,
                 balance: true,
@@ -1969,4 +1940,19 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
         checks,
         report,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_number_from_code;
+
+    #[test]
+    fn check_code_to_number() {
+        assert_eq!(check_number_from_code("990000000123"), Some(123));
+        assert_eq!(check_number_from_code("417"), Some(417));
+        // Штрихкод товара (13 цифр) — не номер чека.
+        assert_eq!(check_number_from_code("2000000000428"), None);
+        assert_eq!(check_number_from_code("abc"), None);
+        assert_eq!(check_number_from_code("0"), None);
+    }
 }
