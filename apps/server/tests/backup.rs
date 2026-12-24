@@ -588,3 +588,75 @@ async fn computer_blocks_restore_until_ready_then_reloads_data() {
     p.db.drop().await;
     s.finish().await;
 }
+
+/// Одна ячейка файла Excel из выгрузки: строки листа по заголовкам.
+fn sheet(zip: &[u8], name: &str) -> Vec<HashMap<String, calamine::Data>> {
+    use calamine::Reader;
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
+    let mut book = Vec::new();
+    zip.by_name(name).unwrap().read_to_end(&mut book).unwrap();
+    let mut book: calamine::Xlsx<_> = calamine::open_workbook_from_rs(std::io::Cursor::new(book)).unwrap();
+    let range = book.worksheet_range_at(0).unwrap().unwrap();
+    let mut rows = range.rows();
+    let head: Vec<String> = rows.next().unwrap().iter().map(ToString::to_string).collect();
+    rows.map(|r| head.iter().cloned().zip(r.iter().cloned()).collect())
+        .collect()
+}
+
+#[tokio::test]
+async fn everything_is_exported_to_excel() {
+    let s = shop().await;
+    let send = async |confirm: Value| {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/backup/export")
+            .header("authorization", &s.auth)
+            .header("content-type", "application/json")
+            .body(Body::from(confirm.to_string()))
+            .unwrap();
+        let r = s.app.clone().oneshot(req).await.unwrap();
+        (r.status(), r.into_body().collect().await.unwrap().to_bytes().to_vec())
+    };
+    assert_eq!(send(json!({})).await.0, StatusCode::PRECONDITION_REQUIRED);
+    let (status, zip) = send(s.confirm()).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Остатки и цены — как в базе; деньги — в тенге, числом.
+    let goods = sheet(&zip, "Товары и остатки.xlsx");
+    let skus = number(&s.t.owner, "SELECT count(*) FROM skus WHERE tenant_id = $1", s.tenant).await;
+    assert_eq!(goods.len() as i64, skus);
+    let sum = |rows: &[HashMap<String, calamine::Data>], col: &str| -> i64 {
+        rows.iter()
+            .map(|r| r[col].to_string().parse::<f64>().unwrap_or_default().round() as i64)
+            .sum()
+    };
+    let qty = number(
+        &s.t.owner,
+        "SELECT sum(qty)::bigint FROM stock_balances WHERE tenant_id = $1",
+        s.tenant,
+    )
+    .await;
+    assert_eq!(sum(&goods, "Остаток"), qty);
+    let price = number(&s.t.owner, "SELECT sum(p.sale_price)::bigint / 100 FROM products p JOIN skus s ON s.product_id = p.id WHERE p.tenant_id = $1", s.tenant).await;
+    assert_eq!(sum(&goods, "Цена продажи"), price);
+
+    let receipts = sheet(&zip, "Приёмки.xlsx");
+    assert!(receipts.iter().any(|r| r["Статус"] == calamine::Data::String("Проведён".into())));
+    assert!(
+        matches!(receipts[0]["Дата"], calamine::Data::DateTime(_)),
+        "{:?}",
+        receipts[0]["Дата"]
+    );
+    let staff = sheet(&zip, "Сотрудники.xlsx");
+    assert_eq!(staff.len(), 3);
+    assert!(
+        !staff
+            .iter()
+            .flat_map(HashMap::values)
+            .any(|v| v.to_string().contains("argon2"))
+    );
+    let exported = "SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND entity = 'backup' AND action = 'export'";
+    assert_eq!(number(&s.t.owner, exported, s.tenant).await, 1);
+    s.finish().await;
+}

@@ -40,6 +40,7 @@ pub fn routes() -> Routes {
         .get("/ready", MANAGE, ready)
         .post("/create", MANAGE, create)
         .post("/upload", MANAGE, upload)
+        .post("/export", MANAGE, export)
         .post("/{id}/download", MANAGE, download)
         .post("/{id}/restore", MANAGE, restore)
         .post("/device/list", Access::Device, device_list)
@@ -169,6 +170,13 @@ async fn device_upload(
 ) -> AppResult<Response> {
     let ctx = behalf(&st, ctx, q.user_id, Permission::SettingsBackupRestore).await?;
     Ok(Json(service::upload(&st.db, server(&at)?, ctx.tenant_id, body).await?).into_response())
+}
+
+/// Выгрузка в Excel: данные есть и на компьютере, сервер учёта не нужен.
+async fn export(State(st): State<AppState>, ctx: Ctx, Json(b): Json<BackupConfirm>) -> AppResult<Response> {
+    let file = service::export(&st.db, &ctx, b.confirmation.as_ref()).await?;
+    let body = Body::from_stream(tokio_util::io::ReaderStream::new(file));
+    Ok(([(header::CONTENT_TYPE, "application/zip")], body).into_response())
 }
 
 async fn download(

@@ -6,6 +6,7 @@
 
 mod archive;
 mod crypt;
+mod export;
 mod module;
 mod routes;
 pub mod service;

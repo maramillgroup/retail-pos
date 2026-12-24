@@ -199,6 +199,23 @@ async fn record(
     .await
 }
 
+/// «Выгрузить все данные»: zip с файлами Excel — из базы, с которой работает программа, поэтому и без связи.
+pub async fn export(db: &Db, ctx: &Ctx, c: Option<&Confirmation>) -> AppResult<tokio::fs::File> {
+    let by = confirm(db, ctx, c).await?;
+    let (db, ctx) = (db.clone(), ctx.clone());
+    let file = apart(move || async move {
+        let mut tx = db.tenant_snapshot(ctx.tenant_id).await?;
+        let file = crate::export::write(&mut tx, tempfile::tempfile().map_err(io)?).await?;
+        tx.commit().await?;
+        let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+        record(&mut tx, &ctx, ctx.tenant_id, Action::Export, by, json!({ "all": true })).await?;
+        tx.commit().await?;
+        Ok(file)
+    })
+    .await?;
+    Ok(tokio::fs::File::from_std(file))
+}
+
 /// Скачанная раньше копия возвращается в список: проверяется целиком, хранится одна — последняя загруженная.
 pub async fn upload(db: &Db, store: &Backups, tenant: Uuid, body: Body) -> AppResult<BackupView> {
     let dir = store.tenant_dir(tenant)?;

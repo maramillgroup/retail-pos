@@ -88,6 +88,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 aes-gcm = { version = "0.10", features = ["stream"] }
 futures-util = { version = "0.3", default-features = false }
 tempfile = "3"
+# «Выгрузить все данные» — файлы Excel; строки пишутся сразу на диск.
+rust_xlsxwriter = { version = "0.107", default-features = false, features = ["constant_memory"] }
 tokio-util = { version = "0.7", features = ["io"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
