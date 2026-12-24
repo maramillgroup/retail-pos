@@ -288,11 +288,11 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
     setToast(
       link.offline
         ? link.local
-          ? tr("app.offline_data_will_sync")
+          ? tr(link.serverOld ? "app.server_old" : "app.offline_data_will_sync")
           : tr("app.offline_data_stays")
         : tr("app.link_restored"),
     );
-  }, [link.offline, link.local]);
+  }, [link.offline, link.local, link.serverOld]);
   // Работа без связи не запустилась (ADR-0074): владельцу и управляющему — уведомление, с одного компьютера раз в сутки.
   useEffect(() => {
     if (!link.localFailed || !prefs.localFailureDue()) return;

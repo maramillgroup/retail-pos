@@ -4,4 +4,8 @@ export type Health = { status: string, version: string,
 /**
  * Сервер разработки (`RETAIL_DEV_SERVER=1`): программе доступны средства проверки.
  */
-dev: boolean, };
+dev: boolean, 
+/**
+ * Сколько миграций базы в сборке сервера: у компьютера больше — сервер старше его (483а).
+ */
+migrations: number, };

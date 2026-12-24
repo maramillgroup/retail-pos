@@ -135,8 +135,11 @@ impl Upstream for TestUpstream {
             Ok((status == StatusCode::OK).then_some(bytes))
         })
     }
-    fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
-        Box::pin(async move { self.send("GET", "/api/v1/core/health", None).await.map(|_| ()) })
+    fn ping(&self) -> BoxFuture<'_, AppResult<u32>> {
+        Box::pin(async move {
+            let h = self.send("GET", "/api/v1/core/health", None).await?;
+            Ok(u32::try_from(h["migrations"].as_u64().unwrap()).unwrap())
+        })
     }
     fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>> {
         Box::pin(async move {
@@ -696,7 +699,10 @@ async fn offline_test_sends_nothing_until_switched_off() {
             let dev = is_dev.load(Ordering::SeqCst);
             async move {
                 if health {
-                    return Json(json!({ "status": "ok", "version": "0", "dev": dev })).into_response();
+                    return Json(
+                        json!({ "status": "ok", "version": "0", "dev": dev, "migrations": platform::migrate::known() }),
+                    )
+                    .into_response();
                 }
                 next.run(req).await
             }
@@ -2817,10 +2823,98 @@ impl Upstream for OldServer {
     fn file_get(&self, id: Uuid) -> BoxFuture<'_, AppResult<Option<Vec<u8>>>> {
         self.0.file_get(id)
     }
-    fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
-        self.0.ping()
+    fn ping(&self) -> BoxFuture<'_, AppResult<u32>> {
+        Box::pin(async move { self.0.ping().await.map(|_| 0) })
     }
     fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>> {
         self.0.presence(me)
     }
+}
+
+/// Сервер старше программы (483а): он получил бы движения, а остатков не посчитал. Данные ждут его обновления.
+#[tokio::test]
+async fn an_older_server_gets_nothing_until_it_is_updated() {
+    let (central, a, b, _) = two_linked().await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "SRV-1", 5).await.body["lines"][0]["sku_id"].clone();
+    let waiting = async || local::status(&a.db.owner).await.unwrap();
+    let old = OldServer(TestUpstream {
+        app: a.up.app.clone(),
+        token: a.up.token.clone(),
+        online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
+    });
+    let before = waiting().await.pending;
+    assert!(before > 0);
+    assert!(matches!(
+        local::push_all(&a.db.owner, &old).await,
+        Err(AppError::ServerOld)
+    ));
+    let st = waiting().await;
+    assert_eq!((st.server_old, st.online, st.pending), (true, false, before));
+    let sent: i64 = sqlx::query_scalar("SELECT count(*) FROM stock_moves")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(sent, 0);
+    a.meet().await;
+    let st = waiting().await;
+    assert_eq!((st.server_old, st.online, st.pending), (false, true, 0));
+    assert_eq!(on_hand(&central.owner, &sku).await, on_hand(&a.db.owner, &sku).await);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Компьютер с открытой сменой зарегистрировали заново: смена остаётся за ним, продажи идут дальше, смена закрывается.
+#[tokio::test]
+async fn a_relinked_computer_keeps_its_open_shift() {
+    let (central, a, b, _) = two_linked().await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "REL-1", 5).await.body["lines"][0]["sku_id"].clone();
+    let open = post(&a.app, &a.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    sell(&a, &sku, 1).await;
+    a.meet().await;
+
+    let owner: Uuid = sqlx::query_scalar("SELECT opened_by FROM shifts")
+        .fetch_one(&a.db.owner)
+        .await
+        .unwrap();
+    let reg = call(&a.up.app, "POST", "/api/v1/auth/devices/register", &[], Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Касса заново", "platform": "windows", "app_version": "1.17.0" }))).await;
+    let token = reg.body["device_token"].as_str().unwrap().to_owned();
+    let up = TestUpstream {
+        app: a.up.app.clone(),
+        token: token.clone(),
+        online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
+    };
+    let input = BootstrapInput {
+        upstream: "http://test".into(),
+        device_token: token.clone(),
+    };
+    local::bootstrap(&a.db.owner, &up, &input).await.unwrap();
+    let login = call(
+        &a.app,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &token)],
+        Some(json!({ "user_id": owner, "pin": PIN })),
+    )
+    .await;
+    let again = Pc {
+        auth: format!("Bearer {}", login.body["session_token"].as_str().unwrap()),
+        db: a.db,
+        app: a.app,
+        up,
+    };
+    sell(&again, &sku, 1).await;
+    again.meet().await;
+    let shift = "SELECT d.name || ' ' || s.status FROM shifts s JOIN devices d ON d.id = s.device_id";
+    let on = async |p: &PgPool| -> Vec<String> { sqlx::query_scalar(shift).fetch_all(p).await.unwrap() };
+    assert_eq!(on(&again.db.owner).await, ["Касса заново open"]);
+    assert_eq!(on(&central.owner).await, ["Касса заново open"]);
+
+    central.drop().await;
+    again.db.drop().await;
+    b.db.drop().await;
 }
