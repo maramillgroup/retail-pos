@@ -30,13 +30,14 @@ macro_rules! articles {
 
 /// Статьи программы по порядку показа.
 const BUILT_IN: &[BuiltIn] = articles! {
-    "start": "first-day", "login-pin", "offline", "assistant";
-    "sales": "open-shift", "sale", "discount", "return", "park-check", "close-shift", "find-check";
+    "start": "first-day", "analytics", "login-pin", "offline", "assistant";
+    "sales": "open-shift", "sale", "discount", "return", "park-check", "close-shift", "find-check",
+        "customers", "promotions";
     "stock": "receipt", "receipt-photo", "receipt-excel", "product-card", "labels", "writeoff", "revaluation", "inventory",
         "places";
-    "money": "cash-operations";
-    "staff": "new-employee", "roles";
-    "settings": "notifications", "printing", "numbers";
+    "money": "cash-operations", "expenses", "profit";
+    "staff": "new-employee", "roles", "timesheet-pay";
+    "settings": "notifications", "printing", "numbers", "security", "backups";
     "kkm": "fiscal-number";
     "news": "whats-new";
 };
