@@ -659,9 +659,6 @@ pub fn spawn_pusher(owner: PgPool, net: Net) {
             match push_all(&owner, &up).await {
                 Ok(_) => {
                     pause = Duration::from_secs(1);
-                    if let Err(e) = crate::pull::pull_all(&owner, &up).await {
-                        tracing::info!(error = %e, "sync: чужие изменения не получены");
-                    }
                     // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
                     if let Err(e) = presence_once(&owner, &up).await {
                         tracing::debug!(error = %e, "sync: состояние компьютеров не получено");
