@@ -76,7 +76,7 @@ export const ru = {
   "kit.sizes_and_qty": "Размеры и количество",
   "kit.ntin": "Код НКТ",
   "kit.barcode_named": "Штрихкод {code}",
-  "kit.b_primary_ex": "«Провести», «Сохранить», «Добавить в приход», «+»",
+  "kit.b_primary_ex": "«Провести», «Сохранить», «Добавить в приёмку», «+»",
   "kit.b_secondary": "Вторичная",
   "kit.b_secondary_ex": "«Отмена», «Закрыть», «Изменить», «Этикетки»",
   "kit.b_danger": "Опасная",

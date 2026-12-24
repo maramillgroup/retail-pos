@@ -19,13 +19,13 @@ describe("Роли и права: разделы «N из M» и предпро�
   });
 
   it("подзаголовки раздела по макету; неизвестное право — в «Прочее» (замечание 46 к b1.2)", () => {
-    const stock = [perm("stock.products.view", "Склад", "товары"), perm("stock.receipt.post", "Склад", "провести приход"), perm("stock.new", "Склад", "новое право")];
+    const stock = [perm("stock.products.view", "Склад", "товары"), perm("stock.receipt.post", "Склад", "провести приёмку"), perm("stock.new", "Склад", "новое право")];
     expect(partsOf(stock).map((p) => [p.title, p.items.map((i) => i.code)])).toEqual([
       ["Товары", ["stock.products.view"]],
       ["Операции", ["stock.receipt.post"]],
       ["Прочее", ["stock.new"]],
     ]);
     expect(partsOf([perm("money.cash.view", "Деньги", "касса")]).map((p) => p.title)).toEqual(["Доступ"]);
-    expect(capital("провести приход")).toBe("Провести приход");
+    expect(capital("провести приёмку")).toBe("Провести приёмку");
   });
 });

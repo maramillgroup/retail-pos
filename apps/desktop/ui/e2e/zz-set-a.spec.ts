@@ -29,10 +29,10 @@ async function stockTab(page: Page, tab: string) {
 }
 
 async function newReceipt(page: Page) {
-  await stockTab(page, "Приход");
-  // Список приходов не пуст: «+» — меню «Новый приход» / «Из Excel».
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await stockTab(page, "Приёмка");
+  // Список приёмок не пуст: «+» — меню «Новая приёмка» / «Из Excel».
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -49,7 +49,7 @@ async function pickA124(page: Page) {
   return panel;
 }
 
-test("А1, А4, А6: повторное добавление товара в приход складывается, панель показывает уже внесённое", async ({ page }) => {
+test("А1, А4, А6: повторное добавление товара в приёмку складывается, панель показывает уже внесённое", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   let panel = await pickA124(page);
@@ -58,14 +58,14 @@ test("А1, А4, А6: повторное добавление товара в п�
   // А6: закупочная подставляется из последней закупки товара.
   await expect(panel.getByLabel("Закупочная цена, за ед.")).not.toHaveValue("");
   await qty37().getByRole("button", { name: "Больше" }).click();
-  await panel.getByRole("button", { name: "Добавить в приход · 1" }).click();
+  await panel.getByRole("button", { name: "Добавить в приёмку · 1" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   panel = await pickA124(page);
-  await expect(panel.getByText("Уже в приходе: 1")).toBeVisible();
+  await expect(panel.getByText("Уже в приёмке: 1")).toBeVisible();
   await expect(qty37().getByRole("textbox")).toHaveValue("1");
   await qty37().getByRole("button", { name: "Больше" }).click();
-  await panel.getByRole("button", { name: "Добавить в приход · 2" }).click();
+  await panel.getByRole("button", { name: "Добавить в приёмку · 2" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 2");
 
@@ -97,17 +97,17 @@ test("А5: артикул уже есть — ошибка у поля сраз�
 
 test("А7: фильтры, период и поиск списка запоминаются — после другой вкладки и после перезапуска", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   const search = () => page.getByPlaceholder("Поиск: номер, поставщик, товар, артикул");
   await search().fill("НК-17");
   await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toBeVisible();
   await stockTab(page, "Списание");
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   await expect(search()).toHaveValue("НК-17");
   // Перезапуск: окно заново, вход тем же сотрудником.
   await page.reload();
   await signIn(page);
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   await expect(search()).toHaveValue("НК-17");
 });
 

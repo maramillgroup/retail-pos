@@ -22,10 +22,10 @@ async function stockTab(page: Page, tab: string) {
 }
 
 async function newReceiptPanel(page: Page) {
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("dialog", { name: "Новый приход", exact: true }).getByRole("button", { name: "Сохранить" }).click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("dialog", { name: "Новая приёмка", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   return page.getByRole("dialog", { name: "Добавить товар" });
@@ -51,7 +51,7 @@ test("1: количество 2,5 и 1000 не исправляется молч
     await expect(panel.getByRole("alert").filter({ hasText: error })).toBeVisible();
   }
   await panel.getByLabel("Цена продажи").fill("24000");
-  const add = panel.getByRole("button", { name: /^Добавить в приход/ });
+  const add = panel.getByRole("button", { name: /^Добавить в приёмку/ });
   if (await add.isEnabled()) await add.click();
   await expect(panel).toBeVisible();
   await expect(qty).toHaveAttribute("aria-invalid", "true");
@@ -89,7 +89,7 @@ test("15: виды и фильтры списков — только на сер
   await stockTab(page, "Переоценка");
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   await page.getByRole("button", { name: /^Показать/ }).click();
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   expect(await page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith("retail.u.") || k.startsWith("retail.list.")))).toEqual([]);
   const api = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
   const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));

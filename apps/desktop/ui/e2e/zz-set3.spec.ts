@@ -22,9 +22,9 @@ async function stockTab(page: Page, tab: string) {
 }
 
 async function newReceipt(page: Page) {
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -46,13 +46,13 @@ test("76, 212, 252: список «Место» открывается вниз 
   await page.keyboard.press("Escape");
 });
 
-test("239: «Добавить в …» без количества — одинаково в приходе и списании: активна, без «· 0», нажатие говорит, чего не хватает", async ({ page }) => {
+test("239: «Добавить в …» без количества — одинаково в приёмке и списании: активна, без «· 0», нажатие говорит, чего не хватает", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const receipt = page.getByRole("dialog", { name: "Добавить товар" });
-  const addR = receipt.getByRole("button", { name: /^Добавить в приход/ });
-  await expect(addR).toHaveText("Добавить в приход");
+  const addR = receipt.getByRole("button", { name: /^Добавить в приёмку/ });
+  await expect(addR).toHaveText("Добавить в приёмку");
   await expect(addR).toBeEnabled();
   const look = (b: typeof addR) => b.evaluate((el) => `${el.className}|${getComputedStyle(el).opacity}|${getComputedStyle(el).backgroundColor}`);
   const lookR = await look(addR);
@@ -73,7 +73,7 @@ test("239: «Добавить в …» без количества — один�
   await expect(writeoff.getByRole("alert").filter({ hasText: "Найдите товар" })).toBeVisible();
 });
 
-test("240: поиск товара в приходе и в списании — одна и та же строка найденного товара", async ({ page }) => {
+test("240: поиск товара в приёмке и в списании — одна и та же строка найденного товара", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -146,7 +146,7 @@ test("243: причина в списании — наведение и фоку
   await expect(other).toHaveAttribute("aria-checked", "false");
 });
 
-test("244: подпись под заголовком серая в приходе и списании; рядом «✎ Изменить шапку»", async ({ page }) => {
+test("244: подпись под заголовком серая в приёмке и списании; рядом «✎ Изменить шапку»", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   const meta = page.locator(".uk-dh__meta");
@@ -213,9 +213,9 @@ test("263: история в карточке товара — даты одни
   expect(new Set(weights).size).toBe(1);
 });
 
-test("209: «Приход» — после сброса и повторного входа «Сбросить» в фильтрах нет", async ({ page }) => {
+test("209: «Приёмка» — после сброса и повторного входа «Сбросить» в фильтрах нет", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   const open = () => page.getByRole("button", { name: "Фильтры", exact: true }).click();
   const panel = page.locator("#filters");
   await open();
@@ -231,13 +231,13 @@ test("209: «Приход» — после сброса и повторного 
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   await open();
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("button", { name: "Сбросить" })).toHaveCount(0);
 });
 
-test("108, 119: позиции прихода — добавили и убрали строку, столбцы не меняют ширину", async ({ page }) => {
+test("108, 119: позиции приёмки — добавили и убрали строку, столбцы не меняют ширину", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   const addByArticle = async (article: string, clicks: number) => {
@@ -246,7 +246,7 @@ test("108, 119: позиции прихода — добавили и убрал
     await panel.getByLabel("Найти в базе").fill(article);
     await panel.getByLabel("Найти в базе").press("Enter");
     for (let i = 0; i < clicks; i++) await panel.getByRole("group", { name: /^Количество, размер / }).first().getByRole("button", { name: "Больше" }).click();
-    await panel.getByRole("button", { name: /^Добавить в приход · / }).click();
+    await panel.getByRole("button", { name: /^Добавить в приёмку · / }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
   };
@@ -276,12 +276,12 @@ const cellLines = async (table: import("@playwright/test").Locator, title: strin
   );
 };
 
-test("82, 181, 397: приходы — «Товары» не больше двух строк, «Количество» в одну", async ({ page }) => {
+test("82, 181, 397: приёмки — «Товары» не больше двух строк, «Количество» в одну", async ({ page }) => {
   // Широкое окно: столбец не прячется по ширине.
   await page.setViewportSize({ width: 1920, height: 900 });
   await enter(page);
-  await stockTab(page, "Приход");
-  const table = page.getByRole("table", { name: "Приходы" });
+  await stockTab(page, "Приёмка");
+  const table = page.getByRole("table", { name: "Приёмки" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
   for (const n of await cellLines(table, "Товары")) expect(n).toBeLessThanOrEqual(2);
   for (const n of await cellLines(table, "Количество")) expect(n).toBe(1);
@@ -289,8 +289,8 @@ test("82, 181, 397: приходы — «Товары» не больше дву
 
 test("⚙: новые столбцы выключены, низ окна виден всегда, «Вернуть исходный вид» не трогает фильтры", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  const table = page.getByRole("table", { name: "Приходы" });
+  await stockTab(page, "Приёмка");
+  const table = page.getByRole("table", { name: "Приёмки" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
   const heads = () => table.locator("thead th").allInnerTexts().then((t) => t.map((x) => x.trim()).filter(Boolean));
   const gear = page.getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).first();
@@ -322,10 +322,10 @@ test("⚙: новые столбцы выключены, низ окна вид�
   await search.fill("");
 });
 
-test("378: позиции прихода — «Товар» не уже 160 px на 640 px и крупном тексте, остальное прокручивается", async ({ page }) => {
+test("378: позиции приёмки — «Товар» не уже 160 px на 640 px и крупном тексте, остальное прокручивается", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("table", { name: "Приходы" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("table", { name: "Приёмки" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
   const lines = page.getByRole("table", { name: "Позиции документа" });
   await expect(lines.locator("tbody tr").first()).toBeVisible();
   for (const [width, scale] of [[640, "115"], [640, "100"], [760, "90"], [1280, "90"]] as [number, string][]) {
@@ -335,7 +335,7 @@ test("378: позиции прихода — «Товар» не уже 160 px �
   }
 });
 
-test("59: печать прихода — под таблицей «В ценах продажи» и наценка", async ({ page }) => {
+test("59: печать приёмки — под таблицей «В ценах продажи» и наценка", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -345,7 +345,7 @@ test("59: печать прихода — под таблицей «В цена�
   await panel.getByRole("group", { name: /^Количество, размер / }).first().getByRole("button", { name: "Больше" }).click();
   // Наценка считается от закупочной цены — указать её.
   await panel.getByLabel(/^Закупочная цена/).fill("12000");
-  await panel.getByRole("button", { name: /^Добавить в приход · / }).click();
+  await panel.getByRole("button", { name: /^Добавить в приёмку · / }).click();
   await expect(page.getByRole("dialog", { name: "Добавить товар" })).toHaveCount(0);
   await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Наценка:");
@@ -359,12 +359,12 @@ test("59: печать прихода — под таблицей «В цена�
 test("300–302: Excel — размеры «36-38», «Что будет» видно на 800 px, шаг 1 без скачивания без ✓", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 800 });
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
-  await expect(page.getByRole("heading", { name: "Новый приход из Excel" })).toBeVisible();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка из Excel" }).click();
+  await expect(page.getByRole("heading", { name: "Новая приёмка из Excel" })).toBeVisible();
   const csv = ["Артикул;Название;Категория;Размеры;Цена продажи", "EX-R;Ряд размеров;Обувь;36-38;20000", "EX-P;Цена большая;Обувь;37;150000000000"].join("\n");
-  await page.getByLabel("Файл прихода").setInputFiles({ name: "ряд.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+  await page.getByLabel("Файл приёмки").setInputFiles({ name: "ряд.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
   const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
   if (await map.isVisible().catch(() => false)) await map.getByRole("button", { name: "Проверить строки" }).click();
   // 302: свой файл без образца — у шага 1 нет ✓, у шага 2 есть.
@@ -412,7 +412,7 @@ test("348: окно подтверждения — щелчок по затем�
   await newReceipt(page);
   await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("menuitem", { name: "Удалить черновик" }).click();
-  const ask = page.getByRole("dialog", { name: /^Удалить черновик прихода/ });
+  const ask = page.getByRole("dialog", { name: /^Удалить черновик приёмки/ });
   await expect(ask).toBeVisible();
   const before = await page.evaluate(() => window.location.hash);
   await page.mouse.click(10, 300);

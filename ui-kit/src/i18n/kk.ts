@@ -75,7 +75,7 @@ export const kk: Record<KitKey, string> = {
   "kit.sizes_and_qty": "Өлшемдер мен саны",
   "kit.ntin": "ҰТК коды",
   "kit.barcode_named": "Штрихкод {code}",
-  "kit.b_primary_ex": "«Өткізу», «Сақтау», «Кіріске қосу», «+»",
+  "kit.b_primary_ex": "«Өткізу», «Сақтау», «Қабылдауға қосу», «+»",
   "kit.b_secondary": "Қосымша",
   "kit.b_secondary_ex": "«Бас тарту», «Жабу», «Өзгерту», «Заттаңбалар»",
   "kit.b_danger": "Қауіпті",

@@ -54,11 +54,11 @@ for (const [w, menu] of [
   [1330, "full"],
   [760, "full"],
 ] as const)
-  test(`164, 165, 188, 261: ${w} px, меню ${menu} — «›» в строках прихода, списания и товаров видно без прокрутки`, async ({ page }) => {
+  test(`164, 165, 188, 261: ${w} px, меню ${menu} — «›» в строках приёмки, списания и товаров видно без прокрутки`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 900 });
     await enter(page);
     for (const [tab, name] of [
-      ["Приход", "Приходы"],
+      ["Приёмка", "Приёмки"],
       ["Списание", "Списания"],
       ["Товары", "Товары"],
     ] as const) {
@@ -163,8 +163,8 @@ for (const w of [760, 800, 830])
 
 test("98: таблица шире окна — видна кнопка «›», она листает вправо", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  const table = page.getByRole("table", { name: "Приходы" });
+  await stockTab(page, "Приёмка");
+  const table = page.getByRole("table", { name: "Приёмки" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
   // Окно уже наименьшей ширины таблицы — она прокручивается вбок.
   await page.setViewportSize({ width: 480, height: 800 });
@@ -178,9 +178,9 @@ test("98: таблица шире окна — видна кнопка «›», 
 
 test("77: «Не больше 100 000 000 ₸» — одной строкой", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -199,7 +199,7 @@ test("77: «Не больше 100 000 000 ₸» — одной строкой", 
 
 test("311: жест «назад» двумя пальцами с инерцией — один шаг", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   await stockTab(page, "Списание");
   await stockTab(page, "Переоценка");
   const crumbs = page.getByRole("navigation", { name: "Где вы" });
@@ -220,7 +220,7 @@ test("311: жест «назад» двумя пальцами с инерцие
 test("313: индикатор связи на всех экранах — точка и «На связи», как в кассе", async ({ page }) => {
   await enter(page);
   const top = page.getByRole("banner", { name: "Верхняя полоса" });
-  for (const tab of ["Товары", "Приход"]) {
+  for (const tab of ["Товары", "Приёмка"]) {
     await stockTab(page, tab);
     await expect(top.getByRole("img", { name: "На связи" })).toBeVisible();
     await expect(top.locator(".uk-link__text")).toHaveText("На связи");
@@ -231,7 +231,7 @@ test("313: индикатор связи на всех экранах — точ
 test("314: склад — «Всего» на всех вкладках без своих фильтров (период по умолчанию не в счёт)", async ({ page }) => {
   await enter(page);
   const found = () => page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
-  for (const tab of ["Товары", "Приход", "Списание", "Переоценка", "Места хранения", "Поставщики"]) {
+  for (const tab of ["Товары", "Приёмка", "Списание", "Переоценка", "Места хранения", "Поставщики"]) {
     await stockTab(page, tab);
     // Поиск и фильтры сотрудника хранятся на сервере и могли остаться от прошлых тестов.
     const search = page.getByRole("searchbox").first();
@@ -281,7 +281,7 @@ test("45: телефон поставщика — подсказка маско�
 
 test("186: «Сменить пользователя» — «Отмена» возвращает к работе; после перезапуска последний сотрудник уже выбран", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
   await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();

@@ -63,7 +63,7 @@ export function Showcase() {
     case "TopBar":
       return (
         <div style={{ height: "100vh", background: "#FFFFFF" }}>
-          <Top crumbs={[{ label: "Склад", href: "#" }, { label: "Приход", href: "#" }, { label: "Приход № 13" }]} />
+          <Top crumbs={[{ label: "Склад", href: "#" }, { label: "Приёмка", href: "#" }, { label: "Приёмка № 13" }]} />
         </div>
       );
     case "Sidebar":
@@ -156,7 +156,7 @@ function Frame({ crumbs, children }: { crumbs: { label: string; href?: string }[
 
 const STOCK_TABS = [
   { key: "products", label: "Товары", href: "#" },
-  { key: "receipt", label: "Приход", href: "#" },
+  { key: "receipt", label: "Приёмка", href: "#" },
   { key: "writeoff", label: "Списание", href: "#" },
   { key: "inventory", label: "Инвентаризация", href: "#" },
   { key: "places", label: "Места хранения", href: "#" },
@@ -184,9 +184,9 @@ function ReceiptList() {
   const chosen = RECEIPTS.filter((r) => sel.has(r.no));
   const listRows = (sel.size ? chosen : RECEIPTS).map((r) => [r.no, r.d, r.types, r.qty, r.cost, r.price, r.lbl, r.draft ? "Черновик" : "Проведён"]);
   return (
-    <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приход" }]}>
+    <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приёмка" }]}>
       <SectionTabs label="Склад" tabs={STOCK_TABS} current="receipt" />
-      <PageLead>Поступление товара от поставщиков. Проведённый приход увеличивает остатки и формирует себестоимость товара</PageLead>
+      <PageLead>Поступление товара от поставщиков. Проведённая приёмка увеличивает остатки и формирует себестоимость товара</PageLead>
       <ListToolbar
         search=""
         onSearch={noop}
@@ -208,9 +208,9 @@ function ReceiptList() {
         shareCount={sel.size || undefined}
         plus={
           <PlusButton
-            label="Новый приход"
+            label="Новая приёмка"
             items={[
-              { label: "Новый приход", onClick: noop },
+              { label: "Новая приёмка", onClick: noop },
               { label: "Из Excel", onClick: noop },
               { label: "По фото накладной", onClick: noop },
             ]}
@@ -218,7 +218,7 @@ function ReceiptList() {
         }
       />
       {filters && (
-        <FilterPanel onReset={noop} onShow={() => setFilters(false)} showLabel="Показать 6 приходов">
+        <FilterPanel onReset={noop} onShow={() => setFilters(false)} showLabel="Показать 6 приёмок">
           <FilterField label="Период">
             {(id) => (
               <div className="uk-fp__pair">
@@ -236,17 +236,17 @@ function ReceiptList() {
       )}
       <FilterChips chips={[{ key: "period", label: "Ноябрь 2026", onRemove: noop }]} />
       <FoundLine
-        count="6 приходов"
+        count="6 приёмок"
         rest={["64 пары", "сумма закупа 1 051 000 ₸"]}
         selected={chosen.length ? [String(chosen.length), `${chosen.reduce((a, r) => a + r.pairs, 0)} пар`, `сумма закупа ${chosen.map((r) => r.cost).join(" + ")}`] : null}
       />
       <DataTable
-        caption="Приходы"
+        caption="Приёмки"
         columns={LIST_COLUMNS}
         rows={RECEIPTS}
         rowKey={(r) => r.no}
         rowHref={() => "#"}
-        rowLabel={(r) => `Приход ${r.no}`}
+        rowLabel={(r) => `Приёмка ${r.no}`}
         selected={sel}
         onSelect={setSel}
         order={cols.order}
@@ -255,19 +255,19 @@ function ReceiptList() {
       />
       {share && (
         <PrintExportDialog
-          title="Приходы"
-          subtitle={sel.size ? `Выбрано: ${sel.size} · Ноябрь 2026` : "Весь список · 6 приходов · Ноябрь 2026"}
+          title="Приёмки"
+          subtitle={sel.size ? `Выбрано: ${sel.size} · Ноябрь 2026` : "Весь список · 6 приёмок · Ноябрь 2026"}
           forms={[{ key: "table", title: sel.size ? "Таблица — выбранные строки" : "Таблица как на экране", kind: "sheet" }]}
           preview={(c) =>
             c.file === "xlsx" ? (
-              <ExcelSheet sheets={[tableSheet({ name: "Приходы", title: "Приходы · Ноябрь 2026", header: LIST_HEAD, rows: listRows })]} />
+              <ExcelSheet sheets={[tableSheet({ name: "Приёмки", title: "Приёмки · Ноябрь 2026", header: LIST_HEAD, rows: listRows })]} />
             ) : (
               <ShareSheet
                 settings={sheetSettings(LIST_HEAD.length)}
                 storeName={STORE}
                 storeLine="ИИН/БИН ____________ · г. [ГОРОД]"
-                title="Приходы"
-                subtitle="Весь список · 6 приходов · Ноябрь 2026"
+                title="Приёмки"
+                subtitle="Весь список · 6 приёмок · Ноябрь 2026"
                 head={LIST_HEAD}
                 rows={listRows}
                 date="24.11.2026"
@@ -354,7 +354,7 @@ function lineColumns(edit: boolean): Column<DocLine>[] {
 }
 
 const RECEIPT_FORMS: PrintFormOption[] = [
-  { key: "form", title: "Приход", desc: "наш вид, с ценами продажи", kind: "sheet" },
+  { key: "form", title: "Приёмка", desc: "наш вид, с ценами продажи", kind: "sheet" },
   { key: "z1", title: "Приходный ордер (З-1)", desc: "официальная форма для бухгалтерии", kind: "sheet" },
 ];
 const RECEIPT_PARTS: PrintPartOption[] = [
@@ -373,7 +373,7 @@ function DocShare({ title, subtitle, lines, onClose }: { title: string; subtitle
       parts={RECEIPT_PARTS}
       preview={(c) =>
         c.file === "xlsx" ? (
-          <ExcelSheet sheets={[tableSheet({ name: "Приход", title, header: LINE_HEAD, rows })]} />
+          <ExcelSheet sheets={[tableSheet({ name: "Приёмка", title, header: LINE_HEAD, rows })]} />
         ) : (
           <ShareSheet
             settings={{ ...sheetSettings(LINE_HEAD.length), signatures: true }}
@@ -400,9 +400,9 @@ function ReceiptDoc() {
   const cols = lineColumns(!posted);
   const order = cols.map((c) => c.key);
   return (
-    <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приход", href: "#" }, { label: "Приход № 13" }]}>
+    <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приёмка", href: "#" }, { label: "Приёмка № 13" }]}>
       <DocHeader
-        title="Приход № 13"
+        title="Приёмка № 13"
         status={posted ? <StatusPill kind="ok">Проведён</StatusPill> : <StatusPill kind="warn">Черновик</StatusPill>}
         meta={posted ? "20.11.2026 · [ПОСТАВЩИК] · 10 пар · только просмотр" : "20.11.2026 · [ПОСТАВЩИК] · 10 пар"}
         saved={posted ? undefined : "Сохранено · 17:52"}
@@ -443,7 +443,7 @@ function ReceiptDoc() {
         ]}
       />
       <History rows={posted ? [...RECEIPT_HISTORY, { when: "24.11, 16:10", what: "Проведение", who: "Дана", conf: "—", note: "—" }] : RECEIPT_HISTORY} />
-      {share && <DocShare title="Приход № 13" subtitle="20.11.2026 · [ПОСТАВЩИК] · 10 пар" lines={RECEIPT_LINES} onClose={() => setShare(false)} />}
+      {share && <DocShare title="Приёмка № 13" subtitle="20.11.2026 · [ПОСТАВЩИК] · 10 пар" lines={RECEIPT_LINES} onClose={() => setShare(false)} />}
       {row && <ProductPanel line={row} onClose={() => setRow(null)} />}
     </Frame>
   );
@@ -467,7 +467,7 @@ function ProductPanel({ line, onClose }: { line: DocLine; onClose: () => void })
   return (
     <SidePanel
       title="Изменить товар"
-      subtitle={`${line.name} · в этом приходе`}
+      subtitle={`${line.name} · в этой приёмке`}
       onClose={onClose}
       footerStart={
         <button type="button" className="uk-btn48 uk-btn48--warn">
@@ -516,9 +516,9 @@ function ReceiptDone() {
   const [unpost, setUnpost] = useState(false);
   const cols = lineColumns(false);
   return (
-    <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приход", href: "#" }, { label: "Приход № 12" }]}>
+    <Frame crumbs={[{ label: "Склад", href: "#" }, { label: "Приёмка", href: "#" }, { label: "Приёмка № 12" }]}>
       <DocHeader
-        title="Приход № 12"
+        title="Приёмка № 12"
         status={<StatusPill kind="ok">Проведён</StatusPill>}
         meta="18.11.2026 · [ПОСТАВЩИК 1] · 12 пар · только просмотр"
         actions={
@@ -541,10 +541,10 @@ function ReceiptDone() {
         ]}
       />
       <History rows={RECEIPT12_HISTORY} />
-      {share && <DocShare title="Приход № 12" subtitle="18.11.2026 · [ПОСТАВЩИК 1] · 12 пар" lines={RECEIPT12_LINES} onClose={() => setShare(false)} />}
+      {share && <DocShare title="Приёмка № 12" subtitle="18.11.2026 · [ПОСТАВЩИК 1] · 12 пар" lines={RECEIPT12_LINES} onClose={() => setShare(false)} />}
       {unpost && (
         <ConfirmDialog
-          title="Отменить проведение прихода?"
+          title="Отменить проведение приёмки?"
           text="Остатки уменьшатся обратно, документ станет черновиком. Если товар уже продан — отменить нельзя."
           okLabel="Отменить проведение"
           onConfirm={async () => setUnpost(false)}
