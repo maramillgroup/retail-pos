@@ -139,13 +139,15 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       setToast({ text: errorText(env, e, tr("common.place_save_failed")) ?? tr("common.place_save_failed"), labels: false });
     }
   };
+  const hasReserved = data?.sizes.some((z) => z.reserved > 0) ?? false;
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
       { key: "size", title: tr("kit.size"), render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: tr("kit.barcode"), render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
       // Ноль везде — «0», не «нет» (замечание 257); нулевой остаток выделен цветом.
       { key: "qty", title: tr("products.stock_left"), render: (z) => (z.qty > 0 ? z.qty : <span className={z.qty < 0 ? "uk-prod-minus" : "uk-prod-none"}>{formatCount(z.qty)}</span>) },
-      { key: "reserved", title: tr("orders.reserved"), hideBelow: 760, render: (z) => (z.reserved > 0 ? z.reserved : <span className="uk-prod-none">0</span>) },
+      // Столбец — только когда что-то отложено для заказов онлайн (ADR-0072).
+      ...(hasReserved ? [{ key: "reserved", title: tr("orders.reserved"), hideBelow: 760, render: (z: ProductSizeView) => z.reserved }] : []),
       { key: "sold", title: tr("products.sold_30"), render: (z) => z.sold_30 },
       // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
       {
@@ -166,7 +168,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canEdit, placeOptions],
+    [canEdit, placeOptions, hasReserved],
   );
   const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
   const eventColumns: Column<ProductEvent>[] = useMemo(
