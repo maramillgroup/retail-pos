@@ -43,6 +43,7 @@ import {
   type SupplierView,
   type ZoneView,
 } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { useCrumbs } from "../../../app/crumbs";
 import { useListView } from "../../../app/listView";
 import type { ListView } from "../../../app/prefs";
@@ -352,7 +353,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           const b = await api.barcode(env.session, code);
           setPanel({ kind: "add", scan: { productId: b.product_id, skuId: b.sku_id } });
         } catch {
-          setNote(tr("receipt.barcode_create_plus", { code }));
+          setNote(noBarcodeText(code, tr("receipt.barcode_create_plus", { code })));
         }
       })();
     },

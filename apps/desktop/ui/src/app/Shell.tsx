@@ -52,7 +52,8 @@ import { setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
-import { scanOpensCard } from "./scan";
+import { isPlaceLabel, noBarcodeText, scanOpensCard } from "./scan";
+import { listHref } from "./searchModel";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 import { tr } from "../i18n";
 
@@ -323,6 +324,11 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
       })
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) onLock(null);
+        // Товара с таким кодом нет, а это метка места — открыть место, а не заводить товар (замечания 473, 474).
+        else if (e instanceof RequestError && e.status === 404 && isPlaceLabel(code)) {
+          if (["stock.receipt.draft", "stock.receipt.post"].some((p) => me.permissions.includes(p))) window.location.hash = listHref("places", code.toUpperCase());
+          else setToast(noBarcodeText(code, ""));
+        }
         // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
         // Коды «2…» из 13 цифр выдаёт сама программа — товар с таким кодом не создаётся (замечание 115 к b1.6).
         else if (e instanceof RequestError && e.status === 404 && me.permissions.includes("stock.receipt.draft") && !/^2\d{12}$/.test(code)) setUnknownCode(code);

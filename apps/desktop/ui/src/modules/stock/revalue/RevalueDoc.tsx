@@ -29,6 +29,7 @@ import {
 import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
@@ -330,7 +331,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         try {
           b = await api.barcode(session, code);
         } catch {
-          setNote(tr("common.barcode_not_found_search", { q: code }));
+          setNote(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
           return;
         }
         try {

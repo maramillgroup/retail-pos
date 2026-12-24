@@ -49,7 +49,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &PlaceFilter) -> AppResult<PlaceList> {
                 let fields = [Some(p.place.code.as_str()), p.place.description.as_deref()]
                     .into_iter()
                     .flatten();
-                platform::text::matches_words(fields, q)
+                platform::text::matches_label(&p.place.label_code, q) || platform::text::matches_words(fields, q)
             });
             let zone_ok = f.zone_id.is_none_or(|z| p.zone_id == z);
             let goods_ok = match f.goods.as_deref() {

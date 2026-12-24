@@ -29,6 +29,7 @@ const ALLOW = {
   "crates/modules/stock/src/services/inventory/posting.rs": ["недостача по инвентаризации"], // причина списания из справочника
   "crates/modules/stock/src/services/lookup.rs": ["ошибка в цене"],
   "crates/platform/src/error.rs": [/^ошибка |^внутренняя ошибка/], // подробности — в журнал, сотруднику — общий текст
+  "crates/platform/src/text.rs": [/^йцукенг/], // буквы клавиш раскладки, а не текст
 };
 /** Ключи, которые код собирает сам: раздел, право, событие; книги и столбцы выгрузки (их проверяет тест crate backup). */
 const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^export-/];

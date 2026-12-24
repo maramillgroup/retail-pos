@@ -23,17 +23,25 @@ export interface LabelDoc {
   items: LabelItem[];
 }
 
-/** Сколько этикеток: по количеству или по одной на размер. */
-export function labelCount(docs: LabelDoc[], each: boolean): number {
-  return docs.reduce((n, d) => n + d.items.reduce((m, i) => m + (each ? 1 : i.qty), 0), 0);
+/** Строка выбора количества: документ и размер в нём — один размер бывает в нескольких документах. */
+export const labelKey = (doc: number, item: number) => `${doc}:${item}`;
+
+/** Количество этикеток: как в документе или на складе либо по одной на размер; `own` — исправленные вручную (замечание 472). */
+export function labelQty(docs: LabelDoc[], each: boolean, own: Record<string, number>): LabelDoc[] {
+  return docs.map((d, n) => ({ ...d, items: d.items.map((i, k) => ({ ...i, qty: own[labelKey(n, k)] ?? (each ? 1 : i.qty) })) }));
+}
+
+/** Сколько этикеток. */
+export function labelCount(docs: LabelDoc[]): number {
+  return docs.reduce((n, d) => n + d.items.reduce((m, i) => m + i.qty, 0), 0);
 }
 
 /** Этикетки по порядку; `max` — только первые, для предпросмотра. */
-export function labelRows(docs: LabelDoc[], each: boolean, max = Infinity): LabelItem[] {
+export function labelRows(docs: LabelDoc[], max = Infinity): LabelItem[] {
   const out: LabelItem[] = [];
   for (const d of docs) {
     for (const i of d.items) {
-      for (let n = each ? 1 : i.qty; n > 0; n--) {
+      for (let n = i.qty; n > 0; n--) {
         if (out.length >= max) return out;
         out.push(i);
       }

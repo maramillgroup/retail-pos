@@ -352,6 +352,11 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-sh__check[data-off] b { color: var(--muted); }
 /* «Вид этикетки» — плитки в два столбца. */
 .uk-sh__kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+/* Количество этикеток по размерам: название сжимается, размер виден всегда, длинный список прокручивается внутри. */
+.uk-sh__qty { display: flex; flex-direction: column; gap: var(--space-1); max-height: 260px; overflow-y: auto; }
+.uk-sh__qty-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 40px; font-size: var(--text-14); }
+.uk-sh__qty-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uk-sh__qty-row > .uk-stepper { flex: 0 0 auto; }
 .uk-sh__warn { padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--text-13); }
 .uk-sh__foot { flex: 0 0 auto; display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line-soft); background: var(--surface); }
 .uk-sh__foot > * { min-width: 160px; }
