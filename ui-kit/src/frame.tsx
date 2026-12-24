@@ -364,7 +364,7 @@ export function SectionTabs({
 
 /**
  * Окно приложения: верхняя полоса во всю ширину, меню слева, рабочая область (макеты страниц). `notice` — плашка нового
- * уведомления: стоит под полосой и сдвигает меню и страницу вниз, а не закрывает их (замечание 380).
+ * уведомления: справа под полосой, поверх страницы — меню не закрывает (380) и ничего не сдвигает (446, ADR-0058).
  */
 export function AppFrame({ topbar, notice, sidebar, children }: { topbar: ReactNode; notice?: ReactNode; sidebar: ReactNode; children: ReactNode }) {
   return (

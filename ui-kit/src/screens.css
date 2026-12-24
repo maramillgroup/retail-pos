@@ -1102,8 +1102,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-row__meta { display: flex; align-items: center; gap: 8px; font-size: var(--text-12); color: var(--muted); }
 .uk-nt-row__dot { flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: var(--radius-pill); background: var(--accent); }
 .uk-nt-row__chev { flex: 0 0 auto; align-self: center; color: var(--muted); font-size: var(--text-22); line-height: 1; }
-/* Плашка — в потоке под верхней полосой: сдвигает меню и страницу; меню сотрудника открывается поверх неё (замечание 380). */
-.uk-nt-banner { flex: 0 0 auto; box-sizing: border-box; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 4px 12px 4px 16px; background: var(--neutral-soft); border-bottom: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-low); }
+/* Справа под верхней полосой, поверх экрана: кнопки не сдвигаются (замечание 446), меню и вкладки слева не закрыты
+   (380). Список поиска, меню сотрудника, выехавшее меню и окна — поверх строки. */
+.uk-nt-banner { position: fixed; top: calc(var(--topbar-h) + 8px); right: 16px; z-index: 17; width: min(560px, calc(100vw - 32px)); box-sizing: border-box; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 4px 12px 4px 16px; background: var(--neutral-soft); border: 1px solid var(--line); border-radius: var(--radius-lg); color: var(--ink); box-shadow: var(--shadow-menu); }
 .uk-nt-banner[data-level="error"] { background: var(--danger-soft); }
 .uk-nt-banner[data-level="warning"] { background: var(--warn-soft); }
 .uk-nt-banner__ico { flex: 0 0 auto; font-weight: 700; color: var(--ink-2); }
