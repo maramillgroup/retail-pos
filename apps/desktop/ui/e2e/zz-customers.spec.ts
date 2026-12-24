@@ -22,6 +22,33 @@ async function enter(page: Page) {
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
+/** Свой товар, чтобы не менять остатки для других тестов: проведённая приёмка: 37 × 2, 38 × 3, закупка 10 000 ₸, продажа 24 000 ₸. */
+async function goods(call: Awaited<ReturnType<typeof apiAs>>) {
+  const article = `CUST-${tail}`;
+  const name = `Туфли ${article}`;
+  const refs = await call<{ categories: { id: string; name: string }[]; size_scales: ({ id: string; name: string } & { values: { id: string; label: string }[] })[] }>("GET", "/catalog/references");
+  const values = refs.size_scales.find((s) => s.name === "Обувь RU")?.values ?? [];
+  const size = (label: string) => values.find((v) => v.label === label)?.id;
+  const doc = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: today(), lines: [] });
+  await call("POST", `/stock/receipts/${doc.id}/products`, {
+    version: doc.version,
+    name,
+    article,
+    category_id: refs.categories.find((c) => c.name === "Обувь")?.id,
+    type_name: "Туфли",
+    gender: "female",
+    season: "demi",
+    unit_cost: 1_000_000,
+    sale_price: 2_400_000,
+    sizes: [
+      { size_value_id: size("37"), qty: 2 },
+      { size_value_id: size("38"), qty: 3 },
+    ],
+  });
+  await call("POST", `/stock/receipts/${doc.id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
+  return name;
+}
+
 const go = (page: Page, hash: string) =>
   page.evaluate((h) => {
     window.location.hash = h;
@@ -183,7 +210,8 @@ test("покупатель регистрируется по ссылке, на�
   await rules.getByRole("button", { name: "Закрыть" }).click();
   await expect(page.getByRole("button", { name: "Показать QR новых правил" })).toHaveCount(0);
 
-  await page.getByLabel("Сканер или поиск товара").fill("Сапоги");
+  const shoes = await goods(call);
+  await page.getByLabel("Сканер или поиск товара").fill(shoes);
   await page.getByRole("button", { name: /, размер / }).first().click();
   await expect(page.getByRole("table", { name: "Чек" }).locator("tbody tr")).toHaveCount(1);
   await page.keyboard.press("F4");
