@@ -1795,6 +1795,7 @@ dependencies = [
  "contracts",
  "i18n",
  "module-auth",
+ "module-core",
  "platform",
  "reqwest 0.12.28",
  "serde",

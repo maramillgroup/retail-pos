@@ -2,7 +2,7 @@ import { Button, SelectBox } from "./components";
 import { useBackdropClose } from "./backdrop";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
-import { PinEntry } from "./pin";
+import { PinBox, PinEntry } from "./pin";
 import { tr } from "./i18n";
 
 const OTHER = tr("kit.other");
@@ -96,6 +96,7 @@ export function ConfirmDialog({
   };
 
   useScanner((badge) => {
+    setCode("");
     if (pin && !blocked && !busy) void run({ by: "badge", code: badge });
   });
 
@@ -119,7 +120,7 @@ export function ConfirmDialog({
     if (error) setError(null);
   };
   const pinInput = (
-    <PinEntry place="dialog" inputRef={pinRef} big value={code} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} />
+    <PinEntry place="dialog" inputRef={pinRef} value={code} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} />
   );
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
@@ -215,10 +216,7 @@ export function ConfirmDialog({
           </div>
         )}
         {pin && !blocked && (
-          <div className="uk-cf__pinbox">
-            <span className="uk-cf__hint">{tr("kit.scan_badge_or_pin")}</span>
-            {pinInput}
-          </div>
+          <PinBox>{pinInput}</PinBox>
         )}
         {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}
         {!blocked && (

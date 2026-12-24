@@ -320,9 +320,6 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-cf__text { font-size: var(--text-14); color: var(--ink-2); line-height: 1.5; }
 .uk-cf__pinbox { display: flex; flex-direction: column; gap: var(--space-1); align-items: center; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--ground); }
 .uk-cf__hint { font-size: var(--text-14); color: var(--ink-2); }
-.uk-cf__pin { width: 180px; min-height: 52px; box-sizing: border-box; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); text-align: center; font: inherit; font-size: var(--text-24); letter-spacing: 0.4em; background: var(--surface); color: var(--ink); }
-.uk-cf__pin--big { width: 200px; min-height: 56px; font-size: var(--text-24); }
-.uk-cf__pin:focus { outline: none; border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .uk-cf__reason { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; text-align: left; }
 .uk-cf__label { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-cf__input { min-height: 44px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); color: var(--ink); }
@@ -633,11 +630,16 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* «Изменения не сохранены. Закрыть?» — полоса под шапкой панели (замечание 15 к b1.2). */
 
 /* Поле PIN — четыре точки поверх невидимого поля (замечание 23 к b1.2). */
-.uk-pin-input { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 180px; min-height: 52px; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); background: var(--surface); box-sizing: border-box; }
-.uk-pin-input--big { width: 200px; min-height: 56px; }
+.uk-pin-input { position: relative; display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 200px; min-height: 56px; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); background: var(--surface); box-sizing: border-box; }
+.uk-pin-input[data-disabled] { opacity: 0.5; }
 .uk-pin-input:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .uk-pin-input__field { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: var(--text-16); cursor: text; }
 .uk-pin-input .uk-pin-dots { pointer-events: none; }
+.uk-pin-input__toggle { position: absolute; top: 0; right: 0; bottom: 0; width: 44px; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: var(--radius-lg); background: transparent; color: var(--ink-2); cursor: pointer; }
+.uk-pin-input__toggle:hover { background: var(--neutral-soft); }
+.uk-pin-input__toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Открытые цифры на невысоком экране: окно прокручивается, кнопки остаются доступны. */
+@media (max-height: 760px) { .uk-cf { max-height: 100%; overflow-y: auto; } }
 
 /* Список выбора ui-kit (замечание 18 к b1.2). */
 .uk-pick { position: relative; display: inline-flex; }
@@ -950,7 +952,6 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__field { display: flex; flex-direction: column; gap: 4px; }
 .uk-rmk__field input { min-height: 48px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-16); }
 .uk-rmk__field input[data-size="52"] { min-height: 52px; font-size: var(--rmk-text-20); font-weight: 700; }
-.uk-rmk__field input[data-size="badge"] { min-height: 52px; font-size: var(--rmk-text-17); }
 .uk-rmk__field label[data-strong] { font-size: var(--text-14); font-weight: 700; color: var(--ink); }
 .uk-rmk__field input[data-size="44"] { min-height: 44px; font-size: var(--rmk-text-15); }
 .uk-rmk__field input[aria-invalid="true"] { border-color: var(--danger); }
@@ -1007,7 +1008,6 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__confirm { padding: 24px; gap: 16px; }
 .uk-rmk__confirm h2 { margin: 0; font-size: var(--rmk-text-20); font-weight: 700; }
 .uk-rmk__confirm-text { font-size: var(--rmk-text-15); color: var(--ink-2); }
-.uk-rmk__pinbox { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; border-radius: var(--radius-lg); background: var(--ground); font-size: var(--text-14); color: var(--ink-2); }
 .uk-rmk__notice { padding: 8px 12px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--text-14); font-weight: 600; }
 .uk-rmk__notice[data-kind="error"] { background: var(--danger-soft); color: var(--danger); }
 .uk-rmk__meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--text-14); color: var(--ink-2); }
