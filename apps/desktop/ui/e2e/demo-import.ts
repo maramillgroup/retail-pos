@@ -1,7 +1,7 @@
 import { buildXlsxBook, type Cell } from "../../../../ui-kit/src/xlsx";
 
 /**
- * Файл прихода из Excel на 500 строк (ADR-0028) — выдуманные тестовые данные, не данные магазина (репозиторий открыт).
+ * Файл приёмки из Excel на 500 строк (ADR-0028) — выдуманные тестовые данные, не данные магазина (репозиторий открыт).
  * Ошибки и особые случаи, как в макете ImportExcel и в ответах заказчика:
  * - строка 14 — нет цены продажи («Сапоги зимние кожа/мех»), строка 87 — размер «4» («Мокасины кожа, коричн.»),
  *   строка 203 — дубль строки 201 («Ботильоны замша, чёрные»);
@@ -62,5 +62,5 @@ export function importRows(): Cell[][] {
 }
 
 export function importXlsx(): Buffer {
-  return Buffer.from(buildXlsxBook([{ name: "Приход", header: IMPORT_HEADERS, rows: importRows() }]));
+  return Buffer.from(buildXlsxBook([{ name: "Приёмка", header: IMPORT_HEADERS, rows: importRows() }]));
 }

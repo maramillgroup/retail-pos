@@ -125,7 +125,7 @@ export async function openLabels(page: Page): Promise<Locator> {
   return dialog;
 }
 
-/** После проведения прихода окно открывается само на этикетках («Спрашивать»); тесту они не нужны — закрыть. */
+/** После проведения приёмки окно открывается само на этикетках («Спрашивать»); тесту они не нужны — закрыть. */
 export async function skipLabels(page: Page) {
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radio", { name: "Этикетки товаров" })).toBeChecked();
@@ -192,11 +192,11 @@ export async function scanCode(page: Page, code: string) {
   }, code);
 }
 
-/** «Провести»: приход без поставщика сначала спрашивает «Приход без поставщика» → «Провести всё равно» (ADR-0031 п. 7). */
+/** «Провести»: приёмка без поставщика сначала спрашивает «Приёмка без поставщика» → «Провести всё равно» (ADR-0031 п. 7). */
 export async function clickPost(page: Page) {
   await page.getByRole("button", { name: "Провести" }).click();
   await page.getByRole("dialog").first().waitFor();
-  const warn = page.getByRole("dialog", { name: "Приход без поставщика" });
+  const warn = page.getByRole("dialog", { name: "Приёмка без поставщика" });
   if (await warn.count()) await warn.getByRole("button", { name: "Провести всё равно" }).click();
 }
 

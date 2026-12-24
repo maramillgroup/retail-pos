@@ -57,10 +57,10 @@ test("6, 7: поставщик — маска телефона при набор
 
 test("1–3, 9: цены в панели товара — ошибка у поля, ничего не исправляется молча; тиыны — до двух знаков", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
   await head.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -103,10 +103,10 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await numbers.getByRole("button", { name: "Сохранить" }).click();
   await expect(numbers.getByText("Сохранено", { exact: true })).toBeVisible();
 
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("dialog", { name: "Новый приход", exact: true }).getByRole("button", { name: "Сохранить" }).click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("dialog", { name: "Новая приёмка", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
@@ -124,12 +124,12 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await expect(again.getByText("Сохранено", { exact: true })).toBeVisible();
 });
 
-test("16: поставщик в шапке прихода — список ui-kit с поиском", async ({ page }) => {
+test("16: поставщик в шапке приёмки — список ui-kit с поиском", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
   await head.getByRole("button", { name: "Поставщик", exact: true }).click();
   await head.getByRole("searchbox", { name: "Поставщик: поиск" }).fill("сапоги");
   const list = head.getByRole("listbox", { name: "Поставщик" });

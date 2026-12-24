@@ -13,7 +13,7 @@ test.setTimeout(25 * 60_000);
 
 const TABS: [string, string][] = [
   ["products", "Товары"],
-  ["receipts", "Приход"],
+  ["receipts", "Приёмка"],
   ["writeoffs", "Списание"],
   ["revaluations", "Переоценка"],
   ["places", "Места хранения"],
@@ -155,19 +155,19 @@ test.describe.serial("аудит экранов склада «как прода
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  test("приход из Excel, печать этикеток без документа, экран входа: владелец, 1440 и 640", async () => {
+  test("приёмка из Excel, печать этикеток без документа, экран входа: владелец, 1440 и 640", async () => {
     for (const w of [1440, 640]) {
       await page.setViewportSize({ width: w, height: 900 });
       await signIn(page, ...PINS["Дарья"]);
       // «+» → «Из Excel»: шаги, вкладки, ⚙, «Сопоставление столбцов».
       await go(page, "#/stock/receipts");
       current = `Дарья · ${w} · Из Excel`;
-      await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
+      await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Новая приёмка из Excel" }).click();
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (пусто)`, { rows: false, sort: false });
       const csv = ["Артикул;Название;Категория;Размеры;Розница", "AU-1;Аудит туфли;Обувь;37, 38;20000", "AU-2;;Обувь;99;"].join("\n");
-      await page.getByLabel("Файл прихода").setInputFiles({ name: "аудит.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+      await page.getByLabel("Файл приёмки").setInputFiles({ name: "аудит.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
       await page.waitForTimeout(800);
       // Магазин помнит «Розница → Цена продажи» (ADR-0028 п. 11) — окно открывается кнопкой «Сопоставление столбцов».
       const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });

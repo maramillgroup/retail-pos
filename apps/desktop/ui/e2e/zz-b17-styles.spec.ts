@@ -143,18 +143,18 @@ test("витрина ui-kit у владельца: токены, детали, �
 
       await parts.getByRole("button", { name: "Список", exact: true }).click();
       const list = page.getByRole("radiogroup", { name: "Состояние списка" });
-      await expect(page.getByRole("table", { name: "Приходы" })).toBeVisible();
+      await expect(page.getByRole("table", { name: "Приёмки" })).toBeVisible();
       await list.getByRole("radio", { name: "Загрузка" }).click();
-      await expect(page.getByLabel("Загрузка приходов")).toBeVisible();
+      await expect(page.getByLabel("Загрузка приёмок")).toBeVisible();
       await list.getByRole("radio", { name: "Пусто" }).click();
-      await expect(page.getByText("Приходов пока нет")).toBeVisible();
+      await expect(page.getByText("Приёмок пока нет")).toBeVisible();
       await list.getByRole("radio", { name: "Ничего не найдено" }).click();
       await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
       await page.getByRole("button", { name: "Сбросить фильтры" }).click();
-      await expect(page.getByRole("table", { name: "Приходы" })).toBeVisible();
+      await expect(page.getByRole("table", { name: "Приёмки" })).toBeVisible();
       // Замечание 156: в «Ошибке» нет пустой полосы над плашкой — плашка сразу под строкой инструментов.
       await list.getByRole("radio", { name: "Ошибка" }).click();
-      await expect(page.getByText("Не удалось загрузить приходы. Проверьте связь")).toBeVisible();
+      await expect(page.getByText("Не удалось загрузить приёмки. Проверьте связь")).toBeVisible();
       await expect(page.locator(".uk-kit .uk-chips")).toHaveCount(0);
       await list.getByRole("radio", { name: "Нет связи" }).click();
       await expect(page.getByText("Нет связи с сервером — список появится, когда связь вернётся")).toBeVisible();
@@ -163,9 +163,9 @@ test("витрина ui-kit у владельца: токены, детали, �
       // Вкладки, ⚙, «+» с меню, «Выбрано», узкий вид с «⋯».
       await list.getByRole("radio", { name: "С данными" }).click();
       await expect(page.getByRole("navigation", { name: "Разделы (пример)" })).toBeVisible();
-      await expect(page.getByText(/^Выбрано: 1 приход/)).toBeVisible();
-      await page.getByRole("button", { name: "Новый приход" }).click();
-      await expect(page.getByRole("menuitem", { name: "Новый приход из Excel" })).toBeVisible();
+      await expect(page.getByText(/^Выбрано: 1 приёмка/)).toBeVisible();
+      await page.getByRole("button", { name: "Новая приёмка" }).click();
+      await expect(page.getByRole("menuitem", { name: "Новая приёмка из Excel" })).toBeVisible();
       await page.keyboard.press("Escape");
       await page.getByRole("radiogroup", { name: "Ширина" }).getByRole("radio", { name: /^Узкое окно/ }).click();
       await expect(page.getByRole("button", { name: /^Ещё/ }).first()).toBeVisible();
@@ -174,7 +174,7 @@ test("витрина ui-kit у владельца: токены, детали, �
 
       await parts.getByRole("button", { name: "Документ", exact: true }).click();
       const doc = page.getByRole("radiogroup", { name: "Состояние документа" });
-      await expect(page.getByRole("heading", { name: "Приход № 14" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Приёмка № 14" })).toBeVisible();
       // Замечание 157: в позициях — товары; у проведённого — «⋯» без корзины; история; конфликт версий; без «Отменён».
       await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText("Ботильоны замшевые");
       await expect(page.getByRole("table", { name: "История документа" })).toBeVisible();
@@ -184,7 +184,7 @@ test("витрина ui-kit у владельца: токены, детали, �
       await doc.getByRole("radio", { name: "Конфликт версий" }).click();
       await expect(page.getByRole("button", { name: "Загрузить заново" })).toBeVisible();
       await doc.getByRole("radio", { name: "Загрузка" }).click();
-      await expect(page.getByLabel("Загрузка прихода")).toBeVisible();
+      await expect(page.getByLabel("Загрузка приёмки")).toBeVisible();
       await noSideScroll(page, `документ, ${width}, ${t}`);
 
       await parts.getByRole("button", { name: "Карточка", exact: true }).click();
@@ -232,9 +232,9 @@ test("витрина ui-kit у владельца: токены, детали, �
       await parts.getByRole("button", { name: "Окна", exact: true }).click();
       await page.getByRole("radiogroup", { name: "Вид окна" }).getByRole("radio", { name: "С PIN-кодом" }).click();
       await page.getByRole("button", { name: "Открыть окно" }).click();
-      await expect(page.getByRole("dialog", { name: "Провести приход № 14?" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Провести приёмку № 14?" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("dialog", { name: "Провести приход № 14?" })).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: "Провести приёмку № 14?" })).toHaveCount(0);
     }
   }
 
@@ -273,7 +273,7 @@ async function wideTables(page: Page): Promise<string[]> {
 
 test("аудит b1.7: на 1440 и 1280 таблицы списков и карточки товара не прокручиваются вбок", async ({ page }) => {
   await enter(page);
-  const tabs = ["Товары", "Приход", "Списание", "Переоценка", "Места хранения", "Поставщики"];
+  const tabs = ["Товары", "Приёмка", "Списание", "Переоценка", "Места хранения", "Поставщики"];
   const found: string[] = [];
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
