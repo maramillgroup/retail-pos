@@ -95,7 +95,7 @@ test("продажа — на «Главной», в «Аналитике» и �
     await expect(abc).toContainText(item.name);
     await tabs.getByRole("link", { name: "Склад" }).click();
     await expect(card(page, "Показатели", "В закупочных ценах")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Сколько денег лежит в товаре по сроку хранения" })).toContainText("больше 90 дней");
+    await expect(page.getByRole("list", { name: "Стоимость товара по сроку хранения" })).toContainText("больше 90 дней");
     await tabs.getByRole("link", { name: "Размеры" }).click();
     await expect(page.getByRole("region", { name: "Размеры заканчиваются" })).toBeVisible();
     await tabs.getByRole("link", { name: "Продавцы" }).click();
@@ -105,11 +105,11 @@ test("продажа — на «Главной», в «Аналитике» и �
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pick(page, "Период", "Свой период");
     await expect(page.getByLabel("Период с")).not.toHaveValue("");
-    await pick(page, "Канал", "Instagram");
+    await pick(page, "Канал", "Сайт");
     await pick(page, "Сравнить с", "Без сравнения");
     await page.getByRole("button", { name: "Показать", exact: true }).click();
     await tabs.getByRole("link", { name: "Обзор" }).click();
-    await expect(page.getByRole("button", { name: "Убрать фильтр «Канал: Instagram»" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Убрать фильтр «Канал: Сайт»" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Убрать фильтр «Без сравнения»" })).toBeVisible();
     await expect(card(page, "Показатели", "Продано")).toHaveText("0");
 
