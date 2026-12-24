@@ -107,7 +107,7 @@ impl Shop {
 
 fn form(version: &str) -> Value {
     json!({ "phone": "8 701 555-44-33", "first_name": " Айжан ", "last_name": "Серикова", "birth_date": "1994-05-24",
-            "preferences": "не спрашивали", "agree": true, "rules_version": version, "marketing": true, "source": "qr" })
+            "city": "Алматы", "email": "a@test.kz", "preferences": "не спрашивали", "agree": true, "rules_version": version, "marketing": true, "source": "qr" })
 }
 
 fn with(mut v: Value, change: Value) -> Value {
@@ -121,7 +121,8 @@ fn with(mut v: Value, change: Value) -> Value {
 fn input(view: &Value) -> Value {
     let c = &view["customer"];
     json!({ "first_name": c["first_name"], "last_name": c["last_name"], "phone": c["phone"],
-            "birth_date": c["birth_date"], "sizes": c["sizes"], "preferences": view["preferences"],
+            "birth_date": c["birth_date"], "sizes": c["sizes"], "city": view["city"], "email": view["email"],
+            "preferences": view["preferences"],
             "marketing": c["marketing"], "confirmation": null })
 }
 
@@ -201,6 +202,11 @@ async fn customer_registers_on_public_page() {
         .await
         .body;
     assert_eq!((&card["source"], &card["preferences"]), (&json!("qr"), &Value::Null));
+    assert_eq!(
+        (&card["city"], &card["email"]),
+        (&Value::Null, &Value::Null),
+        "по умолчанию не спрашиваются"
+    );
     assert_eq!(
         (&card["rules_accepted"], &card["rules_version"]),
         (&json!(true), &json!(version))
@@ -319,6 +325,17 @@ async fn who_sees_and_changes_what() {
         .post(&s.owner, &card, with(changed, json!({ "confirmation": pin() })))
         .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+
+    // Право «изменить» у роли сняли — карточка видна, но не меняется.
+    sqlx::query("DELETE FROM role_permissions WHERE permission = 'sales.customers.edit'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let view = s.get(&s.manager, &card).await.body;
+    let r = s
+        .post(&s.manager, &card, with(input(&view), json!({ "first_name": "Анна" })))
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{:?}", r.body);
 
     // В журнале нет личных данных, просмотр карточки записан.
     let log: Vec<(String, Option<Value>)> =
@@ -599,5 +616,69 @@ async fn data_is_erased_when_retention_ends() {
     let mut expected = ids[1..].to_vec();
     expected.sort();
     assert_eq!(left().await, expected);
+    t.drop().await;
+}
+
+/// Город и e-mail — необязательные поля: магазин включает их сам (решение владельца, 24.12.2026).
+#[tokio::test]
+async fn city_and_email_are_optional() {
+    let t = TestDb::new().await;
+    let s = Shop::new(&t).await;
+    let ask = json!({ "ask": true, "required": false });
+    let saved = s.save(json!({ "city": ask, "email": ask })).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let (page, version) = s.open().await;
+    let shown = call(&s.app, "GET", &format!("/api/v1/{page}"), &[], None).await.body;
+    assert_eq!((&shown["city"], &shown["email"]), (&ask, &ask));
+
+    for bad in [
+        "name",
+        "name@mail",
+        "@mail.kz",
+        "na me@mail.kz",
+        "a@b@mail.kz",
+        "a@mail..kz",
+    ] {
+        let r = s
+            .sign_up(&page, "10.0.0.1", &with(form(&version), json!({ "email": bad })))
+            .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {:?}", r.body);
+    }
+    // Без города и e-mail анкета принимается.
+    let empty = with(
+        form(&version),
+        json!({ "phone": "+7 701 000 00 01", "city": "", "email": null }),
+    );
+    assert_eq!(
+        s.sign_up(&page, "10.0.0.2", &empty).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let full = with(form(&version), json!({ "city": " Алматы ", "email": " a@test.kz " }));
+    assert_eq!(s.sign_up(&page, "10.0.0.3", &full).await.status, StatusCode::NO_CONTENT);
+
+    let list = s.get(&s.owner, "sales/customers").await.body;
+    let c = id(&list["rows"][0]["id"]);
+    let card = format!("sales/customers/{c}");
+    let view = s.get(&s.manager, &card).await.body;
+    assert_eq!((&view["city"], &view["email"]), (&json!("Алматы"), &json!("a@test.kz")));
+
+    // Управляющий меняет их без PIN-кода; в истории — названия полей.
+    let changed = with(input(&view), json!({ "city": "Астана", "email": null }));
+    let r = s.post(&s.manager, &card, changed).await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    let view = s.get(&s.owner, &card).await.body;
+    assert_eq!((&view["city"], &view["email"]), (&json!("Астана"), &Value::Null));
+    assert_eq!(view["history"][0]["fields"], json!(["city", "email"]));
+
+    let r = s
+        .post(&s.owner, &format!("{card}/erase"), json!({ "confirmation": pin() }))
+        .await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    let left: (Option<String>, Option<String>) = sqlx::query_as("SELECT city, email FROM customers WHERE id = $1")
+        .bind(c)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, (None, None));
     t.drop().await;
 }

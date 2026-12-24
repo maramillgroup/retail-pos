@@ -81,6 +81,8 @@ pub struct CustomerList {
 #[ts(export)]
 pub struct CustomerView {
     pub customer: Customer,
+    pub city: Option<String>,
+    pub email: Option<String>,
     pub preferences: Option<String>,
     /// `qr` / `link`.
     pub source: String,
@@ -126,11 +128,12 @@ pub struct CustomerEvent {
     pub author: Option<String>,
     /// `pin` / `badge` / `none`.
     pub confirmed_by: String,
-    /// `first_name`, `last_name`, `phone`, `birth_date`, `sizes`, `preferences`, `marketing`.
+    /// `first_name`, `last_name`, `phone`, `birth_date`, `sizes`, `city`, `email`, `preferences`,
+    /// `marketing`.
     pub fields: Vec<String>,
 }
 
-/// «Изменить». Телефон и дата рождения — с правом `sales.customers.edit_birthdate` и подтверждением; согласие на
+/// «Изменить» — право `sales.customers.edit`; телефон и дата рождения — ещё и `sales.customers.edit_birthdate` с подтверждением; согласие на
 /// рассылку здесь можно только снять.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -140,6 +143,8 @@ pub struct CustomerInput {
     pub phone: String,
     pub birth_date: Option<String>,
     pub sizes: Sizes,
+    pub city: Option<String>,
+    pub email: Option<String>,
     pub preferences: Option<String>,
     pub marketing: bool,
     pub confirmation: Option<Confirmation>,
@@ -177,7 +182,7 @@ pub struct CustomerSize {
 }
 
 /// Поле анкеты: спрашивать и обязательно ли.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct FormField {
     pub ask: bool,
@@ -190,6 +195,11 @@ pub struct FormField {
 pub struct CustomerSettings {
     pub last_name: FormField,
     pub birth_date: FormField,
+    /// Город и e-mail включают, когда они нужны: для онлайн-заказов и электронного чека.
+    #[serde(default)]
+    pub city: FormField,
+    #[serde(default)]
+    pub email: FormField,
     pub preferences: FormField,
     /// Размеры — по шкалам магазина; шкалы, которой здесь нет, в анкете нет.
     #[ts(type = "{ [key in string]: FormField }")]
@@ -235,6 +245,8 @@ pub struct SignupForm {
     pub test: bool,
     pub last_name: FormField,
     pub birth_date: FormField,
+    pub city: FormField,
+    pub email: FormField,
     pub preferences: FormField,
     pub scales: Vec<SignupScale>,
     pub marketing: bool,
@@ -261,6 +273,8 @@ pub struct SignupInput {
     pub birth_date: Option<String>,
     #[serde(default)]
     pub sizes: Sizes,
+    pub city: Option<String>,
+    pub email: Option<String>,
     pub preferences: Option<String>,
     /// Согласие с правилами и на обработку данных; `rules_version` — какую версию покупатель видел.
     pub agree: bool,

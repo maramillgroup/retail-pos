@@ -91,6 +91,8 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
                 row("last", tr("staff.last_name"), s.last_name, (last_name) => set({ last_name })),
                 row("birth", tr("staff.birth_date"), s.birth_date, (birth_date) => set({ birth_date })),
                 ...view.scales.map((x) => row(x.id, tr("customers.size_of", { scale: x.name }), s.sizes[x.id] ?? OFF, (f) => set({ sizes: { ...s.sizes, [x.id]: f } }))),
+                row("city", tr("customers.city"), s.city, (city) => set({ city })),
+                row("email", tr("customers.email"), s.email, (email) => set({ email })),
                 row("prefs", tr("customers.preferences"), s.preferences, (preferences) => set({ preferences })),
               ]}
             />

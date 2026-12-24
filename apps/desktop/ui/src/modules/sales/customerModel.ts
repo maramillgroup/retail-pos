@@ -35,6 +35,8 @@ const FIELDS: Record<string, StringKey> = {
   phone: "suppliers.phone",
   birth_date: "staff.birth_date",
   sizes: "customers.sizes",
+  city: "customers.city",
+  email: "customers.email",
   preferences: "customers.note",
   marketing: "customers.mailing",
 };

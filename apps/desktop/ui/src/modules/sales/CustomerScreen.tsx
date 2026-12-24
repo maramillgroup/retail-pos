@@ -87,6 +87,8 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
     [tr("customers.sizes"), sizesText(c.sizes, d.scales) || "—"],
     [tr("customers.mailing"), c.marketing ? tr("customers.agreed") : tr("customers.not_agreed")],
     [tr("customers.last_purchase"), c.last_purchase_at ? dmy(localDay(c.last_purchase_at)) : "—"],
+    [tr("customers.city"), d.city ?? "—"],
+    [tr("customers.email"), d.email ?? "—"],
     [tr("customers.note"), d.preferences ?? "—"],
   ];
   const kpis = [
@@ -121,7 +123,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
           actions={
             <DocActions
               items={[
-                { icon: "pencil", label: tr("common.edit"), text: tr("common.edit"), popup: "dialog", onClick: () => setPanel(true) },
+                ...(permissions.includes("sales.customers.edit") ? [{ icon: "pencil" as const, label: tr("common.edit"), text: tr("common.edit"), popup: "dialog" as const, onClick: () => setPanel(true) }] : []),
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) },
                 ...(permissions.includes("sales.customers.delete") ? [{ icon: "trash" as const, label: tr("customers.erase"), danger: true, popup: "dialog" as const, onClick: () => setErase(true) }] : []),
               ]}
