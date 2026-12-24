@@ -261,7 +261,14 @@ async fn load(tx: &mut PgConnection, snap: &Snapshot) -> AppResult<()> {
         let shape = tables::shape(tx, &name).await?;
         tables::bump_identity(tx, &name, &shape).await?;
     }
-    replace.finish(tx).await
+    replace.finish(tx).await?;
+    number_devices(tx).await
+}
+
+/// Прежний сервер учёта номеров компьютеров не присылает: они считаются здесь по его же правилу (замечание 483).
+async fn number_devices(tx: &mut PgConnection) -> AppResult<()> {
+    sqlx::query("SELECT number_devices()").execute(tx).await?;
+    Ok(())
 }
 
 /// Что сделать с базой ПК до замены данных: сохранить её копию и неотправленные изменения.
@@ -352,6 +359,7 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
             for r in &t.rows {
                 tables::upsert(&mut tx, "devices", &s, r).await?;
             }
+            number_devices(&mut tx).await?;
         }
     } else {
         load(&mut tx, &snap).await?;
