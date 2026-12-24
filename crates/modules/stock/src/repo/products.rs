@@ -278,7 +278,8 @@ pub struct PriceEvent {
     pub comment: Option<String>,
 }
 
-/// Изменения цены товара: приходом, переоценкой, в карточке; отмена документа узнаётся по ближайшей записи журнала.
+/// Изменения цены товара: приходом, переоценкой, в карточке; отмена документа узнаётся по записи журнала. Время цены
+/// берётся до проверки PIN-кода, запись журнала — после неё, поэтому своя запись — ближайшая следующая.
 pub async fn price_events(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Vec<PriceEvent>> {
     Ok(sqlx::query_as(
         "SELECT h.at, h.old_price, h.new_price, h.source_type, d.id AS doc_id, d.doc_type, d.number,
@@ -289,7 +290,7 @@ pub async fn price_events(conn: &mut PgConnection, product_id: Uuid) -> AppResul
          LEFT JOIN users u ON u.id = h.user_id
          LEFT JOIN LATERAL (SELECT a.action, a.comment FROM audit_log a
                             WHERE a.entity = 'documents' AND a.entity_id = d.id AND a.action IN ('post', 'unpost')
-                            ORDER BY abs(extract(epoch FROM a.at - h.at)) LIMIT 1) w ON true
+                            ORDER BY a.at < h.at - interval '50 ms', abs(extract(epoch FROM a.at - h.at)) LIMIT 1) w ON true
          WHERE h.product_id = $1 AND h.old_price <> h.new_price",
     )
     .bind(product_id)
@@ -327,7 +328,7 @@ pub async fn quiet_revalue_unposts(
                              AND a.id = (SELECT n.id FROM audit_log n
                                          WHERE n.entity = 'documents' AND n.entity_id = d.id
                                            AND n.action IN ('post', 'unpost')
-                                         ORDER BY abs(extract(epoch FROM n.at - h.at)) LIMIT 1))",
+                                         ORDER BY n.at < h.at - interval '50 ms', abs(extract(epoch FROM n.at - h.at)) LIMIT 1))",
     )
     .bind(store_id)
     .bind(product_id)

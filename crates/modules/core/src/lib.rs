@@ -5,6 +5,7 @@ pub mod company;
 pub mod country;
 pub mod devices;
 pub mod files;
+pub mod links;
 mod module;
 pub mod outbox;
 pub mod prefs;

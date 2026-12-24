@@ -1,0 +1,112 @@
+//! Связь компьютеров магазина (ADR-0062): кто на связи, у кого открыта смена и где идёт полная инвентаризация. Строки
+//! пишет модуль `sync` — при обмене с сервером учёта; здесь — их чтение и запись.
+
+use chrono::{DateTime, Utc};
+use platform::AppResult;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+/// Связь пропала, если компьютер молчит дольше: как у индикатора «Нет связи».
+pub const SILENT_SECS: f64 = 30.0;
+/// Компьютер, которого нет столько дней, — уже не касса магазина: программу переустановили или ПК убрали.
+const GONE_DAYS: i32 = 30;
+/// Полная на другом компьютере держит кассу, пока он молчит не дольше: сломанный ПК не остановит продажи навсегда.
+const STOP_HOURS: i32 = 24;
+
+pub struct Link<'a> {
+    pub device_id: Uuid,
+    pub tenant_id: Uuid,
+    pub store_id: Uuid,
+    pub name: &'a str,
+    pub own: bool,
+    /// Сколько секунд назад компьютер выходил на связь: часы у компьютеров свои.
+    pub silent_secs: f64,
+    pub shift_open: bool,
+    pub full_number: Option<i32>,
+}
+
+pub async fn save(conn: &mut PgConnection, l: &Link<'_>) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO device_links (device_id, tenant_id, store_id, name, own, seen_at, shift_open, full_number)
+         VALUES ($1, $2, $3, $4, $5, now() - make_interval(secs => $6), $7, $8)
+         ON CONFLICT (device_id) DO UPDATE SET store_id = EXCLUDED.store_id, name = EXCLUDED.name, own = EXCLUDED.own,
+             seen_at = EXCLUDED.seen_at, shift_open = EXCLUDED.shift_open, full_number = EXCLUDED.full_number",
+    )
+    .bind(l.device_id)
+    .bind(l.tenant_id)
+    .bind(l.store_id)
+    .bind(l.name)
+    .bind(l.own)
+    .bind(l.silent_secs)
+    .bind(l.shift_open)
+    .bind(l.full_number)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+pub struct Other {
+    pub device_id: Uuid,
+    pub name: String,
+    pub silent_secs: f64,
+    pub shift_open: bool,
+    pub full_number: Option<i32>,
+}
+
+/// Остальные действующие компьютеры магазина — на сервере учёта.
+pub async fn others(conn: &mut PgConnection, store: Uuid, device: Uuid) -> AppResult<Vec<Other>> {
+    Ok(sqlx::query_as(
+        "SELECT l.device_id, l.name, EXTRACT(EPOCH FROM now() - l.seen_at)::float8 AS silent_secs, l.shift_open,
+                l.full_number
+         FROM device_links l JOIN devices d ON d.id = l.device_id AND d.revoked_at IS NULL
+         WHERE l.store_id = $1 AND l.device_id <> $2 ORDER BY l.device_id",
+    )
+    .bind(store)
+    .bind(device)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Номер полной инвентаризации, которая идёт на другом компьютере.
+pub async fn full_elsewhere(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<i32>> {
+    Ok(sqlx::query_scalar(
+        "SELECT full_number FROM device_links
+         WHERE store_id = $1 AND NOT own AND full_number IS NOT NULL AND seen_at > now() - make_interval(hours => $2)
+         ORDER BY seen_at DESC LIMIT 1",
+    )
+    .bind(store)
+    .bind(STOP_HOURS)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Кассы с открытой сменой, которые пропали со связи: название и когда были на связи.
+pub async fn silent_registers(conn: &mut PgConnection, store: Uuid) -> AppResult<Vec<(String, DateTime<Utc>)>> {
+    Ok(sqlx::query_as(
+        "SELECT name, seen_at FROM device_links
+         WHERE store_id = $1 AND NOT own AND shift_open AND seen_at < now() - make_interval(secs => $2)
+           AND seen_at > now() - make_interval(days => $3)
+         ORDER BY seen_at DESC, name",
+    )
+    .bind(store)
+    .bind(SILENT_SECS)
+    .bind(GONE_DAYS)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Этот компьютер сам без связи, а в магазине есть другие: о них ничего не известно. Компьютер один — связь не нужна.
+pub async fn cut_off(conn: &mut PgConnection, store: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM device_links WHERE store_id = $1 AND own
+                          AND seen_at < now() - make_interval(secs => $2))
+            AND EXISTS (SELECT FROM device_links WHERE store_id = $1 AND NOT own
+                          AND seen_at > now() - make_interval(days => $3))",
+    )
+    .bind(store)
+    .bind(SILENT_SECS)
+    .bind(GONE_DAYS)
+    .fetch_one(conn)
+    .await?)
+}
