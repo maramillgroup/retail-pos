@@ -105,11 +105,11 @@ test("продажа — на «Главной», в «Аналитике» и �
     await page.getByRole("button", { name: "Фильтры" }).click();
     await pick(page, "Период", "Свой период");
     await expect(page.getByLabel("Период с")).not.toHaveValue("");
-    await pick(page, "Канал", "Instagram");
+    await pick(page, "Канал", "Сайт");
     await pick(page, "Сравнить с", "Без сравнения");
     await page.getByRole("button", { name: "Показать", exact: true }).click();
     await tabs.getByRole("link", { name: "Обзор" }).click();
-    await expect(page.getByRole("button", { name: "Убрать фильтр «Канал: Instagram»" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Убрать фильтр «Канал: Сайт»" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Убрать фильтр «Без сравнения»" })).toBeVisible();
     await expect(card(page, "Показатели", "Продано")).toHaveText("0");
 
