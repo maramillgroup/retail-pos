@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Banner,
+  Button,
   CardFields,
   CardScreen,
   ColumnsMenu,
@@ -23,13 +24,15 @@ import {
   type Column,
   type ConfirmBy,
 } from "@retail/ui-kit";
-import { api, RequestError, type EmployeeEvent, type EmployeeShift, type EmployeeView, type Me, type StaffRole } from "../../api/client";
+import { api, RequestError, type EmployeeEvent, type EmployeeShift, type EmployeeView, type Me, type PayEntry, type StaffRole } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
 import type { ListView } from "../../app/prefs";
 import { MONTHS, MONTHS_IN } from "../money/Shifts";
 import { PrintExport } from "../print/PrintExport";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { EmployeePanel } from "./EmployeePanel";
+import { SchemePanel } from "./SchemePanel";
+import { entryBasis, entryTitle, schemeFields, schemeText } from "./payModel";
 import { TempPin } from "./TempPin";
 import { CLOSE_REASONS, canClose, canEdit, canIssue, discountText, eventText, fullName, hoursText, loginText, nowText } from "./model";
 import { tr, trForms } from "../../i18n";
@@ -60,6 +63,14 @@ const HISTORY_COLUMNS: TextColumn<EmployeeEvent>[] = [
   { key: "note", title: tr("common.comment"), wrap: true, text: (h) => eventText(h).note },
 ];
 
+const PAY_COLUMNS: TextColumn<PayEntry>[] = [
+  { key: "date", title: tr("common.date"), sortValue: (p) => p.date, text: (p) => dmy(p.date) },
+  { key: "what", title: tr("pos.operation"), text: entryTitle },
+  { key: "basis", title: tr("pay.basis"), wrap: true, text: entryBasis },
+  { key: "who", title: tr("common.employee"), hideBelow: 760, text: (p) => p.author ?? "—" },
+  { key: "sum", title: tr("kit.sum"), align: "right", sortValue: (p) => p.amount, text: (p) => formatMoney(p.amount) },
+];
+
 type Ask = "pin" | "close" | "open";
 
 /**
@@ -79,8 +90,11 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
   const lock = useRef(onLock);
   lock.current = onLock;
   const shiftCols = onScreen(SHIFT_COLUMNS);
+  const payCols = onScreen(PAY_COLUMNS);
   const historyCols = onScreen(HISTORY_COLUMNS);
   const [shiftView, setShiftView] = useStoredView("staff.shifts", shiftCols);
+  const [payView, setPayView] = useStoredView("staff.pay", payCols);
+  const [scheme, setScheme] = useState(false);
   const [historyView, setHistoryView] = useStoredView("staff.history", historyCols);
   useEffect(() => {
     let live = true;
@@ -132,9 +146,18 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
     [tr("pos.manual_discount"), discountText(e.discount_max_bp)],
     [tr("common.comment"), e.note ?? "—"],
   ];
+  // Свою схему меняет только владелец (ADR-0070).
+  const canScheme = canEdit(me, e) && !closed && (!self || me.is_owner);
+  const next = d.pay?.schemes.filter((s) => s.valid_from > todayIso()).at(-1);
   const kpis = [
     { label: tr("staff.shifts_in", { month: MONTHS_IN[month] ?? "" }), value: String(d.month_shifts), sub: `${hoursText(d.month_minutes)} ${plural(Math.round(d.month_minutes / 60), HOURS)}` },
     { label: tr("staff.sales_for", { month: MONTHS[month] ?? "" }), value: formatMoney(d.month_sales), sub: `${d.month_checks} ${plural(d.month_checks, CHECKS)}` },
+    ...(d.pay
+      ? [
+          { label: tr("pay.accrued_for", { month: MONTHS[month] ?? "" }), value: formatMoney(d.pay.accrued), sub: tr("pay.paid_sum", { sum: formatMoney(d.pay.paid) }) },
+          { label: tr("pay.due"), value: formatMoney(d.pay.due), sub: tr("pay.due_on", { date: dmy(todayIso()) }) },
+        ]
+      : []),
   ];
 
   const confirm = async (by: ConfirmBy, reason: string) => {
@@ -203,6 +226,20 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
               onClose={() => setRoles(null)}
             />
           )}
+          {scheme && d.pay && (
+            <SchemePanel
+              session={session}
+              user={id}
+              name={name}
+              schemes={d.pay.schemes}
+              onSaved={(text) => {
+                setScheme(false);
+                again(text);
+              }}
+              onClose={() => setScheme(false)}
+              onLock={onLock}
+            />
+          )}
           {ask && (
             <ConfirmDialog
               title={ask === "pin" ? tr("staff.reset_pin_question") : tr(ask === "close" ? "staff.close_question" : "staff.open_question", { name: e.first_name })}
@@ -247,6 +284,7 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
               parts={[
                 { key: "main", label: tr("staff.main"), title: tr("staff.main"), on: true, locked: true },
                 { key: "shifts", label: tr("staff.shifts"), title: tr("staff.shifts"), on: true, table: table(SHIFT_COLUMNS, d.shifts, shiftView) },
+                ...(d.pay ? [{ key: "pay", label: tr("pay.entries"), title: tr("pay.entries"), table: table(PAY_COLUMNS, d.pay.entries, payView) }] : []),
                 { key: "history", label: tr("common.history"), title: tr("common.history"), table: table(HISTORY_COLUMNS, d.history, historyView) },
               ]}
               labels={canIssue(me, e) ? { kind: "badges", people: [{ id, name, position: e.position ?? e.role_name }], onIssued: () => setTick((t) => t + 1) } : undefined}
@@ -278,6 +316,20 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
           note={tr("staff.badge_hint")}
         />
       </DocSection>
+      {d.pay && (
+        <DocSection title={tr("pay.scheme")} label={tr("pay.scheme")} tools={canScheme && <Button onClick={() => setScheme(true)}>{e.scheme ? tr("common.edit") : tr("pay.set_scheme")}</Button>}>
+          {e.scheme ? <CardFields fields={schemeFields(e.scheme)} note={next && tr("pay.next_scheme", { date: dmy(next.valid_from), scheme: schemeText(next) })} /> : <div className="uk-ds__empty">{next ? tr("pay.next_scheme", { date: dmy(next.valid_from), scheme: schemeText(next) }) : tr("pay.no_scheme_yet")}</div>}
+        </DocSection>
+      )}
+      {d.pay && (
+        <DocSection title={tr("pay.entries")} label={tr("pay.entries")} tools={d.pay.entries.length > 0 && menu(payCols, payView, setPayView)}>
+          {d.pay.entries.length ? (
+            <DataTable caption={tr("pay.entries")} columns={payCols} rows={d.pay.entries} rowKey={(p) => `${p.id}${p.month}`} order={payView.order} hidden={payView.hidden} />
+          ) : (
+            none
+          )}
+        </DocSection>
+      )}
       <DocSection title={tr("staff.shifts")} label={tr("staff.shifts")} tools={d.shifts.length > 0 && menu(shiftCols, shiftView, setShiftView)}>
         {d.shifts.length ? (
           <DataTable caption={tr("staff.shifts")} columns={shiftCols} rows={d.shifts} rowKey={(s) => `${s.shift_id}${s.started_at}`} order={shiftView.order} hidden={shiftView.hidden} />

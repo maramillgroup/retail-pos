@@ -236,18 +236,22 @@ export function Skeleton({ width = "100%" }: { width?: string }) {
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
+  // Курсор ставится один раз при открытии: каждая перерисовка экрана забирала его из поля (замечание 467).
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input, button")?.focus();
+    // Недоступная «−» курсор не берёт: он оставался в поле под окном (замечание 467).
+    ref.current?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") close.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
       prev?.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
   const backdrop = useBackdropClose(undefined);
   return (
     <div

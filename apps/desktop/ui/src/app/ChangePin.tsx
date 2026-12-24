@@ -1,7 +1,9 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type Ref } from "react";
 import {
   Button,
+  PIN_LENGTH,
   PinEntry,
+  PinKeys,
   EntryScreen,
 } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
@@ -50,14 +52,37 @@ export function ChangePinForm({
   // остальное — у нового PIN-кода.
   const [{ error, at }, setProblem] = useState<{ error: string | null; at: PinField }>({ error: null, at: "next" });
   const [busy, setBusy] = useState(false);
-  // Полей три, а цифры на экране (если включены) — одни, у поля с курсором.
+  // Полей два или три, а цифры на экране одни на все и пишут в поле с курсором (замечание 469).
   const [active, setActive] = useState<PinField>(knownCurrent === null ? "current" : "next");
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const refs = { current: useRef<HTMLInputElement>(null), next: useRef<HTMLInputElement>(null), repeat: useRef<HTMLInputElement>(null) };
+  const focus = (f: PinField) => refs[f].current?.focus();
+  const values = { current, next, repeat };
+  const setters = { current: setCurrent, next: setNext, repeat: setRepeat };
+  const after: Partial<Record<PinField, PinField>> = { current: "next", next: "repeat" };
+
+  // Enter: из каждого поля — в следующее, из последнего — «Сохранить» (замечание 469).
+  const enter = (f: PinField) => {
+    const to = after[f];
+    if (!to) return void submit();
+    if (FOUR_DIGITS.test(values[f])) return focus(to);
+    setProblem({ error: tr(f === "current" ? "app.enter_current_pin" : "app.new_pin_4_digits"), at: f });
+  };
+  // На экранных цифрах Enter нет: четвёртая цифра сама переводит в следующее поле.
+  const typeKey = (v: string) => {
+    setters[active](v);
+    const to = after[active];
+    if (to && v.length === PIN_LENGTH && values[active].length < PIN_LENGTH) focus(to);
+  };
+
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (busy) return;
     const problem = validateNewPin(current, next, repeat);
     if (problem) {
-      setProblem({ error: problem, at: pinField(current, next, repeat) });
+      const at = pinField(current, next, repeat);
+      setProblem({ error: problem, at });
+      focus(at);
       return;
     }
     setBusy(true);
@@ -71,10 +96,9 @@ export function ChangePinForm({
       setNext("");
       setRepeat("");
       const validation = err instanceof RequestError && err.code === "validation";
-      setProblem({
-        error: err instanceof RequestError ? err.message : tr("app.pin_change_failed"),
-        at: knownCurrent === null && !validation ? "current" : "next",
-      });
+      const at = knownCurrent === null && !validation ? "current" : "next";
+      setProblem({ error: err instanceof RequestError ? err.message : tr("app.pin_change_failed"), at });
+      focus(at);
     } finally {
       setBusy(false);
     }
@@ -83,13 +107,13 @@ export function ChangePinForm({
   return (
     <form className="uk-pin-form" onSubmit={submit}>
       {knownCurrent === null && (
-        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={setCurrent} autoFocus active={active === "current"} onFocus={() => setActive("current")} error={at === "current" ? error : null} />
+        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={setCurrent} autoFocus inputRef={refs.current} onEnter={() => enter("current")} onFocus={() => setActive("current")} error={at === "current" ? error : null} />
       )}
-      <PinRow label={tr("app.new_pin")} value={next} onChange={setNext} autoFocus={knownCurrent !== null} active={active === "next"} onFocus={() => setActive("next")} error={at === "next" ? error : null} />
-      <PinRow label={tr("app.new_pin_again")} value={repeat} onChange={setRepeat} active={active === "repeat"} onFocus={() => setActive("repeat")} error={at === "repeat" ? error : null} />
-      <span className="uk-field__hint">
-        {tr("app.pin_hint")}
-      </span>
+      <PinRow label={tr("app.new_pin")} value={next} onChange={setNext} autoFocus={knownCurrent !== null} inputRef={refs.next} onEnter={() => enter("next")} onFocus={() => setActive("next")} error={at === "next" ? error : null} />
+      <PinRow label={tr("app.new_pin_again")} value={repeat} onChange={setRepeat} inputRef={refs.repeat} onEnter={() => enter("repeat")} onFocus={() => setActive("repeat")} error={at === "repeat" ? error : null} />
+      <PinKeys value={values[active]} onChange={typeKey} disabled={busy}>
+        <span className="uk-field__hint">{tr("app.pin_hint")}</span>
+      </PinKeys>
       <div className="uk-dialog__actions">
         <Button onClick={onCancel}>{forced ? tr("app.change_user") : tr("kit.cancel")}</Button>
         <Button type="submit" variant="primary" disabled={busy}>
@@ -123,7 +147,8 @@ function PinRow({
   value,
   onChange,
   autoFocus,
-  active,
+  inputRef,
+  onEnter,
   onFocus,
   error,
 }: {
@@ -131,7 +156,8 @@ function PinRow({
   value: string;
   onChange: (v: string) => void;
   autoFocus?: boolean;
-  active: boolean;
+  inputRef: Ref<HTMLInputElement>;
+  onEnter: () => void;
   onFocus: () => void;
   error?: string | null;
 }) {
@@ -141,7 +167,7 @@ function PinRow({
       <label className="uk-field__label" htmlFor={id}>
         {label}
       </label>
-      <PinEntry place="dialog" id={id} value={value} onChange={onChange} autoFocus={autoFocus} onFocus={onFocus} active={active} />
+      <PinEntry place="dialog" id={id} value={value} onChange={onChange} autoFocus={autoFocus} onFocus={onFocus} inputRef={inputRef} onSubmit={onEnter} keys={false} />
       {/* Место под ошибку есть всегда — окно не прыгает. */}
       <span className={error ? "uk-field__error" : "uk-field__hint"} role={error ? "alert" : undefined}>
         {error ?? ""}

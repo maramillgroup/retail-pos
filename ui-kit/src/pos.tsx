@@ -787,7 +787,8 @@ export function PosAsk({ text, okLabel = tr("kit.confirm"), noLabel = tr("kit.no
 
 /**
  * Подтверждение PIN-кодом в кассе — то же окно, что в документах и настройках (`ConfirmDialog`), поверх окон кассы.
- * Скан бейджа подтверждает сразу; ошибка сервера — в окне, окно остаётся.
+ * Скан бейджа подтверждает сразу; ошибка сервера — в окне, окно остаётся. У продавца подтвердить может старший: его
+ * выбирают из списка (замечание 470).
  */
 export function PosConfirm({
   title,
@@ -808,7 +809,7 @@ export function PosConfirm({
   onClose: () => void;
 }) {
   // PIN-код — одно окно ui-kit везде: касса, документы, цена, настройки (ADR-0036 п. 2, замечание 352).
-  return <ConfirmDialog variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
+  return <ConfirmDialog anyone variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
 }
 
 /** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */

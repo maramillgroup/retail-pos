@@ -27,15 +27,6 @@ jobs:
     name: Приёмка В1 — сценарий, 7 ширин × 2 темы, сверка в базе
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       MIGRATE_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/retail_e2e
       DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_e2e
@@ -47,6 +38,7 @@ jobs:
       E2E_WIDTHS: all
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
 
       - name: База и роли
         env:

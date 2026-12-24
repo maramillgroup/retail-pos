@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { DataTable, Pager, nextSort, sortRows, type Column } from "./table";
 import { PinEntry, pinPush } from "./pin";
-import { ScanBuffer } from "./scanner";
+import { ScanBuffer, scanChar } from "./scanner";
 import { Select } from "./components";
 import { Ean13, ean13CheckDigit, ean13Modules } from "./barcode";
 import { formatDate, formatMoney, formatPercentBp, formatQty, parseMoney } from "./format";
@@ -62,7 +62,7 @@ describe("PIN", () => {
     expect(pinPush("4821", "5")).toBe("4821");
     expect(pinPush("", "a")).toBe("");
   });
-  it("вход и окна — одно поле: цифры с клавиатуры, Enter; цифры открывает стрелка, на входе открыты сразу (447)", () => {
+  it("вход и окна — одно поле: цифры с клавиатуры, Enter; цифры открывает кнопка, на входе открыты сразу (447)", () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
     const { rerender } = render(<PinEntry place="entry" value="48" onChange={onChange} onSubmit={onSubmit} />);
@@ -108,6 +108,20 @@ describe("сканер (3.5)", () => {
       for (const ch of "LA2") b.push(ch, (t += 10));
       expect(b.push("Enter", (t += 10))).toBe(want);
     }
+  });
+});
+
+describe("сканер при любой раскладке (468)", () => {
+  const code = (keys: [string, string, boolean?][]) => keys.map(([key, c, shiftKey]) => scanChar({ key, code: c, shiftKey })).join("");
+  it("русская раскладка: «ДФ1-1» — это LA1-1, и без кода клавиши тоже", () => {
+    expect(code([["Д", "KeyL", true], ["Ф", "KeyA", true], ["1", "Digit1"], ["-", "Minus"], ["1", "Digit1"]])).toBe("LA1-1");
+    expect(code([["Д", ""], ["Ф", ""], ["1", ""], ["-", ""], ["1", ""]])).toBe("LA1-1");
+  });
+  it("казахская раскладка: буквы на цифровом ряду — цифры", () => {
+    expect(code([["Д", "KeyL", true], ["Ф", "KeyA", true], ["ә", "Digit2"], ["ө", "Minus"], ["қ", "Digit0"]])).toBe("LA2-0");
+  });
+  it("английская раскладка и цифровой блок — как есть", () => {
+    expect(code([["L", "KeyL", true], ["a", "KeyA"], ["7", "Numpad7"], ["-", "NumpadSubtract"], ["/", "Slash"], ["Enter", "Enter"]])).toBe("La7-/Enter");
   });
 });
 

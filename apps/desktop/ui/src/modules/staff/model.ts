@@ -1,4 +1,4 @@
-import { dmy, formatDateTime, numberField, taxIdError, type NumberRules, type NumberSettings } from "@retail/ui-kit";
+import { dmy, formatDateTime, formatMoney, numberField, taxIdError, type NumberRules, type NumberSettings } from "@retail/ui-kit";
 import type { Employee, EmployeeEvent, Me } from "../../api/client";
 import { tr } from "../../i18n";
 
@@ -102,9 +102,38 @@ const EVENTS: Record<string, string> = {
   badge: tr("staff.event_badge"),
   close: tr("staff.event_close"),
   open: tr("staff.event_open"),
+  scheme: tr("pay.event_scheme"),
+  scheme_delete: tr("pay.scheme_deleted"),
+  timesheet: tr("pay.event_timesheet"),
+  advance: tr("pay.advance"),
+  payout: tr("pay.payout"),
+  bonus: tr("pay.bonus"),
+  deduction: tr("pay.deduction"),
+  pay_cancel: tr("pay.event_cancel"),
 };
 
 const CONFIRMED: Record<string, string> = { pin: tr("kit.pin"), badge: tr("receipt.badge") };
+
+const PAY_EVENTS = ["scheme", "scheme_delete", "timesheet", "advance", "payout", "bonus", "deduction", "pay_cancel"];
+
+/** «03.12.2026: 10:00–19:30 → 10:00–21:00 · задержка на приёмке». */
+function payNote(h: EmployeeEvent): string {
+  const of = (field: string) => h.changes.find((c) => c.field === field);
+  const either = (field: string) => of(field)?.new ?? of(field)?.old ?? null;
+  const work = of("work");
+  const shown = (v: string | null) => (v === null ? "—" : v === "sick" ? tr("pay.sick") : v === "off" ? tr("pay.off") : v);
+  const from = either("valid_from");
+  const day = either("day");
+  const amount = either("amount");
+  const what = from
+    ? tr("pay.from_date", { date: dmy(from) })
+    : day
+      ? `${dmy(day)}: ${shown(work?.old ?? null)} → ${shown(work?.new ?? null)}`
+      : amount
+        ? formatMoney(Math.abs(Number(amount)))
+        : "";
+  return [what, h.reason].filter(Boolean).join(" · ") || "—";
+}
 
 /** Строка «Истории»: действие, подтверждение и комментарий; личные данные — без значений. */
 export function eventText(h: EmployeeEvent): { action: string; confirmed: string; note: string } {
@@ -118,6 +147,7 @@ export function eventText(h: EmployeeEvent): { action: string; confirmed: string
     const note = h.changes.map((c) => [FIELDS[c.field]?.[0] ?? c.field, change(c)].filter(Boolean).join(": ")).join(" · ");
     return { action: tr("staff.changed_card"), confirmed, note: note || "—" };
   }
+  if (PAY_EVENTS.includes(h.event)) return { action: EVENTS[h.event] ?? h.event, confirmed, note: payNote(h) };
   const note =
     h.event === "create" && first?.new
       ? tr("staff.with_role", { role: first.new })

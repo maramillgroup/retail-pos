@@ -261,6 +261,7 @@ function SyncPage({ session, owner, roles, canRestore, storeName, onUnlink }: { 
       </SettingsCard>
       {ask && (
         <ConfirmDialog
+          anyone
           variant="pin"
           title={tr("settings.unlink_computer_question")}
           text={tr("settings.unlink_computer_text", { storeName })}

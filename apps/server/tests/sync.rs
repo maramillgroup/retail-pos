@@ -996,6 +996,27 @@ async fn offline_expenses_reach_the_server_and_month_closes_only_online() {
     rent["repeat"] = json!(true);
     ok("/api/v1/money/expenses", rent).await;
 
+    // Зарплата (ADR-0070): схема, день табеля, премия и выплата — тоже без связи.
+    let month = today.format("%Y-%m").to_string();
+    let user = o.user_id;
+    ok(
+        &format!("/api/v1/staff/employees/{user}/schemes"),
+        json!({ "id": Uuid::now_v7(), "valid_from": format!("{month}-01"), "shift_rate": 500_000, "percent_base": "own",
+            "goods_categories": [] }),
+    )
+    .await;
+    let day = json!({ "fix": { "kind": "sick", "reason": "справка" }, "confirmation": { "by": "pin", "pin": PIN } });
+    let yesterday = today.pred_opt().unwrap();
+    ok(&format!("/api/v1/staff/timesheet/{user}/{yesterday}"), day).await;
+    for (kind, method) in [("bonus", None), ("pay", Some("bank"))] {
+        ok(
+            "/api/v1/staff/payroll/entries",
+            json!({ "id": Uuid::now_v7(), "user_id": user, "month": month, "kind": kind, "amount": 100_000,
+                "method": method, "comment": "к празднику", "confirmation": { "by": "pin", "pin": PIN } }),
+        )
+        .await;
+    }
+
     // Первая передача, затем удаление: и оно доходит до сервера.
     up.online.store(true, Ordering::SeqCst);
     local::push_all(&local_db.owner, &up).await.unwrap();
@@ -1017,7 +1038,7 @@ async fn offline_expenses_reach_the_server_and_month_closes_only_online() {
         .fetch_one(&central.owner)
         .await
         .unwrap();
-    assert_eq!(left, 3);
+    assert_eq!(left, 4);
     // Всё передано и связь есть: дальше решает уже сам месяц, а не связь.
     local::presence_once(&local_db.owner, &up).await.unwrap();
     pull::pull_all(&local_db.owner, &up).await.unwrap();
@@ -2284,6 +2305,104 @@ async fn the_same_type_and_size_made_twice_become_one() {
         );
     }
 
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Зарплата на двух компьютерах (ADR-0070): правки порознь складываются, расчёт одинаков; месяц закрывается, только
+/// когда соседний компьютер передал своё, и закрыт на обоих.
+#[tokio::test]
+async fn payroll_of_two_computers_agrees() {
+    let (central, a, b, tenant) = two_linked().await;
+    let (user, first): (Uuid, chrono::NaiveDate) = sqlx::query_as(
+        "SELECT u.id, (date_trunc('month', now() AT TIME ZONE t.timezone) - interval '1 month')::date
+         FROM users u JOIN tenants t ON t.id = u.tenant_id JOIN roles r ON r.id = u.role_id WHERE r.code = 'seller'",
+    )
+    .fetch_one(&central.owner)
+    .await
+    .unwrap();
+    let month = first.format("%Y-%m").to_string();
+    let ok = async |pc: &Pc, path: &str, body: Value| {
+        let r = post(&pc.app, &pc.auth, &format!("/api/v1/staff/{path}"), body).await;
+        assert!(r.status.is_success(), "{path}: {:?}", r.body);
+    };
+    let sheet = async |pc: &Pc| {
+        let path = format!("/api/v1/staff/timesheet?month={month}");
+        let r = call(&pc.app, "GET", &path, &[("authorization", &pc.auth)], None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    let day = |kind: &str| {
+        json!({ "fix": { "kind": kind, "from": "10:00", "to": "20:00", "reason": "забыли отметить" },
+                "confirmation": { "by": "pin", "pin": PIN } })
+    };
+    let entry = |kind: &str, amount: i64, method: Option<&str>| {
+        json!({ "id": Uuid::now_v7(), "user_id": user, "month": month, "kind": kind, "amount": amount, "method": method,
+                "comment": "проверка", "confirmation": { "by": "pin", "pin": PIN } })
+    };
+    ok(
+        &a,
+        &format!("employees/{user}/schemes"),
+        json!({ "id": Uuid::now_v7(), "valid_from": first, "shift_rate": 500_000, "percent_base": "own",
+                "goods_categories": [] }),
+    )
+    .await;
+    a.meet().await;
+    b.meet().await;
+
+    // Порознь: на одном смена и премия, на другом другая смена и выплата; один и тот же день правят оба — позже второй.
+    ok(&a, &format!("timesheet/{user}/{month}-03"), day("work")).await;
+    ok(&a, &format!("timesheet/{user}/{month}-05"), day("work")).await;
+    ok(&a, "payroll/entries", entry("bonus", 100_000, None)).await;
+    ok(&b, &format!("timesheet/{user}/{month}-04"), day("work")).await;
+    ok(&b, &format!("timesheet/{user}/{month}-05"), day("off")).await;
+    ok(&b, "payroll/entries", entry("pay", 300_000, Some("bank"))).await;
+
+    // Соседний компьютер ещё не передал своё — месяц не закрыть.
+    a.meet().await;
+    let close = format!("/api/v1/staff/payroll/months/{month}/close");
+    sqlx::query(
+        "UPDATE device_links SET pending = 1 WHERE device_id = (SELECT id FROM devices WHERE name = 'Windows')",
+    )
+    .execute(&central.owner)
+    .await
+    .unwrap();
+    a.meet().await;
+    // Закрытие требует данных, полученных после сведений о связи соседей.
+    pull::pull_all(&a.db.owner, &a.up).await.unwrap();
+    let r = post(&a.app, &a.auth, &close, confirm()).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert!(r.body["message"].as_str().unwrap().contains("Windows"), "{:?}", r.body);
+
+    b.meet().await;
+    a.meet().await;
+    b.meet().await;
+    a.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    let (sa, sb) = (sheet(&a).await, sheet(&b).await);
+    assert_eq!(sa["rows"], sb["rows"]);
+    let row = sa["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["user_id"] == json!(user))
+        .unwrap();
+    // Две смены по 5 000, премия 1 000, выплачено 3 000.
+    assert_eq!(
+        (&row["accrued"], &row["paid"], &row["due"]),
+        (&json!(1_100_000), &json!(300_000), &json!(800_000))
+    );
+
+    pull::pull_all(&a.db.owner, &a.up).await.unwrap();
+    let r = post(&a.app, &a.auth, &close, confirm()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    a.meet().await;
+    b.meet().await;
+    assert_eq!(sheet(&a).await["rows"], sheet(&b).await["rows"]);
+    let late = format!("/api/v1/staff/timesheet/{user}/{month}-04");
+    let r = post(&b.app, &b.auth, &late, day("off")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
     central.drop().await;
     a.db.drop().await;
     b.db.drop().await;

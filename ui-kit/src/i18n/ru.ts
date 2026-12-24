@@ -248,6 +248,7 @@ export const ru = {
   "kit.search_in": "{label}: поиск",
   "kit.enter": "Войти",
   "kit.erase_digit": "Стереть цифру",
+  "kit.employee": "Сотрудник",
   "kit.show_digits": "Показать цифры",
   "kit.hide_digits": "Скрыть цифры",
   "kit.total_and_payment": "Итог и оплата",

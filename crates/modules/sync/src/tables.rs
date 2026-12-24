@@ -60,6 +60,10 @@ pub const PUSHED: &[&str] = &[
     "expense_plans",
     "expense_plan_months",
     "month_closings",
+    "pay_schemes",
+    "timesheet_days",
+    "payroll_entries",
+    "payroll_closings",
 ];
 
 /// Считаются по движениям на каждом компьютере (ADR-0063): есть в начальной копии, с ПК не принимаются.

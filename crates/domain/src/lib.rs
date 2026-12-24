@@ -4,6 +4,7 @@
 pub mod analytics;
 pub mod barcode;
 pub mod money;
+pub mod payroll;
 pub mod pnl;
 pub mod pos;
 pub mod pricing;

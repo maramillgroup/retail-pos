@@ -12,14 +12,15 @@ export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, 
 export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRows, FeedList, HeatMap, ReportBar, ShareBars, SizeTiles, type Bar, type FeedItem, type HeatCell, type ShareItem } from "./charts";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_LENGTH, PinBox, PinEntry, initPinPad, pinPush } from "./pin";
+export { PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
+export { latinText } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
 export { TopBarSearch, type SearchRow, type SearchSection } from "./topsearch";
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
-export { ConfirmDialog, type ConfirmBy } from "./confirm";
+export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
 export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
@@ -62,6 +63,7 @@ export { CurrentPlace, GuideCards, PlaceTiles, ProgressBar, SectionBar, StepFoot
 export { LeaveGuardHost, confirmLeave, useLeaveGuard } from "./leave";
 export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
+export { PayLayout, PaySlip, TimesheetGrid, type TimesheetCell } from "./timesheet";
 export {
   CheckReceipt,
   PosAsk,
