@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BUTTON_KINDS, Checkbox, ChoiceTile, Pill, Segmented } from "./buttons";
 import { CardScreen } from "./card-screen";
-import { Banner, Button, EmptyState, ErrorBanner, IconButton, Skeleton, TextField } from "./components";
+import { Banner, Button, EmptyState, ErrorBanner, IconButton, SelectBox, Skeleton, TextField } from "./components";
 import { ConfirmDialog } from "./confirm";
 import { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
 import { SectionTabs } from "./frame";
@@ -10,7 +10,7 @@ import { ColumnsMenu, DocActions, DocStatus, FoundLine, PlusButton, StatusPill, 
 import { ListScreen } from "./list-screen";
 import { FormPanel, PanelRow, PanelSection, PanelTable } from "./panel";
 import { PickList } from "./picklist";
-import { PinEntry } from "./pin";
+import { PinBox, PinEntry } from "./pin";
 import {
   CheckReceipt,
   PosAsk,
@@ -845,11 +845,35 @@ function EntryDemo() {
               </div>
               {state === "error" && <Banner kind="error">Неверный PIN-код</Banner>}
               <PinEntry place="entry" value={pin} onChange={setPin} onSubmit={() => setPin("")} />
+              <Button variant="primary" size="lg" block disabled={pin.length !== 4} onClick={() => setPin("")}>
+                Войти
+              </Button>
             </section>
           </EntryScreen>
         )}
       </div>
     </Block>
+  );
+}
+
+/** Бейдж или PIN-код в окнах смены — тот же блок, что в окнах подтверждения (замечание 447). */
+function PinBoxDemo() {
+  const [who, setWho] = useState("");
+  const [pin, setPin] = useState("");
+  return (
+    <>
+      <PinBox>
+        <SelectBox aria-label="Сотрудник" value={who} onChange={(e) => setWho(e.target.value)}>
+          <option value="">Выберите сотрудника</option>
+          <option value="m">Марина — Управляющий</option>
+          <option value="t">Татьяна — Продавец</option>
+        </SelectBox>
+        <PinEntry place="dialog" value={pin} onChange={setPin} onSubmit={() => setPin("")} />
+      </PinBox>
+      <PosButton kind="plain" onClick={() => setPin("")}>
+        Начать работу
+      </PosButton>
+    </>
   );
 }
 
@@ -1062,7 +1086,7 @@ function PosDemo() {
           <PosNote>Понедельник, 21 декабря</PosNote>
           <PosLabel>Состав смены</PosLabel>
           <PosNote>Каждый сотрудник регистрирует начало работы: сканирует бейдж или вводит PIN-код. Первый открывает смену. Табель заполняется автоматически.</PosNote>
-          <PosField label="Бейдж или PIN" hideLabel size="badge" type="password" placeholder="Отсканируйте бейдж или введите PIN-код" />
+          <PinBoxDemo />
           <PosStaff name="Айгерим С." note="откроет смену" />
           <PosStaff name="Дана К." note="бейдж" />
           <PosField label="Наличные в кассе на начало (размен)" strong defaultValue="20 000" />
@@ -1148,7 +1172,7 @@ function PosDemo() {
           <PosStaff name="Дана К." note="с 11:30" action={<PosButton kind="plain" small onClick={() => undefined}>Окончание работы</PosButton>} />
           <PosAsk text="Дана К. заканчивает работу?" onYes={close} onNo={close} />
           <PosNote>Для регистрации начала работы сотрудник сканирует свой бейдж или вводит PIN-код</PosNote>
-          <PosField label="Бейдж или PIN" hideLabel size="badge" type="password" placeholder="Отсканируйте бейдж или введите PIN-код" />
+          <PinBoxDemo />
           <PosNote small>Начало и окончание работы сразу попадают в табель. При закрытии смены окончание работы регистрируется автоматически у всех, кто на смене.</PosNote>
         </PosModal>
       )}

@@ -3,7 +3,7 @@
 // к b1.3): окно читает его при запуске (`prefs.init`) и держит в памяти. В браузере — в хранилище окна.
 // Виды списков сотрудника хранятся на сервере (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2); здесь — копия,
 // чтобы список открывался сразу в своём виде.
-import { osSecretGet, osSecretSet, setPinPadInDialogs, themeOf, type ThemeId } from "@retail/ui-kit";
+import { osSecretGet, osSecretSet, themeOf, type ThemeId } from "@retail/ui-kit";
 import { api } from "../api/client";
 import { LABEL_PAPERS, type LabelPaperKey } from "../modules/stock/labels/kinds";
 
@@ -116,7 +116,6 @@ export const prefs = {
   },
   savePinPad(on: boolean) {
     set(PIN_PAD_KEY, on ? "1" : null);
-    setPinPadInDialogs(on);
   },
   /**
    * При запуске: токен — из хранилища ОС; токен старых сборок из хранилища окна переносится туда и удаляется.

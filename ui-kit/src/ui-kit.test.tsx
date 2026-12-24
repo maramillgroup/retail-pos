@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { DataTable, Pager, nextSort, sortRows, type Column } from "./table";
-import { PinPad, pinPush } from "./pin";
+import { PinEntry, pinPush } from "./pin";
 import { ScanBuffer } from "./scanner";
 import { Select } from "./components";
 import { Ean13, ean13CheckDigit, ean13Modules } from "./barcode";
@@ -62,16 +62,27 @@ describe("PIN", () => {
     expect(pinPush("4821", "5")).toBe("4821");
     expect(pinPush("", "a")).toBe("");
   });
-  it("«Войти» доступна только при 4 цифрах; цифры с клавиатуры добавляются", () => {
+  it("вход и окна — одно поле: цифры с клавиатуры, Enter; цифры открывает стрелка, на входе открыты сразу (447)", () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
-    const { rerender } = render(<PinPad value="48" onChange={onChange} onSubmit={onSubmit} />);
-    expect((screen.getByRole("button", { name: "Войти" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.keyDown(window, { key: "2" });
-    expect(onChange).toHaveBeenCalledWith("482");
-    rerender(<PinPad value="4821" onChange={onChange} onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole("button", { name: "Войти" }));
-    expect(onSubmit).toHaveBeenCalled();
+    const { rerender } = render(<PinEntry place="entry" value="48" onChange={onChange} onSubmit={onSubmit} />);
+    const field = screen.getByLabelText("PIN-код");
+    fireEvent.change(field, { target: { value: "482" } });
+    expect(onChange).toHaveBeenLastCalledWith("482");
+    fireEvent.click(screen.getByRole("button", { name: "7" }));
+    expect(onChange).toHaveBeenLastCalledWith("487");
+    fireEvent.click(screen.getByRole("button", { name: "Стереть цифру" }));
+    expect(onChange).toHaveBeenLastCalledWith("4");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    rerender(<PinEntry place="dialog" value="48" onChange={onChange} />);
+    expect(screen.getByLabelText("PIN-код")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "7" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Показать цифры" }));
+    fireEvent.click(screen.getByRole("button", { name: "7" }));
+    expect(onChange).toHaveBeenLastCalledWith("487");
+    fireEvent.click(screen.getByRole("button", { name: "Скрыть цифры" }));
+    expect(screen.queryByRole("button", { name: "7" })).toBeNull();
   });
 });
 
