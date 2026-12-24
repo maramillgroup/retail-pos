@@ -69,9 +69,9 @@ test("5, 6: «Отвязать этот компьютер» — с PIN-кодо
   await expect(pin.getByRole("alert")).toHaveText("Введите текущий PIN-код — 4 цифры");
 });
 
-test("8: «Приходы этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Месяц»", async ({ page }) => {
+test("8: «Приёмки этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Месяц»", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   // Свой вид: период «Месяц».
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   await page.getByRole("button", { name: "Месяц", exact: true }).click();
@@ -80,27 +80,27 @@ test("8: «Приходы этого поставщика» не меняет с
   await expect(periodChip).toBeVisible();
   await stockTab(page, "Поставщики");
   await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();
-  await page.getByRole("link", { name: "Приходы этого поставщика ›" }).click();
+  await page.getByRole("link", { name: "Приёмки этого поставщика ›" }).click();
   await expect(periodChip).toHaveCount(0);
   await page.getByRole("button", { name: "Убрать фильтр «Обувь Опт»" }).click();
   await expect(periodChip).toBeVisible();
 });
 
-test("12, 17, 19: шапка прихода — дата с календарём, ошибка у поля сразу при выходе, «Отмена» внизу", async ({ page }) => {
+test("12, 17, 19: шапка приёмки — дата с календарём, ошибка у поля сразу при выходе, «Отмена» внизу", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  const head = page.getByRole("dialog", { name: "Новый приход", exact: true });
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
   await expect(head.getByRole("button", { name: "Отмена" })).toBeVisible();
   await expect(head.getByRole("button", { name: "Календарь" }).first()).toBeVisible();
   // Проверка — при уходе из строки поля (Tab — на календарь той же строки, второй Tab — дальше).
-  await head.getByLabel("Дата прихода").fill("32.13.2026");
-  await head.getByLabel("Дата прихода").press("Tab");
+  await head.getByLabel("Дата приёмки").fill("32.13.2026");
+  await head.getByLabel("Дата приёмки").press("Tab");
   await page.keyboard.press("Tab");
   await expect(head.getByRole("alert").first()).toBeVisible();
-  await head.getByLabel("Дата прихода").fill("01.01.2099");
-  await head.getByLabel("Дата прихода").press("Tab");
+  await head.getByLabel("Дата приёмки").fill("01.01.2099");
+  await head.getByLabel("Дата приёмки").press("Tab");
   await page.keyboard.press("Tab");
   await expect(head.getByRole("alert").filter({ hasText: "не может быть позже сегодняшней" })).toBeVisible();
   await closePanel(head);
@@ -123,31 +123,31 @@ test("12, 13, 17: новое место — «уже есть» у поля ср
 
 test("15, 16: при «2,5» в количестве кнопка без итога, «1000» видно целиком", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("dialog", { name: "Новый приход", exact: true }).getByRole("button", { name: "Сохранить" }).click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("dialog", { name: "Новая приёмка", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await pick(panel, "Размеры от", "37");
   const qty = panel.getByLabel("Количество, размер 37: количество");
   await qty.fill("1000");
-  await expect(panel.getByRole("button", { name: "Добавить в приход", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Добавить в приёмку", exact: true })).toBeVisible();
   expect(await qty.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await closePanel(panel);
 });
 
-test("25: поставщик с приходами — «Нельзя удалить» сразу", async ({ page }) => {
+test("25: поставщик с приёмками — «Нельзя удалить» сразу", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();
   // Кнопка неактивна, подсказка — почему (замечание 42 к b1.6).
   await expect(page.getByRole("button", { name: "Удалить поставщика" })).toBeDisabled();
-  await expect(page.locator('[data-tip^="Нельзя удалить: есть приходы"]')).toHaveCount(1);
+  await expect(page.locator('[data-tip^="Нельзя удалить: есть приёмки"]')).toHaveCount(1);
   // 265: кнопка красная (не серая), подсказка видна при наведении и не уходит за край панели.
   const del = page.getByRole("button", { name: "Удалить поставщика" });
   expect(await del.evaluate((el) => el.classList.contains("uk-btn--danger"))).toBe(true);
-  const wrap = page.locator('[data-tip^="Нельзя удалить: есть приходы"]');
+  const wrap = page.locator('[data-tip^="Нельзя удалить: есть приёмки"]');
   await wrap.hover();
   const tip = await wrap.evaluate((el) => {
     const a = getComputedStyle(el, "::after");
@@ -155,7 +155,7 @@ test("25: поставщик с приходами — «Нельзя удали
     const h = parseFloat(a.height) || 0;
     return { content: a.content, top: r.top - h, bottom: r.bottom, vh: window.innerHeight, pos: a.bottom };
   });
-  expect(tip.content).toContain("Нельзя удалить: есть приходы");
+  expect(tip.content).toContain("Нельзя удалить: есть приёмки");
   expect(tip.top).toBeGreaterThan(0);
   expect(tip.pos).not.toBe("auto");
 });

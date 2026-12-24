@@ -462,7 +462,7 @@ async fn suppliers_and_places_follow_permissions() {
     assert_eq!(
         list.body.as_array().unwrap().len(),
         1,
-        "список виден и продавцу — для черновика прихода"
+        "список виден и продавцу — для черновика приёмки"
     );
 
     let zone = call(
