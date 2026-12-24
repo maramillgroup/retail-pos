@@ -62,7 +62,7 @@ describe("PIN", () => {
     expect(pinPush("4821", "5")).toBe("4821");
     expect(pinPush("", "a")).toBe("");
   });
-  it("вход и окна — одно поле: цифры с клавиатуры, Enter; цифры открывает кнопка, на входе открыты сразу (447)", () => {
+  it("вход и окна — одно поле: цифры с клавиатуры, Enter; цифры открывает «Показать цифры», на входе открыты сразу (447)", () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
     const { rerender } = render(<PinEntry place="entry" value="48" onChange={onChange} onSubmit={onSubmit} />);
@@ -83,6 +83,12 @@ describe("PIN", () => {
     expect(onChange).toHaveBeenLastCalledWith("487");
     fireEvent.click(screen.getByRole("button", { name: "Скрыть цифры" }));
     expect(screen.queryByRole("button", { name: "7" })).toBeNull();
+  });
+  it("PIN-код не подошёл — кружки красные, пока не начали набирать снова (ADR-0077)", () => {
+    const { container, rerender } = render(<PinEntry place="dialog" value="" invalid onChange={() => undefined} />);
+    expect(container.querySelector("[data-invalid]")).not.toBeNull();
+    rerender(<PinEntry place="dialog" value="4" invalid onChange={() => undefined} />);
+    expect(container.querySelector("[data-invalid]")).toBeNull();
   });
 });
 

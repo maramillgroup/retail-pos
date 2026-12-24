@@ -301,6 +301,7 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
           place="dialog"
           inputRef={pinRef}
           value={pin}
+          invalid={err !== null}
           onChange={(v) => {
             setPin(v);
             setErr(null);

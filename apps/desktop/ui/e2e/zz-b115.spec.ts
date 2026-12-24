@@ -117,14 +117,14 @@ async function scanKeys(page: Page, chars: string, keys: string[]) {
   );
 }
 
-test("464, 449: вход целиком на экране 1366×768; клавиатура — отдельной кнопкой рядом с полем", async ({ page }) => {
+test("464, 449: вход целиком на экране 1366×768; цифры открывает и скрывает надпись под ними (ADR-0077)", async ({ page }) => {
   await register(page);
   expect(await noWindowScroll(page)).toBe(true);
   await expect(page.getByRole("button", { name: "Войти" })).toBeInViewport({ ratio: 1 });
-  const field = await page.locator(".uk-pin-input").boundingBox();
+  const zero = await page.getByRole("button", { name: "0", exact: true }).boundingBox();
   const keys = page.getByRole("button", { name: "Скрыть цифры" });
   const button = await keys.boundingBox();
-  expect(field && button && button.x >= field.x + field.width).toBe(true);
+  expect(zero && button && button.y >= zero.y + zero.height).toBe(true);
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await keys.click();
   await expect(page.getByRole("button", { name: "5", exact: true })).toHaveCount(0);

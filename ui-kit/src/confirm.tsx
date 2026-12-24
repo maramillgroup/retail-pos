@@ -150,7 +150,7 @@ export function ConfirmDialog({
     if (error) setError(null);
   };
   const pinInput = (
-    <PinEntry place="dialog" inputRef={pinRef} value={code} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} />
+    <PinEntry place="dialog" inputRef={pinRef} value={code} invalid={error !== null} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} />
   );
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
