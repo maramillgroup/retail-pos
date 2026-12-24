@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Сквозные тесты интерфейса против настоящего сервера (CI: PostgreSQL + retail-server + seed-demo).
+// Часы — по магазину демо-набора: «сегодня» у программы, у проверок и у сервера — один и тот же день и после полуночи.
+process.env.TZ = "Asia/Almaty";
+
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: false,
@@ -17,6 +20,7 @@ export default defineConfig({
     // Снимок экрана в момент падения — в артефакт e2e-failures (CI).
     screenshot: "only-on-failure",
     locale: "ru-RU",
+    timezoneId: "Asia/Almaty",
   },
   // Слои и нажатия — ещё и в WebKit (WKWebView в macOS), после всех тестов в Chromium (WebView2 в Windows);
   // при аудите (AUDIT=1) — там же тот же обход экранов.

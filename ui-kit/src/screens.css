@@ -1342,7 +1342,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-ord-pick { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 /* Табель (макет Timesheet; ADR-0070): клетка — кнопка на всю ячейку, имя остаётся на месте при прокрутке. */
 .uk-ts th[scope="row"], .uk-ts thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-.uk-ts th[scope="row"] { top: auto; font-size: var(--text-14); color: var(--ink); border-bottom: 1px solid var(--line-soft); }
+/* Длинное имя переносится на вторую строку, а не отнимает место у дней месяца. */
+.uk-ts th[scope="row"] { top: auto; font-size: var(--text-14); color: var(--ink); border-bottom: 1px solid var(--line-soft); white-space: normal; overflow-wrap: anywhere; min-width: 88px; }
 .uk-ts thead th:first-child { z-index: 3; background: var(--surface-2); }
 /* 31 день помещается в окно 1368 px (замечание 498). */
 .uk-ts .uk-ts__day { min-width: 25px; padding: var(--space-1) 1px; text-align: center; }

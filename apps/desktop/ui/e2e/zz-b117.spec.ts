@@ -213,6 +213,8 @@ test("496–498: табель помещается в окно 1368, забыт�
     body.month = "2026-12";
     body.today = "2026-12-24";
     for (const r of body.rows) r.days = [];
+    // Длинное имя переносится и не выталкивает последние дни месяца.
+    body.rows[1].name = "Александра Константинопольская";
     body.rows[0].days = [{ date: "2026-12-20", kind: "work", minutes: 4230, open: false, corrected: false, check: true }];
     await route.fulfill({ response, json: body });
   });
