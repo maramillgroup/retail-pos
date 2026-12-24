@@ -142,20 +142,24 @@ pub async fn lock_store(conn: &mut PgConnection, store: Uuid) -> AppResult<()> {
     Ok(())
 }
 
+/// `session` — кто вошёл в программу: при смене вошедшего считающего спрашивают снова (замечание 471).
+#[allow(clippy::too_many_arguments)]
 pub async fn set_counter(
     conn: &mut PgConnection,
     tenant: Uuid,
     doc: Uuid,
     device: Uuid,
+    session: Uuid,
     user: Uuid,
     by: &str,
     at: DateTime<Utc>,
 ) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO inventory_counters (document_id, device_id, tenant_id, user_id, confirmed_by, at)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO inventory_counters (document_id, device_id, tenant_id, user_id, confirmed_by, at, session_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (document_id, device_id) DO UPDATE
-         SET user_id = EXCLUDED.user_id, confirmed_by = EXCLUDED.confirmed_by, at = EXCLUDED.at",
+         SET user_id = EXCLUDED.user_id, confirmed_by = EXCLUDED.confirmed_by, at = EXCLUDED.at,
+             session_user_id = EXCLUDED.session_user_id",
     )
     .bind(doc)
     .bind(device)
@@ -163,6 +167,7 @@ pub async fn set_counter(
     .bind(user)
     .bind(by)
     .bind(at)
+    .bind(session)
     .execute(conn)
     .await?;
     Ok(())
@@ -176,14 +181,16 @@ pub struct Counter {
     pub last_name: Option<String>,
 }
 
-pub async fn counter(conn: &mut PgConnection, doc: Uuid, device: Uuid) -> AppResult<Option<Counter>> {
+/// Кто считает на компьютере. Вошёл другой сотрудник — считающего нет, пока его не назовут снова (замечание 471).
+pub async fn counter(conn: &mut PgConnection, doc: Uuid, device: Uuid, session: Uuid) -> AppResult<Option<Counter>> {
     Ok(sqlx::query_as(
         "SELECT c.user_id, c.confirmed_by, u.first_name, u.last_name
          FROM inventory_counters c LEFT JOIN users u ON u.id = c.user_id
-         WHERE c.document_id = $1 AND c.device_id = $2",
+         WHERE c.document_id = $1 AND c.device_id = $2 AND $3 IN (c.session_user_id, c.user_id)",
     )
     .bind(doc)
     .bind(device)
+    .bind(session)
     .fetch_optional(conn)
     .await?)
 }

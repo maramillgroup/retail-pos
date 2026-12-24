@@ -16,6 +16,8 @@ members = [
     "crates/modules/sync",
     "crates/modules/notify",
     "crates/modules/staff",
+    "crates/modules/analytics",
+    "crates/modules/money",
     "crates/modules/search",
     "crates/modules/billing",
     "crates/modules/fx",
@@ -45,6 +47,8 @@ module-stock = { path = "crates/modules/stock" }
 module-sales = { path = "crates/modules/sales" }
 module-pos = { path = "crates/modules/pos" }
 module-sync = { path = "crates/modules/sync" }
+module-analytics = { path = "crates/modules/analytics" }
+module-money = { path = "crates/modules/money" }
 module-staff = { path = "crates/modules/staff" }
 module-search = { path = "crates/modules/search" }
 module-backup = { path = "crates/modules/backup" }
@@ -116,6 +120,7 @@ debug = "line-tables-only"
 debug = false
 
 # Встроенная PostgreSQL сервера на ПК (ADR-0047 п. 5): архив — `static`, а не `const`, чтобы он попадал в файл программы
-# один раз. Копия postgresql_embedded 0.20.0 (лицензия Apache-2.0 OR MIT), правка — в src/settings.rs.
+# один раз; отпечаток архива — для обновления распакованной (ADR-0074). Копия postgresql_embedded 0.20.0 (лицензия
+# Apache-2.0 OR MIT), правки — в src/settings.rs.
 [patch.crates-io]
 postgresql_embedded = { path = "third_party/postgresql_embedded" }

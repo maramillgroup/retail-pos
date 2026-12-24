@@ -8,4 +8,8 @@ export type CashOpInput = { id: string,
 /**
  * `in` или `out`.
  */
-kind: string, amount: number, reason_id: string, comment: string | null, confirmation: Confirmation | null, };
+kind: string, amount: number, reason_id: string, comment: string | null, 
+/**
+ * Кому выдали — у причины «аванс или зарплата» (ADR-0070).
+ */
+staff_id: string | null, confirmation: Confirmation | null, };

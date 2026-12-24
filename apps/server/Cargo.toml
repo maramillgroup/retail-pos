@@ -23,6 +23,8 @@ module-stock = { workspace = true }
 module-sales = { workspace = true }
 module-pos = { workspace = true }
 module-sync = { workspace = true }
+module-analytics = { workspace = true }
+module-money = { workspace = true }
 module-backup = { workspace = true }
 module-staff = { workspace = true }
 module-search = { workspace = true }

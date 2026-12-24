@@ -86,11 +86,12 @@ export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "o
   );
 }
 
-/** Точка связи на полосе (ТЗ ревизии 255): зелёная мигает — «На связи», красная — «Нет связи»; текст — подсказкой. */
-export function PosLink({ online }: { online: boolean }) {
-  const text = online ? tr("kit.online") : tr("kit.offline");
+/** Точка связи на полосе (ТЗ ревизии 255): зелёная мигает — «На связи», красная — «Нет связи»; текст — подсказкой.
+ * `onlineOnly` — работа без связи на этом компьютере не запустилась (ADR-0074), точка жёлтая. */
+export function PosLink({ online, onlineOnly = false }: { online: boolean; onlineOnly?: boolean }) {
+  const text = online ? tr(onlineOnly ? "kit.online_only" : "kit.online") : tr("kit.offline");
   return (
-    <span className="uk-rmk__net" data-online={online ? "true" : "false"} role="img" aria-label={text} data-tip={text}>
+    <span className="uk-rmk__net" data-online={online ? "true" : "false"} data-online-only={onlineOnly ? "true" : undefined} role="img" aria-label={text} data-tip={onlineOnly ? tr("kit.online_only_hint") : text}>
       <span className="uk-rmk__dot" aria-hidden="true" />
       {/* Подпись — как у точки связи в верхней полосе (замечание 313); на узком окне — только точка. */}
       <span className="uk-rmk__net-text" aria-hidden="true">
@@ -820,7 +821,8 @@ export function PosAsk({ text, okLabel = tr("kit.confirm"), noLabel = tr("kit.no
 
 /**
  * Подтверждение PIN-кодом в кассе — то же окно, что в документах и настройках (`ConfirmDialog`), поверх окон кассы.
- * Скан бейджа подтверждает сразу; ошибка сервера — в окне, окно остаётся.
+ * Скан бейджа подтверждает сразу; ошибка сервера — в окне, окно остаётся. У продавца подтвердить может старший: его
+ * выбирают из списка (замечание 470).
  */
 export function PosConfirm({
   title,
@@ -841,7 +843,7 @@ export function PosConfirm({
   onClose: () => void;
 }) {
   // PIN-код — одно окно ui-kit везде: касса, документы, цена, настройки (ADR-0036 п. 2, замечание 352).
-  return <ConfirmDialog variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
+  return <ConfirmDialog anyone variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
 }
 
 /** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */

@@ -241,6 +241,17 @@ pub const EVENTS: &[EventDef] = &[
         recipients: Recipients::Roles(&[RoleCode::Owner]),
         channels: [true, true, true],
     },
+    // Сервер на ПК не запустился (ADR-0074): сообщает программа на компьютере.
+    EventDef {
+        code: "system.pc_server",
+        section: Section::System,
+        level: Level::Error,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        channels: [true, true, true],
+    },
     EventDef {
         code: "system.printer",
         section: Section::System,

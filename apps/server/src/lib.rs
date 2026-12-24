@@ -3,6 +3,7 @@
 pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
+pub mod pg_install;
 pub mod seed;
 
 use std::sync::Arc;
@@ -44,6 +45,8 @@ pub fn manifests() -> Vec<Manifest> {
         module_sync::MANIFEST,
         module_notify::MANIFEST,
         module_backup::MANIFEST,
+        module_money::MANIFEST,
+        module_analytics::MANIFEST,
         module_staff::MANIFEST,
         module_search::MANIFEST,
         module_nkt::MANIFEST,
@@ -67,6 +70,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_sales::migrations(),
         module_sync::migrations(),
         module_notify::migrations(),
+        module_money::migrations(),
         module_staff::migrations(),
         module_backup::migrations(),
         module_billing::migrations(),
@@ -196,6 +200,9 @@ fn modules() -> Router<AppState> {
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
     router = module_staff::routes().nest_into(router, "staff");
+    router = module_money::routes().nest_into(router, "money");
+    router = module_analytics::home_routes().nest_into(router, "home");
+    router = module_analytics::routes().nest_into(router, "analytics");
     module_search::routes().nest_into(router, "search")
 }
 

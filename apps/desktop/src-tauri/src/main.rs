@@ -155,6 +155,7 @@ fn main() {
             save_file,
             save_bytes,
             local_server::local_api,
+            local_server::local_retry,
             os_notify::os_notify,
             share::share_pdf,
             share::share_file,
@@ -172,6 +173,7 @@ fn main() {
                 let window = builder.build()?;
                 app_window::restore(&window);
                 keep_on_screen(&window);
+                app_window::fit_to_screen(&window);
                 app_window::restore_state(&window);
                 app_window::remember(&window);
             }

@@ -247,22 +247,26 @@ export function CountStep({
       </StepFoot>
       {picked && (
         <Dialog title={goodsName(picked)} onClose={() => setPicked(null)}>
-          <QtyStepper label={tr("inventory.how_many")} value={qty} onChange={setQty} rules={{ min: 1, max: 9999, decimals: 0 }} onInvalid={setBadQty} />
-          <div className="uk-dialog__actions">
-            <Button variant="secondary" onClick={() => setPicked(null)}>
-              {tr("kit.cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              disabled={badQty}
-              onClick={() => {
-                void run("add", { sku_id: picked.sku_id, qty });
-                setPicked(null);
-              }}
-            >
-              {tr("kit.add_parts")}
-            </Button>
-          </div>
+          {/* Enter в количестве добавляет товар (замечание 467). */}
+          <form
+            className="uk-dialog__form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (badQty) return;
+              void run("add", { sku_id: picked.sku_id, qty });
+              setPicked(null);
+            }}
+          >
+            <QtyStepper label={tr("inventory.how_many")} value={qty} onChange={setQty} rules={{ min: 1, max: 9999, decimals: 0 }} onInvalid={setBadQty} />
+            <div className="uk-dialog__actions">
+              <Button variant="secondary" onClick={() => setPicked(null)}>
+                {tr("kit.cancel")}
+              </Button>
+              <Button type="submit" variant="primary" disabled={badQty}>
+                {tr("kit.add_parts")}
+              </Button>
+            </div>
+          </form>
         </Dialog>
       )}
     </>

@@ -807,11 +807,12 @@ async fn sync_held(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     Ok(())
 }
 
-/// Событие, о котором сообщает программа на компьютере (принтер не отвечает, выгрузка готова) — только эти два.
+/// Событие, о котором сообщает программа на компьютере (принтер не отвечает, выгрузка готова, работа без связи не
+/// запустилась) — только эти три.
 pub async fn client_event(db: &Db, ctx: &Ctx, event: &str, title: &str, sub: &str) -> AppResult<()> {
     let user = ctx.user()?;
     let def = match event {
-        "system.printer" | "system.export_ready" => reg::event(event).ok_or(AppError::NotFound)?,
+        "system.printer" | "system.export_ready" | "system.pc_server" => reg::event(event).ok_or(AppError::NotFound)?,
         _ => {
             return Err(AppError::Validation(i18n::tr("notify-not-from-pc").into()));
         }

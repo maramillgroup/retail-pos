@@ -275,6 +275,12 @@ export async function localApi(failed: (e: unknown) => void): Promise<string | n
   }
 }
 
+/** «Попробовать снова» (ADR-0074): не запустившийся сервер на ПК запускается ещё раз, окно открывается заново. */
+export async function localRetry(): Promise<void> {
+  await app()?.invoke("local_retry");
+  window.location.reload();
+}
+
 /**
  * Системное уведомление Windows / macOS (ADR-0046 п. 7): программа показывает его, только когда окно свёрнуто или
  * скрыто (src-tauri/src/os_notify.rs). В браузере — ничего.

@@ -9,10 +9,11 @@ import { tr } from "../i18n";
 const memory: string[] = [];
 const KEEP = 500;
 
-/** Скрыть похожее на ПДн и секреты (как на сервере): числа из 7+ цифр, e-mail, токены из 24+ знаков. */
+/** Скрыть похожее на ПДн и секреты (как на сервере): числа из 7+ цифр, e-mail, токены из 24+ знаков. Коды ошибок Windows
+ * («0xC0000005») остаются: без них причину не разобрать (ADR-0074). */
 export function maskLog(text: string): string {
   return text
-    .replace(/\+?\d[\d ()-]{5,}\d/g, (m) => (m.replace(/\D/g, "").length >= 7 ? tr("app.journal_number") : m))
+    .replace(/\b0x[0-9A-Fa-f]{1,8}\b|\+?\d[\d ()-]{5,}\d/g, (m) => (!m.startsWith("0x") && m.replace(/\D/g, "").length >= 7 ? tr("app.journal_number") : m))
     .replace(/[^\s"',;=<>]+@[^\s"',;=<>]+\.[^\s"',;=<>]+/g, "[e-mail]")
     .replace(/[A-Za-z0-9_\-./+]{24,}/g, (m) => (m.includes("://") ? m : tr("app.journal_token")));
 }

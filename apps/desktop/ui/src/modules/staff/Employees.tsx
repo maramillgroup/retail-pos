@@ -12,6 +12,7 @@ import {
   SelectBox,
   StatusPill,
   dmy,
+  formatMoney,
   formatPhone,
   localDay,
   plural,
@@ -24,6 +25,7 @@ import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { EmployeePanel } from "./EmployeePanel";
+import { schemeText } from "./payModel";
 import { TempPin } from "./TempPin";
 import { ALL_STAFF, NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, type StaffFilters } from "./model";
 import { tr, trForms } from "../../i18n";
@@ -57,6 +59,8 @@ const COLUMNS: ListColumn<Employee>[] = [
     render: (e) => <StatusPill kind={e.closed_at ? "warn" : e.on_shift ? "ok" : "mute"}>{nowText(e)}</StatusPill>,
   },
   { key: "login", title: tr("staff.last_login"), hideBelow: 900, sortValue: (e) => e.login_at ?? "", text: (e) => loginText(e) },
+  { key: "scheme", title: tr("pay.scheme"), wrap: true, hideBelow: 1100, text: (e) => schemeText(e.scheme) },
+  { key: "due", title: tr("pay.due"), align: "right", sortValue: (e) => e.due ?? 0, text: (e) => (e.due === null ? "—" : formatMoney(e.due)), cell: (e) => (e.due ?? 0) / 100 },
   { key: "whatsapp", off: true, title: "WhatsApp", text: (e) => formatPhone(e.whatsapp) || "—" },
   { key: "birth", off: true, title: tr("staff.birth_date"), sortValue: (e) => e.birth_date ?? "", text: (e) => day(e.birth_date) },
   { key: "hired", off: true, title: tr("staff.works_since"), sortValue: (e) => e.hired_at ?? "", text: (e) => day(e.hired_at) },
@@ -103,7 +107,10 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
   }, [load]);
   useEffect(() => setPage(0), [search, filters]);
 
-  const known = COLUMNS.filter((c) => c.key !== "birth" || me.permissions.includes("staff.personal.view"));
+  const known = COLUMNS.filter((c) => {
+    if (c.key === "birth") return me.permissions.includes("staff.personal.view");
+    return (c.key !== "scheme" && c.key !== "due") || me.permissions.includes("staff.timesheet.view");
+  });
   const { columns, view, saveView, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
 
   const all = data?.rows ?? [];

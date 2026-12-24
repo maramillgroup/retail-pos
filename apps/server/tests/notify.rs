@@ -586,6 +586,15 @@ async fn staff_and_system_events() {
     )
     .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    // Работа без связи не запустилась (ADR-0074) — владельцу и управляющему, продавец видит это у точки связи.
+    let r = post(
+        &app,
+        &seller,
+        "/api/v1/notify/client-events",
+        json!({ "event": "system.pc_server", "title": "Работа без связи не запустилась" }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     let bad = post(
         &app,
         &seller,
@@ -598,6 +607,10 @@ async fn staff_and_system_events() {
     let (_, m) = unread(&app, &manager).await;
     assert_eq!(of(&o, "system.printer").len(), 1);
     assert_eq!(of(&m, "system.printer").len(), 1);
+    assert_eq!(of(&o, "system.pc_server")[0]["level"], "error");
+    assert_eq!(of(&m, "system.pc_server").len(), 1);
+    let (_, items) = unread(&app, &seller).await;
+    assert!(of(&items, "system.pc_server").is_empty());
     assert_eq!(of(&o, "system.export_ready").len(), 0);
     assert_eq!(of(&m, "system.export_ready").len(), 1);
     assert_eq!(of(&m, "system.export_ready")[0]["level"], "info");
@@ -655,7 +668,7 @@ async fn notify_settings_by_role() {
     let own = get(&app, &owner, "/api/v1/notify/settings").await;
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
     assert_eq!(own.body["can_manage"], true);
-    assert_eq!(own.body["events"].as_array().unwrap().len(), 17);
+    assert_eq!(own.body["events"].as_array().unwrap().len(), 18);
     assert!(own.body["roles"].as_array().unwrap().len() >= 3);
     assert_eq!(own.body["mine"]["quiet_from"].as_i64(), Some(22 * 60));
     assert_eq!(own.body["mine"]["quiet_to"].as_i64(), Some(8 * 60));

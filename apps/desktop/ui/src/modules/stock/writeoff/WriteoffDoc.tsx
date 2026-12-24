@@ -30,6 +30,7 @@ import {
 import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
@@ -299,7 +300,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         try {
           b = await api.barcode(session, code);
         } catch {
-          setNote(tr("common.barcode_not_found_search", { q: code }));
+          setNote(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
           return;
         }
         try {
@@ -585,8 +586,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
               {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
           )}
-{/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
-      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>{tr("writeoff.posted_note")}</DoneBanner>}
+      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
+          {tr("writeoff.posted_note")} {can(env, "money.expenses.manage") ? <a href="#/money/expenses">{tr("money.expenses_path")}</a> : tr("money.expenses_path")}.
+        </DoneBanner>}
       {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={tr("common.unposted_by", { replace: shortDateTime(doc.unposted_at).replace(",", tr("common.at_time")) })}>
           {doc.unpost_reason ?? ""}

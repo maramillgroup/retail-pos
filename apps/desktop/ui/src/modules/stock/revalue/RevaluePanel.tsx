@@ -29,6 +29,7 @@ import {
   Pill,
 } from "@retail/ui-kit";
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { reasonTitle } from "../pages/WriteoffList";
@@ -238,7 +239,7 @@ export function RevaluePanel({
     try {
       b = await api.barcode(session, code);
     } catch {
-      return setError(tr("common.barcode_not_found_search", { q: code }));
+      return setError(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
     }
     if (product) {
       if (b.product_id !== product.product_id) setError(tr("common.other_product_scanned"));

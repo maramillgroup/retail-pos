@@ -2,6 +2,7 @@
 
 export type EmployeeChange = { 
 /**
- * `first_name`, `last_name`, `phone`, `role`, `position`, `whatsapp`, `hired_at`, `note`, `discount`, `personal`.
+ * `first_name`, `last_name`, `phone`, `role`, `position`, `whatsapp`, `hired_at`, `note`, `discount`, `personal`;
+ * зарплата — `valid_from`, `day`, `work`, `amount`.
  */
 field: string, old: string | null, new: string | null, };

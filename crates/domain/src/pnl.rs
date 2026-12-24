@@ -15,6 +15,8 @@ pub struct PeriodTotals {
     pub returns_cost: Money,
     /// Доля доставки на уже проданные единицы (ТЗ 7.3) — в себестоимость продаж месяца расхода.
     pub delivery_to_cogs: Money,
+    /// Выручка за товар без закупочной цены: себестоимость «не известна», в прибыль не входит (ADR-0028 п. 4).
+    pub without_cost: Money,
     /// Σ расходов без привязки к приходу, кроме списаний.
     pub expenses: Money,
     /// Σ себестоимости проведённых списаний, включая недостачи.
@@ -30,6 +32,7 @@ impl PeriodTotals {
             sales_cost: z,
             returns_cost: z,
             delivery_to_cogs: z,
+            without_cost: z,
             expenses: z,
             writeoffs: z,
         }
@@ -65,8 +68,9 @@ pub fn compute(t: &PeriodTotals) -> Result<Pnl, MoneyError> {
         .sales_cost
         .checked_sub(t.returns_cost)?
         .checked_add(t.delivery_to_cogs)?;
-    let gross_profit = revenue.checked_sub(cogs)?;
-    let gross_margin_bp = margin_bp(revenue, cogs)?;
+    let costs = cogs.checked_add(t.without_cost)?;
+    let gross_profit = revenue.checked_sub(costs)?;
+    let gross_margin_bp = margin_bp(revenue, costs)?;
     let net_profit = gross_profit.checked_sub(t.expenses)?.checked_sub(t.writeoffs)?;
     Ok(Pnl {
         revenue,
@@ -88,5 +92,20 @@ mod tests {
         let p = compute(&PeriodTotals::zero(Currency::KZT)).unwrap();
         assert_eq!(p.gross_margin_bp, None);
         assert!(p.net_profit.is_zero());
+    }
+
+    /// Продано на 50 000 ₸, из них 20 000 ₸ — без закупочной цены; себестоимость остального 18 000 ₸.
+    #[test]
+    fn goods_without_cost_give_no_profit() {
+        let m = |v| Money::new(v, Currency::KZT);
+        let p = compute(&PeriodTotals {
+            sales: m(5_000_000),
+            sales_cost: m(1_800_000),
+            without_cost: m(2_000_000),
+            ..PeriodTotals::zero(Currency::KZT)
+        })
+        .unwrap();
+        assert_eq!((p.revenue, p.gross_profit), (m(5_000_000), m(1_200_000)));
+        assert_eq!(p.gross_margin_bp, Some(2_400));
     }
 }
