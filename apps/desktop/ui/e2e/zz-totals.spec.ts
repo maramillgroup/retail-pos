@@ -95,7 +95,7 @@ test("продажа — на «Главной», в «Аналитике» и �
     await expect(abc).toContainText(item.name);
     await tabs.getByRole("link", { name: "Склад" }).click();
     await expect(card(page, "Показатели", "В закупочных ценах")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Сколько денег лежит в товаре по сроку хранения" })).toContainText("больше 90 дней");
+    await expect(page.getByRole("list", { name: "Стоимость товара по сроку хранения" })).toContainText("больше 90 дней");
     await tabs.getByRole("link", { name: "Размеры" }).click();
     await expect(page.getByRole("region", { name: "Размеры заканчиваются" })).toBeVisible();
     await tabs.getByRole("link", { name: "Продавцы" }).click();

@@ -1382,8 +1382,8 @@ function ChartsDemo() {
         <ChartCard title="По категориям">
           <ShareBars label="По категориям" items={[{ key: "1", label: "Ботильоны", value: "890 000 ₸", percent: 100 }, { key: "2", label: "Сайт", value: "7 %", percent: 7, alt: true }]} />
         </ChartCard>
-        <ChartCard title="Когда покупают">
-          <HeatMap caption="Когда покупают" head={["10", "11", "12", "13", "14"]} rows={[{ key: "1", label: "Пн", cells: [0, 1, 2, 3, 4].map((level) => ({ level, text: `насыщенность ${level}` })) }]} />
+        <ChartCard title="Продажи по дням и часам">
+          <HeatMap caption="Продажи по дням и часам" head={["10", "11", "12", "13", "14"]} rows={[{ key: "1", label: "Пн", cells: [0, 1, 2, 3, 4].map((level) => ({ level, text: `насыщенность ${level}` })) }]} />
         </ChartCard>
         <ChartCard title="Размеры">
           <SizeTiles label="Размеры" items={[1, 2, 3, 4].map((level) => ({ key: String(level), title: String(35 + level), lines: [`продано ${level * 10}`, "осталось 4"], level }))} />
