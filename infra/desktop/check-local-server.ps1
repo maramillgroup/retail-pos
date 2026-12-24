@@ -32,7 +32,7 @@ function Start-Once([string]$what) {
         $r = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/api/v1/core/health"
         if ($r.StatusCode -ne 200) { throw "${what}: сервер ПК не отвечает" }
         # Откуда загружена Runtime: только из папки PostgreSQL внутри папки данных.
-        $own = (Get-Item (Join-Path $Data "pg-bin")).FullName
+        $own = Join-Path (Get-Item $Data).FullName "pg-bin"
         $found = @{}
         foreach ($pg in Get-Process postgres | Where-Object { $_.Path -and $_.Path.StartsWith($own, "OrdinalIgnoreCase") }) {
             foreach ($m in $pg.Modules | Where-Object { $_.ModuleName -match "^(msvcp|vcruntime|concrt)\d" }) { # msvcp_win.dll — часть самой Windows
