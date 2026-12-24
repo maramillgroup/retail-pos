@@ -9,7 +9,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::tables;
+use crate::{data, tables};
 
 /// Изменений в одной выдаче; сверх этого — строки, на которые они ссылаются.
 pub const PAGE: i64 = 500;
@@ -96,10 +96,11 @@ async fn read(conn: &mut PgConnection, t: &str, keys: &[Value]) -> AppResult<Vec
 
 /// Изменения после `after`, сделанные не на этом компьютере. Вместе со строкой уходят строки, на которые она ссылается,
 /// если компьютер их ещё не получал: без них строка не ляжет в его базу.
-pub async fn pull(db: &Db, ctx: &Ctx, after: i64) -> AppResult<Pull> {
+pub async fn pull(db: &Db, ctx: &Ctx, after: i64, epoch: Option<Uuid>) -> AppResult<Pull> {
     let d = ctx.device()?;
     let top = number(db, d.tenant_id).await?;
-    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let mut tx = db.tenant_snapshot(d.tenant_id).await?;
+    data::check_epoch(&mut tx, d.tenant_id, epoch).await?;
     let page = sqlx::query(
         "SELECT tbl, pk, seq FROM sync_feed
          WHERE tenant_id = $1 AND seq > $2 AND seq <= $3 AND device_id IS DISTINCT FROM $4 ORDER BY seq LIMIT $5",

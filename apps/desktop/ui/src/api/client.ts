@@ -6,6 +6,13 @@ import type { NumberSettings } from "./generated/NumberSettings";
 import type { OutputInput } from "./generated/OutputInput";
 import type { PrintSettings } from "./generated/PrintSettings";
 import type { ReceiptSettings } from "./generated/ReceiptSettings";
+import type { BackupBlocker } from "./generated/BackupBlocker";
+import type { BackupList } from "./generated/BackupList";
+import type { BackupView } from "./generated/BackupView";
+import type { CompanyDetails } from "./generated/CompanyDetails";
+import type { RemoveLineInput } from "./generated/RemoveLineInput";
+import type { RestoreInput } from "./generated/RestoreInput";
+import type { SecuritySettings } from "./generated/SecuritySettings";
 import type { CompanyInput } from "./generated/CompanyInput";
 import type { CompanyView } from "./generated/CompanyView";
 import type { SupportInfo } from "./generated/SupportInfo";
@@ -161,7 +168,7 @@ import type { InventoryTurn } from "./generated/InventoryTurn";
 import type { InventoryView } from "./generated/InventoryView";
 import { lang, tr } from "../i18n";
 
-export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   SearchHit,
   SearchResult,
@@ -392,7 +399,34 @@ const lastGet = new Map<string, unknown>();
 const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ?? ""} ${path}`;
 const basePath = (path: string) => `${path.split("?")[0]}?*`;
 
+/** Запрос с файлом в теле или в ответе: копии магазина и выгрузка в Excel. */
+async function transfer(path: string, session: string, body: BodyInit, type: string): Promise<Response> {
+  let resp: Response;
+  try {
+    resp = await fetch(`${base}/api/v1${path}`, { method: "POST", headers: { "accept-language": lang(), authorization: `Bearer ${session}`, "content-type": type }, body });
+  } catch {
+    markOffline();
+    throw new RequestError(0, "offline", tr("app.offline_check_internet"));
+  }
+  markOnline();
+  if (resp.ok) return resp;
+  const e = (await resp.json().catch(() => ({}))) as Partial<ApiError>;
+  journal("api", `POST ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
+  throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
+}
+
+const fileOf = async (path: string, session: string, confirmation: Confirmation) =>
+  new Uint8Array(await (await transfer(path, session, JSON.stringify({ confirmation }), "application/json")).arrayBuffer());
+
 export const api = {
+  /** Резервные копии магазина и выгрузка (ADR-0068). */
+  backups: (session: string) => request<BackupList>("GET", "/backup/list", { session }),
+  createBackup: (session: string) => request<BackupView>("POST", "/backup/create", { session }, {}),
+  uploadBackup: async (session: string, file: File) => (await (await transfer("/backup/upload", session, file, "application/octet-stream")).json()) as BackupView,
+  downloadBackup: (session: string, id: string, by: Confirmation) => fileOf(`/backup/${id}/download`, session, by),
+  restoreReady: (session: string) => request<BackupBlocker[]>("GET", "/backup/ready", { session }),
+  restoreBackup: (session: string, id: string, input: RestoreInput) => request<unknown>("POST", `/backup/${id}/restore`, { session }, input),
+  exportAll: (session: string, by: Confirmation) => fileOf("/backup/export", session, by),
   // Регистрация — всегда на сервере учёта: компьютер связывает с магазином он (ADR-0044 п. 1).
   registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req, API_BASE),
   /** Связать базу ПК с сервером учёта: начальная копия данных магазина. */
@@ -499,6 +533,10 @@ export const api = {
   savePrintSettings: (session: string, p: PrintSettings) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
   /** Печать, файл, «Поделиться» — в журнал действий (ТЗ 10.1). */
   output: (session: string, o: OutputInput) => request<undefined>("POST", "/core/output", { session }, o),
+  security: (session: string) => request<SecuritySettings>("GET", "/auth/security", { session }),
+  saveSecurity: (session: string, s: SecuritySettings) => request<SecuritySettings>("POST", "/auth/security", { session }, s),
+  companyDetails: (session: string) => request<CompanyDetails>("GET", "/core/company/details", { session }),
+  saveCompanyDetails: (session: string, d: CompanyDetails) => request<CompanyDetails>("POST", "/core/company/details", { session }, d),
   company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
   saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
@@ -551,8 +589,10 @@ export const api = {
   },
   // Касса (ADR-0038, ADR-0041) — расчёты и проверки на сервере.
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
-  openShift: (session: string, cashStart: number, staff: Confirmation[] = []) =>
-    request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff }),
+  openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
+    request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
+  /** «Удаление товара из чека» с подтверждением — в журнал (ADR-0068). */
+  removeLine: (session: string, body: RemoveLineInput) => request<undefined>("POST", "/pos/removed-lines", { session }, body),
   /** Кто это — бейдж или PIN сотрудника → имя; ничего не меняет (ADR-0041). */
   identifyStaff: (session: string, confirmation: Confirmation) => request<StaffPerson>("POST", "/pos/staff/identify", { session }, { confirmation }),
   shiftReport: (session: string, typed: { counted?: number | null; z_sum?: number | null } = {}) => {

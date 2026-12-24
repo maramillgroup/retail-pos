@@ -46,6 +46,19 @@ impl Db {
         Ok(tx)
     }
 
+    /// То же, но все запросы видят базу на один момент и ничего не меняют: копия данных магазина.
+    pub async fn tenant_snapshot(&self, tenant_id: Uuid) -> AppResult<Transaction<'static, Postgres>> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+            .bind(tenant_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        Ok(tx)
+    }
+
     /// Транзакция без магазина: строки магазинов в ней не видны.
     /// Только для служебных функций входа (SECURITY DEFINER) и глобальных справочников.
     pub async fn system_tx(&self) -> AppResult<Transaction<'static, Postgres>> {

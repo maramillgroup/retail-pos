@@ -72,6 +72,11 @@ impl SessionKeys {
         Ok(claims)
     }
 
+    /// Отдельный ключ для другой цели: по нему нельзя узнать ключ сессий.
+    pub fn derive(&self, purpose: &str) -> Result<Vec<u8>, AppError> {
+        self.sign(format!("derive:{purpose}").as_bytes())
+    }
+
     fn sign(&self, data: &[u8]) -> Result<Vec<u8>, AppError> {
         let mut mac = HmacSha256::new_from_slice(&self.secret).map_err(|e| AppError::Internal(e.to_string()))?;
         mac.update(data);

@@ -103,9 +103,10 @@ impl Upstream for TestUpstream {
             Ok(serde_json::from_value(self.send("POST", "/api/v1/sync/push", Some(body)).await?).unwrap())
         })
     }
-    fn pull(&self, after: i64) -> BoxFuture<'_, AppResult<Pull>> {
+    fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>> {
         Box::pin(async move {
-            let path = format!("/api/v1/sync/pull?after={after}");
+            let epoch = epoch.map(|e| format!("&epoch={e}")).unwrap_or_default();
+            let path = format!("/api/v1/sync/pull?after={after}{epoch}");
             Ok(serde_json::from_value(self.send("GET", &path, None).await?).unwrap())
         })
     }
@@ -463,6 +464,7 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     // Без дублей: тот же пакет второй раз не применяется; те же строки новым пакетом ничего не меняют.
     let again: Vec<contracts::sync::SyncRow> = Vec::new();
     let dup = PushInput {
+        epoch: None,
         sent_at: None,
         pulled: None,
         batch_id: Uuid::now_v7(),
@@ -473,6 +475,7 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     assert!(!first.duplicate && second.duplicate);
     let snapshot_rows = up.snapshot().await.unwrap();
     let replay = PushInput {
+        epoch: None,
         sent_at: None,
         pulled: None,
         batch_id: Uuid::now_v7(),
@@ -500,6 +503,7 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
 
     // Чужой магазин в пакете — отказ, ничего не применено.
     let foreign = PushInput {
+        epoch: None,
         sent_at: None,
         pulled: None,
         batch_id: Uuid::now_v7(),
@@ -812,7 +816,11 @@ async fn offline_test_sends_nothing_until_switched_off() {
     )
     .await;
     assert_ne!(again.status, StatusCode::OK);
-    local::spawn_pusher(local_db.owner.clone(), net.clone());
+    local::spawn_pusher(
+        local_db.owner.clone(),
+        net.clone(),
+        Arc::new(|| Box::pin(async { Ok(()) })),
+    );
     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     assert_eq!(hits.load(Ordering::SeqCst), before, "запрос ушёл на сервер");
     let st = local::status(&local_db.owner).await.unwrap();
