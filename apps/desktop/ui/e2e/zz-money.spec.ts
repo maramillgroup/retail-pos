@@ -65,7 +65,7 @@ test("расход: ошибки у полей, запись, исправлен
   await page.getByPlaceholder("Поиск расхода: статья, комментарий").fill("");
   await page.getByRole("link", { name: "Прибыль", exact: true }).click();
   const profit = page.getByRole("table", { name: "Прибыль и убытки" });
-  await expect(profit).toContainText("Чистая прибыль");
+  for (const line of ["Чистая прибыль от выручки", "Чеков", "Средний чек", "Скидки в чеках"]) await expect(profit.getByRole("row", { name: line })).toBeVisible();
   await profit.getByRole("link", { name: "Реклама" }).click();
   await expect(row).toBeVisible();
 

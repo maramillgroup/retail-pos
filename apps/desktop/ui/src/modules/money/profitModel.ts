@@ -20,6 +20,8 @@ export function profitLines(months: ProfitMonth[], one: string | null): ProfitLi
     const amounts = months.map(of);
     return { key, title, amounts, texts: amounts.map((n) => (n ? formatMoney(n) : "—")), href, strong };
   };
+  // Нет чеков или скидок (и месяц, закрытый прежней версией) — прочерк.
+  const plain = (key: string, title: string, of: (m: ProfitMonth) => string | null): ProfitLine => ({ key, title, amounts: null, texts: months.map((m) => of(m) ?? "—"), href: null });
   const categories = new Map(months.flatMap((m) => m.expenses.map((e) => [e.category_id, e.name] as const)));
   const expenses = (id: string) => `#/money/expenses?${new URLSearchParams({ category: id, ...(one ? { month: one } : {}) }).toString()}`;
   return [
@@ -29,15 +31,13 @@ export function profitLines(months: ProfitMonth[], one: string | null): ProfitLi
     money("cogs", tr("money.cogs"), (m) => -m.cogs),
     ...(months.some((m) => m.without_cost) ? [money("without_cost", tr("money.without_cost"), (m) => -m.without_cost)] : []),
     money("gross", tr("money.gross"), (m) => m.gross, null, true),
-    {
-      key: "margin",
-      title: tr("money.margin"),
-      amounts: null,
-      texts: months.map((m) => (m.gross_margin_bp === null ? "—" : formatPercentBp(m.gross_margin_bp))),
-      href: null,
-    },
+    plain("margin", tr("money.margin"), (m) => (m.gross_margin_bp === null ? null : formatPercentBp(m.gross_margin_bp))),
     ...[...categories].map(([id, name]) => money(id, name, (m) => -(m.expenses.find((e) => e.category_id === id)?.amount ?? 0), expenses(id))),
     money("writeoffs", tr("money.writeoffs"), (m) => -m.writeoffs, "#/stock/writeoffs"),
     money("net", tr("money.net"), (m) => m.net, null, true),
+    plain("net_margin", tr("money.net_margin"), (m) => (m.net_margin_bp === null ? null : formatPercentBp(m.net_margin_bp))),
+    plain("checks", tr("money.checks_count"), (m) => (m.checks ? String(m.checks) : null)),
+    plain("avg_check", tr("money.avg_check"), (m) => (m.avg_check === null ? null : formatMoney(m.avg_check))),
+    plain("discounts", tr("money.discounts_given"), (m) => (m.discounts ? formatMoney(m.discounts) : null)),
   ];
 }

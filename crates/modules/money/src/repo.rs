@@ -343,6 +343,19 @@ pub async fn checks(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> A
     .await?)
 }
 
+/// Чеков продажи за месяц и скидки в них.
+pub async fn sale_checks(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<(i64, i64)> {
+    Ok(sqlx::query_as(
+        "SELECT count(*), coalesce(sum(c.discount_total), 0)::bigint FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id
+         WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held' AND c.at >= $2::timestamp AT TIME ZONE t.timezone
+           AND c.at < ($2::date + interval '1 month') AT TIME ZONE t.timezone",
+    )
+    .bind(store)
+    .bind(month)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Выручка месяца за пары из партий «закупка не указана» (ADR-0028 п. 4), возвраты — с минусом.
 pub async fn without_cost(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<i64> {
     Ok(sqlx::query_scalar(

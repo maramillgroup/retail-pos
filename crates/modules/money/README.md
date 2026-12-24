@@ -6,7 +6,7 @@
 | Маршрут `/api/v1/money` | Право | Подтверждение |
 | --- | --- | --- |
 | `GET /expenses`, `/expenses/{id}`, `/expenses/receipts` | `money.expenses.manage` | — |
-| `POST /expenses`, `/expenses/{id}`, `/expenses/{id}/delete` | `money.expenses.manage` | PIN — когда меняются деньги в кассе |
+| `POST /expenses`, `/expenses/{id}`, `/expenses/{id}/delete` | `money.expenses.manage` | PIN — когда меняются деньги в кассе; расход из закрытой смены — только владелец, всегда с PIN |
 | `POST /expense-plans/skip`, `/expense-plans/{id}/stop` | `money.expenses.manage` | — |
 | `POST /expense-categories`, `/expense-categories/{id}` | `money.expenses.manage` | — |
 | `GET /profit` | `money.profit.view` | — |

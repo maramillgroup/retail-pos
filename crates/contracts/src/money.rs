@@ -116,6 +116,8 @@ pub struct ExpenseEvent {
     /// `create` / `update` / `delete`.
     pub action: String,
     pub author: Option<String>,
+    /// Исправлен после закрытия смены, из которой взяли деньги.
+    pub after_shift: bool,
     pub changes: Vec<ExpenseChange>,
 }
 
@@ -135,6 +137,8 @@ pub struct ExpenseView {
     pub version: i32,
     /// Почему расход нельзя изменить или удалить; пусто — можно.
     pub locked: Option<String>,
+    /// Деньги взяты из уже закрытой смены: владелец исправит, итоги смены не изменятся.
+    pub after_shift: bool,
     pub history: Vec<ExpenseEvent>,
 }
 
@@ -239,6 +243,17 @@ pub struct ProfitMonth {
     pub net: i64,
     #[ts(type = "number | null")]
     pub net_margin_bp: Option<i64>,
+    /// Чеков продажи и скидки в них.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub checks: i64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub discounts: i64,
+    /// Выручка на один чек (ТЗ §7.4); пусто — чеков нет.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub avg_check: Option<i64>,
     /// Когда закрыт (RFC 3339); пусто — открыт.
     pub closed_at: Option<String>,
 }

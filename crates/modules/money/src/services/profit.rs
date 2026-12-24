@@ -77,7 +77,24 @@ pub(crate) async fn month(conn: &mut PgConnection, store: Uuid, m: NaiveDate) ->
         writeoffs,
         expenses,
     };
-    build(month_text(m), parts)
+    let (n, discounts) = r::sale_checks(conn, store, m).await?;
+    with_checks(build(month_text(m), parts)?, n, discounts)
+}
+
+/// Число чеков, средний чек (выручка на чек) и скидки — рядом с прибылью (вопрос 166).
+fn with_checks(mut v: ProfitMonth, checks: i64, discounts: i64) -> AppResult<ProfitMonth> {
+    v.checks = checks;
+    v.discounts = discounts;
+    v.avg_check = match checks {
+        0 => None,
+        n => Some(
+            Money::new(v.revenue, Currency::KZT)
+                .mul_div_round(1, n)
+                .map_err(money_err)?
+                .amount(),
+        ),
+    };
+    Ok(v)
 }
 
 struct Parts {
@@ -117,6 +134,9 @@ fn build(month: String, p: Parts) -> AppResult<ProfitMonth> {
         writeoffs: p.writeoffs,
         net: x.net_profit.amount(),
         net_margin_bp: share_bp(x.net_profit.amount(), x.revenue.amount(), cur)?,
+        checks: 0,
+        discounts: 0,
+        avg_check: None,
         closed_at: None,
     })
 }
@@ -128,7 +148,7 @@ fn total(months: &[ProfitMonth]) -> AppResult<ProfitMonth> {
     for e in months.iter().flat_map(|m| &m.expenses) {
         *expenses.entry((e.name.clone(), e.category_id)).or_default() += e.amount;
     }
-    build(
+    let v = build(
         String::new(),
         Parts {
             sales: sum(|m| m.sales),
@@ -145,7 +165,8 @@ fn total(months: &[ProfitMonth]) -> AppResult<ProfitMonth> {
                 })
                 .collect(),
         },
-    )
+    )?;
+    with_checks(v, sum(|m| m.checks), sum(|m| m.discounts))
 }
 
 struct Book {

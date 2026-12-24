@@ -200,7 +200,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
           {ask && closing && (
             <ConfirmDialog
               title={tr(ask === "close" ? "money.close_question" : "money.reopen_question", { month: monthTitle(closing) })}
-              text={tr(ask === "close" ? "money.close_text" : "money.reopen_text")}
+              text={tr(ask === "close" ? "money.close_text" : "money.reopen_text", { month: monthTitle(closing) })}
               okLabel={tr(ask === "close" ? "money.close_month" : "money.reopen_month")}
               reasonLabel={ask === "reopen" ? tr("kit.reason") : undefined}
               danger={ask === "reopen"}

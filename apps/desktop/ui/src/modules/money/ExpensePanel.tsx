@@ -42,7 +42,8 @@ function changeText(e: ExpenseEvent): string {
     if (field === "receipt") return tr("money.receipt_no", { number: v });
     return field === "photo" ? tr("common.photo") : v;
   };
-  return e.changes.map((c) => `${FIELDS[c.field] ?? c.field}: ${show(c.field, c.old)} → ${show(c.field, c.new)}`).join("; ");
+  const text = e.changes.map((c) => `${FIELDS[c.field] ?? c.field}: ${show(c.field, c.old)} → ${show(c.field, c.new)}`).join("; ");
+  return e.after_shift ? `${tr("money.after_shift_event")}: ${text}` : text;
 }
 
 /**
@@ -193,6 +194,7 @@ export function ExpensePanel({
       remove={saved && !view ? { label: tr("common.delete"), onClick: () => setAsk("delete") } : undefined}
     >
       {saved?.locked && <Banner kind="info">{saved.locked}</Banner>}
+      {saved?.after_shift && <Banner kind="info">{tr("money.after_shift")}</Banner>}
       <PanelRow label={tr("money.category")} required error={errors.category}>
         {(fid) => (
           <PickList
@@ -231,7 +233,7 @@ export function ExpensePanel({
       <PanelRow label={tr("money.for_month")} hint={tr("money.for_month_hint")}>
         {(fid) => <PickList id={fid} label={tr("money.for_month")} value={month} options={months} disabled={view} onChange={(v) => set({ month: v })} />}
       </PanelRow>
-      <PanelRow label={tr("money.paid_from")} required error={errors.method} hint={form.method === "cash" ? tr("money.cash_hint") : null}>
+      <PanelRow label={tr("money.paid_from")} required error={errors.method} hint={form.method === "cash" && !saved?.after_shift ? tr("money.cash_hint") : null}>
         {(fid) => <PickList id={fid} label={tr("money.paid_from")} value={form.method} options={METHODS} invalid={Boolean(errors.method)} disabled={view} onChange={(v) => set({ method: v })} />}
       </PanelRow>
       {delivery && (
@@ -280,8 +282,8 @@ export function ExpensePanel({
       {ask === "save" && (
         <ConfirmDialog
           anyone
-          title={tr("money.cash_question")}
-          text={tr("money.cash_question_text")}
+          title={tr(saved?.after_shift ? "money.after_shift_question" : "money.cash_question")}
+          text={tr(saved?.after_shift ? "money.after_shift_text" : "money.cash_question_text")}
           okLabel={tr("kit.save")}
           danger={false}
           onConfirm={async (by) => save(by)}
@@ -292,7 +294,7 @@ export function ExpensePanel({
         <ConfirmDialog
           anyone
           title={tr("money.delete_question")}
-          text={saved.row.method === "cash" ? tr("money.delete_cash_text") : `${saved.row.category} · ${formatMoney(saved.row.amount)}`}
+          text={saved.after_shift ? tr("money.after_shift_text") : saved.row.method === "cash" ? tr("money.delete_cash_text") : `${saved.row.category} · ${formatMoney(saved.row.amount)}`}
           okLabel={tr("common.delete")}
           pin={saved.row.method === "cash"}
           onConfirm={async (by) => {
