@@ -334,6 +334,15 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // «По одной на размер» — без повторов; обратно — по количеству в документе.
     await labels.getByRole("radio", { name: "По одной на размер" }).click();
     await expect(labels).toContainText("К печати: 2 этикетки");
+    // 472: количество меняют у каждого размера, вплоть до одной этикетки на весь товар; ноль — не печатать.
+    const sizes = labels.getByRole("group", { name: "Количество по размерам" });
+    await sizes.getByRole("button", { name: "Меньше" }).first().click();
+    await expect(labels).toContainText("К печати: 1 этикетка");
+    await sizes.getByRole("textbox").first().fill("12,5");
+    await expect(labels.getByRole("button", { name: "Печать", exact: true })).toBeDisabled();
+    await sizes.getByRole("textbox").first().fill("3");
+    await expect(labels).toContainText("К печати: 4 этикетки");
+    await expect(labels.locator(".uk-lbl")).toHaveCount(4);
     await labels.getByRole("radio", { name: "По количеству в документе" }).click();
     await shots(page, "09-labels");
     expect((await printHtml(page)).match(/class="uk-lbl /g)).toHaveLength(5);
@@ -1125,7 +1134,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // Не подходящий к бумаге вид выбрать нельзя; принтера, бумаги и имени файла в окне нет — они в настройках.
     await openOn("58x40", "Классика");
     await expect(dialog.getByRole("radio", { name: /^Образец на витрину/ })).toBeDisabled();
-    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    // Полей ввода, кроме количества у размеров (472), в окне нет.
+    const qty = dialog.getByRole("group", { name: "Количество по размерам" }).getByRole("textbox");
+    await expect(dialog.getByRole("textbox")).toHaveCount(await qty.count());
     const code = (await dialog.locator(".uk-lbl__digits").first().innerText()).replace(/\D/g, "");
     expect(code).toMatch(/^\d{13}$/);
     await shots(page, "17a-labels-kinds");
@@ -1416,6 +1427,14 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // Печать этикеток из карточки — по одной на размер в наличии (36, 38, 39).
     const labels = await openLabels(page);
     await expect(labels.locator(".uk-lbl")).toHaveCount(3);
+    await expect(labels).toContainText("К печати: 3 этикетки");
+    // 472: из карточки — тоже: по остатку, по одной на размер или своё число у размера.
+    await expect(labels.getByRole("radio", { name: "По остатку" })).toBeChecked();
+    const more = labels.getByRole("group", { name: "Количество по размерам" }).getByRole("button", { name: "Больше" });
+    await expect(more).toHaveCount(3);
+    await more.first().click();
+    await expect(labels).toContainText("К печати: 4 этикетки");
+    await labels.getByRole("radio", { name: "По остатку" }).click();
     await expect(labels).toContainText("К печати: 3 этикетки");
     await shots(page, "19c-product-labels");
     await page.keyboard.press("Escape");

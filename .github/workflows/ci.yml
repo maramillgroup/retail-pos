@@ -53,20 +53,12 @@ jobs:
   server-test:
     name: Сервер — тесты и покрытие domain
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_OWNER_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/postgres
       TEST_APP_DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
       - name: Роли PostgreSQL (infra/db/roles.sql)
         env:
           PGPASSWORD: postgres
@@ -112,15 +104,6 @@ jobs:
   e2e:
     name: Сквозные тесты — действия, без снимков (Playwright)
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       MIGRATE_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/retail_e2e
       DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_e2e
@@ -131,6 +114,7 @@ jobs:
       VITE_API_BASE: http://127.0.0.1:8080
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
 
       - name: База и роли
         env:

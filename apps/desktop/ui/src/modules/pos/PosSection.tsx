@@ -11,6 +11,7 @@ import {
   PosCard,
   PosChoice,
   PosConfirm,
+  latinText,
   PosError,
   PosDateField,
   PosField,
@@ -89,6 +90,7 @@ import {
   type StaffPerson,
   type StockProduct,
 } from "../../api/client";
+import { isPlaceLabel, noBarcodeText } from "../../app/scan";
 import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
@@ -644,7 +646,7 @@ function Sale({
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
       // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
-      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: tr("pos.barcode_missing", { code }), until: "action" });
+      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: noBarcodeText(code, tr("pos.barcode_missing", { code })), until: "action" });
     }
   };
   // «Штрихкод не найден» — до следующего действия (замечание 387).
@@ -782,7 +784,9 @@ function Sale({
     const t = q.trim();
     // Пустое поле — Enter оплачивает (ADR-0041).
     if (!t) return payNow();
-    if (/^\d{6,}$/.test(t) || BADGE.test(t.toUpperCase())) return void scan(t);
+    // Сканер в русской раскладке набирает бейдж и метку места русскими буквами (замечание 468).
+    const latin = latinText(t);
+    if (/^\d{6,}$/.test(t) || BADGE.test(latin.toUpperCase()) || (found.length === 0 && isPlaceLabel(t))) return void scan(latin);
     const only = found.length === 1 ? found[0].skus.filter((s) => s.qty > 0) : [];
     if (only.length === 1) add(only[0].sku_id, `${found[0].name} · ${only[0].size_label ?? "—"}`);
   };

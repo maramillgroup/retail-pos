@@ -13,6 +13,7 @@ export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
+export { latinText } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
 export { TopBarSearch, type SearchRow, type SearchSection } from "./topsearch";

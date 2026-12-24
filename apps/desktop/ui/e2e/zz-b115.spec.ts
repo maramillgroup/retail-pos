@@ -3,7 +3,7 @@ import { apiAs, closeShift, docMenu, pick, resetViews, typePin } from "./helpers
 import { readSeed } from "./seed";
 
 /**
- * Замечания к b1.15 (проверка на ноутбуке с Windows): 449, 461–471. Экран 1366×768 с заголовком окна и панелью задач —
+ * Замечания к b1.15 (проверка на ноутбуке с Windows): 449, 461–471, 475. Экран 1366×768 с заголовком окна и панелью задач —
  * на страницу остаётся 1366×697.
  */
 const seed = readSeed();
@@ -325,5 +325,23 @@ test("463: наименьшее окно кассы — под «Оплатит�
   await grid.evaluate((g) => g.scrollTo(0, g.scrollHeight));
   await expect.poll(gap).toBe(0);
   await page.setViewportSize(LAPTOP);
+  if (opened) await closeShift(page);
+});
+
+test("475: бейдж в русской раскладке — вход и продавец в кассе", async ({ page }) => {
+  // Настоящий сканер шлёт клавиши, а буквы даёт раскладка Windows.
+  const badge = seed.users["Дарья"].badge;
+  const chars = [...badge];
+  const typed = chars.map((c) => (/[A-Z]/.test(c) ? "ФИСВУАПРШОЛДЬТЩЗЙКЫЕГМЦЧНЯ"[c.charCodeAt(0) - 65] : c)).join("");
+  await register(page);
+  await scanKeys(page, typed, chars.map((c) => (/[A-Z]/.test(c) ? `Key${c}` : `Digit${c}`)));
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+
+  const opened = await till(page);
+  const scan = page.getByLabel("Сканер или поиск товара");
+  await scan.fill(typed);
+  await scan.press("Enter");
+  await expect(page.getByText(/^Продавец: Дарья/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Продавец", exact: true })).toContainText("Дарья");
   if (opened) await closeShift(page);
 });
