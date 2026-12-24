@@ -8,6 +8,7 @@ use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::Value;
 use sqlx::Row;
 
+use crate::data;
 use crate::tables::{self, Shape};
 
 /// Не больше строк в одном пакете: пакет применяется одной транзакцией.
@@ -38,6 +39,8 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
             duplicate: true,
         });
     }
+    data::lock(&mut tx, d.tenant_id, false).await?;
+    data::check_epoch(&mut tx, d.tenant_id, input.epoch).await?;
     let mut shapes: HashMap<String, Shape> = HashMap::new();
     for r in &input.rows {
         if !tables::PUSHED.contains(&r.tbl.as_str()) {
@@ -78,16 +81,11 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
 /// Начальная копия для базы ПК: все строки магазина из копируемых таблиц (строки других магазинов скрывает RLS).
 pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
     let d = ctx.device()?;
-    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let mut tx = db.tenant_snapshot(d.tenant_id).await?;
+    let epoch = data::epoch(&mut tx, d.tenant_id).await?;
     let mut out = Vec::new();
     for t in tables::PUSHED.iter().chain(tables::SNAPSHOT_ONLY) {
-        let tq = tables::quote(t);
-        let sql = if *t == "tenants" {
-            format!("SELECT to_jsonb(x) AS r FROM {tq} x WHERE x.id = $1")
-        } else {
-            format!("SELECT to_jsonb(x) AS r FROM {tq} x WHERE x.tenant_id = $1")
-        };
-        let rows: Vec<Value> = sqlx::query(&sql)
+        let rows: Vec<Value> = sqlx::query(&data::select_rows(t))
             .bind(d.tenant_id)
             .fetch_all(&mut *tx)
             .await?
@@ -104,6 +102,7 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
         tenant_id: d.tenant_id,
         device_id: d.device_id,
         tables: out,
+        epoch,
     })
 }
 
@@ -111,6 +110,7 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
 pub async fn presence(db: &Db, ctx: &Ctx, input: &PresenceInput) -> AppResult<Vec<Presence>> {
     let d = ctx.device()?;
     let mut tx = db.tenant_tx(d.tenant_id).await?;
+    data::check_epoch(&mut tx, d.tenant_id, input.epoch).await?;
     let name: String = sqlx::query_scalar("SELECT name FROM devices WHERE id = $1")
         .bind(d.device_id)
         .fetch_one(&mut *tx)
@@ -126,6 +126,7 @@ pub async fn presence(db: &Db, ctx: &Ctx, input: &PresenceInput) -> AppResult<Ve
             silent_secs: 0.0,
             shift_open: input.shift_open,
             full_number: input.full_number,
+            unsent: input.unsent,
         },
     )
     .await?;

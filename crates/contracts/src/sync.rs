@@ -21,6 +21,9 @@ pub struct SyncRow {
 pub struct PushInput {
     pub batch_id: Uuid,
     pub rows: Vec<SyncRow>,
+    /// Номер данных магазина, с которыми работает компьютер (ADR-0068).
+    #[serde(default)]
+    pub epoch: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,6 +39,8 @@ pub struct Snapshot {
     pub tenant_id: Uuid,
     pub device_id: Uuid,
     pub tables: Vec<SnapshotTable>,
+    #[serde(default)]
+    pub epoch: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +55,11 @@ pub struct PresenceInput {
     pub shift_open: bool,
     /// Номер полной инвентаризации, которая идёт на этом ПК.
     pub full_number: Option<i32>,
+    /// Сколько изменений ждёт отправки.
+    #[serde(default)]
+    pub unsent: i64,
+    #[serde(default)]
+    pub epoch: Option<Uuid>,
 }
 
 /// Другой компьютер магазина — ответ сервера учёта.
@@ -84,6 +94,8 @@ pub struct LocalStatus {
     /// Связь потеряна с этого времени (RFC 3339) — «Нет связи · с ЧЧ:ММ».
     pub offline_since: Option<String>,
     pub last_ok_at: Option<String>,
+    /// Номер данных: сменился — магазин восстановили из копии, программа просит войти заново.
+    pub epoch: Option<String>,
     pub last_error: Option<String>,
 }
 

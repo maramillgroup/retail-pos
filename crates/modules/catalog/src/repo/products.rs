@@ -188,11 +188,26 @@ pub async fn lock_barcode_counter(conn: &mut PgConnection, tenant_id: Uuid) -> A
 }
 
 pub async fn internal_codes(conn: &mut PgConnection) -> AppResult<Vec<String>> {
-    let rows =
-        sqlx::query!("SELECT code FROM barcodes WHERE kind = 'internal' ORDER BY length(code) DESC, code DESC LIMIT 1")
-            .fetch_all(conn)
-            .await?;
-    Ok(rows.into_iter().map(|r| r.code).collect())
+    Ok(sqlx::query_scalar(
+        "SELECT code FROM (SELECT code FROM barcodes WHERE kind = 'internal' UNION ALL SELECT code FROM barcode_used) c
+         ORDER BY length(code) DESC, code DESC LIMIT 1",
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Перед заменой данных копией (ADR-0068): последний выданный код каждого компьютера («2» + 3 цифры номера) остаётся
+/// занятым.
+pub async fn keep_used_barcodes(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO barcode_used (tenant_id, code)
+         SELECT tenant_id, max(code) FROM barcodes WHERE tenant_id = $1 AND kind = 'internal' AND length(code) = 13
+         GROUP BY tenant_id, left(code, 4) ON CONFLICT DO NOTHING",
+    )
+    .bind(tenant_id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 pub struct LookupRow {

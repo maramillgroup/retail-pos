@@ -2,7 +2,6 @@
 //! Работает под ролью-владельцем базы ПК: её запросы не пишутся в журнал (журнал пишут только подключения сервера ПК
 //! с `retail.node = 'local'`).
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,6 +17,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
+use crate::data::Replace;
 use crate::net::Net;
 use crate::tables;
 
@@ -60,18 +60,41 @@ impl HttpUpstream {
     }
 
     /// Единственный выход ПК к серверу учёта.
-    async fn send(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
+    async fn exchange(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
         if self.net.blocks(&self.base) {
             return Err(AppError::Internal("нет связи с сервером: выход в сеть закрыт".into()));
         }
-        let r = req
-            .header(DEVICE_HEADER, &self.token)
+        req.header(DEVICE_HEADER, &self.token)
             .send()
             .await
-            .map_err(|e| AppError::Internal(format!("нет связи с сервером: {e}")))?;
+            .map_err(|e| AppError::Internal(format!("нет связи с сервером: {e}")))
+    }
+
+    /// Запрос другого модуля к серверу учёта от имени этого компьютера; ответ — как есть, с любым кодом.
+    pub async fn forward(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: impl Into<reqwest::Body>,
+        timeout: Duration,
+    ) -> AppResult<reqwest::Response> {
+        let req = self
+            .client
+            .request(method, format!("{}/api/v1{path}", self.base))
+            .header("content-type", "application/json")
+            .timeout(timeout)
+            .body(body);
+        self.exchange(req).await
+    }
+
+    async fn send(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
+        let r = self.exchange(req).await?;
         if !r.status().is_success() {
             let code = r.status().as_u16();
             let text = r.text().await.unwrap_or_default();
+            if code == 409 && text.contains("\"data_restored\"") {
+                return Err(AppError::DataRestored);
+            }
             return Err(AppError::Internal(format!("сервер ответил {code}: {text}")));
         }
         Ok(r)
@@ -119,96 +142,49 @@ impl Upstream for HttpUpstream {
     }
 }
 
-/// Порядок таблиц для загрузки: сначала те, на которые ссылаются.
-async fn load_order(conn: &mut PgConnection, names: &[String]) -> AppResult<Vec<String>> {
-    let edges: Vec<(String, String)> = sqlx::query(
-        "SELECT conrelid::regclass::text AS child, confrelid::regclass::text AS parent
-         FROM pg_constraint WHERE contype = 'f' AND conrelid <> confrelid",
-    )
-    .fetch_all(&mut *conn)
-    .await?
-    .iter()
-    .map(|r| (r.get::<String, _>("child"), r.get::<String, _>("parent")))
-    .collect();
-    let set: HashSet<&String> = names.iter().collect();
-    let mut deps: HashMap<&String, HashSet<&String>> = names.iter().map(|n| (n, HashSet::new())).collect();
-    for (c, p) in &edges {
-        if set.contains(c)
-            && set.contains(p)
-            && let Some(d) = deps.get_mut(c)
-        {
-            d.insert(p);
-        }
+/// Заменить данные магазина в базе ПК начальной копией; у пустой базы — просто загрузить.
+async fn load(tx: &mut PgConnection, snap: &Snapshot) -> AppResult<()> {
+    let names: Vec<String> = snap.tables.iter().map(|t| t.name.clone()).collect();
+    let mut replace = Replace::begin(tx, snap.tenant_id, &names).await?;
+    for name in replace.order.clone() {
+        let mut rows = snap.tables.iter().find(|t| t.name == name).map(|t| t.rows.clone());
+        replace.load(tx, &name, || Ok(rows.take().unwrap_or_default())).await?;
+        // Номера строк выдавал сервер: свои — дальше них.
+        let shape = tables::shape(tx, &name).await?;
+        tables::bump_identity(tx, &name, &shape).await?;
     }
-    let mut out: Vec<String> = Vec::new();
-    while out.len() < names.len() {
-        let before = out.len();
-        for n in names {
-            if out.contains(n) {
-                continue;
-            }
-            if deps.get(n).is_some_and(|d| d.iter().all(|p| out.contains(p))) {
-                out.push(n.clone());
-            }
-        }
-        if out.len() == before {
-            return Err(AppError::Internal("кольцо внешних ключей между таблицами".into()));
-        }
-    }
-    Ok(out)
+    replace.finish(tx).await
 }
 
-/// Колонки, которыми таблица ссылается сама на себя (исходный чек, исходная строка, родительский документ), и колонки,
-/// на которые они ссылаются.
-async fn self_refs(conn: &mut PgConnection, name: &str) -> AppResult<Vec<(String, String)>> {
-    Ok(sqlx::query(
-        "SELECT a.attname::text AS child, p.attname::text AS parent FROM pg_constraint c
-         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-         JOIN pg_attribute p ON p.attrelid = c.confrelid AND p.attnum = c.confkey[1]
-         WHERE c.contype = 'f' AND c.conrelid = c.confrelid AND c.conrelid = $1::regclass",
-    )
-    .bind(name)
-    .fetch_all(conn)
-    .await?
-    .iter()
-    .map(|r| (r.get("child"), r.get("parent")))
-    .collect())
+/// Что сделать с базой ПК до замены данных: сохранить её копию и неотправленные изменения.
+pub type Keep = Arc<dyn Fn() -> BoxFuture<'static, AppResult<()>> + Send + Sync>;
+
+/// Магазин восстановили из копии (ADR-0068): база ПК заменяется данными сервера одной транзакцией. Продажа, начатая в
+/// эту минуту, ждёт; неотправленное сохраняет `keep`.
+pub async fn reload(owner: &PgPool, up: &dyn Upstream, keep: &Keep) -> AppResult<()> {
+    let snap = up.snapshot().await?;
+    let mut tx = owner.begin().await?;
+    let names: Vec<String> = tables::PUSHED.iter().map(|t| tables::quote(t)).collect();
+    // Писать нельзя, читать (и делать копию базы) можно.
+    sqlx::query(&format!("LOCK TABLE {} IN EXCLUSIVE MODE", names.join(", ")))
+        .execute(&mut *tx)
+        .await?;
+    keep().await?;
+    load(&mut tx, &snap).await?;
+    sqlx::query("DELETE FROM sync_log").execute(&mut *tx).await?;
+    sqlx::query("UPDATE sync_state SET epoch = $1 WHERE id = 1")
+        .bind(snap.epoch)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
-/// Строки, на которые ссылаются другие строки той же таблицы, — раньше них. По ключу этого не узнать: id чека создаёт
-/// окно программы, и он случайный.
-fn parents_first<'a>(rows: Vec<&'a Value>, refs: &[(String, String)]) -> Vec<&'a Value> {
-    let mut out = Vec::with_capacity(rows.len());
-    let mut waiting = rows;
-    while !waiting.is_empty() {
-        let ids: HashSet<(&str, &str)> = waiting
-            .iter()
-            .flat_map(|r| refs.iter().filter_map(|(_, p)| Some((p.as_str(), r.get(p)?.as_str()?))))
-            .collect();
-        let (later, ready): (Vec<&Value>, Vec<&Value>) = waiting.iter().partition(|r| {
-            refs.iter().any(|(c, p)| {
-                r.get(c)
-                    .and_then(Value::as_str)
-                    .is_some_and(|v| ids.contains(&(p.as_str(), v)))
-            })
-        });
-        // Кольцо ссылок — порядка нет, решает база.
-        if ready.is_empty() {
-            out.extend(later);
-            break;
-        }
-        out.extend(ready);
-        waiting = later;
-    }
-    out
-}
-
-/// Ключ строки для порядка внутри таблицы: UUID v7 растут со временем.
-fn order_key(row: &Value, pk: &[String]) -> String {
-    pk.iter()
-        .map(|c| row.get(c).map(Value::to_string).unwrap_or_default())
-        .collect::<Vec<_>>()
-        .join("|")
+async fn epoch(owner: &PgPool) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT epoch FROM sync_state WHERE id = 1")
+        .fetch_optional(owner)
+        .await?
+        .flatten())
 }
 
 /// Связать пустую базу ПК с сервером: начальная копия данных магазина одной транзакцией.
@@ -223,29 +199,10 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
             return Err(AppError::Conflict(i18n::tr("sync-other-store").into()));
         }
     } else {
-        let names: Vec<String> = snap
-            .tables
-            .iter()
-            .filter(|t| tables::known(&t.name))
-            .map(|t| t.name.clone())
-            .collect();
-        let order = load_order(&mut tx, &names).await?;
-        for name in &order {
-            let Some(t) = snap.tables.iter().find(|x| &x.name == name) else {
-                continue;
-            };
-            let s = tables::shape(&mut tx, name).await?;
-            let mut rows: Vec<&Value> = t.rows.iter().collect();
-            rows.sort_by_key(|r| order_key(r, &s.pk));
-            let refs = self_refs(&mut tx, name).await?;
-            for r in parents_first(rows, &refs) {
-                tables::upsert(&mut tx, name, &s, r).await?;
-            }
-            tables::bump_identity(&mut tx, name, &s).await?;
-        }
+        load(&mut tx, &snap).await?;
     }
     sqlx::query(
-        "INSERT INTO sync_state (id, upstream, device_token, device_id, tenant_id) VALUES (1, $1, $2, $3, $4)
+        "INSERT INTO sync_state (id, upstream, device_token, device_id, tenant_id, epoch) VALUES (1, $1, $2, $3, $4, $5)
          ON CONFLICT (id) DO UPDATE SET upstream = EXCLUDED.upstream, device_token = EXCLUDED.device_token,
                                         device_id = EXCLUDED.device_id",
     )
@@ -253,6 +210,7 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
     .bind(&input.device_token)
     .bind(snap.device_id)
     .bind(snap.tenant_id)
+    .bind(snap.epoch)
     .execute(&mut *tx)
     .await?;
     sqlx::query("UPDATE sync_state SET last_ok_at = now(), offline_since = NULL, last_error = NULL WHERE id = 1")
@@ -289,6 +247,7 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
         let batch = PushInput {
             batch_id: Uuid::now_v7(),
             rows,
+            epoch: epoch(owner).await?,
         };
         match up.push(&batch).await {
             Ok(_) => {
@@ -355,7 +314,8 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
                 EXISTS (SELECT FROM shifts x WHERE x.device_id = s.device_id AND x.closed_at IS NULL) AS shift_open,
                 (SELECT max(coalesce(x.number, 0)) FROM documents x
                  WHERE x.store_id = d.store_id AND x.doc_type = 'inventory' AND x.inventory_kind = 'full'
-                   AND x.status IN ('counting', 'review')) AS full_number
+                   AND x.status IN ('counting', 'review')) AS full_number,
+                (SELECT count(*) FROM sync_log) AS unsent, s.epoch
          FROM sync_state s JOIN devices d ON d.id = s.device_id WHERE s.id = 1",
     )
     .fetch_optional(owner)
@@ -366,6 +326,8 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     let input = PresenceInput {
         shift_open: me.get("shift_open"),
         full_number: me.get("full_number"),
+        unsent: me.get("unsent"),
+        epoch: me.get("epoch"),
     };
     let others = up.presence(&input).await?;
     let (tenant_id, store_id): (Uuid, Uuid) = (me.get("tenant_id"), me.get("store_id"));
@@ -383,6 +345,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
             silent_secs: 0.0,
             shift_open: input.shift_open,
             full_number: None,
+            unsent: input.unsent,
         },
     )
     .await?;
@@ -398,6 +361,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
                 silent_secs: o.silent_secs,
                 shift_open: o.shift_open,
                 full_number: o.full_number,
+                unsent: 0,
             },
         )
         .await?;
@@ -411,7 +375,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
         .fetch_one(owner)
         .await?;
     let row = sqlx::query(
-        "SELECT last_ok_at, offline_since, last_error,
+        "SELECT last_ok_at, offline_since, last_error, epoch,
                 (offline_since IS NULL AND coalesce(last_ok_at > now() - $1 * interval '1 second', false)) AS online
          FROM sync_state WHERE id = 1",
     )
@@ -426,6 +390,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
             offline_since: None,
             last_ok_at: None,
             last_error: None,
+            epoch: None,
         },
         Some(r) => LocalStatus {
             linked: true,
@@ -438,6 +403,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
                 .get::<Option<chrono::DateTime<chrono::Utc>>, _>("last_ok_at")
                 .map(|t| t.to_rfc3339()),
             last_error: r.get("last_error"),
+            epoch: r.get::<Option<Uuid>, _>("epoch").map(|e| e.to_string()),
         },
     })
 }
@@ -459,7 +425,7 @@ pub async fn upstream_of(owner: &PgPool, net: &Net) -> AppResult<Option<HttpUpst
 
 /// Отправка в фоне: сразу при изменениях, без связи — повтор с растущей паузой от 1 с до 5 мин (ТЗ §3.3); выход в
 /// сеть закрыли или открыли — сразу.
-pub fn spawn_pusher(owner: PgPool, net: Net) {
+pub fn spawn_pusher(owner: PgPool, net: Net, keep: Keep) {
     tokio::spawn(async move {
         let mut pause = Duration::from_secs(1);
         let mut seen = net.seen();
@@ -476,13 +442,28 @@ pub fn spawn_pusher(owner: PgPool, net: Net) {
                     continue;
                 }
             };
-            match push_all(&owner, &up).await {
-                Ok(_) => {
-                    pause = Duration::from_secs(1);
+            let sent = match push_all(&owner, &up).await {
+                Ok(_) => match presence_once(&owner, &up).await {
+                    Err(AppError::DataRestored) => Err(AppError::DataRestored),
                     // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
-                    if let Err(e) = presence_once(&owner, &up).await {
+                    Err(e) => {
                         tracing::debug!(error = %e, "sync: состояние компьютеров не получено");
+                        Ok(())
                     }
+                    Ok(()) => Ok(()),
+                },
+                Err(e) => Err(e),
+            };
+            let sent = match sent {
+                Err(AppError::DataRestored) => {
+                    tracing::info!("sync: магазин восстановлен из копии — данные загружаются заново");
+                    reload(&owner, &up, &keep).await
+                }
+                other => other,
+            };
+            match sent {
+                Ok(()) => {
+                    pause = Duration::from_secs(1);
                     net.wait(&mut seen, Duration::from_secs(3)).await;
                 }
                 Err(e) => {
@@ -564,25 +545,4 @@ async fn offline_test_start(
 async fn offline_test_stop(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<OfflineTest>> {
     st.net.set_closed(false)?;
     Ok(offline_test_of(&st.net))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn original_check_is_loaded_before_its_return() {
-        let refs = [("original_check_id".to_owned(), "id".to_owned())];
-        let rows = [
-            json!({ "id": "1", "original_check_id": "9" }),
-            json!({ "id": "2", "original_check_id": null }),
-            json!({ "id": "9", "original_check_id": null }),
-        ];
-        let ids: Vec<&str> = parents_first(rows.iter().collect(), &refs)
-            .iter()
-            .filter_map(|r| r["id"].as_str())
-            .collect();
-        assert_eq!(ids, ["2", "9", "1"]);
-    }
 }

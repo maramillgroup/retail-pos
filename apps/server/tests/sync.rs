@@ -388,6 +388,7 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     // Без дублей: тот же пакет второй раз не применяется; те же строки новым пакетом ничего не меняют.
     let again: Vec<contracts::sync::SyncRow> = Vec::new();
     let dup = PushInput {
+        epoch: None,
         batch_id: Uuid::now_v7(),
         rows: again,
     };
@@ -396,6 +397,7 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     assert!(!first.duplicate && second.duplicate);
     let snapshot_rows = up.snapshot().await.unwrap();
     let replay = PushInput {
+        epoch: None,
         batch_id: Uuid::now_v7(),
         rows: snapshot_rows
             .tables
@@ -418,6 +420,7 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
 
     // Чужой магазин в пакете — отказ, ничего не применено.
     let foreign = PushInput {
+        epoch: None,
         batch_id: Uuid::now_v7(),
         rows: vec![contracts::sync::SyncRow {
             seq: 0,
@@ -723,7 +726,11 @@ async fn offline_test_sends_nothing_until_switched_off() {
     )
     .await;
     assert_ne!(again.status, StatusCode::OK);
-    local::spawn_pusher(local_db.owner.clone(), net.clone());
+    local::spawn_pusher(
+        local_db.owner.clone(),
+        net.clone(),
+        Arc::new(|| Box::pin(async { Ok(()) })),
+    );
     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     assert_eq!(hits.load(Ordering::SeqCst), before, "запрос ушёл на сервер");
     let st = local::status(&local_db.owner).await.unwrap();

@@ -23,14 +23,17 @@ pub struct Link<'a> {
     pub silent_secs: f64,
     pub shift_open: bool,
     pub full_number: Option<i32>,
+    /// Сколько изменений компьютер ещё не отправил.
+    pub unsent: i64,
 }
 
 pub async fn save(conn: &mut PgConnection, l: &Link<'_>) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO device_links (device_id, tenant_id, store_id, name, own, seen_at, shift_open, full_number)
-         VALUES ($1, $2, $3, $4, $5, now() - make_interval(secs => $6), $7, $8)
+        "INSERT INTO device_links (device_id, tenant_id, store_id, name, own, seen_at, shift_open, full_number, unsent)
+         VALUES ($1, $2, $3, $4, $5, now() - make_interval(secs => $6), $7, $8, $9)
          ON CONFLICT (device_id) DO UPDATE SET store_id = EXCLUDED.store_id, name = EXCLUDED.name, own = EXCLUDED.own,
-             seen_at = EXCLUDED.seen_at, shift_open = EXCLUDED.shift_open, full_number = EXCLUDED.full_number",
+             seen_at = EXCLUDED.seen_at, shift_open = EXCLUDED.shift_open, full_number = EXCLUDED.full_number,
+             unsent = EXCLUDED.unsent",
     )
     .bind(l.device_id)
     .bind(l.tenant_id)
@@ -40,6 +43,7 @@ pub async fn save(conn: &mut PgConnection, l: &Link<'_>) -> AppResult<()> {
     .bind(l.silent_secs)
     .bind(l.shift_open)
     .bind(l.full_number)
+    .bind(l.unsent)
     .execute(conn)
     .await?;
     Ok(())
@@ -108,5 +112,27 @@ pub async fn cut_off(conn: &mut PgConnection, store: Uuid) -> AppResult<bool> {
     .bind(SILENT_SECS)
     .bind(GONE_DAYS)
     .fetch_one(conn)
+    .await?)
+}
+
+/// Компьютер магазина перед восстановлением из копии (ADR-0068) — на сервере учёта.
+#[derive(sqlx::FromRow)]
+pub struct Computer {
+    pub name: String,
+    pub silent: bool,
+    pub shift_open: bool,
+    pub unsent: i64,
+}
+
+/// Действующие компьютеры компании, которые выходили на связь за последние 30 дней.
+pub async fn computers(conn: &mut PgConnection) -> AppResult<Vec<Computer>> {
+    Ok(sqlx::query_as(
+        "SELECT l.name, l.seen_at < now() - make_interval(secs => $1) AS silent, l.shift_open, l.unsent
+         FROM device_links l JOIN devices d ON d.id = l.device_id AND d.revoked_at IS NULL
+         WHERE l.seen_at > now() - make_interval(days => $2) ORDER BY l.name, l.device_id",
+    )
+    .bind(SILENT_SECS)
+    .bind(GONE_DAYS)
+    .fetch_all(conn)
     .await?)
 }

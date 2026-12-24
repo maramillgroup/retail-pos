@@ -11,6 +11,7 @@ description = "Модуль sync: работа ПК без связи — жур
 i18n = { workspace = true }
 contracts = { workspace = true }
 module-auth = { workspace = true }
+module-catalog = { workspace = true }
 module-core = { workspace = true }
 platform = { workspace = true }
 axum = { workspace = true }
