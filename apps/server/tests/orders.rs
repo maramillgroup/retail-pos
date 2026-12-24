@@ -334,12 +334,8 @@ async fn picking_by_scan_and_by_line() {
     // Другой размер или товар — отказ.
     let other = shop.receipt("Сандалии", "SN-003", 300_000, 700_000).await;
     let wrong = json!({ "code": code(other.sku).await, "line_id": null, "picked": null });
-    shop.refused(
-        &path(&o, "pick"),
-        wrong,
-        "Размер не из этого заказа: Сандалии, 37",
-    )
-    .await;
+    shop.refused(&path(&o, "pick"), wrong, "Размер не из этого заказа: Сандалии, 37")
+        .await;
     let line = json!({ "code": null, "line_id": v["lines"][1]["id"], "picked": 1 });
     shop.act(&o, "pick", line).await;
     let v = shop.act(&o, "status", json!({ "status": "assembled" })).await;
