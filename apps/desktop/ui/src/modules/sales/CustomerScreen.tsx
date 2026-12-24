@@ -49,7 +49,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
       title: tr("kit.check"),
       sortValue: (p) => p.number ?? 0,
       text: (p) => receiptNo(p.kind, p.number),
-      render: (p) => (checks ? <a href={`#/sales/checks/${p.check_id}`}>{receiptNo(p.kind, p.number)}</a> : receiptNo(p.kind, p.number)),
+      render: (p) => (checks ? <a className="uk-inv-link" href={`#/sales/checks/${p.check_id}`}>{receiptNo(p.kind, p.number)}</a> : receiptNo(p.kind, p.number)),
     },
     { key: "goods", title: tr("common.goods"), wrap: true, text: (p) => [p.name, p.size, p.qty > 1 ? `× ${p.qty}` : ""].filter(Boolean).join(" · ") },
     { key: "discount", title: tr("kit.discount"), align: "right", hideBelow: 760, sortValue: (p) => p.discount, text: (p) => (p.discount ? formatMoney(p.discount) : "—") },
@@ -197,7 +197,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
     >
       <KpiCards label={tr("customers.totals")} items={kpis} />
       <DocSection title={tr("customers.consent")} label={tr("customers.consent")}>
-        <div className="uk-ds__empty">
+        <div className="uk-ds__text">
           <SettingsNote>
             {consent} {c.marketing ? tr("customers.marketing_yes") : tr("customers.marketing_no")}
           </SettingsNote>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closeShift, docMenu, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Покупатели (ADR-0066): регистрация со своего телефона, список и карточка, плашка в кассе, новая версия правил, удаление. */
@@ -21,6 +21,8 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 /** Свой товар, чтобы не менять остатки для других тестов: проведённая приёмка: 37 × 2, 38 × 3, закупка 10 000 ₸, продажа 24 000 ₸. */
 async function goods(call: Awaited<ReturnType<typeof apiAs>>) {
@@ -218,6 +220,7 @@ test("покупатель регистрируется по ссылке, на�
   const held = page.getByRole("dialog", { name: "Отложенные чеки" });
   await held.getByRole("button", { name: /^Отложить текущий чек/ }).click();
   await expect(plate).toHaveCount(0);
+  await expect(held).toHaveCount(0);
   await page.keyboard.press("F4");
   await held.getByRole("button", { name: "Продолжить" }).first().click();
   await expect(plate).toContainText(`${last} Вера`);
@@ -240,7 +243,7 @@ test("покупатель регистрируется по ссылке, на�
   await page.keyboard.press("F3");
   const find = page.getByRole("dialog", { name: /найти чек/i });
   await find.getByLabel("Номер покупателя").fill(tail);
-  await expect(find.getByRole("listbox", { name: "Подходящие чеки" }).getByRole("button")).toHaveCount(1);
+  await expect(find.getByRole("listbox", { name: "Подходящие чеки" }).getByRole("option")).toHaveCount(1);
   await find.getByRole("button", { name: "Закрыть" }).click();
   await closeShift(page);
 
@@ -253,7 +256,7 @@ test("покупатель регистрируется по ссылке, на�
   await expect(page.getByRole("heading", { name: `${last} Вера` })).toBeVisible();
 
   // Удаление по просьбе: карточки нет, чек остался без имени.
-  await page.locator(".uk-dh").getByRole("button", { name: "Удалить по просьбе покупателя" }).click();
+  await docMenu(page, "Удалить по просьбе покупателя");
   const erase = page.getByRole("dialog", { name: "Удалить данные покупателя?" });
   await erase.getByLabel("PIN-код").fill("4821");
   await erase.getByRole("button", { name: "Удалить данные" }).click();
