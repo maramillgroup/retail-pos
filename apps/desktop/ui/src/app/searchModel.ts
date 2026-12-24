@@ -1,4 +1,4 @@
-import { dmy, fold, formatDateTime, formatMoney, type IconName, type SearchRow, type SearchSection } from "@retail/ui-kit";
+import { dmy, fold, formatDateTime, formatMoney, formatPhone, type IconName, type SearchRow, type SearchSection } from "@retail/ui-kit";
 import type { Me, SearchHit, SearchResult } from "../api/client";
 import { tr } from "../i18n";
 import { receiptNo } from "../modules/sales/Receipts";
@@ -19,6 +19,7 @@ const GROUP_TITLE: Record<string, string> = {
   suppliers: tr("common.suppliers"),
   places: tr("common.storage_places"),
   staff: tr("settings.employees"),
+  customers: tr("common.customers"),
 };
 
 /** Список, который открывает «Показать все ›», и его название. */
@@ -32,6 +33,7 @@ const LISTS: Record<string, { href: string; title: string }> = {
   suppliers: { href: stockHref("suppliers"), title: tr("common.suppliers") },
   places: { href: stockHref("places"), title: tr("common.storage_places") },
   staff: { href: "#/staff/employees", title: tr("settings.employees") },
+  customers: { href: "#/sales/customers", title: tr("common.customers") },
 };
 
 /** Список с запросом; без запроса («приход») — просто список. */
@@ -74,6 +76,8 @@ export function hitRow(h: SearchHit): SearchRow {
       return { ...row, icon: "stock", title: h.name, sub: dots(h.notes), href: listHref("suppliers", h.name, h.id) };
     case "place":
       return { ...row, icon: "stock", title: h.name, sub: dots(h.notes), href: listHref("places", h.name, h.id) };
+    case "customer":
+      return { ...row, icon: "user", title: h.name, sub: dots(h.notes.map(formatPhone)), href: `#/sales/customers/${h.id}` };
     case "employee":
       return {
         ...row,
@@ -124,6 +128,7 @@ interface Page {
 /** Карточки настроек, которые ищут по названию, а не по вкладке. */
 const SETTINGS: Record<string, string[]> = {
   company: [tr("settings.store_region"), tr("settings.numbers_rounding")],
+  customers: [tr("customers.form"), tr("customers.rules_and_consent"), tr("customers.qr_and_link")],
   print: [tr("settings.check_printer"), tr("settings.label_printer"), tr("settings.labels_and_marks"), tr("settings.a4_docs")],
   sync: [tr("settings.this_computer")],
   look: [tr("settings.look"), tr("settings.text_size"), tr("settings.my_tables"), tr("settings.menu_left")],
@@ -141,6 +146,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),
     ...(name("sales") && can("sales.receipts.view") ? [{ title: tr("sales.checks"), path: name("sales"), href: "#/sales", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.promos.manage") ? [{ title: tr("sales.promos"), path: name("sales"), href: "#/sales/promos", icon: "sales" as const }] : []),
+    ...(name("sales") && can("sales.customers.view") ? [{ title: tr("common.customers"), path: name("sales"), href: "#/sales/customers", icon: "sales" as const }] : []),
     ...(name("money") && can("money.cash.view") ? [{ title: tr("kit.till"), path: name("money"), href: "#/money", icon: "money" as const }] : []),
     ...(name("staff") && can("staff.view") ? [{ title: tr("settings.employees"), path: name("staff"), href: "#/staff", icon: "staff" as const }] : []),
     ...tabs.map((t): Page => ({ title: t.label, path: settings, href: t.href ?? "", icon: "settings" })),

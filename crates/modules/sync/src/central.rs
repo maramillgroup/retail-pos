@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use contracts::sync::{PushInput, PushResult, Snapshot, SnapshotTable};
+use contracts::sync::{Presence, PresenceInput, PushInput, PushResult, Snapshot, SnapshotTable};
+use module_core::links;
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::Value;
 use sqlx::Row;
@@ -104,4 +105,40 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
         device_id: d.device_id,
         tables: out,
     })
+}
+
+/// Компьютер на связи (ADR-0062): запомнить его состояние, в ответ — остальные действующие компьютеры магазина.
+pub async fn presence(db: &Db, ctx: &Ctx, input: &PresenceInput) -> AppResult<Vec<Presence>> {
+    let d = ctx.device()?;
+    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let name: String = sqlx::query_scalar("SELECT name FROM devices WHERE id = $1")
+        .bind(d.device_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    links::save(
+        &mut tx,
+        &links::Link {
+            device_id: d.device_id,
+            tenant_id: d.tenant_id,
+            store_id: d.store_id,
+            name: &name,
+            own: false,
+            silent_secs: 0.0,
+            shift_open: input.shift_open,
+            full_number: input.full_number,
+        },
+    )
+    .await?;
+    let others = links::others(&mut tx, d.store_id, d.device_id).await?;
+    tx.commit().await?;
+    Ok(others
+        .into_iter()
+        .map(|o| Presence {
+            device_id: o.device_id,
+            name: o.name,
+            silent_secs: o.silent_secs,
+            shift_open: o.shift_open,
+            full_number: o.full_number,
+        })
+        .collect())
 }

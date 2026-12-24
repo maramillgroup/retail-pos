@@ -21,3 +21,8 @@ pub fn migrations() -> ModuleMigrations {
 pub fn routes() -> Routes {
     promos::routes::add(customers::routes(Routes::new()))
 }
+
+/// Маршруты `/api/v1/public` — без входа, только на сервере учёта.
+pub fn public_routes() -> Routes {
+    customers::public_routes()
+}

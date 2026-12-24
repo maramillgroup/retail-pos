@@ -376,11 +376,40 @@ pub async fn fill(
     api.call("POST", &format!("stock/revaluations/{rv_id}/post"), Some(pin))
         .await?;
 
+    // Покупатели: владелец сохраняет правила, покупатели заполняют анкету на странице регистрации.
+    let settings = api.call("GET", "sales/customers/settings", None).await?;
+    let mut form = settings["settings"].clone();
+    form["sizes"] = json!({ id(&scale["id"])?: { "ask": true, "required": false } });
+    let saved = api.call("POST", "sales/customers/settings", Some(form)).await?;
+    let version = id(&saved["settings"]["rules_version"])?;
+    let code = id(&saved["invite"]["path"])?.replace("/reg/", "");
+    let soon = chrono::Utc::now().date_naive() + chrono::Days::new(3);
+    let soon = format!("1994-{}", soon.format("%m-%d")).replace("02-29", "03-01");
+    for (first, last, tail, birth, size, marketing) in [
+        ("Айжан", "Тестова", "0001", soon.as_str(), "37", true),
+        ("Динара", "Примерова", "0002", "1988-05-14", "38", true),
+        ("Мадина", "Образцова", "0003", "2001-09-02", "36", false),
+        ("Ольга", "Пробная", "0004", "1979-11-20", "39", false),
+    ] {
+        api.call(
+            "POST",
+            &format!("public/signup/{code}"),
+            Some(
+                json!({ "phone": format!("+7 700 000-{}-{}", &tail[..2], &tail[2..]), "first_name": first,
+                         "last_name": last, "birth_date": birth, "sizes": { id(&scale["id"])?: size },
+                         "preferences": null, "agree": true, "rules_version": version, "marketing": marketing,
+                         "source": "qr" }),
+            ),
+        )
+        .await?;
+    }
+
     Ok(Filled {
         lines: vec![
             "Наполнение (выдуманные данные): 2 поставщика, 12 товаров;".to_owned(),
             "  приходы № 1 и № 2 проведены, № 3 — черновик; списание № 1 (брак) и переоценка № 1 (уценка) проведены."
                 .to_owned(),
+            "  4 покупателя, правила регистрации сохранены.".to_owned(),
             format!(
                 "  {}: временный PIN заменён наполнением, PIN для входа {owner_pin}.",
                 owner.name

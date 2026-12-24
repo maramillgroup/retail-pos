@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, pick, printHtml, typePin } from "./helpers";
+import { apiAs, closeShift, pick, printHtml, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -201,4 +201,90 @@ test("акции: шесть видов создаются с экрана, за
 
   await page.setViewportSize({ width: 640, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+});
+
+test("день рождения: кнопкой, найденному покупателю, один раз; сдача — от суммы со скидкой", async ({ page }) => {
+  await enter(page);
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  // Регистрация открывается первым сохранением правил.
+  const { settings } = await call<{ settings: object }>("GET", "/sales/customers/settings");
+  const { invite } = await call<{ invite: { path: string } }>("POST", "/sales/customers/settings", settings);
+  const tail = String(1000 + (Date.now() % 9000));
+  const now = new Date();
+  const phone = await page.context().newPage();
+  await phone.goto(`${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}${invite.path}`);
+  await phone.getByLabel(/^Номер телефона/).fill(`8 701 333 ${tail.slice(0, 2)} ${tail.slice(2)}`);
+  await phone.getByLabel(/^Фамилия/).fill("Именинникова");
+  await phone.getByLabel(/^Имя/).fill("Анна");
+  await phone.getByLabel(/^Дата рождения/).fill(`${String(now.getDate()).padStart(2, "0")}.${String(now.getMonth() + 1).padStart(2, "0")}.1988`);
+  await phone.getByLabel(/^С правилами программы/).check();
+  await phone.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await expect(phone.getByRole("heading", { name: "Готово!" })).toBeVisible();
+  await phone.close();
+
+  // Скидка сразу после регистрации: 0 дней, чтобы не ждать месяц.
+  const promo = await call<{ promo: { id: string } }>("POST", "/sales/promos", {
+    name: "Именинникам",
+    kind: "birthday",
+    percent_bp: 1000,
+    money: null,
+    check_from: null,
+    window_days: 7,
+    signup_days: 0,
+    starts_on: now.toLocaleDateString("sv-SE"),
+    ends_on: null,
+    all_products: true,
+    products: [],
+    version: null,
+  });
+
+  const total = page.getByRole("status", { name: /^Итого: / });
+  const sum = async () => money(((await total.getAttribute("aria-label")) ?? "").replace("Итого:", ""));
+  const dlg = page.getByRole("dialog", { name: "Акции к чеку" });
+  const pickCustomer = async () => {
+    await page.getByLabel("Номер покупателя").fill(tail);
+    await page.getByRole("button", { name: "Найти", exact: true }).click();
+    await expect(page.locator(".uk-rmk__cust")).toContainText("Именинникова Анна");
+  };
+  await openTill(page);
+  await addBoots(page);
+  await expect.poll(sum).toBeGreaterThan(0);
+  const full = await sum();
+
+  // Без покупателя скидки нет.
+  await page.getByRole("button", { name: "Применить акцию" }).click();
+  await expect(dlg).toContainText("Сначала выберите покупателя в чеке");
+  await expect(dlg.getByRole("button", { name: "Применить", exact: true })).toBeDisabled();
+  await dlg.getByRole("button", { name: "Закрыть" }).click();
+
+  await pickCustomer();
+  await expect.poll(sum).toBe(full);
+  await page.getByRole("button", { name: "Применить акцию" }).click();
+  await dlg.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect.poll(sum).toBeCloseTo(full * 0.9, 0);
+  const due = await sum();
+
+  await page.getByRole("button", { name: /^Оплатить / }).click();
+  const noStock = page.getByRole("dialog", { name: "Нет на складе" });
+  const pay = page.getByRole("dialog", { name: /^Оплата наличными · / });
+  await expect(noStock.or(pay)).toBeVisible();
+  if (await noStock.isVisible()) {
+    await noStock.getByLabel("PIN-код").fill("4821");
+    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+  }
+  await pay.getByLabel(/^Получено/).fill(String(due + 500).replace(".", ","));
+  await expect(pay).toContainText(/Сдача\s*500\s₸/);
+  await pay.getByRole("button", { name: "Провести оплату" }).click();
+  await page.getByRole("button", { name: "Готово" }).click();
+
+  // Второй раз на этот день рождения — нельзя.
+  await addBoots(page);
+  await pickCustomer();
+  await page.getByRole("button", { name: "Применить акцию" }).click();
+  await expect(dlg).toContainText("В этот день рождения скидки ещё не было");
+  await expect(dlg.getByRole("button", { name: "Применить", exact: true })).toBeDisabled();
+  await dlg.getByRole("button", { name: "Закрыть" }).click();
+  await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Убрать/ }).click();
+  await closeShift(page);
+  await call("POST", `/sales/promos/${promo.promo.id}/finish`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
 });

@@ -140,8 +140,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
     { key: "seller", hideBelow: 760, title: tr("common.seller"), sortValue: (r) => r.seller ?? "", text: (r) => r.seller ?? "—" },
     { key: "pay", hideBelow: 640, title: tr("common.payment"), text: (r) => PAY_TEXT[r.pay] ?? "—" },
     { key: "sum", title: tr("kit.sum"), align: "right", sortValue: (r) => signed(r, r.total), text: (r) => signedMoney(signed(r, r.total)), render: (r) => <b>{signedMoney(signed(r, r.total))}</b> },
-    // Покупатели — веха В3, до неё «—».
-    { key: "customer", off: true, title: tr("sales.customer"), text: () => "—" },
+    { key: "customer", off: true, title: tr("sales.customer"), sortValue: (r) => r.customer ?? "", text: (r) => r.customer ?? "—" },
     { key: "qty", off: true, title: tr("kit.quantity"), align: "right", sortValue: (r) => r.qty, text: (r) => `${r.qty} ${plural(r.qty, PAIRS)}`, cell: (r) => r.qty },
     { key: "discount", off: true, title: tr("kit.discount"), align: "right", sortValue: (r) => r.discount, text: (r) => (r.discount ? formatMoney(r.discount) : "—") },
     ...(profit

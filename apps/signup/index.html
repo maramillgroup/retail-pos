@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Регистрация покупателя · Сатып алушыны тіркеу</title>
+<style>
+:root { --brand: #2f6b5e; --ink: #1b1b19; --soft: #3f3f3a; --muted: #5e5e58; --line: #c9c9c2; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f6f6f3; color: var(--ink); font: 16px/1.45 Inter, system-ui, -apple-system, sans-serif; }
+main { max-width: 440px; margin: 0 auto; padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 18px; overflow-wrap: anywhere; }
+header { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+header b { flex: 1; font-size: 15px; }
+h1 { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.15; }
+p { margin: 0; color: var(--soft); }
+form { display: flex; flex-direction: column; gap: 18px; }
+label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--soft); }
+label.field small, .check small { font-size: 13px; font-weight: 400; color: var(--muted); }
+input[type="tel"], input[type="text"], select, textarea { width: 100%; min-height: 52px; border-radius: 12px; border: 1px solid #8a8a83; padding: 0 14px; font: inherit; font-size: 17px; font-weight: 400; background: #fff; color: var(--ink); }
+textarea { padding: 12px 14px; min-height: 84px; resize: vertical; }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+details { border-radius: 12px; background: #fff; border: 1px solid #e4e4df; }
+summary { min-height: 52px; padding: 14px 16px; border-radius: 12px; background: #edede8; font-weight: 600; cursor: pointer; }
+details div { padding: 16px; font-size: 14px; line-height: 1.5; color: var(--soft); white-space: pre-wrap; }
+.check { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; line-height: 1.4; cursor: pointer; }
+.check input { flex: 0 0 26px; width: 26px; height: 26px; margin: 0; accent-color: var(--brand); }
+button { font: inherit; cursor: pointer; }
+.main { min-height: 56px; border-radius: 12px; border: 0; font-size: 17px; font-weight: 700; background: var(--brand); color: #fff; }
+.main:disabled { background: #d6d6d0; color: var(--muted); cursor: not-allowed; }
+.lang { min-height: 44px; min-width: 44px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 14px; font-weight: 600; }
+.error, .test { border-radius: 12px; padding: 12px 14px; font-size: 15px; color: var(--ink); }
+.error { background: #fbe9e7; border: 1px solid #b3261e; }
+.test { background: #fff3d6; border: 1px solid #8a6100; font-weight: 600; }
+.done { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 24px 8px; }
+.done span { width: 64px; height: 64px; border-radius: 50%; background: #e3f1ef; color: var(--brand); display: grid; place-items: center; font-size: 32px; font-weight: 800; }
+.trap { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main id="page"></main>
+<noscript>Включите JavaScript, чтобы заполнить анкету. Сауалнаманы толтыру үшін JavaScript қосыңыз.</noscript>
+<script>
+'use strict';
+// Страница регистрации покупателя (ТЗ §9.3, макет CustomerSignup). Надписи, состав анкеты и правила присылает сервер;
+// проверяет анкету тоже он. Всё, что пришло с сервера, вставляется только текстом.
+const code = location.pathname.split('/')[2] || '';
+const query = new URLSearchParams(location.search);
+const customer = query.get('c');
+const api = '/api/v1/public/signup/' + encodeURIComponent(code);
+const page = document.getElementById('page');
+let lang = (navigator.language || '').toLowerCase().startsWith('kk') ? 'kk' : 'ru';
+
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.includes('-') || k === 'role') node.setAttribute(k, v);
+    else node[k] = v;
+  }
+  node.append(...children.filter((c) => c !== null && c !== undefined));
+  return node;
+}
+
+async function send(path, body) {
+  const r = await fetch(api + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Accept-Language': lang, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await r.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* ответ не от программы */ }
+  if (!r.ok) throw Object.assign(new Error((data && data.message) || ''), { status: r.status });
+  return data;
+}
+
+const plain = (text) => page.replaceChildren(el('p', { role: 'alert' }, text));
+
+async function start() {
+  document.documentElement.lang = lang;
+  try {
+    show(await send(''));
+  } catch (e) {
+    plain(e.status === 404
+      ? 'Страница не найдена. Попросите продавца показать QR-код ещё раз. / Бет табылмады. Сатушыдан QR-кодты қайта көрсетуін сұраңыз.'
+      : 'Нет связи. Проверьте интернет и откройте страницу ещё раз. / Байланыс жоқ. Интернетті тексеріп, бетті қайта ашыңыз.');
+  }
+}
+
+/// «24.05.1994» → «1994-05-24»; другое — как есть, ошибку назовёт сервер.
+function isoDate(v) {
+  const m = v.trim().match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : v.trim();
+}
+
+function show(f) {
+  const t = (k) => f.texts['reg-' + k] || '';
+  const head = el('header', {}, el('b', {}, f.shop),
+    el('button', { type: 'button', className: 'lang', lang: lang === 'ru' ? 'kk' : 'ru',
+      onclick: () => { lang = lang === 'ru' ? 'kk' : 'ru'; start(); } }, lang === 'ru' ? 'Қазақша' : 'Русский'));
+  const test = f.test ? el('p', { className: 'test' }, t('test')) : null;
+  const put = (...nodes) => page.replaceChildren(...[head, test, ...nodes].filter(Boolean));
+  if (!f.open) return put(el('h1', {}, t('title')), el('p', {}, t('closed')));
+
+  const field = (key, input, need, hint) => {
+    input.required = need;
+    return el('label', { className: 'field' }, el('span', {}, key, need ? null : el('small', {}, ` (${t('optional')})`)), input,
+      hint ? el('small', {}, hint) : null);
+  };
+  const text = (props) => el('input', { type: 'text', maxLength: 60, ...props });
+  const phone = el('input', { type: 'tel', autocomplete: 'tel', placeholder: '+7 7__ ___ __ __', maxLength: 30 });
+  const last = text({ autocomplete: 'family-name' });
+  const first = text({ autocomplete: 'given-name' });
+  const birth = text({ inputMode: 'numeric', placeholder: lang === 'ru' ? 'дд.мм.гггг' : 'кк.аа.жжжж', maxLength: 10 });
+  const wishes = el('textarea', { maxLength: 500 });
+  const trap = text({ tabIndex: -1, autocomplete: 'off' });
+  const sizes = f.scales.map((s) => [s, el('select', {}, el('option', { value: '' }, t('choose')),
+    ...s.values.map((v) => el('option', { value: v }, v)))]);
+  const agree = el('input', { type: 'checkbox' });
+  const news = el('input', { type: 'checkbox' });
+  const button = el('button', { type: 'submit', className: 'main', disabled: true }, t(customer ? 'accept' : 'submit'));
+  const error = el('p', { className: 'error', role: 'alert', hidden: true });
+  agree.onchange = () => { button.disabled = !agree.checked; };
+
+  const rules = el('details', { open: !!customer }, el('summary', {}, t('rules')),
+    el('div', {}, `${f.rules_text}\n\n${t('operator')}: ${f.operator}. ${t('version')}: ${f.rules_version}.`));
+  const consent = el('label', { className: 'check' }, agree, el('span', {}, t('agree')));
+  const fields = customer ? [] : [
+    field(t('phone'), phone, true),
+    f.last_name.ask ? field(t('last-name'), last, f.last_name.required) : null,
+    field(t('first-name'), first, true),
+    f.birth_date.ask ? field(t('birth-date'), birth, f.birth_date.required, t('birth-hint')) : null,
+    ...sizes.map(([s, input]) => field(`${t('size')}: ${s.name}`, input, s.required)),
+    f.preferences.ask ? field(t('preferences'), wishes, f.preferences.required) : null,
+    el('div', { className: 'trap', 'aria-hidden': 'true' }, trap),
+  ];
+  const form = el('form', {}, ...fields, rules, consent,
+    !customer && f.marketing ? el('label', { className: 'check' }, news, el('span', {}, t('marketing'), el('small', {}, ` (${t('optional')})`))) : null,
+    error, button);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    error.hidden = true;
+    const terms = { agree: agree.checked, rules_version: f.rules_version };
+    try {
+      if (customer) await send('/rules/' + encodeURIComponent(customer), terms);
+      else await send('', { ...terms, phone: phone.value, first_name: first.value, last_name: last.value,
+        birth_date: isoDate(birth.value), sizes: Object.fromEntries(sizes.filter(([, i]) => i.value).map(([s, i]) => [s.id, i.value])),
+        preferences: wishes.value, marketing: news.checked, source: query.get('s') === 'link' ? 'link' : 'qr', website: trap.value });
+      put(el('div', { className: 'done', role: 'status' }, el('span', { 'aria-hidden': 'true' }, '✓'), el('h1', {}, t('done')),
+        el('p', {}, t(customer ? 'accepted-text' : 'done-text'))));
+      scrollTo(0, 0);
+    } catch (err) {
+      error.textContent = err.message || t(err.status === 404 ? 'not-found' : 'offline');
+      error.hidden = false;
+      button.disabled = !agree.checked;
+    }
+  };
+  put(el('h1', {}, t(customer ? 'new-rules' : 'title')), el('p', {}, t(customer ? 'new-rules-lead' : 'lead')), form);
+}
+
+start();
+</script>
+</body>
+</html>

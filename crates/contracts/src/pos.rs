@@ -574,6 +574,8 @@ pub struct ReceiptRow {
     /// Позиций в чеке больше показанных.
     pub more: i32,
     pub seller: Option<String>,
+    /// Покупатель; данные удалены — так и написано.
+    pub customer: Option<String>,
     pub pay: String,
     #[ts(type = "number")]
     pub total: i64,
