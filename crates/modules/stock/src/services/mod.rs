@@ -6,6 +6,7 @@ pub mod places;
 pub mod posting;
 pub mod product_card;
 pub mod products;
+pub mod recount;
 pub mod sales;
 pub mod suppliers;
 
@@ -62,7 +63,7 @@ impl DocType {
             DocType::Revalue => i18n::tr("doc-revaluation"),
         };
         match number {
-            Some(n) => format!("{name} № {n}"),
+            Some(n) => format!("{name} № {}", contracts::numbering::text(n)),
             None => name.to_owned(),
         }
     }

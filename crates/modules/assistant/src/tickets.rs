@@ -5,11 +5,11 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use contracts::Permission;
 use contracts::assistant::{
     AiFile, NewTicket, SupportMessage, TicketFilter, TicketList, TicketMessageView, TicketReply, TicketRow, TicketView,
 };
 use contracts::stock::PersonRef;
+use contracts::{Permission, numbering};
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
@@ -91,8 +91,9 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &TicketFilter) -> AppResult<TicketList>
         .filter(|r| f.status.as_ref().is_none_or(|s| *s == r.status))
         .filter(|r| f.author_id.is_none_or(|a| a == r.user_id))
         .filter(|r| {
-            let number = r.number.to_string();
-            platform::text::matches_words([number.as_str(), r.subject.as_str(), r.bodies.as_str()], q)
+            let number = numbering::text(r.number);
+            numbering::parse(q).is_some_and(|n| numbering::matches(r.number, n))
+                || platform::text::matches_words([number.as_str(), r.subject.as_str(), r.bodies.as_str()], q)
         })
         .map(Row::view)
         .collect();
@@ -240,14 +241,14 @@ pub async fn create(db: &Db, ctx: &Ctx, t: &NewTicket) -> AppResult<TicketView> 
             info.insert(k.into(), json!(v));
         }
     }
-    // Два обращения одновременно — номера по очереди.
+    // Номер — свой счёт у каждого компьютера (ADR-0063); два обращения одновременно — по очереди.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('tickets' || $1))")
         .bind(ctx.tenant_id.to_string())
         .execute(&mut *tx)
         .await?;
     sqlx::query(
         "INSERT INTO tickets (id, tenant_id, number, kind, subject, user_id, app_version, device_info)
-         VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM tickets), $3, $4, $5, $6, $7)",
+         VALUES ($1, $2, (SELECT coalesce(max(number), node_no() * $8) + 1 FROM tickets WHERE number / $8 = node_no()), $3, $4, $5, $6, $7)",
     )
     .bind(id)
     .bind(ctx.tenant_id)
@@ -256,6 +257,7 @@ pub async fn create(db: &Db, ctx: &Ctx, t: &NewTicket) -> AppResult<TicketView> 
     .bind(ctx.user()?)
     .bind(short(t.app_version.as_deref()).unwrap_or_default())
     .bind(Value::Object(info))
+    .bind(numbering::PER_NODE)
     .execute(&mut *tx)
     .await?;
     add_message(&mut tx, ctx, id, &body, &t.files).await?;
@@ -353,9 +355,13 @@ pub async fn pull_support(db: &Db, gate: &dyn Gate, tenant: Uuid) -> AppResult<u
                 let title = match &m.status {
                     Some(s) if m.body.is_empty() => {
                         let status = i18n::tr(&format!("ticket-status-{}", s.replace('_', "-")));
-                        i18n::t!("notify-ticket-status", number = number, status = status)
+                        i18n::t!(
+                            "notify-ticket-status",
+                            number = numbering::text(number),
+                            status = status
+                        )
                     }
-                    _ => i18n::t!("notify-ticket-reply", number = number),
+                    _ => i18n::t!("notify-ticket-reply", number = numbering::text(number)),
                 };
                 module_notify::services::create_for(
                     &mut tx,

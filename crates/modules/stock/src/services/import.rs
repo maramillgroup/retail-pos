@@ -415,7 +415,9 @@ impl Fill {
 
 /// При проведении прихода: дописать в карточки найденных товаров заполненные ячейки файла (ADR-0028 п. 12).
 pub(crate) async fn fill_cards(conn: &mut PgConnection, ctx: &Ctx, doc: Uuid, number: Option<i32>) -> AppResult<()> {
-    let no = number.map(|n| format!(" № {n}")).unwrap_or_default();
+    let no = number
+        .map(|n| format!(" № {}", contracts::numbering::text(n)))
+        .unwrap_or_default();
     let comment = i18n::t!("audit-import-filled", no = no);
     for f in r::take_fills(conn, doc).await? {
         let Ok(fill) = serde_json::from_value::<Fill>(f.fields) else {

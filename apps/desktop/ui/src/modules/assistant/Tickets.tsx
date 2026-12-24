@@ -23,6 +23,7 @@ import {
   sortRows,
 } from "@retail/ui-kit";
 import { api, RequestError, type Me, type TicketList, type TicketRow, type TicketView } from "../../api/client";
+import { noText } from "../../app/docNumber";
 import { useCrumbs } from "../../app/crumbs";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
@@ -110,7 +111,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
     ...(filters.author ? [{ key: "author", label: name(authors, filters.author), onRemove: () => setFilters({ ...filters, author: "" }) }] : []),
   ];
   const known: ListColumn<TicketRow>[] = [
-    { key: "no", title: "№", sortValue: (r) => r.number, text: (r) => String(r.number), render: (r) => <b>{r.number}</b> },
+    { key: "no", title: "№", sortValue: (r) => r.number, text: (r) => noText(r.number), render: (r) => <b>{noText(r.number)}</b> },
     { key: "subject", title: tr("assistant.subject"), wrap: true, sortValue: (r) => r.subject, text: (r) => r.subject },
     { key: "kind", title: tr("common.type"), hideBelow: 640, text: (r) => name(KINDS, r.kind) },
     { key: "author", title: tr("pages.author"), hideBelow: 760, sortValue: (r) => r.author, text: (r) => r.author },
@@ -206,7 +207,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
         columns={columns}
         rows={rows.slice(page * view.perPage, (page + 1) * view.perPage)}
         rowKey={(r) => r.id}
-        rowLabel={(r) => `№ ${r.number} · ${r.subject}`}
+        rowLabel={(r) => `№ ${noText(r.number)} · ${r.subject}`}
         order={view.order}
         hidden={view.hidden}
         sort={sort}
@@ -249,7 +250,7 @@ function Ticket({ session, id, onLock }: { session: string; id: string; onLock: 
       window.clearInterval(timer);
     };
   }, [session, id, fail]);
-  useCrumbs([{ label: tr("settings.assistant"), href: CHAT_HASH }, { label: tr("assistant.tickets"), href: TICKETS_HASH }, { label: t ? `№ ${t.row.number}` : "" }]);
+  useCrumbs([{ label: tr("settings.assistant"), href: CHAT_HASH }, { label: tr("assistant.tickets"), href: TICKETS_HASH }, { label: t ? `№ ${noText(t.row.number)}` : "" }]);
   if (!t) return error ? <ErrorBanner message={error} /> : <ScreenLoading label={tr("assistant.tickets_loading")} />;
   const send = async () => {
     setBusy(true);
@@ -265,7 +266,7 @@ function Ticket({ session, id, onLock }: { session: string; id: string; onLock: 
     }
   };
   return (
-    <DocSection title={`№ ${t.row.number} · ${t.row.subject}`} label={tr("assistant.ticket")} tools={<Status row={t.row} />}>
+    <DocSection title={`№ ${noText(t.row.number)} · ${t.row.subject}`} label={tr("assistant.ticket")} tools={<Status row={t.row} />}>
       <div className="uk-ticket-box">
         <small>{[name(KINDS, t.row.kind), t.row.author, ...t.device_info].join(" · ")}</small>
         {t.messages.map((m) => (

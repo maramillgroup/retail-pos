@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use contracts::numbering;
 use module_notify::telegram::{Hook, Telegram, mask_phones};
 use platform::{AppResult, Db};
 use serde_json::{Value, json};
@@ -52,12 +53,12 @@ fn text(p: &Pending) -> String {
     let head = if p.first {
         i18n::t!(
             "support-new",
-            number = p.number,
+            number = numbering::text(p.number),
             kind = i18n::tr(&format!("ticket-kind-{}", p.kind)),
             subject = p.subject
         )
     } else {
-        i18n::t!("support-more", number = p.number, subject = p.subject)
+        i18n::t!("support-more", number = numbering::text(p.number), subject = p.subject)
     };
     let mut lines = vec![head, format!("{} · {}", p.store, p.author)];
     if p.first {
@@ -158,7 +159,7 @@ pub async fn on_update(db: &Db, tg: &Telegram, u: &Value) -> AppResult<bool> {
         let done = reply(db, chat, message, "", Some(status)).await?;
         let note = done.map(|number| {
             let title = i18n::tr(&format!("ticket-status-{}", status.replace('_', "-")));
-            i18n::t!("notify-ticket-status", number = number, status = title)
+            i18n::t!("notify-ticket-status", number = numbering::text(number), status = title)
         });
         let id = press.get("id").cloned().unwrap_or(Value::Null);
         tg.request("answerCallbackQuery", &json!({ "callback_query_id": id, "text": note }))
@@ -205,7 +206,7 @@ pub async fn on_update(db: &Db, tg: &Telegram, u: &Value) -> AppResult<bool> {
     }
     match reply(db, chat, to, text, None).await? {
         Some(number) => {
-            say(i18n::t!("support-reply-sent", number = number)).await?;
+            say(i18n::t!("support-reply-sent", number = numbering::text(number))).await?;
             Ok(true)
         }
         None => Ok(false),

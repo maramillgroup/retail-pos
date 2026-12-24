@@ -206,6 +206,8 @@ pub struct DocumentView {
     pub posted_at: Option<String>,
     pub unposted_at: Option<String>,
     pub unpost_reason: Option<String>,
+    /// Документ начат на другом компьютере — его название: менять и проводить там или «Продолжить здесь» (вопрос 129).
+    pub elsewhere: Option<String>,
     pub labels_printed_at: Option<String>,
     /// Последнее сохранение — «Сохранено · 17:52».
     pub updated_at: String,

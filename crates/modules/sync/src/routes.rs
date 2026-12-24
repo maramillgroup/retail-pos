@@ -1,21 +1,59 @@
 //! Маршруты `/api/v1/sync` сервера учёта — для зарегистрированного компьютера (токен устройства).
 
 use axum::Json;
-use axum::extract::State;
-use contracts::sync::{Presence, PresenceInput, PushInput, PushResult, Snapshot};
+use axum::body::Bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use contracts::sync::{
+    FilesInput, Presence, PresenceInput, Pull, PullQuery, PushInput, PushResult, Snapshot, TakeInput,
+};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
-use crate::central;
+use uuid::Uuid;
+
+use crate::{central, feed, files};
 
 pub fn routes() -> Routes {
     Routes::new()
         .post("/push", Access::Device, push)
+        .get("/pull", Access::Device, pull)
+        .post("/take", Access::Device, take)
+        .post("/files/missing", Access::Device, files_missing)
+        .post("/files/{id}", Access::Device, file_put)
+        .get("/files/{id}", Access::Device, file_get)
         .post("/presence", Access::Device, presence)
         .get("/snapshot", Access::Device, snapshot)
 }
 
 async fn push(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) -> AppResult<Json<PushResult>> {
     Ok(Json(central::push(&st.db, &ctx, &b).await?))
+}
+
+async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
+    central::take(&st.db, &ctx, b.document_id).await?;
+    Ok(Json(()))
+}
+
+async fn pull(State(st): State<AppState>, ctx: Ctx, Query(q): Query<PullQuery>) -> AppResult<Json<Pull>> {
+    Ok(Json(feed::pull(&st.db, &ctx, q.after).await?))
+}
+
+async fn files_missing(State(st): State<AppState>, ctx: Ctx, Json(b): Json<FilesInput>) -> AppResult<Json<Vec<Uuid>>> {
+    Ok(Json(files::missing(&st.db, &st.files, &ctx, &b.ids).await?))
+}
+
+async fn file_put(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, body: Bytes) -> AppResult<Json<()>> {
+    files::receive(&st.db, &st.files, &ctx, id, &body).await?;
+    Ok(Json(()))
+}
+
+/// Содержимого ещё нет — 204.
+async fn file_get(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Response> {
+    Ok(match files::give(&st.db, &st.files, &ctx, id).await? {
+        Some(b) => b.into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
 }
 
 async fn snapshot(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Snapshot>> {

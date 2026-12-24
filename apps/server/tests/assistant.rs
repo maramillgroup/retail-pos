@@ -638,6 +638,17 @@ fn wav(seconds: usize) -> Vec<u8> {
     v
 }
 
+/// Подключения сервера ПК: `retail.node = 'local'` — свой счёт номеров.
+async fn local_pool(local: &TestDb) -> Db {
+    let name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&local.owner)
+        .await
+        .unwrap();
+    let base: sqlx::postgres::PgConnectOptions = std::env::var("TEST_APP_DATABASE_URL").unwrap().parse().unwrap();
+    let opts = base.database(&name).options([("retail.node", "local")]);
+    Db::from_pool(sqlx::PgPool::connect_with(opts).await.unwrap())
+}
+
 /// ПК: ИИ, речь и ответы поддержки — через сервер учёта; документ создаётся на ПК; без связи — понятный отказ.
 #[tokio::test]
 async fn store_computer_reaches_the_ai_only_through_the_server() {
@@ -651,7 +662,7 @@ async fn store_computer_reaches_the_ai_only_through_the_server() {
     let file = std::env::temp_dir().join(format!("net-{}.json", Uuid::now_v7()));
     let net = module_sync::net::Net::open(&file);
     let keys = SessionKeys::new(b"local-secret-local-secret-local-secret".to_vec(), 12);
-    let state = retail_server::state(local_db.db.clone(), keys);
+    let state = retail_server::state(local_pool(&local_db).await, keys);
     let pc = retail_server::local_app(state, &[], local_db.owner.clone(), net.clone());
     let r = call(
         &pc,
@@ -710,11 +721,17 @@ async fn store_computer_reaches_the_ai_only_through_the_server() {
     )
     .await
     .body;
+    // Свой счёт номеров у каждого компьютера: «1‑1» (ADR-0063).
+    assert_eq!(ticket["row"]["number"], 1_000_001, "{ticket}");
+    for (q, found) in [("1-1", 1), ("1", 1), ("2-1", 0)] {
+        let l = get(&pc, &auth, &format!("tickets?q={q}")).await.body;
+        assert_eq!(l["count"], found, "{q}: {l}");
+    }
     let up = module_sync::local::upstream_of(&local_db.owner, &net)
         .await
         .unwrap()
         .unwrap();
-    // Журнал ПК в этом тесте не ведётся: обращение переносится на сервер напрямую.
+    // Обмен в этом тесте не запущен: обращение переносится на сервер напрямую.
     for table in ["tickets", "ticket_messages"] {
         let rows: Vec<Value> = sqlx::query_scalar(&format!("SELECT to_jsonb(x) FROM {table} x"))
             .fetch_all(&local_db.owner)

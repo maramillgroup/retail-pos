@@ -325,6 +325,7 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     spawn_support(db.clone(), owner.clone(), net.clone());
 
     let files = platform::files::FileStore::new(data.join("files"));
+    module_sync::files::spawn(owner.clone(), files.clone(), net.clone());
     let sessions = SessionKeys::new(s.session.clone().into_bytes(), 12);
     let origins = vec!["tauri://localhost".to_owned(), "http://tauri.localhost".to_owned()];
     let router = local_app(state_with_files(db, sessions, files), &origins, owner, net);

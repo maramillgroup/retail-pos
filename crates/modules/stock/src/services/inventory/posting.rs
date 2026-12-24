@@ -294,7 +294,7 @@ pub(super) async fn write_off(
     docs::set_posted(&mut *conn, id, by, at).await?;
     docs::recalc_totals(&mut *conn, id).await?;
     let title = t.title(Some(number));
-    let source = i18n::t!("inventory-title", n = d.number);
+    let source = i18n::t!("inventory-title", n = contracts::numbering::text(d.number));
     record(
         &mut *conn,
         ctx,
@@ -453,7 +453,7 @@ pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> App
         id,
         Action::Post,
         by,
-        serde_json::json!({ "title": i18n::t!("inventory-title", n = d.number), "doc_type": "inventory" }),
+        serde_json::json!({ "title": i18n::t!("inventory-title", n = contracts::numbering::text(d.number)), "doc_type": "inventory" }),
         None,
     )
     .await?;

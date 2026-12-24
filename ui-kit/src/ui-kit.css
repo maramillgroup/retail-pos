@@ -95,6 +95,9 @@ h1, h2, h3 { margin: 0; }
 .uk-pinpad__key:disabled { opacity: 0.5; cursor: default; }
 
 /* Сообщения и состояния (8.6). */
+/* Группа, которую отключают целиком, без вида рамки. */
+.uk-plain-fieldset { display: contents; }
+
 .uk-banner {
   display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
   padding: var(--space-3) var(--space-4); border-radius: var(--radius);

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stock_balances (tenant_id, store_id, sku_id, qty, cost_amount)\n         SELECT DISTINCT tenant_id, store_id, sku_id, 0, 0::bigint FROM stock_moves WHERE sku_id = ANY($1)\n         ON CONFLICT (store_id, sku_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fef51937d2571e9b4f9e10f72b24ac63c19ec9eff40632017f7418298e2eee8a"
+}

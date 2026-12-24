@@ -1,5 +1,6 @@
 import { formatMoney } from "@retail/ui-kit";
 import type { InventorySheetRow, InventoryView } from "../../../api/client";
+import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
 import type { PrintForm } from "../../print/PrintExport";
 import type { Units } from "../kinds";
@@ -16,11 +17,11 @@ export interface InventorySheets {
  * сличительная ведомость ИНВ-18. До проведения на них отметка статуса.
  */
 export function inventoryForms(units: Units, doc: InventoryView, sheets: InventorySheets, seeCost: boolean): PrintForm[] {
-  const heading = tr("inventory.title", { n: doc.number });
+  const heading = tr("inventory.title", { n: noText(doc.number) });
   const subtitle = metaText(doc);
   const mark = doc.status === "posted" ? undefined : STATUS_TEXT[doc.status];
   const unit = (code: string) => units.get(code)?.name_short ?? code;
-  const file = (form: string) => tr("inventory.form_file", { form, n: doc.number });
+  const file = (form: string) => tr("inventory.form_file", { form, n: noText(doc.number) });
   const goods = [tr("kit.product"), tr("common.article"), tr("kit.size"), tr("inventory.unit")];
   const cells = (r: { name: string; article: string; size_label: string | null; unit_code: string }) => [r.name, r.article, r.size_label ?? "—", unit(r.unit_code)];
   const { review } = doc;
