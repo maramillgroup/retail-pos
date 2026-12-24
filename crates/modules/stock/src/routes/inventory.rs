@@ -6,8 +6,8 @@ use axum::extract::{Path, Query, State};
 use contracts::Permission;
 use contracts::inventory::{
     InventoryAdd, InventoryFilter, InventoryFound, InventoryList, InventoryPlaceInput, InventoryRecount,
-    InventoryRegrade, InventoryReviewConfirm, InventoryReviewList, InventoryScan, InventorySheetRow, InventorySku,
-    InventoryStart, InventoryView,
+    InventoryRegrade, InventoryRelease, InventoryReviewConfirm, InventoryReviewList, InventoryScan, InventorySheetRow,
+    InventorySku, InventoryStart, InventoryView,
 };
 use contracts::stock::PostRequest;
 use platform::{Access, AppResult, AppState, Ctx, Routes};
@@ -29,6 +29,7 @@ pub fn add(r: Routes) -> Routes {
         .get("/inventories/{id}/act", post, act)
         .post("/inventories/{id}/counter", count, counter)
         .post("/inventories/{id}/place", count, place)
+        .post("/inventories/{id}/release", post, release)
         .post("/inventories/{id}/scan", count, scan)
         .post("/inventories/{id}/add", count, add_goods)
         .post("/inventories/{id}/remove", count, remove)
@@ -84,6 +85,10 @@ async fn counter(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json
 
 async fn place(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventoryPlaceInput>) -> View {
     Ok(Json(s::place(&a.db, &ctx, id, b.location_id).await?))
+}
+
+async fn release(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventoryRelease>) -> View {
+    Ok(Json(s::release(&a.db, &ctx, id, &b).await?))
 }
 
 async fn scan(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventoryScan>) -> View {

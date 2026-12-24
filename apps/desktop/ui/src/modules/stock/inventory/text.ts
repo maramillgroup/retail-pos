@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatDateTime, formatMoney, localDay, plural, type ConfirmBy } from "@retail/ui-kit";
-import { api, type InventoryDiff, type InventoryRow, type InventoryView } from "../../../api/client";
+import { api, type InventoryDiff, type InventoryRow, type InventoryTurn, type InventoryView } from "../../../api/client";
 import { tr, trForms } from "../../../i18n";
 import { unitsText, type Units } from "../kinds";
 
@@ -60,15 +60,29 @@ export function countTime(from: string | null, to: string | null): string {
   return tr("inventory.hours_minutes", { h: Math.floor(min / 60), m: min % 60 });
 }
 
+/** Конец промежутка: в тот же день — только время. */
+function endTime(from: string, to: string): string {
+  return localDay(from) === localDay(to) ? formatDateTime(to).slice(-5) : formatDateTime(to);
+}
+
+/** «Айгерим К.: с 24.12.2026, 10:05 по 10:20 · посчитано 4 пары · не вошло в итог, место освобождено: Дарья С.». */
+export function turnText(units: Units, t: InventoryTurn): string {
+  const from = formatDateTime(t.from);
+  return [
+    t.to ? tr("inventory.turn_done", { name: t.name, from, to: endTime(t.from, t.to) }) : tr("inventory.turn_now", { name: t.name, from }),
+    t.to && t.qty ? tr("inventory.turn_qty", { qty: unitsText(units, t.qty) || "0" }) : "",
+    t.released ? tr("inventory.turn_released", { name: t.released_by ?? "—" }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Строка под заголовком: «Частичная · места по факту счёта», у проведённой — места, время счёта и «только просмотр». */
 export function metaText(d: Pick<InventoryView, "kind" | "status" | "places_text" | "started_at" | "finished_at">): string {
   const kind = KIND_TEXT[d.kind] ?? d.kind;
   const whole = tr("inventory.whole_stock");
   if (d.status !== "posted") return `${kind} · ${d.kind === "full" ? whole : tr("inventory.places_by_count")}`;
-  const time =
-    d.started_at && d.finished_at
-      ? `${formatDateTime(d.started_at)}–${localDay(d.started_at) === localDay(d.finished_at) ? formatDateTime(d.finished_at).slice(-5) : formatDateTime(d.finished_at)}`
-      : "";
+  const time = d.started_at && d.finished_at ? `${formatDateTime(d.started_at)}–${endTime(d.started_at, d.finished_at)}` : "";
   return [kind, d.kind === "full" ? whole : tr("inventory.places_named", { places: d.places_text }), time, tr("inventory.view_only")].filter(Boolean).join(" · ");
 }
 

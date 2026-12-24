@@ -1,6 +1,6 @@
 import type { InventoryLine, InventoryView } from "../../../api/client";
 import type { Units } from "../kinds";
-import { countNote, countTime, goodsName, metaText, rowStatus, signedMoney, signedQty, sizePair } from "./text";
+import { countNote, countTime, goodsName, metaText, rowStatus, signedMoney, signedQty, sizePair, turnText } from "./text";
 
 const units: Units = new Map([["pair", { code: "pair", name_short: "пар", plural_forms: ["пара", "пары", "пар"] } as never]]);
 const line = (sku: string, qty: number, size = "38"): InventoryLine => ({ sku_id: sku, product_id: "p", name: "Ботильоны", article: "1", size_label: size, unit_code: "pair", qty, manual: false });
@@ -18,6 +18,7 @@ const view = (p: Partial<InventoryView>): InventoryView => ({
   places: [],
   places_done: 0,
   places_total: 0,
+  handovers: [],
   qty: [],
   counter: { id: "u", name: "Айгерим" },
   current: null,
@@ -42,6 +43,15 @@ describe("тексты инвентаризации (ADR-0052)", () => {
     expect(signedMoney(0)).toMatch(/^0.₸$/);
     expect(signedMoney(null)).toBe("—");
     expect([signedQty(-1), signedQty(2), signedQty(0)]).toEqual(["−1", "+2", "0"]);
+  });
+
+  it("смена сотрудника: кто с какого по какое время считал; количество — только если сервер его отдал", () => {
+    const pairs = [{ unit_code: "pair", qty: 4 }];
+    const day = (h: number, m: number, d = 24) => new Date(2026, 11, d, h, m).toISOString();
+    const t = { name: "Айгерим К.", from: day(10, 5), to: day(10, 20), released: true, released_by: "Дарья С.", qty: pairs };
+    expect(turnText(units, t)).toBe("Айгерим К.: с 24.12.2026, 10:05 по 10:20 · посчитано 4 пары · не вошло в итог, место освобождено: Дарья С.");
+    expect(turnText(units, { ...t, to: day(9, 0, 25), released: false, released_by: null, qty: null })).toBe("Айгерим К.: с 24.12.2026, 10:05 по 25.12.2026, 09:00");
+    expect(turnText(units, { ...t, to: null, released: false, released_by: null, qty: [] })).toBe("Айгерим К.: считает с 24.12.2026, 10:05");
   });
 
   it("пересортица — «37 ↔ 38»; товар без размера — только название", () => {
@@ -83,7 +93,7 @@ describe("тексты инвентаризации (ADR-0052)", () => {
     expect(countNote(units, one, four)).toBe("+3 · Ботильоны · 38");
     expect(countNote(units, four, view({ places_done: 1, places_total: 1 }))).toBe("Место A2 готово · 4 пары. Отсканируйте метку следующего места");
     expect(countNote(units, open, view({ kind: "full", places_done: 2, places_total: 2 }))).toBe("Место A2 готово · пусто. Все места посчитаны");
-    const done = view({ places: [{ location_id: "A2", code: "A2", state: "done", qty: [], by: "Дана" }] });
+    const done = view({ places: [{ location_id: "A2", code: "A2", state: "done", qty: [], by: "Дана", by_id: "u" }] });
     expect(countNote(units, done, open)).toBe("Место A2 считается заново — прошлый счёт заменится");
   });
 });

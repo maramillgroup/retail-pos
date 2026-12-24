@@ -5,4 +5,4 @@ export type InventoryPlace = { location_id: string, code: string,
 /**
  * `todo`, `done`, `current` — считают на этом компьютере, `busy` — считает другой сотрудник.
  */
-state: string, qty: Array<QtyByUnit>, by: string | null, };
+state: string, qty: Array<QtyByUnit>, by: string | null, by_id: string | null, };

@@ -44,6 +44,7 @@ export function CountStep({
   onScan,
   onCounter,
   onFinish,
+  onRelease,
   onManual,
 }: {
   env: StockEnv;
@@ -55,6 +56,8 @@ export function CountStep({
   onScan: (code: string) => void;
   onCounter: () => void;
   onFinish: () => void;
+  /** Освободить место, которое считает другой сотрудник. */
+  onRelease: (place: InventoryPlace) => void;
   /** Открыто окно «сколько штук» — сканер документа молчит. */
   onManual: (open: boolean) => void;
 }) {
@@ -64,6 +67,12 @@ export function CountStep({
   const { counter, current } = doc;
   const full = doc.kind === "full";
   const left = doc.places_total - doc.places_done;
+  const canRelease = finishes && doc.places.some((p) => p.state === "busy");
+  const hints = [doc.places_done > 0 && tr("inventory.recount_hint"), canRelease && tr("inventory.release_hint")].filter(Boolean);
+  const tileClick = (p: InventoryPlace) => {
+    if (p.state === "done" || p.state === "todo") return () => void run("place", { location_id: p.location_id });
+    return p.state === "busy" && finishes ? () => onRelease(p) : undefined;
+  };
 
   useEffect(() => {
     onManual(picked !== null);
@@ -204,7 +213,7 @@ export function CountStep({
         <DocSection
           title={full ? tr("inventory.places_ready", { done: doc.places_done, total: doc.places_total }) : tr("inventory.places_counted", { n: doc.places_done })}
           label={tr("inventory.places")}
-          tools={doc.places_done > 0 && <span className="uk-text-soft">{tr("inventory.recount_hint")}</span>}
+          tools={hints.length > 0 && <span className="uk-text-soft">{hints.join(". ")}</span>}
         >
           {full && <ProgressBar label={tr("inventory.places")} value={doc.places_done} max={doc.places_total} />}
           <PlaceTiles
@@ -213,7 +222,7 @@ export function CountStep({
               code: p.code,
               note: (tileNote[p.state] ?? tileNote.todo)(p),
               state: p.state === "done" || p.state === "current" || p.state === "busy" ? p.state : "todo",
-              onClick: p.state === "done" || p.state === "todo" ? () => void run("place", { location_id: p.location_id }) : undefined,
+              onClick: tileClick(p),
             }))}
           />
         </DocSection>
