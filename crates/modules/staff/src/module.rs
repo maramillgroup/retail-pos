@@ -1,10 +1,10 @@
 use contracts::Permission;
 use platform::module::Manifest;
 
-/// Персонал (ТЗ §3.7 `staff`). Табель и выплаты — права объявлены, экраны появятся в В5.
+/// Персонал (ТЗ §3.7 `staff`): сотрудники, табель, зарплата.
 pub const MANIFEST: Manifest = Manifest {
     code: "staff",
-    depends_on: &["core", "auth", "pos"],
+    depends_on: &["core", "auth", "catalog", "pos", "sync", "money"],
     stage: 1,
     permissions: &[
         Permission::StaffView,

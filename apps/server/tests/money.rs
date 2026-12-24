@@ -520,7 +520,7 @@ async fn expense_from_the_till() {
 
     // Изъятие кассы под статью расхода видно в списке и в прибыли, но правится в кассе.
     let reason: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT r.id, c.name FROM reasons r JOIN expense_categories c ON c.id = r.expense_category_id WHERE r.operation = 'cash_out' LIMIT 1",
+        "SELECT r.id, c.name FROM reasons r JOIN expense_categories c ON c.id = r.expense_category_id WHERE r.operation = 'cash_out' AND c.pnl_group <> 'payroll' LIMIT 1",
     )
     .fetch_optional(&x.t.owner)
     .await

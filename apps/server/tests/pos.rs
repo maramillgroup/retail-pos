@@ -238,7 +238,7 @@ async fn shift_sale_return_cash_and_close() {
     // Наличные: 10 000 + 24 000 − 24 000 = 10 000 ₸. Изъять больше — нельзя; внести 5 000, изъять 3 000.
     let op = |kind: &str, amount: i64| {
         json!({ "id": Uuid::now_v7(), "kind": kind, "amount": amount, "reason_id": reason(if kind == "in" { "cash_in" } else { "cash_out" }),
-            "comment": null, "confirmation": pin(PIN) })
+            "staff_id": s.users[0].user_id, "comment": null, "confirmation": pin(PIN) })
     };
     let too_much = post(&app, &owner, "/api/v1/pos/cash-ops", op("out", 2_000_000)).await;
     assert_eq!(too_much.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", too_much.body);

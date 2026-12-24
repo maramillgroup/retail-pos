@@ -61,6 +61,10 @@ pub const PUSHED: &[&str] = &[
     "expense_plans",
     "expense_plan_months",
     "month_closings",
+    "pay_schemes",
+    "timesheet_days",
+    "payroll_entries",
+    "payroll_closings",
 ];
 
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).

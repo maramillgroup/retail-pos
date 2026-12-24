@@ -5,8 +5,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
-    ApproveInput, CashOpInput, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput,
-    OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ReturnQuote,
+    ApproveInput, CashOpInput, CashPayees, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput,
+    FiscalInput, OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, ReturnInput, ReturnQuote,
     ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
@@ -61,6 +61,11 @@ pub fn routes() -> Routes {
         )
         .post("/returns", Access::Permission(Permission::PosReturn), return_check)
         .post("/cash-ops", Access::Permission(Permission::PosCashInOut), cash_op)
+        .get("/cash-ops/payees", Access::Permission(Permission::PosCashInOut), payees)
+}
+
+async fn payees(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<CashPayees>> {
+    Ok(Json(s::payees::list(&st.db, &ctx).await?))
 }
 
 async fn state(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<PosState>> {

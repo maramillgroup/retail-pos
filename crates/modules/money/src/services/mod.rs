@@ -1,4 +1,5 @@
 pub mod expenses;
+pub mod payroll;
 pub mod profit;
 
 use chrono::{Datelike, Months, NaiveDate};

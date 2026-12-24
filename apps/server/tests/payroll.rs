@@ -1,0 +1,543 @@
+//! Табель и зарплата (ТЗ §6.8, §9.7; ADR-0070): начисления по схеме, исправление дня, выплаты и расход «Зарплата»,
+//! аванс изъятием из кассы, долг на следующий месяц, закрытие и открытие месяца, права.
+//! Ожидаемые суммы посчитаны вручную.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use axum::Router;
+use axum::http::StatusCode;
+use chrono::{Datelike, Months, NaiveDate};
+use common::{Resp, TestDb, call, sign_in};
+use contracts::RoleCode;
+use retail_server::seed::{self, Seeded};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+const EMAIL: &str = "owner@payroll.test";
+const PASSWORD: &str = "owner-password-123";
+const PIN: &str = "4821";
+const MANAGER_PIN: &str = "5937";
+const SELLER_PIN: &str = "6048";
+
+struct Shop {
+    t: TestDb,
+    app: Router,
+    s: Seeded,
+    owner: String,
+    refs: Value,
+    today: NaiveDate,
+}
+
+impl Shop {
+    async fn new() -> Shop {
+        let t = TestDb::new().await;
+        let app = t.app();
+        let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+        let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+        let refs = call(
+            &app,
+            "GET",
+            "/api/v1/catalog/references",
+            &[("authorization", &owner)],
+            None,
+        )
+        .await
+        .body;
+        let today = sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")
+            .bind(s.tenant_id)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+        Shop {
+            t,
+            app,
+            s,
+            owner,
+            refs,
+            today,
+        }
+    }
+
+    async fn get(&self, path: &str) -> Resp {
+        get(&self.app, &self.owner, path).await
+    }
+
+    async fn post(&self, path: &str, body: Value) -> Resp {
+        post(&self.app, &self.owner, path, body).await
+    }
+
+    async fn ok(&self, path: &str, body: Value) -> Value {
+        let r = self.post(path, body).await;
+        assert!(r.status.is_success(), "{path}: {:?}", r.body);
+        r.body
+    }
+
+    async fn refused(&self, path: &str, body: Value) -> String {
+        let r = self.post(path, body).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}: {:?}", r.body);
+        r.body["message"].as_str().unwrap().to_owned()
+    }
+
+    fn user(&self, role: RoleCode) -> Uuid {
+        self.s.users.iter().find(|u| u.role == role).unwrap().user_id
+    }
+
+    /// Первый день прошлого месяца — он уже закончился при любой дате запуска.
+    fn last_month(&self) -> NaiveDate {
+        self.today.with_day(1).unwrap() - Months::new(1)
+    }
+
+    async fn sql(&self, sql: &str) {
+        sqlx::raw_sql(sql).execute(&self.t.owner).await.unwrap();
+    }
+
+    /// Приёмка пар 37 размера по 12 000 ₸, цена 24 000 ₸.
+    async fn goods(&self, qty: i64) -> Uuid {
+        let scale = find(&self.refs["size_scales"], "name", "Обувь RU");
+        let d = self
+            .ok("/api/v1/stock/receipts", json!({ "doc_date": self.today, "lines": [] }))
+            .await;
+        let doc = d["id"].as_str().unwrap();
+        let p = self
+            .ok(
+                &format!("/api/v1/stock/receipts/{doc}/products"),
+                json!({
+                    "version": d["version"], "name": "Ботильоны", "article": "A-124",
+                    "category_id": self.shoes(), "type_name": "Ботильоны", "gender": "female", "season": "demi",
+                    "unit_cost": 1_200_000, "sale_price": 2_400_000,
+                    "sizes": [{ "size_value_id": find(&scale["values"], "label", "37")["id"], "qty": qty }]
+                }),
+            )
+            .await;
+        self.ok(&format!("/api/v1/stock/receipts/{doc}/post"), confirmed())
+            .await;
+        id(&p["lines"][0]["sku_id"])
+    }
+
+    fn shoes(&self) -> Uuid {
+        id(&find(&self.refs["categories"], "name", "Обувь")["id"])
+    }
+
+    async fn sell(&self, sku: Uuid, qty: i64) -> Value {
+        self.ok(
+            "/api/v1/pos/checks",
+            json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": qty, "discount": 0 }],
+                "payments": [{ "method": "card", "amount": 2_400_000 * qty, "cash_given": null }] }),
+        )
+        .await
+    }
+
+    /// Прошлый месяц: продавец продал на 72 000 ₸, вернули 24 000 ₸, две смены — 3-го 10 ч и 4-го 9 ч 30 мин.
+    async fn seller_month(&self) {
+        let sku = self.goods(5).await;
+        self.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 5_000_000 }))
+            .await;
+        self.sell(sku, 2).await;
+        let check = self.sell(sku, 1).await;
+        let reason = self.refs["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["operation"] == "return" && x["name"] != "другое")
+            .unwrap()["id"]
+            .clone();
+        self.ok(
+            "/api/v1/pos/returns",
+            json!({ "id": Uuid::now_v7(), "original_check_id": check["id"],
+                "lines": [{ "line_id": check["lines"][0]["id"], "qty": 1 }], "reason_id": reason, "confirmation": pin(PIN) }),
+        )
+        .await;
+        let (m, seller) = (month(self.last_month()), self.user(RoleCode::Seller));
+        self.sql(&format!(
+            "UPDATE pos_checks SET seller_id = '{seller}', at = '{m}-10 12:00+05';
+             INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, ended_at, confirmed_by)
+             SELECT gen_random_uuid(), s.tenant_id, s.id, '{seller}', d.a::timestamp AT TIME ZONE t.timezone,
+                    d.b::timestamp AT TIME ZONE t.timezone, 'pin'
+             FROM shifts s JOIN tenants t ON t.id = s.tenant_id,
+                  (VALUES ('{m}-03 10:00', '{m}-03 20:00'), ('{m}-04 10:00', '{m}-04 19:30')) d(a, b)"
+        ))
+        .await;
+    }
+
+    fn scheme(&self, from: NaiveDate) -> Value {
+        json!({ "id": Uuid::now_v7(), "valid_from": from, "shift_rate": 500_000, "percent_bp": 300, "percent_base": "own",
+            "plan_amount": 4_000_000, "plan_bonus": 1_000_000, "goods_categories": [] })
+    }
+
+    fn entry(&self, m: NaiveDate, kind: &str, amount: i64) -> Value {
+        json!({ "id": Uuid::now_v7(), "user_id": self.user(RoleCode::Seller), "month": month(m), "kind": kind,
+            "amount": amount, "method": if kind == "pay" { json!("bank") } else { Value::Null },
+            "comment": if kind == "pay" { Value::Null } else { json!("за инвентаризацию") }, "confirmation": pin(PIN) })
+    }
+
+    async fn sheet(&self, m: NaiveDate) -> Value {
+        let r = self.get(&format!("/api/v1/staff/timesheet?month={}", month(m))).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    }
+
+    async fn row(&self, m: NaiveDate) -> Value {
+        find(
+            &self.sheet(m).await["rows"],
+            "user_id",
+            &self.user(RoleCode::Seller).to_string(),
+        )
+    }
+}
+
+async fn login(app: &Router, s: &Seeded, role: RoleCode, pin: &str) -> String {
+    let u = s.users.iter().find(|u| u.role == role).unwrap();
+    sign_in(app, EMAIL, PASSWORD, u.user_id, &u.temporary_pin, pin).await.1
+}
+
+async fn get(app: &Router, auth: &str, path: &str) -> Resp {
+    call(app, "GET", path, &[("authorization", auth)], None).await
+}
+
+async fn post(app: &Router, auth: &str, path: &str, body: Value) -> Resp {
+    call(app, "POST", path, &[("authorization", auth)], Some(body)).await
+}
+
+fn id(v: &Value) -> Uuid {
+    Uuid::parse_str(v.as_str().unwrap()).unwrap()
+}
+
+fn find(list: &Value, key: &str, val: &str) -> Value {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x[key] == val)
+        .unwrap_or_else(|| panic!("{key} = {val}: {list:?}"))
+        .clone()
+}
+
+fn pin(p: &str) -> Value {
+    json!({ "by": "pin", "pin": p })
+}
+
+fn confirmed() -> Value {
+    json!({ "confirmation": pin(PIN) })
+}
+
+fn month(d: NaiveDate) -> String {
+    d.format("%Y-%m").to_string()
+}
+
+/// Начислено, выплачено, к выплате.
+fn totals(row: &Value) -> [i64; 3] {
+    ["accrued", "paid", "due"].map(|f| row[f].as_i64().unwrap())
+}
+
+const ENTRIES: &str = "/api/v1/staff/payroll/entries";
+
+/// Схема → табель → премия и удержание → выплата расходом → долг на следующий месяц → закрытие и открытие.
+/// 2 смены × 5 000 + 3 % с 48 000 (72 000 минус возврат 24 000) + 10 000 за план 40 000 = 21 440 ₸.
+#[tokio::test]
+async fn month_from_marks_to_closing() {
+    let x = Shop::new().await;
+    x.seller_month().await;
+    let (m, seller) = (x.last_month(), x.user(RoleCode::Seller));
+    assert_eq!(totals(&x.row(m).await), [0, 0, 0]);
+    let schemes = format!("/api/v1/staff/employees/{seller}/schemes");
+    let scheme = x.scheme(m);
+    x.ok(&schemes, scheme.clone()).await;
+    x.ok(&schemes, scheme).await; // повторная отправка
+    let row = x.row(m).await;
+    assert_eq!((&row["shifts"], &row["minutes"]), (&json!(2), &json!(1_170)));
+    assert_eq!(totals(&row), [2_144_000, 0, 2_144_000]);
+    let line = |row: &Value, kind: &str| find(&row["lines"], "kind", kind)["amount"].as_i64().unwrap();
+    assert_eq!(
+        ["shifts", "sales_percent", "plan_bonus"].map(|k| line(&row, k)),
+        [1_000_000, 144_000, 1_000_000]
+    );
+
+    // Исправление дня: причина обязательна, отметки остаются, возврат к отметкам отменяет исправление.
+    let day = |n: u32| format!("/api/v1/staff/timesheet/{seller}/{}", m.with_day(n).unwrap());
+    let fix = |kind: &str, from: Option<&str>, to: Option<&str>, reason: &str| json!({ "fix": { "kind": kind, "from": from, "to": to, "reason": reason }, "confirmation": pin(PIN) });
+    let bad = [
+        (fix("sick", None, None, " "), "Укажите причину"),
+        (
+            fix("work", Some("20:00"), Some("10:00"), "ошибка"),
+            "Окончание должно быть",
+        ),
+        (fix("work", Some("10:00"), None, "ошибка"), "Укажите начало и окончание"),
+    ];
+    for (body, text) in bad {
+        let got = x.refused(&day(4), body).await;
+        assert!(got.starts_with(text), "{got}");
+    }
+    x.ok(
+        &day(4),
+        fix("work", Some("10:00"), Some("21:00"), "задержка на приёмке"),
+    )
+    .await;
+    x.ok(&day(5), fix("sick", None, None, "справка")).await;
+    let row = x.row(m).await;
+    assert_eq!((&row["shifts"], &row["minutes"]), (&json!(2), &json!(1_260)));
+    assert_eq!(
+        find(&row["days"], "date", &m.with_day(5).unwrap().to_string())["kind"],
+        "sick"
+    );
+    let v = x.get(&day(4)).await.body;
+    assert_eq!(
+        (&v["marks"][0]["to"], &v["fix"]["to"]),
+        (&json!("19:30"), &json!("21:00"))
+    );
+    x.ok(&day(4), fix("off", None, None, "отгул")).await;
+    assert_eq!(x.row(m).await["shifts"], 1);
+    x.ok(&day(4), fix("marks", None, None, "ошиблись днём")).await;
+    assert_eq!(x.row(m).await["minutes"], 1_170);
+    let tomorrow = format!("/api/v1/staff/timesheet/{seller}/{}", x.today.succ_opt().unwrap());
+    assert_eq!(
+        x.refused(&tomorrow, fix("off", None, None, "отпуск")).await,
+        "Этот день ещё не наступил"
+    );
+
+    // Премия, удержание и выплата: +5 000 −1 000, выплачено 20 000 ₸ — расход «Зарплата» за тот месяц.
+    x.ok(ENTRIES, x.entry(m, "bonus", 500_000)).await;
+    x.ok(ENTRIES, x.entry(m, "deduction", 100_000)).await;
+    let mut silent = x.entry(m, "deduction", 100_000);
+    silent["comment"] = json!("");
+    assert_eq!(x.refused(ENTRIES, silent).await, "Укажите причину");
+    let pay = x.entry(m, "pay", 2_000_000);
+    x.ok(ENTRIES, pay.clone()).await;
+    x.ok(ENTRIES, pay.clone()).await; // повторная отправка — та же выплата
+    let row = x.row(m).await;
+    assert_eq!(totals(&row), [2_544_000, 2_000_000, 544_000]);
+    assert_eq!(
+        find(&row["entries"], "id", pay["id"].as_str().unwrap())["kind"],
+        "payout"
+    );
+    let profit = x
+        .get(&format!("/api/v1/money/profit?period={}&compare=none", month(m)))
+        .await
+        .body;
+    assert_eq!(profit["total"]["expenses_total"], 2_000_000);
+    let expense = format!("/api/v1/money/expenses/{}/delete", pay["id"].as_str().unwrap());
+    assert!(!x.post(&expense, confirmed()).await.status.is_success());
+
+    // Долг переходит на следующий месяц, карточка и список показывают то же.
+    let row = x.row(x.today).await;
+    assert_eq!(
+        (row["carry"].as_i64(), row["due"].as_i64()),
+        (Some(544_000), Some(544_000))
+    );
+    let list = x.get("/api/v1/staff/employees").await.body;
+    let me = find(&list["rows"], "user_id", &seller.to_string());
+    assert_eq!(
+        (&me["due"], &me["scheme"]["shift_rate"]),
+        (&json!(544_000), &json!(500_000))
+    );
+    let card = x.get(&format!("/api/v1/staff/employees/{seller}")).await.body;
+    assert_eq!(card["pay"]["due"], 544_000);
+    assert_eq!(card["pay"]["entries"].as_array().unwrap().len(), 3);
+
+    // Закрытие: начисления записаны и не меняются; табель, премии и схемы за месяц закрыты, выплата возможна.
+    let path = |what: &str, m: NaiveDate| format!("/api/v1/staff/payroll/months/{}/{what}", month(m));
+    assert_eq!(
+        x.refused(&path("close", x.today), confirmed()).await,
+        "Месяц ещё не закончился"
+    );
+    let r = x.post(&path("close", m), json!({ "confirmation": null })).await;
+    assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED);
+    x.ok(&path("close", m), confirmed()).await;
+    x.sql("UPDATE pos_checks SET seller_id = NULL").await;
+    let row = x.row(m).await;
+    assert_eq!(totals(&row), [2_544_000, 2_000_000, 544_000]);
+    assert_eq!(find(&row["lines"], "kind", "sales_percent")["base"], 4_800_000);
+    let of = format!("Месяц {} закрыт", m.format("%m.%Y"));
+    for (path, body) in [
+        (day(4), fix("off", None, None, "отгул")),
+        (ENTRIES.to_owned(), x.entry(m, "bonus", 100)),
+        (schemes.clone(), x.scheme(m)),
+    ] {
+        let got = x.refused(&path, body).await;
+        assert!(got.starts_with(&of), "{got}");
+    }
+    x.ok(ENTRIES, x.entry(m, "pay", 600_000)).await;
+    assert_eq!(x.row(x.today).await["carry"], -56_000); // выплатили больше — вычтется
+
+    // Открытие: с причиной; начисления снова считаются — продаж у продавца уже нет.
+    x.refused(&path("reopen", m), json!({ "reason": "", "confirmation": pin(PIN) }))
+        .await;
+    x.ok(
+        &path("reopen", m),
+        json!({ "reason": "забыли смену", "confirmation": pin(PIN) }),
+    )
+    .await;
+    assert_eq!(totals(&x.row(m).await), [1_400_000, 2_600_000, -1_200_000]);
+
+    // Отмена выплаты убирает и расход.
+    let cancel = format!("{ENTRIES}/{}/cancel", pay["id"].as_str().unwrap());
+    x.ok(&cancel, confirmed()).await;
+    assert_eq!(totals(&x.row(m).await), [1_400_000, 600_000, 800_000]);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM expenses")
+        .fetch_one(&x.t.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, 1);
+    x.t.drop().await;
+}
+
+/// Наличные из кассы: выплата — всегда с PIN и уменьшает деньги в кассе; изъятие «аванс или зарплата» — с сотрудником.
+#[tokio::test]
+async fn cash_payments_from_the_till() {
+    let x = Shop::new().await;
+    let seller = x.user(RoleCode::Seller);
+    x.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 5_000_000 }))
+        .await;
+    let mut cash = x.entry(x.today, "pay", 1_000_000);
+    cash["method"] = json!("cash");
+    cash["confirmation"] = Value::Null;
+    assert_eq!(
+        x.post(ENTRIES, cash.clone()).await.status,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    cash["confirmation"] = pin(PIN);
+    x.ok(ENTRIES, cash.clone()).await;
+    let mut much = x.entry(x.today, "pay", 9_000_000);
+    much["method"] = json!("cash");
+    x.refused(ENTRIES, much).await;
+    let till = async || x.get("/api/v1/money/expenses").await.body["cash_now"].as_i64();
+    assert_eq!(till().await, Some(4_000_000));
+
+    let payees = x.get("/api/v1/pos/cash-ops/payees").await.body;
+    let mut out = json!({ "id": Uuid::now_v7(), "kind": "out", "amount": 300_000, "reason_id": payees["reasons"][0],
+        "comment": null, "confirmation": pin(PIN) });
+    assert!(
+        x.refused("/api/v1/pos/cash-ops", out.clone())
+            .await
+            .starts_with("Выберите сотрудника")
+    );
+    out["staff_id"] = json!(seller);
+    x.ok("/api/v1/pos/cash-ops", out.clone()).await;
+    assert_eq!(till().await, Some(3_700_000));
+
+    let row = x.row(x.today).await;
+    assert_eq!(totals(&row), [0, 1_300_000, -1_300_000]);
+    let advance = find(&row["entries"], "id", out["id"].as_str().unwrap());
+    assert_eq!((&advance["kind"], &advance["till"]), (&json!("advance"), &json!(true)));
+    let cancel = |v: &Value| format!("{ENTRIES}/{}/cancel", v["id"].as_str().unwrap());
+    assert!(
+        x.refused(&cancel(&out), confirmed())
+            .await
+            .starts_with("Деньги выдали изъятием")
+    );
+    x.ok(&cancel(&cash), confirmed()).await;
+    assert_eq!(totals(&x.row(x.today).await), [0, 300_000, -300_000]);
+    assert_eq!(till().await, Some(4_700_000));
+    x.t.drop().await;
+}
+
+/// Права (ТЗ §5.2): продавец видит только себя и ничего не меняет; свою схему меняет только владелец; чужой магазин закрыт.
+#[tokio::test]
+async fn permissions_and_schemes() {
+    let x = Shop::new().await;
+    let manager = login(&x.app, &x.s, RoleCode::Manager, MANAGER_PIN).await;
+    let seller = login(&x.app, &x.s, RoleCode::Seller, SELLER_PIN).await;
+    let (me, boss) = (x.user(RoleCode::Seller), x.user(RoleCode::Manager));
+    let schemes = |u: Uuid| format!("/api/v1/staff/employees/{u}/schemes");
+    let own = get(&x.app, &seller, "/api/v1/staff/timesheet").await;
+    assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
+    let rows = own.body["rows"].as_array().unwrap();
+    assert_eq!((rows.len(), &rows[0]["user_id"]), (1, &json!(me)));
+    let day = |u: Uuid| format!("/api/v1/staff/timesheet/{u}/{}", x.today);
+    assert_eq!(get(&x.app, &seller, &day(me)).await.status, StatusCode::OK);
+    assert_eq!(get(&x.app, &seller, &day(boss)).await.status, StatusCode::FORBIDDEN);
+    for (path, body) in [
+        (schemes(me), x.scheme(x.today)),
+        (ENTRIES.to_owned(), x.entry(x.today, "bonus", 100)),
+        (
+            format!("/api/v1/staff/payroll/months/{}/close", month(x.last_month())),
+            confirmed(),
+        ),
+        (
+            day(me),
+            json!({ "fix": { "kind": "off", "reason": "x" }, "confirmation": null }),
+        ),
+    ] {
+        let r = post(&x.app, &seller, &path, body).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
+    }
+
+    let role: Uuid = sqlx::query_scalar("SELECT role_id FROM users WHERE id = $1")
+        .bind(boss)
+        .fetch_one(&x.t.owner)
+        .await
+        .unwrap();
+    x.sql(&format!(
+        "INSERT INTO role_permissions (tenant_id, role_id, permission, scope, require_pin)
+         SELECT tenant_id, id, 'staff.edit', 'all', false FROM roles WHERE id = '{role}' ON CONFLICT DO NOTHING"
+    ))
+    .await;
+    let r = post(&x.app, &manager, &schemes(boss), x.scheme(x.today)).await;
+    assert_eq!(r.body["message"], "Свою схему оплаты меняет только владелец");
+    assert!(
+        post(&x.app, &manager, &schemes(me), x.scheme(x.today))
+            .await
+            .status
+            .is_success()
+    );
+
+    // Что в схеме нельзя.
+    let with = |changes: Value| {
+        let mut s = x.scheme(x.today);
+        for (k, v) in changes.as_object().unwrap() {
+            s[k] = v.clone();
+        }
+        s
+    };
+    for (body, text) in [
+        (with(json!({ "shift_rate": 0 })), "Сумма"),
+        (with(json!({ "percent_bp": 10_001 })), "Процент"),
+        (with(json!({ "plan_amount": null })), "Чтобы платить"),
+        (with(json!({ "plan_percent_bp": 300 })), "Процент сверх плана"),
+        (with(json!({ "goods_percent_bp": 500 })), "Для бонуса"),
+        (
+            with(json!({ "goods_percent_bp": 500, "goods_categories": [Uuid::now_v7()] })),
+            "Для бонуса",
+        ),
+        (
+            json!({ "id": Uuid::now_v7(), "valid_from": x.today, "percent_base": "own", "goods_categories": [] }),
+            "Заполните",
+        ),
+    ] {
+        let got = x.refused(&schemes(me), body).await;
+        assert!(got.starts_with(text), "{got}");
+    }
+
+    // С той же датой — вместо прежней; удалённая схема возвращает предыдущую.
+    let goods = with(json!({ "goods_percent_bp": 500, "goods_categories": [x.shoes()] }));
+    x.ok(&schemes(me), goods.clone()).await;
+    let first = x.scheme(x.last_month());
+    x.ok(&schemes(me), first.clone()).await;
+    let card = x.get(&format!("/api/v1/staff/employees/{me}")).await.body;
+    let ids: Vec<&Value> = card["pay"]["schemes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["id"])
+        .collect();
+    assert_eq!(ids, [&goods["id"], &first["id"]]);
+    x.ok(
+        &format!("{}/{}/delete", schemes(me), goods["id"].as_str().unwrap()),
+        json!({}),
+    )
+    .await;
+    let card = x.get(&format!("/api/v1/staff/employees/{me}")).await.body;
+    assert_eq!(card["employee"]["scheme"]["id"], first["id"]);
+
+    // Чужой магазин.
+    let other = seed::demo(&x.t.db, "Другой", "other@payroll.test", PASSWORD)
+        .await
+        .unwrap();
+    let u = other.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let foreign = sign_in(&x.app, "other@payroll.test", PASSWORD, u.user_id, &u.temporary_pin, PIN)
+        .await
+        .1;
+    let r = post(&x.app, &foreign, &schemes(me), x.scheme(x.today)).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    x.t.drop().await;
+}

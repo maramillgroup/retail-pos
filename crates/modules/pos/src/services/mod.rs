@@ -23,6 +23,7 @@ use crate::repo as r;
 
 pub mod expenses;
 pub mod lists;
+pub mod payees;
 
 /// Событие шины: чек проведён (ТЗ §3.6 `pos.check.created`).
 const CHECK_CREATED: &str = "pos.check.created";
@@ -1271,6 +1272,7 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     if reason == "другое" && comment.is_none() {
         return Err(AppError::Validation(i18n::tr("reason-other-note").into()));
     }
+    let payee = payees::check(&mut tx, input).await?;
     if kind == "out" {
         let sums = r::shift_sums(&mut tx, shift.id).await?;
         let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
@@ -1294,6 +1296,9 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     )
     .await?
     {
+        if let Some(payee) = payee {
+            payees::set(&mut tx, input.id, payee).await?;
+        }
         record(
             &mut tx,
             ctx,
@@ -1582,8 +1587,11 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     .fetch_one(&mut *tx)
     .await?;
     let ops: Vec<CashRow> = sqlx::query_as(
-        "SELECT o.at, o.kind, o.amount, rs.name AS reason, o.comment, u.first_name, u.last_name
+        "SELECT o.at, o.kind, o.amount,
+                rs.name || coalesce(' · ' || w.first_name || coalesce(' ' || left(w.last_name, 1) || '.', ''), '') AS reason,
+                o.comment, u.first_name, u.last_name
          FROM cash_operations o JOIN reasons rs ON rs.id = o.reason_id JOIN users u ON u.id = o.user_id
+              LEFT JOIN users w ON w.id = o.staff_id
          WHERE o.shift_id = $1 ORDER BY o.at",
     )
     .bind(id)

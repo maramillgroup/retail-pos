@@ -67,10 +67,12 @@ pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppRe
             WHERE e.store_id = $1
             UNION ALL
             SELECT o.id, 'cash_out', (o.at AT TIME ZONE t.timezone)::date, date_trunc('month', o.at AT TIME ZONE t.timezone)::date,
-                   c.id, c.name, o.amount, 'cash', coalesce(o.comment, r.name), NULL, NULL, NULL, NULL,
+                   c.id, c.name, o.amount, 'cash',
+                   concat_ws(' · ', w.first_name || coalesce(' ' || left(w.last_name, 1) || '.', ''), coalesce(o.comment, r.name)), NULL, NULL, NULL, NULL,
                    sh.number, sh.id, u.first_name, u.last_name, NULL, o.at
             FROM cash_operations o JOIN reasons r ON r.id = o.reason_id JOIN expense_categories c ON c.id = r.expense_category_id
                  JOIN shifts sh ON sh.id = o.shift_id JOIN tenants t ON t.id = o.tenant_id LEFT JOIN users u ON u.id = o.user_id
+                 LEFT JOIN users w ON w.id = o.staff_id
             WHERE o.kind = 'out' AND o.expense_id IS NULL AND sh.store_id = $1
             UNION ALL
             SELECT d.id, CASE WHEN d.parent_doc_id IS NULL THEN 'writeoff' ELSE 'inventory' END, d.doc_date,
@@ -151,6 +153,9 @@ pub struct Save<'a> {
     pub comment: Option<&'a str>,
     pub photo: Option<Uuid>,
     pub currency: &'a str,
+    /// `manual` / `payroll` и запись зарплаты, из которой создан.
+    pub source: &'a str,
+    pub source_id: Option<Uuid>,
 }
 
 /// Новый расход или новая версия прежнего.
@@ -158,8 +163,8 @@ pub async fn save(conn: &mut PgConnection, s: &Save<'_>) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO expenses (id, tenant_id, store_id, expense_date, for_month, category_id, amount, method, cash_operation_id,
                                receipt_doc_id, delivery_to_cogs, delivery_residual, residual_month, comment,
-                               attachment_file_id, currency, created_by, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17)
+                               attachment_file_id, currency, created_by, updated_by, source, source_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19)
          ON CONFLICT (id) DO UPDATE SET expense_date = $4, for_month = $5, category_id = $6, amount = $7, method = $8,
                 cash_operation_id = $9, receipt_doc_id = $10, delivery_to_cogs = $11, delivery_residual = $12,
                 residual_month = $13, comment = $14, attachment_file_id = $15, updated_by = $17, updated_at = now(),
@@ -182,6 +187,8 @@ pub async fn save(conn: &mut PgConnection, s: &Save<'_>) -> AppResult<()> {
     .bind(s.photo)
     .bind(s.currency)
     .bind(s.user)
+    .bind(s.source)
+    .bind(s.source_id)
     .execute(conn)
     .await?;
     Ok(())

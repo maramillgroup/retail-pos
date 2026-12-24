@@ -891,6 +891,27 @@ async fn offline_expenses_reach_the_server_and_month_closes_only_online() {
     rent["repeat"] = json!(true);
     ok("/api/v1/money/expenses", rent).await;
 
+    // Зарплата (ADR-0070): схема, день табеля, премия и выплата — тоже без связи.
+    let month = today.format("%Y-%m").to_string();
+    let user = o.user_id;
+    ok(
+        &format!("/api/v1/staff/employees/{user}/schemes"),
+        json!({ "id": Uuid::now_v7(), "valid_from": format!("{month}-01"), "shift_rate": 500_000, "percent_base": "own",
+            "goods_categories": [] }),
+    )
+    .await;
+    let day = json!({ "fix": { "kind": "sick", "reason": "справка" }, "confirmation": { "by": "pin", "pin": PIN } });
+    let yesterday = today.pred_opt().unwrap();
+    ok(&format!("/api/v1/staff/timesheet/{user}/{yesterday}"), day).await;
+    for (kind, method) in [("bonus", None), ("pay", Some("bank"))] {
+        ok(
+            "/api/v1/staff/payroll/entries",
+            json!({ "id": Uuid::now_v7(), "user_id": user, "month": month, "kind": kind, "amount": 100_000,
+                "method": method, "comment": "к празднику", "confirmation": { "by": "pin", "pin": PIN } }),
+        )
+        .await;
+    }
+
     // Первая передача, затем удаление: и оно доходит до сервера.
     up.online.store(true, Ordering::SeqCst);
     local::push_all(&local_db.owner, &up).await.unwrap();
@@ -912,7 +933,7 @@ async fn offline_expenses_reach_the_server_and_month_closes_only_online() {
         .fetch_one(&central.owner)
         .await
         .unwrap();
-    assert_eq!(left, 3);
+    assert_eq!(left, 4);
     // Всё передано и связь есть: дальше решает уже сам месяц, а не связь.
     sqlx::query("UPDATE sync_state SET last_ok_at = now(), offline_since = NULL")
         .execute(&local_db.owner)
