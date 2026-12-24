@@ -275,7 +275,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
       }
       after={
         <>
-          {creating && <NewInventory session={session} owner={env.me.is_owner} onClose={() => setCreating(false)} />}
+          {creating && <NewInventory env={env} onClose={() => setCreating(false)} />}
           {share && (
             <PrintExport
               session={session}

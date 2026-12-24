@@ -4,6 +4,7 @@ import { api, isLocalServer, RequestError, type LoginResponse, type Me } from ".
 import { RESTORED_EVENT } from "../api/link";
 import { dropHeld } from "../modules/pos/autoHold";
 import { ForcedPinChange } from "./ChangePin";
+import { ConfirmStaff } from "./ConfirmStaff";
 import { LockScreen } from "./LockScreen";
 import { leaveScreen } from "./nav";
 import { prefs } from "./prefs";
@@ -190,6 +191,10 @@ export function App() {
         />
       );
     case "shell":
-      return <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} onSecurity={onSecurity} />;
+      return (
+        <ConfirmStaff me={phase.me.user_id}>
+          <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} onSecurity={onSecurity} />
+        </ConfirmStaff>
+      );
   }
 }

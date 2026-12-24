@@ -3,17 +3,22 @@ import { Banner, Button, ChoiceTile, Dialog } from "@retail/ui-kit";
 import { api } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { stockHref } from "../kinds";
+import type { StockEnv } from "../env";
+import { NoPlaces, useNoPlaces } from "./NoPlaces";
 import { StartConfirm } from "./StartConfirm";
 
 /** «Новая инвентаризация» (макет Inventory): вид и «Начать счёт» — с бейджем или PIN-кодом. */
-export function NewInventory({ session, owner, onClose }: { session: string; owner: boolean; onClose: () => void }) {
+export function NewInventory({ env, onClose }: { env: StockEnv; onClose: () => void }) {
+  const { session } = env;
+  const noPlaces = useNoPlaces(session);
   const [kind, setKind] = useState<"partial" | "full">("partial");
   const [confirm, setConfirm] = useState(false);
+  if (noPlaces) return <NoPlaces env={env} onClose={onClose} />;
   if (confirm)
     return (
       <StartConfirm
         full={kind === "full"}
-        owner={owner}
+        owner={env.me.is_owner}
         start={async (force, by) => {
           const d = await api.startInventory(session, { kind, force, confirmation: by });
           window.location.hash = stockHref("inventory", d.id);
