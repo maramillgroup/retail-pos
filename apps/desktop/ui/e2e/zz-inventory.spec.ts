@@ -102,6 +102,11 @@ test("частичная: счёт вслепую, пересортица, «Н�
   await expect(guide.getByText(/^Ответственный: Дарья/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(place.getByText("Отсканируйте метку места")).toBeVisible();
+  // Код набрали раньше, чем загрузился список мест: Enter не теряется.
+  await page.route(/\/catalog\/locations$/, async (route) => {
+    await new Promise((ok) => setTimeout(ok, 700));
+    await route.continue();
+  });
   await place.getByRole("button", { name: "Выбрать место из списка" }).click();
   const choose = page.getByRole("dialog", { name: "Выбор места хранения" });
   await choose.getByLabel("Код места").fill(g.place.label_code.replace("LA", "ДФ"));

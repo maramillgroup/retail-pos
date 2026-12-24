@@ -1,6 +1,6 @@
 import type { InventoryLine, InventoryView } from "../../../api/client";
 import type { Units } from "../kinds";
-import { findPlaces } from "./PlacePicker";
+import { exactPlace, findPlaces } from "./PlacePicker";
 import { countNote, countTime, goodsName, metaText, rowStatus, signedMoney, signedQty, sizePair, turnText } from "./text";
 
 const units: Units = new Map([["pair", { code: "pair", name_short: "пар", plural_forms: ["пара", "пары", "пар"] } as never]]);
@@ -110,5 +110,11 @@ describe("выбор места из списка (450)", () => {
     expect(codes("LA1-2")).toEqual(["A1-2"]);
     expect(codes("дф1-2")).toEqual(["A1-2"]);
     expect(codes("Z9")).toEqual([]);
+  });
+  it("Enter: точный код или метка, иначе — единственное найденное", () => {
+    expect(exactPlace([...all, place("A1-10")], "A1-1")?.code).toBe("A1-1");
+    expect(exactPlace(all, "ДФ1-2")?.code).toBe("A1-2");
+    expect(exactPlace(all, "b")?.code).toBe("B1");
+    expect(exactPlace(all, "a1")).toBeUndefined();
   });
 });
