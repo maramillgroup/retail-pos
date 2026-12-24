@@ -401,6 +401,37 @@ async fn delivery_after_sale_return_edit_and_delete() {
     x.t.drop().await;
 }
 
+/// Товар без закупочной цены: выручка есть, прибыли нет — отдельной строкой (ADR-0028 п. 4); возврат её снимает.
+#[tokio::test]
+async fn goods_without_cost_are_not_profit() {
+    let x = Shop::new().await;
+    let (_, sku37, sku38) = x.receipt(x.today).await;
+    let d = x
+        .ok(
+            "/api/v1/stock/receipts",
+            json!({ "doc_date": x.today, "lines": [{ "sku_id": sku37, "qty": 1, "unit_cost": null, "sale_price": 2_400_000 }] }),
+        )
+        .await;
+    x.ok(
+        &format!("/api/v1/stock/receipts/{}/post", d["id"].as_str().unwrap()),
+        confirmed(),
+    )
+    .await;
+    x.open_shift().await;
+    // Три пары 37: две по 12 000 ₸ и одна без закупки; одна пара 38.
+    let check = x.sell(sku37, 3, 0).await;
+    x.sell(sku38, 1, 0).await;
+    let p = x.profit("").await["total"].clone();
+    let got = ["revenue", "cogs", "without_cost", "gross"].map(|f| sum(&p, f));
+    assert_eq!(got, [9_600_000, 3_600_000, 2_400_000, 3_600_000]);
+    // Возвращается последняя партия — та, что без закупки.
+    x.give_back(&check).await;
+    let p = x.profit("").await["total"].clone();
+    let got = ["revenue", "cogs", "without_cost", "gross"].map(|f| sum(&p, f));
+    assert_eq!(got, [7_200_000, 3_600_000, 0, 3_600_000]);
+    x.t.drop().await;
+}
+
 /// Списание до привязки доставки не отменяется, пока доставка привязана.
 #[tokio::test]
 async fn writeoff_before_delivery_is_not_unposted() {

@@ -12,7 +12,11 @@ month: string, sales: number, returns: number,
 /**
  * Продажи за вычетом возвратов.
  */
-revenue: number, cogs: number, gross: number, 
+revenue: number, cogs: number, 
+/**
+ * Выручка за товар без закупочной цены: в прибыль не входит (ADR-0028 п. 4).
+ */
+without_cost: number, gross: number, 
 /**
  * Сотые доли процента; пусто — выручки нет.
  */

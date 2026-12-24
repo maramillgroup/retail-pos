@@ -221,6 +221,10 @@ pub struct ProfitMonth {
     pub revenue: i64,
     #[ts(type = "number")]
     pub cogs: i64,
+    /// Выручка за товар без закупочной цены: в прибыль не входит (ADR-0028 п. 4).
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub without_cost: i64,
     #[ts(type = "number")]
     pub gross: i64,
     /// Сотые доли процента; пусто — выручки нет.

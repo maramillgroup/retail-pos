@@ -58,6 +58,17 @@ import type { ReceiptRow } from "./generated/ReceiptRow";
 import type { ShiftList } from "./generated/ShiftList";
 import type { ShiftRowView } from "./generated/ShiftRowView";
 import type { ShiftDetail } from "./generated/ShiftDetail";
+import type { ExpenseCategory } from "./generated/ExpenseCategory";
+import type { ExpenseDue } from "./generated/ExpenseDue";
+import type { ExpenseEvent } from "./generated/ExpenseEvent";
+import type { ExpenseInput } from "./generated/ExpenseInput";
+import type { ExpenseList } from "./generated/ExpenseList";
+import type { ExpenseReceipt } from "./generated/ExpenseReceipt";
+import type { ExpenseRow } from "./generated/ExpenseRow";
+import type { ExpenseView } from "./generated/ExpenseView";
+import type { PlanMonth } from "./generated/PlanMonth";
+import type { ProfitMonth } from "./generated/ProfitMonth";
+import type { ProfitReport } from "./generated/ProfitReport";
 import type { CashMove } from "./generated/CashMove";
 import type { StaffPerson } from "./generated/StaffPerson";
 import type { LinkedCheck } from "./generated/LinkedCheck";
@@ -213,6 +224,17 @@ export type {
   ShiftRowView,
   ShiftDetail,
   CashMove,
+  ExpenseCategory,
+  ExpenseDue,
+  ExpenseEvent,
+  ExpenseInput,
+  ExpenseList,
+  ExpenseReceipt,
+  ExpenseRow,
+  ExpenseView,
+  PlanMonth,
+  ProfitMonth,
+  ProfitReport,
   StaffPerson,
   LinkedCheck,
   CartLineInput,
@@ -408,6 +430,31 @@ export const api = {
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
   clientNotify: (session: string, event: "system.printer" | "system.export_ready", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
+  /** «Деньги › Расходы» (ТЗ §9.5; ADR-0067). */
+  expenses: (session: string, q: { from?: string; to?: string; month?: string; category?: string; method?: string; q?: string } = {}) => {
+    const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
+    const qs = p.toString();
+    return request<ExpenseList>("GET", `/money/expenses${qs ? `?${qs}` : ""}`, { session });
+  },
+  expense: (session: string, id: string) => request<ExpenseView>("GET", `/money/expenses/${id}`, { session }),
+  expenseReceipts: (session: string) => request<ExpenseReceipt[]>("GET", "/money/expenses/receipts", { session }),
+  /** Новый расход (`version` пуст) или исправление. */
+  saveExpense: (session: string, body: ExpenseInput) =>
+    request<ExpenseView>("POST", body.version === null ? "/money/expenses" : `/money/expenses/${body.id}`, { session }, body),
+  deleteExpense: (session: string, id: string, confirmation: Confirmation | null) =>
+    request<undefined>("POST", `/money/expenses/${id}/delete`, { session }, { confirmation }),
+  skipExpense: (session: string, plan: PlanMonth) => request<undefined>("POST", "/money/expense-plans/skip", { session }, plan),
+  stopExpense: (session: string, planId: string) => request<undefined>("POST", `/money/expense-plans/${planId}/stop`, { session }, {}),
+  addExpenseCategory: (session: string, name: string) => request<ExpenseCategory[]>("POST", "/money/expense-categories", { session }, { name }),
+  hideExpenseCategory: (session: string, id: string, hidden: boolean) =>
+    request<ExpenseCategory[]>("POST", `/money/expense-categories/${id}`, { session }, { hidden }),
+  /** «Деньги › Прибыль»; `period` — «ГГГГ-ММ», `quarter`, `year`. */
+  profit: (session: string, period: string, compare: string) =>
+    request<ProfitReport>("GET", `/money/profit?${new URLSearchParams({ period, compare }).toString()}`, { session }),
+  closeMonth: (session: string, month: string, confirmation: Confirmation) =>
+    request<ProfitReport>("POST", `/money/months/${month}/close`, { session }, { confirmation }),
+  reopenMonth: (session: string, month: string, reason: string, confirmation: Confirmation) =>
+    request<ProfitReport>("POST", `/money/months/${month}/reopen`, { session }, { reason, confirmation }),
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   /** «Деньги › Касса» — смены (замечания 274 / 324). */

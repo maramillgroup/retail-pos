@@ -1,0 +1,223 @@
+import { useEffect, useState } from "react";
+import { Banner, Button, ConfirmDialog, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, signedPercentBp, type Column } from "@retail/ui-kit";
+import { api, RequestError, type ProfitReport } from "../../api/client";
+import { useLink } from "../../api/link";
+import { useListState } from "../../app/listState";
+import { PrintExport, listForm } from "../print/PrintExport";
+import { tr } from "../../i18n";
+import { monthChoices, monthTitle } from "./months";
+import { profitLines, type ProfitLine } from "./profitModel";
+
+interface Filters {
+  /** Пусто — текущий месяц; `quarter`, `year` или «ГГГГ-ММ». */
+  period: string;
+  compare: string;
+}
+const DEFAULTS: Filters = { period: "", compare: "prev2" };
+const COMPARE: [string, string][] = [
+  ["prev2", tr("money.compare_prev2")],
+  ["year_ago", tr("money.compare_year_ago")],
+  ["none", tr("money.compare_none")],
+];
+
+/**
+ * «Деньги › Прибыль» (макет Profit, ТЗ §7.4, §9.5; ADR-0067): показатели месяца, таблица статей по месяцам, закрытие
+ * месяца. Все суммы считает сервер; строка ведёт туда, из чего она сложилась.
+ */
+export function Profit({ session, storeName, canClose, onLock }: { session: string; storeName: string; canClose: boolean; onLock: (reason: string | null) => void }) {
+  const link = useLink();
+  const { filters, setFilters, search, setSearch } = useListState<Filters>("money.profit", () => DEFAULTS);
+  const [draft, setDraft] = useState(filters);
+  const [open, setOpen] = useState(false);
+  const [report, setReport] = useState<ProfitReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
+  const [ask, setAsk] = useState<"close" | "reopen" | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api
+      .profit(session, filters.period, filters.compare)
+      .then((r) => {
+        if (!live) return;
+        setReport(r);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        if (e instanceof RequestError && e.status === 401) return onLock(null);
+        setError(e instanceof RequestError ? e.message : tr("money.profit_load_failed"));
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, filters, tick]);
+
+  const now = new Date();
+  const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const wide = filters.period === "quarter" || filters.period === "year";
+  const one = wide ? null : filters.period || current;
+  const periods: [string, string][] = [["quarter", tr("money.quarter")], ["year", tr("money.year")], ...monthChoices(current, 23)];
+  const period = one ? monthTitle(one) : (periods.find(([k]) => k === filters.period)?.[1] ?? "");
+  const months = report?.months ?? [];
+  const q = fold(search.trim());
+  const lines = profitLines(months, one).filter((l) => !q || fold(l.title).includes(q));
+  const total = report?.total;
+  const columns: Column<ProfitLine>[] = [
+    { key: "title", title: tr("money.category"), render: (l) => (l.strong ? <b>{l.title}</b> : l.title) },
+    ...months.map((m, i) => ({
+      key: m.month,
+      title: m.closed_at ? tr("money.month_closed_col", { month: monthTitle(m.month) }) : monthTitle(m.month),
+      align: "right" as const,
+      render: (l: ProfitLine) => (l.strong ? <b>{l.texts[i]}</b> : l.texts[i]),
+    })),
+  ];
+  const ofRevenue = (bp: number | null) => (bp === null ? undefined : tr("money.of_revenue", { percent: formatPercentBp(bp) }));
+  const closing = ask === "close" ? report?.can_close : report?.can_reopen;
+  const subtitle = tr("money.profit_found", { period });
+  return (
+    <ListScreen
+      offline={link.offline}
+      lead={tr("money.profit_lead")}
+      notice={
+        total && (
+          <>
+            <KpiCards
+              label={tr("money.profit_and_loss")}
+              items={[
+                {
+                  label: tr("common.revenue"),
+                  value: formatMoney(total.revenue),
+                  sub: report.revenue_change_bp === null ? undefined : tr("money.to_prev_month", { percent: signedPercentBp(report.revenue_change_bp) }),
+                },
+                { label: tr("money.gross"), value: formatMoney(total.gross), sub: ofRevenue(total.gross_margin_bp) },
+                { label: tr("money.expenses_and_writeoffs"), value: formatMoney(total.expenses_total + total.writeoffs) },
+                { label: tr("money.net"), value: formatMoney(total.net), sub: ofRevenue(total.net_margin_bp) },
+              ]}
+            />
+            {canClose && report.can_close && (
+              <Banner
+                kind="info"
+                action={
+                  <Button disabled={link.offline} onClick={() => setAsk("close")}>
+                    {tr("money.close_month")}
+                  </Button>
+                }
+              >
+                {tr("money.can_close", { month: monthTitle(report.can_close) })}
+              </Banner>
+            )}
+            {canClose && report.can_reopen && one === report.can_reopen && (
+              <Banner
+                kind="info"
+                action={
+                  <Button disabled={link.offline} onClick={() => setAsk("reopen")}>
+                    {tr("money.reopen_month")}
+                  </Button>
+                }
+              >
+                {tr("money.is_closed", { month: monthTitle(report.can_reopen) })}
+              </Banner>
+            )}
+          </>
+        )
+      }
+      toolbar={{
+        search,
+        onSearch: setSearch,
+        placeholder: tr("money.profit_search"),
+        filterCount: filtersDiffer(filters, DEFAULTS) ? 1 : 0,
+        filtersOpen: open,
+        onToggleFilters: () => {
+          setDraft(filters);
+          setOpen(!open);
+        },
+        columns: null,
+        onShare: () => setShare(true),
+      }}
+      filters={
+        open && (
+          <FilterPanel
+            columns={3}
+            onReset={() => setDraft(DEFAULTS)}
+            canReset={filtersDiffer(draft, DEFAULTS)}
+            onShow={() => {
+              setFilters(draft);
+              setOpen(false);
+            }}
+            onClose={() => setOpen(false)}
+            showLabel={tr("common.show")}
+          >
+            <FilterField label={tr("common.period")}>
+              {(id) => <PickList id={id} label={tr("common.period")} value={draft.period || current} options={periods} onChange={(v) => setDraft({ ...draft, period: v === current ? "" : v })} />}
+            </FilterField>
+            <FilterField label={tr("money.compare_with")}>
+              {(id) => (
+                <PickList
+                  id={id}
+                  label={tr("money.compare_with")}
+                  value={draft.compare}
+                  options={COMPARE}
+                  disabled={draft.period === "quarter" || draft.period === "year"}
+                  onChange={(v) => setDraft({ ...draft, compare: v })}
+                />
+              )}
+            </FilterField>
+          </FilterPanel>
+        )
+      }
+      found={total && <FoundLine label={period} count={tr("money.net_is", { sum: formatMoney(total.net) })} rest={[ofRevenue(total.net_margin_bp) ?? ""].filter(Boolean)} />}
+      error={error}
+      onRetry={() => setTick((x) => x + 1)}
+      loading={report === null}
+      loadingLabel={tr("money.profit_loading")}
+      empty={lines.length === 0}
+      filtered={Boolean(q)}
+      emptyText={tr("money.profit_empty")}
+      onClear={() => setSearch("")}
+      after={
+        <>
+          {share && (
+            <PrintExport
+              session={session}
+              storeName={storeName}
+              title={tr("money.profit_and_loss")}
+              subtitle={subtitle}
+              forms={[
+                listForm({
+                  title: tr("money.profit_and_loss"),
+                  subtitle,
+                  selected: false,
+                  fileName: tr("money.profit_file", { period }),
+                  table: { head: columns.map((c) => c.title), rows: lines.map((l) => [l.title, ...l.texts]) },
+                }),
+              ]}
+              onError={setError}
+              onClose={() => setShare(false)}
+            />
+          )}
+          {ask && closing && (
+            <ConfirmDialog
+              title={tr(ask === "close" ? "money.close_question" : "money.reopen_question", { month: monthTitle(closing) })}
+              text={tr(ask === "close" ? "money.close_text" : "money.reopen_text")}
+              okLabel={tr(ask === "close" ? "money.close_month" : "money.reopen_month")}
+              reasonLabel={ask === "reopen" ? tr("kit.reason") : undefined}
+              danger={ask === "reopen"}
+              onConfirm={async (by, reason) => {
+                await (ask === "close" ? api.closeMonth(session, closing, by) : api.reopenMonth(session, closing, reason, by));
+                setAsk(null);
+                setFilters({ ...filters, period: closing });
+                setTick((x) => x + 1);
+              }}
+              onClose={() => setAsk(null)}
+            />
+          )}
+        </>
+      }
+    >
+      <DataTable caption={tr("money.profit_and_loss")} columns={columns} rows={lines} rowKey={(l) => l.key} rowHref={(l) => l.href} rowLabel={(l) => l.title} />
+      <Banner kind="info">{tr("money.profit_note")}</Banner>
+    </ListScreen>
+  );
+}

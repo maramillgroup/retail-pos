@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use crate::repo as r;
 
-pub(crate) fn invalid<T>(key: &'static str) -> AppResult<T> {
-    Err(AppError::Validation(i18n::tr(key).into()))
+pub(crate) fn invalid<T>(text: &str) -> AppResult<T> {
+    Err(AppError::Validation(text.into()))
 }
 
 pub(crate) fn first_day(d: NaiveDate) -> NaiveDate {

@@ -23,8 +23,8 @@ use super::{
 };
 use crate::repo as r;
 
-/// Сумма одного расхода — до 1 млрд ₸: лишние нули не проходят.
-const MAX_AMOUNT: i64 = 100_000_000_000;
+/// Сумма одного расхода — до 100 млн, как у цен (ADR-0032): лишние нули не проходят.
+const MAX_AMOUNT: i64 = 10_000_000_000;
 
 fn person(first: Option<String>, last: Option<String>) -> Option<String> {
     let first = first?;
@@ -235,27 +235,27 @@ async fn check<'a>(
     old: Option<&r::Stored>,
 ) -> AppResult<Checked<'a>> {
     if i.amount <= 0 {
-        return invalid("sum-above-zero");
+        return invalid(i18n::tr("sum-above-zero"));
     }
     if i.amount > MAX_AMOUNT {
-        return invalid("expense-amount-max");
+        return invalid(i18n::tr("expense-amount-max"));
     }
     if !matches!(i.method.as_str(), "cash" | "own" | "bank") {
-        return invalid("expense-method");
+        return invalid(i18n::tr("expense-method"));
     }
     let comment = i.comment.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if comment.is_some_and(|c| c.chars().count() > 500) {
-        return invalid("expense-comment-length");
+        return invalid(i18n::tr("expense-comment-length"));
     }
     let date = parse_date(&i.date)?;
     let today = r::today(&mut *conn).await?;
     if date > today {
-        return invalid("expense-date-future");
+        return invalid(i18n::tr("expense-date-future"));
     }
     // Из кассы деньги берут сейчас: дата — сегодня, при исправлении — прежняя (вопрос 162).
     let kept = old.filter(|o| o.method == "cash").map(|o| o.expense_date);
     if i.method == "cash" && date != kept.unwrap_or(today) {
-        return invalid("expense-cash-today");
+        return invalid(i18n::tr("expense-cash-today"));
     }
     let month = match i.month.as_deref().filter(|m| !m.is_empty()) {
         Some(m) => parse_month(m)?,
@@ -263,7 +263,7 @@ async fn check<'a>(
     };
     // Аренду платят вперёд, зарплату — после; год в обе стороны ловит опечатку.
     if month > plus_months(first_day(today), 12) || month < plus_months(first_day(date), -12) {
-        return invalid("expense-month-range");
+        return invalid(i18n::tr("expense-month-range"));
     }
     ensure_open(&mut *conn, store, month).await?;
     let category = module_catalog::expense_categories(&mut *conn)
@@ -272,15 +272,15 @@ async fn check<'a>(
         .find(|c| c.id == i.category_id && !c.is_system)
         .filter(|c| !c.hidden || old.is_some_and(|o| o.category_id == c.id));
     let Some(category) = category else {
-        return invalid("expense-category-required");
+        return invalid(i18n::tr("expense-category-required"));
     };
     if i.receipt_id.is_some() && category.group != "delivery" {
-        return invalid("expense-receipt-delivery");
+        return invalid(i18n::tr("expense-receipt-delivery"));
     }
     if let Some(photo) = i.photo_id
         && !module_core::files::exists(conn, photo).await?
     {
-        return invalid("expense-photo-missing");
+        return invalid(i18n::tr("expense-photo-missing"));
     }
     Ok(Checked { date, month, comment })
 }
@@ -414,7 +414,7 @@ pub async fn create(db: &Db, ctx: &Ctx, i: &ExpenseInput) -> AppResult<ExpenseVi
     if let Some(p) = &i.plan {
         let month = parse_month(&p.month)?;
         if !r::answer_plan(&mut tx, ctx.tenant_id, p.plan_id, month, Some(i.id)).await? {
-            return invalid("expense-plan-answered");
+            return invalid(i18n::tr("expense-plan-answered"));
         }
     } else if i.repeat {
         repeat(&mut tx, ctx, store, i, &c).await?;
@@ -439,7 +439,7 @@ pub async fn create(db: &Db, ctx: &Ctx, i: &ExpenseInput) -> AppResult<ExpenseVi
 /// «Повторять каждый месяц»: напоминания — со следующего месяца, в тот же день.
 async fn repeat(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, i: &ExpenseInput, c: &Checked<'_>) -> AppResult<()> {
     if i.receipt_id.is_some() {
-        return invalid("expense-repeat-receipt");
+        return invalid(i18n::tr("expense-repeat-receipt"));
     }
     sqlx::query(
         "INSERT INTO expense_plans (id, tenant_id, store_id, category_id, amount, method, comment, day, since, created_by)
@@ -555,7 +555,7 @@ pub async fn skip(db: &Db, ctx: &Ctx, p: &PlanMonth) -> AppResult<()> {
     let month = parse_month(&p.month)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if !r::answer_plan(&mut tx, ctx.tenant_id, p.plan_id, month, None).await? {
-        return invalid("expense-plan-answered");
+        return invalid(i18n::tr("expense-plan-answered"));
     }
     let diff = json!({ "month": p.month });
     record(

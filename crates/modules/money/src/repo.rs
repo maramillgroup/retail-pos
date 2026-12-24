@@ -74,7 +74,7 @@ pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppRe
             WHERE o.kind = 'out' AND o.expense_id IS NULL AND sh.store_id = $1
             UNION ALL
             SELECT d.id, CASE WHEN d.parent_doc_id IS NULL THEN 'writeoff' ELSE 'inventory' END, d.doc_date,
-                   date_trunc('month', d.doc_date)::date, c.id, coalesce(c.name, 'Списания'), d.total_cost, NULL,
+                   date_trunc('month', d.doc_date)::date, c.id, coalesce(c.name, $10), d.total_cost, NULL,
                    (SELECT string_agg(DISTINCT coalesce(l.reason_text, rs.name), ', ')
                     FROM document_lines l LEFT JOIN reasons rs ON rs.id = l.reason_id WHERE l.document_id = d.id),
                    NULL, NULL, NULL, NULL, coalesce(p.number, d.number), coalesce(p.id, d.id), u.first_name, u.last_name, NULL, d.posted_at
@@ -99,6 +99,7 @@ pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppRe
     .bind(f.method)
     .bind(like)
     .bind(f.writeoffs)
+    .bind(i18n::tr("doc-writeoff"))
     .fetch_all(conn)
     .await?)
 }
@@ -327,6 +328,21 @@ pub async fn checks(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> A
                 coalesce(sum(c.cost_total) FILTER (WHERE c.kind = 'return'), 0)::bigint AS returns_cost
          FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id
          WHERE c.store_id = $1 AND c.status <> 'held' AND c.at >= $2::timestamp AT TIME ZONE t.timezone
+           AND c.at < ($2::date + interval '1 month') AT TIME ZONE t.timezone",
+    )
+    .bind(store)
+    .bind(month)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Выручка месяца за пары из партий «закупка не указана» (ADR-0028 п. 4), возвраты — с минусом.
+pub async fn without_cost(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(sum(round(l.amount::numeric * -m.qty / l.qty)), 0)::bigint
+         FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id JOIN pos_check_lines l ON l.check_id = c.id
+              JOIN stock_moves m ON m.source_line_id = l.id JOIN batches b ON b.id = m.batch_id
+         WHERE NOT b.cost_known AND c.store_id = $1 AND c.status <> 'held' AND c.at >= $2::timestamp AT TIME ZONE t.timezone
            AND c.at < ($2::date + interval '1 month') AT TIME ZONE t.timezone",
     )
     .bind(store)

@@ -71,6 +71,7 @@ pub(crate) async fn month(conn: &mut PgConnection, store: Uuid, m: NaiveDate) ->
         sales: checks.sales,
         returns: checks.returns,
         cogs: checks.sales_cost - checks.returns_cost + to_cogs,
+        without_cost: r::without_cost(conn, store, m).await?,
         writeoffs,
         expenses,
     };
@@ -81,6 +82,7 @@ struct Parts {
     sales: i64,
     returns: i64,
     cogs: i64,
+    without_cost: i64,
     writeoffs: i64,
     expenses: Vec<ProfitExpense>,
 }
@@ -93,6 +95,7 @@ fn build(month: String, p: Parts) -> AppResult<ProfitMonth> {
         sales: m(p.sales),
         returns: m(p.returns),
         sales_cost: m(p.cogs),
+        without_cost: m(p.without_cost),
         expenses: m(expenses_total),
         writeoffs: m(p.writeoffs),
         ..PeriodTotals::zero(cur)
@@ -104,6 +107,7 @@ fn build(month: String, p: Parts) -> AppResult<ProfitMonth> {
         returns: p.returns,
         revenue: x.revenue.amount(),
         cogs: x.cogs.amount(),
+        without_cost: p.without_cost,
         gross: x.gross_profit.amount(),
         gross_margin_bp: x.gross_margin_bp,
         expenses: p.expenses,
@@ -128,6 +132,7 @@ fn total(months: &[ProfitMonth]) -> AppResult<ProfitMonth> {
             sales: sum(|m| m.sales),
             returns: sum(|m| m.returns),
             cogs: sum(|m| m.cogs),
+            without_cost: sum(|m| m.without_cost),
             writeoffs: sum(|m| m.writeoffs),
             expenses: expenses
                 .into_iter()
@@ -258,19 +263,19 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, i: &MonthClose) -> AppResult<
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if !module_sync::local::settled(&mut tx).await? {
-        return invalid("month-close-online");
+        return invalid(i18n::tr("month-close-online"));
     }
     lock(&mut tx, store).await?;
     let today = r::today(&mut tx).await?;
     if m >= first_day(today) {
-        return invalid("month-close-not-ended");
+        return invalid(i18n::tr("month-close-not-ended"));
     }
     let book = Book {
         store,
         closings: r::closings(&mut tx, store).await?,
     };
     if book.closings.iter().any(|c| c.month == m) {
-        return invalid("month-close-already");
+        return invalid(i18n::tr("month-close-already"));
     }
     match book.next(&mut tx, today).await? {
         Some(next) if next != m => {
@@ -279,7 +284,7 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, i: &MonthClose) -> AppResult<
                 month = next.format("%m.%Y").to_string()
             )));
         }
-        None => return invalid("month-close-empty"),
+        None => return invalid(i18n::tr("month-close-empty")),
         _ => {}
     }
     // Смена, открытая в этом месяце, ещё может получить чеки задним числом только своим закрытием — деньги не сверены.
@@ -319,7 +324,7 @@ pub async fn reopen(db: &Db, ctx: &Ctx, text: &str, i: &MonthReopen) -> AppResul
     let m = parse_month(text)?;
     let reason = i.reason.trim();
     if reason.is_empty() || reason.chars().count() > 500 {
-        return invalid("month-reopen-reason");
+        return invalid(i18n::tr("month-reopen-reason"));
     }
     let by = module_auth::confirm(
         db,
@@ -332,11 +337,11 @@ pub async fn reopen(db: &Db, ctx: &Ctx, text: &str, i: &MonthReopen) -> AppResul
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if !module_sync::local::settled(&mut tx).await? {
-        return invalid("month-close-online");
+        return invalid(i18n::tr("month-close-online"));
     }
     lock(&mut tx, store).await?;
     if r::closings(&mut tx, store).await?.last().map(|c| c.month) != Some(m) {
-        return invalid("month-reopen-last");
+        return invalid(i18n::tr("month-reopen-last"));
     }
     sqlx::query("DELETE FROM month_closings WHERE store_id = $1 AND month = $2")
         .bind(store)

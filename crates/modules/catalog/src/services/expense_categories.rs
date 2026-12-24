@@ -13,7 +13,7 @@ type Row = (Uuid, String, String, bool, bool);
 pub async fn list(conn: &mut PgConnection) -> AppResult<Vec<ExpenseCategory>> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, name, pnl_group, archived_at IS NOT NULL, is_system FROM expense_categories
-         ORDER BY created_at, name = 'Прочее', name",
+         ORDER BY created_at, name",
     )
     .fetch_all(conn)
     .await?;
