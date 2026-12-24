@@ -138,3 +138,38 @@ pub async fn take_fills(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<Fil
     .fetch_all(conn)
     .await?)
 }
+
+/// «Проверьте»: сомнение распознавания в строке прихода по фото (ADR-0069).
+pub async fn add_doubt(conn: &mut PgConnection, tenant_id: Uuid, doc: Uuid, sku: Uuid, note: &str) -> AppResult<()> {
+    let note: String = note.chars().take(200).collect();
+    sqlx::query(
+        "INSERT INTO import_doubts (tenant_id, document_id, sku_id, note) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (document_id, sku_id) DO UPDATE SET note = EXCLUDED.note",
+    )
+    .bind(tenant_id)
+    .bind(doc)
+    .bind(sku)
+    .bind(note)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn doubts(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<(Uuid, String)>> {
+    Ok(
+        sqlx::query_as("SELECT sku_id, note FROM import_doubts WHERE document_id = $1")
+            .bind(doc)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+/// Сотрудник проверил строки — пометки снимаются.
+pub async fn drop_doubts(conn: &mut PgConnection, doc: Uuid, skus: &[Uuid]) -> AppResult<()> {
+    sqlx::query("DELETE FROM import_doubts WHERE document_id = $1 AND sku_id = ANY ($2)")
+        .bind(doc)
+        .bind(skus)
+        .execute(conn)
+        .await?;
+    Ok(())
+}

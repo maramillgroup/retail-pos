@@ -9,6 +9,10 @@
 	handle /api/* {
 		reverse_proxy 172.18.0.1:8080
 	}
+	# Страница регистрации покупателя (ADR-0066).
+	handle /reg/* {
+		reverse_proxy 172.18.0.1:8080
+	}
 	handle {
 		respond "Not found" 404
 	}

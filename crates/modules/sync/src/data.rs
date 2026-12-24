@@ -14,7 +14,8 @@ use crate::tables::{self, Shape, quote};
 const CHUNK: usize = 500;
 
 /// Строки остаются на месте и обновляются по ключу: на них ссылается то, что в копию не входит (устройства, журнал
-/// действий, привязка Telegram).
+/// действий, привязка Telegram). Покупатели — тоже: зарегистрированные после копии не теряются, а удалённые по просьбе
+/// не возвращаются — стёртую строку база не меняет (ADR-0066).
 const KEPT: &[&str] = &[
     "tenants",
     "stores",
@@ -26,12 +27,17 @@ const KEPT: &[&str] = &[
     "barcode_used",
     "roles",
     "users",
+    "customers",
 ];
-/// Не стирается: журнал действий — в него только добавляются недостающие строки.
-const ADDED: &[&str] = &["audit_log"];
+/// Не стираются: журнал действий и согласия покупателей — в них только добавляются недостающие строки.
+const ADDED: &[&str] = &["audit_log", "customer_consents"];
 /// Счётчики номеров назад не идут — остаётся больший: номер чека, который уже отдали покупателю, второй раз не
 /// выдаётся.
-const COUNTERS: &[(&str, &str)] = &[("doc_counters", "last_number"), ("pos_counters", "last")];
+const COUNTERS: &[(&str, &str)] = &[
+    ("doc_counters", "last_number"),
+    ("pos_counters", "last"),
+    ("order_counters", "last"),
+];
 
 fn counter(t: &str) -> Option<&'static str> {
     COUNTERS.iter().find(|(name, _)| *name == t).map(|(_, c)| *c)
@@ -117,11 +123,13 @@ pub(crate) async fn self_refs(conn: &mut PgConnection, name: &str) -> AppResult<
 }
 
 /// Замена данных магазина: [`Replace::begin`] убирает прежние строки, [`Replace::load`] принимает таблицы в порядке
-/// `order`, [`Replace::finish`] убирает сотрудников и роли, которых в копии нет. Всё — в транзакции вызывающего.
+/// `order`, [`Replace::finish`] убирает сотрудников и роли, которых в копии нет, и стёртые личные данные заказов. Всё — в транзакции вызывающего.
 pub struct Replace {
     tenant: Uuid,
     /// Таблицы копии в порядке загрузки.
     pub order: Vec<String>,
+    /// Заказы, из которых личные данные уже стёрты.
+    erased_orders: Vec<Uuid>,
     ids: HashMap<&'static str, Vec<Uuid>>,
 }
 
@@ -133,6 +141,7 @@ impl Replace {
             .await?;
         // Этикетки с этими штрихкодами уже наклеены: выданный код второй раз не выдаётся.
         module_catalog::keep_used_barcodes(conn, tenant).await?;
+        let erased_orders = module_sales::orders::erased(conn, tenant).await?;
         // Убираются все таблицы магазина, а не только те, что есть в копии: в прежней версии их могло не быть.
         let all: Vec<String> = tables::PUSHED
             .iter()
@@ -168,6 +177,7 @@ impl Replace {
         Ok(Replace {
             tenant,
             order: load_order(conn, &names).await?,
+            erased_orders,
             ids: HashMap::new(),
         })
     }
@@ -243,7 +253,8 @@ impl Replace {
                 .execute(&mut *conn)
                 .await?;
         }
-        Ok(())
+        // Имя, телефон и адрес из копии не возвращаются в заказы, где их стёрли (ADR-0066, ADR-0072).
+        module_sales::orders::erase_again(conn, self.tenant, &self.erased_orders).await
     }
 }
 

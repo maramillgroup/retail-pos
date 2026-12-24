@@ -43,6 +43,7 @@ pub const PUSHED: &[&str] = &[
     "inventory_results",
     "inventory_reviews",
     "import_card_fills",
+    "import_doubts",
     "shifts",
     "shift_staff",
     "pos_checks",
@@ -56,6 +57,20 @@ pub const PUSHED: &[&str] = &[
     "notify_role_events",
     "notify_user_prefs",
     "staff_profiles",
+    "ai_dialogs",
+    "ai_messages",
+    "ai_drafts",
+    "kb_articles",
+    "kb_votes",
+    "tickets",
+    "ticket_messages",
+    "customers",
+    "customer_consents",
+    "promotions",
+    "promotion_items",
+    "orders",
+    "order_lines",
+    "order_counters",
     "expenses",
     "expense_plans",
     "expense_plan_months",
@@ -92,6 +107,9 @@ pub const NOT_COPIED: &[&str] = &[
     "notify_telegram",
     "notify_telegram_codes",
     "notify_telegram_sent",
+    // Расход на ИИ и доставка обращений поддержке — только сервер учёта (ADR-0069).
+    "ai_spend",
+    "ticket_deliveries",
 ];
 
 /// Ошибка самих данных: повтор сразу не поможет, а остальным строкам она не мешает. Прочее (связь с базой, взаимная

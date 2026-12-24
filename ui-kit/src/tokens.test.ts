@@ -208,3 +208,20 @@ describe("шрифты экрана и печати — только из ток
     expect(s).toMatch(/\.uk-a4 \{[^}]*font-variant-numeric: var\(--print-digits\)/);
   });
 });
+
+/** Насыщенность 1–3 в тепловой карте и плитках размеров — слой основного цвета поверх карточки (variants.css, ADR-0071). */
+describe("контраст текста на насыщенных клетках ≥ 4,5:1", () => {
+  const variants = fs.readFileSync(`${proc.cwd()}/src/variants.css`, "utf8");
+  const opacity = (level: number) => Number(new RegExp(`uk-heat__cell\\[data-level="${level}"\\]::before,[^{]*\\{ opacity: ([\\d.]+)`).exec(variants)?.[1]);
+  const mix = (top: string, under: string, a: number) =>
+    `#${rgb(top)
+      .map((c, i) => Math.round(c * a + rgb(under)[i] * (1 - a)).toString(16).padStart(2, "0"))
+      .join("")}`;
+  for (const [name, t] of THEMES) {
+    for (const level of [1, 2, 3]) {
+      it(`${name}: насыщенность ${level}`, () => {
+        expect(contrast(t.ink, mix(t.accent, t.surface, opacity(level)))).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+});

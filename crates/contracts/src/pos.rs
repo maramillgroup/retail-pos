@@ -113,7 +113,7 @@ pub struct CartLineInput {
     /// Ручная скидка процентом, сотые доли процента (1000 = 10 %); сумму считает сервер — вместо `discount`
     /// (замечание 278).
     #[serde(default)]
-    #[ts(type = "number | null")]
+    #[ts(optional, type = "number | null")]
     pub discount_bp: Option<i64>,
 }
 
@@ -129,6 +129,15 @@ pub struct QuoteInput {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub cash_part: Option<i64>,
+    /// Покупатель чека: от него зависят персональные скидки.
+    #[serde(default)]
+    pub customer_id: Option<Uuid>,
+    /// Применить скидку ко дню рождения.
+    #[serde(default)]
+    pub birthday: bool,
+    /// Заказ онлайн, который выдают этим чеком (ADR-0072).
+    #[serde(default)]
+    pub order_id: Option<Uuid>,
 }
 
 /// Строка корзины после расчёта сервера.
@@ -145,16 +154,61 @@ pub struct CartLineView {
     pub price: i64,
     #[ts(type = "number")]
     pub discount: i64,
+    /// Откуда скидка: `promo`, `birthday`, `manual`; без скидки — пусто.
+    pub discount_kind: Option<String>,
+    pub promo_name: Option<String>,
     #[ts(type = "number")]
     pub amount: i64,
     /// Остаток на складе сейчас — «последняя штука», «ещё 2», «нет на складе».
     pub stock: i32,
+    /// Ручная скидка, которую просят на строку; больше неё акция — действует акция.
+    #[ts(type = "number")]
+    pub manual: i64,
+}
+
+/// Скидка ко дню рождения (ТЗ §7.5): действующая акция и проверки — в кассе они показываются галочками.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BirthdayOffer {
+    pub promo_id: Uuid,
+    pub name: String,
+    #[ts(type = "number")]
+    pub percent_bp: i64,
+    pub window_days: i16,
+    pub signup_days: i16,
+    /// Покупатель выбран; без него остальные проверки не пройдены.
+    pub customer: bool,
+    /// Сегодня не дальше `window_days` от дня рождения.
+    pub in_window: bool,
+    /// В базе не меньше `signup_days` дней.
+    pub signed_up: bool,
+    /// К этому дню рождения скидки ещё не было.
+    pub unused: bool,
+    /// Все проверки пройдены.
+    pub available: bool,
+    /// Нажато «Применить», и проверки пройдены.
+    pub applied: bool,
+}
+
+/// Акция в чеке и сколько она дала.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QuotePromo {
+    pub id: Uuid,
+    pub name: String,
+    #[ts(type = "number")]
+    pub discount: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct QuoteView {
     pub lines: Vec<CartLineView>,
+    /// Применённые акции: «Осенние ботильоны −10%».
+    pub promos: Vec<QuotePromo>,
+    pub birthday: Option<BirthdayOffer>,
+    /// Выдаваемый заказ онлайн.
+    pub order: Option<CheckOrder>,
     #[ts(type = "number")]
     pub subtotal: i64,
     #[ts(type = "number")]
@@ -186,6 +240,8 @@ pub struct Shortage {
     pub size_label: Option<String>,
     pub have: i32,
     pub need: i32,
+    /// Отложено для заказов онлайн — поэтому свободно меньше, чем на складе.
+    pub reserved: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -209,6 +265,8 @@ pub struct ApproveInput {
     pub kind: String,
     pub lines: Vec<CartLineInput>,
     pub confirmation: Confirmation,
+    #[serde(default)]
+    pub order_id: Option<Uuid>,
 }
 
 /// Чек продажи. `id` создаёт компьютер кассы: повторная отправка того же чека не создаёт второй (ADR-0038 п. 2).
@@ -233,6 +291,15 @@ pub struct CheckInput {
     /// Только для `hold`; пусто — вошедший и сейчас.
     pub typed_by: Option<Uuid>,
     pub typed_at: Option<String>,
+    /// Покупатель (ТЗ §9.1; ADR-0066). Удалённый или неизвестный продаже не мешает — чек будет без покупателя.
+    #[serde(default)]
+    pub customer_id: Option<Uuid>,
+    /// Применить скидку ко дню рождения.
+    #[serde(default)]
+    pub birthday: bool,
+    /// Заказ онлайн, который выдают этим чеком (ADR-0072).
+    #[serde(default)]
+    pub order_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -248,6 +315,9 @@ pub struct CheckLineView {
     pub price: i64,
     #[ts(type = "number")]
     pub discount: i64,
+    /// Откуда скидка: `promo`, `birthday`, `manual`; без скидки — пусто.
+    pub discount_kind: Option<String>,
+    pub promo_name: Option<String>,
     #[ts(type = "number")]
     pub amount: i64,
     /// Уже возвращено по строке продажи.
@@ -266,6 +336,27 @@ pub struct PaymentView {
     pub change: Option<i64>,
 }
 
+/// Покупатель чека.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckCustomer {
+    pub id: Uuid,
+    /// Имя и фамилия; пусто — данные покупателя удалены.
+    pub name: Option<String>,
+}
+
+/// Заказ онлайн, который выдают или выдали чеком.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckOrder {
+    pub id: Uuid,
+    pub number: i32,
+    /// Деньги получены до выдачи, безналично.
+    pub paid: bool,
+    #[ts(type = "number")]
+    pub total: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CheckView {
@@ -281,6 +372,8 @@ pub struct CheckView {
     pub seller: Option<String>,
     /// Продавец — для продолжения отложенного чека (замечание 435).
     pub seller_id: Option<Uuid>,
+    pub customer: Option<CheckCustomer>,
+    pub order: Option<CheckOrder>,
     pub lines: Vec<CheckLineView>,
     pub payments: Vec<PaymentView>,
     #[ts(type = "number")]
@@ -451,12 +544,14 @@ pub struct ShiftReport {
     pub held: i32,
 }
 
-/// Поиск чека для возврата (ТЗ §9.1): номер, дата `ГГГГ-ММ-ДД`; телефон — В3.
+/// Поиск чека для возврата (ТЗ §9.1): номер, дата `ГГГГ-ММ-ДД`, телефон покупателя — от четырёх последних цифр.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CheckSearch {
     pub number: Option<i32>,
     pub date: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
 }
 
 /// Z-отчёт закрытой смены — дописать позже (ADR-0040 п. 1).
@@ -528,6 +623,8 @@ pub struct ReceiptRow {
     /// Позиций в чеке больше показанных.
     pub more: i32,
     pub seller: Option<String>,
+    /// Покупатель; данные удалены — так и написано.
+    pub customer: Option<String>,
     pub pay: String,
     #[ts(type = "number")]
     pub total: i64,

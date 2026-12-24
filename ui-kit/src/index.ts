@@ -8,7 +8,8 @@ import { installTips } from "./tips";
 
 installTips();
 
-export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
+export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant, type KpiItem } from "./components";
+export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRows, FeedList, HeatMap, ReportBar, ShareBars, SizeTiles, type Bar, type FeedItem, type HeatCell, type ShareItem } from "./charts";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush } from "./pin";
@@ -21,6 +22,7 @@ export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseD
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
+export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
 export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
@@ -45,7 +47,7 @@ export {
   type MoreItem,
   type PlusItem,
 } from "./list";
-export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
+export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, LineDoubt, ProductCell, ScreenLoading, StatTiles } from "./document";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
@@ -53,7 +55,7 @@ export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, Se
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
+export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter, copyText } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
@@ -91,6 +93,8 @@ export {
   PosModal,
   PosNote,
   PosPay,
+  PosPromo,
+  PosChecks,
   PosPayMethods,
   PosResult,
   PosResults,
@@ -112,4 +116,5 @@ export {
 export { DEFAULT_THEME, THEMES, ThemePicker, themeOf, type ThemeId } from "./theme";
 export { NOTIFY_LEVELS, NOTIFY_SECTIONS, NotifyBanner, NotifyBell, NotifyCenter, NotifyHomeBlock, NotifyLevel, NotifyRow, NotifyText, type NotifyItem, type NotifySection } from "./notify";
 export { NOTIFY_SETTING_COLUMNS, NotifyEventGroup, NotifyEventRow, NotifyThreshold } from "./notify-settings";
+export { ChatAnswer, ChatDay, ChatDoc, ChatFeed, ChatFoot, ChatFrame, ChatHello, ChatRate, ChatSources, ChatUser, Composer, FileTiles, KbArticle, KbList, RemovableNote, RichText, TicketMessage, type ChatFile, type ChatRow } from "./assistant";
 export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";

@@ -3,4 +3,15 @@ import type { CheckSummary } from "./CheckSummary";
 import type { ShiftView } from "./ShiftView";
 import type { StaffOnShift } from "./StaffOnShift";
 
-export type PosState = { shift: ShiftView | null, staff: Array<StaffOnShift>, held: Array<CheckSummary>, cash_suggested: number | null, inventory: number | null, };
+/**
+ * Касса сейчас: открытая смена этого компьютера или её нет; размен с прошлой смены — подстановкой.
+ */
+export type PosState = { shift: ShiftView | null, staff: Array<StaffOnShift>, held: Array<CheckSummary>, 
+/**
+ * «Размен на завтра» прошлой смены этой кассы — подстановка в «Наличные на начало».
+ */
+cash_suggested: number | null, 
+/**
+ * Номер идущей полной инвентаризации: продажи остановлены до её проведения (ADR-0052).
+ */
+inventory: number | null, };

@@ -12,5 +12,8 @@
   </array>
   <key>CFBundleAllowMixedLocalizations</key>
   <true/>
+  <!-- Без этой строки macOS не спросит разрешения на микрофон, и голосовой ввод Помощника не заработает (ADR-0069). -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Голосовой ввод вопросов Помощнику</string>
 </dict>
 </plist>

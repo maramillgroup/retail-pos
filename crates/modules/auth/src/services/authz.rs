@@ -79,3 +79,14 @@ pub async fn role_name(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResul
     .fetch_optional(conn)
     .await?)
 }
+
+/// Блоки «Главной» роли сотрудника (ТЗ §5.3).
+pub async fn home_blocks(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar::<_, Vec<String>>(
+        "SELECT r.home_blocks FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await?
+    .unwrap_or_default())
+}

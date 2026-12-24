@@ -42,7 +42,8 @@ import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
-import { HomeNotify } from "../modules/notify/HomeNotify";
+import { AnalyticsSection } from "../modules/analytics/AnalyticsSection";
+import { Home } from "../modules/analytics/Home";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
@@ -52,6 +53,9 @@ import { setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { AssistantSection } from "../modules/assistant/AssistantSection";
+import { AssistantSettingsPage, ASSISTANT_SETTINGS_HASH } from "../modules/assistant/AssistantSettingsPage";
+import { rememberScreen } from "../modules/assistant/Tickets";
 import { isPlaceLabel, noBarcodeText, scanOpensCard } from "./scan";
 import { listHref } from "./searchModel";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
@@ -422,6 +426,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
       live = false;
     };
   }, [ntOpen, ntTab, ntSection, session, ntTick]);
+  // «Технические данные» обращения — экран, с которого пришли в «Помощника» (макет Tickets): только название раздела.
+  useEffect(() => {
+    if (section && section !== "assistant") rememberScreen(titles.get(section) ?? "");
+  });
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
 
   // «Справка» (замечания 31, 74 к b1.2): журнал — на наш сервер, чат — WhatsApp поддержки, если номер задан на сервере.
@@ -709,12 +717,23 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
                 onLock={onLock}
               />
             </SettingsAccess.Provider>
+          ) : hash.startsWith(ASSISTANT_SETTINGS_HASH) && me.permissions.includes("settings.assistant") ? (
+            <SettingsAccess.Provider value={me.permissions}>
+              <AssistantSettingsPage
+                session={session}
+                company={me.permissions.includes("settings.company")}
+                roles={me.permissions.includes("settings.roles")}
+                onLock={onLock}
+              />
+            </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "money" ? (
             <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
+          ) : section === "assistant" ? (
+            <AssistantSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "sales" ? (
-            <SalesSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
+            <SalesSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "staff" ? (
             <StaffSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === null ? (
@@ -726,12 +745,9 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
           ) : section === "pos" ? (
             <PosSection session={session} me={me} onLock={onLock} />
           ) : section === "home" ? (
-            <>
-              <HomeNotify session={session} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
-              <div className="uk-card">
-                <EmptyState text={SECTION_PLAN.home} />
-              </div>
-            </>
+            <Home session={session} permissions={me.permissions} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
+          ) : section === "analytics" ? (
+            <AnalyticsSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : (
             <div className="uk-card">
               <EmptyState text={SECTION_PLAN[section]} />
