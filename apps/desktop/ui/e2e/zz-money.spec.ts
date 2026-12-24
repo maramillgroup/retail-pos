@@ -36,10 +36,10 @@ test("расход: ошибки у полей, запись, исправлен
   await page.getByRole("button", { name: "Новый расход" }).click();
   const panel = page.getByRole("dialog", { name: "Новый расход" });
   await panel.getByRole("button", { name: "Сохранить" }).click();
-  for (const text of ["Выберите статью", "Введите сумму", "Выберите, откуда оплачено"]) await expect(panel.getByText(text)).toBeVisible();
+  for (const text of ["Выберите статью", "Введите сумму", "Выберите источник оплаты"]) await expect(panel.getByText(text)).toBeVisible();
   await pick(panel, "Статья", "Реклама");
   await panel.getByLabel(/^Сумма/).fill("15000");
-  await pick(panel, "Откуда", "Банковский счёт");
+  await pick(panel, "Источник оплаты", "Банковский счёт");
   await panel.getByLabel(/^Комментарий/).fill(note);
   await panel.getByRole("button", { name: "Сохранить" }).click();
   await expect(panel).toHaveCount(0);
@@ -91,7 +91,7 @@ test("своя статья, доставка с выбором приёмки, 
   await expect(panel.getByRole("button", { name: "Статья", exact: true })).toContainText(name);
   await expect(panel.getByRole("button", { name: "К приёмке" })).toHaveCount(0);
   await panel.getByLabel(/^Сумма/).fill("1000");
-  await pick(panel, "Откуда", "Наличные не из кассы");
+  await pick(panel, "Источник оплаты", "Наличные не из кассы");
   await panel.getByRole("checkbox", { name: "Повторять каждый месяц" }).check();
   await panel.getByRole("button", { name: "Сохранить" }).click();
   await expect(panel).toHaveCount(0);

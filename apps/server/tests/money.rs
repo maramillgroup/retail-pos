@@ -648,7 +648,7 @@ async fn repeating_expense_and_month_of_expense() {
     let skip = json!({ "plan_id": d[1]["plan_id"], "month": d[1]["month"] });
     x.ok("/api/v1/money/expense-plans/skip", skip).await;
     assert!(due(&x.get("/api/v1/money/expenses").await.body).is_empty());
-    // Удалили внесённый — напоминание вернулось; «Больше не напоминать» убирает совсем.
+    // Удалили внесённый — напоминание вернулось; «Отключить напоминание» убирает совсем.
     x.ok(
         &format!("/api/v1/money/expenses/{}/delete", paid["row"]["id"].as_str().unwrap()),
         json!({ "confirmation": null }),

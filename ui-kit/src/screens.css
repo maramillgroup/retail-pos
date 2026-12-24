@@ -997,6 +997,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__btn { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--radius); font: inherit; font-size: var(--rmk-text-15); font-weight: 700; cursor: pointer; }
 .uk-rmk__btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .uk-rmk__btn--go { min-height: 52px; background: var(--accent); color: var(--on-accent); font-size: var(--text-16); }
+.uk-rmk__btn--danger, .uk-rmk__btn--danger:disabled { min-height: 52px; background: var(--danger-strong); color: var(--on-danger); font-size: var(--text-16); opacity: 1; }
 .uk-rmk__btn--soft { min-height: 44px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-soft-ink); }
 .uk-rmk__btn--plain { background: var(--key); color: var(--ink); font-weight: 600; }
 .uk-rmk__btn--return { background: var(--rmk-return); color: var(--on-rmk); }
@@ -1036,6 +1037,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__bills { display: flex; flex-wrap: wrap; gap: 8px; }
 .uk-rmk__bills button { min-height: 48px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--rmk-text-15); font-weight: 700; cursor: pointer; }
 .uk-rmk__ask { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid var(--accent); border-radius: var(--radius-lg); background: var(--row-hover); }
+.uk-rmk__ask[data-danger] { border-color: var(--danger); }
 .uk-rmk__ask-text { font-size: var(--rmk-text-17); font-weight: 700; }
 .uk-rmk__scrim[data-top] { z-index: 42; }
 .uk-rmk__confirm { padding: 24px; gap: 16px; }

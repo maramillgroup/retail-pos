@@ -800,18 +800,48 @@ export function PosBills({ options, onPick }: { options: readonly (readonly [str
   );
 }
 
-/** Вопрос внутри окна (макет RMK, «Окончание работы»): рамка 2 px, текст 17 px, «Нет» / действие 48 px. */
-export function PosAsk({ text, okLabel = tr("kit.confirm"), noLabel = tr("kit.none"), onYes, onNo }: { text: ReactNode; okLabel?: string; noLabel?: string; onYes: () => void; onNo: () => void }) {
-  const ok = useRef<HTMLButtonElement>(null);
-  useEffect(() => ok.current?.focus(), []);
+/** Сколько опасная кнопка не принимает нажатие после появления: второе нажатие двойного щелчка в неё не попадает. */
+const DANGER_PAUSE_MS = 700;
+
+/**
+ * Вопрос внутри окна (макет RMK, «Окончание работы»): рамка 2 px, текст 17 px, «Нет» / действие 48 px. `danger` —
+ * действие удаляет данные (замечание 500): кнопка красная, сразу после появления не нажимается, Enter — «Нет».
+ */
+export function PosAsk({
+  text,
+  okLabel = tr("kit.confirm"),
+  noLabel = tr("kit.none"),
+  danger = false,
+  onYes,
+  onNo,
+}: {
+  text: ReactNode;
+  okLabel?: string;
+  noLabel?: string;
+  danger?: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  const first = useRef<HTMLButtonElement>(null);
+  const [wait, setWait] = useState(danger);
+  useEffect(() => {
+    first.current?.focus();
+    if (!danger) return;
+    const t = window.setTimeout(() => {
+      setWait(false);
+      // Второе нажатие двойного щелчка снимает фокус — вернуть его на «Нет».
+      if (document.activeElement === document.body) first.current?.focus();
+    }, DANGER_PAUSE_MS);
+    return () => window.clearTimeout(t);
+  }, [danger]);
   return (
-    <div className="uk-rmk__ask" role="alertdialog" aria-label={typeof text === "string" ? text : undefined}>
+    <div className="uk-rmk__ask" data-danger={danger || undefined} role="alertdialog" aria-label={typeof text === "string" ? text : undefined}>
       <span className="uk-rmk__ask-text">{text}</span>
       <div className="uk-rmk__actions">
-        <button type="button" className="uk-rmk__btn uk-rmk__btn--plain" onClick={onNo}>
+        <button ref={danger ? first : undefined} type="button" className="uk-rmk__btn uk-rmk__btn--plain" onClick={onNo}>
           {noLabel}
         </button>
-        <button ref={ok} type="button" className="uk-rmk__btn uk-rmk__btn--go" onClick={onYes}>
+        <button ref={danger ? undefined : first} type="button" className={`uk-rmk__btn uk-rmk__btn--${danger ? "danger" : "go"}`} disabled={wait} onClick={onYes}>
           {okLabel}
         </button>
       </div>

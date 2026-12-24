@@ -337,7 +337,7 @@ async fn picking_by_scan_and_by_line() {
     shop.refused(
         &path(&o, "pick"),
         wrong,
-        "Не та коробка: Сандалии, 37. Этого размера в заказе нет",
+        "Размер не из этого заказа: Сандалии, 37",
     )
     .await;
     let line = json!({ "code": null, "line_id": v["lines"][1]["id"], "picked": 1 });
@@ -564,8 +564,8 @@ async fn shortage_goes_to_the_later_order() {
         got,
         [
             ("orders.short", "Не хватает товара для заказа № 2"),
-            ("orders.waiting", "Заказ № 1 ждёт 4 дня"),
-            ("orders.waiting", "Заказ № 2 ждёт 4 дня"),
+            ("orders.waiting", "Заказ № 1 ожидает выдачи 4 дня"),
+            ("orders.waiting", "Заказ № 2 ожидает выдачи 4 дня"),
         ]
     );
     shop.t.drop().await;

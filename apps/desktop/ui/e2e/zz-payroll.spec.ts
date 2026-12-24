@@ -91,8 +91,8 @@ test("схема, день табеля, премия, выплата расхо
   await expect(pay.getByLabel(/^Сумма/)).not.toHaveValue("");
   await pay.getByLabel(/^Сумма/).fill("3210");
   await pay.getByRole("button", { name: "Выплатить" }).click();
-  await expect(pay.getByText("Выберите, откуда оплачено")).toBeVisible();
-  await pick(pay, "Откуда", "Банковский счёт");
+  await expect(pay.getByText("Выберите источник оплаты")).toBeVisible();
+  await pick(pay, "Источник оплаты", "Банковский счёт");
   await pay.getByRole("button", { name: "Выплатить" }).click();
   await confirm(page, /^Выплата: 3\s210\s₸\?$/, "Выплатить");
   await expect(slip).toContainText("−3 210 ₸");
@@ -125,11 +125,11 @@ test("аванс из кассы: без сотрудника не провод�
   const cash = page.getByRole("dialog", { name: "Внесение / изъятие" });
   await cash.getByRole("radio", { name: "Изъятие" }).click();
   await cash.getByLabel("Сумма").fill(String(sum));
-  await expect(cash.getByText("Кому выдали")).toHaveCount(0);
+  await expect(cash.getByText("Получатель")).toHaveCount(0);
   await pick(cash, "Причина", /аванс/i);
   await cash.getByRole("button", { name: "Провести" }).click();
   await expect(cash.getByRole("alert").filter({ hasText: "Выберите сотрудника" })).toBeVisible();
-  await pick(cash, "Кому выдали", /^Татьяна/);
+  await pick(cash, "Получатель", /^Татьяна/);
   await cash.getByRole("button", { name: "Провести" }).click();
   await confirm(page, /^Изъять|^Изъятие/, "Провести");
   await closeShift(page);

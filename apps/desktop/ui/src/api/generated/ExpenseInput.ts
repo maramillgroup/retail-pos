@@ -20,7 +20,7 @@ month: string | null, method: string, receipt_id: string | null, comment: string
  */
 repeat: boolean, 
 /**
- * Внесён из «Пора внести».
+ * Внесён из «Ежемесячный расход».
  */
 plan: PlanMonth | null, 
 /**

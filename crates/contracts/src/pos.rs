@@ -467,7 +467,7 @@ pub struct ReturnQuote {
     pub card: i64,
 }
 
-/// «Кому выдали» у изъятия «аванс или зарплата»: причины, где это обязательно, и сотрудники.
+/// «Получатель» у изъятия «аванс или зарплата»: причины, где это обязательно, и сотрудники.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CashPayees {
@@ -486,7 +486,7 @@ pub struct CashOpInput {
     pub amount: i64,
     pub reason_id: Uuid,
     pub comment: Option<String>,
-    /// Кому выдали — у причины «аванс или зарплата» (ADR-0070).
+    /// Получатель — у причины «аванс или зарплата» (ADR-0070).
     #[serde(default)]
     pub staff_id: Option<Uuid>,
     pub confirmation: Option<Confirmation>,

@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, resetViews, scanCode, typePin } from "./helpers";
+import { apiAs, closeShift, menuCloseShift, pick, resetViews, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** Замечания к b1.16: 485, 486, 488, 490, 492, 493 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
+/** Замечания к b1.16: 485, 486, 488, 490, 492, 493, 500 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
 const seed = readSeed();
 
 async function enter(page: Page) {
@@ -63,7 +63,7 @@ async function receive(call: Call, name: string, article: string): Promise<strin
   return p.skus[0].sku_id;
 }
 
-test("486, 488: поиск в кассе показывает отложенное для заказов; продавца выбирают в каждом чеке", async ({ page }) => {
+test("486, 488, 500: отложенное для заказов видно в кассе; продавца выбирают в каждом чеке; двойное нажатие не удаляет отложенные чеки", async ({ page }) => {
   await enter(page);
   const call = await apiAs(page, seed.users["Дарья"].badge);
   const NAME = "Лоферы отложенные";
@@ -119,6 +119,26 @@ test("486, 488: поиск в кассе показывает отложенно
   await page.getByRole("button", { name: /^Оплатить / }).click();
   await expect(seller).toHaveAttribute("aria-invalid", "true");
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Убрать/ }).click();
+
+  // 500: двойное нажатие на вопросе о Z-отчёте не удаляет отложенные чеки.
+  await add();
+  await pick(page, "Продавец", /^Татьяна/);
+  await page.getByRole("button", { name: /^Отложенные · \d+ F4$/ }).click();
+  await page.getByRole("dialog", { name: "Отложенные чеки" }).getByRole("button", { name: /^Отложить текущий чек/ }).click();
+  await expect(page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Убрать/ })).toHaveCount(0);
+  await expect(seller).toContainText("не выбран");
+  await menuCloseShift(page);
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  await close.getByLabel("Посчитайте наличные в кассе").fill("0");
+  await expect(close).toContainText("сходится");
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await close.getByRole("button", { name: "Закрыть без Z-отчёта" }).dblclick();
+  const held = close.getByRole("alertdialog", { name: /^Отложенных чеков: 1/ });
+  await expect(held).toBeVisible();
+  await expect(held.getByRole("button", { name: "Нет" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(held).toHaveCount(0);
+  await close.getByRole("button", { name: "Отмена" }).click();
   await closeShift(page);
 
   const refs = await call<Refs>("GET", "/catalog/references");

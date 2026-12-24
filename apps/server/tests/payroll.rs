@@ -425,7 +425,7 @@ async fn cash_payments_from_the_till() {
     assert!(
         x.refused(&cancel(&out), confirmed())
             .await
-            .starts_with("Деньги выдали изъятием")
+            .starts_with("Деньги выданы изъятием")
     );
     x.ok(&cancel(&cash), confirmed()).await;
     assert_eq!(totals(&x.row(x.today).await), [0, 300_000, -300_000]);
@@ -494,7 +494,7 @@ async fn permissions_and_schemes() {
     for (body, text) in [
         (with(json!({ "shift_rate": 0 })), "Сумма"),
         (with(json!({ "percent_bp": 10_001 })), "Процент"),
-        (with(json!({ "plan_amount": null })), "Чтобы платить"),
+        (with(json!({ "plan_amount": null })), "Для оплаты за выполнение плана"),
         (with(json!({ "plan_percent_bp": 300 })), "Процент сверх плана"),
         (with(json!({ "goods_percent_bp": 500 })), "Для бонуса"),
         (

@@ -73,7 +73,7 @@ test("продажа — на «Главной», в «Аналитике» и �
     // Главная: блоки владельца; событие ведёт в чек.
     await expect(page.getByRole("list", { name: "Последние события" }).getByRole("link", { name: /Продажа · чек №/ }).first()).toBeVisible();
     await expect(page.getByRole("region", { name: "Сейчас в магазине" })).toContainText("открыта с");
-    await expect(page.getByRole("table", { name: "Топ товаров сегодня" })).toContainText(item.name);
+    await expect(page.getByRole("table", { name: "Лидеры продаж за сегодня" })).toContainText(item.name);
     await expect(page.getByRole("list", { name: "Выручка по часам" })).toBeVisible();
     await page.getByRole("radio", { name: "Месяц" }).click();
     await expect(page.getByRole("list", { name: "Выручка по дням" })).toBeVisible();
@@ -132,6 +132,6 @@ test("продавец: свои продажи, без прибыли, нали
   await go(page, "#/home");
   await expect(page.getByRole("group", { name: "Мои продажи" })).toContainText("Моя выручка");
   await expect(page.getByRole("region", { name: "Сейчас в магазине" })).toBeVisible();
-  for (const text of ["Валовая прибыль", "Наличные в ящике", "Топ товаров сегодня", "Последние события"]) await expect(page.getByText(text)).toHaveCount(0);
+  for (const text of ["Валовая прибыль", "Наличные в кассе", "Лидеры продаж за сегодня", "Последние события"]) await expect(page.getByText(text)).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Аналитика" })).toHaveCount(0);
 });

@@ -2353,7 +2353,7 @@ function CloseDialog({
             />
           )}
           {ask === "held" && (
-            <PosAsk text={tr("pos.held_will_delete", { held: rep.held })} okLabel={tr("pos.delete_and_close")} onYes={() => go("held")} onNo={() => setAsk("")} />
+            <PosAsk text={tr("pos.held_will_delete", { held: rep.held })} okLabel={tr("pos.delete_and_close")} danger onYes={() => go("held")} onNo={() => setAsk("")} />
           )}
           {/* Главная кнопка окна — как «Провести оплату», а не своя чёрная (замечание 319). */}
           <div className="uk-rmk__actions">

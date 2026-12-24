@@ -143,22 +143,22 @@ test("покупатель регистрируется по ссылке, на�
   await send.click();
   await expect(phone.getByRole("heading", { name: "Готово!" })).toBeVisible();
 
-  // Список: поиск по концу номера, фильтр «Ещё не покупал».
+  // Список: поиск по концу номера, фильтр «Без покупок».
   const search = page.getByPlaceholder("Поиск: телефон, фамилия, имя");
   await search.fill(tail);
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: /^Фильтры/ }).click();
-  await pick(page, "Покупки", "Были покупки");
+  await pick(page, "Покупки", "С покупками");
   await page.getByRole("button", { name: "Показать", exact: true }).click();
   await expect(table).toHaveCount(0);
-  await page.getByRole("button", { name: /Покупки: были покупки/ }).click();
+  await page.getByRole("button", { name: /Покупки: с покупками/ }).click();
   await expect(table.locator("tbody tr")).toHaveCount(1);
-  // «Давно не покупал»: только что зарегистрированного в отборе нет.
+  // «Срок без покупок»: только что зарегистрированного в отборе нет.
   await page.getByRole("button", { name: /^Фильтры/ }).click();
-  await pick(page, "Давно не покупал", "Год и дольше");
+  await pick(page, "Срок без покупок", "1 год и дольше");
   await page.getByRole("button", { name: "Показать", exact: true }).click();
   await expect(table).toHaveCount(0);
-  await page.getByRole("button", { name: /Давно не покупал: год и дольше/ }).click();
+  await page.getByRole("button", { name: /Срок без покупок: 1 год и дольше/ }).click();
   await table.getByRole("link", { name: `${last} Вера` }).click();
   await expect(page.getByRole("heading", { name: `${last} Вера` })).toBeVisible();
   await expect(page.getByText(/Регистрация по ссылке .*Согласие на сообщения об акциях и скидках: да\./)).toBeVisible();

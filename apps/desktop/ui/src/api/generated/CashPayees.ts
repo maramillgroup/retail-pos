@@ -2,6 +2,6 @@
 import type { StaffPerson } from "./StaffPerson";
 
 /**
- * «Кому выдали» у изъятия «аванс или зарплата»: причины, где это обязательно, и сотрудники.
+ * «Получатель» у изъятия «аванс или зарплата»: причины, где это обязательно, и сотрудники.
  */
 export type CashPayees = { reasons: Array<string>, people: Array<StaffPerson>, };
