@@ -17,4 +17,8 @@ customer_id: string | null,
 /**
  * Применить скидку ко дню рождения.
  */
-birthday: boolean, };
+birthday: boolean, 
+/**
+ * Заказ онлайн, который выдают этим чеком (ADR-0072).
+ */
+order_id: string | null, };

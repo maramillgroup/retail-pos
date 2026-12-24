@@ -111,6 +111,11 @@ test("схема, день табеля, премия, выплата расхо
 
 test("аванс из кассы: без сотрудника не проводится, в расчёте вычитается и там не отменяется", async ({ page }) => {
   const sum = 1100 + (Date.now() % 900);
+  // Список сотрудников отвечает позже, чем кассир нажал «Провести»: сотрудника всё равно спрашивают.
+  await page.route("**/pos/cash-ops/payees", async (r) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await r.continue();
+  });
   await enter(page);
   await go(page, "#/pos");
   const open = page.getByRole("dialog", { name: "Открытие смены" });

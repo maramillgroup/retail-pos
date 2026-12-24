@@ -140,12 +140,15 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       setToast({ text: errorText(env, e, tr("common.place_save_failed")) ?? tr("common.place_save_failed"), labels: false });
     }
   };
+  const hasReserved = data?.sizes.some((z) => z.reserved > 0) ?? false;
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
       { key: "size", title: tr("kit.size"), render: (z) => <SizePills sizes={[{ label: z.label ?? "—" }]} /> },
       { key: "barcode", title: tr("kit.barcode"), render: (z) => <span className="uk-prod-code">{z.barcode ?? "—"}</span> },
       // Ноль везде — «0», не «нет» (замечание 257); нулевой остаток выделен цветом.
       { key: "qty", title: tr("products.stock_left"), render: (z) => (z.qty > 0 ? z.qty : <span className={z.qty < 0 ? "uk-prod-minus" : "uk-prod-none"}>{formatCount(z.qty)}</span>) },
+      // Столбец — только когда что-то отложено для заказов онлайн (ADR-0072).
+      ...(hasReserved ? [{ key: "reserved", title: tr("orders.reserved"), hideBelow: 760, render: (z: ProductSizeView) => z.reserved }] : []),
       { key: "sold", title: tr("products.sold_30"), render: (z) => z.sold_30 },
       // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
       {
@@ -166,7 +169,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canEdit, placeOptions],
+    [canEdit, placeOptions, hasReserved],
   );
   const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
   const eventColumns: Column<ProductEvent>[] = useMemo(
@@ -268,7 +271,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   const shownSizes = sizeView.order.map((k) => sizeColumns.find((c) => c.key === k)).filter((c): c is Column<ProductSizeView> => Boolean(c) && !sizeView.hidden.includes(c?.key ?? ""));
   const shownEvents = eventView.order.map((k) => eventColumns.find((c) => c.key === k)).filter((c): c is Column<ProductEvent> => Boolean(c) && !eventView.hidden.includes(c?.key ?? ""));
-  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? formatCount(z.qty) : c.key === "sold" ? String(z.sold_30) : (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—"));
+  const sizeText = (c: Column<ProductSizeView>, z: ProductSizeView) => (c.key === "size" ? (z.label ?? "—") : c.key === "barcode" ? (z.barcode ?? "—") : c.key === "qty" ? formatCount(z.qty) : c.key === "reserved" ? formatCount(z.reserved) : c.key === "sold" ? String(z.sold_30) : (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—"));
   const eventText = (c: Column<ProductEvent>, e: ProductEvent) =>
     c.key === "at" ? dateTime(e.at) : c.key === "event" ? e.title : c.key === "doc" ? (e.document ?? "—") : c.key === "size" ? e.sizes || "—" : c.key === "qty" ? qtySigned(e.qty) : c.key === "author" ? e.author || "—" : eventComment(e);
   // Этикетки — по остатку, на каждую единицу.

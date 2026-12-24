@@ -53,6 +53,9 @@ import { setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
+import { AssistantSection } from "../modules/assistant/AssistantSection";
+import { AssistantSettingsPage, ASSISTANT_SETTINGS_HASH } from "../modules/assistant/AssistantSettingsPage";
+import { rememberScreen } from "../modules/assistant/Tickets";
 import { isPlaceLabel, noBarcodeText, scanOpensCard } from "./scan";
 import { listHref } from "./searchModel";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
@@ -423,6 +426,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
       live = false;
     };
   }, [ntOpen, ntTab, ntSection, session, ntTick]);
+  // «Технические данные» обращения — экран, с которого пришли в «Помощника» (макет Tickets): только название раздела.
+  useEffect(() => {
+    if (section && section !== "assistant") rememberScreen(titles.get(section) ?? "");
+  });
   const setScreenCrumbs = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
 
   // «Справка» (замечания 31, 74 к b1.2): журнал — на наш сервер, чат — WhatsApp поддержки, если номер задан на сервере.
@@ -710,10 +717,21 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
                 onLock={onLock}
               />
             </SettingsAccess.Provider>
+          ) : hash.startsWith(ASSISTANT_SETTINGS_HASH) && me.permissions.includes("settings.assistant") ? (
+            <SettingsAccess.Provider value={me.permissions}>
+              <AssistantSettingsPage
+                session={session}
+                company={me.permissions.includes("settings.company")}
+                roles={me.permissions.includes("settings.roles")}
+                onLock={onLock}
+              />
+            </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_LOG_HASH) ? (
             <NotifyLog session={session} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "money" ? (
             <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
+          ) : section === "assistant" ? (
+            <AssistantSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "sales" ? (
             <SalesSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "staff" ? (

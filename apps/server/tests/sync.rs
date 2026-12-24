@@ -156,7 +156,7 @@ async fn local_pool(local: &TestDb) -> Db {
         .unwrap();
     let opts = base.database(&db_name).options([("retail.node", "local")]);
     let pool = PgPoolOptions::new()
-        .max_connections(5)
+        .max_connections(3)
         .connect_with(opts)
         .await
         .unwrap();
@@ -2061,12 +2061,87 @@ async fn returns_and_last_pair_on_two_computers() {
     b.db.drop().await;
 }
 
+/// Заказы онлайн на двух компьютерах без связи (ADR-0072 п. 8): номера свои, последние пары отложены дважды — товар у
+/// более раннего заказа; один компьютер выдал, другой отменил — заказ выдан везде.
+#[tokio::test]
+async fn orders_on_two_computers() {
+    let (central, a, b, tenant) = two_linked().await;
+    let r = receipt(&a.app, &a.auth, "Туфли", "ART-1", 2).await;
+    let sku = r.body["lines"][0]["sku_id"].clone();
+    a.meet().await;
+    b.meet().await;
+    let order = async |pc: &Pc| {
+        let body = json!({ "id": Uuid::now_v7(), "channel": "phone", "contact_name": "Айжан",
+            "contact_phone": "+7 701 123 45 67", "delivery": "pickup", "address": null, "comment": null, "paid": false,
+            "lines": [{ "sku_id": sku, "qty": 2 }], "version": null });
+        let o = post(&pc.app, &pc.auth, "/api/v1/sales/orders", body).await;
+        assert_eq!(o.status, StatusCode::OK, "{:?}", o.body);
+        o.body
+    };
+    let (first, second) = (order(&a).await, order(&b).await);
+    let no = |o: &Value| o["order"]["number"].as_i64().unwrap();
+    assert_eq!((no(&first) % 1_000_000, no(&second) % 1_000_000), (1, 1));
+    assert_ne!(no(&first), no(&second), "у каждого компьютера свой счёт");
+    let settle = async || {
+        for _ in 0..2 {
+            work(&[&a, &b]).await;
+            a.meet().await;
+            b.meet().await;
+        }
+        a.meet().await;
+    };
+    settle().await;
+    let card = async |pc: &Pc, o: &Value| {
+        let path = format!("/api/v1/sales/orders/{}", o["order"]["id"].as_str().unwrap());
+        let r = call(&pc.app, "GET", &path, &[("authorization", &pc.auth)], None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    for pc in [&a, &b] {
+        assert_eq!(card(pc, &first).await["order"]["short"], false);
+        assert_eq!(card(pc, &second).await["order"]["short"], true);
+    }
+
+    // Связи нет: A выдаёт первый заказ чеком, B его же отменяет.
+    let op = post(&a.app, &a.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+    let total = &first["order"]["total"];
+    let check = json!({ "id": Uuid::now_v7(), "order_id": first["order"]["id"], "lines": [{ "sku_id": sku, "qty": 2 }],
+                        "payments": [{ "method": "card", "amount": total, "cash_given": null }] });
+    let c = post(&a.app, &a.auth, "/api/v1/pos/checks", check).await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    let reason: Uuid =
+        sqlx::query_scalar("SELECT id FROM reasons WHERE operation = 'order_cancel' AND name = 'нет товара'")
+            .fetch_one(&b.db.owner)
+            .await
+            .unwrap();
+    for o in [&first, &second] {
+        let path = format!("/api/v1/sales/orders/{}/cancel", o["order"]["id"].as_str().unwrap());
+        let r = post(&b.app, &b.auth, &path, json!({ "reason_id": reason, "text": null })).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    settle().await;
+    told(&central, "orders.new").await;
+    settle().await;
+    for pc in [&a, &b] {
+        assert_eq!(card(pc, &first).await["order"]["status"], "issued");
+        assert_eq!(card(pc, &second).await["order"]["status"], "cancelled");
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
 /// Компьютеры разбирают свои события — как в программе, раз в секунду.
 async fn work(pcs: &[&Pc]) {
     for pc in pcs {
-        module_core::outbox::run_once(&local_pool(&pc.db).await, &retail_server::outbox_handlers(), 100)
+        // Соединения закрываем сразу: у сервера базы их предел, а компьютеров в тестах много.
+        let db = local_pool(&pc.db).await;
+        module_core::outbox::run_once(&db, &retail_server::outbox_handlers(), 100)
             .await
             .unwrap();
+        db.pool().close().await;
     }
 }
 
@@ -2585,4 +2660,167 @@ async fn promotions_reach_every_computer() {
     central.drop().await;
     a.db.drop().await;
     b.db.drop().await;
+}
+
+/// Программа новее сервера учёта (замечание 483): база ПК создаётся из копии прежнего сервера, номера компьютера в ней
+/// нет. Касса продаёт сразу и без связи, а обновлённый сервер выдаёт тот же номер.
+#[tokio::test]
+async fn a_new_program_sells_before_the_server_is_updated() {
+    let central = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (first, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let a = Pc::new(&capp, o.user_id, &first).await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "OLD-1", 5).await.body["lines"][0]["sku_id"].clone();
+    a.meet().await;
+
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Windows", "platform": "windows", "app_version": "1.15.0" }))).await;
+    let token = reg.body["device_token"].as_str().unwrap().to_owned();
+    // Копия прежнего сервера: ни номеров компьютеров, ни места в журнале обмена.
+    let up = OldServer(TestUpstream {
+        app: capp.clone(),
+        token: token.clone(),
+        online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
+    });
+    let db = TestDb::new().await;
+    let input = BootstrapInput {
+        upstream: "http://test".into(),
+        device_token: token.clone(),
+    };
+    local::bootstrap(&db.owner, &up, &input).await.unwrap();
+    let numbers = "SELECT string_agg(name || '=' || number, ', ' ORDER BY number) FROM devices";
+    let on = async |p: &PgPool| -> String { sqlx::query_scalar(numbers).fetch_one(p).await.unwrap() };
+    assert_eq!(on(&db.owner).await, on(&central.owner).await);
+
+    let app = local_app(&db).await;
+    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
+    let (_, auth) = local_sign_in(&app, &token, m.user_id, &m.temporary_pin).await;
+    let open = post(&app, &auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let sale = async || {
+        post(&app, &auth, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }], "payments": [{ "method": "card", "amount": 2_000_000, "cash_given": null }] })).await
+    };
+    let c = sale().await;
+    assert_eq!(
+        (c.status, &c.body["number"]),
+        (StatusCode::OK, &json!(2_000_001)),
+        "{:?}",
+        c.body
+    );
+
+    // Пока он без связи, на прежнем сервере зарегистрировали третий компьютер: каждый считает себе свой номер, и сервер
+    // при обновлении выдаёт те же.
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Третий", "platform": "windows", "app_version": "1.15.0" }))).await;
+    let third_token = reg.body["device_token"].as_str().unwrap().to_owned();
+    let third_up = OldServer(TestUpstream {
+        app: capp.clone(),
+        token: third_token.clone(),
+        online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
+    });
+    let third = TestDb::new().await;
+    let input = BootstrapInput {
+        upstream: "http://test".into(),
+        device_token: third_token,
+    };
+    local::bootstrap(&third.owner, &third_up, &input).await.unwrap();
+    let own = async |p: &PgPool| -> i32 {
+        sqlx::query_scalar("SELECT d.number FROM sync_state s JOIN devices d ON d.id = s.device_id")
+            .fetch_one(p)
+            .await
+            .unwrap()
+    };
+    assert_eq!((own(&db.owner).await, own(&third.owner).await), (2, 3));
+    sqlx::query("UPDATE devices SET number = 0")
+        .execute(&central.owner)
+        .await
+        .unwrap();
+    sqlx::query("SELECT number_devices()")
+        .execute(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(on(&central.owner).await, "Касса=1, Windows=2, Третий=3");
+    assert_eq!(on(&third.owner).await, on(&central.owner).await);
+    third.drop().await;
+
+    // Сервер обновили: номер тот же, счёт продолжается.
+    local::push_all(&db.owner, &up.0).await.unwrap();
+    pull::pull_all(&db.owner, &up.0).await.unwrap();
+    assert_eq!(on(&db.owner).await, on(&central.owner).await);
+    let missed: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_missed")
+        .fetch_one(&db.owner)
+        .await
+        .unwrap();
+    assert_eq!(missed, 0);
+    assert_eq!(sale().await.body["number"], json!(2_000_002));
+
+    // Номера нет совсем — понятный текст вместо внутренней ошибки, чек не создан.
+    sqlx::query("UPDATE devices SET number = 0")
+        .execute(&db.owner)
+        .await
+        .unwrap();
+    let c = sale().await;
+    assert_eq!(
+        (c.status, &c.body["code"]),
+        (StatusCode::CONFLICT, &json!("no_number")),
+        "{:?}",
+        c.body
+    );
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM pos_checks")
+        .fetch_one(&db.owner)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+    // База, созданная пробной сборкой без номера, лечится при обновлении программы, без связи.
+    sqlx::query("SELECT number_devices()").execute(&db.owner).await.unwrap();
+    assert_eq!(on(&db.owner).await, on(&central.owner).await);
+    assert_eq!(sale().await.body["number"], json!(2_000_003));
+
+    central.drop().await;
+    a.db.drop().await;
+    db.drop().await;
+}
+
+/// Сервер учёта до обмена между компьютерами: копия без номеров и без места в журнале.
+struct OldServer(TestUpstream);
+
+impl Upstream for OldServer {
+    fn snapshot(&self) -> BoxFuture<'_, AppResult<Snapshot>> {
+        Box::pin(async move {
+            let mut s = self.0.snapshot().await?;
+            s.cursor = None;
+            for t in s.tables.iter_mut().filter(|t| t.name == "devices") {
+                for r in &mut t.rows {
+                    r.as_object_mut().unwrap().remove("number");
+                }
+            }
+            Ok(s)
+        })
+    }
+    fn push<'a>(&'a self, batch: &'a PushInput) -> BoxFuture<'a, AppResult<PushResult>> {
+        self.0.push(batch)
+    }
+    fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>> {
+        self.0.pull(after, epoch)
+    }
+    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>> {
+        self.0.take(document)
+    }
+    fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>> {
+        self.0.files_missing(q)
+    }
+    fn file_put(&self, id: Uuid, bytes: Vec<u8>) -> BoxFuture<'_, AppResult<()>> {
+        self.0.file_put(id, bytes)
+    }
+    fn file_get(&self, id: Uuid) -> BoxFuture<'_, AppResult<Option<Vec<u8>>>> {
+        self.0.file_get(id)
+    }
+    fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
+        self.0.ping()
+    }
+    fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>> {
+        self.0.presence(me)
+    }
 }

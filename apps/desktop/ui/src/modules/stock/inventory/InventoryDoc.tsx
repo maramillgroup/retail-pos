@@ -36,6 +36,7 @@ import { Handovers } from "./Handovers";
 import { NoPlaces, useNoPlaces } from "./NoPlaces";
 import { ReportStep } from "./ReportStep";
 import { ReviewStep } from "./ReviewStep";
+import { StartBlocked, useStartBlock } from "./StartBlocked";
 import { StartConfirm } from "./StartConfirm";
 import { inventoryForms, type InventorySheets } from "./forms";
 import { Elsewhere } from "../Elsewhere";
@@ -107,6 +108,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   // Второй человек считает на своём компьютере — его места видны и здесь.
   const counting = doc?.status === "counting";
   const noPlaces = useNoPlaces(session, doc?.status === "draft");
+  // Узнаём при нажатии «Начать счёт»: за время работы с черновиком всё могло измениться.
+  const block = useStartBlock(session, doc?.kind ?? "partial", id, dialog === "start");
   useEffect(() => {
     if (!counting) return;
     const t = window.setInterval(() => {
@@ -313,7 +316,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
       after={
         <>
           {dialog === "counter" && (
-            <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} okLabel={tr("kit.confirm")} danger={false} anyone person={doc.counter?.id ?? env.me.user_id} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
+            <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} text={tr("inventory.who_counts_hint")} okLabel={tr("kit.confirm")} danger={false} anyone person={doc.counter?.id ?? env.me.user_id} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
           )}
           {release && (
             <ActionConfirm group="inventory"
@@ -326,7 +329,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             />
           )}
           {dialog === "start" && noPlaces && <NoPlaces env={env} onClose={() => setDialog(null)} />}
-          {dialog === "start" && !noPlaces && (
+          {dialog === "start" && !noPlaces && block && <StartBlocked block={block} onClose={() => setDialog(null)} />}
+          {dialog === "start" && !noPlaces && !block && (
             <StartConfirm
               full={full}
               owner={env.me.is_owner}

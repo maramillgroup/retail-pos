@@ -33,6 +33,7 @@ import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, hashParam, itemNames, namesCell, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
+import { chatHref } from "../../assistant/links";
 import { labelsOfDocs } from "../../print/model";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr } from "../../../i18n";
@@ -306,6 +307,21 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       : []),
   ];
 
+  /** «По фото накладной» — диалог с Помощником: он соберёт черновик прихода (ADR-0069). */
+  const createByPhoto = async () => {
+    setCreating(true);
+    setError(null);
+    try {
+      const d = await api.newAiDialog(env.session, "receipt");
+      window.location.hash = chatHref(d.id);
+    } catch (e) {
+      const t = errorText(env, e, tr("pages.receipt_create_failed"));
+      if (t) setError(t);
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const create = async (excel = false) => {
     setCreating(true);
     setError(null);
@@ -390,6 +406,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
                 { label: INFO.newLabel, onClick: () => void create() },
                 // «Из Excel» — черновик прихода и экран загрузки в него (ADR-0028 п. 7).
                 { label: tr("common.new_from_excel"), onClick: () => void create(true) },
+                ...(can(env, "ai.chat") ? [{ label: tr("assistant.new_by_photo"), onClick: () => void createByPhoto() }] : []),
               ]}
             />
           ) : undefined,

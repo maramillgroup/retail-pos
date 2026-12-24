@@ -3,7 +3,8 @@
 # -NoRuntime  — в Windows Runtime быть не должно (чистый контейнер); есть — проверка ничего не докажет, это ошибка.
 # -OldRuntime — в System32 подложить негодные файлы Runtime: возьмёт PostgreSQL их — не запустится, как на ноутбуке из
 #               замечания 460. Только для одноразового контейнера.
-# -Upgrade    — второй запуск на той же базе, у которой программы PostgreSQL от прежней сборки: без Runtime и без отметки.
+# -Upgrade    — следующие запуски на той же базе: обычные; с недоудалённой pg-bin.old и занятым файлом в ней; с
+#               программами PostgreSQL от прежней сборки (без Runtime и без отметки), занятыми и свободными.
 param([string]$Exe, [string]$Data, [switch]$NoRuntime, [switch]$OldRuntime, [switch]$Upgrade)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -24,14 +25,14 @@ function Start-Once([string]$what) {
     }
     if (-not $port) {
         $p.WaitForExit()
-        $lines | Select-Object -Last 20 | Write-Host
+        $lines | Select-Object -Last 20 | Out-String | Write-Host
         throw "${what}: сервер ПК не запустился, код $($p.ExitCode)"
     }
     try {
         $r = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/api/v1/core/health"
         if ($r.StatusCode -ne 200) { throw "${what}: сервер ПК не отвечает" }
         # Откуда загружена Runtime: только из папки PostgreSQL внутри папки данных.
-        $own = (Get-Item (Join-Path $Data "pg-bin")).FullName
+        $own = Join-Path (Get-Item $Data).FullName "pg-bin"
         $found = @{}
         foreach ($pg in Get-Process postgres | Where-Object { $_.Path -and $_.Path.StartsWith($own, "OrdinalIgnoreCase") }) {
             foreach ($m in $pg.Modules | Where-Object { $_.ModuleName -match "^(msvcp|vcruntime|concrt)\d" }) { # msvcp_win.dll — часть самой Windows
@@ -56,13 +57,60 @@ if ($NoRuntime) {
 if ($OldRuntime) {
     foreach ($n in $names) { Set-Content -Path (Join-Path $system $n) -Value "не библиотека" }
 }
+# Папки программ базы: имя и когда создан postgres.exe. Распаковали заново — время другое.
+function Get-Programs {
+    Get-ChildItem $Data -Directory -Filter "pg-bin*" | Sort-Object Name | ForEach-Object {
+        $exe = Join-Path $_.FullName "bin\postgres.exe"
+        "$($_.Name) $(if (Test-Path $exe) { (Get-Item $exe).CreationTimeUtc.Ticks })"
+    }
+}
+function Assert-Programs([string]$what, [string[]]$expected) {
+    $now = @(Get-Programs)
+    if (($now -join "; ") -ne ($expected -join "; ")) { throw "${what}: папки программ базы [$($now -join '; ')], ожидались [$($expected -join '; ')]" }
+}
+# Остаток прежней сборки, как на ноутбуке из замечания 477: bin уже пуста, остальное на месте.
+function New-Leftover {
+    $lib = Join-Path $Data "pg-bin.old\lib"
+    New-Item -ItemType Directory -Force $lib, (Join-Path $Data "pg-bin.old\bin") | Out-Null
+    Set-Content (Join-Path $lib "plpgsql.dll") "прежняя"
+    Join-Path $lib "plpgsql.dll"
+}
+# Держать файл открытым: удалить его и переименовать папку Windows не даст.
+function Lock-File([string]$file) { [IO.File]::Open($file, "Open", "Read", "Read") }
+
 Start-Once "Первый запуск"
 if ($Upgrade) {
-    $base = Get-Content (Join-Path $Data "pg-data\global\pg_control") -Encoding Byte -TotalCount 8
+    $id = { (Get-Content (Join-Path $Data "pg-data\global\pg_control") -Encoding Byte -TotalCount 8) -join "," }
+    $base = & $id
+    $programs = @(Get-Programs)
+    if ($programs.Count -ne 1) { throw "после первого запуска папок программ базы: $($programs -join '; ')" }
+
+    # Замечание 477: программы базы распаковываются один раз.
+    foreach ($n in "Второй запуск", "Третий запуск") { Start-Once $n; Assert-Programs $n $programs }
+
+    $busy = Lock-File (New-Leftover)
+    try { Start-Once "Запуск с занятой pg-bin.old" } finally { $busy.Close() }
+    Assert-Programs "Запуск с занятой pg-bin.old" ($programs + "pg-bin.old ")
+    Start-Once "pg-bin.old освободилась"
+    Assert-Programs "pg-bin.old освободилась" $programs
+
+    # Программы от прежней сборки, их файл занят, рядом занятая pg-bin.old: новые встают в соседнюю папку.
     Remove-Item (Join-Path $Data "pg-bin\archive-id")
-    foreach ($n in $names) { Remove-Item (Join-Path $Data "pg-bin\*\bin\$n") }
+    foreach ($n in $names) { Remove-Item (Join-Path $Data "pg-bin\bin\$n") }
+    $busy = (Lock-File (New-Leftover)), (Lock-File (Join-Path $Data "pg-bin\lib\plpgsql.dll"))
+    try { Start-Once "Обновление, прежние программы заняты" } finally { $busy | ForEach-Object { $_.Close() } }
+    Start-Once "Прежние программы освободились"
+    $programs = @(Get-Programs)
+    if ($programs.Count -ne 1 -or $programs[0] -notmatch "^pg-bin-2 \d") { throw "после обновления папки программ базы: $($programs -join '; ')" }
+    Start-Once "Запуск после обновления"
+    Assert-Programs "Запуск после обновления" $programs
+
+    # Программы от прежней сборки, ничего не занято.
+    Remove-Item (Join-Path $Data "pg-bin-2\archive-id")
     Start-Once "Обновление прежней сборки"
+    $programs = @(Get-Programs)
+    if ($programs.Count -ne 1 -or $programs[0] -notmatch "^pg-bin \d") { throw "после обновления папки программ базы: $($programs -join '; ')" }
+
     # Первые 8 байт pg_control — идентификатор базы: тот же, значит, база прежняя, а не созданная заново.
-    $now = Get-Content (Join-Path $Data "pg-data\global\pg_control") -Encoding Byte -TotalCount 8
-    if (($base -join ",") -ne ($now -join ",")) { throw "база после обновления создана заново" }
+    if ($base -ne (& $id)) { throw "база после обновления создана заново" }
 }

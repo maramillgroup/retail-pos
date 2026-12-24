@@ -4,15 +4,17 @@ pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
 pub mod pg_install;
+pub mod relay;
 pub mod seed;
 
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use axum::{Extension, Router};
+use module_assistant::Assistant;
 use platform::http::{BoxFuture, inject_state};
 use platform::migrate::ModuleMigrations;
 use platform::module::Manifest;
@@ -29,7 +31,9 @@ use uuid::Uuid;
 /// Все модули в порядке зависимостей (таблица 3.7).
 /// Подписчики шины событий (outbox) всех модулей.
 pub fn outbox_handlers() -> Vec<module_core::outbox::Handler> {
-    module_notify::handlers()
+    let mut all = module_sales::orders::handlers();
+    all.extend(module_notify::handlers());
+    all
 }
 
 pub fn manifests() -> Vec<Manifest> {
@@ -46,6 +50,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_money::MANIFEST,
         module_analytics::MANIFEST,
         module_staff::MANIFEST,
+        module_assistant::MANIFEST,
         module_search::MANIFEST,
         module_nkt::MANIFEST,
         module_marking::MANIFEST,
@@ -70,6 +75,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_notify::migrations(),
         module_money::migrations(),
         module_staff::migrations(),
+        module_assistant::migrations(),
         module_backup::migrations(),
         module_billing::migrations(),
         module_fx::migrations(),
@@ -124,7 +130,10 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
 
 /// То же с резервными копиями магазинов — рабочий сервер учёта.
 pub fn app_with_backups(state: AppState, origins: &[String], backups: module_backup::Backups) -> Router {
-    let router = module_backup::nest_into(central_modules(), module_backup::Place::Server(backups));
+    let router = module_backup::nest_into(
+        central_modules(Assistant::central()),
+        module_backup::Place::Server(backups),
+    );
     with_cors(finish(router, state), origins)
 }
 
@@ -145,11 +154,12 @@ fn with_cors(router: Router, origins: &[String]) -> Router {
 
 /// HTTP-приложение сервера ПК: маршруты сервера учёта и обмен с ним (`/api/v1/sync/local`) — с теми же CORS и языком.
 pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: module_sync::net::Net) -> Router {
+    let assistant = relay::Relay::assistant(owner.clone(), net.clone());
     let place = module_backup::Place::Pc {
         owner: owner.clone(),
         net: net.clone(),
     };
-    let router = module_backup::nest_into(modules(), place);
+    let router = module_backup::nest_into(modules(assistant), place);
     with_cors(
         finish(module_sync::local::nest_into(router, owner, net), state),
         origins,
@@ -162,13 +172,13 @@ pub const BODY_LIMIT: usize = module_core::files::MAX_BYTES;
 
 /// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`, страница регистрации покупателя — `/reg/<код>`.
 pub fn app(state: AppState) -> Router {
-    finish(central_modules(), state)
+    app_with_assistant(state, Assistant::central())
 }
 
 /// Модули и регистрация покупателя: она есть только у сервера учёта, на компьютере магазина её нет.
-fn central_modules() -> Router<AppState> {
+fn central_modules(assistant: Assistant) -> Router<AppState> {
     module_sales::public_routes()
-        .nest_into(modules(), "public")
+        .nest_into(modules(assistant), "public")
         .route("/reg/{code}", get(signup_page))
 }
 
@@ -187,7 +197,12 @@ async fn signup_page() -> impl IntoResponse {
     )
 }
 
-fn modules() -> Router<AppState> {
+/// То же с другими службами ИИ (тесты — с заглушкой).
+pub fn app_with_assistant(state: AppState, assistant: Assistant) -> Router {
+    finish(central_modules(assistant), state)
+}
+
+fn modules(assistant: Assistant) -> Router<AppState> {
     let mut router = Router::new();
     router = module_core::routes().nest_into(router, "core");
     router = module_auth::routes().nest_into(router, "auth");
@@ -198,10 +213,13 @@ fn modules() -> Router<AppState> {
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
     router = module_staff::routes().nest_into(router, "staff");
+    router = module_assistant::routes().nest_into(router, "assistant");
     router = module_money::routes().nest_into(router, "money");
     router = module_analytics::home_routes().nest_into(router, "home");
     router = module_analytics::routes().nest_into(router, "analytics");
-    module_search::routes().nest_into(router, "search")
+    module_search::routes()
+        .nest_into(router, "search")
+        .layer(Extension(assistant))
 }
 
 fn finish(router: Router<AppState>, state: AppState) -> Router {

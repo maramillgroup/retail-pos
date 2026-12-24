@@ -3,7 +3,7 @@ import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
- * Замечание 460 (ADR-0074): сервер на ПК не запустился — программа работает с сервером учёта, но не молчит. Окно программы
+ * Замечания 460 и 478 (ADR-0074): сервер на ПК не запустился — программа работает с сервером учёта, но не молчит. Окно программы
  * изображает подмена команд Tauri: `local_api` отвечает ошибкой, как в сборке b1.15 на ноутбуке с Windows 10.
  */
 const seed = readSeed();
@@ -26,6 +26,12 @@ test("460: работа без связи не запустилась — вид
       invoke: (cmd: string, args: Record<string, string | null> = {}) => Promise.resolve(commands[cmd]?.(args) ?? null),
     };
   }, REASON);
+  // И сервер учёта старше программы: про «PIN и защиту» ещё не знает (замечание 478).
+  await page.route("**/auth/me", async (route) => {
+    const response = await route.fetch();
+    const me = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...me, security: undefined } });
+  });
   const stored = (key: string) => page.evaluate((k) => window.localStorage.getItem(k) ?? "", key);
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);

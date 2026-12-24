@@ -17,6 +17,9 @@ const month = (m: string, over: Partial<ProfitMonth> = {}): ProfitMonth => ({
   writeoffs: 2_600_000,
   net: -880_000,
   net_margin_bp: -2_037,
+  checks: 1,
+  discounts: 720_000,
+  avg_check: 4_320_000,
   closed_at: null,
   ...over,
 });
@@ -26,12 +29,13 @@ describe("«Прибыль и убытки»", () => {
   it("строки эталона ТЗ §12.4: расходы с минусом, нулевые — «—»", () => {
     const rent = { category_id: "r", name: "Аренда", amount: 100_000 };
     const lines = profitLines([month("2026-11"), month("2026-12", { expenses: [rent] })], "2026-12");
-    expect(lines.map((l) => l.title)).toEqual(["Продажи", "Возвраты", "Выручка", "Себестоимость проданного", "Валовая прибыль", "Маржа", "Аренда", "Списания и недостачи", "Чистая прибыль"]);
+    expect(lines.map((l) => l.title)).toEqual(["Продажи", "Возвраты", "Выручка", "Себестоимость проданного", "Валовая прибыль", "Маржа", "Аренда", "Списания и недостачи", "Чистая прибыль", "Чистая прибыль от выручки", "Чеков", "Средний чек", "Скидки в чеках"]);
     const texts = (key: string) => lines.find((l) => l.key === key)?.texts.map(plain);
     expect(texts("returns")).toEqual(["−21 600 ₸", "−21 600 ₸"]);
     expect(texts("r")).toEqual(["—", "−1 000 ₸"]);
     expect(texts("margin")).toEqual(["39,8 %", "39,8 %"]);
     expect(texts("net")).toEqual(["−8 800 ₸", "−8 800 ₸"]);
+    expect(["net_margin", "checks", "avg_check", "discounts"].map((k) => texts(k)?.[0])).toEqual(["−20,4 %", "1", "43 200 ₸", "7 200 ₸"]);
     expect(lines.find((l) => l.key === "r")?.href).toBe("#/money/expenses?category=r&month=2026-12");
   });
 

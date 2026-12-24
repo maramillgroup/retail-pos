@@ -371,11 +371,11 @@ test("300–302: Excel — размеры «36-38», «Что будет» ви�
   await expect(page.getByText("Шаг 1", { exact: true })).toBeVisible();
   await expect(page.getByText("Шаг 2 ✓", { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: /^Все · / }).click();
-  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Что будет" }) });
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Результат" }) });
   // 300: «36-38» — три размера.
   await expect(table.getByRole("row").filter({ hasText: "Ряд размеров" })).toContainText("36 · 37 · 38");
   // 301: «Что будет» в окне без прокрутки вбок.
-  const head = await table.getByRole("columnheader", { name: "Что будет" }).boundingBox();
+  const head = await table.getByRole("columnheader", { name: "Результат" }).boundingBox();
   expect((head?.x ?? 9999) + (head?.width ?? 0)).toBeLessThanOrEqual(800);
   // Поле исправления цены вмещает число целиком.
   await page.getByRole("radio", { name: /^С ошибками · / }).click();

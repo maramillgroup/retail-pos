@@ -95,6 +95,7 @@ function NowCard({ now, cash }: { now: Now; cash: boolean }) {
     ...(s.cash === null ? [] : [{ key: `${s.id}c`, label: tr("home.cash"), value: formatMoney(s.cash) }]),
   ]);
   if (!facts.length) facts.push({ key: "closed", label: tr("home.till"), value: now.closed_at ? tr("home.closed_since", { time: hhmm(now.closed_at) }) : tr("home.closed") });
+  if (now.orders) facts.push({ key: "orders", label: tr("home.orders"), value: String(now.orders) });
   const staff = now.staff.map((p) => ({
     key: p.user_id,
     title: p.name,

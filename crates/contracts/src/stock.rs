@@ -168,6 +168,8 @@ pub struct LineView {
     /// (замечание 222 к b1.7).
     #[ts(type = "number | null")]
     pub catalog_price: Option<i64>,
+    /// Приход по фото накладной: в чём распознавание не уверено (ADR-0069); проверено — пусто.
+    pub doubt: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -285,6 +287,8 @@ pub struct StockSku {
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
+    /// Из остатка отложено для заказов онлайн.
+    pub reserved: i32,
 }
 
 /// Товар из поиска «Уже есть в базе?» с остатками по размерам (ТЗ 9.4).
@@ -670,6 +674,8 @@ pub struct ProductSizeView {
     pub barcode: Option<String>,
     pub qty: i32,
     pub sold_30: i32,
+    /// Отложено для заказов онлайн: остаток ещё на складе, но не свободен.
+    pub reserved: i32,
     /// Без движений — размер можно убрать в правке.
     pub removable: bool,
     /// Место этого размера — меняется в таблице «Размеры» карточки (ADR-0036 п. 7).
@@ -884,6 +890,13 @@ pub struct ImportApplyInput {
     /// Сопоставление столбцов этого файла — магазин его запоминает.
     #[serde(default)]
     pub columns: Vec<ImportColumn>,
+}
+
+/// Строки прихода по фото накладной проверены сотрудником — подсветка снимается (ADR-0069).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckedLines {
+    pub sku_ids: Vec<Uuid>,
 }
 
 /// Место размера в карточке товара или у выбранных товаров (ADR-0036 п. 7); `None` — без места.

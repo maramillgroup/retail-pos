@@ -12,11 +12,36 @@ pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 const IMAGE_TYPES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
 
 pub async fn upload(db: &Db, store: &FileStore, ctx: &Ctx, mime: &str, bytes: Bytes) -> AppResult<Uuid> {
-    let by = ctx.user()?;
-    let mime = mime.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    let mime = plain_mime(mime);
     if !IMAGE_TYPES.contains(&mime.as_str()) {
         return Err(AppError::Validation(i18n::tr("photo-format").into()));
     }
+    save(db, store, ctx, &mime, bytes).await
+}
+
+/// Вложение диалога с Помощником или обращения: фото или PDF (ADR-0069).
+pub async fn upload_attachment(
+    db: &Db,
+    store: &FileStore,
+    ctx: &Ctx,
+    mime: &str,
+    bytes: Bytes,
+) -> AppResult<(Uuid, String)> {
+    let mime = plain_mime(mime);
+    let pdf = mime == "application/pdf" && bytes.starts_with(b"%PDF-");
+    if !pdf && !IMAGE_TYPES.contains(&mime.as_str()) {
+        return Err(AppError::Validation(i18n::tr("attachment-format").into()));
+    }
+    let id = save(db, store, ctx, &mime, bytes).await?;
+    Ok((id, mime))
+}
+
+fn plain_mime(mime: &str) -> String {
+    mime.split(';').next().unwrap_or_default().trim().to_ascii_lowercase()
+}
+
+async fn save(db: &Db, store: &FileStore, ctx: &Ctx, mime: &str, bytes: Bytes) -> AppResult<Uuid> {
+    let by = ctx.user()?;
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
         return Err(AppError::Validation(i18n::tr("photo-size").into()));
     }

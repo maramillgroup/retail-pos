@@ -1,5 +1,6 @@
 import type { InventoryLine, InventoryView } from "../../../api/client";
 import type { Units } from "../kinds";
+import { exactPlace, findPlaces } from "./PlacePicker";
 import { countNote, countTime, goodsName, metaText, rowStatus, signedMoney, signedQty, sizePair, turnText } from "./text";
 
 const units: Units = new Map([["pair", { code: "pair", name_short: "пар", plural_forms: ["пара", "пары", "пар"] } as never]]);
@@ -96,5 +97,24 @@ describe("тексты инвентаризации (ADR-0052)", () => {
     expect(countNote(units, open, view({ kind: "full", places_done: 2, places_total: 2 }))).toBe("Место A2 готово · пусто. Все места посчитаны");
     const done = view({ places: [{ location_id: "A2", code: "A2", state: "done", qty: [], by: "Дана", by_id: "u" }] });
     expect(countNote(units, done, open)).toBe("Место A2 считается заново — прошлый счёт заменится");
+  });
+});
+
+describe("выбор места из списка (450)", () => {
+  const place = (code: string) => ({ id: code, code, label_code: `L${code}`, disabled: false }) as never;
+  const all = [place("A1-1"), place("A1-2"), place("B1")];
+  const codes = (q: string) => findPlaces(all, q).map((p) => p.code);
+  it("код, метка и русская раскладка", () => {
+    expect(codes("")).toEqual(["A1-1", "A1-2", "B1"]);
+    expect(codes("a1")).toEqual(["A1-1", "A1-2"]);
+    expect(codes("LA1-2")).toEqual(["A1-2"]);
+    expect(codes("дф1-2")).toEqual(["A1-2"]);
+    expect(codes("Z9")).toEqual([]);
+  });
+  it("Enter: точный код или метка, иначе — единственное найденное", () => {
+    expect(exactPlace([...all, place("A1-10")], "A1-1")?.code).toBe("A1-1");
+    expect(exactPlace(all, "ДФ1-2")?.code).toBe("A1-2");
+    expect(exactPlace(all, "b")?.code).toBe("B1");
+    expect(exactPlace(all, "a1")).toBeUndefined();
   });
 });

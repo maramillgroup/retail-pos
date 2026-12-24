@@ -33,7 +33,7 @@ fn see_cost(ctx: &Ctx) -> bool {
 
 fn scope<'a>(ctx: &Ctx, q: &'a AnalyticsQuery) -> AppResult<Scope<'a>> {
     let channel = q.channel.as_deref().filter(|c| !c.is_empty());
-    if channel.is_some_and(|c| !matches!(c, "store" | "instagram" | "whatsapp" | "site")) {
+    if channel.is_some_and(|c| !matches!(c, "store" | "site") && !contracts::orders::CHANNELS.contains(&c)) {
         return Err(AppError::Validation(i18n::tr("bad-channel").into()));
     }
     Ok(Scope {

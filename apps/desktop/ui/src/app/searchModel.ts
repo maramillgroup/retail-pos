@@ -141,11 +141,12 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
   const name = (s: string) => me.menu.find((m) => m.section === s)?.title;
   const settings = tr("settings.settings");
   const setup = Boolean(name("settings")) && (can("settings.company") || can("settings.roles"));
-  const tabs = settingsTabs(me.permissions).filter((t) => t.href && (setup || t.key === "notify" || t.key === "look"));
+  const tabs = settingsTabs(me.permissions).filter((t) => t.href && (setup || ["notify", "look", "assist"].includes(t.key)));
   return [
     ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section })),
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),
     ...(name("sales") && can("sales.receipts.view") ? [{ title: tr("sales.checks"), path: name("sales"), href: "#/sales", icon: "sales" as const }] : []),
+    ...(name("sales") && can("sales.orders.manage") ? [{ title: tr("sales.online_orders"), path: name("sales"), href: "#/sales/orders", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.promos.manage") ? [{ title: tr("sales.promos"), path: name("sales"), href: "#/sales/promos", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.customers.view") ? [{ title: tr("common.customers"), path: name("sales"), href: "#/sales/customers", icon: "sales" as const }] : []),
     ...(name("money") && can("money.cash.view") ? [{ title: tr("kit.till"), path: name("money"), href: "#/money", icon: "money" as const }] : []),

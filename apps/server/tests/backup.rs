@@ -87,6 +87,16 @@ async fn shop() -> Shop {
         "products": [product], "version": null });
     let made = post(&app, &auth, "sales/promos", promo).await;
     assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    // Заказ онлайн покупателя Айжан.
+    let sku: Uuid = sqlx::query_scalar("SELECT sku_id FROM stock_balances WHERE tenant_id = $1 AND qty > 0 LIMIT 1")
+        .bind(tenant)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let order = json!({ "id": Uuid::now_v7(), "version": null, "channel": "phone", "contact_name": "Айжан", "contact_phone": "+77000000001", "delivery": "pickup",
+        "address": null, "comment": "Позвонить вечером", "paid": false, "lines": [{ "sku_id": sku, "qty": 1 }] });
+    let made = post(&app, &auth, "sales/orders", order).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
     Shop {
         t,
         dir,
@@ -397,6 +407,27 @@ async fn erased_customer_does_not_come_back_from_a_copy() {
         .await
         .unwrap();
     let copy = s.create().await;
+    // Заказ покупателя отменён после копии, затем данные стёрты: в заказ из копии они тоже не возвращаются.
+    let order: Uuid = sqlx::query_scalar("SELECT id FROM orders WHERE customer_id = $1")
+        .bind(id)
+        .fetch_one(&s.t.owner)
+        .await
+        .unwrap();
+    let reason: Uuid = sqlx::query_scalar(
+        "SELECT id FROM reasons WHERE tenant_id = $1 AND operation = 'order_cancel' ORDER BY name = 'другое', id LIMIT 1",
+    )
+    .bind(s.tenant)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    let cancel = json!({ "reason_id": reason, "text": null });
+    let r = s.post(&format!("sales/orders/{order}/cancel"), cancel).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    sqlx::query("UPDATE order_counters SET last = last + 7 WHERE tenant_id = $1")
+        .bind(s.tenant)
+        .execute(&s.t.owner)
+        .await
+        .unwrap();
     let r = s.post(&format!("sales/customers/{id}/erase"), s.confirm()).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     sqlx::query(
@@ -420,6 +451,19 @@ async fn erased_customer_does_not_come_back_from_a_copy() {
     .await
     .unwrap();
     assert_eq!(row, (true, None, None, 0));
+    let kept: (Option<String>, Option<String>, Option<String>, i32) = sqlx::query_as(
+        "SELECT o.contact_name, o.contact_phone, o.comment, c.last FROM orders o
+         JOIN order_counters c ON c.store_id = o.store_id WHERE o.id = $1",
+    )
+    .bind(order)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        kept,
+        (None, None, None, 8),
+        "данные вернулись в заказ или номера пошли назад"
+    );
     let others = "SELECT count(*) FROM customers WHERE tenant_id = $1 AND phone IS NOT NULL";
     assert_eq!(number(&s.t.owner, others, s.tenant).await, 4);
     s.finish().await;
@@ -823,6 +867,24 @@ async fn everything_is_exported_to_excel() {
         )
     );
     assert!(!text("Артикулы").is_empty());
+    let orders = sheet(&zip, "Заказы онлайн.xlsx");
+    let text = |col: &str| orders[0][col].to_string();
+    assert_eq!(
+        (
+            orders.len(),
+            text("Канал"),
+            text("Статус заказа"),
+            text("Покупатель"),
+            text("Получение")
+        ),
+        (
+            1,
+            "Телефон".to_owned(),
+            "Новый".to_owned(),
+            "Айжан".to_owned(),
+            "Самовывоз".to_owned()
+        )
+    );
     let staff = sheet(&zip, "Сотрудники.xlsx");
     assert_eq!(staff.len(), 3);
     assert!(

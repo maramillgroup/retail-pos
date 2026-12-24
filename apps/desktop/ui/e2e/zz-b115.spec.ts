@@ -189,8 +189,8 @@ test("466, 467, 468, 470: считает другой по своему PIN-ко
   const doc = await call<{ id: string }>("POST", "/stock/inventories", { kind: "partial", force: false, confirmation: { by: "pin", pin: "4821", user_id: null } });
   await go(page, `#/stock/inventory/${doc.id}`);
 
-  await page.getByRole("button", { name: /Отсканируйте свой бейдж/ }).click();
-  const ask = page.getByRole("dialog", { name: "Кто считает?" });
+  await page.getByRole("button", { name: "Сменить ответственного" }).click();
+  const ask = page.getByRole("dialog", { name: "Ответственный за подсчёт" });
   await pick(ask, "Сотрудник", `${who.name} — Продавец`);
   await ask.getByLabel("PIN-код").fill(who.pin);
   await ask.getByRole("button", { name: "Подтвердить" }).click();
@@ -203,23 +203,27 @@ test("466, 467, 468, 470: считает другой по своему PIN-ко
   await ask.getByLabel("PIN-код").fill("5937");
   await ask.getByRole("button", { name: "Подтвердить" }).click();
   await expect(ask).toHaveCount(0);
-  await expect(page.getByText(/^Считает: Татьяна/)).toBeVisible();
+  await expect(page.getByText(/^Ответственный: Татьяна/)).toBeVisible();
   // Обратно — Дарья: сразу выбран тот, кто считает сейчас.
-  await page.getByRole("button", { name: /Отсканируйте свой бейдж/ }).click();
+  await page.getByRole("button", { name: "Сменить ответственного" }).click();
   await expect(ask.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Татьяна");
   await pick(ask, "Сотрудник", "Дарья С. — Владелец");
   await ask.getByLabel("PIN-код").fill("4821");
   await ask.getByRole("button", { name: "Подтвердить" }).click();
   await expect(ask).toHaveCount(0);
-  await expect(page.getByText(/^Считает: Дарья/)).toBeVisible();
+  await expect(page.getByText(/^Ответственный: Дарья/)).toBeVisible();
   // 471: вошла Татьяна — считающего спрашивают снова, Дарья молча не остаётся; вернулась Дарья — считает дальше.
   await relogin(page, "Татьяна — Продавец", "5937");
   await go(page, `#/stock/inventory/${doc.id}`);
   await expect(page.getByRole("button", { name: /Отсканируйте свой бейдж/ })).toBeVisible();
-  await expect(page.getByText(/^Считает: /)).toHaveCount(0);
+  await expect(page.getByText(/^Ответственный: /)).toHaveCount(0);
+  // 450: шаг виден и в разделе места, с кнопкой для тех, у кого нет бейджа.
+  await page.getByRole("button", { name: "Ввести PIN-код" }).click();
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
   await relogin(page);
   await go(page, `#/stock/inventory/${doc.id}`);
-  await expect(page.getByText(/^Считает: Дарья/)).toBeVisible();
+  await expect(page.getByText(/^Ответственный: Дарья/)).toBeVisible();
 
   const ru: Record<string, string> = { L: "Д", A: "Ф", B: "И", C: "С", D: "В" };
   const chars = [...place.label_code];

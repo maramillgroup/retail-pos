@@ -135,6 +135,9 @@ pub struct QuoteInput {
     /// Применить скидку ко дню рождения.
     #[serde(default)]
     pub birthday: bool,
+    /// Заказ онлайн, который выдают этим чеком (ADR-0072).
+    #[serde(default)]
+    pub order_id: Option<Uuid>,
 }
 
 /// Строка корзины после расчёта сервера.
@@ -204,6 +207,8 @@ pub struct QuoteView {
     /// Применённые акции: «Осенние ботильоны −10%».
     pub promos: Vec<QuotePromo>,
     pub birthday: Option<BirthdayOffer>,
+    /// Выдаваемый заказ онлайн.
+    pub order: Option<CheckOrder>,
     #[ts(type = "number")]
     pub subtotal: i64,
     #[ts(type = "number")]
@@ -235,6 +240,8 @@ pub struct Shortage {
     pub size_label: Option<String>,
     pub have: i32,
     pub need: i32,
+    /// Отложено для заказов онлайн — поэтому свободно меньше, чем на складе.
+    pub reserved: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -258,6 +265,8 @@ pub struct ApproveInput {
     pub kind: String,
     pub lines: Vec<CartLineInput>,
     pub confirmation: Confirmation,
+    #[serde(default)]
+    pub order_id: Option<Uuid>,
 }
 
 /// Чек продажи. `id` создаёт компьютер кассы: повторная отправка того же чека не создаёт второй (ADR-0038 п. 2).
@@ -288,6 +297,9 @@ pub struct CheckInput {
     /// Применить скидку ко дню рождения.
     #[serde(default)]
     pub birthday: bool,
+    /// Заказ онлайн, который выдают этим чеком (ADR-0072).
+    #[serde(default)]
+    pub order_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -333,6 +345,18 @@ pub struct CheckCustomer {
     pub name: Option<String>,
 }
 
+/// Заказ онлайн, который выдают или выдали чеком.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckOrder {
+    pub id: Uuid,
+    pub number: i32,
+    /// Деньги получены до выдачи, безналично.
+    pub paid: bool,
+    #[ts(type = "number")]
+    pub total: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CheckView {
@@ -349,6 +373,7 @@ pub struct CheckView {
     /// Продавец — для продолжения отложенного чека (замечание 435).
     pub seller_id: Option<Uuid>,
     pub customer: Option<CheckCustomer>,
+    pub order: Option<CheckOrder>,
     pub lines: Vec<CheckLineView>,
     pub payments: Vec<PaymentView>,
     #[ts(type = "number")]

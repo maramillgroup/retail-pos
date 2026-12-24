@@ -675,7 +675,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await shots(page, "12f-scan-unknown");
     // 4) Размер без остатка: сообщение, черновик не меняется.
     await scan(codes.dutiki37);
-    await expect(toast).toHaveText("Дутики зимние, чёрные · 37: на складе 0 — списывать нечего");
+    await expect(toast).toHaveText("Дутики зимние, чёрные · 37: остаток 0, списание невозможно");
     await expect(draftLines.getByRole("row")).toHaveCount(4);
     await saved();
     await shots(page, "12g-scan-no-stock");
@@ -965,7 +965,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await scan("2999999999992");
     await expect(page.locator(".uk-ds__toast")).toHaveText("Штрихкод 2999999999992 не найден — проверьте этикетку или найдите товар поиском");
     await scan(await revalueDemo.barcode("3809", "37"));
-    await expect(page.locator(".uk-ds__toast")).toHaveText("«Дутики зимние, чёрные»: на складе 0 — переоценивать нечего");
+    await expect(page.locator(".uk-ds__toast")).toHaveText("«Дутики зимние, чёрные»: остаток 0, переоценка невозможна");
 
     // Остаток изменился, пока черновик лежит: списали сапоги 40 — строка с 0, суммы пересчитаны сервером.
     await revalueDemo.writeoff("Сапоги замша, серые 40", 1);

@@ -229,7 +229,7 @@ function ReceiptList() {
           </FilterField>
           <Choice label="Поставщик" options={["Все", "[ПОСТАВЩИК 1]", "[ПОСТАВЩИК 2]"]} />
           <Choice label="Статус" options={["Все", "Черновик", "Проведён"]} />
-          <Choice label="Этикетки" options={["Не важно", "Напечатаны", "Не напечатаны"]} />
+          <Choice label="Этикетки" options={["Любые", "Напечатаны", "Не напечатаны"]} />
           <Choice label="Как внесён" options={["Все", "Вручную", "Из Excel", "По фото (ИИ)"]} />
           <Choice label="Автор" options={["Все", "Айгерим", "Дана", "Михаил"]} />
         </FilterPanel>

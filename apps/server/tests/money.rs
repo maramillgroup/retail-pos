@@ -232,6 +232,11 @@ fn confirmed() -> Value {
     json!({ "confirmation": pin(PIN) })
 }
 
+fn closing(counted: i64) -> Value {
+    json!({ "cash_counted": counted, "cash_next": 500_000, "diff_reason_id": null, "diff_comment": null,
+        "z_sum": 0, "z_number": "Z-1", "drop_held": true })
+}
+
 fn month(d: NaiveDate) -> String {
     d.format("%Y-%m").to_string()
 }
@@ -318,6 +323,11 @@ async fn reference_set_12_4_profit() {
         ]
     );
     assert_eq!(sum(p, "gross_margin_bp"), 3_981);
+    // Один чек продажи со скидкой 7 200 ₸; средний чек — выручка на чек (ТЗ §7.4).
+    assert_eq!(
+        ["checks", "discounts", "avg_check"].map(|f| sum(p, f)),
+        [1, 720_000, 4_320_000]
+    );
     x.reconcile().await;
     // Товар уже двигался — доставку не исправить.
     let v = x
@@ -539,19 +549,72 @@ async fn expense_from_the_till() {
     );
     assert_eq!(sum(&list, "month_expenses"), 1_800_000);
 
-    // Смена закрыта — расход из неё не меняется.
-    x.ok(
-        "/api/v1/pos/shifts/current/close",
-        json!({ "cash_counted": 3_200_000, "cash_next": 500_000, "diff_reason_id": null, "diff_comment": null,
-            "z_sum": 0, "z_number": "Z-1", "drop_held": true }),
-    )
-    .await;
+    // Смена закрыта (вопрос 163): управляющий расход из неё не исправит, владелец — только с PIN-кодом.
+    let shift = x.get("/api/v1/pos/state").await.body["shift"]["id"].clone();
+    x.ok("/api/v1/pos/shifts/current/close", closing(3_200_000)).await;
     e["version"] = c["version"].clone();
-    assert!(
-        x.refused(&path, e)
+    e["amount"] = json!(1_200_000);
+    let manager = login(&x.app, &x.s, RoleCode::Manager, MANAGER_PIN).await;
+    let seen = get(&x.app, &manager, &path).await.body;
+    assert!(seen["locked"].as_str().unwrap().contains("может владелец"), "{seen:?}");
+    let mut by_manager = e.clone();
+    by_manager["confirmation"] = pin(MANAGER_PIN);
+    let r = post(&x.app, &manager, &path, by_manager).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let seen = x.get(&path).await.body;
+    assert_eq!((&seen["locked"], &seen["after_shift"]), (&Value::Null, &json!(true)));
+    let mut no_pin = e.clone();
+    no_pin["confirmation"] = Value::Null;
+    no_pin["comment"] = json!("даже комментарий");
+    assert_eq!(x.post(&path, no_pin).await.status, StatusCode::PRECONDITION_REQUIRED);
+
+    // Поправка: расход новый, итоги смены прежние, в смене — отдельная строка.
+    let view = async || {
+        x.get(&format!("/api/v1/pos/shifts/{}", shift.as_str().unwrap()))
             .await
-            .starts_with("Смена, из которой взяли деньги, закрыта")
+            .body
+    };
+    let was = view().await;
+    let d = x.ok(&path, e.clone()).await;
+    assert_eq!(d["history"][0]["after_shift"], true);
+    let month = async || sum(&x.get("/api/v1/money/expenses").await.body, "month_expenses");
+    assert_eq!(month().await, 1_500_000);
+    let shown = view().await;
+    assert_eq!(shown["report"], was["report"]);
+    let rows = |v: &Value| v["cash"].as_array().unwrap().clone();
+    assert_eq!(rows(&shown).len(), rows(&was).len() + 1);
+    let last = rows(&shown).pop().unwrap();
+    assert_eq!(
+        (last["what"].as_str(), sum(&last, "amount")),
+        (Some("Расход исправлен после закрытия"), 1_200_000)
     );
+    assert!(last["reason"].as_str().unwrap().contains("15\u{a0}000"), "{last:?}");
+
+    // Новая смена: её наличные поправка не трогает — ни «не из кассы», ни обратно, ни удаление.
+    x.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 500_000 })).await;
+    let till = async || now(&x.get("/api/v1/money/expenses").await.body);
+    e["version"] = d["version"].clone();
+    e["method"] = json!("bank");
+    let d = x.ok(&path, e.clone()).await;
+    assert_eq!(
+        (till().await, sum(&rows(&view().await).pop().unwrap(), "amount")),
+        (Some(500_000), 0)
+    );
+    e["version"] = d["version"].clone();
+    e["method"] = json!("cash");
+    e["amount"] = json!(1_500_000);
+    x.ok(&path, e).await;
+    assert_eq!((till().await, month().await), (Some(500_000), 1_800_000));
+    // Вернулась прежняя сумма — поправки в смене нет.
+    assert_eq!(rows(&view().await), rows(&was));
+    let gone = format!("{path}/delete");
+    let r = x.post(&gone, json!({ "confirmation": null })).await;
+    assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED, "{:?}", r.body);
+    x.ok(&gone, confirmed()).await;
+    assert_eq!((till().await, month().await), (Some(500_000), 300_000));
+    let left = view().await;
+    assert_eq!(left["report"], was["report"]);
+    assert_eq!(sum(&rows(&left).pop().unwrap(), "amount"), 0);
     x.t.drop().await;
 }
 

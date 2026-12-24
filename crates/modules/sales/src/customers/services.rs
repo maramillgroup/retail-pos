@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::repo::{self, Consent, CustomerRow, Fields};
 use super::settings;
+use crate::orders;
 
 /// «Скоро» — день рождения сегодня или в ближайшие дни.
 const SOON_DAYS: i64 = 7;
@@ -375,6 +376,7 @@ pub async fn erase(db: &Db, ctx: &Ctx, id: Uuid, b: &CustomerErase) -> AppResult
     let right = Permission::SalesCustomersDelete;
     let confirmed = module_auth::confirm(db, ctx, right, b.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    orders::erase_of_customer(&mut tx, id).await?;
     if !repo::erase(&mut tx, id, Some(by)).await? {
         return Err(AppError::NotFound);
     }
@@ -442,11 +444,17 @@ pub fn spawn_retention(db: Db) {
 }
 
 pub async fn erase_expired(db: &Db) -> AppResult<()> {
+    orders::erase_expired(db).await?;
     let mut tx = db.system_tx().await?;
     let list = repo::expired(&mut tx).await?;
     tx.commit().await?;
     for (tenant_id, id) in list {
         let mut tx = db.tenant_tx(tenant_id).await?;
+        // Покупатель ждёт заказ: сначала выдача или отмена.
+        if orders::has_active(&mut tx, id).await? {
+            continue;
+        }
+        orders::erase_of_customer(&mut tx, id).await?;
         if repo::erase(&mut tx, id, None).await? {
             audit::record(
                 &mut tx,

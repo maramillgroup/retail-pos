@@ -279,6 +279,40 @@ const BOOKS: &[Book] = &[
               WHERE c.status <> 'held' ORDER BY c.at, c.id, l.line_no",
     },
     Book {
+        name: "orders",
+        cols: &[
+            ("number", Number),
+            ("at", Time),
+            ("channel", Code("channel")),
+            ("order-status", Code("order")),
+            ("customer", Text),
+            ("phone", Text),
+            ("receiving", Code("receiving")),
+            ("address", Text),
+            ("article", Text),
+            ("product", Text),
+            ("size", Text),
+            ("qty", Int),
+            ("price", Money),
+            ("discount", Money),
+            ("paid-at", Time),
+            ("issued-at", Time),
+            ("check", Number),
+            ("cancelled-at", Time),
+            ("reason", Text),
+            ("comment", Text),
+        ],
+        sql: "SELECT ARRAY[o.number::text, to_char(o.created_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), o.channel,
+                     o.status, o.contact_name, o.contact_phone, o.delivery_kind, o.delivery_address, p.article, p.name,
+                     sv.label, l.qty::text, l.price::text, l.discount::text,
+                     to_char(o.paid_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'),
+                     to_char(o.issued_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), c.number::text,
+                     to_char(o.cancelled_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), o.cancel_reason, o.comment]
+              FROM orders o JOIN order_lines l ON l.order_id = o.id JOIN skus s ON s.id = l.sku_id
+              JOIN products p ON p.id = s.product_id LEFT JOIN size_values sv ON sv.id = s.size_value_id
+              LEFT JOIN pos_checks c ON c.id = o.check_id ORDER BY o.created_at, o.id, l.line_no",
+    },
+    Book {
         name: "payments",
         cols: &[
             ("number", Number),

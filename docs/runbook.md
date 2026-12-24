@@ -57,6 +57,17 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
 5. Проверить агента сбыта (`/health` → 200) и сервер учёта.
 
 Со сборки b1.16 в блоке сервера учёта нужен `handle /reg/*` (страница регистрации покупателя, ADR-0066): без него QR-код ведёт на «Not found».
+### Помощник: ключи, модели, поддержка (ADR-0069)
+
+1. Ключи — секреты Actions: `ANTHROPIC_API_KEY`; `YANDEX_SPEECH_API_KEY` — только если речь распознаёт Yandex. Запустить «AI keys» в Actions для нужного сервера, затем на сервере `GITHUB_TOKEN=… infra/deploy/install-ai-keys.sh dev`.
+2. Какой службе и модели отправлять каждую задачу: `retail-server ai-config show`. Изменить — `retail-server ai-config set <chat|receipt|speech|limits> '<json>'`; в JSON — только отличия от значений по умолчанию, действует со следующего вопроса, без новой сборки и без перезапуска. Примеры:
+   - другая модель: `ai-config set chat '{"model":"…"}'` (если её цены нет в `prices`, расход считается по самой дорогой из указанных);
+   - своя модель, которая понимает запросы Claude: `ai-config set chat '{"base_url":"http://…","model":"…","key_env":""}'`;
+   - предел магазина в месяц, в центах: `ai-config set limits '{"month_cents":2000}'`;
+   - голосовой ввод через свой сервер Whisper (пока он не задан, микрофона в программе нет): `ai-config set speech '{"enabled":true,"base_url":"http://…","model":"large-v3-turbo"}'`. Подойдёт любой сервер, который принимает запись на `/v1/audio/transcriptions`; имя переменной с ключом — `key_env`, один язык вместо автоматического — `"options":{"language":"ru"}`;
+   - голосовой ввод через Yandex SpeechKit: `ai-config set speech '{"enabled":true,"provider":"yandex","model":"general","key_env":"YANDEX_SPEECH_API_KEY","second_nano":150000,"min_seconds":15}'` (цена секунды — с запасом к 0,0673 ₸);
+   - включив голосовой ввод, вернуть о нём раздел «Голосом» в статью «Помощник» (ru и kk) и строку в «Что нового».
+3. Обращения: `retail-server support-code` печатает код; отправить его боту из чата, где будет отвечать поддержка. Нового кода достаточно, чтобы сменить чат.
 
 ### Демо-данные
 

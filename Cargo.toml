@@ -16,6 +16,7 @@ members = [
     "crates/modules/sync",
     "crates/modules/notify",
     "crates/modules/staff",
+    "crates/modules/assistant",
     "crates/modules/analytics",
     "crates/modules/money",
     "crates/modules/search",
@@ -31,7 +32,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.94.1"
 license = "UNLICENSED"
 publish = false
 
@@ -53,6 +54,7 @@ module-staff = { path = "crates/modules/staff" }
 module-search = { path = "crates/modules/search" }
 module-backup = { path = "crates/modules/backup" }
 module-notify = { path = "crates/modules/notify" }
+module-assistant = { path = "crates/modules/assistant" }
 module-billing = { path = "crates/modules/billing" }
 module-fx = { path = "crates/modules/fx" }
 module-storefront = { path = "crates/modules/storefront" }
@@ -88,6 +90,8 @@ unic-langid = "0.9"
 # Чтение .xlsx при загрузке прихода из Excel (ADR-0028).
 calamine = { version = "=0.39.0", default-features = false }
 # Отправка журнала ПК на сервер учёта (ADR-0044 п. 1).
+# Claude — первый поставщик ИИ Помощника (ADR-0069).
+anthropic = "0.5"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 
 # Резервные копии (ADR-0068): архив, шифрование частями, временный файл, отдача файла потоком.

@@ -11,7 +11,7 @@ use contracts::money::{
 };
 use module_auth::Confirmer;
 use module_core::audit::{Action, Confirmed};
-use module_pos::services::expenses as till;
+use module_pos::services::expenses::{self as till, Till};
 use module_stock::services::delivery;
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::json;
@@ -161,11 +161,23 @@ async fn locked(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, s: &r::Stored) 
     if s.source != "manual" {
         return Ok(Some(i18n::tr("expense-locked-source").into()));
     }
-    fixed(conn, ctx, store, s).await
+    let owner = module_auth::is_owner(&mut *conn, ctx.user()?).await?;
+    blocked(conn, ctx, store, s, owner).await
 }
 
-/// То же без проверки источника — и для выплат зарплаты.
+/// То же для выплат зарплаты: без проверки источника, после закрытия смены — нельзя никому.
 pub(super) async fn fixed(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, s: &r::Stored) -> AppResult<Option<String>> {
+    blocked(conn, ctx, store, s, false).await
+}
+
+/// `closed_till` — можно ли исправить расход, взятый из уже закрытой смены: только владельцу (вопрос 163).
+async fn blocked(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    store: Uuid,
+    s: &r::Stored,
+    closed_till: bool,
+) -> AppResult<Option<String>> {
     let residual = s.residual_month.filter(|_| s.delivery_residual != 0);
     for m in [Some(s.for_month), residual].into_iter().flatten() {
         if is_closed(&mut *conn, store, m).await? {
@@ -175,10 +187,15 @@ pub(super) async fn fixed(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, s: &r
             )));
         }
     }
-    if let Some(op) = s.cash_operation_id
-        && !till::can_return(&mut *conn, ctx, op).await?
-    {
-        return Ok(Some(i18n::tr("expense-locked-shift").into()));
+    if let Some(op) = s.cash_operation_id {
+        match till::till(&mut *conn, ctx, op).await? {
+            Till::Elsewhere => return Ok(Some(i18n::tr("expense-locked-elsewhere").into())),
+            Till::Closed if !closed_till && s.source == "manual" => {
+                return Ok(Some(i18n::tr("expense-locked-shift").into()));
+            }
+            Till::Closed if !closed_till => return Ok(Some(i18n::tr("payout-locked-shift").into())),
+            Till::Open | Till::Closed => {}
+        }
     }
     if s.receipt_doc_id.is_some() && !delivery::untouched(conn, s.id).await? {
         return Ok(Some(i18n::tr("expense-locked-delivery").into()));
@@ -206,6 +223,10 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Expe
         Some(s) => locked(&mut *conn, ctx, store, s).await?,
         None => Some(i18n::tr("expense-locked-source").into()),
     };
+    let after_shift = match stored.as_ref().and_then(|s| s.cash_operation_id) {
+        Some(op) if locked.is_none() => till::till(&mut *conn, ctx, op).await? == Till::Closed,
+        _ => false,
+    };
     let history = r::events(conn, id)
         .await?
         .into_iter()
@@ -213,6 +234,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Expe
             at: e.at.to_rfc3339(),
             action: e.action,
             author: person(e.first, e.last),
+            after_shift: e.diff.as_ref().is_some_and(|d| d["after_shift"] == true),
             changes: e
                 .diff
                 .and_then(|d| serde_json::from_value(d.get("changes")?.clone()).ok())
@@ -223,6 +245,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Expe
         row: row(found),
         version: stored.map_or(1, |s| s.version),
         locked,
+        after_shift,
         history,
     })
 }
@@ -238,6 +261,7 @@ async fn check<'a>(
     store: Uuid,
     i: &'a ExpenseInput,
     old: Option<&r::Stored>,
+    after: Option<(Uuid, NaiveDate)>,
 ) -> AppResult<Checked<'a>> {
     if i.amount <= 0 {
         return invalid(i18n::tr("sum-above-zero"));
@@ -258,7 +282,10 @@ async fn check<'a>(
         return invalid(i18n::tr("expense-date-future"));
     }
     // Из кассы деньги берут сейчас: дата — сегодня, при исправлении — прежняя (вопрос 162).
-    let kept = old.filter(|o| o.method == "cash").map(|o| o.expense_date);
+    let kept = old
+        .filter(|o| o.method == "cash")
+        .map(|o| o.expense_date)
+        .or(after.map(|(_, day)| day));
     if i.method == "cash" && date != kept.unwrap_or(today) {
         return invalid(i18n::tr("expense-cash-today"));
     }
@@ -288,6 +315,32 @@ async fn check<'a>(
         return invalid(i18n::tr("expense-photo-missing"));
     }
     Ok(Checked { date, month, comment })
+}
+
+/// Поправка расхода из закрытой смены — всегда с PIN-кодом или бейджем владельца, даже если для кассы их выключили.
+async fn confirm_owner(db: &Db, ctx: &Ctx, c: Option<&Confirmation>) -> AppResult<Option<Confirmer>> {
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosCashInOut, c, Utc::now()).await?;
+    if who.by == Confirmed::None {
+        return Err(AppError::ConfirmRequired);
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let owner = module_auth::is_owner(&mut tx, who.user_id).await?;
+    tx.commit().await?;
+    if !owner {
+        return invalid(i18n::tr("expense-locked-shift"));
+    }
+    Ok(Some(who))
+}
+
+/// Изъятие из закрытой смены, которое затрагивает правка: расход записан по нему или снова становится «из кассы».
+async fn after_shift(
+    conn: &mut PgConnection,
+    old: &r::Stored,
+    method: Option<&str>,
+) -> AppResult<Option<(Uuid, NaiveDate)>> {
+    Ok(till::closed_op(conn, old.id)
+        .await?
+        .filter(|(op, _)| old.cash_operation_id == Some(*op) || method == Some("cash")))
 }
 
 async fn confirm_cash(db: &Db, ctx: &Ctx, needed: bool, c: Option<&Confirmation>) -> AppResult<Option<Confirmer>> {
@@ -410,13 +463,13 @@ pub async fn create(db: &Db, ctx: &Ctx, i: &ExpenseInput) -> AppResult<ExpenseVi
         tx.commit().await?;
         return Ok(v);
     }
-    check(&mut tx, store, i, None).await?;
+    check(&mut tx, store, i, None, None).await?;
     tx.commit().await?;
 
     let who = confirm_cash(db, ctx, i.method == "cash", i.confirmation.as_ref()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     lock(&mut tx, store).await?;
-    let c = check(&mut tx, store, i, None).await?;
+    let c = check(&mut tx, store, i, None, None).await?;
     write(&mut tx, ctx, i.id, i, &c, who, None).await?;
     if let Some(p) = &i.plan {
         let month = parse_month(&p.month)?;
@@ -474,13 +527,18 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseInput) -> AppResult
     if let Some(why) = locked(&mut tx, ctx, store, &old).await? {
         return Err(AppError::Validation(why));
     }
-    check(&mut tx, store, i, Some(&old)).await?;
+    let after = after_shift(&mut tx, &old, Some(&i.method)).await?;
+    check(&mut tx, store, i, Some(&old), after).await?;
     tx.commit().await?;
 
     // PIN-код — когда меняются деньги в кассе: взять, вернуть или другая сумма.
     let moves =
         |o: &r::Stored| (o.method == "cash" || i.method == "cash") && (o.method != i.method || o.amount != i.amount);
-    let who = confirm_cash(db, ctx, moves(&old), i.confirmation.as_ref()).await?;
+    let who = if after.is_some() {
+        confirm_owner(db, ctx, i.confirmation.as_ref()).await?
+    } else {
+        confirm_cash(db, ctx, moves(&old), i.confirmation.as_ref()).await?
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     lock(&mut tx, store).await?;
     let old = r::stored(&mut tx, store, id).await?.ok_or(AppError::NotFound)?;
@@ -490,10 +548,18 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseInput) -> AppResult
     if let Some(why) = locked(&mut tx, ctx, store, &old).await? {
         return Err(AppError::Validation(why));
     }
-    let c = check(&mut tx, store, i, Some(&old)).await?;
+    // Смену закрыли, пока подтверждали: нужен PIN-код владельца.
+    if after_shift(&mut tx, &old, Some(&i.method)).await? != after {
+        return Err(AppError::Conflict(i18n::tr("expense-conflict").into()));
+    }
+    let c = check(&mut tx, store, i, Some(&old), after).await?;
     let before = current(&mut tx, store, id).await?;
     delivery::release(&mut tx, id).await?;
-    let kept = if moves(&old) {
+    let kept = if let (Some((op, _)), Some(who)) = (after, who) {
+        let cash = i.method == "cash";
+        till::correct(&mut tx, op, if cash { i.amount } else { 0 }, who.user_id).await?;
+        cash.then_some(op)
+    } else if moves(&old) {
         if let Some(op) = old.cash_operation_id {
             till::give_back(&mut tx, op).await?;
         }
@@ -502,7 +568,7 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseInput) -> AppResult
         old.cash_operation_id
     };
     write(&mut tx, ctx, id, i, &c, who, kept).await?;
-    let after = current(&mut tx, store, id).await?;
+    let now = current(&mut tx, store, id).await?;
     record(
         &mut tx,
         ctx,
@@ -510,7 +576,7 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseInput) -> AppResult
         id,
         Action::Update,
         who.map_or(Confirmed::None, |w| w.by),
-        json!({ "changes": changes(Some(&before), Some(&after)) }),
+        json!({ "changes": changes(Some(&before), Some(&now)), "after_shift": after.is_some() }),
         None,
     )
     .await?;
@@ -526,8 +592,13 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseDelete) -> AppResul
     if let Some(why) = locked(&mut tx, ctx, store, &old).await? {
         return Err(AppError::Validation(why));
     }
+    let after = after_shift(&mut tx, &old, None).await?;
     tx.commit().await?;
-    let who = confirm_cash(db, ctx, old.method == "cash", i.confirmation.as_ref()).await?;
+    let who = if after.is_some() {
+        confirm_owner(db, ctx, i.confirmation.as_ref()).await?
+    } else {
+        confirm_cash(db, ctx, old.method == "cash", i.confirmation.as_ref()).await?
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     lock(&mut tx, store).await?;
     let old = r::stored(&mut tx, store, id).await?.ok_or(AppError::NotFound)?;
@@ -537,10 +608,15 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseDelete) -> AppResul
     if old.method == "cash" && who.is_none() {
         return Err(AppError::ConfirmRequired);
     }
+    if after_shift(&mut tx, &old, None).await? != after {
+        return Err(AppError::Conflict(i18n::tr("expense-conflict").into()));
+    }
     let before = current(&mut tx, store, id).await?;
     delivery::release(&mut tx, id).await?;
     r::delete(&mut tx, id).await?;
-    if let Some(op) = old.cash_operation_id {
+    if let (Some((op, _)), Some(who)) = (after, who) {
+        till::correct(&mut tx, op, 0, who.user_id).await?;
+    } else if let Some(op) = old.cash_operation_id {
         till::give_back(&mut tx, op).await?;
     }
     record(
@@ -550,7 +626,7 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseDelete) -> AppResul
         id,
         Action::Delete,
         who.map_or(Confirmed::None, |w| w.by),
-        json!({ "changes": changes(Some(&before), None) }),
+        json!({ "changes": changes(Some(&before), None), "after_shift": after.is_some() }),
         None,
     )
     .await?;

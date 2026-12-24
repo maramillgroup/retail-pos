@@ -322,7 +322,12 @@ export function SectionTabs({
     const el = strip.current;
     if (!el) return;
     follow.current = false;
-    el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: "smooth" });
+    // Осталось меньше двух стрелок — сразу до края: стрелка у края исчезает, лента становится шире, и отдельное
+    // нажатие ради этого остатка ничего бы не сдвинуло (замечание 377).
+    const end = el.scrollWidth - el.clientWidth;
+    const to = el.scrollLeft + dir * Math.max(120, el.clientWidth * 0.7);
+    const rest = 96;
+    el.scrollTo({ left: to < rest ? 0 : to > end - rest ? end : to, behavior: "smooth" });
   };
   return (
     <nav className="uk-stabs" aria-label={label} data-left={edges.left || undefined} data-right={edges.right || undefined}>

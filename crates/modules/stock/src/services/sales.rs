@@ -31,18 +31,25 @@ pub struct ReturnLine {
     pub earlier_returns: Vec<Uuid>,
 }
 
-/// Размеры, которых не хватает на складе: `(размер, есть, нужно)` — касса спрашивает «Продать всё равно?».
+/// Размер, которого не хватает: `have` — свободно для этого чека, `reserved` — отложено для заказов онлайн.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Short {
+    pub sku_id: Uuid,
+    pub have: i32,
+    pub need: i32,
+    pub reserved: i32,
+}
+
+/// Размеры, которых не хватает на складе, — касса спрашивает «Продать всё равно?». Товар заказов онлайн не свободен, пока
+/// его не выдали; `order` — заказ, который выдают этим чеком.
 pub async fn shortages(
     conn: &mut PgConnection,
     store: Uuid,
     lines: &[(Uuid, i32)],
-) -> AppResult<Vec<(Uuid, i32, i32)>> {
+    order: Option<Uuid>,
+) -> AppResult<Vec<Short>> {
     let skus: Vec<Uuid> = lines.iter().map(|(s, _)| *s).collect();
-    let have: HashMap<Uuid, i32> = reg::balances(conn, store, &skus)
-        .await?
-        .into_iter()
-        .map(|b| (b.sku_id, b.qty))
-        .collect();
+    let free = free(conn, store, &skus, order).await?;
     let mut need: Vec<(Uuid, i32)> = Vec::new();
     for (s, q) in lines {
         match need.iter_mut().find(|(x, _)| x == s) {
@@ -52,11 +59,50 @@ pub async fn shortages(
     }
     Ok(need
         .into_iter()
-        .filter_map(|(s, q)| {
-            let h = have.get(&s).copied().unwrap_or(0);
-            (h < q).then_some((s, h, q))
+        .filter_map(|(sku_id, need)| {
+            let f = free.iter().find(|f| f.sku_id == sku_id);
+            let (have, reserved) = f.map_or((0, 0), |f| (f.qty, f.reserved));
+            (have < need).then_some(Short {
+                sku_id,
+                have,
+                need,
+                reserved,
+            })
         })
         .collect())
+}
+
+/// Свободный остаток размера: на складе минус резерв заказов (ТЗ §7.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Free {
+    pub sku_id: Uuid,
+    pub qty: i32,
+    pub reserved: i32,
+}
+
+/// Свободные остатки размеров — по одному на каждый из `skus`. Отрицательный остаток резерв не увеличивает: свободно
+/// столько, сколько на складе, а если всё отложено — ноль.
+pub async fn free(conn: &mut PgConnection, store: Uuid, skus: &[Uuid], order: Option<Uuid>) -> AppResult<Vec<Free>> {
+    let have: HashMap<Uuid, i32> = reg::balances(&mut *conn, store, skus)
+        .await?
+        .into_iter()
+        .map(|b| (b.sku_id, b.qty))
+        .collect();
+    let held = reg::reserved(conn, store, skus, order).await?;
+    let mut out: Vec<Free> = Vec::with_capacity(skus.len());
+    for id in skus {
+        if out.iter().any(|f| f.sku_id == *id) {
+            continue;
+        }
+        let stock = have.get(id).copied().unwrap_or(0);
+        let reserved = held.get(id).copied().unwrap_or(0);
+        out.push(Free {
+            sku_id: *id,
+            qty: if stock <= 0 { stock } else { (stock - reserved).max(0) },
+            reserved,
+        });
+    }
+    Ok(out)
 }
 
 /// Номер полной инвентаризации, которая сейчас идёт — здесь или на другом компьютере (ADR-0062): до её проведения касса
@@ -65,21 +111,12 @@ pub async fn inventory_running(conn: &mut PgConnection, store: Uuid) -> AppResul
     let here = crate::repo::inventory::running(conn, store, None)
         .await?
         .into_iter()
-        .find(|(_, kind)| kind.as_deref() == Some("full"))
-        .map(|(n, _)| n);
+        .find(|(_, _, kind)| kind.as_deref() == Some("full"))
+        .map(|(_, n, _)| n);
     match here {
         Some(n) => Ok(Some(n)),
         None => module_core::links::full_elsewhere(conn, store).await,
     }
-}
-
-/// Остатки размеров магазина сейчас — для чека кассы («последняя штука», «ещё 2»).
-pub async fn balances(conn: &mut PgConnection, store: Uuid, skus: &[Uuid]) -> AppResult<Vec<(Uuid, i32)>> {
-    Ok(reg::balances(conn, store, skus)
-        .await?
-        .into_iter()
-        .map(|b| (b.sku_id, b.qty))
-        .collect())
 }
 
 /// Продажа: выдача по FIFO; возвращает себестоимость каждой строки.

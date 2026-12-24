@@ -50,19 +50,25 @@ cp "target/$target/release/retail-server$exe" "$out/retail-server-$target$exe"
 ls -l "$out"
 # Сервер ПК целиком: база создаётся, все миграции проходят, API отвечает (b1.12 и b1.13: в урезанной PostgreSQL не было
 # pg_trgm — сервер ПК не запускался, программа молча работала напрямую с сервером учёта).
+# Второй запуск на той же базе: программы PostgreSQL распаковываются один раз (замечание 477).
 run=$(mktemp -d)
-while [ ! -e "$run/stop" ]; do sleep 1; done | "$out/retail-server-$target$exe" local --data "$run/data" >"$run/log" 2>&1 &
-for _ in $(seq 1 90); do
-  if grep -q RETAIL_LOCAL_LISTEN "$run/log"; then break; fi
-  sleep 1
+for n in 1 2; do
+  rm -f "$run/stop"
+  while [ ! -e "$run/stop" ]; do sleep 1; done | "$out/retail-server-$target$exe" local --data "$run/data" >"$run/log" 2>&1 &
+  for _ in $(seq 1 90); do
+    if grep -q RETAIL_LOCAL_LISTEN "$run/log"; then break; fi
+    sleep 1
+  done
+  touch "$run/stop"
+  wait $! || true
+  if ! grep -q RETAIL_LOCAL_LISTEN "$run/log"; then
+    tail -20 "$run/log" >&2
+    echo "Сервер ПК не запустился (запуск $n)" >&2
+    exit 1
+  fi
+  if [ "$n" = 1 ]; then touch "$run/data/pg-bin/first"; fi
 done
-touch "$run/stop"
-wait $! || true
-if ! grep -q RETAIL_LOCAL_LISTEN "$run/log"; then
-  tail -20 "$run/log" >&2
-  echo "Сервер ПК не запустился" >&2
-  exit 1
-fi
+if [ ! -e "$run/data/pg-bin/first" ]; then echo "Программы PostgreSQL распакованы второй раз" >&2; exit 1; fi
 rm -rf "$run"
 echo "Сервер ПК: база, миграции, API — работают"
 # Windows (ADR-0074): серверу внешняя Visual C++ Runtime не нужна, а PostgreSQL берёт свою, из папки программы, — и после

@@ -32,17 +32,21 @@ export function usePhotos(session: string, ids: (string | null)[]): (string | nu
   return ids.map((id) => (id ? (urls[id] ?? null) : null));
 }
 
-/** Фото — до 1600 px по большей стороне, WebP (ТЗ 9.4); сервер принимает до 2 МБ. */
-export async function compress(file: File): Promise<Blob> {
+/**
+ * Фото — до 1600 px по большей стороне, WebP (ТЗ 9.4); сервер принимает до 2 МБ. Окно программы на Mac в WebP не
+ * сохраняет и отдаёт PNG, который для фото больше предела, — там JPEG.
+ */
+export async function compress(file: File, side = 1600): Promise<Blob> {
   try {
     const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bmp.width * k);
     canvas.height = Math.round(bmp.height * k);
     canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/webp", 0.85));
-    return blob ?? file;
+    const as = (type: string) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, 0.85));
+    const webp = await as("image/webp");
+    return (webp?.type === "image/webp" ? webp : await as("image/jpeg")) ?? file;
   } catch {
     return file;
   }

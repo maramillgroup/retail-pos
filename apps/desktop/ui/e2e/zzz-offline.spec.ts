@@ -171,7 +171,8 @@ test("442: имитация — продажа и возврат без связ
   await page.getByRole("checkbox", { name: TEST }).click();
   await expect(page.getByRole("checkbox", { name: TEST })).toBeChecked();
   const lost = /^Нет связи · с \d\d:\d\d$/;
-  await expect(link(page, lost)).toBeVisible();
+  // Сервер ПК сначала заканчивает начатый обмен; окно ждёт этого до 10 с (`recheckLink`).
+  await expect(link(page, lost)).toBeVisible({ timeout: 15_000 });
   const before = await books(page, API_BASE);
   const no = await sellAndReturn(page);
 

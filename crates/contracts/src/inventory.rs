@@ -311,6 +311,15 @@ pub struct InventoryRegrade {
     pub off: bool,
 }
 
+/// Почему счёт сейчас не начать — до бейджа и PIN-кода (замечание 480).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryBlock {
+    pub message: String,
+    /// Незаконченная инвентаризация, которую можно открыть на этом компьютере.
+    pub document: Option<DocLink>,
+}
+
 /// Товар в поиске при счёте — без остатка.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

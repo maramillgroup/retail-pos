@@ -360,6 +360,16 @@ pub async fn open_shifts(conn: &mut PgConnection, store: Uuid) -> AppResult<Vec<
     .await?)
 }
 
+/// Заказы онлайн, которые ещё не выданы и не отменены (ADR-0072).
+pub async fn active_orders(conn: &mut PgConnection, store: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM orders WHERE store_id = $1 AND status IN ('new', 'assembling', 'assembled')",
+    )
+    .bind(store)
+    .fetch_one(conn)
+    .await?)
+}
+
 pub async fn last_closed(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<DateTime<Utc>>> {
     Ok(
         sqlx::query_scalar("SELECT max(closed_at) FROM shifts WHERE store_id = $1 AND status = 'closed'")

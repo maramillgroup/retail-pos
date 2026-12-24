@@ -9,6 +9,7 @@ import {
   GuideCards,
   Icon,
   IconButton,
+  NextStep,
   PlaceTiles,
   ProductResult,
   ProductSearch,
@@ -26,6 +27,7 @@ import type { StockEnv } from "../env";
 import { stockHref, unitsText, type Units } from "../kinds";
 import { useStoredView } from "../receipt/ReceiptDoc";
 import { GoodsLink } from "./GoodsLink";
+import { PlacePicker } from "./PlacePicker";
 import { goodsName } from "./text";
 
 /** Шаг счёта; `say` — своё сообщение вместо «что изменилось». Возвращает, получилось ли. */
@@ -62,6 +64,7 @@ export function CountStep({
   onManual: (open: boolean) => void;
 }) {
   const [picked, setPicked] = useState<InventoryFound | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [qty, setQty] = useState(1);
   const [badQty, setBadQty] = useState(false);
   const { counter, current } = doc;
@@ -74,6 +77,8 @@ export function CountStep({
     return p.state === "busy" && finishes ? () => onRelease(p) : undefined;
   };
 
+  // Место открыли сканером поверх окна выбора — окно больше не нужно.
+  useEffect(() => setChoosing(false), [current?.location_id]);
   useEffect(() => {
     onManual(picked !== null);
     // Курсор не остаётся в поиске: следующий скан — метка места или товар, а не текст запроса.
@@ -123,16 +128,17 @@ export function CountStep({
         items={[
           {
             key: "badge",
-            title: tr("inventory.guide_badge"),
-            note: counter ? tr("inventory.guide_counts", { name: counter.name }) : tr("inventory.guide_or_pin"),
+            title: counter ? tr("inventory.guide_counts", { name: counter.name }) : tr("inventory.guide_badge"),
+            note: tr(counter ? "inventory.guide_counts_hint" : "inventory.guide_or_pin"),
             state: counter ? "done" : "active",
-            onClick: onCounter,
+            onClick: counter ? undefined : onCounter,
           },
           {
             key: "place",
             title: tr("inventory.guide_place"),
             note: current ? tr("inventory.place_named", { place: current.location_code }) : tr("inventory.guide_place_hint"),
             state: current ? "done" : counter ? "active" : "later",
+            onClick: counter && !current ? () => setChoosing(true) : undefined,
           },
           {
             key: "goods",
@@ -147,17 +153,39 @@ export function CountStep({
         code={current?.location_code ?? "—"}
         note={current ? [tr("inventory.counts", { name: counter?.name ?? "" }), goodsQty].filter(Boolean).join(" · ") : tr("inventory.no_place")}
         tools={
-          current && (
-            <ColumnsMenu
-              columns={columns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
-              order={view.order}
-              hidden={view.hidden}
-              onChange={(n) => setView({ ...view, order: n.order, hidden: n.hidden })}
-              onReset={() => setView(null)}
-            />
-          )
+          <>
+            {counter && (
+              <Button variant="secondary" onClick={onCounter}>
+                {tr("inventory.other_counts")}
+              </Button>
+            )}
+            {current && (
+              <ColumnsMenu
+                columns={columns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+                order={view.order}
+                hidden={view.hidden}
+                onChange={(n) => setView({ ...view, order: n.order, hidden: n.hidden })}
+                onReset={() => setView(null)}
+              />
+            )}
+          </>
         }
       >
+        {!counter && (
+          <NextStep title={tr("inventory.guide_badge")} note={tr("inventory.scanner_ready")}>
+            <Button variant="primary" onClick={onCounter}>
+              {tr("inventory.enter_pin")}
+            </Button>
+          </NextStep>
+        )}
+        {counter && !current && full && left === 0 && <NextStep title={tr("inventory.all_counted")} note={tr("inventory.all_counted_hint")} />}
+        {counter && !current && !(full && left === 0) && (
+          <NextStep title={tr("inventory.guide_place")} note={tr("inventory.scanner_ready")}>
+            <Button variant={doc.places_done > 0 ? "secondary" : "primary"} onClick={() => setChoosing(true)}>
+              {tr("inventory.pick_from_list")}
+            </Button>
+          </NextStep>
+        )}
         {current && (
           <>
             <SectionBar>
@@ -245,6 +273,16 @@ export function CountStep({
           </Button>
         )}
       </StepFoot>
+      {choosing && (
+        <PlacePicker
+          env={env}
+          onPick={(location_id) => {
+            setChoosing(false);
+            void run("place", { location_id });
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {picked && (
         <Dialog title={goodsName(picked)} onClose={() => setPicked(null)}>
           {/* Enter в количестве добавляет товар (замечание 467). */}

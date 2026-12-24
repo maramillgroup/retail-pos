@@ -1,0 +1,48 @@
+name: AI keys
+
+# Ключи служб ИИ — в секретах Actions (ADR-0069): ANTHROPIC_API_KEY — Claude, YANDEX_SPEECH_API_KEY — Yandex
+# SpeechKit. Здесь ключи шифруются открытым ключом сервера — тем же, что и токен Telegram-бота
+# (infra/deploy/telegram-token-<сервер>.pub.pem), — и лежат артефактом сутки; расшифровать может только сам сервер
+# (infra/deploy/install-ai-keys.sh). В журнале прогона ключей нет.
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "Сервер: dev — разработки, prod — рабочий"
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  seal:
+    name: Ключи для сервера ${{ inputs.server }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зашифровать ключи ключом сервера
+        env:
+          SERVER: ${{ inputs.server }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          YANDEX_SPEECH_API_KEY: ${{ secrets.YANDEX_SPEECH_API_KEY }}
+        run: |
+          set -euo pipefail
+          pub="infra/deploy/telegram-token-$SERVER.pub.pem"
+          [ -f "$pub" ] || { echo "Нет открытого ключа сервера $SERVER"; exit 1; }
+          mkdir sealed
+          for name in ANTHROPIC_API_KEY YANDEX_SPEECH_API_KEY; do
+            key="$(printf '%s' "${!name}" | tr -d '[:space:]')"
+            if [ -z "$key" ]; then echo "Секрет $name не задан — пропущен"; continue; fi
+            printf '%s' "$key" | grep -qE '^[A-Za-z0-9_-]{20,250}$' || { echo "Секрет $name не похож на ключ"; exit 1; }
+            printf '%s' "$key" | openssl pkeyutl -encrypt -pubin -inkey "$pub" \
+              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out "sealed/$name.bin"
+          done
+          [ -n "$(ls sealed)" ] || { echo "Ни один ключ не задан"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-keys-${{ inputs.server }}
+          path: sealed
+          retention-days: 1
