@@ -11,6 +11,7 @@ use tokio::time::{Instant, sleep};
 
 use crate::config::TaskConfig;
 use crate::llm::{ProviderError, ProviderResult, Speech};
+use crate::speech::http_body;
 
 const BASE: &str = "https://stt.api.ml.yandexcloud.kz";
 /// Как часто спрашивать, готов ли текст.
@@ -40,7 +41,7 @@ async fn recognize(cfg: &TaskConfig, key: &str, wav: &[u8]) -> ProviderResult<St
         .send()
         .await
         .map_err(|e| ProviderError::Busy(e.without_url().to_string()))?;
-    let v: Value = serde_json::from_str(&body(r).await?).map_err(|e| ProviderError::Rejected(e.to_string()))?;
+    let v: Value = serde_json::from_str(&http_body(r).await?).map_err(|e| ProviderError::Rejected(e.to_string()))?;
     let id = v
         .get("id")
         .and_then(Value::as_str)
@@ -57,28 +58,11 @@ async fn recognize(cfg: &TaskConfig, key: &str, wav: &[u8]) -> ProviderResult<St
             .map_err(|e| ProviderError::Busy(e.without_url().to_string()))?;
         // Пока текст не готов, служба отвечает 404.
         if r.status() != reqwest::StatusCode::NOT_FOUND {
-            return Ok(transcript(&body(r).await?));
+            return Ok(transcript(&http_body(r).await?));
         }
         if started.elapsed() > limit {
             return Err(ProviderError::Busy("текст не готов вовремя".into()));
         }
-    }
-}
-
-async fn body(r: reqwest::Response) -> ProviderResult<String> {
-    let status = r.status();
-    let text = r
-        .text()
-        .await
-        .map_err(|e| ProviderError::Busy(e.without_url().to_string()))?;
-    if status.is_success() {
-        return Ok(text);
-    }
-    let why = format!("{status}: {}", text.chars().take(300).collect::<String>());
-    if status.is_server_error() || status.as_u16() == 429 {
-        Err(ProviderError::Busy(why))
-    } else {
-        Err(ProviderError::Rejected(why))
     }
 }
 
@@ -87,7 +71,7 @@ fn request(cfg: &TaskConfig, wav: &[u8]) -> Value {
         .options
         .get("languages")
         .cloned()
-        .unwrap_or_else(|| json!(["ru-RU"]));
+        .unwrap_or_else(|| json!(["ru-RU", "kk-KZ"]));
     json!({
         "content": STANDARD.encode(wav),
         "recognitionModel": {

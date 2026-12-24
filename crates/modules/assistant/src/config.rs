@@ -116,8 +116,8 @@ impl Limits {
     }
 }
 
-/// Цены — platform.claude.com, 24.12.2026; речь — Yandex Cloud, регион Казахстан, 0,0673 ₸ за секунду, переведено в
-/// доллары с запасом.
+/// Цены — platform.claude.com, 24.12.2026. Речь выключена, пока нет своего сервера Whisper (решение 183): микрофона в
+/// программе не видно; включается адресом.
 fn default(key: &str) -> Option<Value> {
     let claude = json!({
         "enabled": true,
@@ -136,15 +136,12 @@ fn default(key: &str) -> Option<Value> {
     match key {
         CHAT | RECEIPT => Some(claude),
         SPEECH => Some(json!({
-            "enabled": true,
-            "provider": "yandex",
-            "model": "general",
-            "key_env": "YANDEX_SPEECH_API_KEY",
+            "enabled": false,
+            "provider": "whisper",
+            "model": "large-v3-turbo",
+            "key_env": "",
             "max_tokens": 0,
-            "timeout_secs": 60,
-            "second_nano": 150_000,
-            "min_seconds": 15,
-            "options": { "languages": ["ru-RU", "kk-KZ"] }
+            "timeout_secs": 60
         })),
         LIMITS => Some(json!({ "month_cents": 2000 })),
         _ => None,
@@ -201,7 +198,10 @@ pub async fn set(conn: &mut PgConnection, key: &str, value: &Value) -> AppResult
     if key == LIMITS {
         parse::<Limits>(key, v)?;
     } else {
-        parse::<TaskConfig>(key, v)?;
+        let t: TaskConfig = parse(key, v)?;
+        if t.enabled && t.provider == "whisper" && t.base_url.is_none() {
+            return Err(AppError::Config("для своего сервера речи нужен адрес: base_url".into()));
+        }
     }
     sqlx::query(
         "INSERT INTO ai_server_config (key, value) VALUES ($1, $2)
@@ -224,9 +224,10 @@ mod tests {
 
     #[test]
     fn defaults_are_valid() {
-        for k in [CHAT, RECEIPT, SPEECH] {
+        for k in [CHAT, RECEIPT] {
             assert!(task(k).enabled);
         }
+        assert!(!task(SPEECH).enabled);
         let l: Limits = parse(LIMITS, default(LIMITS).unwrap()).unwrap();
         assert_eq!(l.of(Uuid::nil()), 2000);
     }
@@ -246,7 +247,14 @@ mod tests {
 
     #[test]
     fn short_phrase_is_billed_as_minimum() {
-        assert_eq!(task(SPEECH).speech_cost(3), task(SPEECH).speech_cost(15));
-        assert!(task(SPEECH).speech_cost(16) > task(SPEECH).speech_cost(15));
+        // Свой сервер — бесплатно, у службы — цена секунды и наименьшая длина.
+        assert_eq!(task(SPEECH).speech_cost(60), 0);
+        let paid = TaskConfig {
+            second_nano: 100,
+            min_seconds: 15,
+            ..task(SPEECH)
+        };
+        assert_eq!(paid.speech_cost(3), 1500);
+        assert_eq!(paid.speech_cost(16), 1600);
     }
 }

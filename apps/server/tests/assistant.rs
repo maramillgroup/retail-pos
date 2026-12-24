@@ -160,7 +160,7 @@ async fn connect(db: &Db) {
     });
     set(db, "chat", task.clone()).await;
     set(db, "receipt", task).await;
-    set(db, "speech", json!({ "provider": "test", "key_env": "" })).await;
+    set(db, "speech", json!({ "enabled": true, "provider": "test" })).await;
 }
 
 struct World {
@@ -254,7 +254,7 @@ fn line(article: &str, sizes: &str, doubt: &str) -> Value {
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n0000";
 
-/// Фото накладной → черновик прихода: цена новых товаров — закупочная с наценкой, сомнительная строка подсвечена и
+/// Фото накладной → черновик приёмки: цена новых товаров — закупочная с наценкой, сомнительная строка подсвечена и
 /// снимается правкой или «проверено», ничего не проведено; дополнить можно только черновик этого диалога.
 #[tokio::test]
 async fn invoice_photo_becomes_a_receipt_draft_with_doubts() {
@@ -299,7 +299,7 @@ async fn invoice_photo_becomes_a_receipt_draft_with_doubts() {
     // ИИ получил само фото и инструкцию для накладной.
     let first = w.ai.seen()[0].clone();
     assert!(matches!(&first.ask.turns[0].parts[0], Part::File { mime, .. } if mime == "image/png"));
-    assert!(first.system.contains("Приход по фото накладной"));
+    assert!(first.system.contains("Приёмка по фото накладной"));
 
     let path = format!("/api/v1/stock/documents/{}", card["id"].as_str().unwrap());
     let doc = get(&w.app, &w.owner, &path).await.body;
@@ -442,7 +442,7 @@ async fn assistant_never_exceeds_the_role() {
     w.ask(&seller, &d, "Проведи").await;
     assert!(w.ai.outcome().1);
     assert_eq!(count(&w.t, "SELECT count(*) FROM documents").await, before);
-    // Диалог «Новый приход» — только с правом на черновик прихода.
+    // Диалог «Новая приёмка» — только с правом на черновик приёмки.
     sqlx::query("DELETE FROM role_permissions WHERE permission = 'stock.receipt.draft' AND role_id = (SELECT id FROM roles WHERE code = 'seller')")
         .execute(&w.t.owner)
         .await
@@ -593,6 +593,17 @@ async fn model_is_changed_on_the_server_without_a_new_build() {
     );
     // Прошлый вопрос и ответ — в новом запросе.
     assert_eq!(s.ask.turns.len(), 3);
+
+    // Голос: по умолчанию выключен (решение 183), включается адресом своего сервера.
+    assert_eq!(get(&w.app, &w.owner, "state").await.body["speech"], true);
+    set(&w.t.db, "speech", json!({})).await;
+    assert_eq!(get(&w.app, &w.owner, "state").await.body["speech"], false);
+    let mut tx = w.t.db.system_tx().await.unwrap();
+    let no_address = config::set(&mut tx, "speech", &json!({ "enabled": true })).await;
+    assert!(no_address.is_err());
+    tx.commit().await.unwrap();
+    set(&w.t.db, "speech", json!({ "enabled": true, "base_url": "http://own" })).await;
+    assert_eq!(get(&w.app, &w.owner, "state").await.body["speech"], true);
 
     w.ai.fails();
     let a = w.ask(&w.owner, &d, "Три").await;

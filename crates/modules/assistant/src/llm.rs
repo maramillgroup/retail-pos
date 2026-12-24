@@ -149,6 +149,7 @@ impl Providers {
     pub fn standard() -> Providers {
         let mut p = Providers::default();
         p.chat.insert("claude", Arc::new(crate::claude::Claude));
+        p.speech.insert("whisper", Arc::new(crate::whisper::Whisper));
         p.speech.insert("yandex", Arc::new(crate::yandex::Yandex));
         p
     }

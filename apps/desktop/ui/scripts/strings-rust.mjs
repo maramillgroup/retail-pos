@@ -21,6 +21,7 @@ const ALLOW = {
   "crates/modules/assistant/src/llm.rs": [/^служба /],
   "crates/modules/assistant/src/tools.rs": [/^неверный вход инструмента/], // ответ модели
   "crates/modules/assistant/src/yandex.rs": ["в ответе нет номера операции", "текст не готов вовремя"],
+  "crates/modules/assistant/src/whisper.rs": ["не задан адрес сервера Whisper"],
   "crates/modules/auth/src/services/login.rs": ["нет такого владельца"],
   "crates/modules/auth/src/services/roles.rs": ["Владелец", "Управляющий", "Продавец"], // названия ролей в базе
   "crates/modules/catalog/src/repo/references.rs": [/^INSERT INTO reasons /], // справочник причин в базе

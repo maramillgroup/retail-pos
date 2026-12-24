@@ -5,7 +5,7 @@ import { apiAs, pick, scanCode } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
- * Раздел «Помощник» (ADR-0069). Вместо Claude и Yandex SpeechKit — заглушка на этом компьютере: сервер учёта узнаёт её
+ * Раздел «Помощник» (ADR-0069). Вместо Claude и сервера Whisper — заглушка на этом компьютере: сервер учёта узнаёт её
  * адрес из своих настроек командой `ai-config`, как узнает и адрес любой другой службы.
  */
 const seed = readSeed();
@@ -30,7 +30,7 @@ const line = (article: string, size: string, doubt: string) => ({
   doubt,
 });
 
-/** Ответ «модели»: на фото — черновик прихода, на вопрос о товаре — поиск по складу, потом текст. */
+/** Ответ «модели»: на фото — черновик приёмки, на вопрос о товаре — поиск по складу, потом текст. */
 function answer(ask: Ask): { stop_reason: string; content: unknown[] } {
   const last = ask.messages[ask.messages.length - 1]?.content ?? [];
   const says = (text: string) => ({ stop_reason: "end_turn", content: [{ type: "text", text }] });
@@ -43,6 +43,11 @@ function answer(ask: Ask): { stop_reason: string; content: unknown[] } {
   return calls("find_products", { query: "", stock: "low" });
 }
 
+/** Настройка сервера учёта — как её меняют на сервере, без новой сборки. */
+function configure(task: string, value: unknown): void {
+  execFileSync(process.env.LOCAL_SERVER ?? "", ["ai-config", "set", task, JSON.stringify(value)]);
+}
+
 let stub: Server;
 const spoken: number[] = [];
 
@@ -53,17 +58,15 @@ test.beforeAll(async () => {
     req.on("end", () => {
       const body = Buffer.concat(parts).toString("utf8");
       const send = (v: unknown) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(v));
-      if (req.url?.includes("recognizeFileAsync")) {
-        spoken.push(Buffer.from((JSON.parse(body) as { content: string }).content, "base64").length);
-        return send({ id: "op" });
+      if (req.url?.includes("audio/transcriptions")) {
+        spoken.push(Buffer.concat(parts).length);
+        return send({ text: SPOKEN });
       }
-      if (req.url?.includes("getRecognition")) return send({ result: { final: { alternatives: [{ text: SPOKEN }] } } });
       send({ id: "msg_1", type: "message", role: "assistant", model: "stub", stop_sequence: null, usage: { input_tokens: 100, output_tokens: 20 }, ...answer(JSON.parse(body) as Ask) });
     });
   });
   await new Promise<void>((ok) => stub.listen(PORT, "127.0.0.1", ok));
-  const own = JSON.stringify({ base_url: STUB, key_env: "" });
-  for (const task of ["chat", "receipt", "speech"]) execFileSync(process.env.LOCAL_SERVER ?? "", ["ai-config", "set", task, own]);
+  for (const task of ["chat", "receipt"]) configure(task, { base_url: STUB, key_env: "" });
 });
 
 test.afterAll(() => {
@@ -119,11 +122,11 @@ test("чат: вопрос, ответ с источником, вариант �
   await expect(row).toHaveCount(0);
 });
 
-test("приход по фото: из списка приходов, черновик, подсветка и «Проверено»", async ({ page }) => {
+test("приёмка по фото: из списка приёмок, черновик, подсветка и «Проверено»", async ({ page }) => {
   await enter(page, badge("Дарья"));
   await go(page, "#/stock/receipts");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход по фото накладной" }).click();
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка по фото накладной" }).click();
   await expect(page.getByText("Отправьте фото накладной — можно несколько страниц.")).toBeVisible();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   await page.locator('input[type="file"][aria-label="Выбрать фото накладной"]').setInputFiles({ name: "накладная.png", mimeType: "image/png", buffer: png });
@@ -140,8 +143,13 @@ test("приход по фото: из списка приходов, черно
   await expect(page.getByRole("row").filter({ hasText: "Туфли с фото" })).toHaveCount(2);
 });
 
-test("голосом: запись уходит на сервер, текст — в поле, отправляет сотрудник", async ({ page }) => {
+test("голосом: без сервера речи микрофона нет; с ним запись уходит на сервер, текст — в поле, отправляет сотрудник", async ({ page }) => {
   await enter(page, badge("Татьяна"));
+  await go(page, "#/assistant");
+  await expect(page.getByRole("textbox", { name: "Сообщение Помощнику" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Сказать голосом" })).toHaveCount(0);
+  configure("speech", { enabled: true, base_url: STUB });
+  await go(page, "#/assistant/kb");
   await go(page, "#/assistant");
   await page.getByRole("button", { name: "Сказать голосом" }).click();
   await expect(page.getByText(/Говорите… 0:01/)).toBeVisible();

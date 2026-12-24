@@ -2,6 +2,8 @@
 
 use platform::{AppError, AppResult};
 
+use crate::llm::{ProviderError, ProviderResult};
+
 /// Самая длинная запись, секунд.
 pub const MAX_SECONDS: i64 = 60;
 
@@ -23,6 +25,24 @@ pub fn seconds(wav: &[u8]) -> AppResult<i64> {
         return Err(AppError::Validation(i18n::tr("speech-too-long").into()));
     }
     Ok(n)
+}
+
+/// Тело ответа службы речи; ошибка — с началом её текста.
+pub(crate) async fn http_body(r: reqwest::Response) -> ProviderResult<String> {
+    let status = r.status();
+    let text = r
+        .text()
+        .await
+        .map_err(|e| ProviderError::Busy(e.without_url().to_string()))?;
+    if status.is_success() {
+        return Ok(text);
+    }
+    let why = format!("{status}: {}", text.chars().take(300).collect::<String>());
+    if status.is_server_error() || status.as_u16() == 429 {
+        Err(ProviderError::Busy(why))
+    } else {
+        Err(ProviderError::Rejected(why))
+    }
 }
 
 #[cfg(test)]

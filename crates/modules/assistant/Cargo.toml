@@ -27,7 +27,7 @@ chrono = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-reqwest = { workspace = true }
+reqwest = { workspace = true, features = ["multipart"] }
 base64 = { workspace = true }
 
 [dev-dependencies]
