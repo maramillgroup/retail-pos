@@ -156,7 +156,9 @@ impl Shop {
              SELECT gen_random_uuid(), s.tenant_id, s.id, '{seller}', d.a::timestamp AT TIME ZONE t.timezone,
                     d.b::timestamp AT TIME ZONE t.timezone, 'pin'
              FROM shifts s JOIN tenants t ON t.id = s.tenant_id,
-                  (VALUES ('{m}-03 10:00', '{m}-03 20:00'), ('{m}-04 10:00', '{m}-04 19:30')) d(a, b)"
+                  (VALUES ('{m}-03 10:00', '{m}-03 20:00'), ('{m}-04 10:00', '{m}-04 19:30'),
+                          -- Вторая касса без связи в те же часы: время считается один раз (ADR-0063).
+                          ('{m}-03 12:00', '{m}-03 18:00')) d(a, b)"
         ))
         .await;
     }

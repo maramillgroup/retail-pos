@@ -49,7 +49,8 @@ pub async fn people(conn: &mut PgConnection) -> AppResult<Vec<Person>> {
     .await?)
 }
 
-/// Отработанное по отметкам кассы за день, в котором сотрудник начал работу.
+/// Отработанное по отметкам кассы за день, в котором сотрудник начал работу. Без связи он мог быть на смене сразу на
+/// двух кассах (ADR-0063): общее время считается один раз.
 #[derive(FromRow)]
 pub struct WorkRow {
     pub user_id: Uuid,
@@ -60,13 +61,19 @@ pub struct WorkRow {
 
 pub async fn work(conn: &mut PgConnection, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<WorkRow>> {
     Ok(sqlx::query_as(
-        "SELECT s.user_id, (s.started_at AT TIME ZONE t.timezone)::date AS day,
-                (sum(extract(epoch FROM coalesce(s.ended_at, now()) - s.started_at)) / 60)::int AS minutes,
-                bool_or(s.ended_at IS NULL) AS open
-         FROM shift_staff s JOIN tenants t ON t.id = s.tenant_id
-         WHERE s.started_at >= $1::timestamp AT TIME ZONE t.timezone
-           AND s.started_at < ($2::date + 1)::timestamp AT TIME ZONE t.timezone
-         GROUP BY 1, 2",
+        "WITH m AS (
+            SELECT s.user_id, (s.started_at AT TIME ZONE t.timezone)::date AS day, s.started_at, s.ended_at
+            FROM shift_staff s JOIN tenants t ON t.id = s.tenant_id
+            WHERE s.started_at >= $1::timestamp AT TIME ZONE t.timezone
+              AND s.started_at < ($2::date + 1)::timestamp AT TIME ZONE t.timezone
+         ), d AS (
+            SELECT user_id, day, bool_or(ended_at IS NULL) AS open,
+                   range_agg(tstzrange(started_at, greatest(coalesce(ended_at, now()), started_at))) AS spans
+            FROM m GROUP BY 1, 2
+         )
+         SELECT d.user_id, d.day, d.open,
+                (coalesce((SELECT sum(extract(epoch FROM upper(x) - lower(x))) FROM unnest(d.spans) x), 0) / 60)::int AS minutes
+         FROM d",
     )
     .bind(from)
     .bind(to)
