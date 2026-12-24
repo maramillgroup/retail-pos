@@ -1,17 +1,42 @@
+import { prefs } from "../../app/prefs";
 import { api, RequestError, type CheckInput } from "../../api/client";
 
 /**
  * Набранный чек сам уходит в «Отложенные», когда из кассы вышли, её заблокировали или сменили пользователя (замечания
- * 431, 432; ADR-0054). Отправляет сессия того, кто набрал. Нет связи — чек ждёт в памяти до следующего входа в кассу.
+ * 431, 432; ADR-0054) и когда программу закрыли (вопрос 118, ADR-0061). Отправляет сессия того, кто набрал. Нет связи —
+ * чек ждёт следующего входа в кассу.
+ *
+ * Чек, который ещё набирают, и ждущие отправки хранятся на компьютере: закрытие окна, выход из программы и выключение
+ * питания их не теряют. Сессия на диск не пишется — после запуска отправляет вошедший, имя и время остаются набравшего.
  */
-let waiting: { session: string; input: CheckInput }[] = [];
+type Waiting = { session: string | null; input: CheckInput };
+
+let waiting: Waiting[] = restore();
+let draft: CheckInput | null = null;
 let sending: Promise<unknown> = Promise.resolve();
 let refused: string | null = null;
 
+function restore(): Waiting[] {
+  try {
+    const list = JSON.parse(prefs.posDraft() ?? "[]") as CheckInput[];
+    return Array.isArray(list) ? list.filter((c) => c?.id && Array.isArray(c.lines)).map((input) => ({ session: null, input })) : [];
+  } catch {
+    return [];
+  }
+}
+
+function save() {
+  const list = [...waiting.map((w) => w.input), ...(draft ? [draft] : [])];
+  prefs.savePosDraft(list.length ? JSON.stringify(list) : null);
+}
+
+const typed = (by: string, input: CheckInput): CheckInput => ({ ...input, typed_by: by, typed_at: new Date().toISOString() });
+
 async function send(session: string | null) {
-  const list = waiting;
-  waiting = [];
-  for (const w of list) {
+  for (const w of [...waiting]) {
+    const first = w.session ?? session;
+    // Чек прошлого запуска ждёт, пока кто-нибудь войдёт в кассу.
+    if (!first) continue;
     const hold = async (s: string) => {
       try {
         await api.createCheck(s, w.input);
@@ -22,20 +47,44 @@ async function send(session: string | null) {
       }
     };
     try {
-      await hold(w.session).catch((e: unknown) => {
-        if (session && e instanceof RequestError && e.status === 401) return hold(session);
+      await hold(first).catch((e: unknown) => {
+        if (session && session !== first && e instanceof RequestError && e.status === 401) return hold(session);
         throw e;
       });
     } catch (e) {
-      if (e instanceof RequestError && !e.offline && e.status !== 401 && e.status < 500) refused = e.message;
-      else waiting.push(w);
+      // Нет связи, сессия закончилась или у вошедшего нет права продавать — чек ждёт следующего входа.
+      if (!(e instanceof RequestError) || e.offline || e.status === 401 || e.status === 403 || e.status >= 500) continue;
+      refused = e.message;
     }
+    waiting = waiting.filter((x) => x !== w);
+    save();
   }
 }
 
+/** Чек, который набирают сейчас (`null` — пустой): хранится на компьютере, пока его не оплатят или не отложат. */
+export function keepDraft(by: string, input: CheckInput | null) {
+  if (!draft && !input) return;
+  draft = input && typed(by, input);
+  save();
+}
+
+/** Есть ли чеки, которые ещё не в «Отложенных», или отказ сервера, о котором касса ещё не сказала. */
+export function hasHeld(): boolean {
+  return waiting.length > 0 || refused !== null;
+}
+
+/** Компьютер отвязали от магазина — чеки прежнего магазина больше некуда отложить. */
+export function dropHeld() {
+  waiting = [];
+  draft = null;
+  save();
+}
+
 /** Отложить чек после ухода из кассы; `after` — оплата этого чека, которая ещё идёт: прошла — откладывать нечего. */
-export function holdLater(session: string, input: CheckInput, after: Promise<unknown> = Promise.resolve()) {
-  waiting.push({ session, input });
+export function holdLater(session: string, by: string, input: CheckInput, after: Promise<unknown> = Promise.resolve()) {
+  waiting.push({ session, input: typed(by, input) });
+  draft = null;
+  save();
   sending = Promise.allSettled([sending, after]).then(() => send(null));
 }
 
