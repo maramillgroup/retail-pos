@@ -11,6 +11,7 @@ const DEVICE_KEY = "retail.device_token";
 const STORE_KEY = "retail.store_name";
 const MENU_KEY = "retail.menu_mode";
 /** Кто входил последним на этом компьютере — выбран в списке при следующем запуске (замечание 186). */
+const LOCAL_FAILURE_KEY = "retail.local_failure";
 const LAST_USER_KEY = "retail.last_user";
 /** Цифры в окнах PIN-кода — настройка компьютера, не сотрудника (ADR-0036 п. 2). */
 const PIN_PAD_KEY = "retail.pin_pad";
@@ -166,6 +167,9 @@ export const prefs = {
   },
   lastUser: (): string | null => get(LAST_USER_KEY),
   saveLastUser: (id: string) => set(LAST_USER_KEY, id),
+  /** «Работа без связи не запустилась» — уведомление с этого компьютера не чаще раза в сутки (ADR-0074). */
+  localFailureDue: (): boolean => Date.now() - Number(get(LOCAL_FAILURE_KEY) ?? 0) > 24 * 3600 * 1000,
+  saveLocalFailure: () => set(LOCAL_FAILURE_KEY, String(Date.now())),
   menuMode: (): MenuMode | null => {
     const m = get(MENU_KEY);
     return m === "full" || m === "icons" || m === "hidden" ? m : null;

@@ -136,6 +136,7 @@ fn main() {
             printing::save_pdf,
             save_file,
             local_server::local_api,
+            local_server::local_retry,
             os_notify::os_notify,
             share::share_pdf,
             share::share_file,

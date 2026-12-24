@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Banner,
   Button,
   ConfirmDialog,
   currencySign,
@@ -19,6 +20,7 @@ import {
   Segmented,
   CheckReceipt,
   listPrinters,
+  localRetry,
   type SystemPrinter,
   priceDecimals,
 } from "@retail/ui-kit";
@@ -230,10 +232,16 @@ function OfflineTestRow({ session }: { session: string }) {
 /** «Настройки › Связь и копии»: «Отвязать этот компьютер» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
 function SyncPage({ session, owner, roles, storeName, onUnlink }: { session: string; owner: boolean; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
   const [ask, setAsk] = useState(false);
+  const { localFailed } = useLink();
   return (
     <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead={tr("settings.this_computer_lead")}>
       <SettingsCard title={tr("settings.this_computer")}>
         <SettingsNote>{tr("settings.computer_linked_before")}{storeName}{tr("settings.computer_linked_after")}</SettingsNote>
+        {localFailed && (
+          <Banner kind="warn" action={<Button onClick={() => void localRetry()}>{tr("settings.local_retry")}</Button>}>
+            {tr("settings.local_failed")}
+          </Banner>
+        )}
         {owner && isLocalServer() && <OfflineTestRow session={session} />}
         <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>

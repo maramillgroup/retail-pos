@@ -3,6 +3,7 @@
 pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
+pub mod pg_install;
 pub mod seed;
 
 use std::sync::Arc;

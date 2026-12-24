@@ -129,6 +129,7 @@ pub use error::{Error, Result};
 pub use postgresql::{PostgreSQL, Status};
 pub use postgresql_archive::{Version, VersionReq};
 pub use settings::Settings;
+pub use settings::bundled_archive_id;
 use std::sync::LazyLock;
 
 /// The latest PostgreSQL version requirement

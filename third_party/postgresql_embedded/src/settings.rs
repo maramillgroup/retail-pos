@@ -29,6 +29,19 @@ pub(crate) static ARCHIVE_VERSION: LazyLock<VersionReq> = LazyLock::new(|| {
 // использования.
 pub(crate) static ARCHIVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/postgresql.tar.gz"));
 
+/// Правка retail-pos (ADR-0074): отпечаток встроенного архива — размер и окончание gzip (CRC-32 и длина содержимого).
+/// Программа сравнивает его с отпечатком распакованного и при обновлении распаковывает заново. `None` — архив скачивается.
+#[must_use]
+pub fn bundled_archive_id() -> Option<String> {
+    #[cfg(feature = "bundled")]
+    {
+        let tail = ARCHIVE.iter().rev().take(8).map(|b| format!("{b:02x}"));
+        Some(format!("{}-{}", ARCHIVE.len(), tail.collect::<String>()))
+    }
+    #[cfg(not(feature = "bundled"))]
+    None
+}
+
 /// `PostgreSQL` superuser
 pub const BOOTSTRAP_SUPERUSER: &str = "postgres";
 /// `PostgreSQL` database

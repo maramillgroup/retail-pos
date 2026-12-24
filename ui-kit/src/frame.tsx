@@ -381,13 +381,15 @@ export function AppFrame({ topbar, notice, sidebar, children }: { topbar: ReactN
 
 /**
  * Связь с сервером учёта (ТЗ §3.3; ADR-0043 п. 1; замечание 313): на связи — спокойная точка с подсказкой; нет связи —
- * красная пульсирующая точка и «Нет связи · с ЧЧ:ММ». Без плашки поверх страницы.
+ * красная пульсирующая точка и «Нет связи · с ЧЧ:ММ». Без плашки поверх страницы. `onlineOnly` — работа без связи на этом
+ * компьютере не запустилась (ADR-0074): точка жёлтая, и «На связи» программа не пишет.
  */
-export function LinkDot({ offline, since }: { offline: boolean; since: Date | null }) {
+export function LinkDot({ offline, since, onlineOnly = false }: { offline: boolean; since: Date | null; onlineOnly?: boolean }) {
   const at = since ? `${String(since.getHours()).padStart(2, "0")}:${String(since.getMinutes()).padStart(2, "0")}` : "";
-  const text = offline ? tr("kit.offline_since", { at: at ? tr("kit.since_suffix", { at }) : "" }) : tr("kit.online");
+  const text = offline ? tr("kit.offline_since", { at: at ? tr("kit.since_suffix", { at }) : "" }) : tr(onlineOnly ? "kit.online_only" : "kit.online");
+  const hint = tr(onlineOnly ? "kit.online_only_hint" : offline ? "kit.offline_hint" : "kit.online_hint");
   return (
-    <span className="uk-link" data-offline={offline ? "true" : undefined} role="img" aria-label={text} data-tip={offline ? tr("kit.offline_hint") : tr("kit.online_hint")}>
+    <span className="uk-link" data-offline={offline ? "true" : undefined} data-online-only={onlineOnly ? "true" : undefined} role="img" aria-label={text} data-tip={hint}>
       <span className="uk-link__dot" aria-hidden="true" />
       {/* Подпись в обоих состояниях — как в кассе (замечание 313); на узком окне — только точка. */}
       <span className="uk-link__text">{text}</span>
