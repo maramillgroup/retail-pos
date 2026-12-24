@@ -3,7 +3,7 @@ import { apiAs, closeShift, docMenu, pick, resetViews, typePin } from "./helpers
 import { readSeed } from "./seed";
 
 /**
- * Замечания к b1.15 (проверка на ноутбуке с Windows): 449, 461–470. Экран 1366×768 с заголовком окна и панелью задач —
+ * Замечания к b1.15 (проверка на ноутбуке с Windows): 449, 461–471. Экран 1366×768 с заголовком окна и панелью задач —
  * на страницу остаётся 1366×697.
  */
 const seed = readSeed();
@@ -211,6 +211,14 @@ test("466, 467, 468, 470: считает другой по своему PIN-ко
   await ask.getByLabel("PIN-код").fill("4821");
   await ask.getByRole("button", { name: "Подтвердить" }).click();
   await expect(ask).toHaveCount(0);
+  await expect(page.getByText(/^Считает: Дарья/)).toBeVisible();
+  // 471: вошла Татьяна — считающего спрашивают снова, Дарья молча не остаётся; вернулась Дарья — считает дальше.
+  await relogin(page, "Татьяна — Продавец", "5937");
+  await go(page, `#/stock/inventory/${doc.id}`);
+  await expect(page.getByRole("button", { name: /Отсканируйте свой бейдж/ })).toBeVisible();
+  await expect(page.getByText(/^Считает: /)).toHaveCount(0);
+  await relogin(page);
+  await go(page, `#/stock/inventory/${doc.id}`);
   await expect(page.getByText(/^Считает: Дарья/)).toBeVisible();
 
   const ru: Record<string, string> = { L: "Д", A: "Ф", B: "И", C: "С", D: "В" };
