@@ -487,10 +487,10 @@ function RegionCard({ session }: { session: string }) {
           {field("tax_id", tr("common.bin_iin"), 12)}
           {field("address", tr("common.address"), 200)}
           {/* Выбором, а не текстом: доступный вариант и серые «скоро» (замечание 160). */}
-          <SettingsRow label={tr("common.country")} hint={tr("settings.other_countries_later")}>
+          <SettingsRow label={tr("common.country")}>
             <PickList label={tr("common.country")} value="country" options={[["country", c.region.country]]} onChange={() => undefined} />
           </SettingsRow>
-          <SettingsRow label={tr("settings.currency")} hint={tr("settings.currencies_later")}>
+          <SettingsRow label={tr("settings.currency")}>
             <PickList
               label={tr("settings.currency")}
               value={c.region.currency_code}

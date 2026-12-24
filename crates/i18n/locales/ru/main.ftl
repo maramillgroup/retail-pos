@@ -1015,6 +1015,19 @@ expense-locked-source = Этот расход создан другим доку
 expense-locked-shift = Смена, из которой выданы деньги, закрыта. Исправить или удалить расход может владелец
 expense-locked-elsewhere = Смена, из которой выданы деньги, открыта на другом компьютере. Исправьте расход на нём
 payout-locked-shift = Смена, из которой выданы деньги, закрыта: выплату отменить нельзя
+shift-move-start = Начало смены
+shift-move-sales = Продажи наличными · { $n } { $n ->
+        [one] чек
+        [few] чека
+       *[other] чеков
+    }
+shift-move-return = Возврат наличными · чек № { $number }‑В
+shift-move-expected = Должно быть в кассе
+shift-move-counted = Посчитано при закрытии
+shift-move-match = сходится
+shift-move-shortage = недостача { $sum }
+shift-move-surplus = излишек { $sum }
+shift-expense = Расход: { $category }
 shift-expense-corrected = Расход исправлен после закрытия
 shift-expense-corrected-from = { $what }: было { $old }. Итоги смены не изменены
 expense-locked-delivery = Товар из этой приёмки уже продавали или списывали после привязки доставки — изменить её нельзя

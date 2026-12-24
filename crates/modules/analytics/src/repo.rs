@@ -165,6 +165,21 @@ pub async fn heat(conn: &mut PgConnection, x: Scope<'_>, d: Slice) -> AppResult<
     .await?)
 }
 
+/// В скольких разных датах каждого дня недели (1 — понедельник) были продажи.
+pub async fn sale_dates(conn: &mut PgConnection, x: Scope<'_>, d: Slice) -> AppResult<Vec<(i32, i64)>> {
+    Ok(sqlx::query_as(checks!(
+        "extract(isodow FROM c.at AT TIME ZONE t.timezone)::int, count(DISTINCT (c.at AT TIME ZONE t.timezone)::date)",
+        "",
+        "AND c.kind = 'sale' GROUP BY 1"
+    ))
+    .bind(x.store)
+    .bind(d.from)
+    .bind(d.to)
+    .bind(x.channel)
+    .fetch_all(conn)
+    .await?)
+}
+
 #[derive(FromRow)]
 pub struct Product {
     pub id: Uuid,

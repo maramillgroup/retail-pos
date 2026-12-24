@@ -323,7 +323,7 @@ export const ru = {
   "kit.source": "Источник:",
   "kit.helpful": "Полезно",
   "kit.not_helpful": "Не помогло",
-  "kit.call_human": "Позвать человека",
+  "kit.call_human": "Связаться с поддержкой",
   "kit.attach_photo": "Фото или снимок экрана",
   "kit.attach_file": "Файл",
   "kit.recognizing": "Распознаю…",

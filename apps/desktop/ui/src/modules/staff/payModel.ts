@@ -96,6 +96,11 @@ export function monthDays(month: string, today: string): GridDay[] {
   });
 }
 
+/** Дни, где отметка дольше 16 часов: «Дарья С. — 20.12.2026, 70,5 ч»; пусто — проверять нечего. */
+export function checkText(rows: TimesheetRow[]): string {
+  return rows.flatMap((r) => r.days.filter((d) => d.check).map((d) => `${r.name} — ${dmy(d.date)}, ${tr("pay.hours_short", { count: hoursText(d.minutes) })}`)).join("; ");
+}
+
 /** Что в клетке: часы, «Б» — больничный, «О» — отгул. */
 export function dayText(d: TimesheetDay | undefined): string {
   if (!d) return "";
@@ -109,7 +114,7 @@ const dayName = (d: TimesheetDay | undefined) =>
       ? tr("pay.sick")
       : d.kind === "off"
         ? tr("pay.off")
-        : [tr("pay.hours_short", { count: hoursText(d.minutes) }), d.open ? tr("staff.on_shift").toLowerCase() : ""].filter(Boolean).join(", ");
+        : [tr("pay.hours_short", { count: hoursText(d.minutes) }), d.open ? tr("staff.on_shift").toLowerCase() : "", d.check ? tr("pay.check_cell") : ""].filter(Boolean).join(", ");
 
 export function gridRow(r: TimesheetRow, days: GridDay[]) {
   const at = new Map(r.days.map((d) => [d.date, d]));
@@ -120,7 +125,7 @@ export function gridRow(r: TimesheetRow, days: GridDay[]) {
       const x = at.get(d.key);
       return {
         text: dayText(x),
-        tone: x && (x.kind === "work" ? ("work" as const) : ("mark" as const)),
+        tone: x && (x.check ? ("check" as const) : x.kind === "work" ? ("work" as const) : ("mark" as const)),
         fixed: x?.corrected,
         label: `${r.name}, ${dmy(d.key)}: ${dayName(x)}${x?.corrected ? `, ${tr("pay.corrected")}` : ""}`,
       };

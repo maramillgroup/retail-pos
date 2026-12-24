@@ -90,7 +90,8 @@ pub struct MarkRow {
 pub async fn marks(conn: &mut PgConnection, user: Uuid, day: NaiveDate) -> AppResult<Vec<MarkRow>> {
     Ok(sqlx::query_as(
         "SELECT to_char(s.started_at AT TIME ZONE t.timezone, 'HH24:MI') AS from,
-                to_char(s.ended_at AT TIME ZONE t.timezone, 'HH24:MI') AS to
+                to_char(s.ended_at AT TIME ZONE t.timezone, CASE WHEN (s.ended_at AT TIME ZONE t.timezone)::date > $2
+                        THEN 'DD.MM.YYYY HH24:MI' ELSE 'HH24:MI' END) AS to
          FROM shift_staff s JOIN tenants t ON t.id = s.tenant_id
          WHERE s.user_id = $1 AND (s.started_at AT TIME ZONE t.timezone)::date = $2 ORDER BY s.started_at",
     )

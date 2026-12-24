@@ -322,7 +322,7 @@ export const kk: Record<KitKey, string> = {
   "kit.source": "Дереккөз:",
   "kit.helpful": "Пайдалы",
   "kit.not_helpful": "Көмектеспеді",
-  "kit.call_human": "Адамды шақыру",
+  "kit.call_human": "Қолдау қызметіне жазу",
   "kit.attach_photo": "Фото немесе экран суреті",
   "kit.attach_file": "Файл",
   "kit.recognizing": "Танып жатырмын…",

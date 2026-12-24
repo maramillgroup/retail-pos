@@ -181,6 +181,26 @@ pub fn peak(days: &[Vec<i64>]) -> Option<(usize, usize, usize)> {
     Some((d, from, to))
 }
 
+/// Сколько чеков должно быть в часе пик и в скольких разных датах этого дня недели были продажи, чтобы советовать.
+const PEAK_CHECKS: i64 = 10;
+const PEAK_DATES: i64 = 4;
+
+/// Можно ли по этому часу советовать, когда нужны продавцы (замечание 495). Нужны сразу три условия:
+/// - продажи хотя бы в четырёх разных датах этого дня недели — один удачный четверг не закономерность;
+/// - в самом часе не меньше 10 чеков;
+/// - это больше среднего рабочего часа на четыре корня из среднего. Число чеков в часе само колеблется примерно на
+///   корень из среднего, а сравниваются десятки часов сразу: меньшая разница часто бывает случайной.
+///
+/// `checks` — чеков в этом часе, `total` — всего за период, `hours` — часов в неделе, когда магазин продаёт.
+pub fn peak_is_steady(checks: i64, total: i64, hours: i64, dates: i64) -> bool {
+    if checks < PEAK_CHECKS || dates < PEAK_DATES || hours <= 0 {
+        return false;
+    }
+    let (checks, total, hours) = (i128::from(checks), i128::from(total), i128::from(hours));
+    let over = checks * hours - total;
+    over > 0 && over * over >= 16 * total * hours
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,6 +270,18 @@ mod tests {
         assert_eq!(sale_price(1_499_000, 30, 1_000), 1_049_000);
         assert_eq!(sale_price(500, 30, 1_000), 500);
         assert_eq!(sale_price(2_700_000, 20, 100), 2_160_000);
+    }
+
+    /// 70 рабочих часов в неделю, 280 чеков за период — в среднем 4 в часе, порог 4 + 4 × 2 = 12.
+    #[test]
+    fn advice_needs_enough_sales() {
+        assert!(peak_is_steady(12, 280, 70, 4));
+        assert!(!peak_is_steady(11, 280, 70, 4));
+        // Мало дат, мало чеков в часе, все часы одинаковы.
+        assert!(!peak_is_steady(12, 280, 70, 3));
+        assert!(!peak_is_steady(9, 14, 70, 9));
+        assert!(!peak_is_steady(40, 2_800, 70, 9));
+        assert!(!peak_is_steady(0, 0, 0, 0));
     }
 
     #[test]

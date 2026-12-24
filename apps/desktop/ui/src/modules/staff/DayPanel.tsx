@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Banner, ConfirmDialog, CountedInput, FormPanel, PanelRow, PanelValue, Segmented, dmy, formatDateTime, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type TimesheetDayView } from "../../api/client";
 import { tr } from "../../i18n";
+import { hoursText } from "./model";
 import { maskTime, timeOk } from "./payModel";
 
 type Kind = "work" | "sick" | "off";
@@ -12,7 +13,7 @@ const KINDS: [Kind, string][] = [
 ];
 
 /** День табеля: отметки кассы и исправление — время, больничный или отгул с причиной; отметки не меняются (ТЗ §6.8). */
-export function DayPanel({ session, user, name, day, canFix, onSaved, onClose, onLock }: { session: string; user: string; name: string; day: string; canFix: boolean; onSaved: (text: string) => void; onClose: () => void; onLock: (reason: string | null) => void }) {
+export function DayPanel({ session, user, name, day, canFix, check, onSaved, onClose, onLock }: { session: string; user: string; name: string; day: string; canFix: boolean; /** Минут по отметкам, если их нужно проверить (замечание 497). */ check: number | null; onSaved: (text: string) => void; onClose: () => void; onLock: (reason: string | null) => void }) {
   const [view, setView] = useState<TimesheetDayView | null>(null);
   const [kind, setKind] = useState<Kind>("work");
   const [from, setFrom] = useState("");
@@ -32,7 +33,9 @@ export function DayPanel({ session, user, name, day, canFix, onSaved, onClose, o
       setView(v);
       setKind((v.fix?.kind as Kind | undefined) ?? "work");
       setFrom(v.fix?.from ?? v.marks[0]?.from ?? "");
-      setTo(v.fix?.to ?? v.marks.at(-1)?.to ?? "");
+      const end = v.fix?.to ?? v.marks.at(-1)?.to ?? "";
+      // Окончил в другой день — это не время этого дня: его вводит человек.
+      setTo(timeOk(end) ? end : "");
     }, failed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, user, day]);
@@ -90,6 +93,7 @@ export function DayPanel({ session, user, name, day, canFix, onSaved, onClose, o
       remove={view?.fix && !readOnly ? { label: tr("pay.back_to_marks"), kind: "secondary", onClick: () => submit("marks") } : undefined}
     >
       {canFix && locked && <Banner kind="info">{locked}</Banner>}
+      {check !== null && <Banner kind="warn">{tr("pay.check_day", { hours: tr("pay.hours_short", { count: hoursText(check) }) })}</Banner>}
       <PanelValue label={tr("pay.till_marks")} value={view?.marks.map((m) => `${m.from}–${m.to ?? tr("staff.on_shift").toLowerCase()}`).join(", ") || tr("pay.no_marks")} />
       {view?.fix && <PanelValue label={tr("pay.fixed")} value={[view.fixed_by, view.fixed_at && formatDateTime(view.fixed_at), view.fix.reason].filter(Boolean).join(" · ")} />}
       {(view?.fix || !readOnly) && (
@@ -116,7 +120,7 @@ export function DayPanel({ session, user, name, day, canFix, onSaved, onClose, o
           )}
         </PanelRow>
       )}
-      {ask && <ConfirmDialog title={tr("pay.fix_question")} text={`${name} · ${dmy(day)}`} okLabel={tr("kit.save")} danger={false} onConfirm={(by) => send(ask, by)} onClose={() => setAsk(null)} />}
+      {ask && <ConfirmDialog title={tr("pay.fix_question")} text={`${tr("pay.employee_is", { name })} · ${dmy(day)}`} okLabel={tr("kit.save")} danger={false} onConfirm={(by) => send(ask, by)} onClose={() => setAsk(null)} />}
     </FormPanel>
   );
 }

@@ -103,7 +103,7 @@ test("424, 435: неверный PIN-код скидку не применяет
   await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
   await heldKey(page).click();
   // Имя набравшего и продавец — в строке отложенного.
-  await expect(dlg.getByText(/кто набрал: Дарья С\. · продавец Татьяна/)).toBeVisible();
+  await expect(dlg.getByText(/кассир: Дарья С\. · продавец Татьяна/)).toBeVisible();
   await dlg.getByRole("button", { name: "Продолжить" }).click();
   await expect(lines(page)).toHaveCount(1);
   await expect.poll(() => total(page)).toBe(discounted);

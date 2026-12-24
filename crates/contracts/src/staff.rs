@@ -285,6 +285,8 @@ pub struct Timesheet {
     pub closed_at: Option<String>,
     /// Месяц, который сейчас можно закрыть, и последний закрытый — его можно открыть снова.
     pub can_close: Option<String>,
+    /// Сколько дней месяца `can_close` ещё не проверено: отметка дольше 16 часов.
+    pub can_close_check: i32,
     pub can_reopen: Option<String>,
 }
 
@@ -325,6 +327,8 @@ pub struct TimesheetDay {
     /// Ещё на смене.
     pub open: bool,
     pub corrected: bool,
+    /// По отметкам дольше 16 часов — вероятно, смену забыли закрыть: часы нужно проверить до начисления.
+    pub check: bool,
 }
 
 /// Клетка табеля: отметки кассы и исправление.
@@ -344,6 +348,7 @@ pub struct TimesheetDayView {
 pub struct TimesheetMark {
     /// ЧЧ:ММ по часам магазина.
     pub from: String,
+    /// Окончил в другой день — с датой: ДД.ММ.ГГГГ ЧЧ:ММ.
     pub to: Option<String>,
 }
 

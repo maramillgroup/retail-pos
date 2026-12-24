@@ -99,9 +99,22 @@ async fn timesheet_in(conn: &mut PgConnection, ctx: &Ctx, month: Option<NaiveDat
     let book = Book::load(&mut *conn, ctx.tenant_id).await?;
     let m = month.unwrap_or_else(|| first_day(book.today));
     let mut months = book.month(&mut *conn, m).await?;
+    let all = sees_all(ctx);
+    let can_close = book.first_open().filter(|x| *x < first_day(book.today));
+    let can_close_check = match can_close.filter(|_| all) {
+        Some(x) => {
+            let days = book.month(&mut *conn, x).await?;
+            let n = days
+                .values()
+                .flat_map(|p| p.days.values())
+                .filter(|d| d.check())
+                .count();
+            i32::try_from(n).unwrap_or(i32::MAX)
+        }
+        None => 0,
+    };
     let carry = book.carry(conn, m).await?;
     let end = calc::last_day(m);
-    let all = sees_all(ctx);
     let mut rows = Vec::new();
     for p in &book.people {
         if !all && ctx.user_id != Some(p.user_id) {
@@ -145,6 +158,7 @@ async fn timesheet_in(conn: &mut PgConnection, ctx: &Ctx, month: Option<NaiveDat
                 .into_iter()
                 .map(|(date, d)| TimesheetDay {
                     date: date.to_string(),
+                    check: d.check(),
                     kind: d.kind,
                     minutes: d.minutes,
                     open: d.open,
@@ -162,7 +176,8 @@ async fn timesheet_in(conn: &mut PgConnection, ctx: &Ctx, month: Option<NaiveDat
         today: book.today.to_string(),
         rows,
         closed_at: book.closed(m).map(|c| c.closed_at.to_rfc3339()),
-        can_close: book.first_open().filter(|x| *x < first_day(book.today)).map(month_text),
+        can_close: can_close.map(month_text),
+        can_close_check,
         can_reopen: book.closings.last().map(|c| month_text(c.month)),
     })
 }

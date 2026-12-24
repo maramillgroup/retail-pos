@@ -94,6 +94,8 @@ test("схема, день табеля, премия, выплата расхо
   await expect(pay.getByText("Выберите источник оплаты")).toBeVisible();
   await pick(pay, "Источник оплаты", "Банковский счёт");
   await pay.getByRole("button", { name: "Выплатить" }).click();
+  // Замечание 505: видно, кому платят и чей PIN-код вводить.
+  await expect(page.getByRole("dialog", { name: /^Выплата: 3\s210\s₸\?$/ })).toContainText(/Получатель: Татьяна.* · Подтверждает: Дарья/);
   await confirm(page, /^Выплата: 3\s210\s₸\?$/, "Выплатить");
   await expect(slip).toContainText("−3 210 ₸");
   await go(page, "#/money/expenses");

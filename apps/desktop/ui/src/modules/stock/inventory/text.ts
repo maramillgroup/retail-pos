@@ -77,7 +77,7 @@ export function turnText(units: Units, t: InventoryTurn): string {
     .join(" · ");
 }
 
-/** Строка под заголовком: «Частичная · места по факту счёта», у проведённой — места, время счёта и «только просмотр». */
+/** Строка под заголовком: «Частичная · места — по результатам подсчёта», у проведённой — места, время счёта и «только просмотр». */
 export function metaText(d: Pick<InventoryView, "kind" | "status" | "places_text" | "started_at" | "finished_at">): string {
   const kind = KIND_TEXT[d.kind] ?? d.kind;
   const whole = tr("inventory.whole_stock");

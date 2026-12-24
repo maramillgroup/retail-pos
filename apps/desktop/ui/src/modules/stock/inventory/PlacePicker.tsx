@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Dialog, PlaceTiles, TextField, fold, latinText } from "@retail/ui-kit";
+import { Banner, Button, Dialog, PlaceTiles, TextField, fold, latinText } from "@retail/ui-kit";
 import { api, type LocationView } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { errorText, type StockEnv } from "../env";
@@ -66,6 +66,9 @@ export function PlacePicker({ env, onPick, onClose }: { env: StockEnv; onPick: (
         {fail && <Banner kind="error">{fail}</Banner>}
         <div className="uk-ptiles-pick">
           <PlaceTiles items={found.map((p) => ({ key: p.id, code: p.code, note: p.description ?? "", state: "todo", onClick: () => onPick(p.id) }))} />
+        </div>
+        <div className="uk-dialog__actions">
+          <Button onClick={onClose}>{tr("kit.cancel")}</Button>
         </div>
       </form>
     </Dialog>

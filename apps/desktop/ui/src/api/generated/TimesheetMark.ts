@@ -4,4 +4,8 @@ export type TimesheetMark = {
 /**
  * ЧЧ:ММ по часам магазина.
  */
-from: string, to: string | null, };
+from: string, 
+/**
+ * Окончил в другой день — с датой: ДД.ММ.ГГГГ ЧЧ:ММ.
+ */
+to: string | null, };

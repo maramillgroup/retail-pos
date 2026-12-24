@@ -177,7 +177,8 @@ test("346, 347, 353, 358: панель колокольчика — ✓✓ «О�
     await center.getByRole("button", { name: s, exact: true }).click();
   }
   await expect(page.locator(".uk-nt-dim")).toBeVisible();
-  await page.mouse.click(700, 500);
+  // Панель — во всю ширину и до 70 % высоты: при длинном списке середина окна — это уже уведомление, а не затемнение.
+  await page.mouse.click(700, 860);
   await expect(center).toHaveCount(0);
   expect(await page.evaluate(() => window.location.hash)).toBe(before);
 });
