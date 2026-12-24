@@ -82,3 +82,39 @@ test("250: переоценка — подсказка про размеры б�
     await closePanel(panel);
   }
 });
+
+test("переоценка из карточки: панель закрыли и ушли на другой экран — обратно в карточку не возвращает", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/stock/products";
+  });
+  const links = page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink");
+  const revalue = page.getByRole("button", { name: "Переоценить", exact: true });
+  await expect(links.first()).toBeVisible();
+  // Первый товар с остатком: у товара без остатка кнопка неактивна.
+  for (let i = 0; i < (await links.count()); i++) {
+    await links.nth(i).click();
+    await expect(revalue).toBeVisible();
+    if (await revalue.isEnabled()) break;
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    await expect(links.first()).toBeVisible();
+  }
+  await revalue.click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await expect(panel).toBeVisible();
+  // Медленная связь: черновик удаляется дольше, чем человек переходит на другой экран.
+  await page.route("**/api/v1/stock/revaluations/**", async (route) => {
+    if (route.request().method() === "DELETE") await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  const dropped = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/stock/revaluations/"));
+  await closePanel(panel);
+  await page.evaluate(() => {
+    window.location.hash = "#/stock/receipts";
+  });
+  await dropped;
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.location.hash)).toBe("#/stock/receipts");
+});
