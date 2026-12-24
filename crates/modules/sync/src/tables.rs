@@ -56,6 +56,8 @@ pub const PUSHED: &[&str] = &[
     "notify_role_events",
     "notify_user_prefs",
     "staff_profiles",
+    "customers",
+    "customer_consents",
 ];
 
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).

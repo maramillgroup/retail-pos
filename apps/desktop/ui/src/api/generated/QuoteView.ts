@@ -2,4 +2,16 @@
 import type { CartLineView } from "./CartLineView";
 import type { Shortage } from "./Shortage";
 
-export type QuoteView = { lines: Array<CartLineView>, subtotal: number, discount_total: number, total: number, shortages: Array<Shortage>, change: number | null, card_rest: number | null, };
+export type QuoteView = { lines: Array<CartLineView>, subtotal: number, discount_total: number, total: number, 
+/**
+ * Размеров не хватает — «Нет на складе: … Продать всё равно?» с PIN (ADR-0038 п. 8).
+ */
+shortages: Array<Shortage>, 
+/**
+ * Сдача с полученного (`cash_given`) — `null`, если получено меньше.
+ */
+change: number | null, 
+/**
+ * Смешанная оплата: остаток картой после наличной части.
+ */
+card_rest: number | null, };

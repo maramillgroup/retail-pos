@@ -748,3 +748,7 @@ sale-inventory-running = № { $n } түгендеу жүріп жатыр — �
 
 search-check = Чек
 search-inventory = Түгендеу
+
+## customers
+
+customer-phone-short = Телефон бойынша іздеу үшін кемінде соңғы төрт цифрды енгізіңіз

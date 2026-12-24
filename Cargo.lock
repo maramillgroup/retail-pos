@@ -1427,6 +1427,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-sales"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "contracts",
+ "i18n",
+ "module-auth",
+ "module-core",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "module-search"
 version = "0.1.0"
 dependencies = [
@@ -2197,6 +2214,7 @@ dependencies = [
  "module-nkt",
  "module-notify",
  "module-pos",
+ "module-sales",
  "module-search",
  "module-staff",
  "module-stock",

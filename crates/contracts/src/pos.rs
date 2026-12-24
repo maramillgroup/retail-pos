@@ -116,6 +116,9 @@ pub struct QuoteInput {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub cash_part: Option<i64>,
+    /// Покупатель чека: от него зависят персональные скидки.
+    #[serde(default)]
+    pub customer_id: Option<Uuid>,
 }
 
 /// Строка корзины после расчёта сервера.
@@ -220,6 +223,9 @@ pub struct CheckInput {
     /// Только для `hold`; пусто — вошедший и сейчас.
     pub typed_by: Option<Uuid>,
     pub typed_at: Option<String>,
+    /// Покупатель (ТЗ §9.1; ADR-0066). Удалённый или неизвестный продаже не мешает — чек будет без покупателя.
+    #[serde(default)]
+    pub customer_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -253,6 +259,15 @@ pub struct PaymentView {
     pub change: Option<i64>,
 }
 
+/// Покупатель чека.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckCustomer {
+    pub id: Uuid,
+    /// Имя и фамилия; пусто — данные покупателя удалены.
+    pub name: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CheckView {
@@ -268,6 +283,7 @@ pub struct CheckView {
     pub seller: Option<String>,
     /// Продавец — для продолжения отложенного чека (замечание 435).
     pub seller_id: Option<Uuid>,
+    pub customer: Option<CheckCustomer>,
     pub lines: Vec<CheckLineView>,
     pub payments: Vec<PaymentView>,
     #[ts(type = "number")]
@@ -425,12 +441,14 @@ pub struct ShiftReport {
     pub held: i32,
 }
 
-/// Поиск чека для возврата (ТЗ §9.1): номер, дата `ГГГГ-ММ-ДД`; телефон — В3.
+/// Поиск чека для возврата (ТЗ §9.1): номер, дата `ГГГГ-ММ-ДД`, телефон покупателя — от четырёх последних цифр.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CheckSearch {
     pub number: Option<i32>,
     pub date: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
 }
 
 /// Z-отчёт закрытой смены — дописать позже (ADR-0040 п. 1).

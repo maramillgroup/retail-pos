@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id, c.kind, c.number, c.at, c.status,\n                  (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS \"items!\",\n                  c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,\n                  su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END\n                   FROM pos_check_payments p WHERE p.check_id = c.id) AS \"pay!\"\n           FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id\n           JOIN tenants t ON t.id = c.tenant_id\n           WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'\n             AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')\n             AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)\n           ORDER BY (c.number = $2) DESC NULLS LAST, c.at DESC\n           LIMIT 100",
+  "query": "SELECT c.id, c.kind, c.number, c.at, c.status,\n                  (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS \"items!\",\n                  c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,\n                  su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END\n                   FROM pos_check_payments p WHERE p.check_id = c.id) AS \"pay!\"\n           FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id\n           JOIN tenants t ON t.id = c.tenant_id\n           WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'\n             AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')\n             AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)\n             AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM customers cs WHERE cs.id = c.customer_id\n                                                AND cs.phone LIKE '%' || $4::text))\n           ORDER BY (c.number = $2) DESC NULLS LAST, c.at DESC\n           LIMIT 100",
   "describe": {
     "columns": [
       {
@@ -68,7 +68,8 @@
       "Left": [
         "Uuid",
         "Int4",
-        "Date"
+        "Date",
+        "Text"
       ]
     },
     "nullable": [
@@ -86,5 +87,5 @@
       null
     ]
   },
-  "hash": "4fbd584975c1efecabd5fa108a4fcb590524fc82ff76a632b5e4a49d26c3b377"
+  "hash": "6f176309f77cf7f3fc29303cf8aeab56396b8e44799af5d48485249a1171b9c5"
 }

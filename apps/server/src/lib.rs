@@ -36,6 +36,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_auth::MANIFEST,
         module_catalog::MANIFEST,
         module_stock::MANIFEST,
+        module_sales::MANIFEST,
         module_pos::MANIFEST,
         module_sync::MANIFEST,
         module_notify::MANIFEST,
@@ -58,6 +59,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_auth::migrations(),
         module_catalog::migrations(),
         module_stock::migrations(),
+        module_sales::migrations(),
         module_pos::migrations(),
         module_sync::migrations(),
         module_notify::migrations(),
@@ -151,6 +153,7 @@ fn modules() -> Router<AppState> {
     router = module_catalog::routes().nest_into(router, "catalog");
     router = module_stock::routes().nest_into(router, "stock");
     router = module_pos::routes().nest_into(router, "pos");
+    router = module_sales::routes().nest_into(router, "sales");
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
     router = module_staff::routes().nest_into(router, "staff");
@@ -189,8 +192,8 @@ mod tests {
         let all = manifests();
         let codes: HashSet<_> = all.iter().map(|m| m.code).collect();
         assert_eq!(codes.len(), all.len());
-        // Модули этапа 1, которых ещё нет (pos, sales), появятся в следующих вехах.
-        let future = ["pos", "sales"];
+        // Модули этапа 1, которых ещё нет, появятся в следующих вехах.
+        let future = ["pos"];
         for (i, m) in all.iter().enumerate() {
             for dep in m.depends_on {
                 let earlier = all[..i].iter().any(|p| p.code == *dep);

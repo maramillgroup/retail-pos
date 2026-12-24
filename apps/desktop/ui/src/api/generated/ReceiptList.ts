@@ -2,4 +2,8 @@
 import type { ReceiptRow } from "./ReceiptRow";
 import type { StaffPerson } from "./StaffPerson";
 
-export type ReceiptList = { rows: Array<ReceiptRow>, sales_total: number, returns_total: number, sellers: Array<StaffPerson>, };
+export type ReceiptList = { rows: Array<ReceiptRow>, sales_total: number, returns_total: number, 
+/**
+ * Продавцы магазина — для фильтра.
+ */
+sellers: Array<StaffPerson>, };

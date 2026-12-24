@@ -756,3 +756,7 @@ sale-inventory-running = Идёт инвентаризация № { $n } — п
 
 search-check = Чек
 search-inventory = Инвентаризация
+
+## customers
+
+customer-phone-short = Для поиска по телефону введите не меньше четырёх последних цифр

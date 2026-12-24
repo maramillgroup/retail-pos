@@ -192,6 +192,9 @@ pub struct CheckHead {
     pub discount_total: i64,
     pub total: i64,
     pub fiscal_number: Option<String>,
+    pub customer_id: Option<Uuid>,
+    pub customer_first: Option<String>,
+    pub customer_last: Option<String>,
 }
 
 pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckHead>> {
@@ -202,13 +205,15 @@ pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckH
                   c.seller_id, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   c.original_check_id, o.number AS "original_number?",
                   COALESCE(c.return_reason_text, rr.name) AS return_reason,
-                  c.subtotal, c.discount_total, c.total, c.fiscal_number
+                  c.subtotal, c.discount_total, c.total, c.fiscal_number,
+                  c.customer_id, cs.first_name AS "customer_first?", cs.last_name AS "customer_last?"
            FROM pos_checks c
            JOIN shifts s ON s.id = c.shift_id
            JOIN users cu ON cu.id = c.cashier_id
            LEFT JOIN users su ON su.id = c.seller_id
            LEFT JOIN pos_checks o ON o.id = c.original_check_id
            LEFT JOIN reasons rr ON rr.id = c.return_reason_id
+           LEFT JOIN customers cs ON cs.id = c.customer_id
            WHERE c.id = $1"#,
         id
     )
@@ -284,14 +289,25 @@ pub struct NewCheck<'a> {
     pub total: i64,
     pub fiscal_number: Option<&'a str>,
     pub currency: &'a str,
+    pub customer_id: Option<Uuid>,
+}
+
+/// Действующий покупатель или `None`, если его данные удалены.
+pub async fn known_customer(conn: &mut PgConnection, id: Option<Uuid>) -> AppResult<Option<Uuid>> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM customers WHERE id = $1 AND anonymized_at IS NULL")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResult<()> {
     sqlx::query!(
         r#"INSERT INTO pos_checks (id, tenant_id, store_id, shift_id, device_id, kind, number, at, status, cashier_id,
                                    seller_id, original_check_id, return_reason_id, return_reason_text, subtotal,
-                                   discount_total, total, fiscal_number, currency, synced_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, now())"#,
+                                   discount_total, total, fiscal_number, currency, customer_id, synced_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now())"#,
         c.id,
         c.tenant_id,
         c.store_id,
@@ -310,7 +326,8 @@ pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResul
         c.discount_total,
         c.total,
         c.fiscal_number,
-        c.currency
+        c.currency,
+        c.customer_id
     )
     .execute(conn)
     .await?;
@@ -664,6 +681,7 @@ pub async fn search_sales(
     store_id: Uuid,
     number: Option<i32>,
     date: Option<chrono::NaiveDate>,
+    phone: Option<&str>,
 ) -> AppResult<Vec<SummaryRow>> {
     Ok(sqlx::query_as!(
         SummaryRow,
@@ -678,11 +696,14 @@ pub async fn search_sales(
            WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'
              AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')
              AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)
+             AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM customers cs WHERE cs.id = c.customer_id
+                                                AND cs.phone LIKE '%' || $4::text))
            ORDER BY (c.number = $2) DESC NULLS LAST, c.at DESC
            LIMIT 100"#,
         store_id,
         number,
-        date
+        date,
+        phone
     )
     .fetch_all(conn)
     .await?)
