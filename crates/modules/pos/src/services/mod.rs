@@ -610,6 +610,26 @@ async fn not_counting(conn: &mut PgConnection, store: Uuid) -> AppResult<()> {
     Ok(())
 }
 
+/// Кто и когда набрал отложенный чек (ADR-0061): программу закрыли, и чек отправляет тот, кто вошёл следующим. Неизвестный
+/// сотрудник или время из будущего — вошедший и сейчас.
+async fn typed(
+    conn: &mut PgConnection,
+    input: &CheckInput,
+    cashier: Uuid,
+    now: DateTime<Utc>,
+) -> AppResult<(Uuid, DateTime<Utc>)> {
+    let by = match input.typed_by {
+        Some(u) if module_auth::role_name(conn, u).await?.is_some() => u,
+        _ => cashier,
+    };
+    let at = input
+        .typed_at
+        .as_deref()
+        .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+        .map_or(now, |t| t.with_timezone(&Utc).min(now));
+    Ok((by, at))
+}
+
 /// Чек продажи (ТЗ §9.1): оплата проверена сервером, товар списан по партиям, событие — в outbox. Повторная
 /// отправка того же `id` возвращает уже проведённый чек (ADR-0038 п. 2). `hold` — отложенный чек без оплаты.
 pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<CheckView> {
@@ -756,6 +776,11 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     } else {
         Some(r::next_number(&mut tx, ctx.tenant_id, d.store_id, "check").await?)
     };
+    let (typed_by, typed_at) = if input.hold {
+        typed(&mut tx, input, cashier, now).await?
+    } else {
+        (cashier, now)
+    };
     // Продолженный отложенный чек: прежняя запись заменяется в той же транзакции — при ошибке он остаётся отложенным.
     r::delete_held(&mut tx, input.id).await?;
     r::insert_check(
@@ -768,9 +793,9 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
             device_id: d.device_id,
             kind: "sale",
             number,
-            at: now,
+            at: typed_at,
             status: if input.hold { "held" } else { "paid" },
-            cashier_id: cashier,
+            cashier_id: typed_by,
             seller_id,
             original_check_id: None,
             return_reason_id: None,

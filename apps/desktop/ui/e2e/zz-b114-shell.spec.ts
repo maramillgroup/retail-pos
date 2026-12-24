@@ -71,12 +71,14 @@ async function notes(page: Page, start: Note[]) {
   return { add: (n: Note) => list.unshift(n), time: `${two(at.getDate())}.${two(at.getMonth() + 1)}, 16:00` };
 }
 
-test("380, 400: плашка сдвигает меню и страницу, меню сотрудника — поверх неё; время — самого события", async ({ page }) => {
+test("380, 400, 446: плашка ничего не сдвигает и не закрывает меню, меню сотрудника — поверх неё; время — самого события", async ({ page }) => {
   await enter(page);
   const server = await notes(page, []);
   await go(page, "#/stock");
   const pos = page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Касса", exact: true });
+  const main = page.locator(".uk-frame__main");
   const was = await box(pos);
+  const mainWas = await box(main);
   server.add({ id: "n1", level: "warning", title: "Возврат дороже порога" });
   await go(page, "#/sales");
   const banner = page.locator(".uk-nt-banner");
@@ -86,9 +88,13 @@ test("380, 400: плашка сдвигает меню и страницу, ме
   await expect(banner).not.toContainText("только что");
   const b = await box(banner);
   const now = await box(pos);
-  expect(now.y).toBeGreaterThanOrEqual(b.bottom);
-  expect(Math.round(now.y - was.y)).toBe(Math.round(b.height));
-  expect((await box(page.locator(".uk-frame__main"))).y).toBeGreaterThanOrEqual(b.bottom - 1);
+  expect(now.y).toBe(was.y);
+  expect((await box(main)).y).toBe(mainWas.y);
+  // Меню слева открыто целиком, верхняя полоса — тоже.
+  const nav = await page.getByRole("navigation", { name: "Главное меню" }).boundingBox();
+  const at = await banner.boundingBox();
+  expect(at?.x ?? 0).toBeGreaterThanOrEqual((nav?.x ?? 0) + (nav?.width ?? 0));
+  expect(b.y).toBeGreaterThanOrEqual((await box(page.locator(".uk-topbar"))).bottom);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   const who = page.locator(".uk-store__user");
   expect(await who.evaluate((el) => {

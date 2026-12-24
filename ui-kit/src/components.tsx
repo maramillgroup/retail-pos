@@ -232,7 +232,7 @@ export function Skeleton({ width = "100%" }: { width?: string }) {
   return <span className="uk-skeleton" style={{ width }} aria-hidden="true" />;
 }
 
-/** Окно поверх всего; Esc и щелчок по затемнению закрывают. */
+/** Окно с вводом поверх всего: закрывают кнопка и Esc, щелчок по затемнению — нет (замечание 444). */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
@@ -248,7 +248,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
       prev?.focus({ preventScroll: true });
     };
   }, [onClose]);
-  const backdrop = useBackdropClose(onClose);
+  const backdrop = useBackdropClose(undefined);
   return (
     <div
       className="uk-scrim"
