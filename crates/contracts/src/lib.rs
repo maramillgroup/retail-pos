@@ -8,6 +8,7 @@ pub mod events;
 pub mod inventory;
 pub mod menu;
 pub mod notify;
+pub mod orders;
 pub mod permissions;
 pub mod pos;
 pub mod search;

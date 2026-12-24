@@ -176,6 +176,8 @@ pub struct Shortage {
     pub size_label: Option<String>,
     pub have: i32,
     pub need: i32,
+    /// Отложено для заказов онлайн — поэтому свободно меньше, чем на складе.
+    pub reserved: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

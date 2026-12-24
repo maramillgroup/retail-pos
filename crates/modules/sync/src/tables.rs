@@ -58,6 +58,9 @@ pub const PUSHED: &[&str] = &[
     "staff_profiles",
     "customers",
     "customer_consents",
+    "orders",
+    "order_lines",
+    "order_counters",
 ];
 
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).

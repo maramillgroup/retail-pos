@@ -76,6 +76,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
                 barcode: s.barcode,
                 qty: s.qty,
                 sold_30: s.sold_30.max(0),
+                reserved: s.reserved,
                 removable: !s.used,
                 location_id: s.location_id,
             })

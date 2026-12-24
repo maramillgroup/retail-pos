@@ -3,4 +3,8 @@
 /**
  * Размер найденного товара с остатком в магазине.
  */
-export type StockSku = { sku_id: string, size_value_id: string | null, size_label: string | null, barcode: string | null, qty: number, };
+export type StockSku = { sku_id: string, size_value_id: string | null, size_label: string | null, barcode: string | null, qty: number, 
+/**
+ * Из остатка отложено для заказов онлайн.
+ */
+reserved: number, };

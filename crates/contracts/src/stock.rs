@@ -283,6 +283,8 @@ pub struct StockSku {
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
+    /// Из остатка отложено для заказов онлайн.
+    pub reserved: i32,
 }
 
 /// Товар из поиска «Уже есть в базе?» с остатками по размерам (ТЗ 9.4).
@@ -668,6 +670,8 @@ pub struct ProductSizeView {
     pub barcode: Option<String>,
     pub qty: i32,
     pub sold_30: i32,
+    /// Отложено для заказов онлайн: остаток ещё на складе, но не свободен.
+    pub reserved: i32,
     /// Без движений — размер можно убрать в правке.
     pub removable: bool,
     /// Место этого размера — меняется в таблице «Размеры» карточки (ADR-0036 п. 7).
