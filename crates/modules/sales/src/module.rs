@@ -9,6 +9,7 @@ pub const MANIFEST: Manifest = Manifest {
     permissions: &[
         Permission::SalesPromosManage,
         Permission::SalesCustomersView,
+        Permission::SalesCustomersEdit,
         Permission::SalesCustomersDelete,
         Permission::SalesCustomersEditBirthdate,
         Permission::SalesOrdersManage,

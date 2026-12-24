@@ -2,7 +2,7 @@
 import type { Confirmation } from "./Confirmation";
 
 /**
- * «Изменить». Телефон и дата рождения — с правом `sales.customers.edit_birthdate` и подтверждением; согласие на
+ * «Изменить» — право `sales.customers.edit`; телефон и дата рождения — ещё и `sales.customers.edit_birthdate` с подтверждением; согласие на
  * рассылку здесь можно только снять.
  */
-export type CustomerInput = { first_name: string, last_name: string | null, phone: string, birth_date: string | null, sizes: { [key in string]?: string }, preferences: string | null, marketing: boolean, confirmation: Confirmation | null, };
+export type CustomerInput = { first_name: string, last_name: string | null, phone: string, birth_date: string | null, sizes: { [key in string]?: string }, city: string | null, email: string | null, preferences: string | null, marketing: boolean, confirmation: Confirmation | null, };

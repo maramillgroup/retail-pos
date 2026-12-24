@@ -82,6 +82,8 @@ test("«Настройки › Покупатели»: черновик прав
   const wishes = page.getByRole("checkbox", { name: "Спрашивать: Пожелания" });
   const before = await wishes.isChecked();
   await wishes.setChecked(!before);
+  // Город и e-mail — необязательные поля, магазин включает их сам.
+  for (const name of ["Город", "E-mail"]) await page.getByRole("checkbox", { name: `Спрашивать: ${name}` }).setChecked(true);
   await pick(page, "Хранить данные покупателя", "5 лет после последней покупки");
   const message = page.getByLabel("Сообщение со ссылкой");
   const text = await message.inputValue();
@@ -131,6 +133,8 @@ test("покупатель регистрируется по ссылке, на�
   await phone.getByLabel(/^Фамилия/).fill(last);
   await phone.getByLabel(/^Имя/).fill("Вера");
   await phone.getByLabel(/^Дата рождения/).fill("14.05.1990");
+  await phone.getByLabel(/^Город.*необязательно/).fill("Алматы");
+  await phone.getByLabel(/^E-mail.*необязательно/).fill("vera@test.kz");
   const send = phone.getByRole("button", { name: "Зарегистрироваться" });
   await expect(send).toBeDisabled();
   await phone.getByLabel(/^С правилами программы/).check();
@@ -151,6 +155,8 @@ test("покупатель регистрируется по ссылке, на�
   await table.getByRole("link", { name: `${last} Вера` }).click();
   await expect(page.getByRole("heading", { name: `${last} Вера` })).toBeVisible();
   await expect(page.getByText(/Регистрация по ссылке .*Согласие на сообщения об акциях и скидках: да\./)).toBeVisible();
+
+  await expect(page.getByText("vera@test.kz")).toBeVisible();
 
   // Заметка — без PIN-кода, телефон — с PIN-кодом.
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
