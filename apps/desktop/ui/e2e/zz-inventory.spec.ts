@@ -98,11 +98,18 @@ test("частичная: счёт вслепую, пересортица, «Н�
   const guide = page.getByRole("region", { name: "Порядок счёта" });
   const place = page.getByRole("region", { name: "Текущее место" });
 
-  // Бейдж → метка места; без бейджа метка не принимается.
-  await scanCode(page, g.place.label_code);
-  await expect(page.getByRole("alert").filter({ hasText: "Сначала отсканируйте свой бейдж" })).toBeVisible();
-  await scanCode(page, seed.users["Дарья"].badge);
-  await expect(guide.getByText(/^Считает: Дарья/)).toBeVisible();
+  // 450: кто начал, тот и считает; дальше один шаг — метка места, без нажатий. Без сканера место выбирают из списка.
+  await expect(guide.getByText(/^Ответственный: Дарья/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(place.getByText("Отсканируйте метку места")).toBeVisible();
+  await place.getByRole("button", { name: "Выбрать место из списка" }).click();
+  const choose = page.getByRole("dialog", { name: "Выбор места хранения" });
+  await choose.getByLabel("Код места").fill(g.place.label_code.replace("LA", "ДФ"));
+  await page.keyboard.press("Enter");
+  await expect(choose).toHaveCount(0);
+  await expect(place.getByText(g.place.code, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Место пустое" }).click();
+  await expect(place.getByText("Отсканируйте метку места")).toBeVisible();
   await scanCode(page, g.place.label_code);
   await expect(place.getByText(g.place.code, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Место пустое" })).toBeVisible();
@@ -127,7 +134,16 @@ test("частичная: счёт вслепую, пересортица, «Н�
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // «Прервать» сохраняет посчитанное.
-  await page.getByRole("button", { name: "Прервать, продолжу позже" }).click();
+  await page.getByRole("button", { name: "Прервать и продолжить позже" }).click();
+  // 480: полную не начать, пока эта не закончена, — видно сразу, до PIN-кода, со ссылкой на неё.
+  await page.getByRole("button", { name: "Новая инвентаризация" }).first().click();
+  const fresh = page.getByRole("dialog", { name: "Новая инвентаризация" });
+  await expect(fresh.getByRole("button", { name: "Начать счёт" })).toBeVisible();
+  await fresh.getByRole("radio", { name: "Полная" }).click();
+  await expect(fresh.getByRole("alert")).toContainText("Не закончена инвентаризация №");
+  await expect(fresh.getByRole("button", { name: "Начать счёт" })).toHaveCount(0);
+  await expect(fresh.getByRole("button", { name: /^Открыть инвентаризацию № / })).toBeVisible();
+  await fresh.getByRole("button", { name: "Отмена" }).click();
   await page.getByRole("table", { name: "Инвентаризации" }).locator("tbody tr", { hasText: "Идёт счёт" }).first().locator("a.uk-rowlink").click();
   await page.getByRole("button", { name: "Место готово · 5 пар" }).click();
   await expect(page.getByRole("region", { name: "Места", exact: true }).getByRole("button", { name: new RegExp(`^${g.place.code}`) })).toContainText("готово · 5 пар");
@@ -222,20 +238,20 @@ test("полная: не завершается без всех мест, отм
   await openList(page);
   await start(page, "Полная");
   await expect(page.getByText("Продажи и возвраты в кассе заблокированы до проведения")).toBeVisible();
-  await page.getByRole("button", { name: /Отсканируйте свой бейдж/ }).click();
+  await page.getByRole("button", { name: "Сменить ответственного" }).click();
   // Неверный PIN-код — ошибка в окне, окно открыто.
-  const who = page.getByRole("dialog", { name: "Кто считает?" });
+  const who = page.getByRole("dialog", { name: "Ответственный за подсчёт" });
   await who.getByLabel("PIN-код").fill("0000");
   await who.getByRole("button", { name: "Подтвердить" }).click();
   await expect(who.getByRole("alert")).toContainText("Неверный PIN-код");
-  await pinOk(page, "Кто считает?");
+  await pinOk(page, "Ответственный за подсчёт");
   const tiles = page.getByRole("region", { name: "Места", exact: true });
   await tiles.getByRole("button", { name: /не начато/ }).first().click();
   await expect(tiles.getByRole("button", { name: /считаете сейчас/ })).toHaveCount(1);
   await page.getByRole("button", { name: "Место пустое" }).click();
   await expect(tiles.getByRole("button", { name: /готово · пусто/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Завершить счёт → сверка" })).toBeDisabled();
-  await expect(page.getByText(/^Полную нужно довести до конца: осталось мест — \d+$/)).toBeVisible();
+  await expect(page.getByText(/^Полная инвентаризация завершается после подсчёта всех мест\. Осталось мест: \d+$/)).toBeVisible();
 
   await docMenu(page, "Отменить счёт");
   await pinOk(page, "Отменить счёт?", "Отменить счёт");

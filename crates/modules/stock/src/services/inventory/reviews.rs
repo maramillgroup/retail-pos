@@ -100,7 +100,7 @@ pub async fn confirm(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppR
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     r::lock_store(&mut tx, store).await?;
     // Начатый счёт сравнивается с остатком на «Место готово»: решение посреди него списало бы товар второй раз.
-    if let Some((n, _)) = r::running(&mut tx, store, None).await?.first() {
+    if let Some((_, n, _)) = r::running(&mut tx, store, None).await?.first() {
         return Err(AppError::Conflict(i18n::t!(
             "inventory-review-running",
             n = contracts::numbering::text(*n)

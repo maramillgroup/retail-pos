@@ -65,8 +65,8 @@ pub async fn inventory_running(conn: &mut PgConnection, store: Uuid) -> AppResul
     let here = crate::repo::inventory::running(conn, store, None)
         .await?
         .into_iter()
-        .find(|(_, kind)| kind.as_deref() == Some("full"))
-        .map(|(n, _)| n);
+        .find(|(_, _, kind)| kind.as_deref() == Some("full"))
+        .map(|(_, n, _)| n);
     match here {
         Some(n) => Ok(Some(n)),
         None => module_core::links::full_elsewhere(conn, store).await,

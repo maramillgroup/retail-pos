@@ -33,7 +33,7 @@ export function StepNav({ items, current, onStep }: { items: StepItem[]; current
 export interface GuideStep {
   key: string;
   title: string;
-  /** Что сделать или что уже сделано: «Считает: Айгерим». */
+  /** Что сделать или что уже сделано: «Ответственный: Айгерим». */
   note: string;
   state: "done" | "active" | "later";
   onClick?: () => void;
@@ -106,6 +106,17 @@ export function CurrentPlace({ label, code, note, tools, children }: { label: st
       </div>
       {children}
     </section>
+  );
+}
+
+/** Единственный следующий шаг внутри раздела: что сделать, пояснение и кнопка для тех, у кого нет сканера. */
+export function NextStep({ title, note, children }: { title: string; note: string; children?: ReactNode }) {
+  return (
+    <div className="uk-nextstep">
+      <b>{title}</b>
+      <span className="uk-text-soft">{note}</span>
+      {children}
+    </div>
   );
 }
 

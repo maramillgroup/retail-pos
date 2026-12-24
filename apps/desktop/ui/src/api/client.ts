@@ -163,6 +163,7 @@ import type { InventoryAdd } from "./generated/InventoryAdd";
 import type { InventoryCurrent } from "./generated/InventoryCurrent";
 import type { InventoryDiff } from "./generated/InventoryDiff";
 import type { InventoryFilter } from "./generated/InventoryFilter";
+import type { InventoryBlock } from "./generated/InventoryBlock";
 import type { InventoryFound } from "./generated/InventoryFound";
 import type { InventoryLine } from "./generated/InventoryLine";
 import type { InventoryList } from "./generated/InventoryList";
@@ -309,6 +310,7 @@ export type {
   InventoryCurrent,
   InventoryDiff,
   InventoryFilter,
+  InventoryBlock,
   InventoryFound,
   InventoryLine,
   InventoryList,
@@ -720,6 +722,8 @@ export const api = {
     return request<InventoryList>("GET", `/stock/inventories${q ? `?${q}` : ""}`, { session });
   },
   inventory: (session: string, id: string) => request<InventoryView>("GET", `/stock/inventories/${id}`, { session }),
+  /** Что мешает начать счёт; `null` — ничего (замечание 480). */
+  inventoryBlock: (session: string, kind: string, except?: string) => request<InventoryBlock | null>("GET", `/stock/inventories/can-start?kind=${kind}${except ? `&except=${except}` : ""}`, { session }),
   startInventory: (session: string, body: InventoryStart) => request<InventoryView>("POST", "/stock/inventories", { session }, body),
   /** «Продолжить здесь» (ADR-0063): забрать документ, начатый на другом компьютере. */
   takeDocument: (session: string, id: string) => request<undefined>("POST", "/sync/local/take", { session }, { document_id: id }),

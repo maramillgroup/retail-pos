@@ -11,10 +11,10 @@ use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::inventory::{
-    DocLink, InventoryAdd, InventoryCurrent, InventoryDiff, InventoryFilter, InventoryFound, InventoryHandover,
-    InventoryLine, InventoryList, InventoryMoved, InventoryPlace, InventoryRecount, InventoryRegrade, InventoryRelease,
-    InventoryRestart, InventoryReview, InventoryRow, InventorySheetRow, InventoryStart, InventoryTurn, InventoryView,
-    PlaceRef,
+    DocLink, InventoryAdd, InventoryBlock, InventoryCurrent, InventoryDiff, InventoryFilter, InventoryFound,
+    InventoryHandover, InventoryLine, InventoryList, InventoryMoved, InventoryPlace, InventoryRecount,
+    InventoryRegrade, InventoryRelease, InventoryRestart, InventoryReview, InventoryRow, InventorySheetRow,
+    InventoryStart, InventoryTurn, InventoryView, PlaceRef,
 };
 use contracts::stock::{PersonRef, QtyByUnit};
 use module_core::audit::{Action, Confirmed};
@@ -632,34 +632,59 @@ fn review_view(
 }
 
 /// Полная идёт одна: пока она начата, другую начать нельзя, а она сама ждёт окончания частичных.
+async fn blocker(
+    conn: &mut PgConnection,
+    store: Uuid,
+    except: Option<Uuid>,
+    kind: &str,
+) -> AppResult<Option<InventoryBlock>> {
+    let running = r::running(conn, store, except).await?;
+    let block = |message: String, id: Uuid, number: i32| InventoryBlock {
+        message,
+        document: Some(DocLink { id, number }),
+    };
+    if let Some((id, n, _)) = running.iter().find(|(_, _, k)| k.as_deref() == Some("full")) {
+        let text = i18n::t!("inventory-full-running", n = contracts::numbering::text(*n));
+        return Ok(Some(block(text, *id, *n)));
+    }
+    if let Some(n) = links::full_elsewhere(conn, store).await? {
+        return Ok(Some(InventoryBlock {
+            message: i18n::t!("inventory-full-elsewhere", n = contracts::numbering::text(n)),
+            document: None,
+        }));
+    }
+    if let (Some((id, n, _)), "full") = (running.first(), kind) {
+        let text = i18n::t!("inventory-other-running", n = contracts::numbering::text(*n));
+        return Ok(Some(block(text, *id, *n)));
+    }
+    Ok(None)
+}
+
 async fn check_running(conn: &mut PgConnection, store: Uuid, except: Option<Uuid>, kind: &str) -> AppResult<()> {
     r::lock_store(conn, store).await?;
-    let running = r::running(conn, store, except).await?;
-    if let Some((n, _)) = running.iter().find(|(_, k)| k.as_deref() == Some("full")) {
-        return Err(AppError::Conflict(i18n::t!(
-            "inventory-full-running",
-            n = contracts::numbering::text(*n)
-        )));
-    }
-    if let Some(n) = links::full_elsewhere(conn, store).await? {
-        return Err(AppError::Conflict(i18n::t!(
-            "inventory-full-elsewhere",
-            n = contracts::numbering::text(n)
-        )));
-    }
-    if let Some(n) = links::full_elsewhere(conn, store).await? {
-        return Err(AppError::Conflict(i18n::t!("inventory-full-elsewhere", n = n)));
-    }
-    if let (Some((n, _)), "full") = (running.first(), kind) {
-        return Err(AppError::Conflict(i18n::t!(
-            "inventory-other-running",
-            n = contracts::numbering::text(*n)
-        )));
+    if let Some(b) = blocker(conn, store, except, kind).await? {
+        return Err(AppError::Conflict(b.message));
     }
     if spots(conn, store).await?.iter().all(|s| s.disabled) {
         return Err(AppError::Validation(i18n::tr("inventory-no-places").to_owned()));
     }
     Ok(())
+}
+
+/// Можно ли начать счёт сейчас: программа спрашивает до бейджа и PIN-кода (замечание 480). Сам запрет проверяется при
+/// начале ещё раз.
+pub async fn can_start(db: &Db, ctx: &Ctx, kind: &str, except: Option<Uuid>) -> AppResult<Option<InventoryBlock>> {
+    let store = ctx.device()?.store_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let found = match blocker(&mut tx, store, except, kind).await? {
+        None if kind == "full" && links::cut_off(&mut tx, store).await? => Some(InventoryBlock {
+            message: i18n::tr("inventory-offline-here").to_owned(),
+            document: None,
+        }),
+        found => found,
+    };
+    tx.commit().await?;
+    Ok(found)
 }
 
 /// Полную не начать, пока касса без связи: она не узнает, что продажи остановлены (ADR-0062). Владелец начинает и без
@@ -730,6 +755,7 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &InventoryStart) -> AppResult<Inv
     .await?;
     r::set_kind(&mut tx, id, &input.kind).await?;
     r::set_status(&mut tx, id, "counting", by).await?;
+    starter_counts(&mut tx, ctx, id, confirmed).await?;
     record(
         &mut tx,
         ctx,
@@ -760,6 +786,7 @@ pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart) -> Ap
         _ => None,
     };
     r::set_status(&mut tx, id, "counting", ctx.user()?).await?;
+    starter_counts(&mut tx, ctx, id, by).await?;
     note(
         &mut tx,
         ctx,
@@ -820,6 +847,16 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
     docs::delete(&mut tx, id).await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Кто начал счёт, тот на этом компьютере и считает: он только что подтвердил себя, второй раз не спрашивают
+/// (замечание 450). Нет права считать — ответственного за подсчёт выбирают отдельно.
+async fn starter_counts(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, by: Confirmed) -> AppResult<()> {
+    if !ctx.granted.has(Permission::StockInventoryCount) {
+        return Ok(());
+    }
+    let (user, device) = (ctx.user()?, ctx.device()?.device_id);
+    r::set_counter(conn, ctx.tenant_id, id, device, user, user, by.as_str(), now_micros()).await
 }
 
 /// Кто считает на этом компьютере: бейдж или PIN-код. Действует, пока в программе тот же сотрудник (замечание 471).

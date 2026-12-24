@@ -5,9 +5,9 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use contracts::Permission;
 use contracts::inventory::{
-    InventoryAdd, InventoryFilter, InventoryFound, InventoryList, InventoryPlaceInput, InventoryRecount,
-    InventoryRegrade, InventoryRelease, InventoryRestart, InventoryReviewConfirm, InventoryReviewList, InventoryScan,
-    InventorySheetRow, InventorySku, InventoryStart, InventoryView,
+    InventoryAdd, InventoryBlock, InventoryFilter, InventoryFound, InventoryList, InventoryPlaceInput,
+    InventoryRecount, InventoryRegrade, InventoryRelease, InventoryRestart, InventoryReviewConfirm,
+    InventoryReviewList, InventoryScan, InventorySheetRow, InventorySku, InventoryStart, InventoryView,
 };
 use contracts::stock::PostRequest;
 use platform::{Access, AppResult, AppState, Ctx, Routes};
@@ -24,6 +24,7 @@ pub fn add(r: Routes) -> Routes {
     r.get("/inventories", count, list)
         .post("/inventories", post, create)
         .get("/inventories/goods", count, goods)
+        .get("/inventories/can-start", post, can_start)
         .get("/inventories/{id}", count, view)
         .get("/inventories/{id}/sheet", count, sheet)
         .get("/inventories/{id}/act", post, act)
@@ -56,6 +57,20 @@ async fn create(State(a): State<AppState>, ctx: Ctx, Json(b): Json<InventoryStar
 
 async fn view(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> View {
     Ok(Json(s::view(&a.db, &ctx, id).await?))
+}
+
+#[derive(Deserialize)]
+struct StartQuery {
+    kind: String,
+    except: Option<Uuid>,
+}
+
+async fn can_start(
+    State(a): State<AppState>,
+    ctx: Ctx,
+    Query(q): Query<StartQuery>,
+) -> AppResult<Json<Option<InventoryBlock>>> {
+    Ok(Json(s::can_start(&a.db, &ctx, &q.kind, q.except).await?))
 }
 
 #[derive(Deserialize)]
