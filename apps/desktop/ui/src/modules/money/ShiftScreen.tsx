@@ -160,6 +160,7 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
       </DocSection>
       {share && (
         <PrintExport
+          doc="shift"
           session={session}
           storeName={storeName}
           title={title}

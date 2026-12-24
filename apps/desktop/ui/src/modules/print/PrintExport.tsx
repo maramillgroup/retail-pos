@@ -72,6 +72,8 @@ export interface PrintForm {
   mark?: string;
   /** Есть строки «Сдал / Принял» (если включены в настройках). */
   sign?: boolean;
+  /** Акт комиссии: текст акта; над заголовком — «Утверждаю», внизу — подписи комиссии. */
+  act?: string;
   /** Список: «напечатано …» под заголовком. */
   stamp?: boolean;
 }
@@ -127,6 +129,9 @@ const FORMS: [string, string, string] = trForms("labels.label_forms");
 const COLUMNS: [string, string, string] = trForms("print.column_forms");
 const PAGE_MARGIN: Record<string, string> = { normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" };
 
+/** «Страница 1 из 3» внизу листа — где система печати это умеет (Windows); macOS такое правило пропускает. */
+const pageNumbers = () => `@page { @bottom-right { content: ${tr("print.page_of", { page: '" counter(page) "', pages: '" counter(pages) "' }).replace(/^|$/g, '"')}; font-size: 9pt; } }`;
+
 /** Форма списка: таблица как на экране или выбранные строки. */
 export function listForm(f: { title: string; subtitle: string; selected: boolean; table: PrintTable; fileName: string; name?: string }): PrintForm {
   return {
@@ -152,6 +157,7 @@ export function PrintExport({
   card = false,
   labels,
   initial,
+  doc,
   auto = false,
   onError,
   onPrinted,
@@ -168,6 +174,8 @@ export function PrintExport({
   labels?: LabelSource;
   /** Открыть сразу на этикетках. */
   initial?: "labels";
+  /** Документ с несколькими формами: какая отмечена сразу — из «Настройки › Печать». */
+  doc?: "receipt" | "inventory" | "shift";
   /** Печатать этикетки сразу, без окна; нет принтера или бумага не та — окно откроется. */
   auto?: boolean;
   onError: (message: string) => void;
@@ -263,7 +271,7 @@ export function PrintExport({
     logo: set.logo,
     signatures: set.signatures && f.sign === true,
   });
-  const storeLine = [company?.tax_id ? tr("print.tax_id", { taxId: company.tax_id }) : "", company?.address ?? ""].filter(Boolean).join(" · ");
+  const storeLine = [company?.legal_name ?? "", company?.tax_id ? tr("print.tax_id", { taxId: company.tax_id }) : "", [company?.city, company?.address].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const today = dmy(todayIso());
 
   const sheets = (f: PrintForm, c: PrintChoice, max?: number) => {
@@ -285,6 +293,7 @@ export function PrintExport({
           summary={f.table.summary}
           official={f.official}
           mark={f.mark}
+          act={f.act}
           stamp={f.stamp}
           extra={card ? add.flatMap((p) => (p.table ? [{ title: p.title, head: p.table.head, rows: p.table.rows }] : [])) : undefined}
         />
@@ -438,6 +447,7 @@ export function PrintExport({
       return (
         <PrintArea className="uk-print-area--sheet">
           <style>{`@page { size: A4 ${s.orientation}; margin: ${PAGE_MARGIN[s.margins] ?? PAGE_MARGIN.normal}; }`}</style>
+          <style>{pageNumbers()}</style>
           {sheets(f, job)}
         </PrintArea>
       );
@@ -486,7 +496,7 @@ export function PrintExport({
         forms={options}
         parts={parts.map((p): PrintPartOption => ({ key: p.key, label: p.label, desc: p.desc, on: p.on, locked: p.locked }))}
         partsLabel={card ? tr("print.parts") : undefined}
-        initialForm={initial}
+        initialForm={initial ?? (doc && set.a4_forms[doc])}
         options={(c) =>
           c.form !== LABELS || !labels || labels.kind === "badges" ? null : (
             <>

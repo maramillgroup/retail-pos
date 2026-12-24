@@ -5,14 +5,14 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use contracts::Permission;
 use contracts::api::{
-    FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings, SupportInfo, SupportLogInput,
-    UserPref, UserPrefInput,
+    CompanyDetails, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings, SupportInfo,
+    SupportLogInput, UserPref, UserPrefInput,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
 use crate::audit::{self, Action, Confirmed};
-use crate::{files, prefs, settings, support};
+use crate::{details, files, prefs, settings, support};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -56,6 +56,16 @@ pub fn routes() -> Routes {
             "/company",
             Access::Permission(Permission::SettingsCompany),
             save_company,
+        )
+        .get(
+            "/company/details",
+            Access::Permission(Permission::SettingsCompany),
+            get_details,
+        )
+        .post(
+            "/company/details",
+            Access::Permission(Permission::SettingsCompany),
+            save_details,
         )
 }
 
@@ -104,6 +114,18 @@ async fn support_info() -> Json<SupportInfo> {
 async fn support_log(State(s): State<AppState>, ctx: Ctx, Json(input): Json<SupportLogInput>) -> AppResult<StatusCode> {
     support::save_log(&s.db, &ctx, &input).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn get_details(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<CompanyDetails>> {
+    Ok(Json(details::get(&s.db, &ctx).await?))
+}
+
+async fn save_details(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<CompanyDetails>,
+) -> AppResult<Json<CompanyDetails>> {
+    Ok(Json(details::save(&s.db, &ctx, &b).await?))
 }
 
 async fn list_prefs(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<UserPref>>> {

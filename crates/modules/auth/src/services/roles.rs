@@ -73,6 +73,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     let grants = repo::role_grants_full(&mut tx, role_id).await?;
+    let confirms = super::security::switched(&mut tx).await?;
     tx.commit().await?;
     let editable = head.code != RoleCode::Owner.as_str();
     Ok(contracts::api::RoleDetail {
@@ -90,7 +91,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                     section: d.section().to_owned(),
                     title: d.title().to_owned(),
                     granted: g.is_some(),
-                    require_pin: g.is_some_and(|(_, _, p)| *p),
+                    require_pin: g.is_some_and(|(_, _, p)| confirms.get(d.permission.code()).copied().unwrap_or(*p)),
                     scoped: d.scoped(),
                     scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
                 }

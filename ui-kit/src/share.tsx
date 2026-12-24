@@ -120,11 +120,12 @@ export function PrintExportDialog({
   const [c, setC] = useState<PrintChoice>(() => ({
     output: "print",
     file: "pdf",
-    form: (usable.find((f) => f.key === initialForm) ?? usable[0] ?? forms[0])?.key ?? "",
+    // Пусто — форму ещё не выбирали: действует форма по умолчанию, она может прийти с настройками позже окна.
+    form: "",
     parts: (parts ?? []).filter((p) => p.on || p.locked).map((p) => p.key),
   }));
   const set = (p: Partial<PrintChoice>) => setC((x) => ({ ...x, ...p }));
-  const form = forms.find((f) => f.key === c.form) ?? forms[0];
+  const form = forms.find((f) => f.key === c.form) ?? usable.find((f) => f.key === initialForm) ?? usable[0] ?? forms[0];
   const sheet = form?.kind === "sheet";
   // Печать — всегда лист; Excel — только файлом и только у таблиц.
   const output = form?.printOnly ? "print" : c.output;
@@ -341,6 +342,7 @@ export function ShareSheet({
   mark,
   summary,
   stamp,
+  act,
 }: {
   settings: SheetSettings;
   storeName: string;
@@ -364,6 +366,8 @@ export function ShareSheet({
   summary?: string;
   /** Отметка рядом с заголовком: «Черновик». */
   mark?: string;
+  /** Акт комиссии: «Утверждаю» над заголовком, текст акта, вместо «Сдал / Принял» — подписи комиссии. */
+  act?: string;
   /** Печать списка: «… · напечатано 18.12.2026, 13:12» под заголовком вместо даты внизу (замечание 120 к b1.6). */
   stamp?: boolean;
 }) {
@@ -389,11 +393,19 @@ export function ShareSheet({
         </div>
       )}
       {official && <div className="uk-a4__official">{official}</div>}
+      {act && (
+        <div className="uk-a4__approve">
+          <b>{tr("kit.approve")}</b>
+          <span>{tr("kit.approve_sign")}</span>
+          <span>{tr("kit.approve_date")}</span>
+        </div>
+      )}
       <h3>
         {title}
         {mark && <span className="uk-a4__mark">{mark}</span>}
       </h3>
       <div className="uk-a4__sub">{stamp ? tr("kit.printed_at", { subtitle, toISOString: formatDateTime(new Date().toISOString()) }) : subtitle}</div>
+      {act && <p className="uk-a4__act">{act}</p>}
       {photos ? (
         <div className="uk-a4__photos">
           {photos.map((p, i) => (
@@ -461,8 +473,18 @@ export function ShareSheet({
       ))}
       {settings.signatures && (
         <div className="uk-a4__sign">
-          <span>{tr("kit.handed_over")}</span>
-          <span>{tr("kit.accepted")}</span>
+          {act ? (
+            <>
+              <span>{tr("kit.commission_head")}</span>
+              <span>{tr("kit.commission_member")}</span>
+              <span>{tr("kit.commission_member")}</span>
+            </>
+          ) : (
+            <>
+              <span>{tr("kit.handed_over")}</span>
+              <span>{tr("kit.accepted")}</span>
+            </>
+          )}
         </div>
       )}
       {/* Дата и время печати — видно на бумаге (замечание 99 к b1.6). */}

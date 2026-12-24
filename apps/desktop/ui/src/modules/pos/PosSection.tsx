@@ -101,6 +101,7 @@ import { setHashQuietly } from "../../app/nav";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { tr, trForms } from "../../i18n";
+import { PosActionConfirm, useNeedsPin } from "../../app/security";
 
 /**
  * Касса — строго по макету RMK, кассовый размер (ТЗ §9.1; ADR-0038, ADR-0041): открытие смены → продажа (скан или поиск
@@ -136,6 +137,7 @@ type Modal =
   | { kind: "start" }
   | { kind: "discount"; sku: string }
   | { kind: "promo" }
+  | { kind: "remove"; sku: string }
   | { kind: "nostock" }
   | { kind: "return"; check: CheckView }
   | { kind: "find" }
@@ -320,6 +322,8 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
   const [error, setError] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const pin = useNeedsPin("shift");
+  const [start, setStart] = useState<number | null>(null);
   const today = cap(new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
   const open = async (zero: boolean) => {
     const empty = cash.trim() === "";
@@ -327,8 +331,9 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
     const v = empty ? 0 : parseMoneyField(cash, rules);
     if (v === null) return setError(tr("pos.enter_till_cash"));
     setAsk(false);
-    setBusy(true);
     setError(null);
+    if (pin) return setStart(v);
+    setBusy(true);
     try {
       onOpened(await api.openShift(env.session, v, crew.map((c) => c.by)));
     } catch (e) {
@@ -337,9 +342,18 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
       setBusy(false);
     }
   };
-  useEnter(() => void open(false), !ask);
+  useEnter(() => void open(false), !ask && start === null);
   return (
     <div className="uk-rmk" data-mode="sale">
+      {start !== null && (
+        <PosConfirm
+          title={tr("pos.shift_opening")}
+          text={tr("pos.start_cash_sum", { sum: formatMoney(start) })}
+          okLabel={tr("pos.open_shift")}
+          onConfirm={async (by) => onOpened(await api.openShift(env.session, start, crew.map((c) => c.by), confirmation(by)))}
+          onClose={() => setStart(null)}
+        />
+      )}
       <PosModal
         title={tr("pos.shift_opening")}
         center
@@ -663,6 +677,8 @@ function Sale({
     setCheckId(crypto.randomUUID());
   };
   const refresh = async () => setPos(await api.posState(env.session));
+  const askRemove = useNeedsPin("remove_line");
+  const drop = (sku: string) => setLines((ls) => ls.filter((x) => x.sku_id !== sku));
   // Идёт полная инвентаризация — продажи и возвраты остановлены (ADR-0052): касса сама видит начало и конец. Возврат к продаже
   // не ждёт перезахода в кассу.
   const stopped = pos.inventory;
@@ -886,7 +902,7 @@ function Sale({
               lines={cart}
               onDec={(sku) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}
               onInc={(sku) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: x.qty + 1 } : x)))}
-              onRemove={(sku) => setLines((ls) => ls.filter((x) => x.sku_id !== sku))}
+              onRemove={(sku) => (askRemove ? setModal({ kind: "remove", sku }) : drop(sku))}
               onDisc={can("pos.discount.manual") ? (sku) => setModal({ kind: "discount", sku }) : undefined}
             />
           </>
@@ -1038,6 +1054,20 @@ function Sale({
           onClose={() => setModal(null)}
         />
       )}
+      {modal?.kind === "remove" && (
+        <PosConfirm
+          title={tr("pos.remove_line_question")}
+          text={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
+          okLabel={tr("kit.remove")}
+          tone="close"
+          onConfirm={async (by) => {
+            await api.removeLine(env.session, { check_id: checkId, sku_id: modal.sku, qty: lines.find((x) => x.sku_id === modal.sku)?.qty ?? 0, confirmation: confirmation(by) });
+            drop(modal.sku);
+            setModal(null);
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
       {modal?.kind === "discount" && (
         <DiscountDialog
           env={env}
@@ -1146,7 +1176,12 @@ function Sale({
           }}
         />
       )}
-      {modal?.kind === "close" && <CloseDialog env={env} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => void refresh()} />}
+      {modal?.kind === "close" && <CloseDialog env={env} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => {
+            // Смена закрыта — программа ждёт следующего сотрудника («PIN и защита», ADR-0068).
+            if (env.me.security.lock_after_shift) env.onLock(tr("pos.locked_after_shift"));
+            else void refresh();
+          }}
+        />}
       {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onClose={() => setModal(null)} />}
       {modal?.kind === "start" && (
         <StartDialog
@@ -1398,6 +1433,8 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       </div>
       <PrintArea className="uk-print-area--receipt">
         <CheckTape check={check} store={env.me.store_name} look={look} fiscal={fiscal} />
+        {/* Возврат: вторая лента — для магазина («Настройки › Печать», ТЗ 10.3). */}
+        {ret && look?.settings.return_copy && <CheckTape check={check} store={env.me.store_name} look={look} copy fiscal={fiscal} />}
       </PrintArea>
     </PosModal>
   );
@@ -1488,20 +1525,28 @@ function DiscountDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, how]);
+  const pin = useNeedsPin("discount");
+  // Без подтверждения PIN-кодом скидка применяется сразу («PIN и защита», ADR-0068).
+  const apply = (v: number) => {
+    if (pin) return setAsk(true);
+    void onApply(v, { by: "pin", pin: "", user_id: null }).catch((e: unknown) => setErr(errText(env, e, tr("pos.discount_invalid")) ?? null));
+  };
   useEffect(() => {
     if (!wait || amount === null) return;
     setWait(false);
-    if (amount > 0) setAsk(true);
+    if (amount > 0) apply(amount);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wait, amount]);
   const next = () => {
     if (amount === null && !err && parsed()) return setWait(true);
     if (amount === null || amount <= 0) return setErr(err ?? (how === "sum" ? tr("pos.enter_discount_sum") : tr("pos.enter_discount_percent")));
-    setAsk(true);
+    apply(amount);
   };
   useEnter(next, !ask);
   if (ask && amount !== null)
     return (
-      <PosConfirm
+      <PosActionConfirm
+        group="discount"
         title={tr("pos.manual_discount")}
         text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
         okLabel={tr("pos.apply")}
@@ -1861,7 +1906,8 @@ function ReturnDialog({
   useEnter(next, !ask);
   if (ask)
     return (
-      <PosConfirm
+      <PosActionConfirm
+        group="return"
         title={tr("pos.return_sum", { sum: formatMoney(sum), how }).trim()}
         text={[tr("pos.return_confirm", { check: noText(check.number) }), splitText].filter(Boolean).join(" ")}
         okLabel={tr("pos.do_return")}
@@ -1981,7 +2027,8 @@ function CashDialog({
   useEnter(next, !ask);
   if (ask && v !== null)
     return (
-      <PosConfirm
+      <PosActionConfirm
+        group="cash"
         title={kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
         onConfirm={async (by) => {
@@ -2086,6 +2133,8 @@ function CloseDialog({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [ask, setAsk] = useState<"" | "z" | "held">("");
   const [done, setDone] = useState<ShiftReport | null>(null);
+  const pin = useNeedsPin("shift");
+  const [sign, setSign] = useState(false);
   const countedT = counted.trim() ? parseMoneyField(counted, rules) : null;
   const zT = zSum.trim() ? parseMoneyField(zSum, rules) : null;
   useEffect(() => {
@@ -2124,9 +2173,9 @@ function CloseDialog({
     setErrs(e);
     return Object.keys(e).length === 0;
   };
-  const close = async () => {
-    try {
-      const r = await api.closeShift(env.session, {
+  const send = async (by: Confirmation | null) =>
+    setDone(
+      await api.closeShift(env.session, {
         cash_counted: countedT ?? 0,
         // Размен на завтра не ввели — в кассе остаётся всё посчитанное, оно и размен новой смены (замечание 354).
         cash_next: nextT ?? countedT ?? 0,
@@ -2135,8 +2184,13 @@ function CloseDialog({
         z_sum: zT,
         z_number: zNo.trim() || null,
         drop_held: true,
-      });
-      setDone(r);
+        confirmation: by,
+      }),
+    );
+  const close = async () => {
+    if (pin) return setSign(true);
+    try {
+      await send(null);
     } catch (e) {
       setAsk("");
       setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
@@ -2148,7 +2202,21 @@ function CloseDialog({
     if ((from === "" || from === "z") && rep && rep.held > 0) return setAsk("held");
     void close();
   };
-  useEnter(() => (done ? onClosed() : go("")), ask === "");
+  useEnter(() => (done ? onClosed() : go("")), ask === "" && !sign);
+  if (sign && !done)
+    return (
+      <PosConfirm
+        title={tr("pos.shift_closing")}
+        text={tr("pos.counted_sum", { sum: formatMoney(countedT ?? 0) })}
+        okLabel={tr("pos.close_shift")}
+        tone="close"
+        onConfirm={(by) => send(confirmation(by))}
+        onClose={() => {
+          setAsk("");
+          setSign(false);
+        }}
+      />
+    );
   if (done)
     return (
       <PosModal view title={tr("pos.shift_closed_no", { shift: noText(done.shift.number) })} width={560} onClose={onClosed}>
