@@ -180,7 +180,7 @@ export function PosSection(env: PosEnv) {
     setError(null);
     try {
       // Чек, отложенный при выходе или блокировке, — уже в «Отложенных» (замечания 431, 432).
-      // Смена не открыта — отложить некуда: чек ждёт открытия (ADR-0059).
+      // Смена не открыта — отложить некуда: чек ждёт открытия (ADR-0061).
       const wait = hasHeld();
       const now = await api.posState(env.session);
       if (now.shift && wait) {
@@ -472,7 +472,7 @@ function Sale({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [env.session],
   );
-  // Программу могут закрыть в любой момент — набранное хранится на компьютере (вопрос 118, ADR-0059).
+  // Программу могут закрыть в любой момент — набранное хранится на компьютере (вопрос 118, ADR-0061).
   useEffect(() => {
     keepDraft(env.me.user_id, draft.current);
   }, [lines, seller, checkId, env.me.user_id]);

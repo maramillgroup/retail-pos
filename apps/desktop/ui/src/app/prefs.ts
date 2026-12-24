@@ -22,7 +22,7 @@ const RECEIPT_TAPE_KEY = "retail.receipt_tape";
 /** Принтер этикеток и бумага в нём — этого компьютера (ADR-0049). */
 const LABEL_PRINTER_KEY = "retail.label_printer";
 const LABEL_PAPER_KEY = "retail.label_paper";
-/** Набранный в кассе чек: программу закрыли — после открытия он уходит в «Отложенные» (ADR-0059). */
+/** Набранный в кассе чек: программу закрыли — после открытия он уходит в «Отложенные» (ADR-0061). */
 const POS_DRAFT_KEY = "retail.pos_draft";
 export type AfterPay = "print" | "none" | "ask";
 

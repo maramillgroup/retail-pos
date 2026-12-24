@@ -859,7 +859,7 @@ async fn approvals_held_check_and_cashier_on_shift() {
     );
     let hold = post(&app, &owner, "/api/v1/pos/checks", check(c, sku38, 1, 0, true)).await;
     assert_eq!(hold.status, StatusCode::OK, "{:?}", hold.body);
-    // 118 (ADR-0059): программу закрыли с набранным чеком — откладывает вошедший следующим, а имя и время — набравшего.
+    // 118 (ADR-0061): программу закрыли с набранным чеком — откладывает вошедший следующим, а имя и время — набравшего.
     // Неизвестный сотрудник и время из будущего — вошедший и сейчас.
     let mut late = check(c, sku38, 1, 0, true);
     late["typed_by"] = json!(sel.user_id);
