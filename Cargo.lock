@@ -1516,6 +1516,7 @@ dependencies = [
  "contracts",
  "i18n",
  "module-auth",
+ "module-core",
  "platform",
  "reqwest",
  "serde",

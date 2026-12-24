@@ -8,7 +8,10 @@ use std::time::Duration;
 
 use axum::extract::State;
 use axum::{Extension, Json, Router};
-use contracts::sync::{BootstrapInput, LocalStatus, OfflineTest, PushInput, PushResult, Snapshot, SyncRow};
+use contracts::sync::{
+    BootstrapInput, LocalStatus, OfflineTest, Presence, PresenceInput, PushInput, PushResult, Snapshot, SyncRow,
+};
+use module_core::links;
 use platform::http::{BoxFuture, DEVICE_HEADER};
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde_json::Value;
@@ -29,6 +32,8 @@ pub trait Upstream: Send + Sync {
     fn push<'a>(&'a self, batch: &'a PushInput) -> BoxFuture<'a, AppResult<PushResult>>;
     /// Проверка связи, когда отправлять нечего.
     fn ping(&self) -> BoxFuture<'_, AppResult<()>>;
+    /// Сообщить о себе и узнать о других компьютерах магазина (ADR-0062).
+    fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>>;
 }
 
 /// Сервер учёта по HTTP: адрес (`https://…`) и токен этого компьютера.
@@ -102,6 +107,14 @@ impl Upstream for HttpUpstream {
                 tracing::warn!(error = %e, "sync: вид сервера не записан");
             }
             Ok(())
+        })
+    }
+    fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>> {
+        Box::pin(async move {
+            let r = self
+                .send(self.client.post(format!("{}/api/v1/sync/presence", self.base)).json(me))
+                .await?;
+            r.json().await.map_err(|e| AppError::Internal(e.to_string()))
         })
     }
 }
@@ -334,6 +347,65 @@ pub async fn push_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     }
 }
 
+/// Обмен о себе и других компьютерах магазина (ADR-0062): ПК узнаёт, где идёт полная инвентаризация и какие кассы
+/// пропали. Связи нет — последнее известное остаётся: касса, узнавшая об остановке, не продаёт и без связи.
+pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
+    let Some(me) = sqlx::query(
+        "SELECT s.device_id, s.tenant_id, d.store_id, d.name,
+                EXISTS (SELECT FROM shifts x WHERE x.device_id = s.device_id AND x.closed_at IS NULL) AS shift_open,
+                (SELECT max(coalesce(x.number, 0)) FROM documents x
+                 WHERE x.store_id = d.store_id AND x.doc_type = 'inventory' AND x.inventory_kind = 'full'
+                   AND x.status IN ('counting', 'review')) AS full_number
+         FROM sync_state s JOIN devices d ON d.id = s.device_id WHERE s.id = 1",
+    )
+    .fetch_optional(owner)
+    .await?
+    else {
+        return Ok(());
+    };
+    let input = PresenceInput {
+        shift_open: me.get("shift_open"),
+        full_number: me.get("full_number"),
+    };
+    let others = up.presence(&input).await?;
+    let (tenant_id, store_id): (Uuid, Uuid) = (me.get("tenant_id"), me.get("store_id"));
+    let name: String = me.get("name");
+    let mut tx = owner.begin().await?;
+    sqlx::query("DELETE FROM device_links").execute(&mut *tx).await?;
+    links::save(
+        &mut tx,
+        &links::Link {
+            device_id: me.get("device_id"),
+            tenant_id,
+            store_id,
+            name: &name,
+            own: true,
+            silent_secs: 0.0,
+            shift_open: input.shift_open,
+            full_number: None,
+        },
+    )
+    .await?;
+    for o in &others {
+        links::save(
+            &mut tx,
+            &links::Link {
+                device_id: o.device_id,
+                tenant_id,
+                store_id,
+                name: &o.name,
+                own: false,
+                silent_secs: o.silent_secs,
+                shift_open: o.shift_open,
+                full_number: o.full_number,
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
     let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
         .fetch_one(owner)
@@ -407,6 +479,10 @@ pub fn spawn_pusher(owner: PgPool, net: Net) {
             match push_all(&owner, &up).await {
                 Ok(_) => {
                     pause = Duration::from_secs(1);
+                    // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
+                    if let Err(e) = presence_once(&owner, &up).await {
+                        tracing::debug!(error = %e, "sync: состояние компьютеров не получено");
+                    }
                     net.wait(&mut seen, Duration::from_secs(3)).await;
                 }
                 Err(e) => {
