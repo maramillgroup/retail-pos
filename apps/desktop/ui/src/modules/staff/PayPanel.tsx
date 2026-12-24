@@ -114,6 +114,7 @@ export function PayPanel({ session, rows, user, month, current, onSaved, onClose
       </PanelRow>
       {ask && (
         <ConfirmDialog
+          anyone={pay && f.method === "cash"}
           title={tr("pay.confirm_question", { action: KINDS.find(([k]) => k === kind)?.[1] ?? "", sum: formatMoney(amount ?? 0) })}
           text={row?.name}
           okLabel={pay ? tr("pay.pay") : tr("kit.save")}
