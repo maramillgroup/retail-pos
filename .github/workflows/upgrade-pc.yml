@@ -1,0 +1,51 @@
+name: Обновление с b1.15 на настоящих серверах
+
+on:
+  push:
+    branches: ["proof/b116-upgrade"]
+
+concurrency:
+  group: upgrade-pc
+  cancel-in-progress: true
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MIGRATE_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/retail_up
+      DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_up
+      RETAIL_SESSION_SECRET: up-secret-up-secret-up-secret-up-secret
+      RETAIL_BIND: 127.0.0.1:8080
+      RETAIL_DEV_SERVER: "1"
+      RUST_LOG: warn
+      SQLX_OFFLINE: "true"
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/postgres
+      - name: База и роли
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -v owner_password=owner -v app_password=app -f infra/db/roles.sql
+          psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE retail_up OWNER retail_owner"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Сервер b1.15 и новый
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/up"
+          git worktree add ../old 7bca17ef
+          (cd ../old && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build -p retail-server --features local)
+          cp target/debug/retail-server "$RUNNER_TEMP/bin/old"
+          find crates apps/server -name '*.rs' -exec touch {} +
+          cargo build -p retail-server --features local
+          cp target/debug/retail-server "$RUNNER_TEMP/bin/new"
+          cmp "$RUNNER_TEMP/bin/old" "$RUNNER_TEMP/bin/new" && exit 1 || true
+      - name: Сценарий
+        run: python3 infra/ci/upgrade_pc.py "$RUNNER_TEMP/bin/old" "$RUNNER_TEMP/bin/new" "$RUNNER_TEMP/up"
+      - name: Журналы
+        if: failure()
+        run: for f in "$RUNNER_TEMP"/up/central.log "$RUNNER_TEMP"/up/*/log; do echo "== $f"; grep -vi 'info' "$f" | tail -25; done
