@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
+import { closeShift, finishShift, menuCloseShift, pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -43,8 +43,7 @@ test.afterEach(async ({ page }, info) => {
 async function openShift(page: Page) {
   await go(page, "#/pos");
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
-  await dlg.getByLabel("Бейдж или PIN").fill(seed.users["Татьяна"].badge);
-  await dlg.getByLabel("Бейдж или PIN").press("Enter");
+  await scanCode(page, seed.users["Татьяна"].badge);
   await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
   await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
   await dlg.getByRole("button", { name: "Открыть смену" }).click();
@@ -240,9 +239,8 @@ test("429: не на смене — касса предлагает «Начат
   // «Оплатить» — окно «Начать работу»; чужой бейдж не подходит, свой PIN-код — на смене.
   await page.getByRole("button", { name: /^Оплатить / }).click();
   const start = page.getByRole("dialog", { name: "Начать работу" });
-  const field = start.getByLabel("Бейдж или PIN");
-  await field.fill(seed.users["Татьяна"].badge);
-  await start.getByRole("button", { name: "Начать работу" }).click();
+  const field = start.getByLabel("PIN-код");
+  await scanCode(page, seed.users["Татьяна"].badge);
   await expect(start.getByRole("alert")).toContainText("бейдж другого сотрудника");
   // Заново вошли в кассу — предложение сразу.
   await page.keyboard.press("Escape");
@@ -255,6 +253,27 @@ test("429: не на смене — касса предлагает «Начат
   // Набранный до этого чек — в «Отложенных».
   await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
   await closeShift(page);
+});
+
+test("447: PIN-код в окнах смены — те же кружки: сотрудник из списка, Enter, ошибка в окне", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/pos");
+  const dlg = page.getByRole("dialog", { name: "Открытие смены" });
+  const pin = dlg.getByLabel("PIN-код");
+  await dlg.getByRole("button", { name: "Начать работу" }).click();
+  await expect(dlg.getByRole("alert")).toHaveText("Выберите сотрудника");
+  await pick(page, "Сотрудник", "Татьяна — Продавец");
+  await expect(pin).toBeFocused();
+  // Enter в поле PIN-кода не открывает смену: код короткий — ошибка здесь же.
+  await pin.fill("12");
+  await pin.press("Enter");
+  await expect(dlg.getByRole("alert")).toHaveText("Введите PIN-код из 4 цифр или отсканируйте бейдж");
+  await expect(dlg).toBeVisible();
+  // Бейдж — сразу, и сотрудника больше нет в списке.
+  await scanCode(page, seed.users["Татьяна"].badge);
+  await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
+  await dlg.getByRole("button", { name: "Сотрудник", exact: true }).click();
+  await expect(page.getByRole("listbox", { name: "Сотрудник" }).getByRole("option", { name: /Татьяна/ })).toHaveCount(0);
 });
 
 /** Способ оплаты — «Карта», чек проведён; окно «Чек проведён» остаётся открытым. */
