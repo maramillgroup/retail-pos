@@ -50,6 +50,8 @@ async function openShift(page: Page) {
   await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
   await dlg.getByRole("button", { name: "Открыть смену" }).click();
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  // Курсор в поле скана ставит сама касса: с этого места она слушает и клавиши F.
+  await expect(page.getByLabel("Сканер или поиск товара")).toBeFocused();
 }
 
 async function addFound(page: Page, text = "Сапоги") {
