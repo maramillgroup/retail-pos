@@ -155,7 +155,7 @@ async fn local_pool(local: &TestDb) -> Db {
         .unwrap();
     let opts = base.database(&db_name).options([("retail.node", "local")]);
     let pool = PgPoolOptions::new()
-        .max_connections(5)
+        .max_connections(3)
         .connect_with(opts)
         .await
         .unwrap();
@@ -1866,9 +1866,12 @@ async fn orders_on_two_computers() {
 /// Компьютеры разбирают свои события — как в программе, раз в секунду.
 async fn work(pcs: &[&Pc]) {
     for pc in pcs {
-        module_core::outbox::run_once(&local_pool(&pc.db).await, &retail_server::outbox_handlers(), 100)
+        // Соединения закрываем сразу: у сервера базы их предел, а компьютеров в тестах много.
+        let db = local_pool(&pc.db).await;
+        module_core::outbox::run_once(&db, &retail_server::outbox_handlers(), 100)
             .await
             .unwrap();
+        db.pool().close().await;
     }
 }
 

@@ -13,6 +13,7 @@ use platform::files::FileStore;
 use platform::session::SessionKeys;
 use platform::{Db, migrate};
 use serde_json::Value;
+use sqlx::postgres::PgPoolOptions;
 use sqlx::{Connection, PgConnection, PgPool};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -43,11 +44,16 @@ impl TestDb {
             .await
             .expect("create database");
         admin.close().await.ok();
-        let owner = PgPool::connect(&with_db(&owner_url, &name)).await.expect("owner pool");
+        // Баз в одном тесте до четырёх, тесты идут параллельно, а соединений у сервера базы сто на всех.
+        let owner = PgPoolOptions::new()
+            .max_connections(3)
+            .connect(&with_db(&owner_url, &name))
+            .await
+            .expect("owner pool");
         migrate::run_all(&owner, &retail_server::migrations())
             .await
             .expect("миграции");
-        let db = Db::connect(&with_db(&app_url, &name)).await.expect("app pool");
+        let db = Db::connect_with(&with_db(&app_url, &name), 3).await.expect("app pool");
         TestDb {
             owner,
             db,
