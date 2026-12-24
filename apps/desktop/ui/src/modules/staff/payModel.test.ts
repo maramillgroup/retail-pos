@@ -47,8 +47,8 @@ test("табель: число дней, выходные, будущие дни
     shifts: 1,
     minutes: 570,
     days: [
-      { date: "2026-02-02", kind: "work", minutes: 570, open: false, corrected: true },
-      { date: "2026-02-03", kind: "sick", minutes: 0, open: false, corrected: true },
+      { date: "2026-02-02", kind: "work", minutes: 570, open: false, corrected: true, check: false },
+      { date: "2026-02-03", kind: "sick", minutes: 0, open: false, corrected: true, check: false },
     ],
   } as unknown as TimesheetRow;
   const g = gridRow(row, days);

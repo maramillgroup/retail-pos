@@ -1207,7 +1207,7 @@ function PosDemo() {
           <PosRow label="наличными" value="55 000 ₸" />
           <PosRow label="возвраты" value="0 ₸" />
           <PosRow label="Должно быть в кассе" value="75 000 ₸" strong />
-          <PosField label="Посчитайте наличные в кассе" strong placeholder="сколько по факту" />
+          <PosField label="Посчитайте наличные в кассе" strong placeholder="фактическая сумма" />
           <PosRow label="Расхождение" value="−500 ₸ недостача" strong />
           <PosField label="Оставить на размен на завтра" strong size={48} defaultValue="20 000" />
           <PosField label="Z-отчёт внешней кассы: сумма" strong size={48} />

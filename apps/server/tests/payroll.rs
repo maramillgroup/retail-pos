@@ -234,6 +234,49 @@ fn totals(row: &Value) -> [i64; 3] {
 
 const ENTRIES: &str = "/api/v1/staff/payroll/entries";
 
+/// Замечание 497: забытая смена — 70,5 часа в одном дне. Программа просит проверить, часы сама не меняет; исправили
+/// время — вопрос снят. Обычные дни не отмечены.
+#[tokio::test]
+async fn forgotten_shift_asks_to_check_hours() {
+    let x = Shop::new().await;
+    x.seller_month().await;
+    let (m, seller) = (x.last_month(), x.user(RoleCode::Seller));
+    x.ok(
+        &format!("/api/v1/staff/employees/{seller}/schemes"),
+        json!({ "id": Uuid::now_v7(), "valid_from": m, "hour_rate": 100_000, "percent_base": "own", "goods_categories": [] }),
+    )
+    .await;
+    assert_eq!(x.sheet(m).await["can_close_check"], 0);
+    let t = month(m);
+    x.sql(&format!(
+        "UPDATE shift_staff SET ended_at = started_at + interval '70 hours 30 minutes'
+         WHERE user_id = '{seller}' AND started_at::date = '{t}-04'"
+    ))
+    .await;
+    let day = m.with_day(4).unwrap();
+    let sheet = x.sheet(m).await;
+    assert_eq!(sheet["can_close_check"], 1);
+    let row = x.row(m).await;
+    let at = |row: &Value, n: u32| find(&row["days"], "date", &m.with_day(n).unwrap().to_string());
+    assert_eq!(
+        (&at(&row, 4)["check"], &at(&row, 4)["minutes"]),
+        (&json!(true), &json!(4_230))
+    );
+    assert_eq!(at(&row, 3)["check"], false);
+    let path = format!("/api/v1/staff/timesheet/{seller}/{day}");
+    let to = x.get(&path).await.body["marks"][0]["to"].clone();
+    assert_eq!(to, json!(m.with_day(7).unwrap().format("%d.%m.%Y 08:30").to_string()));
+    let fix = json!({ "fix": { "kind": "work", "from": "10:00", "to": "19:30", "reason": "смену не закрыли" }, "confirmation": pin(PIN) });
+    x.ok(&path, fix).await;
+    let row = x.row(m).await;
+    assert_eq!(
+        (&at(&row, 4)["check"], &at(&row, 4)["minutes"]),
+        (&json!(false), &json!(570))
+    );
+    assert_eq!(x.sheet(m).await["can_close_check"], 0);
+    x.t.drop().await;
+}
+
 /// Схема → табель → премия и удержание → выплата расходом → долг на следующий месяц → закрытие и открытие.
 /// 2 смены × 5 000 + 3 % с 48 000 (72 000 минус возврат 24 000) + 10 000 за план 40 000 = 21 440 ₸.
 #[tokio::test]

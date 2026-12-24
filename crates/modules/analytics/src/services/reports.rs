@@ -68,7 +68,7 @@ fn with_other(mut rows: Vec<(String, i64)>) -> Vec<(String, i64)> {
     rows
 }
 
-fn heat(cells: &[(i32, i32, i64)]) -> Heat {
+fn heat(cells: &[(i32, i32, i64)], dates: &[(i32, i64)]) -> Heat {
     let lo = cells.iter().map(|c| c.1).min().unwrap_or(10).min(10);
     let hi = cells.iter().map(|c| c.1).max().unwrap_or(20).max(20);
     let hours: Vec<i32> = (lo..=hi).collect();
@@ -81,8 +81,15 @@ fn heat(cells: &[(i32, i32, i64)]) -> Heat {
         })
         .collect();
     let max = grid.iter().flatten().copied().max().unwrap_or(0);
-    // По паре чеков о часах пик говорить рано.
-    let peak = if max >= 3 { rules::peak(&grid) } else { None };
+    // Совет — только когда продаж достаточно (замечание 495, ADR-0071 п. 200а).
+    let total: i64 = grid.iter().flatten().sum();
+    let sold = |x: usize| grid.iter().any(|d| d.get(x).is_some_and(|v| *v > 0));
+    let open = (0..hours.len()).filter(|x| sold(*x)).count() * dates.len();
+    let peak = rules::peak(&grid).filter(|(d, ..)| {
+        let day = small(*d as i64) + 1;
+        let seen = dates.iter().find(|x| x.0 == day).map_or(0, |x| x.1);
+        rules::peak_is_steady(max, total, i64::try_from(open).unwrap_or(i64::MAX), seen)
+    });
     Heat {
         peak: peak.map(|(d, from, to)| HeatPeak {
             day: small(d as i64) + 1,
@@ -118,7 +125,10 @@ pub async fn overview(db: &Db, ctx: &Ctx, q: &AnalyticsQuery) -> AppResult<Overv
         },
         chart: chart(&mut tx, x, &w).await?,
         categories: shares(with_other(r::by_type(&mut tx, x, w.now).await?)),
-        heat: heat(&r::heat(&mut tx, x, w.now).await?),
+        heat: heat(
+            &r::heat(&mut tx, x, w.now).await?,
+            &r::sale_dates(&mut tx, x, w.now).await?,
+        ),
         payments: shares(r::by_payment(&mut tx, x, w.now).await?),
         channels: shares(r::by_channel(&mut tx, x, w.now).await?),
     };

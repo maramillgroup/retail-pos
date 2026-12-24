@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { apiAs, closeShift, menuCloseShift, pick, resetViews, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** Замечания к b1.16: 485, 486, 488, 490, 492, 493, 500 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
+/** Замечания к b1.16: 485, 486, 488, 490, 492, 493, 496–500, 504 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
 const seed = readSeed();
 
 async function enter(page: Page) {
@@ -202,4 +202,68 @@ test("493: сняли фильтр — до ответа сервера «Зак
   // Вид списка запоминается для сотрудника — следующим тестам вернуть исходный.
   await saved;
   await resetViews(page, seed.users["Дарья"].badge);
+});
+
+test("496–498: табель помещается в окно 1368, забытая смена просит проверить часы", async ({ page }) => {
+  await page.setViewportSize({ width: 1368, height: 860 });
+  await page.route(/\/staff\/timesheet\?|\/staff\/timesheet$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    // Декабрь — 31 день; у первого сотрудника смену забыли закрыть.
+    body.month = "2026-12";
+    body.today = "2026-12-24";
+    for (const r of body.rows) r.days = [];
+    body.rows[0].days = [{ date: "2026-12-20", kind: "work", minutes: 4230, open: false, corrected: false, check: true }];
+    await route.fulfill({ response, json: body });
+  });
+  await enter(page);
+  await go(page, "#/staff/timesheet");
+  const grid = page.getByRole("table", { name: "Табель", exact: true });
+  await expect(grid.getByRole("columnheader", { name: "31", exact: true })).toBeVisible();
+  const room = await grid.evaluate((t) => {
+    const w = t.parentElement as HTMLElement;
+    return w.scrollWidth - w.clientWidth;
+  });
+  expect(room).toBeLessThanOrEqual(1);
+  await expect(page.getByText(/Проверьте табель до начисления.* — 20\.12\.2026, 70,5 ч/)).toBeVisible();
+  await expect(grid.getByRole("button", { name: /20\.12\.2026: 70,5 ч, проверьте часы/ })).toHaveText("70,5");
+  const section = page.getByRole("region", { name: "Начисления" });
+  const note = section.getByText(/^Начислено /);
+  expect((await note.evaluate((n) => parseFloat(getComputedStyle(n).paddingLeft)))).toBeGreaterThan(8);
+  // Окно меньше — справа тень: табель прокручивается.
+  await page.setViewportSize({ width: 900, height: 860 });
+  await expect(page.locator(".uk-table-shell[data-more-right]").filter({ has: grid })).toHaveCount(1);
+});
+
+test("499, 504: слова в таблице Помощника не рвутся; ссылка в настройках — по столбцу значений", async ({ page }) => {
+  await page.setViewportSize({ width: 1368, height: 860 });
+  await enter(page);
+  for (const [hash, label] of [["#/settings/sync", "Предупредить, если связи нет"], ["#/settings/security", ""]]) {
+    await go(page, hash);
+    const link = page.getByRole("link", { name: "Настроить в «Уведомлениях»" });
+    await expect(link).toBeVisible();
+    // Значения других строк той же карточки начинаются там же.
+    const lefts = await link.evaluate((a) => {
+      const card = a.closest(".uk-set-row")?.parentElement as HTMLElement;
+      const text = document.createRange();
+      text.selectNodeContents(a);
+      return { link: Math.round(text.getBoundingClientRect().left), other: [...card.querySelectorAll(".uk-set-row > .uk-pick")].map((x) => Math.round(x.getBoundingClientRect().left)) };
+    });
+    expect(lefts.other.length, `${hash} ${label}`).toBeGreaterThan(0);
+    for (const x of lefts.other) expect(Math.abs(x - lefts.link), hash).toBeLessThanOrEqual(1);
+  }
+  const lines = await page.evaluate(() => {
+    const box = document.createElement("div");
+    box.className = "uk-rich";
+    box.style.width = "420px";
+    const head = ["Товар", "Артикул", "Последняя пара в размерах", "Всего пар", "Продано за 30 дней"].map((h) => `<th>${h}</th>`).join("");
+    box.innerHTML = `<div class="uk-rich__table"><table><tr>${head}</tr><tr><td>Ботильоны замша, чёрные</td><td>D-101</td><td>38, 39</td><td>2</td><td>3</td></tr></table></div>`;
+    document.body.append(box);
+    const text = document.createRange();
+    text.selectNodeContents(box.querySelectorAll("th")[1]);
+    const n = text.getClientRects().length;
+    box.remove();
+    return n;
+  });
+  expect(lines).toBe(1);
 });

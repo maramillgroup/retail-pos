@@ -9,7 +9,7 @@ import { monthChoices, monthTitle } from "../money/months";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { DayPanel } from "./DayPanel";
 import { PayPanel } from "./PayPanel";
-import { entryBasis, entryTitle, gridRow, gridSheet, lineText, monthDays, schemeText } from "./payModel";
+import { checkText, entryBasis, entryTitle, gridRow, gridSheet, lineText, monthDays, schemeText } from "./payModel";
 
 interface Filters {
   /** Пусто — текущий месяц. */
@@ -93,6 +93,8 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
     setTick((t) => t + 1);
   };
   const closing = ask === "close" ? data?.can_close : data?.can_reopen;
+  const toCheck = checkText(rows);
+  const unchecked = ask === "close" && data?.can_close_check ? tr("pay.close_unchecked", { count: data.can_close_check }) : "";
   const person = all.find((r) => r.user_id === cell?.user);
   const chips = [
     ...(filters.month ? [{ key: "month", label: monthTitle(filters.month), onRemove: () => setFilters({ ...filters, month: "" }) }] : []),
@@ -152,7 +154,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
       }}
       after={
         <>
-          {cell && person && <DayPanel key={`${cell.user}${cell.day}`} session={session} user={cell.user} name={person.name} day={cell.day} canFix={canPay} onSaved={done} onClose={() => setCell(null)} onLock={onLock} />}
+          {cell && person && <DayPanel key={`${cell.user}${cell.day}`} session={session} user={cell.user} name={person.name} day={cell.day} canFix={canPay} check={person.days.find((d) => d.date === cell.day && d.check)?.minutes ?? null} onSaved={done} onClose={() => setCell(null)} onLock={onLock} />}
           {paying && selected && (
             <PayPanel
               session={session}
@@ -160,6 +162,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
               user={selected.user_id}
               month={month}
               current={current}
+              me={me.display_name}
               onSaved={(user, text) => {
                 setChosen(user);
                 done(text);
@@ -183,7 +186,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
           {ask && closing && (
             <ConfirmDialog
               title={tr(ask === "close" ? "money.close_question" : "money.reopen_question", { month: monthTitle(closing) })}
-              text={tr(ask === "close" ? "pay.close_text" : "pay.reopen_text")}
+              text={[unchecked, tr(ask === "close" ? "pay.close_text" : "pay.reopen_text")].filter(Boolean).join(" ")}
               okLabel={tr(ask === "close" ? "money.close_month" : "money.reopen_month")}
               reasonLabel={ask === "reopen" ? tr("kit.reason") : undefined}
               danger={ask === "reopen"}
@@ -224,6 +227,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
         </>
       }
     >
+      {toCheck && <Banner kind="warn">{tr(canPay ? "pay.check_hours" : "pay.check_hours_view", { days: toCheck })}</Banner>}
       <TimesheetGrid
         caption={tr("pay.timesheet")}
         nameTitle={tr("common.employee")}
@@ -236,7 +240,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
       <PayLayout
         main={
           <DocSection title={tr("pay.accruals")} label={tr("pay.accruals")} tools={menu}>
-            <p className="uk-card-flds__note">{totals}</p>
+            <p className="uk-ds__note">{totals}</p>
             <DataTable
               caption={tr("pay.accruals")}
               columns={columns}

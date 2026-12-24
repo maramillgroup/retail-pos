@@ -586,8 +586,12 @@ async fn expense_from_the_till() {
     let last = rows(&shown).pop().unwrap();
     assert_eq!(
         (last["what"].as_str(), sum(&last, "amount")),
-        (Some("Расход исправлен после закрытия"), 1_200_000)
+        (Some("Расход исправлен после закрытия"), -1_200_000)
     );
+    // Замечание 502: изъятие названо расходом со своей статьёй, служебного «другое» нет.
+    let taken = find(&shown["cash"], "what", "Расход: Реклама");
+    assert_eq!(sum(&taken, "amount"), -1_500_000, "{taken:?}");
+    assert!(!taken["reason"].as_str().unwrap().contains("другое"), "{taken:?}");
     assert!(last["reason"].as_str().unwrap().contains("15\u{a0}000"), "{last:?}");
 
     // Новая смена: её наличные поправка не трогает — ни «не из кассы», ни обратно, ни удаление.

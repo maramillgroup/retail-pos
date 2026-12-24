@@ -20,9 +20,14 @@ pub(super) fn correction_row(o: &super::CashRow) -> Option<contracts::pos::CashM
         reason: i18n::t!(
             "shift-expense-corrected-from",
             old = tenge(o.amount),
-            what = o.comment.clone().unwrap_or_else(|| o.reason.clone())
+            what = o
+                .expense
+                .clone()
+                .or_else(|| o.comment.clone())
+                .unwrap_or_else(|| o.reason.clone())
         ),
-        amount: o.corrected_amount?,
+        // Деньги ушли из кассы — с минусом, как само изъятие.
+        amount: -o.corrected_amount?,
         balance: true,
     })
 }

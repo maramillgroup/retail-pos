@@ -109,6 +109,10 @@ test("частичная: счёт вслепую, пересортица, «Н�
   });
   await place.getByRole("button", { name: "Выбрать место из списка" }).click();
   const choose = page.getByRole("dialog", { name: "Выбор места хранения" });
+  // Замечание 501: окно закрывается кнопкой, а не только Esc.
+  await choose.getByRole("button", { name: "Отмена" }).click();
+  await expect(choose).toHaveCount(0);
+  await place.getByRole("button", { name: "Выбрать место из списка" }).click();
   await choose.getByLabel("Код места").fill(g.place.label_code.replace("LA", "ДФ"));
   await page.keyboard.press("Enter");
   await expect(choose).toHaveCount(0);

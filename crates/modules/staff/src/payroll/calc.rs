@@ -44,12 +44,22 @@ fn before(d: NaiveDate) -> NaiveDate {
     d.checked_sub_days(Days::new(1)).unwrap_or(d)
 }
 
+/// Дольше 16 часов подряд не работают: вероятно, смену забыли закрыть (замечание 497).
+const LONG_DAY_MINUTES: i32 = 16 * 60;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Day {
     pub kind: String,
     pub minutes: i32,
     pub open: bool,
     pub corrected: bool,
+}
+
+impl Day {
+    /// Часы нужно проверить до начисления. Исправленный день проверен.
+    pub fn check(&self) -> bool {
+        self.kind == "work" && !self.corrected && self.minutes > LONG_DAY_MINUTES
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

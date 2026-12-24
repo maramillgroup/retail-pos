@@ -17,7 +17,7 @@ const KINDS: [Kind, string][] = [
  * «Выплата» (макет Timesheet): сотрудник, сумма, откуда, комментарий; здесь же премия и удержание — с причиной.
  * Выплатить можно больше начисленного: это аванс, он вычтется позже. Из кассы — всегда с PIN-кодом.
  */
-export function PayPanel({ session, rows, user, month, current, onSaved, onClose, onLock }: { session: string; rows: TimesheetRow[]; user: string; month: string; current: string; onSaved: (user: string, text: string) => void; onClose: () => void; onLock: (reason: string | null) => void }) {
+export function PayPanel({ session, rows, user, month, current, me, onSaved, onClose, onLock }: { session: string; rows: TimesheetRow[]; user: string; month: string; current: string; me: string; onSaved: (user: string, text: string) => void; onClose: () => void; onLock: (reason: string | null) => void }) {
   const rules = moneyRules(useNumbers());
   const start = (id: string) => {
     const r = rows.find((x) => x.user_id === id);
@@ -116,7 +116,7 @@ export function PayPanel({ session, rows, user, month, current, onSaved, onClose
         <ConfirmDialog
           anyone={pay && f.method === "cash"}
           title={tr("pay.confirm_question", { action: KINDS.find(([k]) => k === kind)?.[1] ?? "", sum: formatMoney(amount ?? 0) })}
-          text={row?.name}
+          text={[row && tr(pay ? "pay.payee_is" : "pay.employee_is", { name: row.name }), pay && f.method === "cash" ? "" : tr("pay.confirmed_by", { name: me })].filter(Boolean).join(" · ")}
           okLabel={pay ? tr("pay.pay") : tr("kit.save")}
           danger={false}
           onConfirm={send}

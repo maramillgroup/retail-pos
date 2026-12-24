@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 export interface TimesheetCell {
   /** Что в клетке: часы «9,5», «Б», «О»; пусто — в этот день не работал. */
   text: string;
-  tone?: "work" | "mark";
+  /** `check` — часы нужно проверить. */
+  tone?: "work" | "mark" | "check";
   /** Время исправлено вручную. */
   fixed?: boolean;
   /** Для чтения с экрана: «Айгерим, 03.12.2026: 9,5 ч». */
@@ -12,7 +13,8 @@ export interface TimesheetCell {
 
 /**
  * Табель месяца (макет Timesheet): сотрудники × дни, выходные — цветом, справа итоги. Клетка — кнопка, она открывает
- * день; день, который ещё не наступил, не нажимается.
+ * день; день, который ещё не наступил, не нажимается. Месяц не помещается — справа тень: табель прокручивается
+ * (замечание 498).
  */
 export function TimesheetGrid({
   caption,
@@ -30,49 +32,65 @@ export function TimesheetGrid({
   rows: { key: string; name: string; cells: TimesheetCell[]; totals: string[] }[];
   onCell: (row: string, day: string) => void;
 }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const look = useCallback(() => {
+    const w = wrap.current;
+    if (w) setMore(w.scrollLeft + w.clientWidth < w.scrollWidth - 2);
+  }, []);
+  useEffect(() => {
+    look();
+    const w = wrap.current;
+    if (!w || typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(look);
+    seen.observe(w);
+    return () => seen.disconnect();
+  }, [look, days, rows]);
   return (
-    <div className="uk-table-wrap">
-      <table className="uk-table uk-ts" aria-label={caption}>
-        <thead>
-          <tr>
-            <th scope="col">{nameTitle}</th>
-            {days.map((d) => (
-              <th key={d.key} scope="col" className="uk-ts__day" data-weekend={d.weekend || undefined}>
-                {d.title}
-              </th>
-            ))}
-            {totals.map((t) => (
-              <th key={t} scope="col" className="uk-ts__sum">
-                {t}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <th scope="row">{r.name}</th>
-              {days.map((d, i) => {
-                const c = r.cells[i];
-                return (
-                  <td key={d.key} className="uk-ts__day">
-                    {c && (
-                      <button type="button" className="uk-ts__cell" data-tone={c.tone} data-fixed={c.fixed || undefined} aria-label={c.label} disabled={d.future} onClick={() => onCell(r.key, d.key)}>
-                        {c.text}
-                      </button>
-                    )}
-                  </td>
-                );
-              })}
-              {r.totals.map((t, i) => (
-                <td key={totals[i]} className="uk-ts__sum">
-                  {i === 0 ? <b>{t}</b> : t}
-                </td>
+    <div className="uk-table-shell" data-more-right={more ? "true" : undefined}>
+      <div ref={wrap} className="uk-table-wrap" onScroll={look}>
+        <table className="uk-table uk-ts" aria-label={caption}>
+          <thead>
+            <tr>
+              <th scope="col">{nameTitle}</th>
+              {days.map((d) => (
+                <th key={d.key} scope="col" className="uk-ts__day" data-weekend={d.weekend || undefined}>
+                  {d.title}
+                </th>
+              ))}
+              {totals.map((t) => (
+                <th key={t} scope="col" className="uk-ts__sum">
+                  {t}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <th scope="row">{r.name}</th>
+                {days.map((d, i) => {
+                  const c = r.cells[i];
+                  return (
+                    <td key={d.key} className="uk-ts__day">
+                      {c && (
+                        <button type="button" className="uk-ts__cell" data-tone={c.tone} data-fixed={c.fixed || undefined} aria-label={c.label} disabled={d.future} onClick={() => onCell(r.key, d.key)}>
+                          {c.text}
+                        </button>
+                      )}
+                    </td>
+                  );
+                })}
+                {r.totals.map((t, i) => (
+                  <td key={totals[i]} className="uk-ts__sum">
+                    {i === 0 ? <b>{t}</b> : t}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

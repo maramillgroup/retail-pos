@@ -77,7 +77,7 @@ describe("тексты инвентаризации (ADR-0052)", () => {
 
   it("строка под заголовком", () => {
     expect(metaText(view({ kind: "full" }))).toBe("Полная · весь склад");
-    expect(metaText(view({}))).toBe("Частичная · места по факту счёта");
+    expect(metaText(view({}))).toBe("Частичная · места — по результатам подсчёта");
     expect(metaText(view({ status: "posted", places_text: "C1–C4", started_at: "2026-11-17T05:05:00Z", finished_at: "2026-11-17T05:48:00Z" }))).toMatch(
       /^Частичная · места C1–C4 · \d\d\.11\.2026, \d\d:\d\d–\d\d:\d\d · только просмотр$/,
     );

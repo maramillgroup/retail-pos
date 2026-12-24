@@ -361,7 +361,7 @@ export function ChatSources({ items }: { items: { title: string; href: string | 
   );
 }
 
-/** 👍 👎 · «Позвать человека». */
+/** 👍 👎 · «Связаться с поддержкой». */
 export function ChatRate({ value, onRate, onHuman }: { value: number | null; onRate: (v: number | null) => void; onHuman?: () => void }) {
   return (
     <span className="uk-chat__rate">

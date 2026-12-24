@@ -1796,6 +1796,8 @@ struct CashRow {
     corrected_at: Option<DateTime<Utc>>,
     corrected_first: Option<String>,
     corrected_last: Option<String>,
+    /// Статья расхода, на который взяли деньги (ADR-0067).
+    expense: Option<String>,
 }
 
 /// Смена целиком: итоги, наличные за смену, чеки (макет ShiftView; переход из уведомления, ADR-0046).
@@ -1818,9 +1820,10 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
         "SELECT o.at, o.kind, o.amount,
                 rs.name || coalesce(' · ' || w.first_name || coalesce(' ' || left(w.last_name, 1) || '.', ''), '') AS reason,
                 o.comment, u.first_name, u.last_name, o.corrected_amount, o.corrected_at,
-                k.first_name AS corrected_first, k.last_name AS corrected_last
+                k.first_name AS corrected_first, k.last_name AS corrected_last, ec.name AS expense
          FROM cash_operations o JOIN reasons rs ON rs.id = o.reason_id JOIN users u ON u.id = o.user_id
               LEFT JOIN users w ON w.id = o.staff_id LEFT JOIN users k ON k.id = o.corrected_by
+              LEFT JOIN expenses e ON e.id = o.expense_id LEFT JOIN expense_categories ec ON ec.id = e.category_id
          WHERE o.shift_id = $1 ORDER BY o.at",
     )
     .bind(id)
@@ -1887,13 +1890,21 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     // Расход исправили после закрытия: итоги смены прежние, поправка — отдельной строкой в конце (ADR-0067, вопрос 163).
     let corrections: Vec<CashMove> = ops.iter().filter_map(expenses::correction_row).collect();
     for o in ops {
-        let reason = match o.comment.filter(|c| !c.trim().is_empty()) {
-            Some(c) => format!("{} · {c}", o.reason),
-            None => o.reason,
+        let comment = o.comment.filter(|c| !c.trim().is_empty());
+        // Расход назван расходом со своей статьёй, а служебная причина изъятия «другое» не показывается (замечание 502).
+        let (what, reason) = match (o.expense, comment) {
+            (Some(x), comment) => {
+                let comment = comment.filter(|c| *c != x).unwrap_or_default();
+                (i18n::t!("shift-expense", category = x), comment)
+            }
+            (None, Some(c)) => (String::new(), format!("{} · {c}", o.reason)),
+            (None, None) => (String::new(), o.reason),
         };
         cash.push(CashMove {
             at: o.at.to_rfc3339(),
-            what: if o.kind == "in" {
+            what: if !what.is_empty() {
+                what
+            } else if o.kind == "in" {
                 "Внесение".into()
             } else {
                 "Изъятие".into()

@@ -8,4 +8,8 @@ kind: string, minutes: number,
 /**
  * Ещё на смене.
  */
-open: boolean, corrected: boolean, };
+open: boolean, corrected: boolean, 
+/**
+ * По отметкам дольше 16 часов — вероятно, смену забыли закрыть: часы нужно проверить до начисления.
+ */
+check: boolean, };

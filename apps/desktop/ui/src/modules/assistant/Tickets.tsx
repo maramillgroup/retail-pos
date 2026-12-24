@@ -76,7 +76,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
   const [list, setList] = useState<TicketList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  // Из чата («Позвать человека») форма открывается сразу, с перепиской.
+  // Из чата («Связаться с поддержкой») форма открывается сразу, с перепиской.
   const [fresh, setFresh] = useState<string | null>(() => takeHanded("ticket"));
   const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {

@@ -12,4 +12,8 @@ today: string, rows: Array<TimesheetRow>, closed_at: string | null,
 /**
  * Месяц, который сейчас можно закрыть, и последний закрытый — его можно открыть снова.
  */
-can_close: string | null, can_reopen: string | null, };
+can_close: string | null, 
+/**
+ * Сколько дней месяца `can_close` ещё не проверено: отметка дольше 16 часов.
+ */
+can_close_check: number, can_reopen: string | null, };
