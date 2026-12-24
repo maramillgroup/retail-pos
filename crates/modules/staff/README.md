@@ -17,4 +17,21 @@
 - Ручная скидка — `discount_max_bp` в карточке (ADR-0055); начальное значение по роли; свою меняет только владелец.
 - История карточки — `audit_log`, `entity = users`, подробности — `diff.event`. Личные данные — без значений.
 
-Схемы оплаты, табель, начисления и выплаты — веха В5.
+## Табель и зарплата (ADR-0070)
+
+Таблицы: `pay_schemes`, `timesheet_days` (исправленные дни), `payroll_entries` (премии, удержания, выплаты, начисления
+закрытых месяцев), `payroll_closings`. Читает `shift_staff`, `pos_checks`, `cash_operations` модуля `pos`; формулы — `domain::payroll`.
+
+| Маршрут `/api/v1/staff` | Право | Подтверждение |
+| --- | --- | --- |
+| `GET /timesheet`, `GET /timesheet/{user}/{day}` | `staff.timesheet.view`; «только свои» — своя строка | — |
+| `POST /timesheet/{user}/{day}` | `staff.payroll.pay` | по отметке «PIN» у роли |
+| `POST /employees/{id}/schemes`, `…/{scheme}/delete` | `staff.edit`; свою — только владелец | — |
+| `POST /payroll/entries` (выплата, премия, удержание) | `staff.payroll.pay` | из кассы — всегда, остальное — по отметке |
+| `POST /payroll/entries/{id}/cancel` | `staff.payroll.pay` | по отметке «PIN» у роли |
+| `POST /payroll/months/{month}/close`, `/reopen` | `staff.payroll.pay` | по отметке «PIN» у роли |
+
+- Начисления открытого месяца не хранятся, а считаются; при закрытии записываются в `payroll_entries`.
+- Выплата создаёт расход через `module_money::services::payroll`; номер расхода — номер записи.
+- История: `audit_log`, `entity = users`, `diff.event` = `scheme`, `scheme_delete`, `timesheet`, `advance`, `payout`, `bonus`,
+  `deduction`, `pay_cancel`; закрытие месяца — `entity = payroll_closings`.

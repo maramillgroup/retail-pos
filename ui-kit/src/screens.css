@@ -1265,3 +1265,29 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-inv-hint { display: block; color: var(--muted); font-size: var(--text-13); white-space: normal; }
 .uk-inv-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 @media (max-width: 760px) { .uk-inv-kinds { grid-template-columns: minmax(0, 1fr); } }
+
+/* Табель (макет Timesheet; ADR-0070): клетка — кнопка на всю ячейку, имя остаётся на месте при прокрутке. */
+.uk-ts th[scope="row"], .uk-ts thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.uk-ts th[scope="row"] { top: auto; font-size: var(--text-14); color: var(--ink); border-bottom: 1px solid var(--line-soft); }
+.uk-ts thead th:first-child { z-index: 3; background: var(--surface-2); }
+.uk-ts .uk-ts__day { min-width: 32px; padding: var(--space-1); text-align: center; }
+.uk-ts th.uk-ts__day { padding: var(--space-2) var(--space-1); }
+.uk-ts th[data-weekend] { color: var(--danger); }
+.uk-ts .uk-ts__sum { text-align: right; }
+.uk-ts__cell { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 32px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-13); cursor: pointer; }
+.uk-ts__cell[data-tone="work"] { background: var(--accent-soft); color: var(--accent-soft-ink); font-weight: 700; }
+.uk-ts__cell[data-tone="mark"] { background: var(--surface-2); color: var(--muted); font-weight: 700; }
+.uk-ts__cell[data-fixed] { border-color: var(--accent); }
+.uk-ts__cell:hover:not(:disabled) { border-color: var(--accent); }
+.uk-ts__cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.uk-ts__cell:disabled { cursor: default; }
+.uk-payl { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
+.uk-payl__main { flex: 2 1 520px; min-width: 0; }
+.uk-slip { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.uk-slip__title { margin: 0; font-size: var(--text-13); color: var(--muted); }
+.uk-slip__name { font-size: var(--text-16); font-weight: 600; overflow-wrap: anywhere; }
+.uk-slip__lines { margin: 0; padding: 0; list-style: none; }
+.uk-slip__lines li { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; font-size: var(--text-14); border-bottom: 1px solid var(--line-soft); }
+.uk-slip__label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.uk-slip__sum { white-space: nowrap; }
+.uk-slip__total { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-16); }

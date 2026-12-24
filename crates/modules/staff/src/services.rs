@@ -2,11 +2,13 @@
 //! PIN-код и бейдж владельца — только сам владелец; доступ закрывает и открывает только владелец; карточку владельца
 //! и роль «Владелец» меняет только владелец; личные данные — только с правом `staff.personal.view`.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use contracts::Permission;
 use contracts::staff::{
     Badge, BadgesRequest, CloseAccess, Employee, EmployeeChange, EmployeeEvent, EmployeeInput, EmployeeList,
-    EmployeeShift, EmployeeView, NewEmployee, StaffConfirm, StaffRole, TemporaryPin,
+    EmployeeShift, EmployeeView, NewEmployee, PayScheme, StaffConfirm, StaffRole, TemporaryPin,
 };
 use module_auth::Account;
 use module_core::audit::{self, Action, Confirmed};
@@ -16,6 +18,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::payroll;
 use crate::repo::{self, EmployeeRow, Profile};
 
 fn refuse<T>(message: &'static str) -> AppResult<T> {
@@ -34,7 +37,8 @@ fn date(d: Option<NaiveDate>) -> Option<String> {
     d.map(|d| d.format("%Y-%m-%d").to_string())
 }
 
-fn employee(r: EmployeeRow, personal: bool) -> Employee {
+fn employee(r: EmployeeRow, personal: bool, pay: Option<(Option<PayScheme>, i64)>) -> Employee {
+    let (scheme, due) = pay.map_or((None, None), |(s, d)| (s, Some(d)));
     Employee {
         user_id: r.user_id,
         first_name: r.first_name,
@@ -56,6 +60,8 @@ fn employee(r: EmployeeRow, personal: bool) -> Employee {
         pin_temporary: r.pin_temporary,
         closed_at: time(r.closed_at),
         closed_reason: r.closed_reason,
+        scheme,
+        due,
     }
 }
 
@@ -67,9 +73,20 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<EmployeeList> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows = repo::employees(&mut tx, None).await?;
     let roles = repo::roles(&mut tx).await?;
+    let mut pay = if payroll::sees_all(ctx) {
+        payroll::brief(&mut tx, ctx).await?
+    } else {
+        BTreeMap::new()
+    };
     tx.commit().await?;
     Ok(EmployeeList {
-        rows: rows.into_iter().map(|r| employee(r, personal(ctx))).collect(),
+        rows: rows
+            .into_iter()
+            .map(|r| {
+                let pay = pay.remove(&r.user_id);
+                employee(r, personal(ctx), pay)
+            })
+            .collect(),
         roles: roles
             .into_iter()
             .map(|r| StaffRole {
@@ -88,13 +105,16 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<EmployeeView> {
     let month = repo::month(&mut tx, id).await?;
     let shifts = repo::shifts(&mut tx, id).await?;
     let events = repo::events(&mut tx, id).await?;
+    let (month_shifts, month_minutes, pay) = payroll::card(&mut tx, ctx, id).await?;
     tx.commit().await?;
+    let all = payroll::sees_all(ctx);
+    let today = pay.schemes.iter().find(|s| s.valid_from <= month.today).cloned();
     Ok(EmployeeView {
         personal_tax_id: row.personal_tax_id.clone().filter(|_| personal(ctx)),
-        employee: employee(row, personal(ctx)),
+        employee: employee(row, personal(ctx), all.then_some((today, pay.due))),
         month: month.month,
-        month_shifts: month.shifts,
-        month_minutes: month.minutes,
+        month_shifts,
+        month_minutes,
         month_sales: month.sales,
         month_checks: month.checks,
         shifts: shifts
@@ -108,9 +128,26 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<EmployeeView> {
                 sales: s.sales,
             })
             .collect(),
-        history: events.into_iter().map(event).collect(),
+        history: events
+            .into_iter()
+            .map(event)
+            .filter(|e| all || !PAY_EVENTS.contains(&e.event.as_str()))
+            .collect(),
+        pay: all.then_some(pay),
     })
 }
+
+/// События зарплаты — только тем, кто видит табель всех.
+const PAY_EVENTS: [&str; 8] = [
+    "scheme",
+    "scheme_delete",
+    "timesheet",
+    "advance",
+    "payout",
+    "bonus",
+    "deduction",
+    "pay_cancel",
+];
 
 fn event(r: repo::EventRow) -> EmployeeEvent {
     let diff = r.diff.unwrap_or(Value::Null);
@@ -229,7 +266,7 @@ async fn role(conn: &mut PgConnection, by: Uuid, role_id: Uuid) -> AppResult<rep
 }
 
 /// Запись в историю сотрудника: событие, что изменено и причина. Личные данные — без значений.
-async fn log(
+pub(crate) async fn log(
     conn: &mut PgConnection,
     ctx: &Ctx,
     id: Uuid,

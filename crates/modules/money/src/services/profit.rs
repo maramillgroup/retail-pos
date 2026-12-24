@@ -252,7 +252,7 @@ fn of(m: NaiveDate) -> ProfitQuery {
 }
 
 /// У закрытого месяца данные всех компьютеров магазина: позже они в снимок уже не попали бы.
-async fn settled(conn: &mut PgConnection, store: Uuid, m: NaiveDate) -> AppResult<()> {
+pub async fn settled(conn: &mut PgConnection, store: Uuid, m: NaiveDate) -> AppResult<()> {
     let end: DateTime<Utc> = sqlx::query_scalar("SELECT $1::date::timestamp AT TIME ZONE timezone FROM tenants")
         .bind(plus_months(m, 1))
         .fetch_one(&mut *conn)

@@ -161,6 +161,11 @@ async fn locked(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, s: &r::Stored) 
     if s.source != "manual" {
         return Ok(Some(i18n::tr("expense-locked-source").into()));
     }
+    fixed(conn, ctx, store, s).await
+}
+
+/// То же без проверки источника — и для выплат зарплаты.
+pub(super) async fn fixed(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, s: &r::Stored) -> AppResult<Option<String>> {
     let residual = s.residual_month.filter(|_| s.delivery_residual != 0);
     for m in [Some(s.for_month), residual].into_iter().flatten() {
         if is_closed(&mut *conn, store, m).await? {
@@ -344,6 +349,8 @@ async fn write(
             comment: c.comment,
             photo: i.photo_id,
             currency: &currency,
+            source: "manual",
+            source_id: None,
         },
     )
     .await?;
