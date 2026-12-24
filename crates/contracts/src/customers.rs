@@ -59,6 +59,8 @@ pub struct CustomerQuery {
     pub birthday: Option<String>,
     /// `yes` — были покупки, `no` — ещё не покупал.
     pub purchases: Option<String>,
+    /// Не покупал столько месяцев и дольше; кто ещё не покупал — считается от регистрации.
+    pub idle_months: Option<u32>,
     /// `yes` — получал в этом году, `no` — не получал.
     pub birthday_discount: Option<String>,
     /// `yes` — согласен на рассылку, `no` — не согласен.

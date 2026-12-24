@@ -84,7 +84,7 @@ test("«Настройки › Покупатели»: черновик прав
   await wishes.setChecked(!before);
   // Город и e-mail — необязательные поля, магазин включает их сам.
   for (const name of ["Город", "E-mail"]) await page.getByRole("checkbox", { name: `Спрашивать: ${name}` }).setChecked(true);
-  await pick(page, "Хранить данные покупателя", "5 лет после последней покупки");
+  await pick(page, "Хранить данные покупателя", "Удалять через 5 лет без покупок");
   const message = page.getByLabel("Сообщение со ссылкой");
   const text = await message.inputValue();
   await message.fill("Приходите к нам");
@@ -98,7 +98,7 @@ test("«Настройки › Покупатели»: черновик прав
   const { settings } = await call<{ settings: { preferences: { ask: boolean; required: boolean }; retention_months: number | null } }>("GET", "/sales/customers/settings");
   expect(settings.retention_months).toBe(60);
   expect(settings.preferences.ask).toBe(!before);
-  await call("POST", "/sales/customers/settings", { ...settings, preferences: { ask: before, required: false }, retention_months: 36 });
+  await call("POST", "/sales/customers/settings", { ...settings, preferences: { ask: before, required: false }, retention_months: null });
 });
 
 test("покупатель регистрируется по ссылке, находится в списке, на кассе и в чеке; данные удаляются по просьбе", async ({ page }) => {
@@ -152,6 +152,13 @@ test("покупатель регистрируется по ссылке, на�
   await page.getByRole("button", { name: "Показать", exact: true }).click();
   await expect(table).toHaveCount(0);
   await page.getByRole("button", { name: /Покупки: были покупки/ }).click();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  // «Давно не покупал»: только что зарегистрированного в отборе нет.
+  await page.getByRole("button", { name: /^Фильтры/ }).click();
+  await pick(page, "Давно не покупал", "Год и дольше");
+  await page.getByRole("button", { name: "Показать", exact: true }).click();
+  await expect(table).toHaveCount(0);
+  await page.getByRole("button", { name: /Давно не покупал: год и дольше/ }).click();
   await table.getByRole("link", { name: `${last} Вера` }).click();
   await expect(page.getByRole("heading", { name: `${last} Вера` })).toBeVisible();
   await expect(page.getByText(/Регистрация по ссылке .*Согласие на сообщения об акциях и скидках: да\./)).toBeVisible();

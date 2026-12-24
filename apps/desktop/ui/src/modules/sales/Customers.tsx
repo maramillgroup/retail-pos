@@ -39,6 +39,7 @@ interface Filters {
   to: string;
   birthday: string;
   purchases: string;
+  idle_months: string;
   birthday_discount: string;
   marketing: string;
   size: string;
@@ -47,7 +48,7 @@ type Choice = Exclude<keyof Filters, "from" | "to" | "size">;
 
 const LIST = "sales.customers";
 const BIRTHDAYS: [string, string, string] = trForms("customers.birthday_forms");
-const NONE: Filters = { from: "", to: "", birthday: "", purchases: "", birthday_discount: "", marketing: "", size: "" };
+const NONE: Filters = { from: "", to: "", birthday: "", purchases: "", idle_months: "", birthday_discount: "", marketing: "", size: "" };
 
 /** Фильтры с готовыми ответами: подпись, варианты и текст таблетки. */
 const CHOICES: { key: Choice; label: string; options: [string, string][] }[] = [
@@ -67,6 +68,17 @@ const CHOICES: { key: Choice; label: string; options: [string, string][] }[] = [
       ["", tr("customers.whatever")],
       ["yes", tr("customers.has_purchases")],
       ["no", tr("customers.no_purchases")],
+    ],
+  },
+  {
+    key: "idle_months",
+    label: tr("customers.idle"),
+    options: [
+      ["", tr("customers.whatever")],
+      ["6", tr("customers.idle_6")],
+      ["12", tr("customers.idle_12")],
+      ["24", tr("customers.idle_24")],
+      ["36", tr("customers.idle_36")],
     ],
   },
   {
@@ -114,7 +126,7 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .customers(session, { ...filters, q: search.trim() })
+        .customers(session, { ...filters, idle_months: filters.idle_months ? Number(filters.idle_months) : null, q: search.trim() })
         .then((r) => {
           if (!live) return;
           setData(r);

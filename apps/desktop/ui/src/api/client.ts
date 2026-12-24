@@ -613,7 +613,7 @@ export const api = {
   // Покупатели (ADR-0066): список, карточка, поиск на кассе, приглашение и настройки.
   customers: (session: string, q: Partial<CustomerQuery> = {}) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
     const qs = p.toString();
     return request<CustomerList>("GET", `/sales/customers${qs ? `?${qs}` : ""}`, { session });
   },
