@@ -414,7 +414,7 @@ async fn erased_customer_does_not_come_back_from_a_copy() {
         .await
         .unwrap();
     let reason: Uuid = sqlx::query_scalar(
-        "SELECT id FROM reasons WHERE tenant_id = $1 AND operation = 'order_cancel' ORDER BY id LIMIT 1",
+        "SELECT id FROM reasons WHERE tenant_id = $1 AND operation = 'order_cancel' ORDER BY name = 'другое', id LIMIT 1",
     )
     .bind(s.tenant)
     .fetch_one(&s.t.owner)
