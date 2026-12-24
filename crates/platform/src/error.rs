@@ -5,6 +5,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use contracts::api::ApiError;
 
+/// Код ошибки функции базы `node_no()`: у компьютера нет номера для чеков и документов.
+const NO_NUMBER: &str = "RP001";
+
 pub type AppResult<T> = Result<T, AppError>;
 
 #[derive(Debug, thiserror::Error)]
@@ -42,12 +45,24 @@ pub enum AppError {
     ConfirmWrongPin,
     #[error("ошибка настройки: {0}")]
     Config(String),
+    /// У компьютера ещё нет номера для чеков и документов (замечание 483).
+    #[error("{}", i18n::tr("error-no-number"))]
+    NoNumber,
     #[error("ошибка базы данных")]
-    Db(#[from] sqlx::Error),
+    Db(sqlx::Error),
     #[error("ошибка миграции")]
     Migrate(#[from] sqlx::migrate::MigrateError),
     #[error("внутренняя ошибка: {0}")]
     Internal(String),
+}
+
+impl From<sqlx::Error> for AppError {
+    fn from(e: sqlx::Error) -> AppError {
+        match &e {
+            sqlx::Error::Database(d) if d.code().as_deref() == Some(NO_NUMBER) => AppError::NoNumber,
+            _ => AppError::Db(e),
+        }
+    }
 }
 
 impl AppError {
@@ -63,6 +78,7 @@ impl AppError {
             AppError::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             AppError::RegistersOffline(_) => (StatusCode::CONFLICT, "registers_offline"),
+            AppError::NoNumber => (StatusCode::CONFLICT, "no_number"),
             AppError::DataRestored => (StatusCode::CONFLICT, "data_restored"),
             AppError::ConfirmRequired => (StatusCode::PRECONDITION_REQUIRED, "confirm_required"),
             AppError::ConfirmWrongPin => (StatusCode::UNPROCESSABLE_ENTITY, "wrong_pin"),
