@@ -389,6 +389,8 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-a4__photos figcaption { margin-top: 4px; font-size: var(--paper-text-8); }
 .uk-a4__h4 { margin: 8px 0 0; font-size: var(--paper-text-9); }
 .uk-a4__sub { color: var(--muted); margin: 0; }
+.uk-a4__approve { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.uk-a4__act { margin: 8px 0; }
 .uk-a4 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 .uk-a4 th, .uk-a4 td { border: 1px solid var(--paper-line); padding: 4px 4px; text-align: left; font-size: var(--paper-text-8); white-space: normal; font-weight: 400; }
 .uk-a4 th { background: var(--paper-head); }

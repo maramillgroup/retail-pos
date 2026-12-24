@@ -1924,6 +1924,14 @@ export const ru = {
   "settings.skip_silent_hint": "Что компьютер не успел отправить, останется на нём в отдельном файле и в программу не вернётся",
   "settings.restore_question": "Восстановить данные из копии?",
   "settings.restore_question_text": "Данные магазина станут такими, какими были {at}. Всем сотрудникам нужно будет войти заново.",
+  "print.page_of": "Страница {page} из {pages}",
+  "writeoff.act_text": "Комиссия осмотрела товар и составила этот акт о том, что он подлежит списанию. Причина: {reasons}.",
+  "settings.return_copy": "Копия чека для магазина при возврате",
+  "settings.return_copy_hint": "При возврате печатаются две ленты: покупателю и магазину",
+  "settings.default_forms_hint": "Какая форма отмечена в окне «Печать и экспорт» сразу. Другую можно выбрать перед печатью.",
+  "settings.default_form_of": "Форма сразу: {doc}",
+  "settings.inventory": "Инвентаризация",
+  "settings.shift": "Смена",
 } as const;
 
 export type StringKey = keyof typeof ru;

@@ -358,6 +358,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           )}
           {sheets && (
             <PrintExport
+              doc="inventory"
               session={session}
               storeName={env.me.store_name}
               title={title}

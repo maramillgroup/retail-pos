@@ -714,7 +714,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           title={title}
           subtitle={metaText}
           forms={[
-            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${doc.number ?? tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
+            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${doc.number ?? tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(lines.map(reasonLabel))].join(", ") }) },
           ]}
           parts={docParts(histHead, histRows, lines)}
           onError={setNote}

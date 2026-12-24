@@ -5426,13 +5426,14 @@ async fn print_settings_labels_and_a4() {
     let default = json!({
         "label_kind": "classic", "after_receipt": "ask", "label_price": "sale", "label_shop": false,
         "place_kind": "58x40", "place_desc": true, "place_barcode": true,
-        "logo": true, "signatures": true, "margins": "normal"
+        "logo": true, "signatures": true, "margins": "normal", "a4_forms": {}
     });
     assert_eq!(d.body, default);
     let mut next = default.clone();
     next["label_kind"] = json!("bigPrice");
     next["margins"] = json!("binding");
     next["place_kind"] = json!("100x70");
+    next["a4_forms"] = json!({ "receipt": "order", "inventory": "inv18" });
     let saved = post(&app, &owner, url, next.clone()).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(get(&app, &seller, url).await.body, next);
@@ -5447,6 +5448,12 @@ async fn print_settings_labels_and_a4() {
         bad[key] = json!(value);
         let r = post(&app, &owner, url, bad).await;
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
+    }
+    for forms in [json!({ "receipt": "inv18" }), json!({ "order": "form" })] {
+        let mut bad = default.clone();
+        bad["a4_forms"] = forms;
+        let r = post(&app, &owner, url, bad).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
     }
     assert_eq!(post(&app, &seller, url, default).await.status, StatusCode::FORBIDDEN);
     t.drop().await;

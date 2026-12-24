@@ -1362,6 +1362,8 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       </div>
       <PrintArea className="uk-print-area--receipt">
         <CheckTape check={check} store={env.me.store_name} look={look} fiscal={fiscal} />
+        {/* Возврат: вторая лента — для магазина («Настройки › Печать», ТЗ 10.3). */}
+        {ret && look?.settings.return_copy && <CheckTape check={check} store={env.me.store_name} look={look} copy fiscal={fiscal} />}
       </PrintArea>
     </PosModal>
   );

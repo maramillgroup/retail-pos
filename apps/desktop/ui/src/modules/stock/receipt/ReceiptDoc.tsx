@@ -773,6 +773,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
       {share && (
         <PrintExport
+          doc="receipt"
           session={session}
           storeName={env.me.store_name}
           title={title}

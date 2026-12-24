@@ -178,6 +178,13 @@ pub struct ReceiptSettings {
     /// Логотип — файл, загруженный через `/core/files`; нет — без логотипа.
     #[serde(default)]
     pub logo_file_id: Option<Uuid>,
+    /// При возврате печатать вторую ленту — копию чека для магазина.
+    #[serde(default = "yes")]
+    pub return_copy: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn medium() -> String {
@@ -189,6 +196,7 @@ impl Default for ReceiptSettings {
         ReceiptSettings {
             footer: i18n::tr("receipt-thanks").into(),
             text_size: medium(),
+            return_copy: true,
             logo_file_id: None,
         }
     }
@@ -234,6 +242,10 @@ pub struct PrintSettings {
     pub signatures: bool,
     /// Поля листа: `normal`, `narrow`, `binding`.
     pub margins: String,
+    /// Какая форма отмечена в «Печать и экспорт» сразу: документ → код формы (`receipt` → `order`); нет — первая.
+    #[serde(default)]
+    #[ts(type = "Record<string, string>")]
+    pub a4_forms: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for PrintSettings {
@@ -249,6 +261,7 @@ impl Default for PrintSettings {
             logo: true,
             signatures: true,
             margins: "normal".into(),
+            a4_forms: Default::default(),
         }
     }
 }
@@ -429,6 +442,9 @@ pub struct CompanyView {
     pub region: RegionInfo,
     /// «Пол новых товаров»: `female`, `male` или не заполнять (ADR-0036 п. 3).
     pub new_product_gender: Option<String>,
+    /// Организация и город — для шапки печатных документов; правятся в «Контактах» и «Организации».
+    pub city: String,
+    pub legal_name: String,
 }
 
 /// Часы работы: одни на все рабочие дни, выходные — списком (`mon` … `sun`).

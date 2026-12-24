@@ -44,4 +44,8 @@ signatures: boolean,
 /**
  * Поля листа: `normal`, `narrow`, `binding`.
  */
-margins: string, };
+margins: string, 
+/**
+ * Какая форма отмечена в «Печать и экспорт» сразу: документ → код формы (`receipt` → `order`); нет — первая.
+ */
+a4_forms: Record<string, string>, };

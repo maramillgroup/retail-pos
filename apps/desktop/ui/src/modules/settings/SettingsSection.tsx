@@ -357,6 +357,9 @@ function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boo
               {!draft.logo_file_id && !canEdit && tr("settings.no_logo")}
             </span>
           </SettingsRow>
+          <SettingsRow label={tr("settings.return_copy")} htmlFor="rcpt-return-copy" hint={tr("settings.return_copy_hint")}>
+            <Checkbox id="rcpt-return-copy" label={tr("settings.return_copy")} checked={draft.return_copy} disabled={!canEdit} onChange={() => edit({ return_copy: !draft.return_copy })} />
+          </SettingsRow>
           {error && <span className="uk-sp__err" role="alert">{error}</span>}
           {canEdit && (
             <SettingsFoot>

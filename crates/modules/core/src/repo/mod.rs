@@ -114,12 +114,14 @@ pub struct CompanyRow {
     pub timezone: String,
     pub ui_lang: String,
     pub new_product_gender: Option<String>,
+    pub city: String,
+    pub legal_name: String,
 }
 
 pub async fn company(conn: &mut PgConnection, tenant_id: Uuid, store_id: Uuid) -> AppResult<Option<CompanyRow>> {
     Ok(sqlx::query_as!(
         CompanyRow,
-        r#"SELECT s.name, t.tax_id, s.address, t.timezone, t.ui_lang, s.new_product_gender
+        r#"SELECT s.name, t.tax_id, s.address, t.timezone, t.ui_lang, s.new_product_gender, s.city, t.legal_name
            FROM tenants t JOIN stores s ON s.tenant_id = t.id
            WHERE t.id = $1 AND s.id = $2"#,
         tenant_id,
