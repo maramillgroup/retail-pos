@@ -560,7 +560,7 @@ async fn staff_and_system_events() {
     let since = now - chrono::Duration::hours(2);
     assert!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap() >= 3);
     assert_eq!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap(), 0);
-    assert!(module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap() >= 3);
+    assert!(module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap() >= 3);
     let (_, items) = unread(&app, &seller).await;
     assert_eq!(
         of(&items, "system.offline")[0]["title"],
@@ -896,7 +896,7 @@ async fn telegram_binding_and_delivery() {
     );
     let r = post(&app, &owner, "/api/v1/notify/client-events", json!({ "event": "system.printer", "title": "Принтер не отвечает", "sub": "Позвонить покупателю +7 701 234 56 78" })).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
-    module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap();
+    module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap();
     fake.calls.lock().unwrap().clear();
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 1);
     let sent = fake.sent();
@@ -935,7 +935,7 @@ async fn telegram_binding_and_delivery() {
         get(&app, &owner, "/api/v1/notify/settings").await.body["mine"]["telegram"],
         Value::Null
     );
-    module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap();
+    module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap();
     close_short(&app, &owner).await;
     run_outbox(&t).await;
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);

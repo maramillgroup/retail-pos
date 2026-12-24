@@ -1,0 +1,93 @@
+//! «Настройки › PIN и защита» (ТЗ 9.9; ADR-0068): автоблокировка, пауза после неверных PIN-кодов и действия, которые
+//! подтверждают бейджем или PIN-кодом. Одни на магазин, для всех ролей.
+
+use std::collections::HashMap;
+
+use contracts::Permission;
+use contracts::api::SecuritySettings;
+use module_core::settings;
+use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+
+const KEY: &str = "security";
+
+/// Действия, у которых подтверждение включается и выключается, и право каждого. У «Удаления товара из чека» своего
+/// права нет: подтверждает любой, кто может продавать.
+const SWITCHABLE: &[(&str, Option<Permission>)] = &[
+    ("unpost", Some(Permission::StockUnpost)),
+    ("return", Some(Permission::PosReturn)),
+    ("cash", Some(Permission::PosCashInOut)),
+    ("discount", Some(Permission::PosDiscountManual)),
+    ("remove_line", None),
+    ("shift", Some(Permission::PosShiftOpenClose)),
+    ("receipt", Some(Permission::StockReceiptPost)),
+    ("writeoff", Some(Permission::StockWriteoffPost)),
+    ("inventory", Some(Permission::StockInventoryPost)),
+    ("price", Some(Permission::StockRevaluePost)),
+];
+/// Минуты автоблокировки; 0 — не блокировать.
+const AUTOLOCK: [i32; 5] = [0, 5, 15, 30, 60];
+/// Неверных PIN-кодов подряд и пауза после них, минут.
+const PAUSES: [(i16, i64); 3] = [(5, 5), (3, 5), (10, 15)];
+
+/// Настройки магазина; не задано — как было до настройки.
+pub async fn load(conn: &mut PgConnection) -> AppResult<SecuritySettings> {
+    Ok(settings::get(conn, KEY)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default())
+}
+
+pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<SecuritySettings> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let s = load(&mut tx).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+pub async fn save(db: &Db, ctx: &Ctx, s: &SecuritySettings) -> AppResult<SecuritySettings> {
+    let known = AUTOLOCK.contains(&s.autolock_min)
+        && PAUSES.contains(&(s.pin_attempts, s.pin_pause_min))
+        && s.confirm.iter().all(|c| SWITCHABLE.iter().any(|(k, _)| k == c));
+    if !known {
+        return Err(AppError::Validation(i18n::tr("security-unknown").into()));
+    }
+    let v = serde_json::to_value(s).map_err(|e| AppError::Internal(e.to_string()))?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let was = load(&mut tx).await?;
+    settings::put(&mut tx, ctx.tenant_id, KEY, &v, ctx.user()?).await?;
+    module_core::audit::record(
+        &mut tx,
+        module_core::audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "stores",
+            entity_id: ctx.device()?.store_id,
+            action: module_core::audit::Action::Update,
+            confirmed_by: module_core::audit::Confirmed::None,
+            diff: Some(serde_json::json!({ "security": { "from": was, "to": s } })),
+            comment: Some(i18n::tr("security-title")),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(s.clone())
+}
+
+/// Подтверждать ли действие по праву; `None` — это право не из списка, решает роль.
+pub(crate) async fn confirms(conn: &mut PgConnection, permission: Permission) -> AppResult<Option<bool>> {
+    let Some((code, _)) = SWITCHABLE.iter().find(|(_, p)| *p == Some(permission)) else {
+        return Ok(None);
+    };
+    Ok(Some(load(conn).await?.confirm.iter().any(|c| c == code)))
+}
+
+/// То же для всех действий списка: код права → подтверждать ли («Роли и права» показывают «PIN»).
+pub(crate) async fn switched(conn: &mut PgConnection) -> AppResult<HashMap<&'static str, bool>> {
+    let on = load(conn).await?.confirm;
+    Ok(SWITCHABLE
+        .iter()
+        .filter_map(|(code, p)| Some((p.as_ref()?.code(), on.iter().any(|c| c == code))))
+        .collect())
+}

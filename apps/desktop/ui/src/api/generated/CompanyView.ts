@@ -9,4 +9,8 @@ export type CompanyView = { name: string, tax_id: string, address: string | null
 /**
  * «Пол новых товаров»: `female`, `male` или не заполнять (ADR-0036 п. 3).
  */
-new_product_gender: string | null, };
+new_product_gender: string | null, 
+/**
+ * Организация и город — для шапки печатных документов; правятся в «Контактах» и «Организации».
+ */
+city: string, legal_name: string, };

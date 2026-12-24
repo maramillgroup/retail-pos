@@ -22,6 +22,9 @@ function emit(next: State) {
   subs.forEach((f) => f());
 }
 
+/** Данные магазина заменены данными из резервной копии. */
+export const RESTORED_EVENT = "retail:restored";
+
 /** Адрес сервера для проверки связи — задаёт клиент API. */
 export function setLinkBase(url: string) {
   base = url;
@@ -63,11 +66,15 @@ if (typeof window !== "undefined") {
  * Сервер на ПК: связь с сервером учёта — из его состояния обмена (раз в 5 с). Связь вернулась — событие
  * `retail:online` (экраны перечитывают данные, как раньше).
  */
-export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null }>) {
+export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null; epoch: string | null }>) {
   state = { ...state, local: true };
+  let epoch: string | null = null;
   const tick = async () => {
     try {
       const s = await read();
+      // Номер данных сменился — магазин восстановили из копии: войти нужно заново (ADR-0068).
+      if (epoch !== null && s.epoch !== null && s.epoch !== epoch) window.dispatchEvent(new Event(RESTORED_EVENT));
+      epoch = s.epoch ?? epoch;
       if (!s.linked) return;
       const offline = !s.online;
       const since = s.offline_since ? new Date(s.offline_since) : null;

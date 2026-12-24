@@ -47,6 +47,7 @@ import { Home } from "../modules/analytics/Home";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider } from "./crumbs";
+import { ActorContext } from "./security";
 import { GlobalSearch } from "./GlobalSearch";
 import { setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
@@ -62,7 +63,7 @@ import { tr } from "../i18n";
  */
 const KIT_HASH = "#/kit";
 
-export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void> }) {
+export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void>; onSecurity: (s: Me["security"]) => void }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
@@ -667,6 +668,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
         }
       >
         <NumbersContext.Provider value={numbers}>
+        <ActorContext.Provider value={me}>
         <CrumbsProvider set={setScreenCrumbs}>
           <Fragment key={epoch}>
           {!prefsReady ? (
@@ -704,8 +706,8 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
             <StaffSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text={tr("app.no_sections")} />
-          ) : section === "settings" && (me.permissions.includes("settings.roles") || me.permissions.includes("settings.company")) ? (
-            <SettingsSection session={session} permissions={me.permissions} owner={me.is_owner} onLock={onLock} onNumbers={setNumbers} onUnlink={onUnlink} storeName={me.store_name} />
+          ) : section === "settings" && (["settings.roles", "settings.company", "settings.security"].some((p) => me.permissions.includes(p))) ? (
+            <SettingsSection session={session} permissions={me.permissions} owner={me.is_owner} onLock={onLock} onNumbers={setNumbers} onSecurity={onSecurity} onUnlink={onUnlink} storeName={me.store_name} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (
@@ -721,6 +723,7 @@ export function Shell({ me, session, onLock, onUnlink }: { me: Me; session: stri
           )}
           </Fragment>
         </CrumbsProvider>
+        </ActorContext.Provider>
         </NumbersContext.Provider>
       </AppFrame>
 

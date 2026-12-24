@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
+import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -99,8 +99,7 @@ test("Касса: смена → продажа → чек → возврат �
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   // Z-отчёт не введён — вопрос в окне (ADR-0040 п. 1).
   await finishShift(page);
-  await page.getByRole("button", { name: "Готово" }).click();
-  await expect(page.getByRole("button", { name: "Открыть смену" })).toBeVisible();
+  await leaveShift(page);
   // Размен прошлой смены подставлен.
   await expect(page.getByLabel("Наличные в кассе на начало")).toHaveValue(/^5\s?000$/);
 });

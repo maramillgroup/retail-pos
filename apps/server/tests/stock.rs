@@ -4425,6 +4425,51 @@ async fn old_invalid_tax_id_does_not_block_company() {
     t.drop().await;
 }
 
+/// «Компания» (ТЗ 6.2; ADR-0068): контакты, часы работы и реквизиты; продавцу реквизиты не видны.
+#[tokio::test]
+async fn company_contacts_and_requisites() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let path = "/api/v1/core/company/details";
+    assert_eq!(get(&app, &seller, path).await.status, StatusCode::FORBIDDEN);
+    let good = json!({
+        "city": " Степногорск ", "phone": "8 701 000 00 00", "whatsapp": "", "instagram": "https://instagram.com/my_shop/",
+        "work_hours": { "from": "10:00", "to": "20:00", "days_off": ["sun"] },
+        "legal_form": "kz_too", "legal_name": "ТОО «Демо»", "vat_payer": true, "vat_rate_bp": 1600,
+        "bank_name": "Банк", "iban": "kz86 125k zt50 0410 0100", "bic": "HSBKKZKX"
+    });
+    let saved = post(&app, &owner, path, good.clone()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let now = get(&app, &owner, path).await.body;
+    assert_eq!(now, saved.body);
+    assert_eq!(now["city"], "Степногорск");
+    assert_eq!(now["phone"], "+77010000000");
+    assert!(now["whatsapp"].is_null());
+    assert_eq!(now["instagram"], "my_shop");
+    assert_eq!(now["work_hours"]["days_off"], json!(["sun"]));
+    assert_eq!(now["vat_rate_bp"], 1600);
+    assert_eq!(now["iban"], "KZ86125KZT5004100100");
+    // Ошибка не сохраняет ничего.
+    for (key, bad) in [
+        ("city", json!(" ")),
+        ("legal_form", json!("es_sl")),
+        ("vat_rate_bp", json!(null)),
+        ("iban", json!("KZ86125KZT5004100101")),
+        ("bic", json!("123")),
+        ("work_hours", json!({ "from": "10", "to": "20:00", "days_off": [] })),
+    ] {
+        let mut b = good.clone();
+        b[key] = bad;
+        let r = post(&app, &owner, path, b).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
+    }
+    assert_eq!(get(&app, &owner, path).await.body, now);
+    t.drop().await;
+}
+
 /// Замечание 132 к b1.6 (ТЗ §5.2): у продавца нет «видеть себестоимость» — сервер не отдаёт закупку ни в одном
 /// ответе склада (черновик и проведённая приёмка, списки, карточка, поиск, поставщики), а сохранение продавцом не
 /// стирает закупку, которую указал владелец.
@@ -5322,7 +5367,7 @@ async fn receipt_settings_footer_size_logo() {
     assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
     assert_eq!(
         d.body,
-        json!({ "footer": "Спасибо за покупку!", "text_size": "m", "logo_file_id": null })
+        json!({ "footer": "Спасибо за покупку!", "text_size": "m", "logo_file_id": null, "return_copy": true })
     );
     let logo = uuid::Uuid::now_v7();
     let saved = post(
@@ -5381,13 +5426,14 @@ async fn print_settings_labels_and_a4() {
     let default = json!({
         "label_kind": "classic", "after_receipt": "ask", "label_price": "sale", "label_shop": false,
         "place_kind": "58x40", "place_desc": true, "place_barcode": true,
-        "logo": true, "signatures": true, "margins": "normal"
+        "logo": true, "signatures": true, "margins": "normal", "a4_forms": {}
     });
     assert_eq!(d.body, default);
     let mut next = default.clone();
     next["label_kind"] = json!("bigPrice");
     next["margins"] = json!("binding");
     next["place_kind"] = json!("100x70");
+    next["a4_forms"] = json!({ "receipt": "order", "inventory": "inv18" });
     let saved = post(&app, &owner, url, next.clone()).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(get(&app, &seller, url).await.body, next);
@@ -5402,6 +5448,12 @@ async fn print_settings_labels_and_a4() {
         bad[key] = json!(value);
         let r = post(&app, &owner, url, bad).await;
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
+    }
+    for forms in [json!({ "receipt": "inv18" }), json!({ "order": "form" })] {
+        let mut bad = default.clone();
+        bad["a4_forms"] = forms;
+        let r = post(&app, &owner, url, bad).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
     }
     assert_eq!(post(&app, &seller, url, default).await.status, StatusCode::FORBIDDEN);
     t.drop().await;

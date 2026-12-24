@@ -389,6 +389,8 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-a4__photos figcaption { margin-top: 4px; font-size: var(--paper-text-8); }
 .uk-a4__h4 { margin: 8px 0 0; font-size: var(--paper-text-9); }
 .uk-a4__sub { color: var(--muted); margin: 0; }
+.uk-a4__approve { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.uk-a4__act { margin: 8px 0; }
 .uk-a4 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 .uk-a4 th, .uk-a4 td { border: 1px solid var(--paper-line); padding: 4px 4px; text-align: left; font-size: var(--paper-text-8); white-space: normal; font-weight: 400; }
 .uk-a4 th { background: var(--paper-head); }
@@ -704,7 +706,7 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
   font-size: var(--text-12); font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: var(--shadow-menu);
 }
 .uk-topbar__ic[data-tip]:hover::after, .uk-topbar__ic[data-tip]:focus-visible::after { left: 0; right: auto; }
-/* Колокольчик — у правого края окна: подсказка раскрывается влево. */
+/* Значки у правого края полосы: подсказка — влево, иначе она выходит за окно и появляется прокрутка вбок. */
 .uk-topbar__right .uk-topbar__ic[data-tip]:hover::after, .uk-topbar__right .uk-topbar__ic[data-tip]:focus-visible::after { left: auto; right: 0; }
 .uk-rmk__back[data-tip]:hover::after, .uk-rmk__back[data-tip]:focus-visible::after { left: 0; right: auto; }
 .uk-rmk__menu .uk-rmk__back[data-tip]:hover::after, .uk-rmk__menu .uk-rmk__back[data-tip]:focus-visible::after { left: auto; right: 0; }

@@ -3,6 +3,7 @@
 
 pub mod analytics;
 pub mod api;
+pub mod backup;
 pub mod catalog;
 pub mod events;
 pub mod inventory;
