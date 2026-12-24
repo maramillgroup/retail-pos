@@ -27,6 +27,7 @@ import {
   Button,
   formatCount,
 } from "@retail/ui-kit";
+import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -713,7 +714,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           title={title}
           subtitle={metaText}
           forms={[
-            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${doc.number ?? tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
+            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
           ]}
           parts={docParts(histHead, histRows, lines)}
           onError={setNote}

@@ -28,6 +28,7 @@ import {
   Button,
   Banner,
 } from "@retail/ui-kit";
+import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import {
   api,
@@ -532,7 +533,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
   const sheetSummary = [tr("receipt.sale_total", { saleTotal: formatMoney(saleTotal) }), doc.markup_bp !== null ? tr("receipt.markup_value", { markupBp: formatPercentBp(doc.markup_bp) }) : ""].filter(Boolean).join(" · ");
   const sheetTable = { head: sheetHead, rows: sheetLines, total: sheetTotal, summary: sheetSummary };
-  const fileNo = `${doc.number ?? tr("receipt.new_m")} ${dmy(doc.doc_date)}`;
+  const fileNo = `${noText(doc.number) || tr("receipt.new_m")} ${dmy(doc.doc_date)}`;
   const sheetMark = draft ? tr("kit.draft") : undefined;
   return (
     <DocumentScreen

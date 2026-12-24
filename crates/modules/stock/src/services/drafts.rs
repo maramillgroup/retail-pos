@@ -446,7 +446,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
         source: source.as_deref(),
         author_id: f.author_id,
         reason_id: f.reason_id,
-        number: q.as_deref().and_then(|v| v.trim_start_matches('№').trim().parse().ok()),
+        number: q.as_deref().and_then(contracts::numbering::parse),
         // Запрос как набран: слова и номер разбирает `stock_list_match` (замечания 111–114 к b1.6).
         pattern: q.clone(),
         photos: match f.photos.as_deref() {

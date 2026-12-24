@@ -6,12 +6,12 @@ use platform::AppResult;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// Следующий номер смены или чека магазина (без пропусков при откате транзакции).
+/// Следующий номер смены или чека: у каждого компьютера свой счёт (ADR-0063; без пропусков при откате транзакции).
 pub async fn next_number(conn: &mut PgConnection, tenant_id: Uuid, store_id: Uuid, kind: &str) -> AppResult<i32> {
     Ok(sqlx::query_scalar!(
-        r#"INSERT INTO pos_counters (tenant_id, store_id, kind, last) VALUES ($1, $2, $3, 1)
-           ON CONFLICT (store_id, kind) DO UPDATE SET last = pos_counters.last + 1
-           RETURNING last"#,
+        r#"INSERT INTO pos_counters (tenant_id, store_id, kind, node, last) VALUES ($1, $2, $3, node_no(), 1)
+           ON CONFLICT (store_id, kind, node) DO UPDATE SET last = pos_counters.last + 1
+           RETURNING node * 1000000 + last AS "number!""#,
         tenant_id,
         store_id,
         kind
@@ -650,7 +650,8 @@ pub async fn set_fiscal(conn: &mut PgConnection, id: Uuid, fiscal: Option<&str>)
 /// Чек продажи магазина по номеру (скан штрихкода чека, поиск для возврата).
 pub async fn sale_by_number(conn: &mut PgConnection, store_id: Uuid, number: i32) -> AppResult<Option<Uuid>> {
     Ok(sqlx::query_scalar!(
-        "SELECT id FROM pos_checks WHERE store_id = $1 AND kind = 'sale' AND number = $2 AND status <> 'held'",
+        "SELECT id FROM pos_checks WHERE store_id = $1 AND kind = 'sale' AND number_is(number, $2) AND status <> 'held'
+         ORDER BY number = $2 DESC, at DESC LIMIT 1",
         store_id,
         number
     )
@@ -676,9 +677,9 @@ pub async fn search_sales(
            FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id
            JOIN tenants t ON t.id = c.tenant_id
            WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'
-             AND ($2::int IS NULL OR c.number::text LIKE $2::int::text || '%')
+             AND ($2::int IS NULL OR number_starts(c.number, $2))
              AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)
-           ORDER BY (c.number = $2) DESC NULLS LAST, c.at DESC
+           ORDER BY number_is(c.number, $2) DESC NULLS LAST, c.at DESC
            LIMIT 100"#,
         store_id,
         number,

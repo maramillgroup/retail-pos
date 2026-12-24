@@ -272,7 +272,7 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
     };
     let title = i18n::t!(
         "notify-shift-diff",
-        number = s.number,
+        number = contracts::numbering::text(s.number),
         kind = kind,
         sum = money_text(diff)
     );
@@ -503,7 +503,7 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     else {
         return Ok(());
     };
-    let no = c.number.map(|n| n.to_string()).unwrap_or_default();
+    let no = c.number.map(contracts::numbering::text).unwrap_or_default();
     if c.kind == "return" {
         if let Some(def) = reg::event("pos.return") {
             let (threshold, _) = config(conn, c.tenant_id, def).await?;
@@ -712,7 +712,7 @@ pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
         if i64::from(s.local_minute) >= at {
             let title = i18n::t!(
                 "notify-shift-open",
-                number = s.number,
+                number = contracts::numbering::text(s.number),
                 time = format!("{:02}:{:02}", at / 60, at % 60)
             );
             // По часовому поясу магазина, не UTC (замечание 360).

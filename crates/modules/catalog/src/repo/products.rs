@@ -187,9 +187,16 @@ pub async fn lock_barcode_counter(conn: &mut PgConnection, tenant_id: Uuid) -> A
     Ok(())
 }
 
+/// Номер этого компьютера (0 — сервер учёта).
+pub async fn node_no(conn: &mut PgConnection) -> AppResult<u32> {
+    let n: i32 = sqlx::query_scalar("SELECT node_no()").fetch_one(conn).await?;
+    Ok(u32::try_from(n).unwrap_or(0))
+}
+
+/// Последний внутренний код, выданный этим компьютером.
 pub async fn internal_codes(conn: &mut PgConnection) -> AppResult<Vec<String>> {
     let rows =
-        sqlx::query!("SELECT code FROM barcodes WHERE kind = 'internal' ORDER BY length(code) DESC, code DESC LIMIT 1")
+        sqlx::query!("SELECT code FROM barcodes WHERE kind = 'internal' AND code LIKE '2' || lpad(node_no()::text, 3, '0') || '%' ORDER BY length(code) DESC, code DESC LIMIT 1")
             .fetch_all(conn)
             .await?;
     Ok(rows.into_iter().map(|r| r.code).collect())

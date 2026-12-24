@@ -3,12 +3,12 @@ use platform::AppResult;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// Следующий номер документа вида в магазине (сквозная нумерация, ТЗ 7.7).
+/// Следующий номер документа вида: у каждого компьютера свой счёт (ТЗ 7.7, ADR-0063; `contracts::numbering`).
 pub async fn next_number(conn: &mut PgConnection, tenant_id: Uuid, store_id: Uuid, doc_type: &str) -> AppResult<i32> {
     Ok(sqlx::query_scalar!(
-        r#"INSERT INTO doc_counters (tenant_id, store_id, doc_type, last_number) VALUES ($1, $2, $3, 1)
-           ON CONFLICT (store_id, doc_type) DO UPDATE SET last_number = doc_counters.last_number + 1
-           RETURNING last_number"#,
+        r#"INSERT INTO doc_counters (tenant_id, store_id, doc_type, node, last_number) VALUES ($1, $2, $3, node_no(), 1)
+           ON CONFLICT (store_id, doc_type, node) DO UPDATE SET last_number = doc_counters.last_number + 1
+           RETURNING node * 1000000 + last_number AS "number!""#,
         tenant_id,
         store_id,
         doc_type

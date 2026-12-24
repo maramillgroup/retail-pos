@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM pos_checks WHERE store_id = $1 AND kind = 'sale' AND number = $2 AND status <> 'held'",
+  "query": "SELECT id FROM pos_checks WHERE store_id = $1 AND kind = 'sale' AND number_is(number, $2) AND status <> 'held'\n         ORDER BY number = $2 DESC, at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       false
     ]
   },
-  "hash": "0f62097a78ba0d875e0e0a4d4fe6cdf931dccffa82d3c6b3de159d23b12eb9e1"
+  "hash": "66dc7016f3dbfbd9fae18bee3eaaf1a368b9ac4cf9e5624d850535ab6981a1b7"
 }

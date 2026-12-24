@@ -160,8 +160,8 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
             continue;
         }
         if let Some(q) = &q {
-            let number = q.trim_start_matches('№').trim();
-            let hit = d.number.to_string() == number
+            let asked = contracts::numbering::parse(q);
+            let hit = asked.is_some_and(|n| contracts::numbering::matches(d.number, n))
                 || text.to_lowercase().contains(q)
                 || who.to_lowercase().contains(q)
                 || mine.iter().chain(&going).any(|c| {
@@ -628,10 +628,16 @@ async fn check_running(conn: &mut PgConnection, store: Uuid, except: Option<Uuid
     r::lock_store(conn, store).await?;
     let running = r::running(conn, store, except).await?;
     if let Some((n, _)) = running.iter().find(|(_, k)| k.as_deref() == Some("full")) {
-        return Err(AppError::Conflict(i18n::t!("inventory-full-running", n = n)));
+        return Err(AppError::Conflict(i18n::t!(
+            "inventory-full-running",
+            n = contracts::numbering::text(*n)
+        )));
     }
     if let (Some((n, _)), "full") = (running.first(), kind) {
-        return Err(AppError::Conflict(i18n::t!("inventory-other-running", n = n)));
+        return Err(AppError::Conflict(i18n::t!(
+            "inventory-other-running",
+            n = contracts::numbering::text(*n)
+        )));
     }
     if spots(conn, store).await?.iter().all(|s| s.disabled) {
         return Err(AppError::Validation(i18n::tr("inventory-no-places").to_owned()));

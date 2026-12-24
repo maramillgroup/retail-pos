@@ -284,7 +284,8 @@ async fn check_sizes(conn: &mut PgConnection, scale: Option<Uuid>, sizes: &[NewS
     }
 }
 
-/// Следующий внутренний EAN-13 магазина: «2» + счётчик + контрольная (ТЗ 7.7). Счётчик блокируется
+/// Следующий внутренний EAN-13: «2» + номер компьютера (3 цифры) + счётчик (8 цифр) + контрольная (ТЗ 7.7, ADR-0063):
+/// коды, выданные без связи на разных компьютерах, не совпадают. Счётчик блокируется
 /// до конца транзакции, поэтому одновременные приходы не получат один и тот же код.
 async fn next_internal_barcode(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<String> {
     r::lock_barcode_counter(conn, tenant_id).await?;
@@ -292,7 +293,7 @@ async fn next_internal_barcode(conn: &mut PgConnection, tenant_id: Uuid) -> AppR
         .await?
         .first()
         .and_then(|c| internal_counter(c))
-        .unwrap_or(0);
+        .unwrap_or(u64::from(r::node_no(conn).await?) * 100_000_000);
     internal_ean13(last + 1).ok_or_else(|| AppError::Internal(i18n::tr("barcode-pool-empty").into()))
 }
 

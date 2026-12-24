@@ -26,6 +26,7 @@ import {
   Banner,
   Button,
 } from "@retail/ui-kit";
+import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -699,7 +700,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           title={title}
           subtitle={metaText}
           forms={[
-            { key: "form", title: tr("revalue.act"), name: tr("common.revaluation"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("common.revalue_file", { today: `${doc.number ?? tr("revalue.new_f")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
+            { key: "form", title: tr("revalue.act"), name: tr("common.revaluation"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("common.revalue_file", { today: `${noText(doc.number) || tr("revalue.new_f")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
           ]}
           parts={docParts(histHead, histRows, lines)}
           labels={!draft && can(env, "stock.labels.print") ? { kind: "goods", byDoc: true, load: () => labelsOfDocs(session, [id]) } : undefined}

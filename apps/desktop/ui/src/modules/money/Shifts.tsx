@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, PickList, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/client";
 import { useLink } from "../../api/link";
+import { noText } from "../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useListState } from "../../app/listState";
 import { hhmm } from "../pos/time";
@@ -86,7 +87,7 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
   const chips = month ? [{ key: "month", label: monthName, onRemove: () => setMonth("") }] : [];
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»; пустое значение везде «—» (замечание 369).
   const known: ListColumn<ShiftRowView>[] = [
-    { key: "no", title: "№", sortValue: (s) => s.number, text: (s) => `№ ${s.number}`, render: (s) => <b>{`№ ${s.number}`}</b> },
+    { key: "no", title: "№", sortValue: (s) => s.number, text: (s) => `№ ${noText(s.number)}`, render: (s) => <b>{`№ ${noText(s.number)}`}</b> },
     { key: "date", title: tr("common.date"), sortValue: (s) => s.opened_at, text: (s) => formatDateTime(s.opened_at).split(",")[0], render: (s) => formatDateTime(s.opened_at).split(",")[0].slice(0, 5) },
     { key: "open", hideBelow: 640, title: tr("money.opened"), text: (s) => hm(s.opened_at) },
     { key: "close", title: tr("money.closed"), text: (s) => closedAt(s) ?? tr("money.is_open"), render: (s) => (closedAt(s) ?? <StatusPill kind="ok">{tr("money.is_open")}</StatusPill>) },
@@ -238,7 +239,7 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
         columns={columns}
         rows={pageRows}
         rowKey={(s) => s.id}
-        rowLabel={(s) => tr("common.shift_no", { shift: s.number })}
+        rowLabel={(s) => tr("common.shift_no", { shift: noText(s.number) })}
         order={view.order}
         hidden={view.hidden}
         sort={sort}

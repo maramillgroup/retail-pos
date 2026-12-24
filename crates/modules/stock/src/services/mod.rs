@@ -62,7 +62,7 @@ impl DocType {
             DocType::Revalue => i18n::tr("doc-revaluation"),
         };
         match number {
-            Some(n) => format!("{name} № {n}"),
+            Some(n) => format!("{name} № {}", contracts::numbering::text(n)),
             None => name.to_owned(),
         }
     }

@@ -22,6 +22,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type HistoryEntry, type InventoryPlace, type InventoryStep, type InventoryView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
+import { noText } from "../../../app/docNumber";
 import { replaceHash } from "../../../app/nav";
 import { showNotice } from "../../../app/notice";
 import { tr } from "../../../i18n";
@@ -173,7 +174,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   // Метка места короче штрихкода: «LA2».
   useScanner(scan, counting && !dialog && !release && !manual && !sheets, undefined, 3);
 
-  const title = doc ? tr("inventory.title", { n: doc.number }) : tr("common.inventory");
+  const title = doc ? tr("inventory.title", { n: noText(doc.number) }) : tr("common.inventory");
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.inventory"), href: stockHref("inventory") }, { label: title }]);
 
   const histColumns: Column<HistoryEntry>[] = [
@@ -208,7 +209,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     await api.deleteInventory(session, id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     replaceHash(stockHref("inventory"));
-    showNotice(tr("inventory.deleted", { n: doc.number }));
+    showNotice(tr("inventory.deleted", { n: noText(doc.number) }));
   };
 
   const actions: (MoreItem & { popup?: "dialog" })[] = [
@@ -354,7 +355,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             />
           )}
           {dialog === "delete" && (
-            <ConfirmDialog title={tr("inventory.delete_question", { n: doc.number })} text={tr("inventory.delete_text")} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+            <ConfirmDialog title={tr("inventory.delete_question", { n: noText(doc.number) })} text={tr("inventory.delete_text")} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
           )}
           {sheets && (
             <PrintExport

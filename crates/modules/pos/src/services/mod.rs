@@ -602,7 +602,10 @@ fn approved_by<T>(
 /// Полная инвентаризация останавливает продажи и возвраты до проведения (ТЗ §7.1, решение владельца 23.12.2026).
 async fn not_counting(conn: &mut PgConnection, store: Uuid) -> AppResult<()> {
     if let Some(n) = sales::inventory_running(conn, store).await? {
-        return Err(AppError::Validation(i18n::t!("sale-inventory-running", n = n)));
+        return Err(AppError::Validation(i18n::t!(
+            "sale-inventory-running",
+            n = contracts::numbering::text(n)
+        )));
     }
     Ok(())
 }
@@ -1609,7 +1612,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             to: None,
             what: format!(
                 "Возврат наличными · чек № {}‑В",
-                c.number.map(|n| n.to_string()).unwrap_or_default()
+                c.number.map(contracts::numbering::text).unwrap_or_default()
             ),
             who: c
                 .first_name

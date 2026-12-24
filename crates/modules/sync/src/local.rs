@@ -209,6 +209,13 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
         if t != snap.tenant_id {
             return Err(AppError::Conflict(i18n::tr("sync-other-store").into()));
         }
+        // Компьютер зарегистрировали заново: без его строки в базе ПК нет ни входа, ни номера для чеков.
+        if let Some(t) = snap.tables.iter().find(|t| t.name == "devices") {
+            let s = tables::shape(&mut tx, "devices").await?;
+            for r in &t.rows {
+                tables::upsert(&mut tx, "devices", &s, r).await?;
+            }
+        }
     } else {
         let names: Vec<String> = snap
             .tables

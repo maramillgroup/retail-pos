@@ -816,3 +816,182 @@ async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
     central.drop().await;
     local_db.drop().await;
 }
+
+/// Первый вход сотрудника на ПК: временный PIN → свой.
+async fn local_sign_in(app: &Router, device: &str, user: Uuid, temp: &str) -> (String, String) {
+    let head = [("x-device-token", device)];
+    let l = call(
+        app,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &head,
+        Some(json!({ "user_id": user, "pin": temp })),
+    )
+    .await;
+    assert_eq!(l.status, StatusCode::OK, "{:?}", l.body);
+    let auth = format!("Bearer {}", l.body["session_token"].as_str().unwrap());
+    let c = post(
+        app,
+        &auth,
+        "/api/v1/auth/pin/change",
+        json!({ "current_pin": temp, "new_pin": "7395" }),
+    )
+    .await;
+    assert!(c.status.is_success(), "{:?}", c.body);
+    let l = call(
+        app,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &head,
+        Some(json!({ "user_id": user, "pin": "7395" })),
+    )
+    .await;
+    (
+        device.to_owned(),
+        format!("Bearer {}", l.body["session_token"].as_str().unwrap()),
+    )
+}
+
+/// Два компьютера одного магазина (вопрос 127, ADR-0063): без связи с соседом каждый ведёт свой счёт чеков, смен и
+/// документов и свои внутренние штрихкоды; сервер принимает обоих, номера не совпадают и не меняются.
+#[tokio::test]
+async fn two_computers_never_share_a_number() {
+    let central = TestDb::new().await;
+    let (da, db_) = (TestDb::new().await, TestDb::new().await);
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (dev_a, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let mk = |token: &str| TestUpstream {
+        app: capp.clone(),
+        token: token.into(),
+        online: AtomicBool::new(true),
+    };
+    let boot = async |ldb: &TestDb, token: &str| {
+        let up = mk(token);
+        local::bootstrap(
+            &ldb.owner,
+            &up,
+            &BootstrapInput {
+                upstream: "http://test".into(),
+                device_token: token.into(),
+            },
+        )
+        .await
+        .unwrap();
+        let app = local_app(ldb).await;
+        let l = call(
+            &app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", token)],
+            Some(json!({ "user_id": o.user_id, "pin": PIN })),
+        )
+        .await;
+        (up, app, format!("Bearer {}", l.body["session_token"].as_str().unwrap()))
+    };
+    let (ua, aa, ka) = boot(&da, &dev_a).await;
+    let receipt = async |app: &Router, auth: &str, name: &str, art: &str, qty: i32| -> common::Resp {
+        let refs = call(
+            app,
+            "GET",
+            "/api/v1/catalog/references",
+            &[("authorization", auth)],
+            None,
+        )
+        .await
+        .body;
+        let cat = refs["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["name"] == "Обувь")
+            .unwrap()["id"]
+            .clone();
+        let sc = refs["size_scales"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["name"] == "Обувь RU")
+            .unwrap()
+            .clone();
+        let sz = sc["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["label"] == "37")
+            .unwrap()["id"]
+            .clone();
+        let d = post(
+            app,
+            auth,
+            "/api/v1/stock/receipts",
+            json!({ "doc_date": DATE, "lines": [] }),
+        )
+        .await;
+        let id = d.body["id"].as_str().unwrap().to_owned();
+        let p = post(app, auth, &format!("/api/v1/stock/receipts/{id}/products"), json!({
+            "version": d.body["version"], "name": name, "article": art, "category_id": cat, "type_name": "Ботильоны",
+            "gender": "female", "season": "demi", "unit_cost": 1_000_000, "sale_price": 2_000_000, "sizes": [{ "size_value_id": sz, "qty": qty }] })).await;
+        assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+        let r = post(app, auth, &format!("/api/v1/stock/receipts/{id}/post"), confirm()).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r
+    };
+    let r = receipt(&aa, &ka, "Общие", "OBS-1", 5).await;
+    let sku = r.body["lines"][0]["sku_id"].clone();
+    local::push_all(&da.owner, &ua).await.unwrap();
+    // Второй компьютер подключается, когда на складе 5 пар.
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Windows", "platform": "windows", "app_version": "1.14.0" }))).await;
+    assert_eq!(reg.status, StatusCode::OK, "{:?}", reg.body);
+    let dev_b = reg.body["device_token"].as_str().unwrap().to_owned();
+    let (ub, ab, kb) = boot(&db_, &dev_b).await;
+    let sale = async |app: &Router, auth: &str| -> Value {
+        let op = post(app, auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+        assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+        let c = post(app, auth, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }], "payments": [{ "method": "card", "amount": 2_000_000, "cash_given": null }] })).await;
+        assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+        c.body
+    };
+    let ca = sale(&aa, &ka).await;
+    // Тот же владелец на двух кассах не бывает на смене одновременно: у второй кассы — свой продавец.
+    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
+    let (_, mb) = local_sign_in(&ab, &dev_b, m.user_id, &m.temporary_pin).await;
+    let cb = sale(&ab, &mb).await;
+    assert_eq!(
+        (&ca["number"], &ca["shift_number"]),
+        (&json!(1_000_001), &json!(1_000_001))
+    );
+    assert_eq!(
+        (&cb["number"], &cb["shift_number"]),
+        (&json!(2_000_001), &json!(2_000_001))
+    );
+
+    let ra = receipt(&aa, &ka, "Товар A", "A-1", 1).await;
+    let rb = receipt(&ab, &kb, "Товар B", "B-1", 1).await;
+    assert_eq!(
+        (&ra.body["number"], &rb.body["number"]),
+        (&json!(1_000_002), &json!(2_000_001))
+    );
+    local::push_all(&da.owner, &ua).await.unwrap();
+    local::push_all(&db_.owner, &ub).await.unwrap();
+
+    let codes: Vec<String> = sqlx::query_scalar("SELECT code FROM barcodes WHERE kind = 'internal' ORDER BY code")
+        .fetch_all(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(codes, ["2001000000012", "2001000000029", "2002000000019"]);
+    let numbers: Vec<i32> = sqlx::query_scalar("SELECT number FROM documents ORDER BY number")
+        .fetch_all(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(numbers, [1_000_001, 1_000_002, 2_000_001]);
+    let checks: Vec<i32> = sqlx::query_scalar("SELECT number FROM pos_checks ORDER BY number")
+        .fetch_all(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(checks, [1_000_001, 2_000_001]);
+    central.drop().await;
+    da.drop().await;
+    db_.drop().await;
+}
