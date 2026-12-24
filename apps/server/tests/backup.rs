@@ -244,7 +244,7 @@ async fn shop_is_restored_exactly_and_numbers_do_not_go_back() {
         .find(|c| c["name"] == "Доставка");
     let (receipt, today): (Uuid, chrono::NaiveDate) = sqlx::query_as(
         "SELECT d.id, (now() AT TIME ZONE t.timezone)::date FROM documents d JOIN tenants t ON t.id = d.tenant_id
-         WHERE d.tenant_id = $1 AND d.kind = 'receipt' AND d.status = 'posted' ORDER BY d.number LIMIT 1",
+         WHERE d.tenant_id = $1 AND d.doc_type = 'receipt' AND d.status = 'posted' ORDER BY d.number LIMIT 1",
     )
     .bind(s.tenant)
     .fetch_one(&s.t.owner)
