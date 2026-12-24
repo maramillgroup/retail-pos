@@ -105,11 +105,11 @@ test("переоценка из карточки: панель закрыли и
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await expect(panel).toBeVisible();
   // Медленная связь: черновик удаляется дольше, чем человек переходит на другой экран.
-  await page.route("**/api/v1/stock/revaluations/**", async (route) => {
-    if (route.request().method() === "DELETE") await new Promise((r) => setTimeout(r, 1500));
+  await page.route("**/api/v1/stock/revaluations/*/delete", async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1500));
     await route.continue();
   });
-  const dropped = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/stock/revaluations/"));
+  const dropped = page.waitForResponse((r) => r.request().method() === "POST" && /\/stock\/revaluations\/[^/]+\/delete$/.test(r.url()));
   await closePanel(panel);
   await page.evaluate(() => {
     window.location.hash = "#/stock/receipts";
