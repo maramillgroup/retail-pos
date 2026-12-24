@@ -3,7 +3,10 @@
 pub mod locations;
 pub mod products;
 pub mod references;
+mod same_id;
 pub mod suppliers;
+
+pub use same_id::same_id;
 
 /// Нарушение уникальности PostgreSQL (23505) с именем ограничения.
 pub fn unique_violation(e: &sqlx::Error) -> Option<String> {

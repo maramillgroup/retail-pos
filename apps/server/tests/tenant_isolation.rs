@@ -117,3 +117,17 @@ async fn migrations_are_reversible() {
         .unwrap();
     t.drop().await;
 }
+
+/// Номера миграций общие для всех модулей: одинаковые у двух веток встретились бы только после слияния.
+#[test]
+fn migration_numbers_are_unique() {
+    let mut seen = std::collections::HashMap::new();
+    for m in retail_server::migrations() {
+        for x in m.migrator.iter().filter(|x| x.migration_type.is_up_migration()) {
+            let name = format!("{}: {} {}", m.module, x.version, x.description);
+            if let Some(other) = seen.insert(x.version, name.clone()) {
+                panic!("один номер у двух миграций: «{other}» и «{name}»");
+            }
+        }
+    }
+}

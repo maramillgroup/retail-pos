@@ -93,20 +93,16 @@ fn all_digits(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())
 }
 
-/// «13» — номер; «13-В» — номер возврата (своя серия, замечание 276).
+/// «13», «2-13» — номер (ADR-0063); «13-В», «2-13-В» — номер возврата (своя серия, замечание 276).
 fn number(t: &str) -> Option<(i32, bool)> {
-    let (digits, suffix) = match t.split_once(['-', '\u{2011}']) {
-        Some((d, s)) => (d, Some(s)),
-        None => (t, None),
+    let (body, is_return) = match t.rsplit_once(['-', '\u{2011}']) {
+        Some((d, s)) if s.chars().count() == 1 && s.chars().all(char::is_alphabetic) => (d, true),
+        _ => (t, false),
     };
-    if !all_digits(digits) || digits.len() > NUMBER_DIGITS {
+    if body.chars().filter(char::is_ascii_digit).count() > NUMBER_DIGITS {
         return None;
     }
-    if suffix.is_some_and(|s| s.chars().count() != 1 || !s.chars().all(char::is_alphabetic)) {
-        return None;
-    }
-    let n = digits.parse().ok().filter(|n| *n > 0)?;
-    Some((n, suffix.is_some()))
+    contracts::numbering::parse(body).map(|n| (n, is_return))
 }
 
 /// Название вида в любой форме: «приход», «приходы», «прих» — от трёх букв.
@@ -164,6 +160,11 @@ mod tests {
         for q in ["5-В", "5\u{2011}В"] {
             let p = parse(q, NAMES);
             assert_eq!((p.number, p.kinds), (Some(5), vec![Kind::Return]));
+        }
+        // Номер с номером компьютера (ADR-0063).
+        for (q, kinds) in [("2-48", vec![]), ("2\u{2011}48\u{2011}В", vec![Kind::Return])] {
+            let p = parse(q, NAMES);
+            assert_eq!((p.number, p.kinds, p.words), (Some(2_000_048), kinds, None), "{q}");
         }
     }
 

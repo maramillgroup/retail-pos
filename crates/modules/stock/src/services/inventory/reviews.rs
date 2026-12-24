@@ -101,7 +101,10 @@ pub async fn confirm(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppR
     r::lock_store(&mut tx, store).await?;
     // Начатый счёт сравнивается с остатком на «Место готово»: решение посреди него списало бы товар второй раз.
     if let Some((n, _)) = r::running(&mut tx, store, None).await?.first() {
-        return Err(AppError::Conflict(i18n::t!("inventory-review-running", n = n)));
+        return Err(AppError::Conflict(i18n::t!(
+            "inventory-review-running",
+            n = contracts::numbering::text(*n)
+        )));
     }
     r::lock_reviews(&mut tx, store).await?;
     let mut groups: BTreeMap<(i32, Uuid), Vec<Review>> = BTreeMap::new();

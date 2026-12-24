@@ -14,6 +14,7 @@ const view = (p: Partial<InventoryView>): InventoryView => ({
   finished_at: null,
   posted_at: null,
   author: "Дана",
+  elsewhere: null,
   places_text: "",
   places: [],
   places_done: 0,
