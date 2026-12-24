@@ -3,9 +3,9 @@ import { maskLog, pathOf } from "./journal";
 
 describe("журнал без ПДн (замечание 74 к b1.2)", () => {
   it("скрывает телефоны, e-mail и токены, оставляет время и номера документов", () => {
-    const m = maskLog("17.12.2026 14:05:09 api POST /stock/receipts — 409 приход № 12; +7 (701) 123-45-67 owner@demo.test eyJhbGciOiJIUzI1NiIsInR5cCI6");
+    const m = maskLog("17.12.2026 14:05:09 api POST /stock/receipts — 409 приёмка № 12; +7 (701) 123-45-67 owner@demo.test eyJhbGciOiJIUzI1NiIsInR5cCI6");
     expect(m).toContain("17.12.2026 14:05:09");
-    expect(m).toContain("приход № 12");
+    expect(m).toContain("приёмка № 12");
     expect(m).not.toContain("701");
     expect(m).not.toContain("owner@demo.test");
     expect(m).not.toContain("eyJhbGci");

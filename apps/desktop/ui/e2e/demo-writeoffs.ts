@@ -4,9 +4,9 @@ import type { Seed } from "./seed";
 /**
  * Демо-списания для пар «макет | программа» экрана Writeoff — по образцу макета, через API сервера.
  *
- * Отдельный приход № 2 (поставщик «Сапоги Плюс», товары, которых нет в приходе № 1), из него — списания № 2–7
+ * Отдельный приёмка № 2 (поставщик «Сапоги Плюс», товары, которых нет в приёмке № 1), из него — списания № 2–7
  * от Дарьи, Марины и Татьяны: разные причины, «Разные», три и пять товаров, «× 2», фото, черновик.
- * Приход № 1 и списание № 1 сценария не затрагиваются: их партии, остатки и себестоимость не меняются.
+ * Приёмка № 1 и списание № 1 сценария не затрагиваются: их партии, остатки и себестоимость не меняются.
  * Набор `seed-demo` (общий с эталоном ТЗ 12.4) тоже не меняется — эталон начинается с пустого склада.
  */
 
@@ -55,7 +55,7 @@ export async function addDemoWriteoffs(page: Page, seed: Seed) {
   const suppliers = (await call(req, "GET", "/catalog/suppliers", { session: daria })) as unknown as Json[];
   const supplier = suppliers.find((s) => s.name === "Сапоги Плюс")?.id as string;
 
-  // Приход № 2: пять товаров (цены — как в макете).
+  // Приёмка № 2: пять товаров (цены — как в макете).
   const goods: [string, string, string, number, [string, number][]][] = [
     ["Туфли лодочки кожа, беж.", "3655", "Туфли", 900_000, [["36", 2], ["37", 2], ["38", 1]]],
     ["Сапоги зимние кожа/мех", "3801", "Сапоги", 1_100_000, [["38", 1], ["39", 2]]],
@@ -132,7 +132,7 @@ export async function addDraftStates(page: Page, seed: Seed): Promise<Record<"bo
   const daria = (await call(req, "POST", "/auth/login/badge", { device }, { code: seed.users["Дарья"].badge })).session_token as string;
   const refs = await call(req, "GET", "/catalog/references", { session: daria });
   const reason = (name: string) => (refs.reasons as Json[]).find((r) => r.operation === "writeoff" && r.name === name)?.id as string;
-  // Размеры — из строк приходов: товара без остатка в поиске по складу уже нет.
+  // Размеры — из строк приёмок: товара без остатка в поиске по складу уже нет.
   const receipts = ((await call(req, "GET", "/stock/receipts", { session: daria })).rows as Json[]).map((r) => r.id as string);
   const lines: Json[] = [];
   for (const id of receipts) lines.push(...((await call(req, "GET", `/stock/documents/${id}`, { session: daria })).lines as Json[]));
