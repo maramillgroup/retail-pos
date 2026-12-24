@@ -86,11 +86,12 @@ export function PosBarButton({ kind, label, text, onClick }: { kind: "soft" | "o
   );
 }
 
-/** Точка связи на полосе (ТЗ ревизии 255): зелёная мигает — «На связи», красная — «Нет связи»; текст — подсказкой. */
-export function PosLink({ online }: { online: boolean }) {
-  const text = online ? tr("kit.online") : tr("kit.offline");
+/** Точка связи на полосе (ТЗ ревизии 255): зелёная мигает — «На связи», красная — «Нет связи»; текст — подсказкой.
+ * `onlineOnly` — работа без связи на этом компьютере не запустилась (ADR-0074), точка жёлтая. */
+export function PosLink({ online, onlineOnly = false }: { online: boolean; onlineOnly?: boolean }) {
+  const text = online ? tr(onlineOnly ? "kit.online_only" : "kit.online") : tr("kit.offline");
   return (
-    <span className="uk-rmk__net" data-online={online ? "true" : "false"} role="img" aria-label={text} data-tip={text}>
+    <span className="uk-rmk__net" data-online={online ? "true" : "false"} data-online-only={onlineOnly ? "true" : undefined} role="img" aria-label={text} data-tip={onlineOnly ? tr("kit.online_only_hint") : text}>
       <span className="uk-rmk__dot" aria-hidden="true" />
       {/* Подпись — как у точки связи в верхней полосе (замечание 313); на узком окне — только точка. */}
       <span className="uk-rmk__net-text" aria-hidden="true">

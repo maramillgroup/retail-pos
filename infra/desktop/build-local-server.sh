@@ -65,6 +65,13 @@ if ! grep -q RETAIL_LOCAL_LISTEN "$run/log"; then
 fi
 rm -rf "$run"
 echo "Сервер ПК: база, миграции, API — работают"
+# Windows (ADR-0074): серверу внешняя Visual C++ Runtime не нужна, а PostgreSQL берёт свою, из папки программы, — и после
+# обновления прежней сборки, распаковавшей базу без неё.
+if [ -n "$exe" ]; then
+  "$(command -v python3 || command -v python)" infra/desktop/trim-postgresql.py --static "$out/retail-server-$target$exe"
+  powershell -NoProfile -ExecutionPolicy Bypass -File infra/desktop/check-local-server.ps1 \
+    -Exe "$(cygpath -w "$PWD/$out/retail-server-$target$exe")" -Data "$(cygpath -w "$(mktemp -d -p "$(cygpath -u "${RUNNER_TEMP:-$TMP}")")")" -Upgrade
+fi
 # Архив внутри сервера — урезанный: файл сервера меньше исходного архива PostgreSQL.
 size=$(wc -c < "$out/retail-server-$target$exe")
 if [ "$size" -gt 80000000 ]; then echo "Сервер на ПК $size байт — урезанная PostgreSQL не попала внутрь" >&2; exit 1; fi
