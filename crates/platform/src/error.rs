@@ -48,6 +48,9 @@ pub enum AppError {
     /// У компьютера ещё нет номера для чеков и документов (замечание 483).
     #[error("{}", i18n::tr("error-no-number"))]
     NoNumber,
+    /// Сервер учёта старше программы: он не поймёт её данных (483а).
+    #[error("{}", i18n::tr("error-server-old"))]
+    ServerOld,
     #[error("ошибка базы данных")]
     Db(sqlx::Error),
     #[error("ошибка миграции")]
@@ -79,6 +82,7 @@ impl AppError {
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             AppError::RegistersOffline(_) => (StatusCode::CONFLICT, "registers_offline"),
             AppError::NoNumber => (StatusCode::CONFLICT, "no_number"),
+            AppError::ServerOld => (StatusCode::CONFLICT, "server_old"),
             AppError::DataRestored => (StatusCode::CONFLICT, "data_restored"),
             AppError::ConfirmRequired => (StatusCode::PRECONDITION_REQUIRED, "confirm_required"),
             AppError::ConfirmWrongPin => (StatusCode::UNPROCESSABLE_ENTITY, "wrong_pin"),

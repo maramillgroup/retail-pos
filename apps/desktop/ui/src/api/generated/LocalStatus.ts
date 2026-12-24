@@ -23,4 +23,8 @@ offline_since: string | null, last_ok_at: string | null,
 /**
  * Номер данных: сменился — магазин восстановили из копии, программа просит войти заново.
  */
-epoch: string | null, last_error: string | null, };
+epoch: string | null, last_error: string | null, 
+/**
+ * Сервер старше программы: данные хранятся на компьютере и уйдут после обновления сервера (483а).
+ */
+server_old: boolean, };

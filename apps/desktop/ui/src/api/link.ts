@@ -11,10 +11,12 @@ import { useEffect, useSyncExternalStore } from "react";
   *
  * `localFailed` — сервер на ПК есть в программе, но не запустился (ADR-0074): работа идёт напрямую с сервером учёта, без
  * интернета её нет.
+ *
+ * `serverOld` — сервер учёта старше программы: данные ждут его обновления на компьютере (483а).
  */
-type State = { offline: boolean; lastOk: Date | null; since: Date | null; local: boolean; localFailed: boolean };
+type State = { offline: boolean; lastOk: Date | null; since: Date | null; local: boolean; localFailed: boolean; serverOld: boolean };
 
-let state: State = { offline: false, lastOk: null, since: null, local: false, localFailed: false };
+let state: State = { offline: false, lastOk: null, since: null, local: false, localFailed: false, serverOld: false };
 const subs = new Set<() => void>();
 let probe: number | null = null;
 let base = "";
@@ -74,7 +76,7 @@ if (typeof window !== "undefined") {
  * Сервер на ПК: связь с сервером учёта — из его состояния обмена (раз в 5 с). Связь вернулась — событие
  * `retail:online` (экраны перечитывают данные, как раньше).
  */
-export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null; epoch: string | null }>) {
+export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null; epoch: string | null; server_old: boolean }>) {
   state = { ...state, local: true };
   let epoch: string | null = null;
   const tick = async () => {
@@ -87,9 +89,9 @@ export function watchLocalSync(read: () => Promise<{ linked: boolean; online: bo
       const offline = !s.online;
       const since = s.offline_since ? new Date(s.offline_since) : null;
       const lastOk = s.last_ok_at ? new Date(s.last_ok_at) : state.lastOk;
-      if (offline !== state.offline || (since?.getTime() ?? 0) !== (state.since?.getTime() ?? 0)) {
+      if (offline !== state.offline || s.server_old !== state.serverOld || (since?.getTime() ?? 0) !== (state.since?.getTime() ?? 0)) {
         const back = state.offline && !offline;
-        emit({ ...state, offline, since: offline ? (since ?? state.since ?? new Date()) : null, lastOk });
+        emit({ ...state, offline, serverOld: s.server_old, since: offline ? (since ?? state.since ?? new Date()) : null, lastOk });
         if (back) window.dispatchEvent(new Event("retail:online"));
       } else state = { ...state, lastOk };
     } catch {

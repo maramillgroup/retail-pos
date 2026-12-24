@@ -113,6 +113,7 @@ pub fn state_with_files(
     sessions: platform::session::SessionKeys,
     files: platform::files::FileStore,
 ) -> AppState {
+    platform::migrate::remember(&migrations());
     AppState {
         db,
         sessions,

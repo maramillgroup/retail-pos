@@ -44,8 +44,8 @@ pub trait Upstream: Send + Sync {
     fn file_put(&self, id: Uuid, bytes: Vec<u8>) -> BoxFuture<'_, AppResult<()>>;
     /// Содержимое файла; `None` — его ещё не прислал другой компьютер.
     fn file_get(&self, id: Uuid) -> BoxFuture<'_, AppResult<Option<Vec<u8>>>>;
-    /// Проверка связи, когда отправлять нечего.
-    fn ping(&self) -> BoxFuture<'_, AppResult<()>>;
+    /// Проверка связи; ответ — сколько миграций в сборке сервера (0 — прежний сервер, он о них не сообщает).
+    fn ping(&self) -> BoxFuture<'_, AppResult<u32>>;
     /// Сообщить о себе и узнать о других компьютерах магазина (ADR-0062).
     fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>>;
 }
@@ -226,7 +226,7 @@ impl Upstream for HttpUpstream {
             Ok(Some(b.to_vec()))
         })
     }
-    fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
+    fn ping(&self) -> BoxFuture<'_, AppResult<u32>> {
         Box::pin(async move {
             let r = self
                 .send(self.client.get(format!("{}/api/v1/core/health", self.base)))
@@ -237,7 +237,8 @@ impl Upstream for HttpUpstream {
             if let Err(e) = self.net.learn(&self.base, dev) {
                 tracing::warn!(error = %e, "sync: вид сервера не записан");
             }
-            Ok(())
+            let known = health.get("migrations").and_then(Value::as_u64).unwrap_or_default();
+            Ok(u32::try_from(known).unwrap_or(u32::MAX))
         })
     }
     fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>> {
@@ -263,6 +264,28 @@ async fn load(tx: &mut PgConnection, snap: &Snapshot) -> AppResult<()> {
     }
     replace.finish(tx).await?;
     number_devices(tx).await
+}
+
+/// Компьютер зарегистрировали заново, а смена на нём открыта: она остаётся за ним. Иначе её не закрыть, и сотрудники,
+/// отмеченные на ней, нигде не смогли бы продавать. Правка уходит на сервер, как любая правка кассы.
+async fn keep_shift(tx: &mut PgConnection, device: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT set_config('retail.node', 'local', true)")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE shifts SET device_id = $1
+         WHERE status = 'open' AND device_id <> $1 AND device_id = (SELECT device_id FROM sync_state WHERE id = 1)
+           AND EXISTS (SELECT FROM devices n JOIN devices o ON o.store_id = n.store_id
+                       WHERE n.id = $1 AND o.id = shifts.device_id)
+           AND NOT EXISTS (SELECT FROM shifts x WHERE x.device_id = $1 AND x.status = 'open')",
+    )
+    .bind(device)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("SELECT set_config('retail.node', '', true)")
+        .execute(tx)
+        .await?;
+    Ok(())
 }
 
 /// Прежний сервер учёта номеров компьютеров не присылает: они считаются здесь по его же правилу (замечание 483).
@@ -360,6 +383,7 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
                 tables::upsert(&mut tx, "devices", &s, r).await?;
             }
             number_devices(&mut tx).await?;
+            keep_shift(&mut tx, snap.device_id).await?;
         }
     } else {
         load(&mut tx, &snap).await?;
@@ -418,8 +442,18 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     })
     .collect();
     let rows = with_held(owner, rows).await?;
-    let result = if rows.is_empty() {
-        up.ping().await.map(|()| 0)
+    // Сервер старше программы принял бы строки, не поняв новых полей и правил: данные ждут его обновления.
+    let ready = up.ping().await.and_then(|theirs| {
+        if theirs < platform::migrate::known() {
+            Err(AppError::ServerOld)
+        } else {
+            Ok(())
+        }
+    });
+    let result = if let Err(e) = ready {
+        Err(e)
+    } else if rows.is_empty() {
+        Ok(0)
     } else {
         let batch = PushInput {
             batch_id: Uuid::now_v7(),
@@ -442,7 +476,8 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     match &result {
         Ok(_) => {
             sqlx::query(
-                "UPDATE sync_state SET last_ok_at = now(), last_try_at = now(), offline_since = NULL, last_error = NULL
+                "UPDATE sync_state SET last_ok_at = now(), last_try_at = now(), offline_since = NULL, last_error = NULL,
+                        server_old = false
                  WHERE id = 1",
             )
             .execute(owner)
@@ -451,9 +486,10 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
         Err(e) => {
             sqlx::query(
                 "UPDATE sync_state SET last_try_at = now(), offline_since = coalesce(offline_since, now()),
-                        last_error = $1 WHERE id = 1",
+                        last_error = $1, server_old = $2 WHERE id = 1",
             )
             .bind(e.to_string())
+            .bind(matches!(e, AppError::ServerOld))
             .execute(owner)
             .await?;
         }
@@ -633,7 +669,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
         .fetch_one(owner)
         .await?;
     let row = sqlx::query(
-        "SELECT last_ok_at, offline_since, last_error, epoch,
+        "SELECT last_ok_at, offline_since, last_error, epoch, server_old,
                 (offline_since IS NULL AND coalesce(last_ok_at > now() - $1 * interval '1 second', false)) AS online
          FROM sync_state WHERE id = 1",
     )
@@ -648,6 +684,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
             offline_since: None,
             last_ok_at: None,
             last_error: None,
+            server_old: false,
             epoch: None,
         },
         Some(r) => LocalStatus {
@@ -661,6 +698,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
                 .get::<Option<chrono::DateTime<chrono::Utc>>, _>("last_ok_at")
                 .map(|t| t.to_rfc3339()),
             last_error: r.get("last_error"),
+            server_old: r.get("server_old"),
             epoch: r.get::<Option<Uuid>, _>("epoch").map(|e| e.to_string()),
         },
     })
