@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, typePin } from "./helpers";
+import { apiAs, closeShift, docMenu, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -26,31 +26,58 @@ const go = (page: Page, hash: string) =>
 
 const money = (text: string) => Number(text.replace(/[^\d,]/g, "").replace(",", "."));
 
-type Found = { name: string; skus: { sku_id: string; size_label: string | null; qty: number; reserved: number }[] };
+type Found = { skus: { qty: number; reserved: number }[] };
+type Refs = { categories: { id: string; name: string }[]; size_scales: { name: string; values: { id: string; label: string }[] }[] };
+const NAME = "Лоферы для заказа";
+const SIZE = "37";
+
+/** Свой товар на складе: сценарий не зависит от остатков, которые оставили другие. */
+async function receive(call: Awaited<ReturnType<typeof apiAs>>) {
+  const refs = await call<Refs>("GET", "/catalog/references");
+  const size = refs.size_scales.find((s) => s.name === "Обувь RU")?.values.find((v) => v.label === SIZE)?.id;
+  const { id, version } = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toLocaleDateString("sv-SE"), supplier_id: null, lines: [] });
+  await call("POST", `/stock/receipts/${id}/products`, {
+    version,
+    name: NAME,
+    article: "ZK-72",
+    category_id: refs.categories.find((c) => c.name === "Обувь")?.id,
+    type_name: "Лоферы",
+    gender: "female",
+    season: "demi",
+    color: "чёрный",
+    material: null,
+    brand: null,
+    country: null,
+    description: null,
+    attributes: [],
+    photo_file_ids: [],
+    unit_cost: 1_000_000,
+    sale_price: 2_000_000,
+    location_id: null,
+    sizes: [{ size_value_id: size, qty: 3, factory_barcode: null, ntin: null, gtin: null }],
+  });
+  await call("POST", `/stock/receipts/${id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
+}
 
 test("заказ онлайн: оформить, собрать, выдать чеком; второй — изменить и отменить", async ({ page }) => {
   await enter(page);
   const call = await apiAs(page, seed.users["Дарья"].badge);
-  const found = await call<Found[]>("GET", "/stock/products?q=" + encodeURIComponent("сапоги"));
-  const product = found.find((p) => p.skus.some((s) => s.qty - s.reserved >= 2));
-  if (!product) throw new Error("в демо-данных нет сапог с двумя свободными парами одного размера");
-  const sku = product.skus.find((s) => s.qty - s.reserved >= 2)!;
+  await receive(call);
   const free = async () => {
-    const list = await call<Found[]>("GET", "/stock/products?q=" + encodeURIComponent("сапоги"));
-    const s = list.flatMap((p) => p.skus).find((x) => x.sku_id === sku.sku_id);
-    return (s?.qty ?? 0) - (s?.reserved ?? 0);
+    const [p] = await call<Found[]>("GET", `/stock/products?q=${encodeURIComponent(NAME)}`);
+    return p.skus[0].qty - p.skus[0].reserved;
   };
-  const before = await free();
+  expect(await free()).toBe(3);
 
   const addGoods = async (panel: ReturnType<Page["getByRole"]>) => {
-    await panel.getByLabel("Найти товар").fill(product.name);
-    await page.getByRole("button", { name: `${product.name}, размер ${sku.size_label}`, exact: true }).first().click();
+    await panel.getByLabel("Найдите товар").fill(NAME);
+    await page.getByRole("button", { name: `${NAME}, размер ${SIZE}`, exact: true }).first().click();
     await expect(panel.getByRole("list", { name: "Товар в заказе" }).getByRole("listitem")).toHaveCount(1);
   };
 
   await go(page, "#/sales");
   await page.getByRole("link", { name: "Заказы онлайн" }).first().click();
-  await expect(page.getByText("Заказов пока нет")).toBeVisible();
+  await expect(page.getByText("Заказов в работе нет")).toBeVisible();
   await page.getByRole("button", { name: /Новый заказ/ }).first().click();
   const panel = page.getByRole("dialog", { name: "Новый заказ" });
 
@@ -65,14 +92,14 @@ test("заказ онлайн: оформить, собрать, выдать ч
   await panel.getByRole("button", { name: "Оформить заказ" }).click();
   const head = page.locator(".uk-dh");
   await expect(head).toContainText("Новый");
-  expect(await free()).toBe(before - 1);
+  expect(await free()).toBe(2);
 
   // Сборка: галочка в строке, затем «Готов к выдаче» и касса.
   await page.getByRole("button", { name: "Начать сборку" }).click();
   await expect(head).toContainText("Собирается");
-  await expect(page.getByRole("button", { name: "Готов к выдаче" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Готов к выдаче", exact: true })).toBeDisabled();
   await page.getByRole("checkbox", { name: /^Собрано: / }).click();
-  await page.getByRole("button", { name: "Готов к выдаче" }).click();
+  await page.getByRole("button", { name: "Готов к выдаче", exact: true }).click();
   const issue = page.getByRole("link", { name: "Выдать в кассе" });
   await expect(issue).toBeVisible();
   const card = page.url().split("#")[1];
@@ -86,7 +113,7 @@ test("заказ онлайн: оформить, собрать, выдать ч
     await open.click();
   }
   await expect(page.getByRole("table", { name: "Чек" }).locator("tbody tr")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Убрать заказ из чека" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Заказ" })).toBeVisible();
   const total = page.getByRole("status", { name: /^Итого: / });
   await expect.poll(async () => money(((await total.getAttribute("aria-label")) ?? "").replace("Итого:", ""))).toBeGreaterThan(0);
   await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
@@ -95,12 +122,17 @@ test("заказ онлайн: оформить, собрать, выдать ч
   await page.getByRole("dialog", { name: /^Оплата картой · / }).getByRole("button", { name: "Провести оплату" }).click();
   await page.getByRole("button", { name: "Готово" }).click();
   // Следующий чек — уже без заказа.
-  await expect(page.getByRole("button", { name: "Убрать заказ из чека" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Заказ" })).toHaveCount(0);
 
   await go(page, `#${card}`);
   await expect(head).toContainText("Выдан");
-  await expect(page.getByRole("table", { name: "История заказа" })).toContainText("Заказ выдан");
-  expect(await free()).toBe(before - 1);
+  // Запись в истории делает обработчик события чека — через несколько секунд.
+  await expect(async () => {
+    await go(page, "#/sales/orders");
+    await go(page, `#${card}`);
+    await expect(page.getByRole("table", { name: "История заказа" })).toContainText("Заказ выдан", { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  expect(await free()).toBe(2);
 
   // Второй заказ: изменить имя, отменить с причиной — товар снова свободен.
   await go(page, "#/sales/orders");
@@ -115,20 +147,19 @@ test("заказ онлайн: оформить, собрать, выдать ч
   await edit.getByLabel(/^Имя/).fill("Дана Н.");
   await edit.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Дана Н.").first()).toBeVisible();
-  const cancel = page.getByRole("button", { name: "Отменить заказ" });
-  if (!(await cancel.isVisible())) await page.getByRole("button", { name: /^(Ещё|Действия)/ }).first().click();
-  await page.getByRole("button", { name: "Отменить заказ" }).or(page.getByRole("menuitem", { name: "Отменить заказ" })).first().click();
+  await docMenu(page, "Отменить заказ");
   const ask = page.getByRole("dialog", { name: /^Отменить заказ / });
-  await pick(ask, "Причина", "покупатель передумал");
+  await pick(ask, "Причина", "Покупатель передумал");
   await ask.getByRole("button", { name: "Отменить заказ" }).click();
   await expect(head).toContainText("Отменён");
-  await expect(page.getByText("Причина: покупатель передумал")).toBeVisible();
-  expect(await free()).toBe(before - 1);
+  await expect(page.getByText(/Причина: покупатель передумал/i)).toBeVisible();
+  expect(await free()).toBe(2);
 
   await page.setViewportSize({ width: 640, height: 900 });
   await go(page, "#/sales/orders");
-  await expect(page.getByRole("heading", { name: "Заказы онлайн" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Новый заказ/ }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page, "#/pos");
   await closeShift(page);
 });

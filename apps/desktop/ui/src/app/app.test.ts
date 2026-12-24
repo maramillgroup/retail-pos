@@ -19,6 +19,7 @@ describe("разделы", () => {
   it("недоступный роли раздел не открывается по адресу", () => {
     expect(sectionFromHash("#/money", ["home", "stock"])).toBeNull();
     expect(sectionFromHash("#/stock", ["home", "stock"])).toBe("stock");
+    expect(sectionFromHash("#/pos?order=1", ["home", "pos"])).toBe("pos");
   });
   it("после входа — Главная, иначе первый раздел кроме кассы", () => {
     expect(defaultSection(["pos", "home", "sales"])).toBe("home");

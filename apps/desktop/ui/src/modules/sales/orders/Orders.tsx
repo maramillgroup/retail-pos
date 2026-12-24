@@ -136,6 +136,8 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
     ),
   ];
   const filtered = chips.length > 0 || search.trim() !== "";
+  // Первый заход: «Ничего не найдено» сбивает с толку, когда в работе просто ничего нет.
+  const onlyActive = filters.status === "active" && chips.length === 1 && search.trim() === "";
   const subtitle = chosen.length ? tr("orders.selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, ORDER_FORMS) }), ...chips.map((c) => c.label)].join(" · ");
   const from = parseDmy(draft.from);
   const to = parseDmy(draft.to);
@@ -204,8 +206,8 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
       loading={data === null}
       loadingLabel={tr("orders.loading")}
       empty={rows.length === 0}
-      filtered={filtered}
-      emptyText={tr("orders.none_yet")}
+      filtered={filtered && !onlyActive}
+      emptyText={tr(onlyActive ? "orders.none_active" : "orders.none_yet")}
       emptyAction={
         <Button variant="primary" onClick={() => setAdding(true)}>
           {tr("orders.new")}

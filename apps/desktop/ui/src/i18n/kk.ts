@@ -2093,6 +2093,7 @@ export const kk: Record<StringKey, string> = {
   "orders.card_failed": "Тапсырысты жүктеу мүмкін болмады",
   "orders.not_found": "Тапсырыс табылмады",
   "orders.none_yet": "Әзірге тапсырыс жоқ",
+  "orders.none_active": "Жұмыстағы тапсырыс жоқ. Берілген және бас тартылған тапсырыстарды көру үшін күй сүзгісін алып тастаңыз",
   "orders.selected": "Таңдалған тапсырыстар",
   "orders.new": "Жаңа тапсырыс",
   "orders.edit": "Тапсырысты өзгерту",
@@ -2181,7 +2182,6 @@ export const kk: Record<StringKey, string> = {
   "orders.reserved_hint": "Онлайн тапсырыстарға сақталған: {count}",
   "pos.order_unpaid": "Беру кезінде төленеді",
   "pos.order_paid": "Қолма-қолсыз төленген: чек карта төлемімен, тапсырыс толығымен",
-  "pos.order_drop": "Тапсырысты чектен алып тастау",
   "pos.order_failed": "Тапсырысты кассада ашу мүмкін болмады",
   "notify.days_unit": "күн",
 };

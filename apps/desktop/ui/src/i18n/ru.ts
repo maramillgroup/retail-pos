@@ -2095,6 +2095,7 @@ export const ru = {
   "orders.card_failed": "Не удалось загрузить заказ",
   "orders.not_found": "Заказ не найден",
   "orders.none_yet": "Заказов пока нет",
+  "orders.none_active": "Заказов в работе нет. Чтобы увидеть выданные и отменённые, уберите фильтр «Статус: активные»",
   "orders.selected": "Выбранные заказы",
   "orders.new": "Новый заказ",
   "orders.edit": "Изменить заказ",
@@ -2183,7 +2184,6 @@ export const ru = {
   "orders.reserved_hint": "Отложено для заказов онлайн: {count}",
   "pos.order_unpaid": "К оплате при выдаче",
   "pos.order_paid": "Оплачен безналично: чек — на оплату картой, весь заказ целиком",
-  "pos.order_drop": "Убрать заказ из чека",
   "pos.order_failed": "Не удалось открыть заказ в кассе",
   "notify.days_unit": "дн.",
 } as const;
