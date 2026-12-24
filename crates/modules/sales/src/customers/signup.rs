@@ -3,7 +3,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use chrono::{Datelike, NaiveDate, Utc};
-use contracts::customers::{RulesInput, SignupForm, SignupInput, SignupScale};
+use contracts::customers::{SignupForm, SignupInput, SignupScale};
 use module_core::audit::{self, Action, Confirmed};
 use module_core::settings::tenant_offset;
 use platform::{AppError, AppResult, Db};
@@ -183,30 +183,6 @@ async fn save(db: &Db, tenant_id: Uuid, who: &Client, b: &SignupInput) -> AppRes
         repo::add_consent(&mut tx, tenant_id, id, &consent("marketing", b.marketing)).await?;
     }
     log(&mut tx, tenant_id, id, Action::Create, "register").await?;
-    tx.commit().await?;
-    Ok(())
-}
-
-/// Зарегистрированный покупатель принимает новую версию правил: QR-код с его номером показывает касса.
-pub async fn accept_rules(db: &Db, code: &str, id: Uuid, who: &Client, b: &RulesInput) -> AppResult<()> {
-    let tenant_id = tenant(db, code).await?;
-    let mut tx = db.tenant_tx(tenant_id).await?;
-    let version = current_rules(&mut tx, &b.rules_version, b.agree).await?;
-    let Some(info) = repo::birthday_info(&mut tx, id).await? else {
-        return Err(AppError::NotFound);
-    };
-    if !info.rules_accepted {
-        let consent = Consent {
-            kind: "pd_processing",
-            granted: true,
-            at: Utc::now(),
-            rules_version: &version,
-            ip: who.ip,
-            user_agent: who.user_agent.as_deref(),
-        };
-        repo::add_consent(&mut tx, tenant_id, id, &consent).await?;
-        log(&mut tx, tenant_id, id, Action::Update, "rules").await?;
-    }
     tx.commit().await?;
     Ok(())
 }

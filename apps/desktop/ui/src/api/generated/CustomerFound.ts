@@ -16,8 +16,4 @@ birthday: string | null,
 /**
  * «Обувь: 37».
  */
-sizes: Array<CustomerSize>, 
-/**
- * Без согласия с действующими правилами персональные скидки не действуют.
- */
-rules_accepted: boolean, };
+sizes: Array<CustomerSize>, };

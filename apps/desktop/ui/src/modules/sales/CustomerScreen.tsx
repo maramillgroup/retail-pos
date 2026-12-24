@@ -133,10 +133,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
       }
       fields={main}
       banners={
-        <>
-          {message && <Banner kind="error">{message}</Banner>}
-          {!d.rules_accepted && <Banner kind="warn">{tr("customers.rules_not_accepted")}</Banner>}
-        </>
+        message && <Banner kind="error">{message}</Banner>
       }
       after={
         <>

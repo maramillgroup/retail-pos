@@ -15,8 +15,4 @@ source: string,
 /**
  * Версия правил, на которую дано согласие.
  */
-rules_version: string, 
-/**
- * Согласие дано на действующую версию правил.
- */
-rules_accepted: boolean, last_birthday_discount_at: string | null, scales: Array<CustomerScale>, purchases: Array<CustomerPurchase>, history: Array<CustomerEvent>, };
+rules_version: string, last_birthday_discount_at: string | null, scales: Array<CustomerScale>, purchases: Array<CustomerPurchase>, history: Array<CustomerEvent>, };

@@ -717,7 +717,7 @@ function Sale({
   const heldCustomer = async (c: CheckView): Promise<CustomerFound | null> => {
     if (!c.customer || c.customer.name === null) return null;
     const { id, name } = c.customer;
-    const short: CustomerFound = { id, first_name: name, last_name: null, phone_tail: "", birthday: null, sizes: [], rules_accepted: true };
+    const short: CustomerFound = { id, first_name: name, last_name: null, phone_tail: "", birthday: null, sizes: [] };
     return can("pos.customer.find") ? api.foundCustomer(env.session, id).catch(() => short) : short;
   };
   const resume = async (s: CheckSummary) => {

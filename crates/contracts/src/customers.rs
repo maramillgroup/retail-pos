@@ -90,8 +90,6 @@ pub struct CustomerView {
     pub source: String,
     /// Версия правил, на которую дано согласие.
     pub rules_version: String,
-    /// Согласие дано на действующую версию правил.
-    pub rules_accepted: bool,
     pub last_birthday_discount_at: Option<String>,
     pub scales: Vec<CustomerScale>,
     pub purchases: Vec<CustomerPurchase>,
@@ -124,7 +122,7 @@ pub struct CustomerPurchase {
 #[ts(export)]
 pub struct CustomerEvent {
     pub at: String,
-    /// `register`, `update`, `rules` — покупатель принял новую версию правил.
+    /// `register` / `update`.
     pub event: String,
     /// Пусто — сам покупатель.
     pub author: Option<String>,
@@ -172,8 +170,6 @@ pub struct CustomerFound {
     pub birthday: Option<String>,
     /// «Обувь: 37».
     pub sizes: Vec<CustomerSize>,
-    /// Без согласия с действующими правилами персональные скидки не действуют.
-    pub rules_accepted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -288,11 +284,4 @@ pub struct SignupInput {
     /// Поле, которого человек не видит: заполнено — это робот.
     #[serde(default)]
     pub website: String,
-}
-
-/// Согласие зарегистрированного покупателя с новой версией правил.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RulesInput {
-    pub agree: bool,
-    pub rules_version: String,
 }
