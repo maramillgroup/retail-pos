@@ -1,6 +1,7 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
+import { withForms, withSecurity, type ServerMe } from "./older";
 import type { Customer } from "./generated/Customer";
 import type { CustomerErase } from "./generated/CustomerErase";
 import type { CustomerFound } from "./generated/CustomerFound";
@@ -719,7 +720,7 @@ export const api = {
   loginPin: (device: string, userId: string, pin: string) =>
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),
   loginBadge: (device: string, code: string) => request<LoginResponse>("POST", "/auth/login/badge", { device }, { code }),
-  me: (session: string) => request<Me>("GET", "/auth/me", { session }),
+  me: (session: string) => request<ServerMe>("GET", "/auth/me", { session }).then(withSecurity),
   /** Личные настройки вида сотрудника (ТЗ 6.2 `user_prefs`). */
   prefs: (session: string) => request<UserPref[]>("GET", "/core/prefs", { session }),
   savePref: (session: string, input: UserPrefInput) => request<undefined>("POST", "/core/prefs", { session }, input),
@@ -731,7 +732,7 @@ export const api = {
   receiptSettings: (session: string) => request<ReceiptSettings>("GET", "/core/settings/receipt", { session }),
   saveReceiptSettings: (session: string, r: ReceiptSettings) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
   /** Этикетки, метки и документы на А4 — для магазина (ADR-0049). */
-  printSettings: (session: string) => request<PrintSettings>("GET", "/core/settings/print", { session }),
+  printSettings: (session: string) => request<PrintSettings>("GET", "/core/settings/print", { session }).then(withForms),
   savePrintSettings: (session: string, p: PrintSettings) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
   /** Печать, файл, «Поделиться» — в журнал действий (ТЗ 10.1). */
   output: (session: string, o: OutputInput) => request<undefined>("POST", "/core/output", { session }, o),
