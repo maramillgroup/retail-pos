@@ -23,8 +23,8 @@ const PAY: Permission = Permission::StaffPayrollPay;
 /// Одна сумма — до 100 млн, как у расхода.
 const MAX_AMOUNT: i64 = 10_000_000_000;
 
-fn refuse<T>(key: &'static str) -> AppResult<T> {
-    Err(AppError::Validation(i18n::tr(key).into()))
+fn refuse<T>(why: &str) -> AppResult<T> {
+    Err(AppError::Validation(why.into()))
 }
 
 fn change(field: &str, old: Option<String>, new: Option<String>) -> EmployeeChange {
@@ -99,18 +99,18 @@ pub async fn fix_day(db: &Db, ctx: &Ctx, user: Uuid, day: &str, b: &TimesheetFix
     let f: &TimesheetFix = &b.fix;
     let reason = f.reason.trim();
     if reason.is_empty() || reason.chars().count() > 300 {
-        return refuse("timesheet-reason");
+        return refuse(i18n::tr("timesheet-reason"));
     }
     let (from, to) = match f.kind.as_str() {
         "work" => {
             let (from, to) = (time(f.from.as_deref())?, time(f.to.as_deref())?);
             if to <= from {
-                return refuse("timesheet-order");
+                return refuse(i18n::tr("timesheet-order"));
             }
             (Some(from), Some(to))
         }
         "sick" | "off" | "marks" => (None, None),
-        _ => return refuse("timesheet-kind"),
+        _ => return refuse(i18n::tr("timesheet-kind")),
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_day(&mut tx, user, day).await?;
@@ -157,7 +157,7 @@ pub async fn fix_day(db: &Db, ctx: &Ctx, user: Uuid, day: &str, b: &TimesheetFix
 /// Свою оплату меняет только владелец — как и скидку (ADR-0055).
 async fn not_own(conn: &mut PgConnection, by: Uuid, user: Uuid) -> AppResult<()> {
     if by == user && !module_auth::is_owner(conn, by).await? {
-        return refuse("payroll-own-scheme");
+        return refuse(i18n::tr("payroll-own-scheme"));
     }
     Ok(())
 }
@@ -165,14 +165,14 @@ async fn not_own(conn: &mut PgConnection, by: Uuid, user: Uuid) -> AppResult<()>
 fn checked(user: Uuid, b: &PayScheme) -> AppResult<SchemeRow> {
     let sums = [b.shift_rate, b.hour_rate, b.monthly_salary, b.plan_amount, b.plan_bonus];
     if sums.iter().flatten().any(|v| *v <= 0 || *v > MAX_AMOUNT) {
-        return refuse("payroll-amount");
+        return refuse(i18n::tr("payroll-amount"));
     }
     let percents = [b.percent_bp, b.plan_percent_bp, b.goods_percent_bp];
     if percents.iter().flatten().any(|v| !(1..=10_000).contains(v)) {
-        return refuse("payroll-percent");
+        return refuse(i18n::tr("payroll-percent"));
     }
     if !matches!(b.percent_base.as_str(), "own" | "store") {
-        return refuse("payroll-percent");
+        return refuse(i18n::tr("payroll-percent"));
     }
     if [b.shift_rate, b.hour_rate, b.monthly_salary]
         .iter()
@@ -180,16 +180,16 @@ fn checked(user: Uuid, b: &PayScheme) -> AppResult<SchemeRow> {
         && [b.percent_bp, b.goods_percent_bp].iter().all(Option::is_none)
         && b.plan_amount.is_none()
     {
-        return refuse("payroll-scheme-empty");
+        return refuse(i18n::tr("payroll-scheme-empty"));
     }
     if b.plan_amount.is_none() && (b.plan_bonus.is_some() || b.plan_percent_bp.is_some()) {
-        return refuse("payroll-plan-required");
+        return refuse(i18n::tr("payroll-plan-required"));
     }
     if b.plan_percent_bp.is_some_and(|p| p <= b.percent_bp.unwrap_or(0)) {
-        return refuse("payroll-plan-percent");
+        return refuse(i18n::tr("payroll-plan-percent"));
     }
     if b.goods_percent_bp.is_some() == b.goods_categories.is_empty() {
-        return refuse("payroll-goods");
+        return refuse(i18n::tr("payroll-goods"));
     }
     Ok(SchemeRow {
         id: b.id,
@@ -228,10 +228,10 @@ pub async fn save_scheme(db: &Db, ctx: &Ctx, user: Uuid, b: &PayScheme) -> AppRe
     ensure_open(&mut tx, s.valid_from).await?;
     let today = r::today(&mut tx).await?;
     if s.valid_from > today.checked_add_days(Days::new(366)).unwrap_or(today) {
-        return refuse("payroll-scheme-date");
+        return refuse(i18n::tr("payroll-scheme-date"));
     }
     if r::unknown_categories(&mut tx, &s.goods_categories).await? {
-        return refuse("payroll-goods");
+        return refuse(i18n::tr("payroll-goods"));
     }
     r::save_scheme(&mut tx, ctx.tenant_id, &s, by).await?;
     let changes = [change("valid_from", None, Some(s.valid_from.to_string()))];
@@ -261,31 +261,31 @@ pub async fn delete_scheme(db: &Db, ctx: &Ctx, user: Uuid, id: Uuid) -> AppResul
 async fn check_pay(conn: &mut PgConnection, b: &PayInput) -> AppResult<(r::Person, NaiveDate, NaiveDate)> {
     let who = employee(&mut *conn, b.user_id).await?;
     if b.amount <= 0 {
-        return refuse("sum-above-zero");
+        return refuse(i18n::tr("sum-above-zero"));
     }
     if b.amount > MAX_AMOUNT {
-        return refuse("payroll-amount");
+        return refuse(i18n::tr("payroll-amount"));
     }
     let note = b.comment.as_deref().map_or(0, |c| c.trim().chars().count());
     // У выплаты примечание идёт в расход вместе с именем, поэтому короче.
     if note > 200 {
-        return refuse("payroll-comment");
+        return refuse(i18n::tr("payroll-comment"));
     }
     let month = parse_month(&b.month)?;
     let today = r::today(&mut *conn).await?;
     if month > today {
-        return refuse("payroll-future");
+        return refuse(i18n::tr("payroll-future"));
     }
     match b.kind.as_str() {
         "pay" if matches!(b.method.as_deref(), Some("cash" | "own" | "bank")) => {}
-        "pay" => return refuse("expense-method"),
+        "pay" => return refuse(i18n::tr("expense-method")),
         "bonus" | "deduction" => {
             if note == 0 {
-                return refuse("payroll-reason");
+                return refuse(i18n::tr("payroll-reason"));
             }
             ensure_open(conn, month).await?;
         }
-        _ => return refuse("payroll-kind"),
+        _ => return refuse(i18n::tr("payroll-kind")),
     }
     Ok((who, month, today))
 }
@@ -377,7 +377,7 @@ async fn check_cancel(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult
         .filter(|e| !calc::is_counted(&e.kind))
         .ok_or(AppError::NotFound)?;
     if e.till {
-        return refuse("payroll-till");
+        return refuse(i18n::tr("payroll-till"));
     }
     match e.expense_id {
         Some(x) => {
@@ -442,15 +442,15 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, b: &StaffConfirm) -> AppResul
     let confirmed = module_auth::confirm(db, ctx, PAY, b.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if !module_sync::local::settled(&mut tx).await? {
-        return refuse("month-close-online");
+        return refuse(i18n::tr("month-close-online"));
     }
     r::lock(&mut tx).await?;
     let book = Book::load(&mut tx, ctx.tenant_id).await?;
     if month >= first_day(book.today) {
-        return refuse("month-close-not-ended");
+        return refuse(i18n::tr("month-close-not-ended"));
     }
     if book.closed(month).is_some() {
-        return refuse("month-close-already");
+        return refuse(i18n::tr("month-close-already"));
     }
     match book.first_open() {
         Some(next) if next < month => {
@@ -460,7 +460,7 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, b: &StaffConfirm) -> AppResul
             )));
         }
         Some(next) if next == month => {}
-        _ => return refuse("payroll-close-empty"),
+        _ => return refuse(i18n::tr("payroll-close-empty")),
     }
     if let Some(n) = r::open_shift_before(&mut tx, calc::next_month(month)).await? {
         return Err(AppError::Validation(i18n::t!("month-close-shift", n = n)));
@@ -496,16 +496,16 @@ pub async fn reopen(db: &Db, ctx: &Ctx, text: &str, b: &PayrollReopen) -> AppRes
     let month = parse_month(text)?;
     let reason = b.reason.trim();
     if reason.is_empty() || reason.chars().count() > 500 {
-        return refuse("month-reopen-reason");
+        return refuse(i18n::tr("month-reopen-reason"));
     }
     let confirmed = module_auth::confirm(db, ctx, PAY, b.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if !module_sync::local::settled(&mut tx).await? {
-        return refuse("month-close-online");
+        return refuse(i18n::tr("month-close-online"));
     }
     r::lock(&mut tx).await?;
     if r::closings(&mut tx).await?.last().map(|c| c.month) != Some(month) {
-        return refuse("month-reopen-last");
+        return refuse(i18n::tr("month-reopen-last"));
     }
     r::reopen(&mut tx, month).await?;
     month_log(&mut tx, ctx, month, Action::Unpost, confirmed, Some(reason)).await?;

@@ -61,6 +61,7 @@ export { CurrentPlace, GuideCards, PlaceTiles, ProgressBar, SectionBar, StepFoot
 export { LeaveGuardHost, confirmLeave, useLeaveGuard } from "./leave";
 export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
+export { PayLayout, PaySlip, TimesheetGrid, type TimesheetCell } from "./timesheet";
 export {
   CheckReceipt,
   PosAsk,
