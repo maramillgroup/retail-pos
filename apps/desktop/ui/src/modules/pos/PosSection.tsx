@@ -62,6 +62,7 @@ import {
   type PosLine,
 } from "@retail/ui-kit";
 import { hhmm } from "./time";
+import { CustomerPlate } from "./CustomerPlate";
 import { CheckTape, checkNo, lineTitle } from "./CheckTape";
 import { useReceiptLook } from "./receiptLook";
 import { flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
@@ -74,6 +75,7 @@ import {
   type CheckSummary,
   type CheckView,
   type Confirmation,
+  type CustomerFound,
   type LockScreenUser,
   type Me,
   type PosState,
@@ -385,6 +387,7 @@ function Sale({
   const [quote, setQuote] = useState<QuoteView | null>(null);
   const [checkId, setCheckId] = useState<string>(() => crypto.randomUUID());
   const [seller, setSeller] = useState<string>("");
+  const [customer, setCustomer] = useState<CustomerFound | null>(null);
   const [sellerErr, setSellerErr] = useState<string | null>(null);
   const [pay, setPay] = useState<Pay>("cash");
   const [part, setPart] = useState("");
@@ -452,6 +455,7 @@ function Sale({
   const checkInput = (payments: CheckInput["payments"], hold: boolean): CheckInput => ({
     id: checkId,
     seller_id: seller || null,
+    customer_id: customer?.id ?? null,
     lines,
     payments,
     hold,
@@ -475,7 +479,7 @@ function Sale({
   // Программу могут закрыть в любой момент — набранное хранится на компьютере (вопрос 118, ADR-0061).
   useEffect(() => {
     keepDraft(env.me.user_id, draft.current);
-  }, [lines, seller, checkId, env.me.user_id]);
+  }, [lines, seller, customer, checkId, env.me.user_id]);
 
   // Наличная часть «Смешанной» — больше нуля и меньше суммы чека; ошибка у поля и уходит, как только сумма верна
   // (замечание 382).
@@ -492,11 +496,11 @@ function Sale({
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .quote(env.session, lines, { cash_part: partSent })
+        .quote(env.session, lines, { cash_part: partSent, customer_id: customer?.id })
         .catch((e: unknown) => {
           // Чек стал меньше введённой наличной части — посчитать без неё: ошибка будет у поля.
           if (partSent === null || !(e instanceof RequestError) || e.status !== 422) throw e;
-          return api.quote(env.session, lines);
+          return api.quote(env.session, lines, { customer_id: customer?.id });
         })
         .then((r) => {
           if (!live) return;
@@ -510,7 +514,7 @@ function Sale({
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, partSent, env.session]);
+  }, [lines, partSent, customer, env.session]);
 
   // Поиск товара по названию или артикулу — список под полем скана (макет RMK).
   useEffect(() => {
@@ -624,6 +628,7 @@ function Sale({
     // Продавец продолженного чека — только этого чека.
     if (pos.held.some((h) => h.id === checkId)) setSeller(ownSeller);
     setLines([]);
+    setCustomer(null);
     setQuote(null);
     setNoStock("");
     setPart("");
@@ -690,14 +695,23 @@ function Sale({
     if (await hold()) setModal({ kind: "close" });
     else setModal(null);
   };
+  // Покупатель отложенного чека; без права искать покупателей — только имя, чтобы чек его не потерял.
+  const heldCustomer = async (c: CheckView): Promise<CustomerFound | null> => {
+    if (!c.customer || c.customer.name === null) return null;
+    const { id, name } = c.customer;
+    const short: CustomerFound = { id, first_name: name, last_name: null, phone_tail: "", birthday: null, sizes: [], rules_accepted: true };
+    return can("pos.customer.find") ? api.foundCustomer(env.session, id).catch(() => short) : short;
+  };
   const resume = async (s: CheckSummary) => {
     if (!onShift) return setModal({ kind: "start" });
     try {
       const c = await api.posCheck(env.session, s.id);
+      const kept = await heldCustomer(c);
       if (!(await hold())) return setModal(null);
       // Скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
       setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount, discount_bp: null })));
       setSeller(c.seller_id === null ? ownSeller : pos.staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
+      setCustomer(kept);
       setSellerErr(null);
       setNoStock("");
       setCheckId(c.id);
@@ -866,6 +880,18 @@ function Sale({
               />
               {sellerErr && <PosError>{sellerErr}</PosError>}
             </PosCard>
+            {(customer || can("pos.customer.find")) && (
+              <CustomerPlate
+                key={checkId}
+                session={env.session}
+                customer={customer}
+                onPick={(c) => {
+                  setCustomer(c);
+                  scanRef.current?.focus();
+                }}
+                onError={(e, fallback) => errText(env, e, fallback)}
+              />
+            )}
             <PosCard>
               {/* «Позиций» — строки чека (замечание 280). */}
               <PosRow label={tr("pos.positions")} value={String(lines.length)} />
@@ -915,6 +941,7 @@ function Sale({
           method={pay}
           quote={quote}
           lines={lines}
+          customerId={customer?.id ?? null}
           part={partT}
           rules={rules}
           onClose={() => setModal(null)}
@@ -959,6 +986,7 @@ function Sale({
         <DiscountDialog
           env={env}
           lines={lines}
+          customerId={customer?.id ?? null}
           sku={modal.sku}
           name={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
           rules={rules}
@@ -1099,6 +1127,7 @@ function PayDialog({
   method,
   quote,
   lines,
+  customerId,
   part,
   rules,
   onClose,
@@ -1108,6 +1137,7 @@ function PayDialog({
   method: Pay;
   quote: QuoteView;
   lines: CartLineInput[];
+  customerId: string | null;
   part: number | null;
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
@@ -1124,7 +1154,7 @@ function PayDialog({
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .quote(env.session, lines, { cash_given: givenT, cash_part: method === "mixed" ? part : null })
+        .quote(env.session, lines, { cash_given: givenT, cash_part: method === "mixed" ? part : null, customer_id: customerId })
         .then((q) => {
           if (!live) return;
           setCalc(q);
@@ -1318,6 +1348,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
 function DiscountDialog({
   env,
   lines,
+  customerId,
   sku,
   name,
   rules,
@@ -1327,6 +1358,7 @@ function DiscountDialog({
 }: {
   env: PosEnv;
   lines: CartLineInput[];
+  customerId: string | null;
   sku: string;
   name: string;
   rules: ReturnType<typeof moneyRules>;
@@ -1370,6 +1402,7 @@ function DiscountDialog({
         .quote(
           env.session,
           lines.map((x) => (x.sku_id === sku ? { ...p, qty: x.qty } : { sku_id: x.sku_id, qty: x.qty, discount: x.discount })),
+          { customer_id: customerId },
         )
         .then((q) => {
           if (!live) return;
@@ -1589,6 +1622,7 @@ function CheckDialog({
               ret ? tr("pos.return_for_check", { originalNumber: c.original_number ?? "" }) : tr("common.sale"),
               formatDateTime(c.at),
               ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : []),
+              ...(c.customer ? [tr("pos.customer_named", { name: c.customer.name ?? tr("customers.erased") })] : []),
               tr("pos.cashier_named", { cashier: c.cashier }),
               ...(c.return_reason ? [tr("pos.reason_named", { returnReason: c.return_reason })] : []),
             ]}
@@ -2200,8 +2234,12 @@ function StartDialog({ env, onClose, onDone }: { env: PosEnv; onClose: () => voi
 function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: CheckView) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const [date, setDate] = useState("");
+  const [phone, setPhone] = useState("");
   const [list, setList] = useState<CheckSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Телефон покупателя — от четырёх последних цифр (ТЗ §9.1).
+  const byPhone = env.me.permissions.includes("pos.customer.find");
+  const tail = phone.replace(/\D/g, "").length >= 4 ? phone : null;
   const open = async (id: string) => {
     try {
       onOpen(await api.posCheck(env.session, id));
@@ -2220,14 +2258,14 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
   useEffect(() => {
     const n = text.trim().replace(/\D/g, "");
     const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(date.trim());
-    if (CHECK_CODE.test(n) || (!n && !m)) {
+    if (CHECK_CODE.test(n) || (!n && !m && !tail)) {
       setList(null);
       return;
     }
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .searchChecks(env.session, { number: n ? Number(n) : null, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null })
+        .searchChecks(env.session, { number: n ? Number(n) : null, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null, phone: tail })
         .then((r) => live && setList(r))
         .catch((e: unknown) => live && setErr(errText(env, e, tr("pos.check_find_failed"))));
     }, 200);
@@ -2236,13 +2274,13 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, date]);
+  }, [text, date, tail]);
   const enter = () => {
     const n = text.trim().replace(/\D/g, "");
     if (CHECK_CODE.test(n)) return void byCode(n);
     if (date.trim() && dateError(date)) return;
     if (list && list.length > 0) return void open(list[0].id);
-    if (!n && !date.trim()) setErr(tr("pos.enter_or_scan_check"));
+    if (!n && !date.trim() && !tail) setErr(tr("pos.enter_or_scan_check"));
   };
   useEnter(enter);
   useScanner((code) => void byCode(code));
@@ -2269,6 +2307,20 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
           setErr(null);
         }}
       />
+      {byPhone && (
+        <PosField
+          label={tr("pos.customer_phone")}
+          size={48}
+          inputMode="tel"
+          autoComplete="off"
+          placeholder={tr("pos.phone_tail_hint")}
+          value={phone}
+          onChange={(e) => {
+            setPhone(e.target.value.replace(/[^\d+ ]/g, ""));
+            setErr(null);
+          }}
+        />
+      )}
       {list !== null &&
         (list.length === 0 ? (
           <PosNote>{tr("pos.no_checks_found")}</PosNote>

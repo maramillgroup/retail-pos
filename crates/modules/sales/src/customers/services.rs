@@ -22,8 +22,8 @@ use super::settings;
 /// «Скоро» — день рождения сегодня или в ближайшие дни.
 const SOON_DAYS: i64 = 7;
 
-fn refuse<T>(key: &str) -> AppResult<T> {
-    Err(AppError::Validation(i18n::tr(key).into()))
+fn refuse<T>(text: &str) -> AppResult<T> {
+    Err(AppError::Validation(text.into()))
 }
 
 fn iso(d: NaiveDate) -> String {
@@ -226,22 +226,22 @@ pub struct Form<'a> {
 }
 
 pub fn clean(f: &Form<'_>, scales: &[CustomerScale], today: NaiveDate) -> AppResult<Fields> {
-    let text = |v: Option<&str>, max: usize, key: &str| {
+    let text = |v: Option<&str>, max: usize, too_long: &str| {
         let v = v.map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
         if v.as_ref().is_some_and(|v| v.chars().count() > max) {
-            return refuse(key);
+            return refuse(too_long);
         }
         Ok(v)
     };
-    let Some(first_name) = text(Some(f.first_name), 60, "staff-name-length")? else {
-        return refuse("staff-name-length");
+    let Some(first_name) = text(Some(f.first_name), 60, i18n::tr("staff-name-length"))? else {
+        return refuse(i18n::tr("staff-name-length"));
     };
     let Some(phone) = country::phone(Some(f.phone), i18n::tr("staff-field-phone"))? else {
-        return refuse("customer-phone-required");
+        return refuse(i18n::tr("customer-phone-required"));
     };
     let birth_date = day(f.birth_date)?;
     if birth_date.is_some_and(|d| d > today || d.year() < 1900) {
-        return refuse("customer-birth-range");
+        return refuse(i18n::tr("customer-birth-range"));
     }
     let mut sizes = serde_json::Map::new();
     for (id, value) in f.sizes.iter().filter(|(_, v)| !v.trim().is_empty()) {
@@ -249,17 +249,17 @@ pub fn clean(f: &Form<'_>, scales: &[CustomerScale], today: NaiveDate) -> AppRes
             .iter()
             .any(|s| s.id == *id && s.values.iter().any(|v| v == value));
         if !known {
-            return refuse("customer-size-unknown");
+            return refuse(i18n::tr("customer-size-unknown"));
         }
         sizes.insert(id.to_string(), json!(value));
     }
     Ok(Fields {
         first_name,
-        last_name: text(f.last_name, 60, "staff-last-name-length")?,
+        last_name: text(f.last_name, 60, i18n::tr("staff-last-name-length"))?,
         phone,
         birth_date,
         sizes: Value::Object(sizes),
-        preferences: text(f.preferences, 500, "customer-preferences-length")?,
+        preferences: text(f.preferences, 500, i18n::tr("customer-preferences-length"))?,
     })
 }
 
@@ -285,11 +285,11 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &CustomerInput) -> AppResul
         today,
     )?;
     if b.marketing && !old.marketing {
-        return refuse("customer-marketing-self");
+        return refuse(i18n::tr("customer-marketing-self"));
     }
     let private = old.phone != new.phone || old.birth_date != new.birth_date;
     if old.phone != new.phone && repo::phone_taken(&mut tx, &new.phone, id).await? {
-        return refuse("customer-phone-taken");
+        return refuse(i18n::tr("customer-phone-taken"));
     }
     let fields: Vec<&str> = [
         ("first_name", old.first_name != new.first_name),
@@ -349,7 +349,7 @@ pub async fn erase(db: &Db, ctx: &Ctx, id: Uuid, b: &CustomerErase) -> AppResult
 
 pub async fn find(db: &Db, ctx: &Ctx, phone: &str) -> AppResult<Vec<CustomerFound>> {
     let Some(tail) = country::phone_tail(phone) else {
-        return refuse("customer-phone-short");
+        return refuse(i18n::tr("customer-phone-short"));
     };
     looked_up(db, ctx, Some(&tail), None).await
 }

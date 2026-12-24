@@ -120,6 +120,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
   .uk-print-area--sheet .uk-a4 th, .uk-print-area--sheet .uk-a4 td { font-size: var(--print-table); }
   /* «История изменений», «Фото товаров» — отдельными листами (ADR-0049). */
   .uk-print-area--sheet .uk-a4 + .uk-a4 { break-before: page; }
+  .uk-print-area--sheet .uk-a4.uk-poster { font-size: var(--print-poster-a4); }
+  .uk-print-area--sheet .uk-a4.uk-poster--a5 { font-size: var(--print-poster-a5); }
 }
 
 /* Метка места (ADR-0016, ADR-0049): крупный код места, описание и Code128; в мм, как этикетка. */

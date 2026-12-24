@@ -101,17 +101,17 @@ fn field(f: FormField) -> FormField {
 /// Присланная версия не читается.
 pub async fn save(db: &Db, ctx: &Ctx, input: &CustomerSettings) -> AppResult<CustomerSettingsView> {
     let by = ctx.user()?;
-    let refuse = |key: &str| Err(AppError::Validation(i18n::tr(key).into()));
+    let refuse = |text: &str| Err(AppError::Validation(text.into()));
     let rules_text = input.rules_text.trim().replace("\r\n", "\n");
     if rules_text.is_empty() || rules_text.chars().count() > RULES_MAX {
-        return refuse("customers-rules-length");
+        return refuse(i18n::tr("customers-rules-length"));
     }
     if input.retention_months.is_some_and(|m| !RETENTION.contains(&m)) {
-        return refuse("customers-retention-values");
+        return refuse(i18n::tr("customers-retention-values"));
     }
     let signup_message = input.signup_message.trim().to_owned();
     if signup_message.chars().count() > 500 || !signup_message.contains("[ссылка]") {
-        return refuse("customers-message-link");
+        return refuse(i18n::tr("customers-message-link"));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let old = read(&mut tx).await?;

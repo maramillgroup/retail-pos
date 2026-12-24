@@ -26,8 +26,8 @@ pub struct Client {
     pub user_agent: Option<String>,
 }
 
-fn refuse<T>(key: &str) -> AppResult<T> {
-    Err(AppError::Validation(i18n::tr(key).into()))
+fn refuse<T>(text: &str) -> AppResult<T> {
+    Err(AppError::Validation(text.into()))
 }
 
 async fn tenant(db: &Db, code: &str) -> AppResult<Uuid> {
@@ -111,20 +111,20 @@ pub async fn register(db: &Db, code: &str, who: &Client, b: &SignupInput) -> App
 /// Действующая версия правил — та, что покупатель видел; иначе страницу нужно открыть заново.
 async fn current_rules(conn: &mut PgConnection, seen: &str, agree: bool) -> AppResult<String> {
     let Some(version) = settings::read(conn).await?.rules_version else {
-        return refuse("signup-closed");
+        return refuse(i18n::tr("signup-closed"));
     };
     if !agree {
-        return refuse("signup-agree");
+        return refuse(i18n::tr("signup-agree"));
     }
     if version != seen {
-        return refuse("signup-rules-changed");
+        return refuse(i18n::tr("signup-rules-changed"));
     }
     Ok(version)
 }
 
 async fn save(db: &Db, tenant_id: Uuid, who: &Client, b: &SignupInput) -> AppResult<()> {
     if !b.website.is_empty() || !["qr", "link"].contains(&b.source.as_str()) {
-        return refuse("signup-robot");
+        return refuse(i18n::tr("signup-robot"));
     }
     let now = Utc::now();
     let mut tx = db.tenant_tx(tenant_id).await?;
@@ -155,14 +155,14 @@ async fn save(db: &Db, tenant_id: Uuid, who: &Client, b: &SignupInput) -> AppRes
             .iter()
             .any(|(id, x)| x.required && !chosen.is_some_and(|c| c.contains_key(&id.to_string())));
     if missing {
-        return refuse("signup-required");
+        return refuse(i18n::tr("signup-required"));
     }
     if f.birth_date.is_some_and(|d| age(d, today) < MIN_AGE) {
         return Err(AppError::Validation(i18n::t!("signup-age", age = MIN_AGE)));
     }
     let id = Uuid::now_v7();
     if !repo::insert(&mut tx, tenant_id, id, &f, &b.source, now).await? {
-        return refuse("signup-already");
+        return refuse(i18n::tr("signup-already"));
     }
     let consent = |kind, granted| Consent {
         kind,

@@ -6,6 +6,7 @@ import { dropHeld, flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
 const input: CheckInput = {
   id: "c1",
   seller_id: null,
+  customer_id: null,
   lines: [{ sku_id: "s1", qty: 1, discount: 500, discount_bp: null }],
   payments: [],
   hold: true,

@@ -1249,3 +1249,22 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-inv-hint { display: block; color: var(--muted); font-size: var(--text-13); white-space: normal; }
 .uk-inv-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 @media (max-width: 760px) { .uk-inv-kinds { grid-template-columns: minmax(0, 1fr); } }
+/* QR-код и табличка для кассы (раздел «Покупатели», ADR-0066): код всегда тёмный на белом; размеры таблички — от кегля. */
+.uk-qr { display: block; width: 100%; height: auto; fill: var(--paper-ink-print); }
+.uk-qr__paper { fill: var(--paper); }
+.uk-qr-box { display: block; width: 240px; max-width: 100%; margin: 0 auto; border-radius: var(--radius); overflow: hidden; }
+.uk-poster { align-items: center; justify-content: center; gap: 1.4em; font-size: var(--paper-poster-a4); line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+.uk-poster--a5 { max-width: 400px; font-size: var(--paper-poster-a5); }
+.uk-poster__store { font-size: 2em; line-height: 1.2; }
+.uk-poster__title { font-size: 1.5em; line-height: 1.3; }
+.uk-poster__qr { width: 19.5em; }
+.uk-poster__link { color: var(--paper-muted); font-size: 0.8em; }
+.uk-invite { display: flex; flex-direction: column; gap: var(--space-3); }
+.uk-invite__note { color: var(--muted); font-size: var(--text-14); }
+.uk-copy { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
+.uk-copy .uk-fp__input { flex: 1 1 auto; min-width: 0; }
+.uk-rmk__cust { display: flex; align-items: flex-start; gap: 8px; }
+.uk-rmk__cust-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.uk-rmk__cust-text small { color: var(--muted); font-size: var(--text-13); }
+.uk-rmk__find { display: flex; align-items: flex-start; gap: 8px; }
+.uk-rmk__find > :first-child { flex: 1 1 auto; min-width: 0; }

@@ -217,6 +217,16 @@ export async function openWhatsApp(phone: string, text: string): Promise<void> {
   else window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
 }
 
+/** Скопировать текст: `false` — система не дала, текст остаётся выделить и скопировать вручную. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Токен компьютера в хранилище ОС (Связка ключей macOS, Диспетчер учётных данных Windows; замечания 7, 38 к b1.3).
  * В браузере и на системе без хранилища — `undefined`: окно хранит токен у себя.
