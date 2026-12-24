@@ -244,6 +244,8 @@ test("499, 504: слова в таблице Помощника не рвутс�
     await go(page, hash);
     const link = page.getByRole("link", { name: "Настроить в «Уведомлениях»" });
     await expect(link).toBeVisible();
+    // Списки появляются, когда загружены настройки, — позже ссылки.
+    await expect(page.locator(".uk-set-row").filter({ has: link }).locator("..").locator(".uk-set-row > .uk-pick").first()).toBeVisible();
     // Значения других строк той же карточки начинаются там же.
     const lefts = await link.evaluate((a) => {
       const card = a.closest(".uk-set-row")?.parentElement as HTMLElement;
