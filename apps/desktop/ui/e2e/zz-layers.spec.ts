@@ -75,9 +75,9 @@ test.describe.serial("слои и нажатия", () => {
       await expect(menu).toHaveCount(0);
     }
     // Документ: ⚙ раздела «Позиции» прямо над шапкой таблицы позиций.
-    // Проведённый приход с позициями (черновик без позиций таблицы не имеет, у нового открыта панель шапки).
-    await page.getByRole("table", { name: "Приходы" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
-    await expect(crumbs()).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    // Проведённая приёмка с позициями (черновик без позиций таблицы не имеет, у нового открыта панель шапки).
+    await page.getByRole("table", { name: "Приёмки" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
+    await expect(crumbs()).toHaveText(/^Склад›Приёмка›Приёмка № \d+$/);
     await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
     expect(await topAt(page, '[role="dialog"][aria-label="Столбцы"] .uk-cols__row')).toEqual([]);
     await page.keyboard.press("Escape");
@@ -87,7 +87,7 @@ test.describe.serial("слои и нажатия", () => {
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";
     });
-    const table = page.getByRole("table", { name: "Приходы" });
+    const table = page.getByRole("table", { name: "Приёмки" });
     await expect(table.locator("tbody tr").first()).toBeVisible();
     const heads = () => table.locator("thead th").allInnerTexts().then((t) => t.map((x) => x.trim()).filter(Boolean));
     const before = await heads();
@@ -128,15 +128,15 @@ test.describe.serial("слои и нажатия", () => {
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";
     });
-    const row = page.getByRole("table", { name: "Приходы" }).locator("tbody tr.uk-row", { hasText: "Проведён" }).first();
+    const row = page.getByRole("table", { name: "Приёмки" }).locator("tbody tr.uk-row", { hasText: "Проведён" }).first();
     const cells = row.locator("td:not(.uk-table__sel):not(.uk-table__chev)");
     await cells.last().click();
-    await expect(crumbs()).toHaveText(/^Склад›Приход›Приход № \d+$/);
+    await expect(crumbs()).toHaveText(/^Склад›Приёмка›Приёмка № \d+$/);
     await page.goBack();
-    await expect(crumbs()).toHaveText("Склад›Приход");
+    await expect(crumbs()).toHaveText("Склад›Приёмка");
     // Флажок выбора строку не открывает.
     await row.getByRole("checkbox", { name: "Выбрать строку" }).click();
-    await expect(crumbs()).toHaveText("Склад›Приход");
+    await expect(crumbs()).toHaveText("Склад›Приёмка");
     await row.getByRole("checkbox", { name: "Выбрать строку" }).click();
     // Товары: щелчок по цене открывает карточку.
     await page.evaluate(() => {

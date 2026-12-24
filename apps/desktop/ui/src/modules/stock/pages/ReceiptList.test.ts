@@ -1,6 +1,6 @@
 import { defaultFilters, dmy, parseDmy, periodLabel } from "./ReceiptList";
 
-describe("список приходов: период", () => {
+describe("список приёмок: период", () => {
   it("по умолчанию — текущий месяц: с 1-го по сегодня", () => {
     const f = defaultFilters("2026-12-04");
     expect([f.from, f.to]).toEqual(["2026-12-01", "2026-12-04"]);

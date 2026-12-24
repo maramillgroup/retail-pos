@@ -223,7 +223,7 @@ function Tokens() {
       <Block title="Текст">
         {TEXTS.map((t) => (
           <p key={t} className="uk-kit__type" style={{ fontSize: `var(--text-${t})` }}>
-            {t} px · Приход № 14 · 264 000 ₸
+            {t} px · Приёмка № 14 · 264 000 ₸
           </p>
         ))}
       </Block>
@@ -364,12 +364,12 @@ function Parts() {
         </div>
       </Block>
       <Block title="Сообщения">
-        <Banner kind="info">Есть несохранённый черновик прихода № 15</Banner>
+        <Banner kind="info">Есть несохранённый черновик приёмки № 15</Banner>
         <Banner kind="warn">Нет связи с сервером — данные на 10:16</Banner>
         <Banner kind="error">Документ изменён на другом компьютере</Banner>
         <DoneBanner strong="Проведён">18.12.2026 в 10:42, Дарья С.</DoneBanner>
         <ErrorBanner message="Не удалось загрузить список" onRetry={() => undefined} />
-        <EmptyState text="Приходов пока нет" />
+        <EmptyState text="Приёмок пока нет" />
         <Skeleton />
       </Block>
       <Block title="Поля">
@@ -440,13 +440,13 @@ function ListDemo() {
           current="receipts"
           tabs={[
             { key: "products", label: "Товары", href: "#/kit" },
-            { key: "receipts", label: "Приход", href: "#/kit" },
+            { key: "receipts", label: "Приёмка", href: "#/kit" },
             { key: "writeoffs", label: "Списание", href: "#/kit" },
             { key: "count", label: "Инвентаризация" },
           ]}
         />
         <ListScreen
-          lead="Приходы товара от поставщиков: черновики и проведённые."
+          lead="Приёмки товара от поставщиков: черновики и проведённые."
           toolbar={{
             search,
             onSearch: setSearch,
@@ -467,10 +467,10 @@ function ListDemo() {
             onShare: () => undefined,
             plus: (
               <PlusButton
-                label="Новый приход"
+                label="Новая приёмка"
                 items={[
-                  { label: "Новый приход", onClick: () => undefined },
-                  { label: "Новый приход из Excel", onClick: () => undefined },
+                  { label: "Новая приёмка", onClick: () => undefined },
+                  { label: "Новая приёмка из Excel", onClick: () => undefined },
                 ]}
               />
             ),
@@ -479,10 +479,10 @@ function ListDemo() {
           found={
             rows.length > 0 && (
               <FoundLine
-                count={`${rows.length} прихода`}
+                count={`${rows.length} приёмки`}
                 rest={["38 пар", "814 500 ₸"]}
                 filtered={false}
-                selected={selected.size ? [`${selected.size} приход`, "6 пар"] : null}
+                selected={selected.size ? [`${selected.size} приёмка`, "6 пар"] : null}
                 actions={
                   <Button variant="text" onClick={() => setSelected(new Set())}>
                     Снять выбор
@@ -491,18 +491,18 @@ function ListDemo() {
               />
             )
           }
-          error={state === "error" ? "Не удалось загрузить приходы. Проверьте связь" : null}
+          error={state === "error" ? "Не удалось загрузить приёмки. Проверьте связь" : null}
           onRetry={() => setState("data")}
           offline={state === "offline"}
           denied={state === "denied"}
           loading={state === "loading" || state === "offline"}
-          loadingLabel="Загрузка приходов"
+          loadingLabel="Загрузка приёмок"
           empty={rows.length === 0}
           filtered={state === "none"}
-          emptyText="Приходов пока нет"
+          emptyText="Приёмок пока нет"
           onClear={() => setState("data")}
         >
-          <DataTable caption="Приходы" columns={LIST_COLUMNS} rows={rows} rowKey={(r) => r.id} selected={selected} onSelect={setSelected} order={view.order} hidden={view.hidden} rowHref={() => "#/kit"} rowLabel={(r) => `Приход № ${r.no}`} />
+          <DataTable caption="Приёмки" columns={LIST_COLUMNS} rows={rows} rowKey={(r) => r.id} selected={selected} onSelect={setSelected} order={view.order} hidden={view.hidden} rowHref={() => "#/kit"} rowLabel={(r) => `Приёмка № ${r.no}`} />
         </ListScreen>
       </div>
     </Block>
@@ -549,12 +549,12 @@ function DocDemo() {
       <p className="uk-kit__note">После отмены проведения документ снова черновик (ADR-0036 п. 6) — отдельного статуса нет.</p>
       <div className="uk-kit__frame">
         {state === "loading" ? (
-          <ScreenLoading label="Загрузка прихода" />
+          <ScreenLoading label="Загрузка приёмки" />
         ) : (
           <DocumentScreen
             header={
               <DocHeader
-                title="Приход № 14"
+                title="Приёмка № 14"
                 status={<DocStatus status={draft ? "draft" : "posted"} />}
                 meta="18.12.2026 · Обувь Плюс · 6 пар"
                 saved={draft ? "Сохранено · 10:42" : undefined}
@@ -581,7 +581,7 @@ function DocDemo() {
                 <DoneBanner strong="Проведён">18.12.2026 в 10:42, Дарья С. Остатки увеличены</DoneBanner>
               ) : state === "conflict" ? (
                 <Banner kind="error" action={<Button variant="secondary">Загрузить заново</Button>}>
-                  Приход изменён на другом компьютере — загрузите его заново, ваши изменения не сохранены
+                  Приёмка изменена на другом компьютере — загрузите её заново, ваши изменения не сохранены
                 </Banner>
               ) : undefined
             }
@@ -901,7 +901,7 @@ function DialogDemo() {
       {open && (
         <ConfirmDialog
           variant={state === "pin" ? "pin" : "text"}
-          title={state === "pin" ? "Провести приход № 14?" : "Удалить черновик?"}
+          title={state === "pin" ? "Провести приёмку № 14?" : "Удалить черновик?"}
           text="Действие запишется в историю."
           okLabel={state === "pin" ? "Провести" : "Удалить"}
           danger={state !== "pin"}

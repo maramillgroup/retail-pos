@@ -21,7 +21,7 @@ describe("общий поиск: строки (ТЗ §9.10)", () => {
     const ret = hitRow({ ...empty, kind: "return", id: "c2", number: 5, at: "2026-12-23T10:00:00Z" });
     expect([ret.title, nbsp(ret.side), ret.href]).toEqual(["Возврат № 5‑В", "−24 000 ₸", "#/sales/checks/c2"]);
     const doc = { ...empty, kind: "receipt", id: "d1", number: 13, amount: null, at: "2026-12-02", notes: ["Обувь Опт"] };
-    expect(hitRow({ ...doc, status: "posted" })).toMatchObject({ title: "Приход № 13", sub: "02.12.2026 · Обувь Опт", href: "#/stock/receipts/d1", pill: undefined });
+    expect(hitRow({ ...doc, status: "posted" })).toMatchObject({ title: "Приёмка № 13", sub: "02.12.2026 · Обувь Опт", href: "#/stock/receipts/d1", pill: undefined });
     expect(hitRow({ ...doc, status: "draft" }).pill?.text).toBe("Черновик");
     expect(hitRow({ ...doc, kind: "inventory", status: "counting" })).toMatchObject({ title: "Инвентаризация № 13", href: "#/stock/inventory/d1", pill: { text: "Идёт счёт" } });
   });
@@ -36,7 +36,7 @@ describe("общий поиск: строки (ТЗ §9.10)", () => {
     });
     expect(new URLSearchParams(g.more?.[0].href.split("?")[1]).get("q")).toBe("сапоги 38");
     expect(d.more?.map((m) => [m.label, m.href])).toEqual([
-      ["Показать все: Приход ›", "#/stock/receipts"],
+      ["Показать все: Приёмка ›", "#/stock/receipts"],
       ["Показать все: Списание ›", "#/stock/writeoffs?q=3"],
     ]);
   });
